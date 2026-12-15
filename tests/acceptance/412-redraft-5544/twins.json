@@ -1,0 +1,15 @@
+{
+  "#412.75a98e00": [
+    "kinds-description-claims-proof",
+    "kinds-limit-capped-by-maximum",
+    "kinds-unknown-op-refused-at-root"
+  ],
+  "#412.252096c0": [
+    "kinds-takes-an-answer",
+    "kinds-left-out-of-tool-list"
+  ],
+  "#412.1ae06fb4": [
+    "skill-without-open-item-for-missing-kind",
+    "kinds-left-out-of-tool-list"
+  ]
+}

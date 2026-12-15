@@ -1,0 +1,7 @@
+{
+  "#2423.7103f1a4": ["reduce_cell_mean"],
+  "#2423.09eaf8ee": ["reduce_cell_center"],
+  "#2423.1a4ab4b8": ["lone_changes_every_one"],
+  "#2423.5eb352c2": ["outline_across_corners"],
+  "#2423.4702bb84": ["grid_refusal_kept_as_flat", "reduce_without_floor"]
+}

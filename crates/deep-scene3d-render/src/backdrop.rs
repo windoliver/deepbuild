@@ -14,6 +14,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::sky::{Background, Sky};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::{Wgpu, Written};
 use deep_gpu::device::Device;
 
@@ -175,7 +176,7 @@ impl Kit {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let bind = crate::bind_group(
             d,
             PASS,
@@ -336,5 +337,22 @@ pub(crate) fn equirect(frame: &Texels) -> Equirect {
         rgb: (frame.data.as_chunks::<4>().0.iter())
             .map(|p| [0, 1, 2].map(|i| linear[usize::from(p[i])]))
             .collect(),
+    }
+}
+
+impl crate::Renderer {
+    pub fn compile_sky(&mut self, device: &Device) {
+        if self.sky_pipeline.is_some() {
+            return;
+        }
+        self.sky_pipeline = Some(sky_pipeline(
+            &device.device,
+            self.families.samples,
+            &self.scene_module,
+            &self.solid_layout,
+            self.planted.forward_z,
+        ));
+        self.compiled += 1;
+        self.names.push(SKY_PASS);
     }
 }

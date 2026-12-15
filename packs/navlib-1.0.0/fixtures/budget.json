@@ -1,0 +1,46 @@
+{
+  "name": "budget",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "22a58f4e762707581af520c2fc62d826a0dbf01a83cd55453f8970f5a4f6cf30",
+      "writes": {
+        "done": {
+          "type": "i32",
+          "count": 1
+        },
+        "cost": {
+          "type": "f64",
+          "count": 1
+        }
+      },
+      "assets": [
+        "d915cb8701605f5226b3f33a0dc24ef32ec334c7b167689a3e45ee98d80906eb"
+      ],
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 17,
+  "expect": {
+    "arrays": {
+      "16": {
+        "done": [
+          79
+        ],
+        "cost": [
+          78
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    },
+    "fuel": 400000
+  },
+  "answer": "A 40 × 40 grid of 1 m cells, corner to corner, with a budget of 100 nodes a call: the search ends within 17 steps on a route of 79 nodes costing 78, and no step burns more than 400,000 fuel, which 100 nodes a call keep well under and one call through all 1600 nodes passes."
+}

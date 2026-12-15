@@ -1,0 +1,16 @@
+{
+  "id": "sprite-blink-reading",
+  "command": [
+    "node",
+    "benchmarks/sprite-blink.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2425 first measurement (#2425.8f451d71): what the blink reading adds to sprite.frames on one sheet. Sixteen 128 px frames with one pixel in 400 changing each frame, read by framesHold with the reading and without it (DEEP_2425_PLANT=frames_box_baseline_only), timed in turn; blink_ms is held to 5 ms a sheet by the reference-Mac rule in sprite-blink.mjs judge. Readings on the PR's Mac at load 113 to 163: 1.4 to 11 ms, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "blink_ms": 5
+  },
+  "criteria": [
+    "#2425.8f451d71"
+  ]
+}

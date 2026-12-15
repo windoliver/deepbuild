@@ -1,0 +1,28 @@
+Base 1591327f0e, no implementation of #1947.
+
+Run 1 (this job): NOT RUN, no test grant within the 30-minute wait.
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1947-redraft-a/vllm.test.ts --testTimeout=600000
+INCONCLUSIVE no grant: no test grant came within 30 min
+exit 3
+
+Run 2 (the coordinator, granted, on deep-fedora; its output isn't held here): both tests failed for a fault of the
+suite's world, not of the criterion. The session's deep_run of serve passed claim: null with no claim made yet, and the
+base's runCheck (packages/hub/src/mcp-operations.ts) refuses that with not_found "Run a check for a claim this session
+made: claim first with deep_claim." So serve never set vLLM up and every later read failed on that.
+
+Fix in this commit: the agent claims the prompt's task with deep_claim before its deep_run, and deep_run names that
+claim. The claim judged is still the one the stop makes on the prompt's task.
+
+Run 3 (this job, after the fix): NOT RUN, no test grant within the 20-minute wait.
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 20 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1947-redraft-a/vllm.test.ts --testTimeout=600000
+INCONCLUSIVE no grant: no test grant came within 20 min
+exit 3
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1947-redraft-a/tsconfig.json
+exit 0, no errors
+
+Expected at the base, read from the code and not shown by a run: the prompt's task locks its definition (R1, the
+drafted check .deepbuild/checks/vllm.json), the root plan and the host grant are asked and answered, serve's remote run
+sets vLLM up, and the stop makes a claim on the task. The base hub holds no machine kind a definition reaches
+(packages/hub/src/kinds.ts), so the drafted check runs as a command, the claim's verdict isn't PASS and the receipt
+shows no benchmark or restart test: both tests fail at their assertions, not BLOCKED.

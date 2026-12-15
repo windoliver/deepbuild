@@ -233,20 +233,55 @@ pub(super) fn expand_one(
         .chain(inputs::named(recipe, &inputs, items))
         .collect();
     for (name, expr) in &recipe.lets {
-        match expr.eval_in(&env, spent) {
+        let read = match expr.each() {
+            None => expr.eval_in(&env, spent),
+            Some(each) => match elements_of(each, &mut inputs, items, resolved, planted) {
+                Some((_, Ok(list))) => spent.take(list.len() as u64).map(|()| Value::Array(list)),
+                Some((b, Err(why))) => Err(format!("the elements of `{b}#{}`: {why}", each.part)),
+                None => Err(format!(
+                    "`{}` holds no item whose module gives the elements of `{}`",
+                    each.input, each.part
+                )),
+            },
+        };
+        match read {
             Ok(v) => env.push((name.clone(), v)),
             Err(what) => {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    id,
-                    at(&format!("let/{name}")),
-                    expr.source().clone(),
-                    &format!("let `{name}`: {what}"),
-                ));
+                let reads = if what == UNMAPPED {
+                    expr.names()
+                } else {
+                    Default::default()
+                };
+                let refused: BTreeSet<String> = reads
+                    .into_iter()
+                    .filter(|n| recipe.inputs.contains_key(n))
+                    .collect();
+                for word in &refused {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("params/{word}")),
+                        inputs[word].clone(),
+                        &format!(
+                            "{what}: {}'s input `{word}`, read by let `{name}`",
+                            recipe.id
+                        ),
+                    ));
+                }
+                if refused.is_empty() {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("let/{name}")),
+                        expr.source().clone(),
+                        &format!("let `{name}`: {what}"),
+                    ));
+                }
                 return None;
             }
         }
     }
+    let step_ids: BTreeSet<String> = recipe.steps.iter().map(|s| s.id.clone()).collect();
     let mut derived = Vec::new();
     let mut placed = Vec::new();
     let mut passed = Vec::new();
@@ -343,21 +378,14 @@ pub(super) fn expand_one(
         let elements = match &step.each {
             None => None,
             Some(each) => {
-                let held = inputs.get(&each.input).cloned().unwrap_or(Value::Null);
                 let path = at(&format!("steps/{}/repeat/each", step.id));
-                let builder = held
-                    .as_str()
-                    .and_then(|b| items.get(b).map(|item| (b, item)));
-                let hook = builder
-                    .and_then(|(_, item)| super::super::kind_text(item))
-                    .and_then(|k| k.rsplit_once('@'))
-                    .and_then(|(full, _)| resolved.elements.get(full));
-                let (Some((b, _)), Some(hook)) = (builder, hook) else {
+                let Some((b, listed)) = elements_of(each, &mut inputs, items, resolved, planted)
+                else {
                     issues.push(Issue::error(
                         "ref_unresolved",
                         id,
                         path,
-                        held,
+                        inputs.get(&each.input).cloned().unwrap_or(Value::Null),
                         &format!(
                             "step `{}` repeats over `{}`, which holds no builder item of the document",
                             step.id, each.input
@@ -365,18 +393,6 @@ pub(super) fn expand_one(
                     ));
                     return None;
                 };
-                // The document's items are lent whole to the elements function and taken back,
-                // never copied.
-                let mut doc = Map::new();
-                doc.insert("items".into(), Value::Object(std::mem::take(items)));
-                let mut doc = Value::Object(doc);
-                let plant = planted
-                    .each_per_triangle
-                    .then_some("each_face_per_triangle");
-                let listed = hook(&doc, b, &doc["items"][b], &each.part, &each.domain, plant);
-                if let Value::Object(lent) = doc["items"].take() {
-                    *items = lent;
-                }
                 match listed {
                     Ok(list) if list.len() as u64 <= MAX_REPEAT => Some(list),
                     Ok(list) => {
@@ -586,6 +602,16 @@ pub(super) fn expand_one(
                     }
                 }
             }
+            for (k, v) in params.iter_mut() {
+                programs::own_steps(k, v, id, &step_ids);
+            }
+            if let Some(bound) = step
+                .logic
+                .as_ref()
+                .filter(|_| planted.module != Some(programs::BINDS_NO_READS))
+            {
+                params.insert("reads".into(), bound.reads_of(id));
+            }
             // A film recipe's shot, marker, strip or transition: an entry of that map, its params
             // its fields, at the derived ID.
             if let Some(section) = section_of(&step.op) {
@@ -659,7 +685,11 @@ pub(super) fn expand_one(
                 }
             }
             // Its own parent and adjustments over the instance's (#142).
-            for (key, t) in [("parent", &step.parent), ("adjust", &step.adjust)] {
+            for (key, t) in [
+                ("parent", &step.parent),
+                ("adjust", &step.adjust),
+                ("drivers", &step.drivers),
+            ] {
                 let Some(t) = t else { continue };
                 match t.eval_in(&scope, spent) {
                     Ok(v) => {
@@ -972,4 +1002,39 @@ pub(super) fn expand_one(
         report: Map::new(),
         passed,
     })
+}
+
+fn elements_of(
+    each: &Each,
+    inputs: &mut Map<String, Value>,
+    items: &mut Map<String, Value>,
+    resolved: &Resolved<'_>,
+    planted: Planted,
+) -> Option<(String, Result<Vec<Value>, String>)> {
+    let b = inputs.get(&each.input)?.as_str()?.to_string();
+    let hook = super::super::kind_text(items.get(&b)?)
+        .and_then(|k| k.rsplit_once('@'))
+        .and_then(|(full, _)| resolved.elements.get(full))?;
+    let mut doc = Map::new();
+    doc.insert("items".into(), Value::Object(std::mem::take(items)));
+    doc.insert("inputs".into(), Value::Object(std::mem::take(inputs)));
+    let mut doc = Value::Object(doc);
+    let plant = planted
+        .each_per_triangle
+        .then_some("each_face_per_triangle");
+    let listed = hook(
+        &doc,
+        &b,
+        &doc["items"][b.as_str()],
+        &each.part,
+        &each.domain,
+        plant,
+    );
+    if let Value::Object(lent) = doc["items"].take() {
+        *items = lent;
+    }
+    if let Value::Object(lent) = doc["inputs"].take() {
+        *inputs = lent;
+    }
+    Some((b, listed))
 }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build the full deep-show and deep-canvas-scene3d's unit tests with cargo in the checkout's own target, then run them" }

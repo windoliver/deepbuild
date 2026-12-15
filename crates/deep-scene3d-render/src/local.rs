@@ -11,6 +11,7 @@ use deep_canvas_scene3d::ies::{Distribution, HEIGHT, MOST, WIDTH};
 use deep_canvas_scene3d::light::{Light, SHADED};
 use deep_canvas_scene3d::scene::{Scene, Solid, SolidOp};
 use deep_canvas_scene3d::tiles::{self, ATLAS};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::shadow::{self, LocalMap, FORMAT};
@@ -54,6 +55,8 @@ pub struct Planted {
     pub filter_in_texels: bool,
     pub sun_acne: bool,
     pub sun_dropped_grazing: bool,
+    pub binds_first_sun: bool,
+    pub swaps_shadow_ids: bool,
     /// #2034: slots fill in the order the scene holds its lights.
     pub tile_arrival_order: bool,
     /// #2034: every shaded light keeps the fixed rule's 2 spots, past them dropped, tiles or not.
@@ -149,7 +152,7 @@ pub fn hash_caster(s: &Solid, h: &mut impl Hasher) {
     for v in s.model.iter().flatten() {
         v.to_bits().hash(h);
     }
-    s.mask.map(|m| (m.level, m.lower)).hash(h);
+    s.mask.map(|m| (m.level, m.lower, m.pair)).hash(h);
     if let Some(m) = &s.material {
         (m.alpha_mode as u8, m.lobes.transmission > 0.0, m.casts).hash(h);
     }
@@ -245,7 +248,8 @@ pub fn bytes(scene: &Scene) -> u64 {
         .clone()
         .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
     let scores = light::scores(&scene.lights, &scene.camera);
-    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores).kept;
+    let key = scene.sun.as_ref().map(|s| s.id.as_str());
+    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores, key).kept;
     let texel = u64::from(FORMAT.block_copy_size(None).unwrap_or(4));
     let local = |&&(i, _): &&(usize, f64)| scene.lights[i].kind != LightKind::Sun;
     // Shadow tiles hold one atlas, whatever they hold (#2034).
@@ -520,13 +524,13 @@ impl Locals {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let array = t.create_view(&wgpu::TextureViewDescriptor {
+        let array = t.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
         let views = (0..layers.max(1))
             .map(|z| {
-                t.create_view(&wgpu::TextureViewDescriptor {
+                t.counted_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     base_array_layer: z,
                     array_layer_count: Some(1),
@@ -587,10 +591,16 @@ impl Locals {
             let Some(texture) = views.first().map(|v| v.texture()) else {
                 return Vec::new();
             };
-            let read = |layer| crate::read_layer(device, texture, [0, layer], [self.size; 2], texel as u32);
+            let read = |layer| {
+                crate::read_layer(device, texture, [0, layer], [self.size; 2], texel as u32)
+            };
             return (self.list.iter().zip(&self.labels))
                 .filter_map(|(m, id)| {
-                    let faces = m.map.faces.iter().map(|&(offset, _)| read(m.first + offset));
+                    let faces = m
+                        .map
+                        .faces
+                        .iter()
+                        .map(|&(offset, _)| read(m.first + offset));
                     Some((id.clone(), faces.collect::<Option<Vec<_>>>()?.concat()))
                 })
                 .collect();
@@ -687,12 +697,12 @@ impl Tables {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R16Float,
+            format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
         Tables {
-            view: stub.create_view(&wgpu::TextureViewDescriptor {
+            view: stub.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             }),
@@ -714,7 +724,8 @@ impl Tables {
             return false;
         }
         let d = &device.device;
-        if self.texture.is_none() {
+        let made = self.texture.is_none();
+        if made {
             let t = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("scene3d ies"),
                 size: wgpu::Extent3d {
@@ -725,11 +736,11 @@ impl Tables {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::R16Float,
+                format: wgpu::TextureFormat::Rgba16Float,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
-            self.view = t.create_view(&wgpu::TextureViewDescriptor {
+            self.view = t.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
@@ -737,10 +748,10 @@ impl Tables {
         }
         let texture = self.texture.as_ref().expect("made above");
         for (layer, t) in tables.iter().enumerate() {
-            let texels: Vec<u8> = t
-                .table
-                .iter()
-                .flat_map(|v| half(*v).to_le_bytes())
+            let texels: Vec<u8> = (0..t.table.len())
+                .map(|i| t.rgb.get(i).copied().unwrap_or([t.table[i]; 3]))
+                .flat_map(|[r, g, b]| [r, g, b, 1.0])
+                .flat_map(|v| half(v).to_le_bytes())
                 .collect();
             device.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
@@ -756,7 +767,7 @@ impl Tables {
                 &texels,
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(WIDTH as u32 * 2),
+                    bytes_per_row: Some(WIDTH as u32 * 8),
                     rows_per_image: Some(HEIGHT as u32),
                 },
                 wgpu::Extent3d {
@@ -767,8 +778,14 @@ impl Tables {
             );
         }
         self.held = tables.iter().map(|t| t.sha.clone()).collect();
-        true
+        made
     }
+}
+
+pub fn table_layers(l: &deep_canvas_scene3d::light::Light) -> f64 {
+    let at = |l: Option<u32>| l.map_or(0.0, |l| f64::from(l) + 1.0);
+    at(l.distribution.as_ref().map(|t| t.layer))
+        + 32.0 * at(l.function.as_ref().and_then(|f| f.layer))
 }
 
 #[cfg(test)]

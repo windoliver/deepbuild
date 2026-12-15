@@ -35,7 +35,7 @@ impl Hub<'_> {
         sink: &mut Sink,
     ) -> Result<(), Value> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(doc);
         session.load(&mut sched, doc);
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);
@@ -53,10 +53,12 @@ impl Hub<'_> {
         let mut drawn_at = None;
         let waits = self.guard_planted(Guard::ExportGuardWaits);
         let on_cpu = self.guard_planted(Guard::HashesOnCpu);
-        // #231: a 3D film's frames stay on the GPU for a writer that takes GPU surfaces; every
-        // planted program, and an export that keeps its frames' bytes, draws through memory.
+        // #231: a 3D film's frames stay on the GPU for a writer that takes GPU surfaces; every planted
+        // program but #5511's, and an export that keeps its frames' bytes, draws through memory.
         let scenario = self.scenario;
-        let plain = scenario.planted.is_none() && scenario.module_planted.is_none();
+        let module = scenario.module_planted.as_deref();
+        let plain = scenario.planted.is_none()
+            && module.is_none_or(|p| p == crate::scene3d::IGNORES_RAISED);
         #[cfg(feature = "test-export-guards")]
         let plain = plain && !test_guards::reads_frame(doc);
         let on_gpu = plain && !run.readback && deep_canvas_scene3d::scene::has_3d(doc);
@@ -231,6 +233,7 @@ impl Hub<'_> {
                 run.last.extend_from_slice(bytes);
             }
             self.sink_push(sink, &shard.frames, k, bytes, size, key, run)?;
+            run.handed.push(k);
         }
         self.sink_end_shard(sink)
     }
@@ -311,12 +314,14 @@ impl Hub<'_> {
         {
             if !planes {
                 session.push_from(k, seen.hasher.input(), key)?;
+                run.handed.push(k);
                 return Ok(true);
             }
         }
         let at = Instant::now();
         if self.by_surface(sink, seen, k, key)? {
             run.phases.convert += at.elapsed();
+            run.handed.push(k);
             return Ok(true);
         }
         // The planes come through memory, as the frame itself never does.
@@ -329,6 +334,7 @@ impl Hub<'_> {
             run.last.extend_from_slice(&bytes);
         }
         self.sink_push(sink, &shard.frames, k, &bytes, size, key, run)?;
+        run.handed.push(k);
         Ok(true)
     }
 
@@ -371,7 +377,9 @@ impl Hub<'_> {
                 let size = run.size;
                 self.sink_push(sink, frames, k, &run.last, size, key, run)
             }
-        }
+        }?;
+        run.handed.push(k);
+        Ok(())
     }
 
     /// #518: opens the sink's next encode job at `size`, for `frames` when it is a shard's part
@@ -584,7 +592,7 @@ impl Hub<'_> {
                     } else {
                         "mp4"
                     },
-                    nv12,
+                    nv12: nv12 && !super::wide::is_wide(job),
                     opened: None,
                     spent: [0.0; 2],
                     handoff: None,
@@ -872,7 +880,7 @@ pub(super) struct Run {
     pub(super) size: [u16; 2],
     readback: bool,
     pub(super) back: Vec<String>,
-    chapters: Vec<i64>,
+    pub(super) chapters: Vec<i64>,
     pub(super) kept: Vec<Vec<u8>>,
     /// frames.finite's issues: each frame whose float target held a non-finite value.
     pub(super) nonfinite: Vec<Value>,
@@ -883,6 +891,7 @@ pub(super) struct Run {
     pub(super) work: work::Work,
     pub(super) phases: work::Phases,
     last: Vec<u8>,
+    handed: Vec<i64>,
 }
 
 impl Run {
@@ -900,7 +909,24 @@ impl Run {
             work: work::Work::default(),
             phases: work::Phases::default(),
             last: Vec::new(),
+            handed: Vec::new(),
         }
+    }
+
+    pub(super) fn handed(&self, hashes: &[[u8; 32]], first: i64) -> Vec<Value> {
+        let row = |&k: &i64| {
+            let hash = hashes.get(usize::try_from(k - first).ok()?)?;
+            Some(json!({"frame": k, "blake3": super::hex(hash)}))
+        };
+        self.handed.iter().filter_map(row).collect()
+    }
+
+    pub(super) fn handed_before_failing(&mut self, first: i64) -> Option<Vec<Value>> {
+        let hashes = match self.seen.take() {
+            Some(seen) => seen.finish(false).ok()?.0,
+            None => Vec::new(),
+        };
+        Some(self.handed(&hashes, first))
     }
 }
 
@@ -995,7 +1021,7 @@ impl Seen {
     /// through memory for a tool that takes no surface; they are whole only once the frame's
     /// hash is done too, since the GPU runs the frame's work in order.
     #[cfg(target_os = "macos")]
-    fn slotted(&mut self, slot: &deep_gpu::surface::PlanesSlot) -> Result<(), ()> {
+    fn slotted(&mut self, slot: &deep_gpu::export_slot::PlanesSlot) -> Result<(), ()> {
         let (luma, chroma) = slot.planes();
         let sent = self.planes.as_ref().ok_or(())?.into_slot(luma, chroma);
         deep_gpu::wait::poll_until(&self.gpu.device, sent, "export::slotted").map_err(|_| ())?;
@@ -1101,6 +1127,12 @@ fn float_targets(
 pub(super) fn transfer(mut ask: Value, job: &Job) -> Value {
     if job.srgb {
         ask["transfer"] = json!("srgb");
+    }
+    if super::wide::is_wide(job) {
+        ask["color"] = json!(job.color);
+        ask["bit_depth"] = json!(job.bit_depth);
+        ask["mastering"] = job.mastering.clone();
+        ask["format"] = json!(if job.bit_depth > 8 { "p010" } else { "nv12" });
     }
     ask
 }

@@ -192,6 +192,15 @@ The twin is laid in the facts rather than in `core.ts` because the shape's line 
 `find` on it would match only if written character for character as the shape above. Its effect at a claim is the
 one the control names: a hub that hands Codex's `taskList` to Claude Code.
 
+### The second twin, for test 1 (`tasklist-by-name`)
+
+Added once the change landed: the merge base now holds the shape, so test 1 passes there, and the first twin fails only
+test 2. `twins/tasklist-by-name/lines.json` plants the name test back on the shape's own line in
+`packages/hub/src/core.ts`: `adapterOf(agent)` becomes `adapterOf(agent === 'codex' ? 'codex' : 'claude-code')`, the
+old base's choice, so every name but `codex` is read with Claude Code's `taskList`. Test 1 fails on it at the fake's
+first task-item `assert.ok` (its `in_progress` plan step): Codex's assertions pass, the fake's witness passes, and
+`tessoravin`'s `update_plan` plan opens no `task` item. Test 2 passes on it.
+
 Wrong programs test 1 catches once the hub reads the fact: the name test left in place (at the fake); Codex's
 `taskList` for every agent (test 2 at Claude Code); none for a fake (test 1 or 2 at the fake); every status read as
 open (each test's `completed` assertion).

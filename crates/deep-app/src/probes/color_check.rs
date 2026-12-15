@@ -3,10 +3,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use deep_app::color;
-use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::surface::{allocate, Handoff, Path, Shown};
-use gpui_apple::metal_renderer::layer_colorspace;
-use gpui_kit::*;
+use deep_shell::ui::layer_colorspace;
+use deep_shell::ui::*;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSWindowOcclusionState};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -35,9 +34,9 @@ fn statuses() -> Vec<(String, [u8; 3])> {
         .collect()
 }
 
-/// One GPU-layer slot per status, rendered by wgpu and handed to GPUI on the copy path.
+/// One GPU-layer slot per status, rendered by wgpu on the app's device and sampled by the shell, on the copy path.
 fn slots(statuses: &[(String, [u8; 3])]) -> Vec<(Box<dyn Handoff>, Shown)> {
-    let gpu = Gpu::open(Backend::Gpu).expect("the GPU");
+    let gpu = deep_shell::ui::device::gpu().expect("the GPU");
     let device = gpu.device();
     statuses
         .iter()
@@ -89,7 +88,7 @@ impl Render for Swatches {
                         bounds.origin.y + px(16.), // size-literal-exception: the --color-check probe window (#140), no page of the app; review 2027-04-30
                     );
                     let swatch = Bounds::new(at, size(px(SIDE), px(SIDE))); // size-literal-exception: the --color-check probe window (#140), no page of the app; review 2027-04-30
-                    window.paint_surface(swatch, slot.clone());
+                    window.paint_surface(swatch, slot);
                     placed.push(swatch);
                 }
             },
@@ -178,13 +177,14 @@ fn wgpu_swatches(
         ))
     }
     .expect("a surface on the layer");
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        compatible_surface: Some(&surface),
-        ..Default::default()
-    }))
-    .expect("an adapter");
+    let adapter =
+        futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        }))
+        .expect("an adapter");
     let (device, queue) =
-        pollster::block_on(adapter.request_device(&Default::default())).expect("a device");
+        futures::executor::block_on(adapter.request_device(&Default::default())).expect("a device");
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC
@@ -339,8 +339,8 @@ fn read_back(
     tries: u32,
     done: impl FnOnce(Option<image::RgbaImage>, &mut App) + 'static,
 ) {
-    window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
-        Some(frame) => done(Some(image::gpui::from_gpui(frame)), cx),
+    window.on_next_frame(move |window, cx| match deep_app::gpu_view::take_frame() {
+        Some(frame) => done(Some(frame), cx),
         None if tries < 120 => {
             window.refresh();
             read_back(window, cx, tries + 1, done);

@@ -9,6 +9,7 @@ use std::thread;
 
 use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::encode::Pool;
+use deep_gpu::failed::{plant_check, Check};
 use deep_gpu::seam::{Refusal, Startup};
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, View};
@@ -255,6 +256,11 @@ impl Worker {
             }
             "render_call_panics" => *held(&self.planted) = Some(PlantedCall::Panics),
             "slot_never_frees" => deep_gpu::wait::plant_slots_never_free(),
+            "trusts_work_done" => plant_check(Check::TrustsWorkDone),
+            "frees_abandoned_at_once" => plant_check(Check::FreesAbandonedAtOnce),
+            "reads_last_buffer_only" => plant_check(Check::LastBufferOnly),
+            "reads_fence_only" => plant_check(Check::FenceOnly),
+            "poll_stops_at_first_unfinished" => plant_check(Check::StopsAtFirstUnfinished),
             _ => {}
         }
     }

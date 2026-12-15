@@ -22,10 +22,21 @@ use crate::hub::Hub;
 use crate::scene3d::Frame3d;
 use crate::snapshot::Unfit;
 
+pub(crate) mod imports;
+
 fn unfit(code: &'static str, path: impl Into<String>) -> Unfit {
     Unfit {
         code,
         path: path.into(),
+    }
+}
+
+fn drawn_refusal(r: Value) -> Unfit {
+    let reason = r["reason"].as_str().unwrap_or_default();
+    let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
+    match r["code"].as_str() {
+        Some("fill_unresolved") => unfit("fill_unresolved", at),
+        _ => unfit("bad_look", "look/asset"),
     }
 }
 
@@ -55,6 +66,8 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
     ) -> Result<Frame3d, Unfit> {
+        let kept = self.kept_imports(doc);
+        let doc = kept.as_ref().unwrap_or(doc);
         let evidence = self.scenario.evidence.clone();
         let skips = self.scenario.planted == Some(crate::hub::Planted::SkipsMissingMeshAsset);
         let skipped = skips.then(|| skip_missing_meshes(doc, &evidence));
@@ -84,7 +97,7 @@ impl Hub<'_> {
         }
         let Staged { scene, look, .. } = &staged;
         let drawn = deep_groups_render::drawn::frame3(doc, look, &Map::new(), scene, None)
-            .map_err(|r| unfit("bad_look", r["path"].as_str().unwrap_or("look/asset")))?;
+            .map_err(drawn_refusal)?;
         Ok(Frame3d {
             staged,
             drawn,
@@ -132,8 +145,10 @@ impl Hub<'_> {
         }
         let at = field.unwrap_or_else(|| "maps".into());
         let path = root.join(&sha[..2]).join(&sha[2..]);
-        let out =
-            std::env::temp_dir().join(format!("deep-show-map-{}-{sha}-{role}", std::process::id()));
+        let out = std::env::temp_dir().join(format!(
+            "{}-{sha}-{role}",
+            crate::evidence::own("deep-show-map")
+        ));
         let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
                          "bc": cfg!(target_os = "macos") && of.block_format(), "out": out});
         let (reply, _) = self.media_job(DECODE_WORKER, job);

@@ -44,6 +44,7 @@ pub struct Gauge {
 }
 
 /// Every gauge a holder has used in this process, in the order they were first used.
+// cache: entries one per Gauge static, bytes one pointer each
 static LISTED: Mutex<Vec<&'static Gauge>> = Mutex::new(Vec::new());
 
 impl Gauge {

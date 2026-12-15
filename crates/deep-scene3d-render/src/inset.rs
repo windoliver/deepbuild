@@ -52,11 +52,12 @@ fn drawn<'a>(
 /// The texels' format an inset's picture comes in: straight-alpha sRGB codes.
 pub const FORMAT: &str = "rgba8unorm-srgb";
 
-/// The words of the buffer's head: its header and records, then each record's `onto` by the
-/// solids' pick IDs in `picks` (0, which no solid has, for one that draws nothing); each record's
-/// texels at the word it names, after the head, in the records' order.
-fn head(insets: &[(&Projected, &Texels)], picks: &BTreeMap<String, u32>) -> Vec<u32> {
-    let mut out = vec![0u32; HEADER + MAX_PROJECTED * WORDS];
+/// Writes into `out` the buffer's head: its header and records, then each record's `onto` by the
+/// pick IDs in `picks` (0, which no solid has, for one that draws nothing); each record's texels
+/// at the word it names, after the head, in the records' order.
+fn fill_head(insets: &[(&Projected, &Texels)], picks: &BTreeMap<String, u32>, out: &mut Vec<u32>) {
+    out.clear();
+    out.resize(HEADER + MAX_PROJECTED * WORDS, 0);
     out[0] = insets.len() as u32;
     let onto: usize = insets
         .iter()
@@ -111,7 +112,6 @@ fn head(insets: &[(&Projected, &Texels)], picks: &BTreeMap<String, u32>) -> Vec<
             out[e + 22 + i] = (x as f32).to_bits();
         }
     }
-    out
 }
 
 /// What the texel section holds: each drawn picture by its key and the texels' address.
@@ -139,6 +139,7 @@ pub struct Store {
     pub buffer: wgpu::Buffer,
     len: usize,
     head: Vec<u32>,
+    spare_head: Vec<u32>,
     sig: Vec<(String, usize)>,
     /// Whether any unlit inset draws this frame.
     pub unlit: bool,
@@ -160,6 +161,7 @@ impl Store {
             buffer: buffer(d, len),
             len,
             head: vec![0u32; len],
+            spare_head: Vec::new(),
             sig: Vec::new(),
             unlit: false,
         }
@@ -194,7 +196,8 @@ impl Store {
         picks: &BTreeMap<String, u32>,
     ) {
         let drawn = drawn(insets, texels);
-        let head = head(&drawn, picks);
+        let mut head = std::mem::take(&mut self.spare_head);
+        fill_head(&drawn, picks, &mut head);
         self.unlit = drawn.iter().any(|(p, _)| p.unlit);
         if head != self.head {
             deep_gpu::alloc::outside(|| {
@@ -224,7 +227,7 @@ impl Store {
                 )
             });
         }
-        self.head = head;
+        self.spare_head = std::mem::replace(&mut self.head, head);
         self.sig = sig;
     }
 }

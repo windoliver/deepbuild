@@ -31,6 +31,11 @@
     "steps": {
       "type": "boolean",
       "description": "Whether the channel can draw a plan's steps (#1580). Only one that says true gets a card with a plan as its steps, its hash and buttons; any other gets that card as the item view, saying where to answer."
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The provider whose recorded run the kit replays for this fill (#1582), packages/conformance/fixtures/channel/<provider>.json: it calls only the routes that run answered."
     }
   },
   "required": [

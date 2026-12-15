@@ -63,7 +63,7 @@ fn kind(name: &str) -> Option<Kind> {
             classes: &["document"],
             sources: &["keys", "pad", "pointer"],
             edges: &["first", "last"],
-            value: json!({"tag": "u32", "action, stick, trigger or cause": "u32", "repeat, x, dx or value": "i32",
+            value: json!({"tag": "u32", "action, stick, trigger, cause or raw": "u32", "repeat, x, dx or value": "i32",
                 "y or dy": "i32"}),
             fields: json!({"actions": {"go": {"keys": ["KeyW"], "key_repeat": {"delay": 0.1, "rate": 10}, "release": true},
                 "stop": {"keys": ["KeyS"]}}, "look": {"lock_end": true}}),

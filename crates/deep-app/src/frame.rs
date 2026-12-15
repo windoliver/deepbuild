@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde::{Deserialize, Serialize};
 
 use crate::chrome::sizes;
@@ -20,7 +20,7 @@ pub struct Kept {
     /// The frame, `[x, y, w, h]` in that display's points from its top left.
     #[serde(default)]
     pub frame: Option<[f32; 4]>,
-    /// The list's width as you left it.
+    /// The list's width as you left it, at 100% (#1651).
     #[serde(default)]
     pub list: Option<f32>,
     /// A narrow window shows the page, not the list; nothing kept shows the page, where the window opens.
@@ -43,6 +43,7 @@ pub fn read() -> Kept {
 
 thread_local! {
     /// What this process kept last, so an unchanged state writes nothing; `None` until the window keeps its state.
+    // cache: entries 1, bytes one kept window state
     static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
 }
 
@@ -120,7 +121,7 @@ pub fn opening(kept: &Kept, cx: &App) -> (WindowBounds, Option<DisplayId>) {
     let Some(display) = cx
         .displays()
         .into_iter()
-        .find(|display| display.uuid().is_ok_and(|other| other.to_string() == uuid))
+        .find(|display| display.uuid().is_ok_and(|other| other == uuid))
     else {
         return centred();
     };

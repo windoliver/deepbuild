@@ -135,7 +135,7 @@ pub const TABLE: &[Def] = &[
     d("inverse_sqrt@1", X, 4.0, false, ALL),
     d("le@1", A, 1.0, true, ALL),
     d("length@1", X, 6.0, false, ALL),
-    tex("load@1", &["tex", "ixy"], true, ALL),
+    tex("load@1", &["tex", "ixy", "layer"], true, ALL),
     d("log2@1", X, 8.0, false, ALL),
     d("log@1", X, 8.0, false, ALL),
     d("lt@1", A, 1.0, true, ALL),
@@ -169,8 +169,13 @@ pub const TABLE: &[Def] = &[
     // never reachable.
     d("role@1", X, 0.0, false, MATERIAL | PASS),
     d("round@1", X, 1.0, true, ALL),
-    tex("sample@1", &["tex", "uv", "lod"], false, ALL),
-    tex("sample_grad@1", &["tex", "uv", "dx", "dy"], false, ALL),
+    tex("sample@1", &["tex", "uv", "lod", "layer"], false, ALL),
+    tex(
+        "sample_grad@1",
+        &["tex", "uv", "dx", "dy", "layer"],
+        false,
+        ALL,
+    ),
     d("screen_size@1", NONE, 0.0, false, MATERIAL | PASS),
     d("screen_uv@1", NONE, 1.0, false, MATERIAL | PASS),
     d("seed@1", NONE, 0.0, true, ALL),
@@ -1071,9 +1076,8 @@ pub fn cells(p: &[f64], seed: u32, jitter: f64, metric: Metric, period: [u32; 3]
     best
 }
 
-/// The most points a `spline@1` takes, and the pieces its table holds.
+/// The most points a `spline@1` takes.
 pub const SPLINE_POINTS: usize = 16;
-pub const SPLINE_PIECES: usize = SPLINE_POINTS - 1;
 
 /// A `spline@1`'s points, checked: 2 to 16 `[x, y]` pairs of finite numbers, x strictly rising.
 pub fn spline_points(v: &Value) -> Result<Vec<[f64; 2]>, String> {

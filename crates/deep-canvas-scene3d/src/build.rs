@@ -7,6 +7,9 @@
 use deep_canvas::registry::{Applies, Keyed, Registrar};
 use deep_canvas::schedule::core_ops::Edits;
 use deep_canvas::schedule::{canonical, Canonical, OpError, Val, View};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
 use serde_json::{json, Map, Value};
 
 use crate::builders::{self, Ctx, Plants};
@@ -63,9 +66,20 @@ impl Canonical for Shaded {
     }
 }
 
-/// The spec of `kind`, made for this read alone (no table outlives a call).
-pub fn spec_of(kind: &str) -> Option<Spec> {
-    spec::of(kind)
+/// cache: entries 29, bytes 4_194_304
+static SPECS: OnceLock<BTreeMap<&'static str, Arc<Spec>>> = OnceLock::new();
+
+pub fn spec_of(kind: &str) -> Option<Arc<Spec>> {
+    let specs = SPECS.get_or_init(|| {
+        spec::SCENE3D
+            .iter()
+            .filter_map(|&k| Some((k, Arc::new(spec::of(k)?))))
+            .collect()
+    });
+    specs
+        .get(kind)
+        .cloned()
+        .or_else(|| spec::of(kind).map(Arc::new))
 }
 
 fn kind_of(item: &Value) -> &str {
@@ -100,7 +114,7 @@ pub fn has_shading(_: &Value, _: &str, item: &Value) -> bool {
 
 /// The items a builder reads: a tube's curve, a sweep's, and each enabled modifier's (Modifier: "A
 /// disabled modifier reads nothing").
-fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
+pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let mut out = stack::refs(item, planted);
     for at in ["/params/path", "/params/along/curve", "/params/of"] {
         if let Some(p) = item.pointer(at).and_then(Value::as_str) {
@@ -260,8 +274,7 @@ pub(crate) fn fault(id: &str, path: String) -> OpError {
         let e = OpError::new(code, at);
         return match serde_json::from_str::<Value>(found) {
             Ok(mut found) => {
-                // #1928: an offset's refusal names its item too.
-                if code == crate::faces::TOO_WIDE {
+                if code == crate::faces::TOO_WIDE || crate::bevel::params::CODES.contains(&code) {
                     found["item"] = json!(id);
                 }
                 e.with(found)
@@ -280,6 +293,7 @@ pub(crate) fn code_of(code: &str) -> &'static str {
         .chain(crate::contributed::CODES)
         .chain(crate::attrs::CODES)
         .chain([crate::faces::TOO_WIDE])
+        .chain(crate::bevel::params::CODES)
         .chain(crate::bind::CODES)
         .find(|c| *c == code)
         .unwrap_or("out_of_range")
@@ -330,9 +344,12 @@ pub fn built(
     if planted == Some(crate::attrs::KEPT_AS_F32) {
         crate::attrs::kept_as_f32(&mut last);
     }
-    let declared = stack::estimate(counts, item, &|k| {
-        Ok(stack::apply(mesh.clone(), &stack::prefix(item, k), doc, id, t, run)?.0)
-    })?;
+    let declared = stack::estimate(
+        counts,
+        item,
+        &|k| Ok(stack::apply(mesh.clone(), &stack::prefix(item, k), doc, id, t, run)?.0),
+        crate::bevel::params::plants(planted),
+    )?;
     Ok(Built {
         kind,
         built: Some(mesh),
@@ -354,6 +371,9 @@ fn kept(v: &View<'_>, array: &str) -> Vec<Option<crate::bind::Bind>> {
 }
 
 fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.built")? {
+        return v.write("scene3d.built", last);
+    }
     let id = v.id().unwrap_or_default().to_string();
     let item = item_at(v)?;
     let doc = v.document()?;
@@ -366,7 +386,7 @@ fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
         ..Default::default()
     };
     let out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
-    v.write("scene3d.built", Val::typed(out))
+    crate::still::write_seen(v, "scene3d.built", Val::typed(out))
 }
 
 fn run_scene3d_live(v: &mut View<'_>) -> Result<(), OpError> {

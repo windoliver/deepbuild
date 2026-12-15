@@ -119,7 +119,8 @@ impl Graph {
             }
             out
         };
-        let total = |x: &[[f64; 3]], y: &[[f64; 3]]| x.iter().zip(y).map(|(a, b)| dot(*a, *b)).sum::<f64>();
+        let total =
+            |x: &[[f64; 3]], y: &[[f64; 3]]| x.iter().zip(y).map(|(a, b)| dot(*a, *b)).sum::<f64>();
         let mut blocks = vec![[[0.0f64; 3]; 3]; n];
         for &i in &whole {
             let b = &self.bonds[i];
@@ -128,16 +129,42 @@ impl Graph {
                 for (row, m) in blocks[end].iter_mut().enumerate() {
                     for (col, v) in m.iter_mut().enumerate() {
                         let eye = if row == col { SHEAR_STIFFNESS } else { 0.0 };
-                        *v += k * (eye + (STIFFNESS - SHEAR_STIFFNESS) * b.normal[row] * b.normal[col]);
+                        *v += k
+                            * (eye + (STIFFNESS - SHEAR_STIFFNESS) * b.normal[row] * b.normal[col]);
                     }
                 }
             }
         }
-        let inverses: Vec<[[f64; 3]; 3]> = blocks.iter().zip(fixed).map(|(m, f)| if *f { [[0.0; 3]; 3] } else { inverse(m) }).collect();
-        let precondition = |r: &[[f64; 3]]| -> Vec<[f64; 3]> { r.iter().zip(&inverses).map(|(v, m)| m.map(|row| dot(row, *v))).collect() };
-        let mut u: Vec<[f64; 3]> = (0..n).map(|i| if fixed[i] { [0.0; 3] } else { self.shifts[i].map(f64::from) }).collect();
+        let inverses: Vec<[[f64; 3]; 3]> = blocks
+            .iter()
+            .zip(fixed)
+            .map(|(m, f)| if *f { [[0.0; 3]; 3] } else { inverse(m) })
+            .collect();
+        let precondition = |r: &[[f64; 3]]| -> Vec<[f64; 3]> {
+            r.iter()
+                .zip(&inverses)
+                .map(|(v, m)| m.map(|row| dot(row, *v)))
+                .collect()
+        };
+        let mut u: Vec<[f64; 3]> = (0..n)
+            .map(|i| {
+                if fixed[i] {
+                    [0.0; 3]
+                } else {
+                    self.shifts[i].map(f64::from)
+                }
+            })
+            .collect();
         let held = resist(&u);
-        let mut r: Vec<[f64; 3]> = (0..n).map(|i| if fixed[i] { [0.0; 3] } else { [0, 1, 2].map(|k| load[i][k] - held[i][k]) }).collect();
+        let mut r: Vec<[f64; 3]> = (0..n)
+            .map(|i| {
+                if fixed[i] {
+                    [0.0; 3]
+                } else {
+                    [0, 1, 2].map(|k| load[i][k] - held[i][k])
+                }
+            })
+            .collect();
         let mut z = precondition(&r);
         let mut p = z.clone();
         let mut rz = total(&r, &z);
@@ -168,19 +195,28 @@ impl Graph {
         let mut out = Vec::new();
         for &i in &whole {
             let b = &self.bonds[i];
-            let moved = [0, 1, 2].map(|k| f64::from(self.shifts[b.b][k]) - f64::from(self.shifts[b.a][k]));
+            let moved =
+                [0, 1, 2].map(|k| f64::from(self.shifts[b.b][k]) - f64::from(self.shifts[b.a][k]));
             let (along, across) = b.split(moved);
             let k = b.per_length();
             let axial = k * STIFFNESS * along;
             let shear = k * SHEAR_STIFFNESS * length(across);
             let s = &b.strength;
-            let modes = [(axial.max(0.0), s.tension), ((-axial).max(0.0), s.compression), (shear, s.shear)];
+            let modes = [
+                (axial.max(0.0), s.tension),
+                ((-axial).max(0.0), s.compression),
+                (shear, s.shear),
+            ];
             let past = modes
                 .iter()
                 .map(|(f, limit)| (per_area(s, *f, b.area), *limit))
                 .find(|(stress, limit)| stress > limit);
             if let Some((stress, strength)) = past {
-                out.push(Loaded { bond: i, stress, strength });
+                out.push(Loaded {
+                    bond: i,
+                    stress,
+                    strength,
+                });
             }
         }
         out

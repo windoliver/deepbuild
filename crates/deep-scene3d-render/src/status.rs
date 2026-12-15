@@ -11,6 +11,7 @@
 use std::sync::{Arc, Mutex};
 
 use bytemuck::{Pod, Zeroable};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Pass, Resolution};
@@ -240,7 +241,7 @@ impl Stage {
                     wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 )
             });
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.layer_texture = Some((texture, view, layer.size));
         }
         let (texture, view, _) = self.layer_texture.as_ref().expect("made above");
@@ -307,12 +308,12 @@ impl Stage {
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         );
         self.arm(device, guard, false);
-        let bind = self.guard_bind(device, &source.create_view(&Default::default()));
+        let bind = self.guard_bind(device, &source.counted_view(&Default::default()));
         let mut encoder = d.create_command_encoder(&Default::default());
         full_pass(
             &mut encoder,
             GUARD_PASS,
-            &target.create_view(&Default::default()),
+            &target.counted_view(&Default::default()),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             &self.guard_f32,
             &bind,

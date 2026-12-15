@@ -50,6 +50,23 @@ pub fn i420(planes: &[u8], w: usize, h: usize, rotation: u16) -> Cow<'_, [u8]> {
     )
 }
 
+pub fn i420_16(planes: &[u8], w: usize, h: usize, rotation: u16) -> Cow<'_, [u8]> {
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    if rotation == 0 || planes.len() < 2 * (w * h + 2 * cw * ch) {
+        return Cow::Borrowed(planes);
+    }
+    let (y, rest) = planes.split_at(2 * w * h);
+    let (u, v) = rest.split_at(2 * cw * ch);
+    Cow::Owned(
+        [
+            plane(y, (w, h), 2, rotation),
+            plane(u, (cw, ch), 2, rotation),
+            plane(&v[..2 * cw * ch], (cw, ch), 2, rotation),
+        ]
+        .concat(),
+    )
+}
+
 /// NV12 planes (Y, then Cb and Cr interleaved) of a `w` × `h` frame, `w` and `h` even, turned;
 /// unturned, the same buffer, so a live frame is never copied for nothing.
 #[cfg(target_os = "macos")]

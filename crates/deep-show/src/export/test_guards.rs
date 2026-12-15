@@ -56,6 +56,54 @@ pub(crate) fn nonfinite_at(doc: &Value, k: i64) -> Vec<(String, [u32; 2])> {
         .collect()
 }
 
+pub(crate) const VALIDATION_ERROR: &str = "test.validation_error@1";
+
+pub(crate) fn validation_error_at(doc: &Value, t: i64) -> Option<i64> {
+    let k = frame_of(doc, t);
+    items(doc, VALIDATION_ERROR)
+        .any(|(_, p)| p["frame"].as_i64() == Some(k))
+        .then_some(k)
+}
+
+pub(crate) fn magenta(rgba: &mut [u8]) {
+    for px in rgba.as_chunks_mut::<4>().0 {
+        *px = [255, 0, 255, 255];
+    }
+}
+
+pub(crate) fn linear_magenta(color: &mut [u8]) {
+    let one = 1f32.to_le_bytes();
+    let zero = 0f32.to_le_bytes();
+    for px in color.as_chunks_mut::<16>().0 {
+        *px = [one, zero, one, one].concat().try_into().expect("16 bytes");
+    }
+}
+
+pub(crate) fn clear_magenta(device: &deep_gpu::device::Device, texture: &wgpu::Texture) {
+    use deep_gpu::counted::CountedView as _;
+    let view = texture.counted_view(&wgpu::TextureViewDescriptor::default());
+    let mut encoder = device.device.create_command_encoder(&Default::default());
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(VALIDATION_ERROR),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color {
+                    r: 1.0,
+                    g: 0.0,
+                    b: 1.0,
+                    a: 1.0,
+                }),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    device.queue.submit([encoder.finish()]);
+}
+
 pub(crate) const LEDGERED: &[&str] = &["test.divide@1"];
 
 pub(crate) fn divided(doc: &Value) -> Vec<[u32; 4]> {
@@ -79,6 +127,7 @@ pub(crate) fn divided(doc: &Value) -> Vec<[u32; 4]> {
 }
 
 /// How many times this process has drawn each redraw item's frame.
+// cache: entries one per test.redraw@1 item and frame drawn, bytes 48 each
 static DRAWN: Mutex<BTreeMap<(String, i64), u32>> = Mutex::new(BTreeMap::new());
 
 /// Paints each `test.redraw@1` rect into frame `k`'s straight RGBA rows at `size`, its `box` in

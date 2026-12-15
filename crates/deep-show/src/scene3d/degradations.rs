@@ -20,6 +20,7 @@ pub(crate) const PLANTED: &[&str] = &[
     ENCODE_NEVER_RECORDED,
 ];
 
+// fixed: the features the --withhold start arguments name
 static WITHHELD: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
 pub(crate) fn withhold(feature: &str) -> Result<(), ()> {

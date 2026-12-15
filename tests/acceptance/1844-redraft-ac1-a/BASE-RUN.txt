@@ -1,0 +1,90 @@
+#1844 AC1 blind redraft (#1844.9469992e) on its base 16157953f7 (main's f982cff48a plus tests/acceptance/1844/ and its
+base-run record), with only this folder added, Dec 9 2026 (UTC), Node 24.22.0, toolchain 1.99.1, macOS 27.2, on an
+18-core Mac shared with other sessions (1-minute load 16 to 35 while it ran). The screen was unlocked (ioreg:
+IOConsoleLocked false, no CGSSessionScreenIsLocked). The workspaces were built from this checkout. Home folders are
+written ~, temp folders <tmp>.
+
+  CARGO_TARGET_DIR=<this checkout>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1844-redraft-ac1-a --no-file-parallelism --reporter=verbose --testTimeout=600000
+
+One run: about 38 min waiting for the test grant, then 563 s, most of it the one build grant and the builds of deep-hook,
+deep-drive and deep-app (env-plants) into this checkout's target. Exit 1.
+
+Result: FAIL, for the criterion's own reasons, naming the ask.
+
+  Clean test: the card read "Answered: Plain files" 34 ms after the press, while the socket held the answer and before
+    the hub replied; and after the hub's refusal the card never held the hub's reason, "the signature's at doesn't hold
+    (it was signed at <ms>, more than 10 minutes from now)" (taken from the reply's error.remediation, not empty), but
+    the base's "Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it." (the app reads the
+    refusal's message, which the hub's reply doesn't carry). No "Answered" was in force 2 s after the refusal: the base
+    drops the receipt then. "Presented again unarmed" wasn't judged, as no read said why.
+  Plant test (refused-keeps-answered): failed first on the clean run, as the base's clean run already fails, so the
+    plant can't be told from it. The plant doesn't exist on the base; that's expected.
+
+The run, as vitest printed it, paths redacted:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844-redraft-ac1-a
+
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why in the hub's words and is presented again unarmed when it does 561731ms
+   → ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 34 ms after the press, before the hub replied: "Answered: Plain files"
+ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card never says why in the hub's words ("the signature's at doesn't hold (it was signed at 1796858939386, more than 10 minutes from now)"); after the refusal it reads "Pick one", "Which store keeps the release notes?", "Answering saves it for this project (shop)", "SQLite", "armed", "Plain files", "armed", "Default: SQLite · at Fri 22:57", "Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.": expected [ …(2) ] to deeply equal []
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 1ms
+   → the clean run already fails, so the plant can't be told from it: ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 34 ms after the press, before the hub replied: "Answered: Plain files"
+ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card never says why in the hub's words ("the signature's at doesn't hold (it was signed at 1796858939386, more than 10 minutes from now)"); after the refusal it reads "Pick one", "Which store keeps the release notes?", "Answering saves it for this project (shop)", "SQLite", "armed", "Plain files", "armed", "Default: SQLite · at Fri 22:57", "Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.": expected [ …(2) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why in the hub's words and is presented again unarmed when it does
+AssertionError: ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 34 ms after the press, before the hub replied: "Answered: Plain files"
+ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card never says why in the hub's words ("the signature's at doesn't hold (it was signed at 1796858939386, more than 10 minutes from now)"); after the refusal it reads "Pick one", "Which store keeps the release notes?", "Answering saves it for this project (shop)", "SQLite", "armed", "Plain files", "armed", "Default: SQLite · at Fri 22:57", "Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.": expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: the card read \"Answered\" 34 ms after the press, before the hub replied: \"Answered: Plain files\"",
++   "ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: the card never says why in the hub's words (\"the signature's at doesn't hold (it was signed at 1796858939386, more than 10 minutes from now)\"); after the refusal it reads \"Pick one\", \"Which store keeps the release notes?\", \"Answering saves it for this project (shop)\", \"SQLite\", \"armed\", \"Plain files\", \"armed\", \"Default: SQLite · at Fri 22:57\", \"Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.\"",
++ ]
+
+ ❯ refused.test.ts:122:43
+    120|   it(`${ID} with the hub refusing the answer, the card never reads "An…
+    121|     const { failures, unsure } = await cleanRun();
+    122|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+    123|     if (unsure.length) inconclusive(unsure.join('\n'));
+    124|   }, 300 * MINUTE);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask
+AssertionError: the clean run already fails, so the plant can't be told from it: ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card read "Answered" 34 ms after the press, before the hub replied: "Answered: Plain files"
+ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 ("Which store keeps the release notes?"), answered Plain files on its card and refused by the hub: the card never says why in the hub's words ("the signature's at doesn't hold (it was signed at 1796858939386, more than 10 minutes from now)"); after the refusal it reads "Pick one", "Which store keeps the release notes?", "Answering saves it for this project (shop)", "SQLite", "armed", "Plain files", "armed", "Default: SQLite · at Fri 22:57", "Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.": expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: the card read \"Answered\" 34 ms after the press, before the hub replied: \"Answered: Plain files\"",
++   "ask:01M9EGDQQ00Q7ED8FYXPHHJ0D1 (\"Which store keeps the release notes?\"), answered Plain files on its card and refused by the hub: the card never says why in the hub's words (\"the signature's at doesn't hold (it was signed at 1796858939386, more than 10 minutes from now)\"); after the refusal it reads \"Pick one\", \"Which store keeps the release notes?\", \"Answering saves it for this project (shop)\", \"SQLite\", \"armed\", \"Plain files\", \"armed\", \"Default: SQLite · at Fri 22:57\", \"Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.\"",
++ ]
+
+ ❯ refused.test.ts:128:127
+    126|   it(`${ID} a planted card that keeps "Answered" after the hub refused…
+    127|     const before = await cleanRun();
+    128|     expect(before.failures, `the clean run already fails, so the plant…
+       |                                                                                                                               ^
+    129|     const planted = await answerTheHubRefuses(PLANT);
+    130|     const caught = planted.failures.filter((f) => f.startsWith(planted…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:19:56
+   Duration  562.98s (tests 100%)
+

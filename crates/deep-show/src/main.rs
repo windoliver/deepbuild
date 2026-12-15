@@ -16,6 +16,7 @@ mod call_fields;
 mod caption_design;
 mod capture;
 use call_fields::{eval_rows, rect, strings};
+use shipped_panels::shipped_panels;
 mod clip;
 mod clock;
 mod costs;
@@ -38,6 +39,7 @@ mod film_operator;
 mod film_viewer;
 mod films;
 mod forms;
+mod formula;
 mod frames;
 mod function;
 mod gate;
@@ -100,10 +102,12 @@ mod seams;
 mod serve;
 mod shaper;
 mod shared;
+mod shipped_panels;
 mod sizes;
 mod snapshot;
 mod spatial;
 mod spawn;
+mod start_args;
 mod states;
 mod stepped;
 mod steps;
@@ -160,12 +164,12 @@ use required_dependencies::{
     logic_needs_physics, loop_registers_effects_audit, sandbox_needs_logic,
 };
 use shared::{Clock, CommitFault, Quota};
+use start_args::{start_args, StartPlanted};
 
 fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
-/// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
@@ -309,12 +313,6 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     })
 }
 
-/// A call's backend: one of the kit's.
-fn backend(c: &Map<String, Value>) -> Option<String> {
-    let b = c.get("backend")?.as_str()?;
-    kit::BACKENDS.contains(&b).then(|| b.to_string())
-}
-
 /// Who a call acts as: an agent's session or `deep show` from a process tree, or no one.
 fn acting(c: &Map<String, Value>) -> Option<Option<Via>> {
     match (c.get("session"), c.get("peer")) {
@@ -335,6 +333,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     }
     if let Some(p) = ports::parse_call(name, c) {
         return Some(Call::Ports(Box::new(p)));
+    }
+    if let Some(h) = input::hands::session::parse_call(name, c) {
+        return Some(Call::Ring(Box::new(ring::RingCall::Hands(Box::new(h)))));
     }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
@@ -363,6 +364,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "close" => return Some(Call::Close(doc()?)),
         "session_table" => return Some(Call::SessionTable),
+        "review_kit" | "kit_run" => return review::parse_call(name, c).map(Call::Review),
         "encode_qualify" => return Some(Call::EncodeQualify(c.get("tool")?.as_str()?.to_string())),
         "frame_hash" | "frame_planes" => {
             let frames = c.get("frames")?.as_array()?.iter().map(|f| {
@@ -519,7 +521,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
         "export_plan" => return Some(Call::ExportPlan),
-        "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
+        "geometry" | "projected" => return geometry::projected::call(name, c),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
@@ -646,13 +648,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
-            let view = match c.get("view") {
-                None => Map::new(),
-                Some(v) => v.as_object()?.clone(),
-            };
-            if view.keys().any(|k| k != "locale" && k != "reduced_motion") {
-                return None;
-            }
+            let view = frames::view_of(c)?;
             return Some(Call::Eval(Box::new(Eval {
                 debug_text: flag("debug_text")?,
                 doc: doc()?,
@@ -676,7 +672,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
         "frames" => {
-            // #856: a whole revision arriving at a frame's latch.
+            let view = frames::view_of(c)?;
             let revise = match c.get("revise") {
                 None => None,
                 Some(r) => Some((
@@ -693,6 +689,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 revise,
                 pixels: flag("pixels")?,
                 timings: flag("timings")?,
+                view,
             })));
         }
         "settle" => {
@@ -704,12 +701,13 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 via,
                 doc: doc()?,
                 patches: c.get("patches")?.as_array()?.clone(),
+                calibrate: c.get("calibrate").and_then(Value::as_bool).unwrap_or(false),
             })));
         }
         // #854's perf lane reads the core directly, bound to no session or plug-in: the summary or a
         // paged read. Every other deep_query is #411's, the agent's or a check plug-in's.
         "deep_query" if c.get("session").is_some() || c.get("plugin").is_some() => {
-            return query_call(c).map(|q| Call::SceneQuery(Box::new(q)));
+            return query::pixels(c).or_else(|| query_call(c).map(Box::new).map(Call::SceneQuery));
         }
         "deep_query" => {
             let page = match c.get("page") {
@@ -768,6 +766,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
+        "formula" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {
@@ -795,14 +794,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden" => {
             return Some(Call::Golden {
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "record" => {
             return Some(Call::Record {
                 via: acting(c)?,
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "goldens" => {
@@ -907,7 +906,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             })
             .collect::<Option<_>>()?,
     };
-    let size = px_size(c.get("size"), |n| (1..=8192).contains(n))?;
     let show = Box::new(Show {
         via,
         doc: c.get("doc")?.as_str()?.to_string(),
@@ -919,9 +917,10 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         },
         removes: strings(c.get("removes"))?,
         t: optional(c.get("t"), |t| flicks(t.as_str()?))?.unwrap_or(0),
-        size,
+        size: px_size(c.get("size"), |n| (1..=8192).contains(n))?,
         include,
         check: optional(c.get("check"), Value::as_bool)?.unwrap_or(false),
+        dry_run: optional(c.get("dry_run"), Value::as_bool)?.unwrap_or(false),
         claim: optional(c.get("claim"), |h| Some(h.as_str()?.to_string()))?,
     });
     // #411: a diagnostic mode, one of the closed list.
@@ -1035,7 +1034,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     Some(placement::Display {
                         uuid: d.get("uuid")?.as_str()?.to_string(),
                         bounds: rect(d.get("bounds"))?,
-                        // At least one flick per frame.
                         refresh_hz: d
                             .get("refresh_hz")?
                             .as_i64()
@@ -1152,8 +1150,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         }),
     };
     let mut placement_planted = placement::Planted::default();
-    // #420's wrong programs live in scene3d's and the building module's operators, #453's in the
-    // loop module's geometry.shading, #535's in the data module's mapping and deep-show.
+    // #420's, #453's and #535's wrong programs live in the modules' operators and deep-show.
     let module_planted = input
         .get("planted")
         .and_then(Value::as_str)
@@ -1171,16 +1168,16 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
-                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p)
+                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p) || *p == input::VIEW_SKIPS_INSTANCES
                 // #540's in the input module's point control and scene3d's pointer math.
                 || deep_canvas_input::point::PLANTED.contains(p)
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p)
-                || deep_canvas_input::scroll::PLANTED.contains(p)
+                || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
@@ -1188,20 +1185,21 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
                 || *p == deep_canvas_marks::entries::FIT_SKIPS_ENTRIES
-                || entries::PLANTED.contains(p)
+                || entries::PLANTED.contains(p) || frames::disclosure::PLANTED.contains(p)
                 || deep_net::PLANTED.contains(p)
                 || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
                 // #265's trail that keeps the points a copy read from predicted steps.
                 || *p == net::TRAIL_KEEPS_PREDICTED
+                || net::outside::PLANTED.contains(p)
                 // #225's in the data module's integrator; #2450's in its reading of axis titles.
                 || *p == deep_canvas_marks::vector_field::PLANTED_EULER
                 || *p == deep_canvas_marks::axes3d::TAKES_ANY_KIND
                 // #548's deep_query region map that lays the reads out by name.
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
-                || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
+                || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1238,9 +1236,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reply_without_digest" => Planted::ReplyWithoutDigest,
                 "reads_wasm_bytes" => Planted::ReadsWasmBytes,
                 "start_on_at_first_frame" => Planted::StartOnAtFirstFrame,
+                "prove_reads_current_choice" => Planted::ProveReadsCurrentChoice,
+                "hatch_seed_follows_playback" => Planted::HatchSeedFollowsPlayback,
                 "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
                 "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
                 "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
+                "frames_reports_nodes_in_ui_ms" => Planted::FramesReportNodesInUiMs,
                 "sweep_poses_assemblies_at_rest" => Planted::SweepPosesAssembliesAtRest,
                 "pick_selects_item" => Planted::PickSelectsItem,
                 "variant_pick_writes_revision" => Planted::VariantPickWritesRevision,
@@ -1356,6 +1357,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reloads_revision" => Planted::ReloadsRevision,
                 "rebuilds_draw_list" => Planted::RebuildsDrawList,
                 "repaints_every_mark" => Planted::RepaintsEveryMark,
+                "resolves_in_pass_encoder" => Planted::ResolvesInPassEncoder,
                 "background_at_live_priority" => Planted::BackgroundAtLivePriority,
                 "accepts_every_sample_rate_8_to_192k" => Planted::AcceptsEverySampleRate8To192k,
                 "prefix_reads_final" => Planted::PrefixReadsFinal,
@@ -1370,6 +1372,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
                 "prices_pixels_alone" => Planted::PricesPixelsAlone,
+                "charges_every_pass" => Planted::ChargesEveryPass,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -1437,6 +1440,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
+                "render_back_keeps_first_ranks" => Planted::RenderBackKeepsFirstRanks,
                 // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
@@ -1450,7 +1454,11 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
-                other => terminal::planted(other)?,
+                "ladder_pinned_top" => Planted::LadderPinnedTop,
+                "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
+                "check_beside_patch" => Planted::CheckBesidePatch,
+                "beside_panics" => Planted::BesidePanics,
+                other => terminal::planted(other).or_else(|| hub::session_planted(other))?,
             }),
         },
     };
@@ -1618,11 +1626,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         installed,
         plugin_entries,
         gallery: optional(input.get("gallery"), |g| Some(PathBuf::from(g.as_str()?)))?,
-        review_model: optional(input.get("review_model"), |m| {
-            m.get("name")?.as_str()?;
-            m.get("replies")?.as_array()?;
-            Some(m.clone())
-        })?,
+        review_model: review::model(input.get("review_model"))?,
         corpus_runs,
         sessions,
         processes,
@@ -1695,19 +1699,9 @@ fn read_line(line: &str) -> Option<(Map<String, Value>, Scenario)> {
 
 mod answer;
 use answer::*;
+mod screen;
+use screen::screen;
 mod canvas_side;
-
-#[cfg(target_os = "macos")]
-fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
-    let mut hub = hub::Hub::new(scenario, startup);
-    let replies = hub.run_calls();
-    window::draw(&mut hub, replies, out, t, scale)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn screen(_: &Scenario, _: &Startup, _: &str, _: i64, _: f64) -> Value {
-    json!({"ok": false, "code": "unsupported_platform"})
-}
 
 /// `live` (#376): the screen-reader smoke run's window, on macOS; with a `live` object (#140),
 /// the window paced, watched, read back and played to as it asks. The run keeps its scenario
@@ -1724,6 +1718,7 @@ fn live(startup: &'static Startup, line: &str) -> Value {
             live::show(&mut hub)
         }
         Some(options) => match watch::parse(options, call) {
+            // fixed: the live run's scenario, from the one line it reads
             Some(options) => watch::run(Box::leak(Box::new(scenario)), startup, options),
             None => bad_input(),
         },
@@ -1761,8 +1756,7 @@ fn build_set() -> BuildSet {
     }
 }
 
-/// Whether this build holds a test canvas module: a test build, which logs every read every
-/// operator makes (#387).
+/// Whether this build holds a test canvas module: a test build logs every operator's read (#387).
 const TEST_BUILD: bool = cfg!(any(
     feature = "test-a",
     feature = "test-preview",
@@ -1876,7 +1870,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
         ]);
     }
     if set >= BuildSet::R2 {
-        // Issue #402: the cell grid, on the text module.
         out.push(deep_canvas_cells::module::module());
         // Issue #421: `test-scene3d-tie-by-order` holds the planted implementation in its place.
         #[cfg(feature = "test-scene3d-tie-by-order")]
@@ -2057,7 +2050,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_input::module::with_test_kind("");
         }
     }
-    out.extend(test_registries::modules());
+    test_registries::extend(&mut out);
     #[cfg(feature = "test-leave-out-look")]
     out.retain(|m| m.manifest.name != "look");
     #[cfg(feature = "test-leave-out-text")]
@@ -2245,21 +2238,6 @@ fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
     registry
 }
 
-/// The app's shipped panels, by the IDs its inventory lists (#882): the shipped plug-ins whose
-/// sound the device gate holds (#498).
-fn shipped_panels() -> Vec<&'static str> {
-    static IDS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-    IDS.get_or_init(|| {
-        let inventory: Value = serde_json::from_str(include_str!("../../deep-app/inventory.json"))
-            .expect("the app's inventory is JSON");
-        (inventory["panels"].as_array().into_iter().flatten())
-            .filter_map(|p| p["panel"].as_str())
-            .map(|id| &*Box::leak(id.to_string().into_boxed_str()))
-            .collect()
-    })
-    .clone()
-}
-
 /// Every shipped canvas module's manifest, for the `module` call's dependencies (#402).
 pub fn shipped_manifests() -> Vec<deep_canvas::registry::Manifest> {
     modules(BuildSet::Full)
@@ -2330,7 +2308,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         }
     }
     let mut registry = assemble(build_set(), held)
-        .with_costs(costs)
+        .with_costs(kit::modules::priced(costs))
         .timed(clock_ns);
     if let Some(StartPlanted::Seal(fault)) = planted {
         registry = registry.plant(fault);
@@ -2352,6 +2330,9 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     }
     if cfg!(feature = "test-camera-in-scene3d") {
         registry = registry.plant(Fault::CameraInScene3d);
+    }
+    if cfg!(feature = "test-asset-import-in-canvas") {
+        registry = registry.plant(Fault::AssetImportInCanvas);
     }
     if cfg!(feature = "test-export-target-in-media") {
         registry = registry.plant(Fault::ExportTargetInMedia);
@@ -2423,164 +2404,8 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     })
 }
 
-/// A wrong program reachable only through the startup argument `--planted`: #305's seal that
-/// reads every dependency as required, #387's scheduler that orders steps at one time by
-/// canvas-module name, #388's seal that lets a build without look start, #856's hub that
-/// shapes a long text on the UI thread and its shaped-run cache per document, or #140's network
-/// backends with a fault.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StartPlanted {
-    Seal(Fault),
-    StepsByName,
-    StartsWithoutLook,
-    ShapesOnUiThread,
-    RunPerDocument,
-    /// #140: a network backend with one fault, run through the network seam's suite.
-    Network(seams::NetFault),
-    /// #140: the card that treats unknown occlusion as unobscured.
-    IgnoresUnknownOcclusion,
-    /// #200: the kit of the named registry replaced by one that admits every entry.
-    KitAdmitsAll(&'static str),
-    /// #200: a wrong `deep://registries` listing.
-    Listing(registries::Listing),
-    /// #221: marks2d's relations solved by a planted program.
-    Relations(deep_canvas_marks::relations::Planted),
-    /// #489: motion's constraint kinds solved by a planted program.
-    Constraints(deep_canvas_motion::kit::Planted),
-    /// #412: a wrong deep_kinds listing, sheet, dump, diff or gallery.
-    Kinds(kinds::Planted),
-    /// #415: a wrong first-party layout's cap or validator.
-    Layouts(deep_canvas_sandbox::layouts::Planted),
-    /// #308: the input module with a planted program, whose control@1 entry the kit refuses.
-    Input(&'static str),
-    /// #308: the test control kind test.dial, which the input module fills under
-    /// `test-control-kind`, with a planted program.
-    ControlKind(&'static str),
-    /// #501: a run's wrong program given at startup, as the scenario's `planted` would give it.
-    Run(Planted),
-    MediaRequiresScene3d,
-}
-
 #[cfg(test)]
 mod tests;
-
-/// The arguments after the command: `--planted <name>` and `--costs <path>`, each at most once,
-/// in either order; an unknown name or a stray argument is bad input.
-type StartArgs = (Option<StartPlanted>, Option<String>, Option<PathBuf>);
-
-fn start_args(args: &[String]) -> Result<StartArgs, ()> {
-    let (mut planted, mut costs, mut cache) = (None, None, None);
-    let mut rest = args.get(1..).unwrap_or_default();
-    while let [flag, value, more @ ..] = rest {
-        match flag.as_str() {
-            "--planted" if planted.is_none() => {
-                planted = Some(planted_named(value)?);
-                packs::checked::started(value);
-            }
-            "--costs" if costs.is_none() => costs = Some(value.clone()),
-            // #1901: the folder kept output lives in across processes.
-            "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
-            "--withhold" => scene3d::degradations::withhold(value)?,
-            _ => return Err(()),
-        }
-        rest = more;
-    }
-    if !rest.is_empty() {
-        return Err(());
-    }
-    Ok((planted, costs, cache))
-}
-
-/// The planted twin a startup argument names.
-fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
-    match twin {
-        "treats_every_dependency_required" => {
-            Ok(StartPlanted::Seal(Fault::EveryDependencyRequired))
-        }
-        "admits_frame_json" => Ok(StartPlanted::Seal(Fault::AdmitsFrameJson)),
-        "digest_hashes_private" => Ok(StartPlanted::Seal(Fault::DigestHashesPrivate)),
-        "digest_covers_pins" => Ok(StartPlanted::Seal(Fault::DigestCoversPins)),
-        "digest_covers_version" => Ok(StartPlanted::Seal(Fault::DigestCoversVersion)),
-        "runtime_digest_omits_physics" => Ok(StartPlanted::Seal(Fault::RuntimeOmitsPhysics)),
-        "runtime_digest_hashes_only_shapes" => Ok(StartPlanted::Seal(Fault::RuntimeOnlyShapes)),
-        "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
-        "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
-        "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
-        "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
-        "run_per_document" => Ok(StartPlanted::RunPerDocument),
-        "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),
-        "hashes_every_entry" => Ok(StartPlanted::Seal(Fault::HashesEveryEntry)),
-        "takes_foreign_entry" => Ok(StartPlanted::Seal(Fault::TakesForeignEntry)),
-        "relation_iterates_to_convergence" => Ok(StartPlanted::Relations(
-            deep_canvas_marks::relations::Planted::Iterates,
-        )),
-        "relation_reads_previous_place" => Ok(StartPlanted::Relations(
-            deep_canvas_marks::relations::Planted::PreviousPlace,
-        )),
-        "constraint_iterates_to_convergence" => Ok(StartPlanted::Constraints(
-            deep_canvas_motion::kit::Planted::Iterates,
-        )),
-        "constraint_reads_previous_output" => Ok(StartPlanted::Constraints(
-            deep_canvas_motion::kit::Planted::PreviousFrame,
-        )),
-        t if input::plant(t).is_some() => Ok(StartPlanted::Input(input::plant(t).unwrap_or(""))),
-        "control_kind_recompute"
-        | "control_kind_reads_modifiers"
-        | "control_kind_no_keyboard"
-        | "control_kind_agent_input" => Ok(StartPlanted::ControlKind(Box::leak(
-            twin.trim_start_matches("control_kind_")
-                .to_string()
-                .into_boxed_str(),
-        ))),
-        "registries_without_slots" => Ok(StartPlanted::Listing(registries::Listing::WithoutSlots)),
-        "slot_fill_as_entry" => Ok(StartPlanted::Listing(registries::Listing::FillAsEntry)),
-        "validator_without_close" => Ok(StartPlanted::Seal(Fault::NoCloseNames)),
-        "close_by_spelling" => Ok(StartPlanted::Seal(Fault::CloseBySpelling)),
-        "census_accepts" => Ok(StartPlanted::Seal(Fault::CensusAccepted)),
-        "census_skipped" => Ok(StartPlanted::Seal(Fault::CensusSkipped)),
-        "census_pack_first" => Ok(StartPlanted::Seal(Fault::CensusPackFirst)),
-        "refusal_bad_value_only" => Ok(StartPlanted::Seal(Fault::RefusalBadValueOnly)),
-        "pages_capped_at_64mib" => Ok(StartPlanted::Layouts(
-            deep_canvas_sandbox::layouts::Planted {
-                pages_pack_cap: true,
-                ..Default::default()
-            },
-        )),
-        "nav_graph_trusts_link_count" => Ok(StartPlanted::Layouts(
-            deep_canvas_sandbox::layouts::Planted {
-                trusts_link_count: true,
-                ..Default::default()
-            },
-        )),
-        _ if kinds::Planted::named(twin).is_some() => {
-            Ok(StartPlanted::Kinds(kinds::Planted::named(twin).ok_or(())?))
-        }
-        _ if twin.starts_with("kit_admits_all:") => {
-            let name = twin.trim_start_matches("kit_admits_all:");
-            Ok(StartPlanted::KitAdmitsAll(Box::leak(
-                name.to_string().into_boxed_str(),
-            )))
-        }
-        _ if joins::planted(twin).is_some() => {
-            joins::planted(twin).map(StartPlanted::Run).ok_or(())
-        }
-        _ if steps::planted(twin).is_some() => {
-            steps::planted(twin).map(StartPlanted::Run).ok_or(())
-        }
-        _ if export_planted(twin).is_some() => {
-            export_planted(twin).map(StartPlanted::Run).ok_or(())
-        }
-        "fingerprint_without_sources" => Ok(StartPlanted::Run(Planted::FingerprintWithoutSources)),
-        "patch_fix_path_without_id" => Ok(StartPlanted::Run(Planted::PatchFixPathWithoutId)),
-        "patch_fix_envelope_without_reason" => {
-            Ok(StartPlanted::Run(Planted::PatchFixEnvelopeWithoutReason))
-        }
-        "key_hashes_raw_bytes" => Ok(StartPlanted::Run(Planted::KeyHashesRawBytes)),
-        _ => seams::NetFault::named(twin)
-            .map(StartPlanted::Network)
-            .ok_or(()),
-    }
-}
 
 use export::planted as export_planted;
 
@@ -2622,6 +2447,7 @@ fn main() {
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
         // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
+        "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();
@@ -2648,6 +2474,7 @@ fn main() {
     let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
+        // fixed: the process's startup, sealed once before the first line
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),
         Err(err) => {
             let mut line = json!({
@@ -2694,8 +2521,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let stdin = io::stdin();
-    let mut lines = stdin.lock().lines();
+    let mut lines = io::stdin().lock().lines();
     if command == "canvas" {
         // A line that is not UTF-8 was read to its end: it is one that can't be read.
         let next = || match lines.next()? {
@@ -2703,10 +2529,8 @@ fn main() {
             Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
             Err(_) => None,
         };
-        canvas_side::serve(startup, next, |reply| {
-            let _ = writeln!(out, "{reply}");
-            let _ = out.flush();
-        });
+        drop(out);
+        canvas_side::serve(startup, next);
         return;
     }
     for line in lines {

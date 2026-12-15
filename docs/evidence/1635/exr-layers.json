@@ -1,0 +1,37 @@
+{
+ "compression": "Compression.ZIP_COMPRESSION",
+ "channels": [
+  "color.A:float16",
+  "color.B:float16",
+  "color.G:float16",
+  "color.R:float16",
+  "depth.Z:float32",
+  "id.ID:uint32",
+  "normal.X:float16",
+  "normal.Y:float16",
+  "normal.Z:float16"
+ ],
+ "color_peak_r": 16.03125,
+ "depth_range": [
+  0.007648596540093422,
+  0.02349679172039032
+ ],
+ "ids": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "exr_sha256": "975f6c23181d5bb40fd0b918819b8127f9e9f235837c0e81c68cd87653ea8fc0",
+ "readback": {
+  "color": "8c6ba44de2e0a330bc7638744f27e463fb54f1020d80e5f413e2f0c3b16c43c8",
+  "depth": "f12867ac6b3e4c8e3e9660b4a2a9efcc08f141e2d6b118b8391034cf26c25890",
+  "normal": "6ba8dcb6069aa77140a2facf5eb1da9d4f1f1c4946a34dc5ed77efa52c8d24db",
+  "id": "bd3e853360330e63c2152702daa49b23b9d754b365b78f75b40685c7258f944d"
+ },
+ "load_1m": [
+  9,
+  9
+ ]
+}

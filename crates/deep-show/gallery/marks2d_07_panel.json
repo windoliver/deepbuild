@@ -1,0 +1,17 @@
+{
+  "format": 1, "profile": "figure", "title": "Panel: snap when the frame fills its mark",
+  "description": "A nine_patch@1 panel cut from one small framed picture grows and shrinks across the stage, its corners kept sharp while its edges and centre stretch, and snapping while it fills the faint mark behind it wins and stops it there.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"snap": {"kind": "press", "class": "document", "role": "button", "label": "Snap", "keys": {"s": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Snap while the panel fills its mark."}},
+    "mark": {"id": "mark", "kind": "rect@1", "name": "Mark", "order": "a02", "params": {"box": [60, 40, 200, 90], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.25}},
+    "panel": {"id": "panel", "kind": "nine_patch@1", "name": "Panel", "order": "a1", "params": {"asset": "776bc9a3019a65be960f6e02304b9d77c583027377c2bb47ecdc0e27679e1b9a", "box": [60, 40, 200, 90], "margins": {"left": 8, "top": 8, "right": 8, "bottom": 8}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "9884fa69d88a61e7ae303e9dd7c0415773c52fb2498add89d5f099514d5111ff", "reads": ["snap"], "writes": {"x": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {"panel_w": {"target": "items/panel/params/box/2", "expr": "200 + x", "vars": {"x": "game.x"}}},
+  "assets": {"frame_picture": {"sha256": "776bc9a3019a65be960f6e02304b9d77c583027377c2bb47ecdc0e27679e1b9a", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}, "game_program": {"sha256": "9884fa69d88a61e7ae303e9dd7c0415773c52fb2498add89d5f099514d5111ff", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

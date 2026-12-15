@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 
 use crate::path::Verb;
 
+mod ob;
+
 fn refusal(code: &'static str, path: impl Into<String>, what: &str) -> Refusal {
     Refusal {
         code,
@@ -327,16 +329,13 @@ pub fn fixture(
            "fill2d": {"rule": fill_rule.name(), "contours": fill}})
 }
 
-/// Text's kit fixture: the glyph outlines of "OB" in the body font at 1 m and flatten 0.001,
-/// against the glyphs' own curves flattened a hundred times finer, as the 2D fill draws them.
+/// Text's kit fixture: "OB"'s glyphs in the body font (`ob::OB`) at 1 m and flatten 0.001,
+/// against their own curves flattened a hundred times finer, as the 2D fill draws them.
 pub fn text_fixture() -> Value {
-    let doc = json!({});
-    let glyphs =
-        glyph_run(&json!({"text": "OB", "size": 1.0}), &doc, 1.0, false).expect("OB shapes");
     let (mut outline, mut fill) = (Vec::new(), Vec::new());
-    for g in &glyphs {
-        outline.extend(flatten_glyph(&g.cmds, 0.001, 1.0));
-        fill.extend(flatten_glyph(&g.cmds, 0.00001, 1.0));
+    for cmds in ob::OB {
+        outline.extend(flatten_glyph(cmds, 0.001, 1.0));
+        fill.extend(flatten_glyph(cmds, 0.00001, 1.0));
     }
     fixture(
         "OB",

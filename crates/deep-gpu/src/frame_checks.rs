@@ -738,7 +738,7 @@ mod tests {
 
     use super::*;
     use crate::blake3::{Blake3, Planted};
-    use crate::device::{Backend, Device, Gpu};
+    use crate::device::{open_gpu_or_blocked, Device};
 
     fn noise(seed: u32, len: usize) -> Vec<u8> {
         let mut x = seed | 1;
@@ -789,9 +789,7 @@ mod tests {
 
     #[test]
     fn stats_are_the_cpu_twins_one_frame_late() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let hash = Blake3::new(&dev.device, Planted::default());
         let checks = FrameChecks::new(&dev.device);
@@ -818,9 +816,7 @@ mod tests {
 
     #[test]
     fn every_opaque_colour_and_a_difference_past_32_bits() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         // Each opaque colour once, then each channel flipped: every byte moves by |2x − 255|.
         let all: Vec<u8> = (0u32..1 << 24)
@@ -884,9 +880,7 @@ mod tests {
 
     #[test]
     fn non_finite_texels_are_counted_by_their_bits() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         // Rows pad to 256 bytes, and the two marked texels fall to different workgroups.
         let size = [300u32, 40];
@@ -1020,9 +1014,7 @@ mod tests {
 
     #[test]
     fn reference_planes_are_nv12s_luma_and_the_alpha() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let checks = FrameChecks::new(&dev.device);
         for size in [[1920, 1080], [102, 38]] {
@@ -1063,9 +1055,7 @@ mod tests {
 
     #[test]
     fn scores_are_the_cpus() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let checks = FrameChecks::new(&dev.device);
         for size in [[1920, 1080], [102, 38]] {
@@ -1101,9 +1091,7 @@ mod tests {
 
     #[test]
     fn a_decoded_frame_is_closest_to_its_own_reference() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let size = [320, 240];
         let frames: Vec<Vec<u8>> = (0..4).map(|k| scene(size, 3 * k, 1)).collect();
@@ -1138,9 +1126,7 @@ mod tests {
 
     #[test]
     fn a_lost_device_is_an_error() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let size = [16, 16];
         let [a, b] = [1, 2].map(|s| noise(s, 1024));
@@ -1207,9 +1193,7 @@ mod tests {
 
     #[test]
     fn a_1080p_compare_against_three_references_runs_over_480_a_second() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let size = [1920, 1080];
         let checks = FrameChecks::new(&dev.device);

@@ -794,7 +794,7 @@ mod tests {
         .unwrap_or_default()
     }
 
-    /// The clean look's type: its body face with the CJK, Arabic and emoji fallbacks.
+    /// The clean look's type: its body face with the shipped fallbacks.
     fn clean() -> crate::scene::Type {
         let def = crate::look::shipped("clean").expect("the clean look ships");
         let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();

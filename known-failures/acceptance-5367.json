@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-logic --test acceptance_5367_unchanged › every_seeded_program_without_an_integer_divide_multiply_or_int_float_conversion_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel",
+      "note": "",
+      "reason": "retired by #5408: its 300 seeded programs leave out #5367's instructions but some hold an i32.popcnt, and it compares their rewritten bytes and fuel with base.json, recorded on #5367's merge base at one unit an i32.popcnt; since #5408 (ADR 0099) an i32.popcnt or i64.popcnt charges 15 fuel units and an i32.ctz or i64.ctz 2, so those programs rewrite to other bytes and charge more fuel, and the test fails on that, not on #5367's instructions; tests/acceptance/5367-redraft-5408/ redrafts its criterion at these units",
+      "approval": "#5408, whose scope charges i32.popcnt and i64.popcnt 15 fuel units and i32.ctz and i64.ctz 2 (ADR 0099) and so contradicts this test's recording of i32.popcnt at one unit; the merge of the PR that adds this entry approves it",
+      "retired": true,
+      "redraft": "tests/acceptance/5367-redraft-5408/unchanged.rs"
+    }
+  ]
+}

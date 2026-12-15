@@ -1,0 +1,55 @@
+{
+ "uri": "tangents.mesh.glb",
+ "mimeType": "model/gltf-binary",
+ "validatorVersion": "2.0.0-dev.3.10",
+ "issues": {
+  "numErrors": 0,
+  "numWarnings": 0,
+  "numInfos": 3,
+  "numHints": 0,
+  "messages": [
+   {
+    "code": "UNUSED_MESH_TANGENT",
+    "message": "Tangents are not used because the material has no normal texture.",
+    "severity": 2,
+    "pointer": "/meshes/0/primitives/0/attributes/TANGENT"
+   },
+   {
+    "code": "UNUSED_OBJECT",
+    "message": "This object may be unused.",
+    "severity": 2,
+    "pointer": "/meshes/0/primitives/0/attributes/TEXCOORD_0"
+   },
+   {
+    "code": "UNUSED_OBJECT",
+    "message": "This object may be unused.",
+    "severity": 2,
+    "pointer": "/meshes/0/primitives/0/attributes/TEXCOORD_1"
+   }
+  ],
+  "truncated": false
+ },
+ "info": {
+  "version": "2.0",
+  "resources": [
+   {
+    "pointer": "/buffers/0",
+    "mimeType": "application/gltf-buffer",
+    "storage": "glb",
+    "byteLength": 95328
+   }
+  ],
+  "animationCount": 0,
+  "materialCount": 0,
+  "hasMorphTargets": false,
+  "hasSkins": false,
+  "hasTextures": false,
+  "hasDefaultScene": true,
+  "drawCallCount": 1,
+  "totalVertexCount": 1200,
+  "totalTriangleCount": 1944,
+  "maxUVs": 2,
+  "maxInfluences": 0,
+  "maxAttributes": 6
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "    const ring = PLANT === 'atlas_padding_empty' ? 0 : padding;"
+      ],
+      "wrong": [
+        "    const ring = PLANT === 'atlas_padding_empty' ? 0 : 0;"
+      ]
+    }
+  ]
+}

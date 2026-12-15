@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "id": "known-mark",
+  "profile": "chart",
+  "title": "One known mark on a flat page",
+  "description": "A 20 by 20 u accent square whose center is at (130, 130) on a 480 by 270 page with no camera, so a pan or a zoom moves it by a known amount.",
+  "size": [
+    480,
+    270
+  ],
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a0"
+    }
+  },
+  "items": {
+    "mark": {
+      "id": "mark",
+      "kind": "rect@1",
+      "layer": "main",
+      "name": "Mark",
+      "order": "a0",
+      "params": {
+        "box": [
+          120,
+          120,
+          20,
+          20
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    }
+  }
+}

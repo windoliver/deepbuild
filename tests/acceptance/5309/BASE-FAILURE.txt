@@ -1,0 +1,34 @@
+The base run: NOT RUN (INCONCLUSIVE, no test grant). No test in this folder has a recorded result at the base.
+
+Base commit ded4ab35920f5e5e920651e8beb27ec80f08ab3b, on a Mac17,10 with macOS 27.2 and Node 26.14.0, in
+~/dev/claude-worktrees/github-issue-5309-1904a1/agent-a6f55d0f86b9e0101, after npm ci.
+
+Command, from 2026-12-11 07:46 UTC:
+
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5309 --testTimeout=600000 --hookTimeout=600000 --no-file-parallelism
+
+Output, the whole of it:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+The throttle's log has the request timing out at 2026-12-11T08:46:50Z after 3,600,117 ms. Its table then showed the
+two test grants held, one since 00:48 local time and one since 05:58, with 32 requests queued. vitest never started,
+and the suite was not run without a grant.
+
+Expected at the base, from reading it, not from a run:
+
+- windows-build.test.ts, "B1 #5309.daac7d12 the x86_64-pc-windows-msvc build of crates/deep-supervisor calls the
+  Credential Manager's CredReadW, CredWriteW and CredDeleteW": should fail at its assertion, with all three names
+  missing. A grep of crates/deep-supervisor, packages/supervisor/src and packages/extension-host/src for CredReadW,
+  CredWriteW or CredDeleteW finds 0 lines at the base. This needs rustup's x86_64-pc-windows-msvc target, which this
+  Mac has. Without it the test reads BLOCKED.
+- credential-manager.test.ts, all three tests (two for B1, one for B2): should read BLOCKED on darwin. Each one first
+  calls windowsSecretStore(), which throws "BLOCKED: no Windows host; darwin has no Credential Manager and can't run
+  packages/supervisor/dist/helper.exe, so the Windows store is unproven here" before it imports or spawns anything.
+- On a Windows host at the base, osSecrets() in packages/extension-host/src/sources.ts (line 653) is noSecrets on
+  win32. So the B1 set test and the B2 test should fail at the assertion on set ("this host has no secret store to
+  keep a secret in"), and the B1 get test should fail at its assertion (undefined, not the value).
+
+Neither twin can show at the base: both act only on win32 and change the request path the base doesn't have.

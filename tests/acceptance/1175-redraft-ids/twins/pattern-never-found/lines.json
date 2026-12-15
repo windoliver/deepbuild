@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-vector/src/svg.rs": [
+    {
+      "find": [
+        "            .filter(|n| n.tag_name().name() == \"pattern\")"
+      ],
+      "wrong": [
+        "            .filter(|_| false)"
+      ]
+    }
+  ]
+}

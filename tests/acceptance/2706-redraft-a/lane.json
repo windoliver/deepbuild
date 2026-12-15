@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: timing.test.ts builds deep-gpu and times the ao passes on the castle at 1080p on the Metal GPU under the machine's GPU lease, each run judged by the cores it left idle, so another suite beside it would take the GPU and the cores it times", "timed": ["timing.test.ts"], "slow": [] }

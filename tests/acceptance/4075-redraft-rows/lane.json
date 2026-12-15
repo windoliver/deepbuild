@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's git and disk; tree.test.mjs builds two scratch git repositories in the temp folder and reads this checkout's whole docs/evidence tree at the merge base, hashing each listed merge-base media blob once, a few hundred MB at most", "slow": ["tree.test.mjs"] }

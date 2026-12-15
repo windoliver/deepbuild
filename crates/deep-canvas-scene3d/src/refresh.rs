@@ -153,10 +153,15 @@ fn image(d: &mut Image, s: &Image) {
         facing,
         axes,
         fog,
+        tint,
+        offset,
+        pick,
+        mask,
     } = s;
     d.id.clone_from(id);
     d.asset.clone_from(asset);
     (d.pos, d.size, d.world, d.axes, d.fog) = (*pos, *size, *world, *axes, *fog);
+    (d.tint, d.offset, d.pick, d.mask) = (*tint, *offset, *pick, *mask);
     d.facing.clone_from(facing);
 }
 
@@ -251,6 +256,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         velocity: _,
         readouts: _,
         texels,
+        op_arrays,
         jitter: _,
         light_cut: _,
         cutaway: _,
@@ -283,6 +289,8 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         projected,
         views: _,
         sources: _,
+        spare: _,
+        units: _,
     } = src;
     (dst.ground, dst.crop, dst.fragments) = (*ground, *crop, *fragments);
     same(&mut dst.sun, sun);
@@ -297,6 +305,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     if !held {
         dst.texels.clone_from(texels);
     }
+    dst.op_arrays.clone_from(op_arrays);
     same(&mut dst.painted, painted);
     dst.distributions.clone_from(distributions);
     same(&mut dst.shadowing, shadowing);

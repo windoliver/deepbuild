@@ -178,3 +178,170 @@ fn a_node_listed_twice_is_refused_by_both_walks_naming_the_node() {
         assert!(rig(&file, 0).unwrap_err().contains(named));
     }
 }
+
+fn tetrahedron_listing(key: &str, extension: &str) -> Vec<u8> {
+    let (mut doc, bin) = split(&tetrahedron()).map(|(d, b)| (d, b.to_vec())).unwrap();
+    doc["buffers"][0]["uri"] = json!(format!(
+        "data:application/octet-stream;base64,{}",
+        deep_canvas::base64::encode(&bin)
+    ));
+    doc["scenes"] = json!([{"nodes": [0]}]);
+    doc["extensionsUsed"] = json!([extension]);
+    if key == "extensionsRequired" {
+        doc[key] = json!([extension]);
+    }
+    serde_json::to_vec(&doc).unwrap()
+}
+
+#[test]
+fn a_required_extension_the_import_doesnt_read_is_refused_naming_it() {
+    for unread in ["KHR_draco_mesh_compression", "EXT_meshopt_compression"] {
+        let file = tetrahedron_listing("extensionsRequired", unread);
+        let fault = import(&file, "", 0, &|_| None).err().expect("a refusal");
+        assert_eq!(code(&fault), "extension_required", "{fault}");
+        assert!(fault.starts_with("params/sha256: "), "{fault}");
+        assert!(
+            fault.contains(unread) && fault.contains("convert"),
+            "{fault}"
+        );
+        assert_eq!(
+            mesh(&file, &json!(0)).err().as_deref(),
+            Some(fault.as_str())
+        );
+        assert!(import(
+            &tetrahedron_listing("extensionsUsed", unread),
+            "",
+            0,
+            &|_| None
+        )
+        .is_ok());
+    }
+    let read = tetrahedron_listing("extensionsRequired", "KHR_mesh_quantization");
+    assert!(import(&read, "", 0, &|_| None).is_ok());
+}
+
+#[test]
+fn a_lobe_texture_on_uv1_is_dropped_and_not_drawn_by_the_operator() {
+    let (mut doc, bin) = split(&tetrahedron()).map(|(d, b)| (d, b.to_vec())).unwrap();
+    doc["buffers"][0]["uri"] = json!(format!(
+        "data:application/octet-stream;base64,{}",
+        deep_canvas::base64::encode(&bin)
+    ));
+    doc["scenes"] = json!([{"nodes": [0]}]);
+    doc["extensionsUsed"] = json!(["KHR_materials_clearcoat", "KHR_texture_transform"]);
+    doc["images"] = json!([{"uri": format!(
+        "data:image/png;base64,{}",
+        deep_canvas::base64::encode(b"texels")
+    )}]);
+    doc["textures"] = json!([{"source": 0}]);
+    doc["materials"] = json!([{"extensions": {"KHR_materials_clearcoat": {
+        "clearcoatFactor": 1.0,
+        "clearcoatTexture": {"index": 0, "texCoord": 1},
+        "clearcoatRoughnessTexture": {"index": 0, "extensions": {"KHR_texture_transform": {"texCoord": 1}}},
+        "clearcoatNormalTexture": {"index": 0}
+    }}}]);
+    doc["meshes"][0]["primitives"][0]["material"] = json!(0);
+    let im = import(&serde_json::to_vec(&doc).unwrap(), "", 0, &|_| None).unwrap();
+    assert_eq!(
+        im.dropped,
+        [
+            (0, "KHR_materials_clearcoat/clearcoatTexture".to_string()),
+            (
+                0,
+                "KHR_materials_clearcoat/clearcoatRoughnessTexture".to_string()
+            ),
+        ]
+    );
+    let op = lobe_operator(&im.materials[0]).expect("the coat normal map's operator");
+    let outputs: Vec<&String> = op["params"]["outputs"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
+    assert_eq!(outputs, ["coat_normal"]);
+}
+
+fn skinned_two_uv_tetrahedron() -> Vec<u8> {
+    let columns: [(&str, u64, &str, Vec<u8>); 7] = [
+        (
+            "POSITION",
+            5126,
+            "VEC3",
+            floats(&[0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1.]),
+        ),
+        ("TEXCOORD_0", 5126, "VEC2", floats(&[0.; 8])),
+        ("TEXCOORD_1", 5126, "VEC2", floats(&[1.; 8])),
+        ("TANGENT", 5126, "VEC4", floats(&[1., 0., 0., 1.].repeat(4))),
+        ("JOINTS_0", 5121, "VEC4", [0, 1, 2, 3].repeat(4)),
+        (
+            "WEIGHTS_0",
+            5126,
+            "VEC4",
+            floats(&[
+                1., 0., 0., 0., 0.5, 0.3, 0.2, 0., 0.5, 0.5, 0., 0., 1., 0., 0., 0.,
+            ]),
+        ),
+        (
+            "indices",
+            5123,
+            "SCALAR",
+            [0u16, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]
+                .iter()
+                .flat_map(|i| i.to_le_bytes())
+                .collect(),
+        ),
+    ];
+    let mut bin = Vec::new();
+    let (mut views, mut accessors, mut attributes) = (Vec::new(), Vec::new(), json!({}));
+    for (k, (name, component, kind, bytes)) in columns.iter().enumerate() {
+        let count = if *kind == "SCALAR" { 12 } else { 4 };
+        views.push(json!({"buffer": 0, "byteOffset": bin.len(), "byteLength": bytes.len()}));
+        accessors.push(
+            json!({"bufferView": k, "componentType": component, "count": count, "type": kind}),
+        );
+        attributes[name] = json!(k);
+        bin.extend(bytes);
+    }
+    let indices = attributes.as_object_mut().unwrap().remove("indices");
+    let png: Vec<u8> = [
+        &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13][..],
+        b"IHDR",
+        &[0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0],
+    ]
+    .concat();
+    let doc = json!({
+        "asset": {"version": "2.0", "generator": "a test's own writer"},
+        "buffers": [{"byteLength": bin.len(), "uri": format!("data:application/octet-stream;base64,{}", deep_canvas::base64::encode(&bin))}],
+        "bufferViews": views,
+        "accessors": accessors,
+        "images": [{"uri": format!("data:image/png;base64,{}", deep_canvas::base64::encode(&png))}],
+        "textures": [{"source": 0}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}},
+                       "emissiveTexture": {"index": 0}, "normalTexture": {"index": 0}}],
+        "meshes": [{"primitives": [{"attributes": attributes, "indices": indices, "material": 0}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0,
+    });
+    serde_json::to_vec(&doc).unwrap()
+}
+
+fn floats(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+#[test]
+fn the_probe_reports_uv_sets_tangents_textures_by_role_most_influences_and_generator() {
+    let entry = probe(&skinned_two_uv_tetrahedron(), "", &|_| None, &|_| Ok(()));
+    let mesh = &entry["probe"]["mesh"];
+    assert_eq!(entry["errors"], json!([]), "{entry}");
+    assert_eq!(mesh["uv_sets"], json!(2));
+    assert_eq!(mesh["tangents"], json!(true));
+    assert_eq!(mesh["max_influences"], json!(3));
+    assert_eq!(mesh["generator"], json!("a test's own writer"));
+    let png = |role: &str| json!({"role": role, "size": [3, 2], "format": "png"});
+    assert_eq!(
+        mesh["textures"],
+        json!([png("base_color"), png("emissive"), png("normal")])
+    );
+}

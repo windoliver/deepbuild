@@ -8,6 +8,7 @@
 use std::ffi::c_void;
 use std::ptr::null;
 use std::ptr::null_mut;
+use std::sync::mpsc::{sync_channel, SyncSender};
 
 type CFTypeRef = *const c_void;
 type OSStatus = i32;
@@ -359,6 +360,62 @@ fn block(bytes: &[u8]) -> Result<Cf, String> {
     Ok(b)
 }
 
+fn video_format(
+    codec: u32,
+    config: Option<&([u8; 4], Vec<u8>)>,
+    size: (u16, u16),
+) -> Result<Cf, String> {
+    unsafe {
+        let ext = config.map(|(kind, body)| {
+            let key = cfstr(std::str::from_utf8(kind).unwrap_or("avcC"));
+            let data = Cf(CFDataCreate(null(), body.as_ptr(), body.len() as isize));
+            let atoms = dict(&[(key.0, data.0)]);
+            dict(&[(
+                kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
+                atoms.0,
+            )])
+        });
+        let mut fd: CFTypeRef = null();
+        let st = CMVideoFormatDescriptionCreate(
+            null(),
+            codec,
+            size.0 as i32,
+            size.1 as i32,
+            ext.as_ref().map_or(null(), |e| e.0),
+            &mut fd,
+        );
+        if st != 0 {
+            return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
+        }
+        Ok(Cf(fd))
+    }
+}
+
+unsafe fn decode_session(fd: &Cf, attrs: Option<&Cf>, cb: &DecodeCallback) -> Result<Cf, String> {
+    let mut session = null();
+    let st = VTDecompressionSessionCreate(
+        null(),
+        fd.0,
+        null(),
+        attrs.map_or(null(), |a| a.0),
+        cb,
+        &mut session,
+    );
+    if st != 0 {
+        return Err(format!("VTDecompressionSessionCreate: {st}"));
+    }
+    Ok(Cf(session))
+}
+
+unsafe fn video_sample(data: &Cf, fd: &Cf, size: usize) -> Result<Cf, String> {
+    let mut sample = null();
+    let st = CMSampleBufferCreateReady(null(), data.0, fd.0, 1, 0, null(), 1, &size, &mut sample);
+    if st != 0 {
+        return Err(format!("CMSampleBufferCreateReady: {st}"));
+    }
+    Ok(Cf(sample))
+}
+
 /// One decoded picture: its sample index and its I420 planes.
 pub struct Picture {
     pub sample: usize,
@@ -374,6 +431,32 @@ struct Decoded {
     unkept: bool,
     planar: bool,
     wide_read_as_bytes: bool,
+    kept_depth: Option<u32>,
+}
+
+unsafe fn kept_wide(image: CFTypeRef, w: usize, h: usize, depth: u32) -> Vec<u8> {
+    let row = |p: usize, y: usize, n: usize| {
+        let base = CVPixelBufferGetBaseAddressOfPlane(image, p);
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(image, p);
+        std::slice::from_raw_parts(base.add(y * stride), n * 2)
+    };
+    let code = |b: &[u8], i: usize| {
+        (u16::from_le_bytes([b[2 * i], b[2 * i + 1]]) >> (16 - depth)).to_le_bytes()
+    };
+    let mut planes = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        let r = row(0, y, w);
+        planes.extend((0..w).flat_map(|x| code(r, x)));
+    }
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let rows_per_chroma_row = (CVPixelBufferGetHeightOfPlane(image, 1) / ch).max(1);
+    for side in 0..2 {
+        for y in 0..ch {
+            let r = row(1, y * rows_per_chroma_row, 2 * cw);
+            planes.extend((0..cw).flat_map(|x| code(r, 2 * x + side)));
+        }
+    }
+    planes
 }
 
 unsafe fn reduced_to_8_bits(image: CFTypeRef, w: usize, h: usize, out: &Decoded) -> Vec<u8> {
@@ -436,7 +519,10 @@ extern "C" fn on_picture(
         let count = CVPixelBufferGetPlaneCount(image);
         let wide = [fourcc(b"sv22"), fourcc(b"xf20")];
         if wide.contains(&CVPixelBufferGetPixelFormatType(image)) {
-            let planes = reduced_to_8_bits(image, w, h, out);
+            let planes = match out.kept_depth {
+                Some(depth) => kept_wide(image, w, h, depth),
+                None => reduced_to_8_bits(image, w, h, out),
+            };
             CVPixelBufferUnlockBaseAddress(image, 1);
             out.pictures.push(Picture {
                 sample: frame as usize,
@@ -485,6 +571,8 @@ extern "C" fn on_picture(
     }
 }
 
+const PICTURES_AHEAD: usize = 2;
+
 /// Decodes `samples` (index, bytes), in decode order, of a stream whose sample entry is
 /// `fourcc` with configuration box `config`, by the platform's decoder: each picture as I420 in
 /// the stream's own range (#503: `y420` is video range, which the hardware decoder would squeeze a
@@ -494,10 +582,11 @@ pub fn decode_video(
     fourcc_: [u8; 4],
     config: Option<&([u8; 4], Vec<u8>)>,
     size: (u16, u16),
-    samples: &[(usize, Vec<u8>)],
+    samples: &[(usize, &[u8])],
     full_range: bool,
-    (depth, wide_read_as_bytes): (u32, bool),
-) -> Result<Vec<Picture>, String> {
+    (depth, wide_read_as_bytes, keep_wide): (u32, bool, bool),
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
         b"hvc1" | b"hev1" => fourcc(b"hvc1"),
@@ -507,29 +596,8 @@ pub fn decode_video(
         b"ap4h" => fourcc(b"ap4h"),
         other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
     };
-    unsafe {
-        let ext = config.map(|(kind, body)| {
-            let key = cfstr(std::str::from_utf8(kind).unwrap_or("avcC"));
-            let data = Cf(CFDataCreate(null(), body.as_ptr(), body.len() as isize));
-            let atoms = dict(&[(key.0, data.0)]);
-            dict(&[(
-                kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
-                atoms.0,
-            )])
-        });
-        let mut fd: CFTypeRef = null();
-        let st = CMVideoFormatDescriptionCreate(
-            null(),
-            codec,
-            size.0 as i32,
-            size.1 as i32,
-            ext.as_ref().map_or(null(), |e| e.0),
-            &mut fd,
-        );
-        if st != 0 {
-            return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
-        }
-        let fd = Cf(fd);
+    let decode = |decoded: SyncSender<Picture>| unsafe {
+        let fd = video_format(codec, config, size)?;
         let format = match (codec == fourcc(b"ap4h"), depth > 8, full_range) {
             (true, ..) => b"y416",
             (false, true, true) => b"xf20",
@@ -545,27 +613,17 @@ pub fn decode_video(
             unkept: false,
             planar: true,
             wide_read_as_bytes,
+            kept_depth: (keep_wide && depth > 8).then_some(depth),
         });
         let cb = DecodeCallback {
             callback: on_picture,
             refcon: &mut *out as *mut Decoded as *mut c_void,
         };
-        let mut session: CFTypeRef = null();
-        let st = VTDecompressionSessionCreate(null(), fd.0, null(), attrs.0, &cb, &mut session);
-        if st != 0 {
-            return Err(format!("VTDecompressionSessionCreate: {st}"));
-        }
-        let session = Cf(session);
+        let session = decode_session(&fd, Some(&attrs), &cb)?;
+        let mut handed = false;
         for (index, bytes) in samples {
             let b = block(bytes)?;
-            let mut sample: CFTypeRef = null();
-            let size = bytes.len();
-            let st =
-                CMSampleBufferCreateReady(null(), b.0, fd.0, 1, 0, null(), 1, &size, &mut sample);
-            if st != 0 {
-                return Err(format!("CMSampleBufferCreateReady: {st}"));
-            }
-            let sample = Cf(sample);
+            let sample = video_sample(&b, &fd, bytes.len())?;
             let mut info = 0u32;
             VTDecompressionSessionDecodeFrame(
                 session.0,
@@ -574,18 +632,30 @@ pub fn decode_video(
                 *index as *mut c_void,
                 &mut info,
             );
+            handed |= !out.pictures.is_empty();
+            if !(out.pictures.drain(..)).all(|p| decoded.send(p).is_ok()) {
+                return Ok(());
+            }
         }
         VTDecompressionSessionWaitForAsynchronousFrames(session.0);
         VTDecompressionSessionInvalidate(session.0);
         drop(session);
-        if out.pictures.is_empty() {
-            return Err(out
+        handed |= !out.pictures.is_empty();
+        let _ = (out.pictures.drain(..)).try_for_each(|p| decoded.send(p));
+        match handed {
+            true => Ok(()),
+            false => Err(out
                 .error
                 .take()
-                .unwrap_or_else(|| "no picture decoded".into()));
+                .unwrap_or_else(|| "no picture decoded".into())),
         }
-        Ok(std::mem::take(&mut out.pictures))
-    }
+    };
+    std::thread::scope(|s| {
+        let (decoded, pictures) = sync_channel(PICTURES_AHEAD);
+        let decoder = s.spawn(move || decode(decoded));
+        pictures.into_iter().try_for_each(each)?;
+        decoder.join().map_err(|_| "the decoder stopped")?
+    })
 }
 
 /// #499: a live view's decoder: one session kept open, fed a sample at a time, giving each
@@ -614,30 +684,7 @@ impl LiveDecoder {
             other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
         };
         unsafe {
-            let key = cfstr(std::str::from_utf8(&config.0).unwrap_or("avcC"));
-            let data = Cf(CFDataCreate(
-                null(),
-                config.1.as_ptr(),
-                config.1.len() as isize,
-            ));
-            let atoms = dict(&[(key.0, data.0)]);
-            let ext = dict(&[(
-                kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
-                atoms.0,
-            )]);
-            let mut fd: CFTypeRef = null();
-            let st = CMVideoFormatDescriptionCreate(
-                null(),
-                codec,
-                size.0 as i32,
-                size.1 as i32,
-                ext.0,
-                &mut fd,
-            );
-            if st != 0 {
-                return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
-            }
-            let fd = Cf(fd);
+            let fd = video_format(codec, Some(config), size)?;
             let nv12 = match (depth > 8, full_range) {
                 (true, true) => b"xf20",
                 (true, false) => b"sv22",
@@ -657,18 +704,14 @@ impl LiveDecoder {
                 unkept: false,
                 planar: false,
                 wide_read_as_bytes: false,
+                kept_depth: None,
             });
             let cb = DecodeCallback {
                 callback: on_picture,
                 refcon: &mut *out as *mut Decoded as *mut c_void,
             };
-            let mut session: CFTypeRef = null();
-            let st = VTDecompressionSessionCreate(null(), fd.0, null(), attrs.0, &cb, &mut session);
-            if st != 0 {
-                return Err(format!("VTDecompressionSessionCreate: {st}"));
-            }
             Ok(LiveDecoder {
-                session: Cf(session),
+                session: decode_session(&fd, Some(&attrs), &cb)?,
                 fd,
                 out,
             })
@@ -686,23 +729,7 @@ impl LiveDecoder {
         self.out.unkept = !keep;
         unsafe {
             let b = block(bytes)?;
-            let mut sample: CFTypeRef = null();
-            let size = bytes.len();
-            let st = CMSampleBufferCreateReady(
-                null(),
-                b.0,
-                self.fd.0,
-                1,
-                0,
-                null(),
-                1,
-                &size,
-                &mut sample,
-            );
-            if st != 0 {
-                return Err(format!("CMSampleBufferCreateReady: {st}"));
-            }
-            let sample = Cf(sample);
+            let sample = video_sample(&b, &self.fd, bytes.len())?;
             let mut info = 0u32;
             VTDecompressionSessionDecodeFrame(
                 self.session.0,

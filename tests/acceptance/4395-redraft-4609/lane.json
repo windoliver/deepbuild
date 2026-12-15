@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs seeds a 100,000-event record, runs a hub on it and times 200 sequential reads over five rounds each, judged on each round's idle cores, so another suite beside it would take the cores it times", "timed": ["budget.test.mjs"] }

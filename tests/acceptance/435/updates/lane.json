@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each file builds deep-show and deep-gpu with cargo, copies them out of target/debug and renders 3D revisions back on the Metal device through deep-show run", "timed": [], "slow": ["update.test.ts", "again.test.ts"] }

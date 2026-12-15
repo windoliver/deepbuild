@@ -39,6 +39,7 @@ pub(crate) enum Notice {
     VelocityTopology(String),
     FragmentsCapped(u64),
     LightResponseRange(String, f64),
+    OffsetClamped(String, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
 }
@@ -51,6 +52,9 @@ impl Notice {
             Notice::FragmentsCapped(n) => json!({"code": "fragments_capped", "fragments": n}),
             Notice::LightResponseRange(op, t) => {
                 json!({"code": "light_response.range", "op": op, "t": t})
+            }
+            Notice::OffsetClamped(op, t) => {
+                json!({"code": "operator.offset_clamped", "op": op, "t": t})
             }
             Notice::LightsOverBudget(lights, shadows) => {
                 json!({"code": "lights_over_budget", "lights": lights, "shadows": shadows})
@@ -124,6 +128,18 @@ pub(crate) struct Counted<'a> {
 impl Row {
     pub(crate) fn put(&mut self, key: &str, v: impl Into<Value>) {
         self.0.insert(key.into(), v.into());
+    }
+
+    pub(crate) fn operator_notices(&mut self, c: &Counts, functions: Option<&Value>) {
+        for (op, t) in &c.light_response_range {
+            self.notice(Notice::LightResponseRange(op.clone(), *t));
+        }
+        for (op, t) in &c.offset_clamped {
+            self.notice(Notice::OffsetClamped(op.clone(), *t));
+        }
+        if let Some(rows) = functions {
+            self.put("light_functions", rows.clone());
+        }
     }
 
     pub(crate) fn mapped(
@@ -334,7 +350,7 @@ impl Row {
         &mut self,
         (gpu_ms, cpu_ms, passes): (f64, f64, &BTreeMap<String, f64>),
         declared: &[(&'static str, f64)],
-        effects_declared: &[(&'static str, f64)],
+        effects_declared: &[(Arc<str>, f64)],
         op_declared: Option<(String, f64)>,
     ) {
         self.0.insert("gpu_ms".into(), json!(gpu_ms));
@@ -714,6 +730,36 @@ pub(crate) fn light_reports(
     row.volumes(app, args, noop)
 }
 
+pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
+    let rows: Vec<Value> = session3::motion_targets(app)
+        .into_iter()
+        .map(|(target, size, device_bytes)| {
+            json!({"target": target, "size": size, "device_bytes": device_bytes})
+        })
+        .collect();
+    row.put("motion_targets", rows);
+}
+
+pub(crate) fn timed(
+    row: &mut Row,
+    drawn: &Drawn,
+    fx: &Mutex<Effects>,
+    fx_size: [u32; 2],
+    cpu_ms: f64,
+    op_declared: Option<(String, f64)>,
+) {
+    if let Some((gpu_ms, passes)) = &drawn.timing {
+        let effects_declared = lock(fx).declared_ms(fx_size);
+        row.timing(
+            (*gpu_ms, cpu_ms, passes),
+            &drawn.declared,
+            &effects_declared,
+            op_declared,
+        );
+        fill_lights(row, drawn);
+    }
+}
+
 pub(crate) fn fill_lights(row: &mut Row, drawn: &Drawn) {
     let c = &drawn.counts;
     if c.lists_bytes > 0 {
@@ -901,8 +947,19 @@ pub(crate) fn captured(
             }),
         );
     }
-    if !args.read.is_empty() {
-        let (keys, fx2, dir) = (args.read.clone(), fx.clone(), out.to_string());
+    let done: Vec<String> = frame
+        .get("read")
+        .and_then(Value::as_object)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    let keys: Vec<String> = args
+        .read
+        .iter()
+        .filter(|k| !done.contains(k))
+        .cloned()
+        .collect();
+    if !keys.is_empty() {
+        let (fx2, dir) = (fx.clone(), out.to_string());
         let models = crate::video::models(evaluated);
         let read = app.worker.run(move |state| -> Result<Value, Value> {
             let device = state.gpu.device();
@@ -930,7 +987,13 @@ pub(crate) fn captured(
             }
             Ok(Value::Object(m))
         })?;
-        frame.insert("read".into(), read);
+        let mut all = frame
+            .get("read")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        all.extend(read.as_object().cloned().unwrap_or_default());
+        frame.insert("read".into(), Value::Object(all));
     }
     if args.targets.contains("checks") && !noop {
         let fx2 = fx.clone();

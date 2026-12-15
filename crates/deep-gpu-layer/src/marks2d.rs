@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use deep_canvas_effects::fx::Named;
 use deep_canvas_marks::scene::Drawn;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::{Job, Pool};
 use deep_gpu::render::{Determinism, Pass, RenderModule, Resolution, Target};
@@ -44,6 +45,7 @@ pub(crate) fn options_of(planted: Option<Planted>) -> Options {
         mask_skips_feather: planted == Some(Planted::MaskSkipsFeather),
         mask_luminance_as_alpha: planted == Some(Planted::MaskLuminanceAsAlpha),
         allocates_each_frame: planted == Some(Planted::AllocatesEachFrame),
+        knocks_out_each_mark: planted == Some(Planted::KnockoutPassPerMark),
         ..Options::default()
     }
 }
@@ -221,18 +223,22 @@ impl Painter {
             // Each ink's coverage first, each Vello GPU draw on its own encoder and submit, since
             // its uploads land before any encoder that shares its buffers runs (#430).
             let mut inks = Ok(());
+            let knocks = |item: &str| !inked.contains(item);
+            let hidden = planted == Some(Planted::PrintsHiddenCoverage);
             if let (Some(p), Some(s)) = (&printing, &stage) {
                 for (k, items) in p.inks.iter().enumerate() {
                     let mut own = dev.create_command_encoder(&Default::default());
-                    inks = inks.and(vello.lock().unwrap_or_else(|e| e.into_inner()).draw(
-                        &dev,
-                        &queue,
-                        &mut own,
-                        frame.marks().filter(|d| items.contains(d.mark.item())),
-                        size,
-                        &s.covs[k].1,
-                        options,
-                    ));
+                    let mut v = vello.lock().unwrap_or_else(|e| e.into_inner());
+                    let (cov, marks) = (&s.covs[k].1, frame.marks());
+                    inks = inks.and(if hidden {
+                        let marks = marks.filter(|d| items.contains(d.mark.item()));
+                        v.draw(&dev, &queue, &mut own, marks, size, cov, options)
+                    } else {
+                        let marks = marks
+                            .filter(|d| items.contains(d.mark.item()) || knocks(d.mark.item()));
+                        v.coverage(&dev, &queue, &mut own, marks, &knocks, size, cov, options)
+                    });
+                    drop(v);
                     queue.submit([own.finish()]);
                 }
             }
@@ -370,7 +376,7 @@ impl RenderModule for Module2 {
                 .is_some_and(|(t, _)| t.width() == at[0] && t.height() == at[1]);
             if !fits {
                 let t = crate::regions::scratch(&device.device, *at, "look.regions render");
-                let v = t.create_view(&Default::default());
+                let v = t.counted_view(&Default::default());
                 if j < self.targets.len() {
                     self.targets[j] = (t, v);
                 } else {

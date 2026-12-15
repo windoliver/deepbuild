@@ -11,9 +11,9 @@
 
 use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Duration};
 
-use gpui_kit::base::dock::{register_panel, Panel, PanelEvent};
-use gpui_kit::base::ObservedElement;
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::dock::{register_panel, Panel, PanelEvent};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use serde_json::{json, Value};
 
@@ -27,15 +27,24 @@ use crate::rows::{
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
+mod context_menu;
 mod decided_page;
+mod keyboard;
 mod layout;
+mod pushes;
 mod read;
 mod regions;
+mod rules_page;
+mod sidebar_rows;
 mod terminal;
 use decided_page::decided_page;
+use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
-use read::read;
+use read::{count_of, read};
 pub use regions::Regions;
+use rules_page::rules_page;
+pub use sidebar_rows::SidebarRows;
+pub use terminal::drawn_terminal;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -57,15 +66,7 @@ pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
 pub(crate) const CUT_TO: usize = 24;
 /// The panel the hub's canvas core knows a session's page by.
 pub(crate) const SESSION_PAGE: &str = "session-page";
-/// How often an open terminal tab reads its grid again.
 const TERMINAL_TICK: Duration = Duration::from_millis(250);
-/// How often the Agents page reads the hub's model again.
-const AGENTS_TICK: Duration = Duration::from_secs(2);
-/// The list as last built, with the reading of the record it was built from.
-type Built = (
-    std::rc::Rc<(Vec<crate::list::Ask>, Vec<crate::list::Session>)>,
-    Vec<crate::list::Item>,
-);
 /// In no shipped build (#1457). What a replica's fixture panels read through `deepbuild.needs_you`, and its virtual clock: the inbox projection at
 /// a log position. The replica, the live capture and the registry checks set it before opening the shell. No view
 /// reads it: every view draws the record through the one reader, with the same tree in the app and in a replica
@@ -162,6 +163,7 @@ pub fn plant_row(plant: Option<RowPlant>) {
 
 thread_local! {
     /// The views you installed that draw inside a shipped view, by area (#1454).
+    // fixed: the installed views drawn inside shipped views, placed when the hub first answers
     static PLACED: RefCell<Vec<(String, AnyView)>> = const { RefCell::new(Vec::new()) };
     /// The app's canvas panel, on a session's page (#1454).
     static CANVAS: RefCell<Option<Entity<CanvasPanel>>> = const { RefCell::new(None) };
@@ -175,6 +177,7 @@ pub fn set_canvas(panel: Entity<CanvasPanel>) {
 thread_local! {
     /// The views you installed in the `sidebar` area, by name: each opens as a page from ⌘K and the View menu and adds
     /// nothing to the list (#1461).
+    // fixed: the installed sidebar and tab views, placed when the hub first answers
     static PAGES: RefCell<Vec<(String, AnyView)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -248,9 +251,8 @@ struct TerminalTab {
     /// #1498: the cells the core's selection holds, each row's `[from, row, to]`, and whether your press is down.
     outline: Vec<[u16; 3]>,
     pressing: bool,
-    /// Whether its grid is polled now: only while it is shown (#2661).
-    polled: bool,
-    _poll: Option<Task<()>>,
+    read_at: Option<u64>,
+    dark: bool,
 }
 
 /// One shipped view, drawn as a panel.
@@ -271,9 +273,8 @@ pub struct Shipped {
     pub(crate) agents: Option<serde_json::Value>,
     pub(crate) reviewing: Option<String>,
     pub(crate) diff_open: std::collections::BTreeSet<usize>,
-    /// Whether the Agents page's model is polled now: only while the page is shown (#2661).
-    agents_polled: bool,
-    _agents_poll: Option<Task<()>>,
+    agents_read_at: Option<u64>,
+    pushes_seen: u64,
     /// When the soonest age the view shows next reads differently, and the timer that draws it then (#1546).
     age_tick: Option<(u64, Task<()>)>,
     /// The list as drawn, by the one rule for when rows move (#1461), and whether the pointer is over it.
@@ -281,8 +282,6 @@ pub struct Shipped {
     hovered: bool,
     /// The row a press went down on and when: a press on a row that just moved is dropped (#1461).
     pressed: Option<(String, u64)>,
-    /// The list as last built, with the reading of the record it was built from.
-    built: Option<Built>,
     /// What you typed in the list, and when the last key came: typing moves to the first row it starts (#1462).
     typed: (String, u64),
     /// How far the list's rows are scrolled, and how tall their region last drew (#1808). A wheel scrolls them; the
@@ -295,17 +294,27 @@ pub struct Shipped {
     renaming: Option<Renaming>,
     /// The list in view as last built, and each row in it as its own cached view (#1482).
     list_model: Option<ListModel>,
-    row_views: HashMap<String, Entity<RowView>>,
+    row_views: HashMap<String, (Entity<RowView>, RowDrawn)>,
     /// What the view last read from the record, what it was read at, and until when it reads the same (#1482).
     drawn_record: Option<(RecordAt, Option<u64>, std::rc::Rc<Record>)>,
 }
+
+#[cfg(feature = "fixtures")]
+static VIEW_NAMES_HELD: deep_canvas::gauge::Gauge = deep_canvas::gauge::Gauge::new(
+    "VIEW_NAMES", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    deep_canvas::gauge::Place::Heap,
+    256,
+    6_144,
+);
 
 #[cfg(feature = "fixtures")]
 thread_local! {
     /// How many of the list's rows the sidebar built since a replica last took the count (#1482).
     static ROWS_BUILT: Cell<u64> = const { Cell::new(0) };
     /// Each shipped view's name, by its entity, for a replica's frame report.
-    static VIEW_NAMES: RefCell<HashMap<EntityId, &'static str>> = RefCell::new(HashMap::new());
+    // cache: entries 256, bytes 6_144
+    static VIEW_NAMES: RefCell<deep_canvas::gauge::Kept<EntityId, &'static str>> =
+        RefCell::new(deep_canvas::gauge::Kept::new(&VIEW_NAMES_HELD));
 }
 
 /// The list's rows built since the last call, which a replica reads once a frame (#1482).
@@ -317,7 +326,17 @@ pub fn take_rows_built() -> u64 {
 /// The name a shipped view registered under, once it has rendered.
 #[cfg(feature = "fixtures")]
 pub fn view_name(entity: EntityId) -> Option<&'static str> {
-    VIEW_NAMES.with(|names| names.borrow().get(&entity).copied())
+    VIEW_NAMES.with(|names| names.borrow().peek(&entity).copied())
+}
+
+#[cfg(feature = "fixtures")]
+pub fn row_view_ids(cx: &App) -> HashMap<EntityId, String> {
+    let sidebar = LIST_KEYS.with(|keys| keys.borrow().as_ref().and_then(|(_, s)| s.upgrade()));
+    sidebar.map_or_else(HashMap::new, |sidebar| {
+        (sidebar.read(cx).row_views.iter())
+            .map(|(id, (view, _))| (view.entity_id(), id.clone()))
+            .collect()
+    })
 }
 
 /// The record's start ID and `log_pos`, whether the reader has folded it, and the session open (#1482).
@@ -329,8 +348,6 @@ struct ListModel {
     /// When the list as kept next changes with no new record: a row that left may go, a moved one takes a press.
     next_change: Option<u64>,
     view: InView,
-    /// The record's reading the list was built from, held so its address names it alone while the key does.
-    _read: Option<std::rc::Rc<(Vec<crate::list::Ask>, Vec<crate::list::Session>)>>,
 }
 
 /// What the list in view is built from, but the clock (#1482). `fresh` is the address of the record's reading.
@@ -358,6 +375,7 @@ struct ListKey {
 struct InView {
     items: std::rc::Rc<Vec<crate::list::Item>>,
     pinned: usize,
+    first: usize,
     offset: Pixels,
     end: Pixels,
     top: Pixels,
@@ -381,7 +399,7 @@ impl Render for RowView {
         let actions = id.starts_with("session:") || id.starts_with("ask:");
         let sidebar = self.sidebar.clone();
         let pressed = sidebar.clone();
-        row_element(&self.drawn, chrome)
+        let button = row_element(&self.drawn, chrome)
             // #1482's planted row notifies the window's root as the pointer enters or leaves it.
             .when(crate::plain::planted("hover-notifies-root"), |row| {
                 row.on_hover(|_, window, cx| {
@@ -390,7 +408,23 @@ impl Render for RowView {
                     }
                 })
             })
-            // #1462's planted row draws a control only while the pointer is over it.
+            .when(crate::plain::planted("hover-redraws-every-row"), |row| {
+                let sidebar = sidebar.clone();
+                row.on_hover(move |on, _, cx| {
+                    let Some(sidebar) = sidebar.upgrade().filter(|_| *on) else {
+                        return;
+                    };
+                    let views: Vec<EntityId> = sidebar
+                        .read(cx)
+                        .row_views
+                        .values()
+                        .map(|(view, _)| view.entity_id())
+                        .collect();
+                    for view in views {
+                        cx.notify(view);
+                    }
+                })
+            })
             .when(
                 cfg!(feature = "plant-hover-only-control") && id.starts_with("ask:"),
                 |row| {
@@ -417,7 +451,7 @@ impl Render for RowView {
                 row.on_mouse_down(
                     MouseButton::Right,
                     move |event: &MouseDownEvent, window, cx| {
-                        open_context(id.clone(), event.position, window, cx)
+                        context_menu::open(id.clone(), event.position, window, cx)
                     },
                 )
             })
@@ -430,50 +464,22 @@ impl Render for RowView {
             })
             .on_click(move |_, window, cx| {
                 let _ = sidebar.update(cx, |this, cx| this.click_row(&id, &address, window, cx));
-            })
+            });
+        observed(ElementId::Name(format!("row:{}", self.row).into()))
+            .role(Role::Row)
+            .aria_row_index(self.drawn.place)
+            .w_full()
+            .h(self.drawn.tall)
+            .flex_none()
+            .child(button)
     }
 }
 
 /// A session's page's title while you rename it (#2018): the field holds the name, and Return saves it.
 struct Renaming {
     session: String,
-    input: Entity<gpui_kit::base::input::InputState>,
+    input: Entity<deep_shell::ui::input::InputState>,
     _entered: Subscription,
-}
-
-/// The sidebar's open session, drawn in the selected fill with a bar at its leading edge, and the one keyboard focus
-/// is on, drawn with the focus ring (#1003). Each is a session, not a row, so a row that moves keeps them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SidebarRows {
-    pub selected: Option<String>,
-    pub focused: Option<String>,
-}
-
-impl SidebarRows {
-    /// `key` over the sidebar's `sessions` in their order: up and down move the focus ring a row, return or space
-    /// opens the focused session. Whether it changed anything.
-    pub fn key(&mut self, key: &str, sessions: &[String]) -> bool {
-        let Some(last) = sessions.len().checked_sub(1) else {
-            return false;
-        };
-        let at = self
-            .focused
-            .as_ref()
-            .and_then(|f| sessions.iter().position(|s| s == f));
-        let to = match key {
-            "down" => at.map_or(0, |i| (i + 1).min(last)),
-            "up" => at.map_or(0, |i| i.saturating_sub(1)),
-            "enter" | "space" if at.is_some() => {
-                let changed = self.selected != self.focused;
-                self.selected = self.focused.clone();
-                return changed;
-            }
-            _ => return false,
-        };
-        let changed = at != Some(to);
-        self.focused = Some(sessions[to].clone());
-        changed
-    }
 }
 
 thread_local! {
@@ -518,13 +524,12 @@ impl Shipped {
             agents: None,
             reviewing: None,
             diff_open: Default::default(),
-            agents_polled: false,
-            _agents_poll: None,
+            agents_read_at: None,
+            pushes_seen: 0,
             age_tick: None,
             kept: crate::list::Kept::default(),
             hovered: false,
             pressed: None,
-            built: None,
             typed: (String::new(), 0),
             list_top: px(0.),
             list_room: Default::default(),
@@ -539,7 +544,7 @@ impl Shipped {
     /// Puts the caret in `session`'s page's title, in a field holding its name (#2018): Return saves what it holds as
     /// the name you gave it, through the hub, and the field going out of focus leaves the name as it was.
     fn start_rename(&mut self, session: String, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_kit::base::input::{InputEvent, InputState};
+        use deep_shell::ui::input::{InputEvent, InputState};
         let name =
             crate::record::with_view(|view| view.table().title(&session)).unwrap_or_default();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
@@ -606,9 +611,7 @@ impl Shipped {
                 let address = row.address.clone();
                 crate::open::open(&address, window, cx).ok();
             }
-            "escape" => {
-                CONTEXT.with(|context| *context.borrow_mut() = None);
-            }
+            "escape" => context_menu::close(),
             typed if typed.chars().count() == 1 && typed.chars().all(|c| c.is_alphanumeric()) => {
                 let now = now();
                 let (words, at) = &mut self.typed;
@@ -623,6 +626,7 @@ impl Shipped {
                         || row.project.to_lowercase().starts_with(&words)
                 }) {
                     self.rows.focused = Some(row.id.clone());
+                    self.rows.pointer = false;
                 }
             }
             _ => return,
@@ -692,16 +696,7 @@ impl Shipped {
                 count: None,
             }]
         } else {
-            // The list is built once per reading of the record, not once per frame.
-            let read = crate::list::read_now(now);
-            match &self.built {
-                Some((at, items)) if std::rc::Rc::ptr_eq(at, &read) => items.clone(),
-                _ => {
-                    let items = crate::list::build(&read.0, &read.1);
-                    self.built = Some((read, items.clone()));
-                    items
-                }
-            }
+            crate::list::patched_items(now)
         };
         // The row the list's keyboard is on leaves at once when it leaves its state, and the keyboard goes to
         // the row now in its place (#1462); every other row that left keeps its slot while you're here (#1461).
@@ -719,6 +714,7 @@ impl Shipped {
                     && crate::record::with_view(|view| view.table().closed_by(&row.id)).flatten()
                         == Some("ask.unanswerable");
                 if ended {
+                    let row = std::rc::Rc::make_mut(row);
                     row.word = copy::text("list.agent_stopped").to_owned();
                     row.value = "unanswerable".to_owned();
                 }
@@ -730,7 +726,7 @@ impl Shipped {
         }
         // #1461's planted list draws each agent waiting for a first session as a row.
         if crate::plain::planted("agent-as-row") && items.is_empty() {
-            items.push(crate::list::Item::Row(Box::new(crate::list::Row {
+            items.push(crate::list::Item::Row(std::rc::Rc::new(crate::list::Row {
                 id: "session:claude-code".to_owned(),
                 address: Address::session("claude-code"),
                 title: "Claude Code".to_owned(), // copy-exception: planted wrong program
@@ -744,6 +740,7 @@ impl Shipped {
                 doing: None,
                 hooks: (0, None),
                 flag: None,
+                topic: None,
             })));
         }
         let popped = crate::open::popped(cx) == Some(Kind::NeedsYou);
@@ -782,6 +779,7 @@ impl Shipped {
             self.rows = SidebarRows {
                 selected: id(selected),
                 focused: id(focused),
+                pointer: false,
             };
             if self.rows.focused.is_some() {
                 window.focus(&self.focus_handle, cx);
@@ -887,6 +885,7 @@ impl Shipped {
         let view = InView {
             items: std::rc::Rc::new(items),
             pinned,
+            first: drawn.start,
             offset,
             end,
             top,
@@ -896,7 +895,6 @@ impl Shipped {
             key: self.list_built_from(unfinished, jobs, attended, now, window, cx),
             next_change,
             view: view.clone(),
-            _read: self.built.as_ref().map(|(read, _)| read.clone()),
         });
         view
     }
@@ -939,7 +937,7 @@ impl Shipped {
         } else if !crate::record::read_yet() {
             1
         } else {
-            std::rc::Rc::as_ptr(&crate::list::read_now(now)) as usize
+            crate::list::revision(now) as usize + 2
         };
         ListKey {
             fresh,
@@ -959,6 +957,10 @@ impl Shipped {
 
     /// The record moved: a view draws again, but a session's page for the events of its own session alone (#1482).
     fn record_moved(&mut self, cx: &mut Context<Self>) {
+        if self.take_pushed() {
+            cx.notify();
+            return;
+        }
         if self.kind == Kind::Session && !crate::plain::planted("page-redraws-every-session") {
             if let Some(session) = crate::open::opened_session(cx) {
                 if !crate::record::moved_for(&session, cx) {
@@ -981,9 +983,10 @@ impl Shipped {
         let style = StyleRefinement::default().h(drawn.tall).flex_none();
         #[cfg(feature = "fixtures")]
         ROWS_BUILT.with(|built| built.set(built.get() + 1));
-        let view = match self.row_views.get(&row.id) {
-            Some(view) => {
-                if view.read(cx).drawn != drawn {
+        let view = match self.row_views.get_mut(&row.id) {
+            Some((view, was)) => {
+                if *was != drawn {
+                    *was = drawn.clone();
                     view.update(cx, |view, _| view.drawn = drawn);
                     window.redraw_in_frame(view.entity_id());
                 }
@@ -991,13 +994,14 @@ impl Shipped {
             }
             None => {
                 let sidebar = cx.entity().downgrade();
+                let kept = drawn.clone();
                 let view = cx.new(|_| RowView {
                     drawn,
                     row: row.id.clone(),
                     address: row.address.clone(),
                     sidebar,
                 });
-                self.row_views.insert(row.id.clone(), view.clone());
+                self.row_views.insert(row.id.clone(), (view.clone(), kept));
                 view
             }
         };
@@ -1017,12 +1021,13 @@ impl Shipped {
             Some((on, at)) if on == id => at,
             _ => now_ms(),
         };
-        if !self.kept.takes_press(id, at) {
+        if !window.pressed_by_name() && !self.kept.takes_press(id, at) {
             return;
         }
         self.rows = SidebarRows {
             selected: Some(id.to_owned()),
             focused: Some(id.to_owned()),
+            pointer: true,
         };
         window.focus(&self.focus_handle, cx);
         #[cfg(feature = "plant-row-skips-open")]
@@ -1037,37 +1042,12 @@ impl Shipped {
 
     /// Reads the Agents page's model; a changed one draws.
     fn read_agents(&mut self, cx: &mut Context<Self>) {
-        let page = crate::record::call("agents.read", json!({}));
-        if page.is_some() && page != self.agents {
-            self.agents = page;
-            cx.notify();
-        }
-    }
-
-    /// Opens the Terminal tab of `session`'s page on what the hub's canvas core holds for it.
-    fn open_terminal(&mut self, session: String, cx: &mut Context<Self>) {
-        let call = |call| crate::record::call("canvas.user", json!({ "call": call }));
-        let page = call(json!({"call": "session_page", "session": session, "panel": SESSION_PAGE}));
-        let tab = call(json!({"call": "tab", "session": session, "tab": "terminal"}));
-        let words = tab
-            .as_ref()
-            .and_then(|tab| tab["drawn"][0]["text"].as_str())
-            .filter(|_| page.is_some())
-            .map_or(copy::text("views.no_terminal").to_owned(), str::to_owned);
-        let focus = cx.focus_handle();
-        TERMINAL_KEYS.with(|keys| *keys.borrow_mut() = Some(focus.clone()));
-        self.terminal = Some(TerminalTab {
-            session,
-            focus,
-            screen: None,
-            words,
-            outline: Vec::new(),
-            pressing: false,
-            polled: false,
-            _poll: None,
+        crate::record::call_off(self, "agents.read", json!({}), cx, |this, page, cx| {
+            if page.is_some() && page != this.agents {
+                this.agents = page;
+                cx.notify();
+            }
         });
-        self.read_terminal(cx);
-        self.poll_terminal(false, cx);
     }
 
     /// Whether the view's page is drawn: in a window of its own, or as the shell's page region (#2661).
@@ -1075,28 +1055,6 @@ impl Shipped {
         self.popped
             || (crate::open::shown_region(cx) == Some(crate::open::Region::Shipped(self.kind))
                 && crate::open::popped(cx) != Some(self.kind))
-    }
-
-    /// Polls the Agents page's model while the page is shown (#2661): right after the frame that shows it, then each
-    /// [`AGENTS_TICK`], until the first tick it isn't shown. The next draw that shows it starts it again.
-    fn poll_agents(&mut self, cx: &mut Context<Self>) {
-        if self.kind != Kind::Agents || self.agents_polled || !self.page_shown(cx) {
-            return;
-        }
-        self.agents_polled = true;
-        self._agents_poll = Some(cx.spawn(async move |this, cx| loop {
-            let shown = this.update(cx, |this, cx| {
-                this.agents_polled = this.page_shown(cx);
-                if this.agents_polled {
-                    this.read_agents(cx);
-                }
-                this.agents_polled
-            });
-            if !matches!(shown, Ok(true)) {
-                return;
-            }
-            cx.background_executor().timer(AGENTS_TICK).await;
-        }));
     }
 
     /// Whether the open Terminal tab is drawn: its session's page is shown (#2661).
@@ -1107,37 +1065,6 @@ impl Shipped {
                 .terminal
                 .as_ref()
                 .is_some_and(|tab| session.as_deref() == Some(tab.session.as_str()))
-    }
-
-    /// Polls the open Terminal tab's grid while it is shown (#2661), as [`Shipped::poll_agents`] polls: each
-    /// [`TERMINAL_TICK`], at once when `now`, after the frame that shows it.
-    fn poll_terminal(&mut self, now: bool, cx: &mut Context<Self>) {
-        let shown = self.terminal_shown(cx);
-        let Some(tab) = self.terminal.as_mut().filter(|tab| shown && !tab.polled) else {
-            return;
-        };
-        tab.polled = true;
-        tab._poll = Some(cx.spawn(async move |this, cx| {
-            if !now {
-                cx.background_executor().timer(TERMINAL_TICK).await;
-            }
-            loop {
-                let shown = this.update(cx, |this, cx| {
-                    let shown = this.terminal_shown(cx);
-                    if let Some(tab) = this.terminal.as_mut() {
-                        tab.polled = shown;
-                    }
-                    if shown {
-                        this.read_terminal(cx);
-                    }
-                    shown
-                });
-                if !matches!(shown, Ok(true)) {
-                    return;
-                }
-                cx.background_executor().timer(TERMINAL_TICK).await;
-            }
-        }));
     }
 
     /// #1498: your pointer on the terminal tab's grid, to the core ([`crate::select::grid`]).
@@ -1161,22 +1088,6 @@ impl Shipped {
             tab.outline = outline;
         }
         cx.notify();
-    }
-
-    /// Reads the open tab's grid; a new revision draws.
-    fn read_terminal(&mut self, cx: &mut Context<Self>) {
-        let Some(tab) = self.terminal.as_mut() else {
-            return;
-        };
-        let call = json!({"call": {"call": "cells", "session": tab.session, "tab": "terminal"}});
-        let screen = crate::record::call("canvas.user", call)
-            .as_ref()
-            .and_then(cells::Screen::from_reply);
-        let revision = |screen: &Option<cells::Screen>| screen.as_ref().map(|s| s.revision);
-        if revision(&screen) != revision(&tab.screen) {
-            tab.screen = screen;
-            cx.notify();
-        }
     }
 }
 
@@ -1356,6 +1267,7 @@ impl Focusable for Shipped {
 
 thread_local! {
     /// Each shipped view laid out since [`forget_drawn`], by its panel name, with its bounds.
+    // cache: entries one per shipped view's panel name, bytes a static name and its bounds each
     static DRAWN: RefCell<Vec<(&'static str, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -1377,6 +1289,7 @@ pub(crate) fn forget_drawn() {
 
 thread_local! {
     /// What [`forget_drawn`] cleared: where the views laid out before it were (#1482).
+    // cache: entries one per shipped view's panel name, bytes a static name and its bounds each
     static LEFT: RefCell<Vec<(&'static str, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -1424,6 +1337,7 @@ pub(crate) fn observed_as(
 
 thread_local! {
     /// The sidebar row the keys reach, by its id, as the sidebar last drew it: none while keys go elsewhere.
+    // cache: entries 1, bytes one row ID
     static RING: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The keys of the session page's Terminal tab, once one opened (#1460).
     static TERMINAL_KEYS: RefCell<Option<FocusHandle>> = const { RefCell::new(None) };
@@ -1502,13 +1416,14 @@ thread_local! {
     /// The page's keys, the page region's view's, with the view's kind.
     static PAGE_KEYS: RefCell<Option<(Kind, FocusHandle)>> = const { RefCell::new(None) };
     /// The list's rows as the keyboard walks them, as last drawn.
+    // cache: entries one per row the list last drew, bytes those rows' IDs and titles and projects and addresses
     static LIST_ROWS: RefCell<Vec<ListRow>> = const { RefCell::new(Vec::new()) };
     /// The list's rows as last drawn, which focus follows a row that leaves by.
+    // cache: entries one per row the list last drew, bytes those rows' IDs
     static LAST_ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The ask row the pointer is over, for #1462's planted hover-only control.
+    // cache: entries 1, bytes one row ID
     static HOVERED: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// The row a secondary click opened the actions of, and where (#1462).
-    static CONTEXT: RefCell<Option<(String, Point<Pixels>)>> = const { RefCell::new(None) };
 }
 
 /// The row the list's keyboard is on, while the list holds the keyboard.
@@ -1548,113 +1463,39 @@ pub fn list_rows(_: &App) -> Vec<ListRow> {
     LIST_ROWS.with(|rows| rows.borrow().clone())
 }
 
-/// The rows of `items` the keyboard walks: every row, and each project's heading as `project:<project>` (#1462).
-fn keyboard_rows(items: &[crate::list::Item]) -> Vec<ListRow> {
-    // An ask's project is its session's.
-    let ask_projects: HashMap<String, String> = crate::record::with_view(|view| {
-        let table = view.table();
-        view.inbox
-            .iter()
-            .filter_map(|ask| {
-                let session = ask["session"].as_str()?;
-                Some((ask["ask"].as_str()?.to_owned(), table.project(session)))
-            })
-            .collect()
-    })
-    .unwrap_or_default();
-    let mut rows = Vec::new();
-    let mut project = String::new();
-    for item in items {
-        match item {
-            crate::list::Item::Heading { id, title, .. } if id != crate::list::HEADING => {
-                let Some(name) = id.strip_prefix("heading:") else {
-                    continue;
-                };
-                let id = crate::list::project_id((name != "none").then_some(name));
-                project = title.clone();
-                rows.push(ListRow {
-                    id: format!("project:{id}"),
-                    title: title.clone(),
-                    project: title.clone(),
-                    address: Address::new(crate::address::Place::Project, &id),
-                });
-            }
-            crate::list::Item::Heading { .. } => {}
-            crate::list::Item::Row(row) => rows.push(ListRow {
-                id: row.id.clone(),
-                title: row.title.clone(),
-                project: match ask_projects.get(&row.id) {
-                    Some(project) => project.clone(),
-                    None => project.clone(),
-                },
-                address: row.address.clone(),
-            }),
-        }
-    }
-    rows
-}
-
-/// The id the keyboard reaches `item` by: a row's own, a project's heading's `project:<project>` (#1462).
-fn keyboard_id(item: &crate::list::Item) -> Option<String> {
-    match item {
-        crate::list::Item::Row(row) => Some(row.id.clone()),
-        crate::list::Item::Heading { id, .. } if id != crate::list::HEADING => {
-            let name = id.strip_prefix("heading:")?;
-            Some(format!(
-                "project:{}",
-                crate::list::project_id((name != "none").then_some(name))
-            ))
-        }
-        crate::list::Item::Heading { .. } => None,
-    }
-}
-
-/// Where the list's keyboard row `on` is among `items`: a row by its id, a project's heading by `project:<project>`.
-fn item_at(items: &[crate::list::Item], on: &str) -> Option<usize> {
-    items
-        .iter()
-        .position(|item| match (item, on.strip_prefix("project:")) {
-            (crate::list::Item::Heading { id, .. }, Some(project)) => {
-                id.strip_prefix("heading:").is_some_and(|name| {
-                    crate::list::project_id((name != "none").then_some(name)) == project
-                })
-            }
-            (item, None) => item.id() == on,
-            _ => false,
-        })
-}
-
 /// A project's heading (#1461) and, inside it, the row the keyboard reaches it by, `project:<project>`, which opens
 /// the project's page (#1462).
 fn project_heading(
     id: &str,
     title: &str,
     focused: Option<&str>,
+    pointer: bool,
     chrome: &chrome::Chrome,
     cx: &mut Context<Shipped>,
 ) -> ObservedElement<Stateful<Div>> {
     let name = id.strip_prefix("heading:").unwrap_or(id);
     let project = crate::list::project_id((name != "none").then_some(name));
     let row = format!("project:{project}");
-    let ringed = focused == Some(row.as_str());
+    let keys = focused == Some(row.as_str());
     let address = Address::new(crate::address::Place::Project, &project);
     let s = sizes();
     list_heading(id, title, None).child(
         observed(ElementId::Name(row.clone().into()))
             .role(Role::Button)
             .aria_label(title.to_owned())
-            .when(ringed, |row| row.aria_active_descendant())
+            .when(keys, |row| row.aria_active_descendant())
             .absolute()
             .inset_0()
             .rounded(s.radius)
-            .border(s.ring)
-            .border_color(if ringed {
+            .border(chrome.ring)
+            .border_color(if keys && !pointer {
                 chrome.focus
             } else {
                 chrome.focus.opacity(0.)
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.rows.focused = Some(row.clone());
+                this.rows.pointer = true;
                 window.focus(&this.focus_handle, cx);
                 crate::open::open(&address, window, cx).ok();
                 cx.notify();
@@ -1682,6 +1523,7 @@ pub fn focus_list(window: &mut Window, cx: &mut App) {
                     .or(rows.first())
                     .map(|row| row.id.clone());
             }
+            list.rows.pointer = false;
             cx.notify();
         });
     }
@@ -1714,72 +1556,6 @@ pub fn next_area(window: &mut Window, cx: &mut App) {
     } else {
         focus_list(window, cx);
     }
-}
-
-/// The row's actions, opened by a secondary click on it: the Session menu's, in its order (#886).
-fn open_context(row: String, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
-    CONTEXT.with(|context| *context.borrow_mut() = Some((row.clone(), at)));
-    if let Some((keys, list)) = LIST_KEYS.with(|keys| keys.borrow().clone()) {
-        if let Some(list) = list.upgrade() {
-            list.update(cx, |list, _| list.rows.focused = Some(row));
-        }
-        crate::card::let_go();
-        window.focus(&keys, cx);
-    }
-    window.refresh();
-}
-
-/// The context menu's items: the Session menu's, and the planted menu's one more.
-fn context_items() -> Vec<&'static str> {
-    let mut items = crate::actions::session_items();
-    if cfg!(feature = "plant-context-only-action") {
-        items.push("Reveal in Finder"); // copy-exception: planted wrong program
-    }
-    items
-}
-
-/// The open context menu, drawn over the window where the click was.
-fn context_menu(window: &Window) -> Option<AnyElement> {
-    let (_, at) = CONTEXT.with(|context| context.borrow().clone())?;
-    let chrome = chrome::of(window);
-    Some(
-        observed("context-menu")
-            .role(Role::Menu)
-            .aria_label(copy::text("views.actions"))
-            .absolute()
-            .left(at.x)
-            .top(at.y)
-            .flex()
-            .flex_col()
-            .p(sizes().space(0))
-            .rounded(sizes().radius)
-            .bg(chrome.raised)
-            .border(sizes().hairline)
-            .border_color(chrome.divider)
-            .shadow_lg()
-            .occlude()
-            .on_mouse_down_out(|_, window, _| {
-                CONTEXT.with(|context| *context.borrow_mut() = None);
-                window.refresh();
-            })
-            .children(context_items().into_iter().map(|name| {
-                observed(ElementId::Name(format!("context:{name}").into()))
-                    .role(Role::MenuItem)
-                    .aria_label(crate::actions::label(name))
-                    .px(sizes().space(1))
-                    .h(sizes().space(4))
-                    .flex()
-                    .items_center()
-                    .rounded(sizes().radius)
-                    .hover(|style| style.bg(chrome.hover))
-                    .child(crate::actions::label(name))
-                    .on_click(move |_, window, cx| {
-                        CONTEXT.with(|context| *context.borrow_mut() = None);
-                        crate::actions::run(name, window, cx);
-                    })
-            }))
-            .into_any_element(),
-    )
 }
 
 /// A line of text that is one accessibility node: a label named by its text, in the body role (#1458).
@@ -1851,8 +1627,7 @@ pub(crate) fn control(
 ) -> ObservedElement<Stateful<Div>> {
     let s = sizes();
     let text = text.into();
-    let (hover, pressed) = (chrome.hover, chrome.ink_secondary);
-    // A label too long for its row wraps, and the control grows with it.
+    let (hover, pressed, selected) = (chrome.hover, chrome.ink_secondary, chrome.selected);
     let words = div().min_w_0().child(text.clone());
     let control = observed(id)
         .aria_label(text)
@@ -1873,7 +1648,8 @@ pub(crate) fn control(
             .child(words),
         Control::Plain => control
             .role(Role::Button)
-            .hover(move |style| style.bg(hover))
+            .bg(hover)
+            .hover(move |style| style.bg(selected))
             .child(words),
         // A target as wide as it's tall, its icon centred, in the secondary ink.
         Control::Icon(name, place) => control
@@ -1927,15 +1703,6 @@ pub fn count() -> usize {
     crate::record::with_view(count_of).unwrap_or(0)
 }
 
-/// The count of what needs you in this view: as many as Needs you draws.
-fn count_of(view: &crate::record::View) -> usize {
-    let table = view.table();
-    if table.listed() {
-        return states::count(&table);
-    }
-    view.needs_you().len()
-}
-
 fn record(kind: Kind, opened: Option<&str>) -> Record {
     crate::record::with_view(|view| read(view, kind, opened))
         .unwrap_or_else(|| read(&crate::record::View::default(), kind, opened))
@@ -1974,9 +1741,9 @@ impl Render for Shipped {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The ages this frame writes, from here on, set the view's next tick (#1546).
         states::ages_written();
-        // A page shown again reads the hub once now, and polls it while it stays shown (#2661).
-        self.poll_agents(cx);
-        self.poll_terminal(true, cx);
+        // A page shown again reads the hub once now, and the hub pushes what changes while it stays shown (#2661, #5014).
+        self.read_shown_agents(cx);
+        self.follow_appearance(window, cx);
         let chrome = chrome::of(window);
         // While setup hasn't finished, the count says so, never a number of asks (#1002).
         let unfinished = crate::setup::count();
@@ -1986,7 +1753,12 @@ impl Render for Shipped {
         let reach = crate::notify::reach();
         let name = self.kind.name();
         #[cfg(feature = "fixtures")]
-        VIEW_NAMES.with(|names| names.borrow_mut().insert(cx.entity_id(), name));
+        VIEW_NAMES.with(|names| {
+            let mut names = names.borrow_mut();
+            names.turn();
+            names.insert(cx.entity_id(), name, 24);
+            names.evict();
+        });
         // A page in the center takes the keys F6 gives it (#1462): Esc gives them back to the list, and a printable key
         // goes to the box.
         let is_page = !matches!(self.kind, Kind::Sidebar | Kind::Line) && !self.popped;
@@ -2050,6 +1822,7 @@ impl Render for Shipped {
                 let view =
                     self.list_in_view(unfinished.is_some(), record.jobs.len(), now, window, cx);
                 let (items, pinned, offset) = (view.items.clone(), view.pinned, view.offset);
+                let place = |n: usize| if n < pinned { n } else { n + view.first };
                 let (end, top, room) = (view.end, view.top, view.room);
                 let job = s.space(4) + s.small.line;
                 // #1482's planted list asks for a frame each time it draws and draws the same value; its planted page
@@ -2078,8 +1851,8 @@ impl Render for Shipped {
                 let planted_nothing = crate::plain::planted("hub-down-nothing-needs-you")
                     && matches!(empty, crate::empties::Empty::Unreachable { .. });
                 let mut drawn: Vec<AnyElement> = Vec::new();
-                // #3282's planted list draws its topmost ask row's time 0 wide.
-                let mut plant_left = crate::plain::planted("ask-time-0-wide");
+                // Planted top ask rows: time 0 wide (#3282); word too, or title past its slot (#5067).
+                let mut plants = crate::rows::AskPlants::read();
                 // What's drawn above the rows that scroll: Needs you's heading and what goes under it.
                 let mut heading_ends = None;
                 for (n, item) in items.iter().enumerate() {
@@ -2149,8 +1922,15 @@ impl Render for Shipped {
                                 }));
                             } else {
                                 drawn.push(
-                                    project_heading(id, title, focused.as_deref(), chrome, cx)
-                                        .into_any_element(),
+                                    project_heading(
+                                        id,
+                                        title,
+                                        focused.as_deref(),
+                                        self.rows.pointer,
+                                        chrome,
+                                        cx,
+                                    )
+                                    .into_any_element(),
                                 );
                             }
                         }
@@ -2166,13 +1946,9 @@ impl Render for Shipped {
                                 still: cx.reduce_motion(),
                                 width: self.list_room.get().map(|area| area.width),
                             };
-                            let mut drawn_row =
-                                RowDrawn::of(row, selected, ring, shape, now, window);
-                            if row.id.starts_with("ask:")
-                                && std::mem::replace(&mut plant_left, false)
-                            {
-                                drawn_row.timed = false;
-                            }
+                            let mut drawn_row = plants.of(row, selected, ring, shape, now, window);
+                            drawn_row.ringed = ring && !self.rows.pointer;
+                            drawn_row.place = place(n);
                             drawn.push(self.row_in_view(row, drawn_row, window, cx));
                         }
                     }
@@ -2199,6 +1975,7 @@ impl Render for Shipped {
                                         ElementId::Name(id.clone().into()),
                                         entry,
                                         words.clone(),
+                                        chrome.dark,
                                     )
                                     .h(s.space(4))
                                     .pl(s.space(2))
@@ -2239,6 +2016,7 @@ impl Render for Shipped {
                     .flatten()
                     .map(|notice| {
                         label("sidebar-notice", notice)
+                            .block()
                             .h_auto()
                             .py(s.space(0))
                             .px(s.space(1))
@@ -2247,7 +2025,7 @@ impl Render for Shipped {
                 // list, so the list is as wide as its rows and its inset.
                 page.bg(chrome.ground)
                     .border_r(s.hairline)
-                    .border_color(chrome.divider)
+                    .border_color(chrome.edge)
                     .track_focus(&self.focus_handle)
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                         this.hovered = *hovered;
@@ -2478,10 +2256,10 @@ impl Render for Shipped {
                 } else {
                     (copy::text("views.asks_with_a_deadline"), hours.len())
                 };
-                let caption = text::Label::new(caption);
+                let caption = text::body(caption);
                 let readout = text::Label {
                     bound: true,
-                    ..text::Label::new(counted.to_string())
+                    ..text::body(counted.to_string())
                 };
                 // The line's name, from what it draws.
                 let line_name = copy::fill(
@@ -2537,7 +2315,7 @@ impl Render for Shipped {
                             }),
                         )
                         .child(terminal::terminal_view(tab, chrome))
-                        .children(crate::select::grid_outline(&tab.outline, chrome.focus))
+                        .child(crate::select::grid_selection(&tab.outline, chrome.focus))
                         .children(crate::find::grid(tab.screen.as_ref(), chrome.focus))
                 });
                 // The session's canvas, in the place of its deadlines' line (#1454).
@@ -2622,13 +2400,33 @@ impl Render for Shipped {
                         )
                     })
                     .unwrap_or_default();
-                let reads = |id: &'static str, name: &str| match &listed {
-                    Some([word, entry, _]) => marked(
-                        id,
+                let said = |name: &str, word: String| match name {
+                    "" => word,
+                    name => format!("{name} · {word}"),
+                };
+                let reading = |name: &str| match &listed {
+                    Some([word, entry, _]) => (
                         states::entry_of(entry),
-                        format!("{name} · {}", states::shown(word)),
+                        said(name, states::shown(word).to_string()),
                     ),
-                    None => status(id, &state, format!("{name} · {}", state.text(now))),
+                    None => (state.entry(), said(name, state.text(now))),
+                };
+                let reads = |id: &'static str, name: &str| {
+                    let (entry, text) = reading(name);
+                    marked(id, entry, text, chrome.dark)
+                };
+                let card = Some(shown.clone())
+                    .filter(|shown| *shown != task)
+                    .into_iter()
+                    .chain(unseen)
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let card = match card.as_str() {
+                    "" => {
+                        let (entry, text) = reading("");
+                        crate::rows::named("return-card", entry, &text)
+                    }
+                    card => reads("return-card", card),
                 };
                 let why = listed
                     .as_ref()
@@ -2641,7 +2439,8 @@ impl Render for Shipped {
                     .flex_col()
                     .flex_none()
                     .flex_grow(1.)
-                    .when(session.is_empty(), |content| content.invisible());
+                    .when(session.is_empty(), |content| content.invisible())
+                    .children(crate::rows::hub_down_line(now, chrome));
                 // While you rename it (#2018), the title is a field holding the name, with the caret in it.
                 let field = self
                     .renaming
@@ -2655,7 +2454,7 @@ impl Render for Shipped {
                             .aria_label(named)
                             .aria_value(input.read(cx).value())
                             .h(sizes().title.line + sizes().space(2))
-                            .child(gpui_kit::base::input::Input::new(&input)),
+                            .child(deep_shell::ui::input::Input::new(&input)),
                         None => title("session-title", shown.clone())
                             .aria_label(named)
                             .when(fourth, |title| title.text_size(px(17.))), // size-literal-exception: #1458's planted wrong program, in an env-plants build only; review 2027-04-30
@@ -2695,19 +2494,11 @@ impl Render for Shipped {
                     .children(placed("line"))
                     // The return card: what came back from the session's last stop, with the
                     // values bound to its runs' assertions (#629).
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(reads(
-                                "return-card",
-                                &std::iter::once(shown.clone())
-                                    .chain(unseen)
-                                    .collect::<Vec<_>>()
-                                    .join(" · "),
-                            ))
-                            .children(bound_values(bound::Surface::Card, chrome, false)),
-                    )
+                    .child(div().flex().flex_col().child(card).children(bound_values(
+                        bound::Surface::Card,
+                        chrome,
+                        false,
+                    )))
                     .children(tab)
                     .children(grid)
                     .children(figure.map(|panel| div().flex_1().min_h_0().w_full().child(panel)))
@@ -2722,8 +2513,6 @@ impl Render for Shipped {
                                 .aria_label(name)
                                 .w_full()
                                 .flex_none()
-                                .border(sizes().hairline)
-                                .border_color(chrome.divider)
                                 .flex()
                                 .flex_col()
                                 .child(
@@ -2741,7 +2530,7 @@ impl Render for Shipped {
                                         .child(text::label(
                                             "session-readout",
                                             readout,
-                                            chrome.session_readout,
+                                            chrome.ink_primary,
                                             Some("9999"),
                                         )),
                                 )
@@ -2790,133 +2579,11 @@ impl Render for Shipped {
                 ))
             }
             Kind::Rules => {
-                // The rules page (#344): each rule file with its total, then each rule with its scope, what enforces
-                // it and its size. A rule nothing enforces reads "text only": the list to shrink.
-                let files = crate::rules::read(&crate::hub::root().join("wiki").join("rules.md"));
-                let rules: Vec<&crate::rules::Rule> = files.iter().flat_map(|f| &f.rules).collect();
-                let text_only = rules.iter().filter(|r| r.text_only()).count();
-                let mut row: usize = 0;
                 let heading = page_title(title("rules-title", copy::text("views.rules")), chrome);
-                let content = div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        label(
-                            "rules-count",
-                            copy::fill("views.rules_count", &[&rules.len(), &text_only]),
-                        )
-                        .text_color(chrome.ink_secondary),
-                    )
-                    .child(
-                        // The column heads, at the rows' widths.
-                        div()
-                            .id("rules-head")
-                            .typed(sizes().body)
-                            .h(sizes().body.line)
-                            .flex()
-                            .items_center()
-                            .gap(sizes().space(1))
-                            .pl(sizes().space(3))
-                            .mt(sizes().space(1))
-                            .text_color(chrome.ink_secondary)
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(div().flex_1().min_w_0().child(copy::text("views.rule")))
-                            .child(div().w(relative(0.18)).child(copy::text("views.scope")))
-                            .child(
-                                div()
-                                    .w(relative(0.2))
-                                    .child(copy::text("views.enforced_by")),
-                            )
-                            .child(
-                                div()
-                                    .w(relative(0.1))
-                                    .text_right()
-                                    .child(copy::text("views.tokens_head")),
-                            ),
-                    )
-                    .children(files.iter().enumerate().map(|(f, file)| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .mt(sizes().space(1))
-                            .child(
-                                label(
-                                    ("rules-file", f),
-                                    copy::fill("views.rules_file", &[&file.file, &file.tokens]),
-                                )
-                                .font_weight(FontWeight::MEDIUM),
-                            )
-                            .children(file.rules.iter().map(|rule| {
-                                row += 1;
-                                let mut said = copy::fill(
-                                    "views.rule_said",
-                                    &[&rule.text, &rule.scope, &rule.enforcer, &rule.tokens],
-                                );
-                                if rule.yours {
-                                    said = copy::fill("views.rule_typed_by_you", &[&said]);
-                                }
-                                if rule.held {
-                                    said = copy::fill("views.rule_held", &[&said]);
-                                }
-                                // The review's send-backs that named it (#1512): a reading, never a verdict.
-                                let sent = rule.sent_back_said();
-                                if let Some(sent) = &sent {
-                                    said = copy::fill("views.rule_sent_back", &[&said, sent]);
-                                }
-                                observed(("rules-row", row))
-                                    .role(Role::Label)
-                                    .aria_label(said)
-                                    .typed(sizes().body)
-                                    .h(sizes().body.line)
-                                    .flex()
-                                    .items_center()
-                                    .gap(sizes().space(1))
-                                    .pl(sizes().space(3))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .child(rule.text.clone())
-                                            .children(crate::find::found(&rule.text, chrome)),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(relative(0.18))
-                                            .truncate()
-                                            .text_color(chrome.ink_secondary)
-                                            .child(rule.scope.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(relative(0.2))
-                                            .truncate()
-                                            .text_color(if rule.text_only() {
-                                                chrome.ink_secondary
-                                            } else {
-                                                chrome.ink_primary
-                                            })
-                                            .when(!rule.text_only(), |e| {
-                                                e.font_weight(FontWeight::MEDIUM)
-                                            })
-                                            .child(match sent {
-                                                Some(sent) => format!("{} · {sent}", rule.enforcer),
-                                                None => rule.enforcer.clone(),
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(relative(0.1))
-                                            .text_right()
-                                            .text_color(chrome.ink_secondary)
-                                            .child(copy::fill("views.tokens", &[&rule.tokens])),
-                                    )
-                            }))
-                    }));
                 page.child(in_lane(
                     Some("rules".into()),
                     Some(crate::find::titled(heading, chrome, window, cx)),
-                    content,
+                    rules_page(now, chrome),
                     true,
                 ))
             }
@@ -2938,6 +2605,7 @@ impl Render for Shipped {
                     "line-status",
                     &state,
                     format!("{task} · {}", state.text(now)),
+                    chrome.dark,
                 ))
                 .children(placed("line"))
             }
@@ -2977,16 +2645,13 @@ pub struct Shell {
     pub regions: Entity<Regions>,
     commands: Option<Entity<crate::commands::Palette>>,
     focus_handle: FocusHandle,
-    /// Whether the shell draws the window's title bar, as the app's does.
     title_bar: bool,
-    /// The list's width as you left it; the window keeps it between the list's narrowest and the window less the
-    /// page's narrowest, and hides the list where both don't fit.
+    /// The list's width as you left it, at 100% (#1651); the window keeps it between the list's narrowest and the window
+    /// less the page's narrowest, and hides the list where both don't fit.
     list_width: Pixels,
-    /// Whether the list's edge is being dragged.
     resizing: bool,
     /// A window too narrow for both regions shows one of them (#1808): the page while this is set, else the list.
     hidden: bool,
-    /// Whether the window was that narrow when it last drew, once it has drawn.
     was_narrow: Option<bool>,
     /// The app's own window keeps its frame as it changes (#1808).
     _frame: Option<Subscription>,
@@ -3053,7 +2718,7 @@ impl Shell {
             commands: None,
             focus_handle: cx.focus_handle(),
             title_bar: false,
-            list_width: sizes().sidebar,
+            list_width: chrome::at_actual(sizes().sidebar),
             resizing: false,
             hidden: true,
             was_narrow: None,
@@ -3114,7 +2779,7 @@ impl Shell {
     /// Keeps the list at the width you left it, inside the window's bounds, or hidden where it can't fit (#1461).
     fn fit_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wide = window.viewport_size().width;
-        let fitted = chrome::list_width(self.list_width, wide);
+        let fitted = chrome::list_width(chrome::at_scale(self.list_width), wide);
         self.regions
             .update(cx, |regions, cx| regions.set_list_width(fitted, cx));
     }
@@ -3177,7 +2842,7 @@ impl Render for Shell {
                 }
                 let wide = window.viewport_size().width;
                 if let Some(width) = chrome::list_width(event.position.x, wide) {
-                    this.list_width = width;
+                    this.list_width = chrome::at_actual(width);
                     cx.notify();
                 }
             }))
@@ -3230,7 +2895,7 @@ impl Render for Shell {
                             )
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                                 if event.click_count() == 2 {
-                                    this.list_width = sizes().sidebar;
+                                    this.list_width = chrome::at_actual(sizes().sidebar);
                                     this.resizing = false;
                                     let width = f32::from(this.list_width);
                                     crate::frame::keep(|kept| kept.list = Some(width));
@@ -3289,7 +2954,7 @@ impl Render for Shell {
                     .child(said)
             }))
             .children(crate::said::with(crate::notice::notices(window), cx))
-            .children(context_menu(window))
+            .children(context_menu::drawn(window))
             .children(self.commands.clone())
     }
 }

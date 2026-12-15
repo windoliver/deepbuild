@@ -1,0 +1,14 @@
+{
+  "docs/technical-design.md": [
+    {
+      "find": [
+        "### Decided"
+      ],
+      "wrong": [
+        "### Decided",
+        "",
+        "[A planted link to a heading the design lacks](#a-heading-planted-by-1445)"
+      ]
+    }
+  ]
+}

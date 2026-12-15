@@ -1,0 +1,37 @@
+replace {
+  interior_px: 76604,
+  interior_worst_255: 0.116,
+  interior_off_past_2_255: 0,
+  edge_worst_255: 0.12
+}
+over {
+  interior_px: 76604,
+  interior_worst_255: 0.124,
+  interior_off_past_2_255: 0,
+  edge_worst_255: 0.12
+}
+add {
+  interior_px: 76604,
+  interior_worst_255: 0.241,
+  interior_off_past_2_255: 0,
+  edge_worst_255: 0.25
+}
+multiply {
+  interior_px: 76604,
+  interior_worst_255: 0.124,
+  interior_off_past_2_255: 0,
+  edge_worst_255: 0.12
+}
+screen {
+  interior_px: 76604,
+  interior_worst_255: 0.124,
+  interior_off_past_2_255: 0,
+  edge_worst_255: 0.12
+}
+fused {
+  'chain-replace-live': '[["paint"],["grade"]]',
+  'chain-over-live': '[["paint"],["grade"]]',
+  'chain-add-live': '[["paint"],["grade"]]',
+  'chain-multiply-live': '[["paint"],["grade"]]',
+  'chain-screen-live': '[["paint"],["grade"]]'
+}

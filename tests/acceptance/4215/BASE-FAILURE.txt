@@ -1,0 +1,237 @@
+Base run of tests/acceptance/4215 at 0c4a8e6a2 (origin/main) on the Spark (Linux aarch64), a debug deep-show built from a fresh
+GitHub clone, run as: node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/4215
+
+Expected on the base: AC1's two tests and AC2 fail at their assertions (AC2's reading: 2,660 ms with 256 documents against 12.7 ms
+with one, ratio 210). AC3 passes on the base by design, its fixture being the base's own replies; it fails on the planted core
+twins/core-cuts-a-row (run 2). AC4's core test passes on the base and fails on twins/core-drops-presented (run 3). AC4's hub test is
+BLOCKED on this Spark checkout: the hub answers the stand-in's SessionStart with `unavailable`, and #806's own unbound.test.ts test
+"is the call that works" is BLOCKED the same way there, so it is the machine's, not this suite's. On the twin it stops at the same
+point, so the twin proves only AC4's core test here; the hub test needs a machine where #806's suite runs.
+
+===== 1. the base
+load: 26.55 20.74 18.45 10/2781 3608203
+
+ RUN  v5.0.5 ~/r4215/base
+
+stdout | tests/acceptance/4215/ac2-service.test.ts > AC2 #4215.d56504e8 a render-back's service does not grow with the documents on its panel > AC2 #4215.d56504e8 a render-back's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load and thermal state
+AC2 #4215.d56504e8 reading: {"documents":1,"median":12.632998999999927,"times":[23.7,12.7,12.4,12.6,12.5],"load":[25.14,20.54,18.39],"thermal":"70900 62800 70900 59100 61300 57600 59000"}
+
+ ❯ tests/acceptance/4215/ac1-presented.test.ts (2 tests | 2 failed) 3356ms
+   ❯ AC1 #4215.cde4b4d2 a render-back and a deep_query build no presentation (2)
+     × AC1 #4215.cde4b4d2 the core's answer to a render-back carries no presented and rasterizes no writer layer's picture, with 4 documents on the panel 1089ms
+     × AC1 #4215.cde4b4d2 the core's answer to a deep_query carries no presented and rasterizes no writer layer's picture, with 4 documents on the panel 383ms
+ ❯ tests/acceptance/4215/ac4-revision.test.ts (2 tests | 1 failed) 3832ms
+   ❯ AC4 #4215.9d6dc037 a whole revision and a patch still answer with presented, and the hub records each (2)
+     ✓ AC4 #4215.9d6dc037 the core's answers to a whole revision and to a patch carry presented, with a writer-layer picture for each of the 3 documents on the panel 865ms
+     × AC4 #4215.9d6dc037 through the hub, a whole revision and a patch are each recorded by hash as #806's suite reads them 1066ms
+stdout | tests/acceptance/4215/ac3-replies.test.ts > AC3 #4215.c08bd2fe every render-back and deep_query reply equals the merge base's > AC3 #4215.c08bd2fe over #393's, #806's and #2896's scenarios on deep-show canvas, every render-back and deep_query reply's issues, snapshot hashes and rows equal those the merge base 0c4a8e6a2 answered
+AC3 #4215.c08bd2fe 14 scenarios, 40 render-back and deep_query replies, against 40 recorded at the merge base
+
+ ✓ tests/acceptance/4215/ac3-replies.test.ts (1 test) 8476ms
+   ✓ AC3 #4215.c08bd2fe every render-back and deep_query reply equals the merge base's (1)
+     ✓ AC3 #4215.c08bd2fe over #393's, #806's and #2896's scenarios on deep-show canvas, every render-back and deep_query reply's issues, snapshot hashes and rows equal those the merge base 0c4a8e6a2 answered 6736ms
+stdout | tests/acceptance/4215/ac2-service.test.ts > AC2 #4215.d56504e8 a render-back's service does not grow with the documents on its panel > AC2 #4215.d56504e8 a render-back's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load and thermal state
+AC2 #4215.d56504e8 reading: {"documents":256,"median":2694.3518729999996,"times":[3820.6,2692.9,2694.4,2694.9,2693.2],"load":[22.13,20.1,18.29],"thermal":"69900 61900 69900 57800 58800 56800 59600"}
+
+stdout | tests/acceptance/4215/ac2-service.test.ts > AC2 #4215.d56504e8 a render-back's service does not grow with the documents on its panel > AC2 #4215.d56504e8 a render-back's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load and thermal state
+AC2 #4215.d56504e8 ratio 213.28: 2694.4 ms with 256 against 12.6 ms with one
+
+ ❯ tests/acceptance/4215/ac2-service.test.ts (1 test | 1 failed) 18281ms
+   ❯ AC2 #4215.d56504e8 a render-back's service does not grow with the documents on its panel (1)
+     × AC2 #4215.d56504e8 a render-back's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load and thermal state 16470ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4215/ac1-presented.test.ts > AC1 #4215.cde4b4d2 a render-back and a deep_query build no presentation > AC1 #4215.cde4b4d2 the core's answer to a render-back carries no presented and rasterizes no writer layer's picture, with 4 documents on the panel
+AssertionError: the render-back's answer, and the writer-layer pictures it rasterized again into the evidence store (session 0a421500-0000-4000-8000-000000000001): expected { presented: true, rasterized: 4 } to deeply equal { presented: false, rasterized: +0 }
+
+- Expected
++ Received
+
+  {
+-   "presented": false,
+-   "rasterized": 0,
++   "presented": true,
++   "rasterized": 4,
+  }
+
+ ❯ tests/acceptance/4215/ac1-presented.test.ts:28:198
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/4215/ac1-presented.test.ts > AC1 #4215.cde4b4d2 a render-back and a deep_query build no presentation > AC1 #4215.cde4b4d2 the core's answer to a deep_query carries no presented and rasterizes no writer layer's picture, with 4 documents on the panel
+AssertionError: the deep_query's answer, and the writer-layer pictures it rasterized again into the evidence store: expected { presented: true, rasterized: 4 } to deeply equal { presented: false, rasterized: +0 }
+
+- Expected
++ Received
+
+  {
+-   "presented": false,
+-   "rasterized": 0,
++   "presented": true,
++   "rasterized": 4,
+  }
+
+ ❯ tests/acceptance/4215/ac1-presented.test.ts:37:196
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/4215/ac2-service.test.ts > AC2 #4215.d56504e8 a render-back's service does not grow with the documents on its panel > AC2 #4215.d56504e8 a render-back's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load and thermal state
+AssertionError: the median render-back with 256 documents on the panel (2694.4 ms, load 22.13 20.1 18.29, 69900 61900 69900 57800 58800 56800 59600) against one (12.6 ms, load 25.14 20.54 18.39, 70900 62800 70900 59100 61300 57600 59000): expected 213.27887962312158 to be less than or equal to 1.5
+ ❯ tests/acceptance/4215/ac2-service.test.ts:43:240
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/4215/ac4-revision.test.ts > AC4 #4215.9d6dc037 a whole revision and a patch still answer with presented, and the hub records each > AC4 #4215.9d6dc037 through the hub, a whole revision and a patch are each recorded by hash as #806's suite reads them
+Error: BLOCKED: the hub didn't acknowledge SessionStart for claude-code session ed760747-b1b4-4eb9-8256-3acbac3a4008: {"n":1,"lines":["{\"v\":1,\"hello\":\"deep-hub\",\"start\":\"01M956YN5FZTMSBD3G1JFRZS7W\",\"contract\":\"1.0\",\"features\":[\"inbox.read\",\"stream.subscribe\",\"events.read\",\"notifications.report\",\"views.shown\",\"views.hidden\",\"row.read\",\"canvas.drawn\",\"canvas.user\",\"find.read\",\"device.pair\",\"ask.answer\",\"ask.undo\",\"ask.confirm\",\"ask.later\",\"ask.hand_on\",\"ask.card\",\"views.installed\",\"command.run\",\"agents.read\",\"session.pause\",\"session.rename\",\"signin.open\",\"box.say\",\"box.read\",\"session.note\",\"doctor.fix\",\"card.used\",\"memory.list\",\"numbers.read\",\"view.crashed\",\"hub.restart\"],\"generation\":1,\"hub\":\"b48f3de18879b7a8876cf63ae25609e772257ea6b874a5ea510a7dc5be2e13c3\"}","{\"v\":1,\"id\":null,\"error\":{\"code\":\"unavailable\",\"retryable\":false,\"remediation\":\"The hub failed while it read this line, so nothing of it was recorded.\",\"path\":\"\",\"actual\":\"\",\"evidence\":[]}}"],"end":"reply","pid":3613051,"ppid":3613024}
+ ❯ Stand.hook tests/acceptance/806/helpers.ts:235:88
+    233|     const request = { v: 1, agent: this.kind, event, seq: String(this.…
+    234|     const r = await this.send({ op: 'hook', socket: hub.socket, reques…
+    235|     if (!((r.lines as string[] | undefined) ?? []).some((l) => /"ack"/…
+       |                                                                                        ^
+    236|     return r;
+    237|   }
+ ❯ Stand.establish tests/acceptance/806/helpers.ts:240:5
+ ❯ openFigures tests/acceptance/806/figure.ts:41:5
+ ❯ tests/acceptance/4215/ac4-revision.test.ts:30:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  4 failed | 2 passed (6)
+   Start at  00:18:56
+   Duration  18.38s (tests 99%, import 1%, transform 1%)
+
+
+===== 2. AC3 on the planted core twins/core-cuts-a-row (DEEP_BIN_DIR = a build of the base with that twin laid)
+
+ RUN  v5.0.5 ~/r4215/base
+
+stdout | tests/acceptance/4215/ac3-replies.test.ts > AC3 #4215.c08bd2fe every render-back and deep_query reply equals the merge base's > AC3 #4215.c08bd2fe over #393's, #806's and #2896's scenarios on deep-show canvas, every render-back and deep_query reply's issues, snapshot hashes and rows equal those the merge base 0c4a8e6a2 answered
+AC3 #4215.c08bd2fe 14 scenarios, 40 render-back and deep_query replies, against 40 recorded at the merge base
+
+ ❯ tests/acceptance/4215/ac3-replies.test.ts (1 test | 1 failed) 6289ms
+   ❯ AC3 #4215.c08bd2fe every render-back and deep_query reply equals the merge base's (1)
+     × AC3 #4215.c08bd2fe over #393's, #806's and #2896's scenarios on deep-show canvas, every render-back and deep_query reply's issues, snapshot hashes and rows equal those the merge base 0c4a8e6a2 answered 6259ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4215/ac3-replies.test.ts > AC3 #4215.c08bd2fe every render-back and deep_query reply equals the merge base's > AC3 #4215.c08bd2fe over #393's, #806's and #2896's scenarios on deep-show canvas, every render-back and deep_query reply's issues, snapshot hashes and rows equal those the merge base 0c4a8e6a2 answered
+AssertionError: the render-back and deep_query replies on #393 AC4, AC6 as #806 plays it (writer: writer layers: stamped from the connection, the peer check, no session, a payload that names its layer or writer): expected [ …(4) ] to deeply equal [ …(4) ]
+
+- Expected
++ Received
+
+@@ -50,19 +50,10 @@
+          "kind": "text@1",
+          "layer": "agent-cbdef1d2df05",
+          "module": "marks2d",
+          "parent": null,
+        },
+-       {
+-         "children_total": 0,
+-         "id": "panel-back",
+-         "key": "0050e014b6cda2423dc4581bfdbdbfb3",
+-         "kind": "rect@1",
+-         "layer": "agent-cbdef1d2df05",
+-         "module": "marks2d",
+-         "parent": null,
+-       },
+      ],
+      "snapshots": null,
+    },
+    {
+      "call": {
+@@ -111,19 +102,10 @@
+        {
+          "children_total": 0,
+          "id": "caption",
+          "key": "c20f113e77ec26e379fe9b82646af015",
+          "kind": "text@1",
+-         "layer": "agent-206b7a586a9c",
+-         "module": "marks2d",
+-         "parent": null,
+-       },
+-       {
+-         "children_total": 0,
+-         "id": "panel-back",
+-         "key": "dc82e0581d3b50815ed51d4162eef649",
+-         "kind": "rect@1",
+          "layer": "agent-206b7a586a9c",
+          "module": "marks2d",
+          "parent": null,
+        },
+      ],
+
+ ❯ tests/acceptance/4215/ac3-replies.test.ts:17:125
+     15|     if (!replies) throw Error('BLOCKED: no render-back or deep_query w…
+     16|     expect(now.map((s) => s.name), 'the scenarios played').toEqual(BAS…
+     17|     for (let i = 0; i < now.length; i++) expect(now[i].replies, `the r…
+       |                                                                                                                             ^
+     18|   }, 1_080_000);
+     19| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  00:24:07
+   Duration  6.65s (tests 96%, import 2%, transform 2%)
+
+
+===== 3. AC4 on the planted core twins/core-drops-presented (DEEP_BIN_DIR = a build of the base with that twin laid)
+
+ RUN  v5.0.5 ~/r4215/base
+
+ ❯ tests/acceptance/4215/ac4-revision.test.ts (2 tests | 2 failed) 1093ms
+   ❯ AC4 #4215.9d6dc037 a whole revision and a patch still answer with presented, and the hub records each (2)
+     × AC4 #4215.9d6dc037 the core's answers to a whole revision and to a patch carry presented, with a writer-layer picture for each of the 3 documents on the panel 275ms
+     × AC4 #4215.9d6dc037 through the hub, a whole revision and a patch are each recorded by hash as #806's suite reads them 781ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4215/ac4-revision.test.ts > AC4 #4215.9d6dc037 a whole revision and a patch still answer with presented, and the hub records each > AC4 #4215.9d6dc037 the core's answers to a whole revision and to a patch carry presented, with a writer-layer picture for each of the 3 documents on the panel
+AssertionError: the whole revision's answer presents its document: {"ok":true,"reply":{"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[],"changed":[],"unchanged":[],"created":["back","bar-build","bar-docs","bar-tests","mark-a","mark-b"],"removed":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"c: expected undefined to be '01JB4215D00000000000000003' // Object.is equality
+
+- Expected:
+"01JB4215D00000000000000003"
+
++ Received:
+undefined
+
+ ❯ tests/acceptance/4215/ac4-revision.test.ts:18:127
+     16|     open.push({ side, space });
+     17|     const whole = await panelOf(side, space.evidence, DOCUMENTS);
+     18|     expect(whole.presented?.doc, `the whole revision's answer presents…
+       |                                                                                                                               ^
+     19|     expect(whole.presented?.rev, 'at its revision').toBe(whole.reply.r…
+     20|     expect(pictures(whole.presented).length, 'with a picture of each w…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/4215/ac4-revision.test.ts > AC4 #4215.9d6dc037 a whole revision and a patch still answer with presented, and the hub records each > AC4 #4215.9d6dc037 through the hub, a whole revision and a patch are each recorded by hash as #806's suite reads them
+Error: BLOCKED: the hub didn't acknowledge SessionStart for claude-code session ed760747-b1b4-4eb9-8256-3acbac3a4008: {"n":1,"lines":["{\"v\":1,\"hello\":\"deep-hub\",\"start\":\"01M957593V1RV6JM3B9G1RHKPS\",\"contract\":\"1.0\",\"features\":[\"inbox.read\",\"stream.subscribe\",\"events.read\",\"notifications.report\",\"views.shown\",\"views.hidden\",\"row.read\",\"canvas.drawn\",\"canvas.user\",\"find.read\",\"device.pair\",\"ask.answer\",\"ask.undo\",\"ask.confirm\",\"ask.later\",\"ask.hand_on\",\"ask.card\",\"views.installed\",\"command.run\",\"agents.read\",\"session.pause\",\"session.rename\",\"signin.open\",\"box.say\",\"box.read\",\"session.note\",\"doctor.fix\",\"card.used\",\"memory.list\",\"numbers.read\",\"view.crashed\",\"hub.restart\"],\"generation\":1,\"hub\":\"ae9807a46295271fdc3fda5c571e4645a7ceb2b218dbed53e65ec9f5c24666d1\"}","{\"v\":1,\"id\":null,\"error\":{\"code\":\"unavailable\",\"retryable\":false,\"remediation\":\"The hub failed while it read this line, so nothing of it was recorded.\",\"path\":\"\",\"actual\":\"\",\"evidence\":[]}}"],"end":"reply","pid":3651257,"ppid":3651249}
+ ❯ Stand.hook tests/acceptance/806/helpers.ts:235:88
+    233|     const request = { v: 1, agent: this.kind, event, seq: String(this.…
+    234|     const r = await this.send({ op: 'hook', socket: hub.socket, reques…
+    235|     if (!((r.lines as string[] | undefined) ?? []).some((l) => /"ack"/…
+       |                                                                                        ^
+    236|     return r;
+    237|   }
+ ❯ Stand.establish tests/acceptance/806/helpers.ts:240:5
+ ❯ openFigures tests/acceptance/806/figure.ts:41:5
+ ❯ tests/acceptance/4215/ac4-revision.test.ts:30:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  00:22:36
+   Duration  1.47s (tests 78%, transform 17%, import 4%)
+

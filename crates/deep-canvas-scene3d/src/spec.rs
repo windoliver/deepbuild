@@ -264,8 +264,7 @@ fn of_scene3d(kind: &str) -> Option<Spec> {
 }
 
 mod extras;
-use extras::extras;
-
+use extras::{extras, overrides};
 /// `mesh.asset@1 {sha256 (glTF), node}`: a glTF node's mesh from the asset store, one mesh for
 /// every item naming the same asset and node.
 fn mesh_asset() -> Spec {
@@ -279,6 +278,7 @@ fn mesh_asset() -> Spec {
                 .takes("sha256 | {gen: <pack>.<provider>, params}"),
             p("node", "index | name", "", json!(0), G, json!(0), json!(1))
                 .takes("index | name | {scene: index}"),
+            overrides(),
             shade(),
             paint(),
         ],
@@ -291,8 +291,7 @@ fn mesh_asset() -> Spec {
 /// ⌊(t − start) × frame_rate⌋ of its per-frame meshes from the asset store (#419's form; #1729
 /// registers it, so a check keeps it).
 fn mesh_sequence() -> Spec {
-    let a = "a".repeat(64);
-    let b = "b".repeat(64);
+    let (a, b) = ("a".repeat(64), "b".repeat(64));
     Spec {
         kind: "mesh.sequence@1",
         module: "scene3d",
@@ -306,6 +305,7 @@ fn mesh_sequence() -> Spec {
                 json!([a]),
                 json!([b]),
             ),
+            p("asset", "sha256", "", Value::Null, G, json!(a), json!(b)),
             p("frame_rate", "f32", "", json!(24), G, json!(24), json!(30)),
             p("start", "s | text", "", json!(0), G, json!(0), json!(1)),
             p(
@@ -658,7 +658,6 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(true),
             ),
             flicker(),
-            // #446: Light: receivers, casters, IES distribution.
             p(
                 "receivers",
                 "collection | [collection] | all",
@@ -696,6 +695,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(90),
             ),
         ];
+        params.extend(crate::light_fn::function_params());
         if kind != "light.area@1" {
             // #1634: a fill light, which its clusters shade and which casts no shadow.
             params.push(p(
@@ -2148,7 +2148,7 @@ pub fn dirty(spec: &Spec, planted: Option<&str>) -> Vec<(String, &'static str)> 
 
 /// The params of `item` whose dirty class is (`geometry: true`) or isn't geometry.
 pub fn params_of(item: &Value, kind: &str, geometry: bool, planted: Option<&str>) -> Value {
-    let Some(spec) = of(kind) else {
+    let Some(spec) = crate::build::spec_of(kind) else {
         return item.get("params").cloned().unwrap_or(Value::Null);
     };
     let params = item.get("params").and_then(Value::as_object);

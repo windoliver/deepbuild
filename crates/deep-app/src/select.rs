@@ -13,17 +13,17 @@
 use std::cell::RefCell;
 use std::ops::Range;
 
-use gpui_kit::base::input::Copy;
-use gpui_kit::base::{
+use deep_shell::ui::input::Copy;
+use deep_shell::ui::*;
+use deep_shell::ui::{
     TextSelection, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun,
 };
-use gpui_kit::*;
 use serde_json::{json, Value};
 
 /// A surface whose selection the core holds: a session page's documents, or its terminal grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
-    Page(String),
+    Page(String, Option<String>),
     Grid(String),
 }
 
@@ -77,8 +77,8 @@ pub fn input(on: &Surface, event: Value) -> Option<Value> {
 fn call(on: Option<&Surface>, event: Value, hid: bool) -> Option<Value> {
     let mut call = json!({"call": "input", "event": event, "hid": hid});
     match on {
-        Some(Surface::Page(session)) => {
-            call["panel"] = json!(crate::views::SESSION_PAGE);
+        Some(Surface::Page(session, panel)) => {
+            call["panel"] = json!(panel.as_deref().unwrap_or(crate::views::SESSION_PAGE));
             call["session"] = json!(session);
         }
         Some(Surface::Grid(session)) => {
@@ -163,6 +163,35 @@ pub(crate) fn grid_outline(outline: &[[u16; 3]], color: Hsla) -> Vec<Div> {
                 .border_color(color)
         })
         .collect()
+}
+
+pub(crate) fn grid_selection(outline: &[[u16; 3]], color: Hsla) -> Canvas<()> {
+    let outline = outline.to_vec();
+    let paint = move |grid: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        window.paint_private(|window| {
+            for [from, y, to] in outline {
+                let at = crate::cells::grid(f32::from(from), f32::from(y));
+                let cells = Bounds {
+                    origin: grid.origin + point(at.width, at.height),
+                    size: crate::cells::grid(f32::from(to - from + 1), 1.),
+                };
+                let hairline = crate::chrome::sizes().hairline;
+                window.paint_quad(quad(
+                    cells,
+                    px(0.),
+                    transparent_black(),
+                    hairline,
+                    color,
+                    BorderStyle::Solid,
+                ));
+            }
+        })
+    };
+    canvas(|_, _, _| (), paint)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
 }
 
 /// A press anywhere but on the core's surfaces, whose own presses come after it: no core surface holds the
@@ -338,9 +367,11 @@ impl Element for Outlined {
         if before != TextSelection::selected_text(window, cx) {
             window.refresh();
         }
-        for range in projection.ranges().iter().flatten().cloned() {
-            outline(&layout, range, px(0.), self.color, window);
-        }
+        window.paint_private(|window| {
+            for range in projection.ranges().iter().flatten().cloned() {
+                outline(&layout, range, px(0.), self.color, window);
+            }
+        });
         self.styled_text.paint(
             global_id,
             inspector_id,

@@ -46,7 +46,7 @@ pub(crate) struct Part {
 
 #[cfg(target_os = "macos")]
 pub(crate) struct Ring {
-    slots: Vec<deep_gpu::surface::PlanesSlot>,
+    slots: Vec<deep_gpu::export_slot::PlanesSlot>,
     offer: deep_codecs::surface::Offer,
     next: usize,
 }
@@ -60,7 +60,7 @@ impl Ring {
         static RINGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let k = RINGS.fetch_add(1, Ordering::Relaxed);
         let name = format!("deepbuild.encode.own.{}.{k}", std::process::id());
-        let made = (0..2).map(|_| deep_gpu::surface::PlanesSlot::new(gpu, size.map(u32::from)));
+        let made = (0..2).map(|_| deep_gpu::export_slot::PlanesSlot::new(gpu, size.map(u32::from)));
         Ok(Ring {
             slots: made.collect::<Result<_, _>>()?,
             offer: deep_codecs::surface::Offer::new(&name)?,
@@ -105,7 +105,9 @@ impl Part {
         ask["frames"] = json!(n);
         ask["first"] = json!(first);
         ask["out"] = json!(path);
-        ask["format"] = json!(if nv12 { "nv12" } else { "bgra" });
+        if ask.get("format").is_none() {
+            ask["format"] = json!(if nv12 { "nv12" } else { "bgra" });
+        }
         let size = [0, 1].map(|i| ask["size"][i].as_u64().unwrap_or(0) as u16);
         if !tool.send(&ask) {
             return Err(stalled(first));
@@ -146,7 +148,7 @@ impl Part {
         tool: &mut Helper,
         k: i64,
         key: bool,
-        fill: impl FnOnce(&deep_gpu::surface::PlanesSlot) -> Result<(), Value>,
+        fill: impl FnOnce(&deep_gpu::export_slot::PlanesSlot) -> Result<(), Value>,
     ) -> Result<(), Value> {
         let ring = self.ring.as_mut().ok_or_else(|| stalled(k))?;
         let slot = ring.next;

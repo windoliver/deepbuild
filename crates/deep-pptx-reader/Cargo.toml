@@ -11,5 +11,5 @@ publish = false
 # draw each slide.
 
 [dependencies]
-roxmltree = { version = "=0.21.1", default-features = false, features = ["std"] }
+roxmltree = { version = "=0.20.0", default-features = false, features = ["std"] }
 zune-inflate = { version = "=0.2.54", default-features = false, features = ["std"] }

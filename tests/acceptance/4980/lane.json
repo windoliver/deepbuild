@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the root lockfile, Cargo.lock, which count.test.mjs counts with grep while a sibling's cargo run without --locked can rewrite it", "timed": [], "slow": [] }

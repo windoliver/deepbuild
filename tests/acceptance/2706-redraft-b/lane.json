@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: timing.test.ts times the contact shadow's ao passes on the castle at 1080p on the Metal device under the machine's GPU lease, judged by each run's idle cores and the GPU's other users, so another suite beside it would be in its time; lease.test.ts and cost.test.ts draw nothing", "timed": ["timing.test.ts"], "slow": [] }

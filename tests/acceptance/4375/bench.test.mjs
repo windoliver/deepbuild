@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { judgeLimit, fingerprint } from '../../../scripts/benchmark.mjs';
+import { judgeLimit, fingerprint, idleMark, idleSince } from '../../../scripts/benchmark.mjs';
 import { COLUMNS, NODES, ROWS, gridPanel, heldArrayLine, writePanel } from './panels.mjs';
 import { blocked, machine, nodeCount, peakRssBytes, percentile, runJson, runtimeBinary, scratch, signedWithoutJit, textsOf } from './runtime.mjs';
 
@@ -47,10 +47,11 @@ test('#4375.520d20a5 the runtime, signed with the hardened runtime and no JIT en
   const binary = signedWithoutJit(runtimeBinary());
   const panel = writePanel(gridPanel());
   const runs = [];
-  const loads = [];
+  const loads = [], idle = [];
   for (let run = 0; run < RUNS; run += 1) {
-    const start = machine().load;
+    const start = machine().load, mark = idleMark();
     const report = benchReport(binary, panel);
+    idle.push(idleSince(mark));
     loads.push({ start, end: machine().load });
     assertGridTree(report);
     assert.equal(report.updateNs.length, UPDATES);
@@ -58,7 +59,7 @@ test('#4375.520d20a5 the runtime, signed with the hardened runtime and no JIT en
     runs.push(percentile(report.updateNs, 95) / 1e6);
   }
   const box = fingerprint();
-  const result = judgeLimit({ limit: TODAY_P95_MS, runs, fingerprint: box, loads });
+  const result = judgeLimit({ limit: TODAY_P95_MS, runs, fingerprint: box, loads, idle });
   t.diagnostic(`p95 per run ${runs.map((ms) => ms.toFixed(3)).join(', ')} ms against ${TODAY_P95_MS} ms on ${box.model}, loads ${JSON.stringify(loads)} on ${machine().cores} cores: ${result.status}`);
   if (result.status === 'BLOCKED') blocked(result.reason);
   if (box.model !== TODAY_MACHINE) return t.skip(`INCONCLUSIVE: today's 1.93 ms was read on ${TODAY_MACHINE}, this is ${box.model}; this is not a pass`);

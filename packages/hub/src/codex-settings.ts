@@ -13,6 +13,7 @@ import { HOLD_MARGIN_MS, readJson, words } from './claude-settings.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { readFacts } from '@deepbuild/adapters';
+import { factsOf } from './socket-adapters.js';
 
 type Obj = Record<string, unknown>;
 
@@ -413,6 +414,8 @@ export function withRecorded(root: string, text: string | undefined): string | u
   }
   return `${JSON.stringify({ ...value, hooks }, null, 2)}\n`;
 }
+const mcpFileOf = (facts: unknown): unknown => (isObj(facts) && isObj(facts.entries) && isObj(facts.entries.mcp) ? facts.entries.mcp.file : undefined);
+export const keepsCodexSettings = (agent: string | undefined): boolean => agent !== undefined && mcpFileOf(factsOf(agent)) === mcpFileOf(readFacts('codex.facts.json'));
 /** The Stop entry's timeout as the file holds it, in seconds; undefined before setup. */
 export function stopTimeoutS(root: string): number | undefined {
   const record = readJson(recordFile(root));

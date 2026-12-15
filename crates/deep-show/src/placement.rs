@@ -21,7 +21,7 @@ use serde_json::{json, Map, Value};
 use crate::refused;
 use crate::shared::FLICKS;
 
-#[path = "../../../vendor/gpui-pre/src/window/frame_cap.rs"]
+#[path = "frame_cap.rs"]
 mod frame_cap;
 
 /// Question card: `arm_after` is 500 ms.

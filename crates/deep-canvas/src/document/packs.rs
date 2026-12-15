@@ -28,12 +28,16 @@ use crate::schedule::{canonical, Hasher};
 pub(super) use inputs::{input_fault, named};
 pub(super) use moved::{moved_notice, moved_to, removals, removed};
 use parser::Parser;
+pub use step_ops::section_of;
+use step_ops::STEP_OPS;
 
 mod aliases;
 pub mod census;
 pub mod deps;
 mod driven;
 pub use driven::driven_counts;
+mod each;
+pub use each::Each;
 mod entries;
 mod inputs;
 pub mod module_fields;
@@ -43,9 +47,11 @@ mod parser;
 mod parts;
 mod passed;
 mod place;
+pub mod programs;
 mod refused;
 pub mod retired;
 mod rules;
+mod step_ops;
 mod tokens;
 pub(super) use rules::read_rule_list;
 
@@ -197,15 +203,8 @@ pub struct Step {
     /// expression, so a recipe nests what it derives (#142).
     pub parent: Option<Template>,
     pub adjust: Option<Template>,
-}
-
-/// What a repeat over elements reads (Recipe: repeat over elements): `part` is
-/// `<input>#<part>`, the input an `ID` input holding a builder item of the document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Each {
-    pub input: String,
-    pub part: String,
-    pub domain: String,
+    pub drivers: Option<Template>,
+    pub logic: Option<programs::Bound>,
 }
 
 /// A recipe as its pack ships it.
@@ -342,43 +341,11 @@ impl Pack {
     }
 }
 
-/// The step ops this slice expands: a mark or an item of a kind the build registers.
-/// `cue` writes a cue over the calling cue's targets; only a `cue.kind@1` verb runs it (#222).
-/// A film recipe's `shot`, `marker`, `strip` and `transition` each write an entry of the
-/// document's map of that kind, its params the entry's fields (Recipe; #142).
-const STEP_OPS: &[&str] = &[
-    "mark",
-    "item",
-    "builder",
-    "recipe",
-    "cue",
-    "shot",
-    "marker",
-    "strip",
-    "transition",
-    "driver",
-    "place",
-    "value",
-];
 /// The input types this slice reads.
 const INPUT_TYPES: &[&str] = &[
     "number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records",
     "record", "word", "recipe",
 ];
-
-/// The document map a film recipe's step op writes into, for the ops that write no item.
-pub fn section_of(op: &str) -> Option<&'static str> {
-    match op {
-        "shot" => Some("shots"),
-        "marker" => Some("markers"),
-        "strip" => Some("strips"),
-        "transition" => Some("transitions"),
-        "driver" => Some("drivers"),
-        // #233: a named value, such as a ValueTracker's, which formulas read and cues key.
-        "value" => Some("data"),
-        _ => None,
-    }
-}
 
 /// The pack check (Pack: checked once per version). Refuses with the issues at the manifest's
 /// paths; a module the build lacks is `module_missing` naming it.
@@ -538,7 +505,8 @@ fn run_check(
             for (key, recipe) in map {
                 let path = format!("recipes/{key}");
                 match check_recipe(&id.name, key, recipe, sealed, &path) {
-                    Ok(r) => {
+                    Ok(mut r) => {
+                        programs::resolve(&id.name, fields, &mut r, &path, &mut issues, &planted);
                         let recipe_id = r.id.clone();
                         if recipes.insert(recipe_id.clone(), r).is_some() {
                             issues.push(bad(
@@ -832,6 +800,7 @@ const PACK_KEYS: &[&str] = &[
     "layouts",
     "libs",
     "interfaces",
+    "programs",
     "kinds",
     "corpus",
     "moved",
@@ -864,7 +833,7 @@ const RECIPE_KEYS: &[&str] = &[
 /// A step's keys in this slice.
 const STEP_KEYS: &[&str] = &[
     "op", "kind", "params", "at", "material", "repeat", "let", "when", "channels", "parent",
-    "adjust",
+    "adjust", "drivers",
 ];
 
 fn check_recipe(
@@ -992,8 +961,9 @@ fn check_recipe(
                     issues.push(bad(&at, step.clone(), "not an object"));
                     continue;
                 };
+                let op = s.get("op").and_then(Value::as_str).unwrap_or_default();
                 for k in s.keys() {
-                    if !STEP_KEYS.contains(&k.as_str()) {
+                    if !STEP_KEYS.contains(&k.as_str()) && !programs::takes(op, k) {
                         let what = match k.as_str() {
                             "modifiers" | "steps" => "lands with 3D scenes, not this slice",
                             _ => "not a field of a step",
@@ -1006,13 +976,12 @@ fn check_recipe(
                         ));
                     }
                 }
-                let op = s.get("op").and_then(Value::as_str).unwrap_or_default();
                 if !STEP_OPS.contains(&op) {
-                    let what = "not a step op of this slice (mark, item, builder, recipe, cue, shot, marker, strip, transition)";
+                    let what = "not a step op of this slice (mark, item, builder, recipe, cue, shot, marker, strip, transition, driver, place, value, control, logic)";
                     issues.push(bad(&format!("{at}/op"), json!(op), what));
                     continue;
                 }
-                let kind = s.get("kind").and_then(Value::as_str).unwrap_or_default();
+                let (kind, logic) = programs::step(op, s, &format!("{path}/{at}"), &mut issues);
                 let parsed = match op {
                     "cue" | "place" => Some((String::new(), 0)),
                     "recipe" if passed::passed_input(&inputs, kind).is_some() => {
@@ -1041,10 +1010,7 @@ fn check_recipe(
                 }
                 let params = match s.get("params") {
                     None => Vec::new(),
-                    Some(Value::Object(p)) => p
-                        .iter()
-                        .map(|(k, v)| (k.clone(), Template::of(v)))
-                        .collect(),
+                    Some(Value::Object(p)) => programs::templates(p, map),
                     Some(other) => {
                         issues.push(bad(&format!("{at}/params"), other.clone(), "not an object"));
                         continue;
@@ -1259,6 +1225,8 @@ fn check_recipe(
                     channels: own,
                     parent: s.get("parent").map(Template::of),
                     adjust: s.get("adjust").map(Template::of),
+                    drivers: s.get("drivers").map(Template::of),
+                    logic,
                 });
             }
         }
@@ -2053,6 +2021,7 @@ enum Form {
     /// `{"repeat": {count | over, as, let?, of}}`: a list of `of`, once per index (or element),
     /// its count fixed at check like a step's repeat, at most [`MAX_REPEAT`] (#433).
     Repeat(Box<ListRepeat>),
+    Each(Each),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2146,11 +2115,14 @@ impl Template {
                         None => Form::Literal,
                     },
                 },
-                None => Form::Map(
-                    map.iter()
-                        .map(|(k, v)| (k.clone(), Template::of(v)))
-                        .collect(),
-                ),
+                None => match Each::of(map.get("each")).filter(|_| map.len() == 1) {
+                    Some(e) => Form::Each(e),
+                    None => Form::Map(
+                        map.iter()
+                            .map(|(k, v)| (k.clone(), Template::of(v)))
+                            .collect(),
+                    ),
+                },
             },
             _ => Form::Literal,
         };
@@ -2184,6 +2156,7 @@ impl Template {
         match &self.form {
             Form::Expr(e) => e.free(bound, out, words),
             Form::Literal | Form::Refused(_) => {}
+            Form::Each(e) => out.push(e.input.clone()),
             Form::List(l) => l.iter().for_each(|t| t.walk(bound, out, words)),
             Form::Map(m) => m.iter().for_each(|(_, t)| t.walk(bound, out, words)),
             Form::Repeat(r) => {
@@ -2304,6 +2277,7 @@ enum Expr {
 
 /// The most terms a bounded sum adds (The closed function list: bounded sums).
 const MAX_SUM: f64 = 1024.0;
+const UNMAPPED: &str = "the pack maps no such value: refused, never guessed";
 
 impl Expr {
     fn parse(text: &str) -> Result<Expr, String> {
@@ -2527,9 +2501,7 @@ impl Expr {
                     _ => a % b,
                 })
             }
-            Expr::Call(name, args) if name == "unmapped" && args.is_empty() => {
-                Err("the pack maps no such value: refused, never guessed".into())
-            }
+            Expr::Call(name, args) if name == "unmapped" && args.is_empty() => Err(UNMAPPED.into()),
             // An ID joined from its parts, `id(instance, shot, i)` → `film.shot.3`, a time
             // anchored on a marker, `at(cues, c.id, end)` → `@cues.c3.end`, and a document path,
             // `path(items, id(instance, row0), at, pos, 0)` → `items/film.row0/at/pos/0` (#142).

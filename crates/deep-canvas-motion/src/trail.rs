@@ -456,6 +456,7 @@ fn dragged(doc: &Map<String, Value>, of: &str) -> Option<String> {
 pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::Raised> {
     let path = format!("items/{id}/params");
     let raised = |r: Refused| deep_canvas::registry::Raised {
+        actual: None,
         code: r.code,
         severity: "error",
         what: format!("{id}'s trail: {}", r.path),

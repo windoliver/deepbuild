@@ -65,6 +65,8 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
   const quiet = sessions.filter((r) => r.word === 'quiet');
   // A session on a host (#999) is listed under the host's name, as one here is under its project's.
   const under = (r: Row) => r.host ?? r.project;
+  const level = o.detail || activePlant() === 'deep-repo-headings' ? 'repo' : 'project';
+  const none = `no ${level}`;
   let project: string | null | undefined;
   let section: number | undefined;
   for (const r of sessions.filter((s) => s.word !== 'quiet')) {
@@ -75,7 +77,7 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
       if (at === 1) out.push('Working:');
       if (at === 2) out.push('Finished:');
     }
-    if (under(r) !== project) out.push((project = under(r)) ?? 'no repo');
+    if (under(r) !== project) out.push((project = under(r)) ?? none);
     // Its one name, its agent, then its word and why (#2018): its ID shows only in a name another row would otherwise
     // read the same as, and a verdict that isn't PASS or FAIL says whom it waits for and its evidence after its word.
     // Its one flag beside its word (#2019), with the fix where one clears it.
@@ -95,8 +97,8 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
     const commits = d.commits?.length ? `, commit${d.commits.length === 1 ? '' : 's'} ${d.commits.map((c) => c.slice(0, 12)).join(', ')}` : ', no commits';
     out.push(`      ${d.verdict ? `${d.verdict}; ` : ''}${d.turn.calls} call${d.turn.calls === 1 ? '' : 's'}, ${d.turn.failed} failed${activePlant() === 'status-omits-commit' ? '' : commits}${d.calls?.length ? `: ${d.calls.join('; ')}` : ''}; the rest: deep read session:${r.session.replace(/[^0-9A-Za-z]/g, '')}`);
   }
-  const byRepo = [...new Set(quiet.map((r) => under(r) ?? 'no repo'))].sort().map((p) => `${p} ${quiet.filter((r) => (under(r) ?? 'no repo') === p).length}`);
-  if (quiet.length) out.push(`${quiet.length} quiet, by repo: ${byRepo.join(', ')}`);
+  const byProject = [...new Set(quiet.map((r) => under(r) ?? none))].sort().map((p) => `${p} ${quiet.filter((r) => (under(r) ?? none) === p).length}`);
+  if (quiet.length) out.push(`${quiet.length} quiet, by ${level}: ${byProject.join(', ')}`);
   // A new project from your words (#1342): its heading, your first words, over its one row until its card is ready.
   for (const r of rows.filter((x) => x.id.startsWith('job:brief-'))) out.push(r.title, `  New project  ${r.word} · ${r.why}${age(r)}`);
   // Each running job (#1925): its count from its tool's own counter, or with none how long it has run, and why.
@@ -104,9 +106,11 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
   if (jobs.length) out.push('Running jobs:');
   for (const r of jobs) out.push(`  ${r.word.padEnd(9)}  ${r.title}${r.progress ? ` · ${r.progress}` : age(r)}`, `      ${r.why}`);
   if (asks.length) out.push('Needs you');
-  for (const r of asks) out.push(`  ${r.title}  ${r.word}  ${r.project ?? 'no repo'}${age(r)}`);
-  if (!sessions.length) out.push('Start a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.');
-  else out.push(`${sessions.length} session${sessions.length === 1 ? '' : 's'}`);
+  for (const r of asks) out.push(`  ${r.title}  ${r.word}  ${r.project ?? none}${age(r)}`);
+  const one = o.detail ? 'session' : 'agent';
+  if (!sessions.length) out.push(o.detail ? 'Start a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.' : 'Start Claude Code or Codex in a project and it shows here; deep doctor checks the setup.');
+  else out.push(`${sessions.length} ${one}${sessions.length === 1 ? '' : 's'}`);
+  if (activePlant() === (o.detail ? 'status-line-pr' : 'deep-line-pr')) out.push('PR #12 is ready for review');
   // The planted wrong program counts the open asks a second time, itself, one too many.
   if (activePlant() === 'deep-second-count') out.push(asksNeedYou(asks.length + 1));
   out.push(asksNeedYou(asks.length));

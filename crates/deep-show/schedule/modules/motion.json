@@ -43,22 +43,6 @@
         "per": "item"
       },
       {
-        "operator": "motion.channels",
-        "module": "motion",
-        "version": "1.0.0",
-        "reads": [
-          "motion.program",
-          "t",
-          "view(reduced_motion)",
-          "self"
-        ],
-        "writes": [
-          "motion.at",
-          "motion.fields"
-        ],
-        "per": "item"
-      },
-      {
         "operator": "motion.clock",
         "module": "motion",
         "version": "1.0.0",
@@ -70,6 +54,36 @@
           "motion.next"
         ],
         "per": "document"
+      },
+      {
+        "operator": "motion.evaluate",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "t",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "motion.state"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.channels",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "motion.state",
+          "view(reduced_motion)",
+          "self"
+        ],
+        "writes": [
+          "motion.at",
+          "motion.fields"
+        ],
+        "per": "item"
       },
       {
         "operator": "motion.flip",

@@ -16,6 +16,9 @@ extern "C" {
     static kVTCompressionPropertyKey_ExpectedFrameRate: CFTypeRef;
     static kVTCompressionPropertyKey_RealTime: CFTypeRef;
     static kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: CFTypeRef;
+    static kVTCompressionPropertyKey_ProfileLevel: CFTypeRef;
+    static kVTProfileLevel_HEVC_Main10_AutoLevel: CFTypeRef;
+    static kVTCompressionPropertyKey_MasteringDisplayColorVolume: CFTypeRef;
     fn VTCompressionSessionGetPixelBufferPool(s: CFTypeRef) -> CFTypeRef;
 }
 
@@ -23,6 +26,11 @@ extern "C" {
 extern "C" {
     static kCVImageBufferColorPrimaries_SMPTE_C: CFTypeRef;
     static kCVImageBufferYCbCrMatrix_ITU_R_601_4: CFTypeRef;
+    static kCVImageBufferColorPrimaries_ITU_R_2020: CFTypeRef;
+    static kCVImageBufferColorPrimaries_P3_D65: CFTypeRef;
+    static kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ: CFTypeRef;
+    static kCVImageBufferTransferFunction_ITU_R_2100_HLG: CFTypeRef;
+    static kCVImageBufferYCbCrMatrix_ITU_R_2020: CFTypeRef;
     fn CVPixelBufferPoolCreatePixelBuffer(
         a: CFTypeRef,
         pool: CFTypeRef,
@@ -93,15 +101,23 @@ pub struct Settings {
     pub bitrate: Option<u32>,
     pub key_interval: Option<u32>,
     pub colr: Colr,
+    pub depth: u32,
+    pub mastering: Option<[u8; 24]>,
 }
 
 impl Settings {
     /// The source buffers' pixel format: NV12 in the range the colour names, or BGRA.
     fn pixel_format(&self) -> [u8; 4] {
-        match (self.codec, self.colr.full_range == Some(true)) {
-            (Codec::ProRes4444, _) => *b"BGRA",
-            (_, true) => *b"420f",
-            (_, false) => *b"420v",
+        match (
+            self.codec,
+            self.colr.full_range == Some(true),
+            self.depth > 8,
+        ) {
+            (Codec::ProRes4444, ..) => *b"BGRA",
+            (_, true, true) => *b"xf20",
+            (_, false, true) => *b"x420",
+            (_, true, false) => *b"420f",
+            (_, false, false) => *b"420v",
         }
     }
 
@@ -109,9 +125,10 @@ impl Settings {
     /// at half size) or BGRA, rows top-down without padding.
     pub fn frame_bytes(&self) -> usize {
         let (w, h) = (self.size[0] as usize, self.size[1] as usize);
-        match self.codec {
-            Codec::ProRes4444 => w * h * 4,
-            _ => w * h * 3 / 2,
+        match (self.codec, self.depth > 8) {
+            (Codec::ProRes4444, _) => w * h * 4,
+            (_, true) => w * h * 3,
+            (_, false) => w * h * 3 / 2,
         }
     }
 }
@@ -190,6 +207,7 @@ pub struct Encoder<'a> {
     sink: Sink<'a>,
     size: [usize; 2],
     bgra: bool,
+    sample_bytes: usize,
     timescale: i32,
     force: Cf,
 }
@@ -268,6 +286,7 @@ impl<'a> Encoder<'a> {
                 sink: Box::new(sink),
                 size: [w as usize, h as usize],
                 bgra: s.codec == Codec::ProRes4444,
+                sample_bytes: if s.depth > 8 { 2 } else { 1 },
                 timescale: s.timescale as i32,
                 force: dict(&[(kVTEncodeFrameOptionKey_ForceKeyFrame, kCFBooleanTrue)]),
             }
@@ -275,16 +294,24 @@ impl<'a> Encoder<'a> {
         unsafe {
             let primaries = match s.colr.primaries {
                 6 => kCVImageBufferColorPrimaries_SMPTE_C,
+                9 => kCVImageBufferColorPrimaries_ITU_R_2020,
+                12 => kCVImageBufferColorPrimaries_P3_D65,
                 _ => kCVImageBufferColorPrimaries_ITU_R_709_2,
             };
             let transfer = match s.colr.transfer {
                 13 => kCVImageBufferTransferFunction_sRGB,
+                16 => kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ,
+                18 => kCVImageBufferTransferFunction_ITU_R_2100_HLG,
                 _ => kCVImageBufferTransferFunction_ITU_R_709_2,
             };
             let matrix = match s.colr.matrix {
                 6 => kCVImageBufferYCbCrMatrix_ITU_R_601_4,
+                9 => kCVImageBufferYCbCrMatrix_ITU_R_2020,
                 _ => kCVImageBufferYCbCrMatrix_ITU_R_709_2,
             };
+            let mastering = s
+                .mastering
+                .map(|m| Cf(CFDataCreate(null(), m.as_ptr(), m.len() as isize)));
             // The values made here live until every property is set.
             let fps = f64_number(s.rate[0] as f64 / s.rate[1].max(1) as f64);
             let quality = s.quality.map(f64_number);
@@ -362,6 +389,20 @@ impl<'a> Encoder<'a> {
                         props.push((name, key, v.0));
                     }
                 }
+                if s.codec == Codec::Hevc && s.depth > 8 {
+                    props.push((
+                        "ProfileLevel",
+                        kVTCompressionPropertyKey_ProfileLevel,
+                        kVTProfileLevel_HEVC_Main10_AutoLevel,
+                    ));
+                }
+                if let Some(m) = &mastering {
+                    props.push((
+                        "MasteringDisplayColorVolume",
+                        kVTCompressionPropertyKey_MasteringDisplayColorVolume,
+                        m.0,
+                    ));
+                }
             }
             for (name, key, value) in props {
                 let st = VTSessionSetProperty(enc.session.0, key, value);
@@ -381,9 +422,10 @@ impl<'a> Encoder<'a> {
     /// encoder has given by then go to the sink.
     pub fn push(&mut self, frame: &[u8], pts: i64, key: bool) -> Result<(), String> {
         let [w, h] = self.size;
+        let n = self.sample_bytes;
         let planes: &[(usize, usize)] = match self.bgra {
             true => &[(w * 4, h)],
-            false => &[(w, h), (w, h / 2)],
+            false => &[(w * n, h), (w * n, h / 2)],
         };
         let bytes: usize = planes.iter().map(|(row, rows)| row * rows).sum();
         if frame.len() != bytes {
@@ -556,6 +598,8 @@ pub fn encode_h264(
             full_range: Some(false),
             ..Colr::default()
         },
+        depth: 8,
+        mastering: None,
     };
     let mut coded = Vec::new();
     let mut enc = Encoder::open(&settings, |c| {

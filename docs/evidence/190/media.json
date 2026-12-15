@@ -1,0 +1,68 @@
+[
+  {
+    "name": "07a-browser-pane-152-top.jpg",
+    "bytes": 59656,
+    "sha256": "e399072d0d5a4aab0482a990fc2b3450831127daae45d537dbb9266041743da3",
+    "commit": "3c7333a7697bd9dfc08e897d942443c91bad71fc"
+  },
+  {
+    "name": "07b-browser-pane-152-cards.jpg",
+    "bytes": 50941,
+    "sha256": "bb49d899c4712189d91ada64cbf64c0a7e54d0100f3c83642502630119a397a0",
+    "commit": "3c7333a7697bd9dfc08e897d942443c91bad71fc"
+  },
+  {
+    "name": "07c-browser-pane-152-cards-and-replies.jpg",
+    "bytes": 74983,
+    "sha256": "9ec430e377c3ca0dc4e94e2195095927cc6232cf3c0235aee22cee31edc35998",
+    "commit": "3c7333a7697bd9dfc08e897d942443c91bad71fc"
+  },
+  {
+    "name": "07d-browser-pane-152-bottom.jpg",
+    "bytes": 84166,
+    "sha256": "a78b8ff049be6fdd684deed3f36f9d34a60cd2a5eb2f50aeb09dfc1d3ba4d6ef",
+    "commit": "3c7333a7697bd9dfc08e897d942443c91bad71fc"
+  },
+  {
+    "name": "screenshots/00-full-page.png",
+    "bytes": 402173,
+    "sha256": "4f31d39a1f5659adc541d404bca802a187f5db77ba2b2809c96343298ff68dcf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screenshots/01-maze-browser-vs-app.png",
+    "bytes": 42642,
+    "sha256": "3efcf458decfb0012a6958ac726046c81dc713b8164e100453fa4c486bc26314",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screenshots/02-chase-browser-vs-app.png",
+    "bytes": 40967,
+    "sha256": "6fe73fa97d1050fce1c5dbb8a97d3fa056872fccb847a8d6715c777bcce092dd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screenshots/03-corner-cutter-own-fixture.png",
+    "bytes": 57314,
+    "sha256": "e820ecb3c29a0c2ecc74f2c6cffa9a8a341cf8b85f0ceffea36cdb51ac77e9a4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screenshots/04-grid-path-fixture.png",
+    "bytes": 42550,
+    "sha256": "b9212bd4102f9e9145d0a408784eaaa13d4e2f5d17cc3ea8162de332dc86564b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screenshots/05-deep-logic-replies.png",
+    "bytes": 166126,
+    "sha256": "3e98a4bc319c26201bfcee2ec5c82831c449b8e28983e82d0d7a5564d4ffa56a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screenshots/06-planted-twins.png",
+    "bytes": 32434,
+    "sha256": "55469c2fa3753e11e4895e0db9501d9970681f5546e20734e9942a262df68523",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,8 +1,8 @@
 // A Claude Code turn as its transcript shows it: its entries, and the loops it left at its stop (#965).
-import { loopFact } from './hookmap.js';
+import { adapterOf, loopFact } from './hookmap.js';
 import { isObj, TURN_ENTRIES, type Obj } from './hub-shared.js';
 import type { Live, Session } from './session-types.js';
-import type { LiveTranscriptReader } from '@deepbuild/adapters';
+import { FOREIGN, type LiveTranscriptReader } from '@deepbuild/adapters';
 
 /**
  * The wake-ups and cron jobs the turn's transcript shows it scheduled or cancelled, read by the same loop facts as
@@ -59,4 +59,12 @@ export async function turnFrom(session: Session, promptId: string, reader: LiveT
   const at = lines.findIndex((l) => l.includes(promptId) && l.includes('"promptId"'));
   if (at < 0) return [];
   return lines.slice(at).flatMap((l) => { try { const e: unknown = JSON.parse(l); return isObj(e) && e.isSidechain !== true ? [e] : []; } catch { return []; } }).slice(0, TURN_ENTRIES);
+}
+
+export function promptTurnOf(agent: string, fields: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  const turn = FOREIGN.has(agent) ? undefined : ((adapterOf(agent)?.facts as Obj | undefined)?.stop as Obj | undefined)?.turn;
+  if (!isObj(turn) || turn.transcript !== 'promptId' || typeof turn.payload !== 'string') return undefined;
+  if (typeof turn.elsewhere === 'string' && fields?.[turn.elsewhere]) return undefined;
+  const id = fields?.[turn.payload];
+  return typeof id === 'string' && id ? id : undefined;
 }

@@ -58,6 +58,7 @@ pub enum Planted {
     TwirlCenterFromFrameOrigin,
     BlurRadiusInDevicePx,
     SliceShiftSeededByFrame,
+    OffsetsMarksNotGroupBounds,
 }
 
 /// A refusal as a call answers it.

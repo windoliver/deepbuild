@@ -7,6 +7,26 @@ pub(crate) fn count(name: &str) -> u64 {
     }
 }
 
+pub enum Played {
+    Answered(Value),
+    Drawing(crate::ask::Back),
+}
+
+impl Hub<'_> {
+    pub fn call(&mut self, call: &Call) -> Value {
+        match self.reply_or_back(call) {
+            Played::Answered(reply) => reply,
+            Played::Drawing(back) => self.drawn_back(&back),
+        }
+    }
+
+    pub(crate) fn count_shapings(&mut self) {
+        for shaping in deep_text::cache::take_log() {
+            *self.shapings.entry(shaping.key).or_default() += 1;
+        }
+    }
+}
+
 pub struct PatchCall {
     pub via: Via,
     pub doc: String,
@@ -30,6 +50,7 @@ impl PatchCall {
 pub enum Call {
     /// #411: deep_query, and deep.canvas.read for a check plug-in.
     SceneQuery(Box<crate::query::Query>),
+    Pixels(Box<crate::query::pixel_rows::Pixels>),
     /// #411: a deep_show or deep show call in a diagnostic mode; #412: from its readings' cursor.
     Mode(Box<Show>, Box<crate::modes::ModeArgs>),
     /// #379: the cost model's micro-benchmark.
@@ -86,6 +107,7 @@ pub enum Call {
     Registry,
     /// #420: an item's built mesh, or its count from its params.
     Geometry(Box<crate::geometry::Geometry>),
+    Projected(Box<crate::geometry::projected::Projected>),
     /// #420: every kind's schema, dirty map, reads, fixture and sweep.
     KindSchemas,
     /// #421: the spatial index's bounds and the answers to its queries.
@@ -339,6 +361,7 @@ pub enum Call {
     Manifest,
     /// The check catalog (#138).
     Catalog,
+    Formula(String, Vec<Vec<f64>>),
     /// Judges a claim on its deliverables' current revisions and records the verdict (#403);
     /// with a verdict another run made on it, as that verdict reads here (#1938).
     Verdict(String, Option<Value>),
@@ -394,6 +417,7 @@ pub enum Call {
     Capture(Box<crate::capture::CaptureCall>),
     /// The decode worker's probes, decodes and proxies, an export, and the helpers (#498).
     Media(Box<crate::media::MediaCall>),
+    Review(Box<crate::review::ReviewCall>),
     /// The device gate: documents of strips, Play, the gate's fields, the device's output (#498).
     Gate(Box<crate::gate::GateCall>),
     /// #210: a port's Connect, its state, the shell's mute and a play's seek.

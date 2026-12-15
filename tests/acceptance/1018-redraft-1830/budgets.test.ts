@@ -23,8 +23,9 @@ import { join } from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 import {
   AC6, REPO, bench, carriedOrFail, cleanup, figures, fixed, mergeBase, mergeBaseSide, pairs, resolution, seed, stopHub, thisSide,
-  type Bench, type Figures, type PairSample,
+  type Bench, type Idle, type Figures, type PairSample,
 } from '../1018/redraft-ac6/helpers.ts';
+import { coresIdleBetween, readCounters } from '../1018-audit-budgets-redraft-4609/helpers.ts';
 
 const LIMIT_MS = 5;
 const KEYS = 10_000;
@@ -40,17 +41,24 @@ interface Load { start: number; end: number }
 interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; margin?: number; reason?: string }
 interface Benchmark {
   fingerprint(): Record<string, unknown>;
-  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[] }): Judged;
+  idleMark(): IdleMark;
+  idleSince(mark: IdleMark): Idle;
+  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[]; idle?: Idle[] }): Judged;
 }
+interface IdleMark { at: number; ticks: unknown }
+const IDLE_READ_MS = 1_000;
 const benchmark = () => import(join(REPO, 'scripts/benchmark.mjs')) as Promise<Benchmark>;
 
 /**
  * Why this machine can't time a budget now, as judgeLimit reads it: its fingerprint, and the load read now standing in
  * for each run's start and end. Null when it can. The runs it judges are placeholders; only its reason is read.
  */
-function unfit({ judgeLimit }: Benchmark, machine: Record<string, unknown>): string | null {
+function unfit({ idleMark, idleSince, judgeLimit }: Benchmark, machine: Record<string, unknown>): string | null {
+  const mark = idleMark();
+  let idle = idleSince(mark);
+  while (idle === null && performance.now() < mark.at + IDLE_READ_MS) idle = idleSince(mark); // deadline: the core counters are read again only until they span the benchmark's 100 ms floor, so unreadable counters end as INCONCLUSIVE rather than a hang
   const now = loadavg()[0]!;
-  const verdict = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: machine, loads: Array.from({ length: RUNS }, () => ({ start: now, end: now })) });
+  const verdict = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: machine, loads: Array.from({ length: RUNS }, () => ({ start: now, end: now })), idle: Array.from({ length: RUNS }, () => idle) });
   return verdict.status === 'PASS' ? null : verdict.reason ?? verdict.status;
 }
 
@@ -82,9 +90,12 @@ describe(`${AC6} budgets on the reference Mac in the local preflight, compared w
       await pairs(h, b, WARM, 'warm-up', carriedOrFail);
       const runs: PairSample[][] = [];
       const loads: Load[] = [];
+      const idle: Idle[] = [];
       for (let r = 0; r < RUNS; r++) {
         const start = loadavg()[0]!;
+        const counters = readCounters();
         runs.push(await pairs(h, b, N, `run ${r + 1}`, carriedOrFail));
+        idle.push(coresIdleBetween(counters, readCounters()));
         loads.push({ start, end: loadavg()[0]! });
       }
 
@@ -96,7 +107,7 @@ describe(`${AC6} budgets on the reference Mac in the local preflight, compared w
       const results: [string, Judged, number][] = ([['carried', carried], ['ran', ran]] as const).map(([name, fs]) => [
         name,
         // What carrying adds can't be less than nothing: a negative reading is noise, and counts as 0 ms added.
-        judge.judgeLimit({ limit: LIMIT_MS, runs: fs.map((f) => Math.max(0, f.adds)), fingerprint: machine, loads }),
+        judge.judgeLimit({ limit: LIMIT_MS, runs: fs.map((f) => Math.max(0, f.adds)), fingerprint: machine, loads, idle }),
         resolution(fs.map((f) => f.floor)),
       ]);
       const said = results.map(([name, j, res]) => `${name} ${j.status}${j.reason ? ` (${j.reason})` : ''}, resolution ${res.toFixed(2)} ms`).join('; ');

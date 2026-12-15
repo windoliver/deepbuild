@@ -99,6 +99,13 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                 .flatten()
                 .chain(links)
                 .chain(init)
+                .chain(
+                    i["params"]["live"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(_, t)| t["fallback"].clone()),
+                )
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
@@ -170,6 +177,9 @@ pub fn inline_logic(
     let Some(piece) = piece else {
         return Ok(BTreeMap::new());
     };
+    let spelled = piece_json(form)
+        .map(|p| deep_canvas::schedule::canonical(&p))
+        .unwrap_or_default();
     let entries: Vec<Entry> = track
         .iter()
         .filter(|e| e.get("present").is_none())
@@ -180,6 +190,7 @@ pub fn inline_logic(
                 json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
             )
         })?;
+    let track_json = Value::Array(entries.iter().map(Entry::to_json).collect()).to_string();
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
         .max(0);
@@ -292,7 +303,14 @@ pub fn inline_logic(
             .first()
             .map(|w| format!("{id}.{}", w.name));
         if let Some(a) = first.and_then(|f| arrays.get_mut(&f)) {
-            let ran = deep_logic::bake_key(&piece, i, &entries);
+            let ran = sha256_hex(
+                &[
+                    spelled.as_slice(),
+                    piece.items[i].hash.as_bytes(),
+                    track_json.as_bytes(),
+                ]
+                .concat(),
+            );
             let of = sha256_hex(format!("{id} {ran} {steps}").as_bytes());
             a["compares"] = json!(of);
             let list = list.iter().map(|(k, bytes, ms)| json!([k, bytes, ms]));
@@ -365,7 +383,13 @@ pub fn logic_piece_with(
         planted,
         &mut History::new(),
         read,
-        &crate::cast::services(sealed, form, track, cast_late),
+        &crate::cast::services(
+            sealed,
+            form,
+            track,
+            cast_late,
+            planted.query_sync_reads_live,
+        ),
     )
     .map_err(|r| refused(r.0))?;
     Ok(Some(piece))
@@ -376,11 +400,8 @@ pub fn logic_piece_with(
 #[cfg(feature = "logic")]
 pub fn piece_json(form: &Value) -> Option<Value> {
     // Without the program the hub inlined as `wasm` for the module's steps (#533): the check
-    // reads it from the store by `program`. The core's reads judge as figure, as they did before
-    // a play (#184) carried the document's class.
-    let mut piece = deep_logic::play::piece_of(form)?;
-    piece.as_object_mut()?.remove("class");
-    Some(piece)
+    // reads it from the store by `program`.
+    deep_logic::play::piece_of(form)
 }
 
 /// #538: each array a text's lookup or a group's flip names, resolved through the core's view:

@@ -22,6 +22,7 @@ pub struct Distribution {
     /// `WIDTH × HEIGHT` values, row by row from the axis; the sum of value × solid angle over the
     /// cells is 4π, so a lamp's intensity times its value at a direction keeps its flux.
     pub table: Vec<f32>,
+    pub rgb: Vec<[f32; 3]>,
 }
 
 impl Distribution {
@@ -222,6 +223,7 @@ pub fn parse(sha: &str, text: &str) -> Result<Distribution, &'static str> {
         sha: sha.to_string(),
         lumens,
         table: cells.iter().map(|c| (c * scale) as f32).collect(),
+        rgb: Vec::new(),
     })
 }
 

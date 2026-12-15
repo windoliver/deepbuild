@@ -6,10 +6,12 @@
 // The pages of the codes those errors carry read at deep://codes/<code>, with no tool call and no hub.
 // `deep mcp actions` serves the second server entry, deep-actions (#363): the plug-in actions' two tools in place of
 // the deep_* tools. `deep setup` writes deep-hook's `mcp` and `mcp actions`, which answer the same (#824, #3504).
-import { read, readdirSync, readFileSync } from 'node:fs';
+import { read, readdirSync, readFileSync, statSync } from 'node:fs';
 import net from 'node:net';
+import { dirname, join } from 'node:path';
 import { CODES, codePage } from './codes.js';
 import { EXAMPLES, example } from './examples.js';
+import { guide, guideNames, llmsText } from './llms.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
@@ -50,6 +52,25 @@ const unreachable = (why: string): Refusal => refusal('unavailable', '', `The De
  */
 const LINE_CAP = 16 * 1024 * 1024;
 const CAP_TEXT = '16 MiB (16,777,216 bytes)';
+const PICTURE_CAP = 5 * 1024 * 1024;
+
+function pictures(reply: unknown): Obj[] {
+  const shots = (reply as { snapshots?: unknown } | null)?.snapshots;
+  if (!Array.isArray(shots)) return [];
+  const out: Obj[] = [];
+  for (const sha of new Set(shots.map((s) => (s as { sha256?: unknown } | null)?.sha256))) {
+    if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) continue;
+    try {
+      const file = join(dirname(hubAddress().path), 'evidence', sha.slice(0, 2), sha.slice(2));
+      if (statSync(file).size > PICTURE_CAP) continue;
+      const bytes = readFileSync(file);
+      if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) out.push({ type: 'image', data: bytes.toString('base64'), mimeType: 'image/png' });
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
 
 /**
  * Cuts bytes into lines of at most LINE_CAP bytes, each decoded once it is whole, so a line or a character cut across
@@ -326,10 +347,21 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools } });
         break;
       case 'resources/list':
-        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })) : [])] } });
+        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? [
+          ...EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })),
+          { uri: 'deep://llms.txt', name: 'llms.txt', description: 'Start here: this repo\'s spec checks, the installed packs and the happy path, with links to the examples and guides.', mimeType: 'text/markdown' },
+          ...guideNames().map((name) => ({ uri: `deep://guides/${name}`, name, description: guide(name)!.title, mimeType: 'text/markdown' })),
+        ] : [])] } });
         break;
       case 'resources/read': {
         const uri = String(params.uri);
+        const guided = server === 'deep' && uri.startsWith('deep://guides/');
+        if (server === 'deep' && (uri === 'deep://llms.txt' || guided)) {
+          const text = guided ? guide(uri.slice('deep://guides/'.length))?.text : llmsText(process.cwd());
+          if (text === undefined) send({ id, error: { code: alone ? -32602 : -32002, message: `No resource ${uri}; the guides are ${guideNames().map((name) => `deep://guides/${name}`).join(', ')}.` } });
+          else send({ id, result: { contents: [{ uri, mimeType: 'text/markdown', text }] } });
+          break;
+        }
         const starters = server === 'deep' && uri.startsWith('deep://examples/');
         const page = starters ? example(uri.slice('deep://examples/'.length))?.document : /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
         if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: starters ? `No resource ${uri}; the starter examples are ${EXAMPLES.map((e) => `deep://examples/${e.family}`).join(', ')}.` : `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
@@ -350,7 +382,7 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           // A plug-in action that started and failed is an error the agent sees, with its report (#363).
           const status = (value as { status?: unknown } | null)?.status;
           const failed = ok && ((server === 'deep-actions' && status === 'failed') || (name === 'deep_env' && status === 'BLOCKED'));
-          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
+          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }, ...(name === 'deep_show' ? pictures(value) : [])], isError: failed, structuredContent: value } });
           else {
             const { next, ...error } = value as Refusal;
             send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } });

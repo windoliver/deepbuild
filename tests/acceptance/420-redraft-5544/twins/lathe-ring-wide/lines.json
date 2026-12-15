@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/builders.rs": [
+    {
+      "find": [
+        "                [r * cos(a), y, r * sin(a)]"
+      ],
+      "wrong": [
+        "                [1.01 * r * cos(a), y, 1.01 * r * sin(a)]"
+      ]
+    }
+  ]
+}

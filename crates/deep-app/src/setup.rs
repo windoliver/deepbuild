@@ -62,6 +62,7 @@ impl Step {
 
 /// Every row of the list, in the order setup runs them.
 fn list() -> &'static [Step] {
+    // fixed: the setup steps, read on first use
     static LIST: OnceLock<Vec<Step>> = OnceLock::new();
     LIST.get_or_init(|| {
         let list: Value = serde_json::from_str(include_str!("../../../contracts/setup-steps.json"))
@@ -140,6 +141,7 @@ pub fn price_page(agent: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+// fixed: your login shell's PATH, read once
 static LOGIN: OnceLock<String> = OnceLock::new();
 
 /// Your login shell's PATH, read once off the UI thread for the rows found on it; until then, the app's own.
@@ -398,8 +400,10 @@ enum Disk {
 thread_local! {
     static DISK: Cell<Option<Disk>> = const { Cell::new(None) };
     /// The line under Set up, read with the disk, since a frame draws it.
+    // cache: entries 1, bytes the line under Set up
     static REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     /// The rows setup will run here, read with the disk while setup hasn't finished (#1100).
+    // cache: entries one per setup step, bytes those steps and whether each is done
     static PLAN: std::cell::RefCell<Vec<(Step, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -452,6 +456,10 @@ pub fn needed() -> bool {
         return false;
     }
     disk() != Disk::Finished
+}
+
+pub fn never_ran() -> bool {
+    needed() && disk() == Disk::NotStarted
 }
 
 /// Whether `root` holds nothing of DeepBuild's: the app's claim on it (#994) and its own folder (#1808) aren't setup.
@@ -743,7 +751,7 @@ pub fn check_for_updates() -> String {
     let path = login_path().unwrap_or_else(|_| std::env::var("PATH").unwrap_or_default());
     let mut check = deep(&path);
     check.args(["update", "--check"]).stderr(Stdio::inherit());
-    // blocking call: only the headless `deep-app --check-for-updates` runs it, never the UI thread.
+    // blocking call: never on the UI thread: the headless `deep-app --check-for-updates` runs it, and its screenshot on a thread of its own.
     match check.output() {
         Ok(output) => String::from_utf8_lossy(&output.stdout)
             .lines()
@@ -752,12 +760,12 @@ pub fn check_for_updates() -> String {
             .map_or_else(
                 || {
                     format!(
-                        "Couldn't check for updates: deep update --check said nothing ({}).", // copy-exception: the headless --check-for-updates line, printed, never drawn
+                        "Couldn't check for updates: deep update --check said nothing ({}).", // copy-exception: Check for updates' line, in deep's English as its own line is
                         output.status
                     )
                 },
                 str::to_owned,
             ),
-        Err(error) => format!("Couldn't check for updates: deep didn't start ({error})."), // copy-exception: the headless --check-for-updates line, printed, never drawn
+        Err(error) => format!("Couldn't check for updates: deep didn't start ({error})."), // copy-exception: Check for updates' line, in deep's English as its own line is
     }
 }

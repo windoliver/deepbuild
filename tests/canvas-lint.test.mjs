@@ -221,6 +221,14 @@ test('a Cargo target rooted under target/ or outside the crate fails the canvas 
   }
 });
 
+test('an integration test rooted under the tree\'s tests/acceptance passes the canvas lint, and one rooted elsewhere outside the crate fails', (t) => {
+  const accepted = lint(t, TWIN, { manifest: '\n[[test]]\nname = "acceptance"\npath = "../tests/acceptance/1/runs.rs"\n', extra: { '../tests/acceptance/1/runs.rs': '#[test]\nfn runs() {}\n' } });
+  assert.equal(accepted.status, 0, accepted.output);
+  const elsewhere = lint(t, TWIN, { manifest: '\n[[test]]\nname = "elsewhere"\npath = "../tests/other/runs.rs"\n', extra: { '../tests/other/runs.rs': '#[test]\nfn runs() {}\n' } });
+  assert.equal(elsewhere.status, 1, elsewhere.output);
+  assert.match(elsewhere.output, /^FAIL canvas-lint: deep-canvas-planted compiles \.\.\/tests\/other\/runs\.rs as a target's root, which the scan never reads/m, elsewhere.output);
+});
+
 test('sqrt as a method or an associated function is routed through the ops module too', (t) => {
   const lib = `${TWIN}\npub fn roots(x: f64) -> f64 {\n    x.sqrt() + f64::sqrt(x) // plant: direct sqrt\n}\n`;
   const line = lib.split('\n').findIndex((text) => text.includes('// plant: direct sqrt')) + 1;

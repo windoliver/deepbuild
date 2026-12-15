@@ -1,40 +1,28 @@
-// The email channel (#65): email, through your mail provider. It only transports. Its provider calls are the hub's (ctx.fetch, which holds
-// the call to this channel's api and adds any token), and each answer's proof is passed on unchanged for the hub to
-// check: POST /messages delivers an item, acknowledged by the provider; GET /answers reads what you answered or saw.
-// The same protocol as packages/channels/{paseo,chat,email,text}, each a package of its own, installed alone.
+// The email channel (#65, #1582): Resend's API with your API key, which the hub adds (ctx.fetch). It only transports:
+// POST /emails sends each item from `from` to `to`, acknowledged by the email's id. Email takes no answers: what it
+// carries is where to answer. Each channel is a package of its own, installed alone.
 type Reply = { status: number; body: any };
+type Item = { thread_key: string; summary: string; link: string; answerable: string; options: { id: string; label: string }[]; refused: string | null };
 type Ctx = { settings: Record<string, unknown>; fetch(request: { method: 'GET' | 'POST'; path: string; body?: unknown }): Promise<Reply> };
-let cursor: string | undefined;
-const said = (reply: Reply): string | undefined => (reply.status === 409 ? String(reply.body?.conflict ?? 'another client holds this account') : undefined);
+
+const subjectOf = (item: Item): string => (item.summary ? `DeepBuild: ${item.summary}` : 'DeepBuild needs you').slice(0, 200);
+const textOf = (item: Item): string => [item.summary, ...(item.refused ? [`Refused: ${item.refused}`] : []), item.link].filter(Boolean).join('\n\n');
 
 export default function (deep: any): void {
   void deep.registerChannel('email', {
-    slot: 'channel@1', revision: 1, kind: 'email',
-    async deliver(item: unknown, ctx: Ctx) {
+    slot: 'channel@1', revision: 1, kind: 'email', provider: 'resend',
+    async deliver(item: Item, ctx: Ctx) {
       let reply: Reply;
       try {
-        reply = await ctx.fetch({ method: 'POST', path: '/messages', body: { to: ctx.settings.to ?? null, item } });
+        reply = await ctx.fetch({ method: 'POST', path: '/emails', body: { from: ctx.settings.from ?? null, to: ctx.settings.to ?? null, subject: subjectOf(item), text: textOf(item) } });
       } catch {
         return { outcome: 'timed_out' };
       }
-      const conflict = said(reply);
-      if (conflict) return { outcome: 'conflict', conflict };
-      const ack = reply.body?.ack;
-      return reply.status === 200 && typeof ack === 'string' && ack ? { outcome: 'delivered', ack } : { outcome: 'stalled' };
+      const id = reply.body?.id;
+      return reply.status === 200 && typeof id === 'string' && id ? { outcome: 'delivered', ack: id } : { outcome: 'stalled' };
     },
-    async receive(ctx: Ctx) {
-      const reply = await ctx.fetch({ method: 'GET', path: cursor === undefined ? '/answers' : `/answers?after=${encodeURIComponent(cursor)}` });
-      const conflict = said(reply);
-      if (conflict) return { answers: [], seen: [], conflict };
-      if (reply.status !== 200) return { answers: [], seen: [], conflict: null };
-      const body = reply.body ?? {};
-      if (typeof body.cursor === 'string') cursor = body.cursor;
-      const answers = (Array.isArray(body.answers) ? body.answers : []).map((a: any) => ({
-        thread_key: String(a?.thread_key ?? ''), answer: String(a?.answer ?? ''),
-        ...(a?.signature !== undefined ? { signature: a.signature } : {}),
-        ...(typeof a?.account === 'string' ? { account_link_id: a.account } : {}),
-      }));
-      return { answers, seen: Array.isArray(body.seen) ? body.seen.map(String) : [], conflict: null };
+    async receive() {
+      return { answers: [], seen: [], conflict: null };
     },
   });
 }

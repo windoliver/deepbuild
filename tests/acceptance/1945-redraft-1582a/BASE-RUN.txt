@@ -1,0 +1,11 @@
+1945-redraft-1582a at base f982cff48a: NOT RUN (INCONCLUSIVE). Every attempt waited for a test grant and got none.
+
+First attempt, for commit 1bc63b74b8:
+
+    node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1945-redraft-1582a
+
+It was queued at 2026-12-10T00:55:43Z. At 01:33Z it had no grant and no vitest child. By then this job's testing had passed AGENTS.md's one-hour cap, which counts the waits for grants, so I stopped the request by its own PID before vitest started.
+
+Second attempt, after "test(#1582): redraft a waits for events, not time". That commit changed helpers.ts: startHub's ready timer is marked as a deadline, and its stop loop, approveHostAsks and the wait for the provider's first request poll through #65's within and waitFor. root-plan.test.ts was to run in one chain behind the 1580 and 1606 reruns, which started at 02:02Z. At 03:03Z the chain's first request still had no test grant. The throttle table held one test grant, taken at 01:36Z, with 33 requests in line. The one-hour cap had passed again, so I stopped the chain by PID before 1945's request was ever made.
+
+No case of root-plan.test.ts ran: not AC1, not AC2, and not the root-plan-runs-agent-path twin case. None of them is proven here. The Lima VM deep-fedora was Running.

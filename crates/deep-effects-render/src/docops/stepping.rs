@@ -31,27 +31,28 @@ impl DocOps {
     /// The texture a stepped operator's texture input binds (#1993): a carried output as the
     /// previous step left it, or one a stepped operator wrote earlier in the step.
     fn texture_in(&self, input: &graph::Input) -> Option<wgpu::TextureView> {
-        let tex = match &input.from {
+        match &input.from {
             From::Previous { op, output } => self
                 .stepping
                 .as_ref()?
                 .carried
                 .iter()
                 .find(|c| c.item == *op && c.output == *output)
-                .and_then(|c| match &c.prev {
-                    Held::Texture(t) => Some(t),
-                    Held::Buffer(_) => None,
-                })?,
-            From::Target { op, output } => &self.textures.get(&(op.clone(), output.clone()))?.tex,
+                .and_then(|c| c.prev_view.clone()),
+            From::Target { op, output } => Some(
+                self.textures
+                    .get(&(op.clone(), output.clone()))?
+                    .whole
+                    .clone(),
+            ),
             From::Asset(sha) => {
                 let graph::Ty::Tex(kind) = &input.ty else {
                     return None;
                 };
-                return self.images.get(&(sha.clone(), *kind)).cloned();
+                self.images.get(&(sha.clone(), *kind)).cloned()
             }
-            _ => return None,
-        };
-        Some(tex.create_view(&Default::default()))
+            _ => None,
+        }
     }
 
     /// After a lost device (#1993): the carried state, built again on the device that replaced
@@ -165,6 +166,7 @@ impl DocOps {
         let target = if st.rebuilding { reach } else { shown };
         st.behind = st.rebuilding;
         let mut parts = Vec::new();
+        let mut held = std::mem::take(&mut st.slots);
         let kern = (!self.textures.is_empty()).then(|| self.kernels(device));
         let current = |c: &Carried| {
             let key = (c.item.clone(), c.output.clone());
@@ -174,9 +176,13 @@ impl DocOps {
             }
         };
         // An output set back to zeros: a buffer cleared, a texture filled (#1993).
-        let zeroed = |key: &(String, String)| match (self.textures.get(key), &kern) {
+        let zeroed = |held: &mut BTreeMap<String, Slots>, key: &(String, String)| match (
+            self.textures.get(key),
+            &kern,
+        ) {
             (Some(t), Some(k)) => {
-                Part::StepFill(Arc::new(k.2.fill(d, &t.tex, &t.out.format, [0.0; 4])))
+                let slots = held.entry(key.0.clone()).or_default();
+                Part::StepFill(slots.fill(d, &k.2, t, [0.0; 4]))
             }
             _ => Part::StepClear(self.storage[key].clone()),
         };
@@ -206,7 +212,7 @@ impl DocOps {
             }
             _ if behind => {
                 for c in &st.carried {
-                    parts.push(zeroed(&(c.item.clone(), c.output.clone())));
+                    parts.push(zeroed(&mut held, &(c.item.clone(), c.output.clone())));
                 }
                 st.at = None;
             }
@@ -219,12 +225,15 @@ impl DocOps {
             .collect();
         let first = st.at.map_or(0, |a| a + 1);
         self.stepping = Some(st);
+        held.retain(|item, _| order.iter().any(|&k| self.ops[k].item == *item));
+        let mut place = 0usize;
         for step in first..=target {
             // A long run of steps (a seek's, or a cold start's) goes to the GPU in submissions of
             // its own, a chunk at a time, before the frame's: one command buffer holding hundreds of
             // steps outlasts the GPU's limit for one. The frame records the last few.
             if target - step >= IN_FRAME && (step - first) % CHUNK == 0 && !parts.is_empty() {
                 submit(device, std::mem::take(&mut parts));
+                place = 0;
             }
             let st = self.stepping.as_ref().expect("taken back above");
             for c in &st.carried {
@@ -241,22 +250,26 @@ impl DocOps {
                 // Storage it doesn't carry starts each step at its declared clear value, and a
                 // texture it doesn't carry at zeros (#1993).
                 for (n, _) in c.op.textures.iter().filter(|(_, t)| t.carry.is_none()) {
-                    parts.push(zeroed(&(op.item.clone(), n.clone())));
+                    parts.push(zeroed(&mut held, &(op.item.clone(), n.clone())));
                 }
                 for (n, out) in c.op.storage.iter().filter(|(_, o)| o.carry.is_none()) {
                     let key = (op.item.clone(), n.clone());
                     parts.push(Part::StepClear(self.storage[&key].clone()));
                     if out.clear != 0 {
-                        let words: Vec<u8> =
-                            std::iter::repeat_n(out.clear.to_le_bytes(), out.count.max(1) as usize)
-                                .flatten()
-                                .collect();
-                        let from = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("operator clear"),
-                            contents: &words,
-                            usage: wgpu::BufferUsages::COPY_SRC,
+                        let from = self.clears.entry(key.clone()).or_insert_with(|| {
+                            let words: Vec<u8> = std::iter::repeat_n(
+                                out.clear.to_le_bytes(),
+                                out.count.max(1) as usize,
+                            )
+                            .flatten()
+                            .collect();
+                            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("operator clear"),
+                                contents: &words,
+                                usage: wgpu::BufferUsages::COPY_SRC,
+                            })
                         });
-                        parts.push(Part::StepCopy(from, self.storage[&key].clone()));
+                        parts.push(Part::StepCopy(from.clone(), self.storage[&key].clone()));
                     }
                 }
                 let mut f = *frame;
@@ -296,18 +309,15 @@ impl DocOps {
                 let written: Vec<wgpu::TextureView> =
                     c.op.textures
                         .keys()
-                        .map(|n| {
-                            self.textures[&(op.item.clone(), n.clone())]
-                                .tex
-                                .create_view(&wgpu::TextureViewDescriptor {
-                                    base_mip_level: 0,
-                                    mip_level_count: Some(1),
-                                    ..Default::default()
-                                })
-                        })
+                        .map(|n| self.textures[&(op.item.clone(), n.clone())].level0.clone())
                         .collect();
-                let (g0, g1, keep) = runner.bind_with(
-                    d,
+                let bound = &mut held.entry(op.item.clone()).or_default().bound;
+                if bound.len() <= place {
+                    bound.resize_with(place + 1, || None);
+                }
+                let b = runner.rebind(
+                    device,
+                    bound[place].take(),
                     &f,
                     [1, 1],
                     &values,
@@ -317,11 +327,12 @@ impl DocOps {
                 );
                 parts.push(Part::Dispatch(
                     runner.clone(),
-                    (g0, g1),
-                    keep,
+                    b.groups.clone(),
                     c.op.elements,
                 ));
+                bound[place] = Some(b);
             }
+            place += 1;
             let every_one = self.hooks.keeps_every_checkpoint;
             let mut taken = Vec::new();
             let st = self.stepping.as_mut().expect("taken back above");
@@ -350,8 +361,12 @@ impl DocOps {
             }
             parts.extend(taken);
         }
+        for slots in held.values_mut() {
+            slots.bound.truncate(IN_FRAME as usize);
+        }
         if let Some(st) = self.stepping.as_mut() {
             st.at = Some(target.max(st.at.unwrap_or(0)));
+            st.slots = held;
         }
         parts
     }

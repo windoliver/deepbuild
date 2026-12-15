@@ -1,0 +1,243 @@
+Runs at the base d80cb44772e1921670629031d2a2628f66139e7d (the worktree detached there). Home folders are written as ~.
+
+== 1. Generator, at the base
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo run --locked -q -p deep-effects-render --example acceptance_3799_redraft_base_pixels
+It exited 0 and wrote base_pixels.json. Its log file sat in a scratchpad another job shared, and that job's own log overwrote it after this run ended.
+Its lines as read from the log before then: the first 20 and the last 3. All 70 operator lines read "sets 17 finite_pixels 4352 of 4352", as the fixture's masks and run 2's PROOF lines show.
+fx.arithmetic@1 sets 17 finite_pixels 4352 of 4352
+fx.bend@1 sets 17 finite_pixels 4352 of 4352
+fx.bilateral_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.black_white@1 sets 17 finite_pixels 4352 of 4352
+fx.block_dissolve@1 sets 17 finite_pixels 4352 of 4352
+fx.brightness_contrast@1 sets 17 finite_pixels 4352 of 4352
+fx.bulge@1 sets 17 finite_pixels 4352 of 4352
+fx.cartoon@1 sets 17 finite_pixels 4352 of 4352
+fx.cell_pattern@1 sets 17 finite_pixels 4352 of 4352
+fx.channel_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.channel_mixer@1 sets 17 finite_pixels 4352 of 4352
+fx.checkerboard@1 sets 17 finite_pixels 4352 of 4352
+fx.choker@1 sets 17 finite_pixels 4352 of 4352
+fx.color_difference_key@1 sets 17 finite_pixels 4352 of 4352
+fx.compound_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.corner_pin@1 sets 17 finite_pixels 4352 of 4352
+fx.curves@1 sets 17 finite_pixels 4352 of 4352
+fx.directional_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.displacement_map@1 sets 17 finite_pixels 4352 of 4352
+fx.dust_scratches@1 sets 17 finite_pixels 4352 of 4352
+...
+fx.vibrance@1 sets 17 finite_pixels 4352 of 4352
+fx.wave_warp@1 sets 17 finite_pixels 4352 of 4352
+recorded 70 operators at d80cb44772e1921670629031d2a2628f66139e7d
+exit 0
+A second run, to record the whole log again, got no test grant in its 30-minute wait and ran nothing:
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+== 2. Test, at the base
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-effects-render --test acceptance_3799_redraft_pixels -- --nocapture
+warning: patch `fontdb v0.23.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling deep-effects-render v0.0.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/crates/deep-effects-render)
+    Finished `test` profile [unoptimized] target(s) in 1.64s
+     Running ../../tests/acceptance/3799-redraft-5049/pixels.rs (target/debug/deps/acceptance_3799_redraft_pixels-8d5432862ab0eea4)
+
+running 1 test
+PROOF #3799.302154ad fx.arithmetic@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.bend@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.bilateral_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.black_white@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.block_dissolve@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.brightness_contrast@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.bulge@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.cartoon@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.cell_pattern@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.channel_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.channel_mixer@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.checkerboard@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.choker@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.color_difference_key@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.compound_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.corner_pin@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.curves@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.directional_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.displacement_map@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.dust_scratches@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.emboss@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.exposure@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.find_edges@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.four_color_gradient@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.gamma_pedestal_gain@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.glass@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.gradient_map@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.gradient_wipe@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.invert@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.kaleida@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.key_light@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.leave_color@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.lens_distort@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.levels@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_burst@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_rays@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_sweep@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_wipe@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.linear_color_key@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.luma_key@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.magnify@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.minimax@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.mirror@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.mosaic@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.motion_tile@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.noise@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.offset@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.page_turn@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.polar@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.posterize@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.radial_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.radial_wipe@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.ripple@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.roughen_edges@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.scatter@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.selective_color@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.set_channels@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.sharpen@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.slice_shift@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.spherize@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.spill_suppressor@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.threshold@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.tint@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.tritone@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.turbulent_displace@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.twirl@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.unsharp@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.venetian_blinds@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.vibrance@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.wave_warp@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad base d80cb44772e1921670629031d2a2628f66139e7d operators 70 differing 0
+test every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_where_the_base_pixel_is_finite ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+
+exit 0
+
+== 3. Planted twin
+packs/fx-1.0.0/pack.json, fx.invert@1, step s7_sub: "a": 1.0 changed to "a": 0.5. After the run the file was restored byte for byte (cmp against a copy taken before: identical; git status: only this folder and crates/deep-effects-render/Cargo.toml).
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-effects-render --test acceptance_3799_redraft_pixels -- --nocapture
+warning: patch `fontdb v0.23.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/crates/deep-canvas-effects)
+   Compiling deep-scene3d-render v0.0.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/crates/deep-scene3d-render)
+   Compiling deep-effects-source v0.0.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/crates/deep-effects-source)
+   Compiling deep-effects-render v0.0.0 (~/dev/claude-worktrees/github-issue-5049-12aabf/agent-a91f48142b9ff2f5d/crates/deep-effects-render)
+    Finished `test` profile [unoptimized] target(s) in 25.04s
+     Running ../../tests/acceptance/3799-redraft-5049/pixels.rs (target/debug/deps/acceptance_3799_redraft_pixels-8d5432862ab0eea4)
+
+running 1 test
+PROOF #3799.302154ad fx.arithmetic@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.bend@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.bilateral_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.black_white@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.block_dissolve@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.brightness_contrast@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.bulge@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.cartoon@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.cell_pattern@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.channel_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.channel_mixer@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.checkerboard@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.choker@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.color_difference_key@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.compound_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.corner_pin@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.curves@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.directional_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.displacement_map@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.dust_scratches@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.emboss@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.exposure@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.find_edges@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.four_color_gradient@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.gamma_pedestal_gain@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.glass@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.gradient_map@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.gradient_wipe@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.invert@1 sets 17 matched 0 base_finite_pixels 4352
+PROOF #3799.302154ad fx.kaleida@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.key_light@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.leave_color@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.lens_distort@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.levels@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_burst@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_rays@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_sweep@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.light_wipe@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.linear_color_key@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.luma_key@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.magnify@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.minimax@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.mirror@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.mosaic@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.motion_tile@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.noise@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.offset@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.page_turn@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.polar@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.posterize@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.radial_blur@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.radial_wipe@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.ripple@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.roughen_edges@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.scatter@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.selective_color@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.set_channels@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.sharpen@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.slice_shift@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.spherize@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.spill_suppressor@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.threshold@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.tint@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.tritone@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.turbulent_displace@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.twirl@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.unsharp@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.venetian_blinds@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.vibrance@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad fx.wave_warp@1 sets 17 matched 17 base_finite_pixels 4352
+PROOF #3799.302154ad base d80cb44772e1921670629031d2a2628f66139e7d operators 70 differing 17
+
+thread 'every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_where_the_base_pixel_is_finite' (243252167) panicked at crates/deep-effects-render/../../tests/acceptance/3799-redraft-5049/pixels.rs:54:5:
+fx.invert@1 set 0: pixels differ from the base's
+fx.invert@1 set 1: pixels differ from the base's
+fx.invert@1 set 2: pixels differ from the base's
+fx.invert@1 set 3: pixels differ from the base's
+fx.invert@1 set 4: pixels differ from the base's
+fx.invert@1 set 5: pixels differ from the base's
+fx.invert@1 set 6: pixels differ from the base's
+fx.invert@1 set 7: pixels differ from the base's
+fx.invert@1 set 8: pixels differ from the base's
+fx.invert@1 set 9: pixels differ from the base's
+fx.invert@1 set 10: pixels differ from the base's
+fx.invert@1 set 11: pixels differ from the base's
+fx.invert@1 set 12: pixels differ from the base's
+fx.invert@1 set 13: pixels differ from the base's
+fx.invert@1 set 14: pixels differ from the base's
+fx.invert@1 set 15: pixels differ from the base's
+fx.invert@1 set 16: pixels differ from the base's
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_where_the_base_pixel_is_finite ... FAILED
+
+failures:
+
+failures:
+    every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_where_the_base_pixel_is_finite
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+error: test failed, to rerun pass `-p deep-effects-render --test acceptance_3799_redraft_pixels`
+exit 101

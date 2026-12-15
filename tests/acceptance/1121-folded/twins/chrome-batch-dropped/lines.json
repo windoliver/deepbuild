@@ -1,0 +1,15 @@
+{
+  "vendor/gpui-pre/src/scene.rs": [
+    {
+      "find": [
+        "                #[cfg(not(target_os = \"macos\"))] // DeepBuild patch (windoliver/deepbuild#2471): only Metal draws one",
+        "                return self.next();",
+        "                #[cfg(target_os = \"macos\")]",
+        "                Some(PrimitiveBatch::Chrome(self.chrome_start - 1))"
+      ],
+      "wrong": [
+        "                self.next()"
+      ]
+    }
+  ]
+}

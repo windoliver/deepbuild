@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::hosted::{styled, text_of, Rect};
 use crate::panel_tree::{at, at_mut, child_key, number, Node, ROOT};

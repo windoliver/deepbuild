@@ -610,27 +610,30 @@ export class Worker {
 const ulidLike = () => { const chars = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; return Array.from({ length: 26 }, () => chars[Math.floor(Math.random() * 32)]).join(''); };
 
 // ---- The reference-Mac gate, as tests/acceptance/27/helpers.ts has it: on battery or mains alike.
-const REFERENCE_MACS = [{ model: 'Mac15,7', chip: 'Apple M3 Pro', gib: 36 }, { model: 'Mac15,12', chip: 'Apple M3', gib: 16 }];
+const benchmark = (await import(new URL('../../../scripts/benchmark.mjs', import.meta.url).href)) as {
+  references: { model: string; chip: string; memoryBytes: number }[];
+  fingerprint: () => { lowPowerMode: boolean | null };
+};
+const REFERENCE_MACS = benchmark.references.map(({ model, chip, memoryBytes }) => ({ model, chip, gib: memoryBytes / 2 ** 30 }));
 const sh = (cmd: string, ...args: string[]): string => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 export interface Load { one: number; cores: number }
 export const load = (): Load => ({ one: loadavg()[0]!, cores: availableParallelism() });
 /** Why this machine's readings only count as readings, or null. */
 function environmentProblem(loads: Load[]): string | null {
   if (process.platform !== 'darwin') return `platform ${process.platform}`;
-  let model: string, chip: string, gib: number, power: string, therm: string;
+  let model: string, chip: string, gib: number, therm: string;
   try {
     model = sh('sysctl', '-n', 'hw.model');
     chip = sh('sysctl', '-n', 'machdep.cpu.brand_string');
     gib = Math.round(Number(sh('sysctl', '-n', 'hw.memsize')) / 2 ** 30);
-    power = sh('pmset', '-g');
     therm = sh('pmset', '-g', 'therm');
   } catch (e) {
     return `cannot read the machine: ${(e as Error).message}`;
   }
   if (!REFERENCE_MACS.some((m) => m.model === model && m.chip === chip && m.gib === gib)) return `not a reference Mac: ${model} / ${chip} / ${gib} GiB`;
-  const lpm = /^\s*lowpowermode\s+(\d)/m.exec(power);
-  if (!lpm) return 'Low Power Mode state unknown (no lowpowermode line in pmset -g)';
-  if (lpm[1] !== '0') return 'Low Power Mode is on';
+  const lowPowerMode = benchmark.fingerprint().lowPowerMode;
+  if (lowPowerMode === null) return 'Low Power Mode state unknown (neither pmset nor NSProcessInfo gives it)';
+  if (lowPowerMode) return 'Low Power Mode is on';
   if ([...therm.matchAll(/_Limit\s*=\s*(\d+)/g)].some((m) => Number(m[1]) < 100) || !/No thermal warning level/.test(therm)) return `thermal state not nominal: ${therm.replace(/\s+/g, ' ')}`;
   const worst = loads.reduce((a, b) => (b.one / b.cores > a.one / a.cores ? b : a), loads[0] ?? { one: 0, cores: 1 });
   if (worst.one > worst.cores) return `heavy contention: 1-minute load ${worst.one.toFixed(1)} on ${worst.cores} cores`;

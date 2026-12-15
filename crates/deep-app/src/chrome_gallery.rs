@@ -4,7 +4,7 @@
 //! moves or asks for a frame.
 
 use crate::chrome::{sizes, Typed as _};
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::Map;
 
 use crate::chrome_fx::{self, Effect, Fx, Place};

@@ -1,0 +1,5 @@
+1945-redraft-1582a twin: root-plan-runs-agent-path NOT RUN (INCONCLUSIVE).
+
+The twin is a case of its own in root-plan.test.ts: "the planted `deep` that runs the script from the agent's path runs the changed script and fails the judge". It runs judgeLocked with DEEP_HUB_PLANT=root-plan-runs-agent-path. The case passes only when the judge's failures include "ran the changed script (variant D …)".
+
+It would have run inside the base run, and that run never got a grant. BASE-RUN.txt has the details. So this twin is unproven here.

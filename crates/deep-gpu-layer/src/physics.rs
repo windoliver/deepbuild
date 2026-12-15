@@ -100,8 +100,20 @@ pub(crate) fn bake(
             &reply["particles"],
         ));
         let mut items = doc["items"].as_object().cloned().unwrap_or_default();
-        let shown = deep_physics_rapier::channels::breakables(id, &w, &reply, &poses, &frames, &mut items, &mut channels);
-        for sha in w.breakables.values().filter_map(|b| b.fracture.source.as_ref()) {
+        let shown = deep_physics_rapier::channels::breakables(
+            id,
+            &w,
+            &reply,
+            &poses,
+            &frames,
+            &mut items,
+            &mut channels,
+        );
+        for sha in w
+            .breakables
+            .values()
+            .filter_map(|b| b.fracture.source.as_ref())
+        {
             if let (Some(root), false) = (evidence, assets.contains_key(sha)) {
                 assets.insert(sha.clone(), root.join(&sha[..2]).join(&sha[2..]));
             }
@@ -132,8 +144,15 @@ pub(crate) fn report(drawn: &Map<String, Value>, t: i64, frame: &mut Map<String,
     for (name, d) in drawn {
         let k = t / d["step"].as_i64().unwrap_or(1).max(1);
         let pieces = d["states"].get(k as usize).and_then(Value::as_bool) == Some(true);
-        let draws = if pieces { d["pieces"].clone() } else { json!(1) };
-        out.insert(name.clone(), json!({"drawn": if pieces { "pieces" } else { "source" }, "draws": draws}));
+        let draws = if pieces {
+            d["pieces"].clone()
+        } else {
+            json!(1)
+        };
+        out.insert(
+            name.clone(),
+            json!({"drawn": if pieces { "pieces" } else { "source" }, "draws": draws}),
+        );
     }
     if !out.is_empty() {
         frame.insert("breakables".into(), Value::Object(out));

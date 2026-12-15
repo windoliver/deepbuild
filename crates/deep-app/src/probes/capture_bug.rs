@@ -13,7 +13,7 @@ use deep_app::capture::{
 use deep_app::trusted_input::{
     capture_access, hid_shortcut_down, main_thread, request_capture_access,
 };
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 /// The HID table is read this often while a hold is awaited or runs.

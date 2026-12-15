@@ -127,9 +127,11 @@ fn text_changed(card: &mut Machine, t: u64) {
     card.present(t, SLOT);
 }
 
+type Change = fn(&mut Machine, u64);
+
 #[test]
 fn c4_moving_the_slot_by_1_pt_covering_the_card_or_changing_its_text_while_armed_disarms_it_cancels_its_down_and_prompt_and_needs_a_fresh_500_ms() {
-    let changes: [(&str, fn(&mut Machine, u64)); 3] = [
+    let changes: [(&str, Change); 3] = [
         ("moving the slot by 1 pt", moved_by_one_point),
         ("covering the card", covered),
         ("changing its text", text_changed),

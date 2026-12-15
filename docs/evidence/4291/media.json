@@ -1,0 +1,38 @@
+[
+  {
+    "name": "bar-after.png",
+    "bytes": 19045,
+    "sha256": "8e73e493710d7a250dc7880b7c309fad181426a2360b5a0dbfba28bb12493cc3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "bar-before-after.gif",
+    "bytes": 17362,
+    "sha256": "c71c352740e03a29055e864b10f288bc515591a74a1a3e2e9028b7a581fcb29c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "bar-before-after.mp4",
+    "bytes": 23298,
+    "sha256": "ce6ea97e0f7645131f0762c7e6e1bcaffd1f533a5996e6cb1db0cf1c7ecb127e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "bar-before.png",
+    "bytes": 19385,
+    "sha256": "7fbf97d17990738b62dc2116f5cfea41269d566f94e8553c29053efc7cc26d72",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "chain-patched.png",
+    "bytes": 20573,
+    "sha256": "decaaaa2c6eab8244ad7a4bcc2dada248bb9d59dafa7262f353226e11ae27e4e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "chain-upper-only.png",
+    "bytes": 20635,
+    "sha256": "096972f159aeabee40d7b084e9f68acce8139213563773f96af9dbca56df0252",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

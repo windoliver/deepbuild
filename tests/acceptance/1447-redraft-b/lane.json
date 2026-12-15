@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "timing: ac1-steps.test.ts times every step of twelve 10 s plays at 60 Hz through a real hub's live.play (deep hub run in a temp home, its own deep-logic, an images@1 model on a loopback fixture that holds each answer 2 s) and judges them with scripts/benchmark.mjs judgeLimit on each run's idle cores; ac1-planted.test.ts starts a second hub with DEEP_HUB_PLANT=live-ask-waits",
+  "timed": ["ac1-steps.test.ts"],
+  "slow": ["ac1-planted.test.ts"]
+}

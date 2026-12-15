@@ -192,12 +192,14 @@ struct Head<'a> {
     rules_ran: BTreeSet<(String, String)>,
     resolved: packs::Resolved<'a>,
     costs: bool,
+    own_drivers: bool,
 }
 
 impl Head<'_> {
     /// Whether [`settle`] writes a member of the lowered document besides its items.
     fn writes_envelope(&self) -> bool {
         !self.resolved.is_empty()
+            || self.own_drivers
             || self
                 .expansions
                 .iter()
@@ -245,6 +247,7 @@ fn lower<'a>(
     let pack_declared: BTreeSet<String> = resolved.modules().cloned().collect();
     let layer_ids = check_layers(doc, &mut issues);
 
+    let mut own_drivers = false;
     match items {
         None => {}
         Some(Value::Object(items)) => {
@@ -402,6 +405,7 @@ fn lower<'a>(
                 notices.extend(n);
                 draws.extend(d);
             }
+            own_drivers = items.values().any(|i| i.get("drivers").is_some());
         }
         Some(other) => issues.push(Issue::envelope(
             "out_of_range",
@@ -418,6 +422,7 @@ fn lower<'a>(
         rules_ran,
         resolved,
         costs: false,
+        own_drivers,
     }
 }
 
@@ -528,19 +533,20 @@ fn module_checks(
         let Some(text) = kind_text(item) else {
             continue;
         };
-        let registered = by_kind.entry(text).or_insert_with(|| {
+        let Some(registered) = by_kind.entry(text).or_insert_with(|| {
             crate::kinds::parse_kind(text).map(|(full, _)| sealed.item_rules(&full))
-        });
-        let Some(registered) = registered else {
+        }) else {
             continue;
         };
         for (module, raised) in registered.raised(lowered, id, item, planted, &sealed.services) {
-            for r in raised {
+            for mut r in raised {
                 // The value refused at the issue's path, as the document holds it.
-                let actual = lowered
-                    .pointer(&format!("/{}", r.path))
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                let actual = r.actual.take().unwrap_or_else(|| {
+                    lowered
+                        .pointer(&format!("/{}", r.path))
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                });
                 if r.severity == "notice" {
                     notices.push(Notice {
                         code: r.code,
@@ -581,6 +587,7 @@ fn module_checks(
                 issues.push(issue);
             }
         }
+        issues.extend(registered.issues(lowered, id, item, planted));
         for c in registered.costs.iter() {
             let ms = c(item);
             if ms > 0.0 {
@@ -615,41 +622,6 @@ fn module_checks(
     }
     issues.extend(costs::frame_issue(cost, costly));
     any_costs
-}
-
-/// The class's `fill_shaded` (#1634; Light and the light policy): every `light.*` item with
-/// `fill: true` counts, and a document with more than its class holds is refused, naming the
-/// count and the class. Here and not in the module that reads the lights, since a module's rule
-/// names no count.
-fn fill_check(lowered: &Value, issues: &mut Vec<Issue>) {
-    let Some((class, _)) = crate::budget::of(lowered) else {
-        return;
-    };
-    let fill: Vec<String> = member(lowered, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, item)| {
-            kind_text(item).is_some_and(|k| k.starts_with("light."))
-                && item.pointer("/params/fill") == Some(&Value::Bool(true))
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
-    let cap = class.fill_shaded();
-    if fill.len() > cap {
-        let mut issue = Issue::envelope(
-            "over_budget",
-            "budget/fill_shaded".into(),
-            json!({"fill_lights": fill.len(), "fill_shaded": cap, "class": class.name()}),
-            &format!(
-                "{} fill lights, past the {} class's fill_shaded of {cap}",
-                fill.len(),
-                class.name()
-            ),
-        );
-        issue.ids = fill;
-        issues.push(issue);
-    }
 }
 
 /// The budget estimate (issue #379; canvas primitives: The cost model, "Before it shows"): a
@@ -719,7 +691,11 @@ fn budget_check(
             over.join(", ")
         ),
     );
-    issue.ids = e.top(3);
+    issue.ids = if over.iter().all(|o| o.starts_with("GPU memory")) {
+        e.top_bytes(3)
+    } else {
+        e.top(3)
+    };
     issues.push(issue);
 }
 
@@ -1050,7 +1026,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
         }
     }
     for (key, value) in envelope {
-        if !ENVELOPE_KEYS.contains(&key.as_str()) {
+        if !ENVELOPE_KEYS.contains(&key.as_str()) && !held_tables(key, value, issues) {
             issues.push(Issue::envelope(
                 "unknown_field",
                 key.clone(),
@@ -1059,16 +1035,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    if let Some(format) = envelope.get("format") {
-        if format.as_f64() != Some(1.0) {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "format".into(),
-                format.clone(),
-                "format is 1",
-            ));
-        }
-    }
+    members::check_look_and_format(envelope, issues);
     if let Some(description) = envelope.get("description") {
         match description.as_str() {
             Some(s) if s.chars().count() <= MAX_DESCRIPTION => {}
@@ -2003,11 +1970,13 @@ use check_assemblies::*;
 mod item_fields;
 use item_fields::{check_adjust, check_at};
 mod members;
-use members::{check_layers, check_ports, check_seed};
+use members::{check_layers, check_ports, check_seed, held_tables};
 mod budget;
-use budget::{check_budget, lights_check};
+use budget::{check_budget, fill_check, lights_check};
 mod transport;
 use transport::check_transport;
+mod dither;
+use dither::moves_a_dither;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 
@@ -2057,39 +2026,6 @@ fn lacks(name: &str, module: &str, missing: &str) -> String {
         format!("`{name}` is evaluated by the {missing} module, which this build lacks")
     } else {
         format!("`{name}` reads the {missing} module, which this build lacks")
-    }
-}
-
-/// Whether an item target reaches a dither fill or holds one (Paint: dither fill).
-fn moves_a_dither(doc: &Value, path: &Path) -> bool {
-    fn holds(v: &Value) -> bool {
-        match v {
-            Value::Object(map) => {
-                map.get("fill").is_some_and(|f| f.get("dither").is_some())
-                    || map.values().any(holds)
-            }
-            Value::Array(list) => list.iter().any(holds),
-            _ => false,
-        }
-    }
-    if path.section() != Section::Items {
-        return false;
-    }
-    let fields = path.fields();
-    if fields
-        .windows(2)
-        .any(|w| w[0] == "fill" && w[1] == "dither")
-    {
-        return true;
-    }
-    let mut reached = member(doc, "items").and_then(|m| member(m, path.id().as_str()));
-    for field in fields {
-        reached = reached.and_then(|v| v.get(field.as_str()));
-    }
-    match (fields.last().map(String::as_str), reached) {
-        (Some("fill"), Some(v)) => v.get("dither").is_some(),
-        (_, Some(v)) => holds(v),
-        _ => false,
     }
 }
 

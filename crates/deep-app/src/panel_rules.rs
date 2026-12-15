@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use gpui_kit::{App, Entity};
+use deep_shell::ui::{App, Entity};
 
 pub use deep_panel_runtime::rules::{findings, Finding};
 

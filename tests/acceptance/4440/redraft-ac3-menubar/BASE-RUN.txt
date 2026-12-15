@@ -1,0 +1,22 @@
+#4440 AC3's blind redraft on its base, 2107bd687 (d80cb4477 with the first draft and the AC4 redraft), run once,
+2026-12-07, on macOS (Darwin 27.2), unlocked, the runner holding Accessibility and Screen Recording, Node 24.22.0,
+deep-app (plain and env-plants) and deep-hook built under scripts/lease into a target folder of this run's own
+(<tmp>/target), deep-hook copied to the checkout's target/debug/ for deep setup:
+
+  CARGO_TARGET_DIR=<tmp>/target node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/4440/redraft-ac3-menubar --testTimeout=1800000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4440-3909f1/agent-ae424b049d8b4ebd5/tests/acceptance/4440/redraft-ac3-menubar
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  14:40:29
+   Duration  369.47s (tests 100%)
+
+Both pass at the base, as expected: #1809 (merged before d80cb4477) keeps the count with notifications denied and makes
+a press on the item open the closed window on the first open ask. The twin passing means the planted app's title
+(count-gives-way-to-notice) failed the count judge with the title's message and nothing else.
+
+An earlier start of the same command, before deep-hook was in the checkout's target/debug/, ended BLOCKED in 1.5 s at
+deep setup ("deep-hook isn't built and cargo isn't installed"): setup reads deep-hook from the checkout's target/debug/
+whatever CARGO_TARGET_DIR says. That start judged nothing; the run above is the one run.

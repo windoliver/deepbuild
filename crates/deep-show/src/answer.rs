@@ -65,7 +65,10 @@ pub(super) fn answer(command: &str, startup: &Startup, line: &str) -> Value {
                     None => return bad_input(),
                 },
             };
-            let scale = input.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+            let Some(scale) = optional(input.get("scale"), Value::as_f64) else {
+                return bad_input();
+            };
+            let scale = scale.unwrap_or(1.0);
             if !(1.0..=4.0).contains(&scale) {
                 return bad_input();
             }

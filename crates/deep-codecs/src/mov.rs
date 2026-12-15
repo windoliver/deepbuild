@@ -10,7 +10,7 @@
 //! run with no composition offsets and no edit list, so frame k is at exactly k × the frame length.
 
 use crate::mp4::Colr;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::Planted;
 use crate::{full_box, mp4_box};
 
@@ -41,6 +41,7 @@ pub struct Layout<'a> {
     pub sizes: Vec<u32>,
     pub keys: Option<Vec<bool>>,
     pub colr: Colr,
+    pub light: crate::mp4::Light,
     /// The planted muxer's composition offset on every sample, in ticks, with no edit list.
     pub shift: u32,
     /// A sample, by index, that lasts two frames (#1163's planted writer).
@@ -67,6 +68,7 @@ impl Video<'_> {
             sizes: self.samples.iter().map(|s| s.len() as u32).collect(),
             keys: self.keys.clone(),
             colr: BT709,
+            light: crate::mp4::Light::default(),
             shift: 0,
             held: self.held,
         }
@@ -142,7 +144,7 @@ pub fn timescale(p: u32, q: u32) -> (u32, u32) {
 }
 
 /// #157: `timescale`, or the planted muxers' 600 or 1000 with the nearest whole tick per frame.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) fn planted_timescale(p: u32, q: u32, planted: &Planted) -> (u32, u32) {
     let fixed = [
         ("muxer_timescale_600", 600u64),
@@ -247,6 +249,12 @@ fn video_entry(brand: Brand, v: &Layout) -> Vec<u8> {
     match brand {
         Brand::Mov => e.extend(mp4_box(b"colr", &[b"nclc", &tags[..]].concat())),
         Brand::Mp4 => e.extend(mp4_box(b"colr", &[b"nclx", &tags[..], &[range]].concat())),
+    }
+    if let Some(m) = v.light.mastering {
+        e.extend(mp4_box(b"mdcv", &m));
+    }
+    if let Some(c) = v.light.content {
+        e.extend(mp4_box(b"clli", &c));
     }
     mp4_box(&v.fourcc, &e)
 }
@@ -702,6 +710,7 @@ mod tests {
             sizes: vec![1; frames as usize],
             keys: None,
             colr: BT709,
+            light: crate::mp4::Light::default(),
             shift: if planted.is("muxer_drops_video_edit_list") {
                 ticks
             } else {

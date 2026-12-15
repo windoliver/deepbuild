@@ -13,6 +13,23 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 
+pub(crate) fn pack_program(revision: &crate::query::Revision, id: &str) -> Value {
+    let hash = &revision.drawn["items"][id]["params"]["program"];
+    let made = revision
+        .expansions
+        .iter()
+        .find(|e| e.derived.contains_key(id));
+    let Some(manifest) = made.and_then(|e| crate::packs::manifest_of(&e.pack)) else {
+        return Value::Null;
+    };
+    let programs = manifest["programs"].as_object().into_iter().flatten();
+    programs
+        .filter(|(_, p)| &p["asset"] == hash)
+        .map(|(name, _)| json!({"name": format!("{}.{name}", manifest["name"].as_str().unwrap_or_default()), "hash": hash}))
+        .next()
+        .unwrap_or(Value::Null)
+}
+
 /// #548's planted deep_query: its region map lays the reads out by name, not in declaration order.
 pub(crate) const MAP_READS_BY_NAME: &str = "region_map_reads_by_name";
 
@@ -80,6 +97,14 @@ impl Hub<'_> {
                 form, outlines, fills, planted,
             ));
         }
+        let pictures = deep_images::Store::split(&self.scenario.evidence);
+        issues.extend(deep_canvas_marks::nine_patch::check(
+            form.get("items").and_then(Value::as_object),
+            |sha| {
+                let hash = deep_images::hash_of(sha)?;
+                deep_images::shared().size(&pictures, &hash).ok()
+            },
+        ));
         let (unfit, ms) = copy_fit(form);
         issues.extend(unfit);
         // #297: entry texts' widest, with a seat's number, in every locale alike.
@@ -208,6 +233,12 @@ impl Hub<'_> {
         let late = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::CastAnswersLate,
         ));
+        let planted = &deep_logic::Planted {
+            query_sync_reads_live: self.planted(crate::hub::Planted::Physics(
+                crate::physics::Planted::QuerySyncReadsLive,
+            )),
+            ..*planted
+        };
         deep_play::logic::logic_piece_with(
             &self.startup.sealed,
             form,

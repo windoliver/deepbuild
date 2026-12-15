@@ -1,0 +1,16 @@
+{
+  "id": "pixel-pack-200",
+  "command": [
+    "node",
+    "tests/acceptance/195/jobs/budget-run.mjs",
+    "pack"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 1000
+  },
+  "initialReason": "Issue #195 first measurement (#195.d0a5fda4): the merge base has no atlas.pack job. One run of the atlas tool as the hub runs it, 200 tiles of 16 px into a 512 px atlas with a 1 px extruded padding, from Node's start to its outputs; the issue caps packing at 1 s on a reference Mac. One reading on the PR's Mac at load 47: the tool 185 ms, the command 0.48 s. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#195.d0a5fda4"
+  ]
+}

@@ -23,13 +23,17 @@ mod fixtures;
 mod frames;
 mod grips;
 mod laws;
+mod pairs;
+pub mod rates;
 mod rolls;
 mod scales;
 pub mod scan;
+pub mod seams;
 mod sensors;
 mod small;
 mod soft;
 mod speeds;
+mod stalls;
 mod still;
 mod tilted;
 mod turns;
@@ -316,6 +320,16 @@ pub enum Measure {
         soft: &'static str,
         strain: f64,
     },
+    Slide {
+        body: &'static str,
+        from: usize,
+    },
+    Tile {
+        body: &'static str,
+        floor: &'static str,
+        shape: u32,
+        far: f64,
+    },
 }
 
 /// One fixture of the behavior part.
@@ -375,6 +389,8 @@ pub enum Planted {
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
     WithoutSoft,
+    EveryRateAt120,
+    KeepsFreeFallAnswer,
 }
 
 /// The kit's report on one backend.
@@ -505,6 +521,14 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
 }
 
 /// #182: whether character `id` reads `read` (grounded or sliding) after step `k`.
+fn landing(t: &Trace, id: &str, from: usize, last: usize) -> usize {
+    let grounded = |k: usize| reads(t, id, "grounded", k) == Some(true);
+    (from + 1..=last)
+        .find(|&k| !grounded(k))
+        .and_then(|up| (up + 1..=last).find(|&k| grounded(k)))
+        .unwrap_or(last)
+}
+
 fn reads(t: &Trace, id: &str, read: &str, k: usize) -> Option<bool> {
     let c = t.characters.get(k)?.iter().find(|c| c.id == id)?;
     Some(if read == "sliding" {
@@ -561,6 +585,43 @@ fn walked(t: &Trace, cases: &[walks::Walk]) -> Vec<Value> {
                 if (1..t.characters.len()).all(|k| reads(t, body, "grounded", k) == Some(true)) {
                     let k = t.characters.len() - 1;
                     out.push(fail(k, rise(k), format!("body {body} on {meets} read grounded at every step, where it leaves the ground at least once")));
+                }
+            }
+            Rule::Behind {
+                platform,
+                from,
+                lost,
+                within,
+            } => {
+                let q = path(t, platform);
+                let last = p.len().min(q.len()).saturating_sub(1);
+                let k = landing(t, body, *from, last);
+                let off = |k: usize| p[k][0] - q[k][0];
+                let got = off(*from) - off(k);
+                let due = lost * k.saturating_sub(*from) as f64 / t.rate;
+                if (got - due).abs() > *within {
+                    out.push(fail(k, rise(k), format!("body {body} ends step {k} {got:.4} m behind where it stood on {platform} at step {from}, where {due:.4} m within {within} m is due, {lost} m/s over its flight")));
+                }
+            }
+            Rule::Above { platform, within } => {
+                let q = path(t, platform);
+                let under = |k: usize| (q[k][1] - q[0][1]) - rise(k);
+                if let Some(k) = (1..p.len().min(q.len())).find(|&k| under(k) > *within) {
+                    out.push(fail(k, rise(k), format!("body {body}'s lowest point ends step {k} {:.4} m inside {platform}, where it may sink {within} m at most", under(k))));
+                }
+            }
+            Rule::Flies {
+                from,
+                rise: want,
+                within,
+                ..
+            } => {
+                let land = landing(t, body, *from, p.len().saturating_sub(1));
+                let (k, top) = (from + 1..=land)
+                    .map(|k| (k, rise(k) - rise(*from)))
+                    .fold((*from, f64::MIN), |a, x| if x.1 > a.1 { x } else { a });
+                if (top - want).abs() > *within {
+                    out.push(fail(k, top, format!("body {body}'s lowest point peaks {top:.4} m above its take-off at step {from}, at step {k}, where {want:.4} m within {within} m is due")));
                 }
             }
         }
@@ -705,10 +766,11 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                 while k + 1 < p.len() && p[k + 1][1] <= p[k][1] {
                     k += 1;
                 }
+                let rested = k + 1 == p.len();
                 while k + 1 < p.len() && p[k + 1][1] > p[k][1] {
                     k += 1;
                 }
-                (k + 1 < p.len()).then(|| p[k][1] - base)
+                (rested || k + 1 < p.len()).then(|| p[k][1] - base)
             });
             reading(peak, json!({"body": body}))
         }
@@ -1025,6 +1087,13 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             )
         }
         Measure::Meet(m) => met(t, m),
+        Measure::Slide { body, from } => seams::slid(t, body, *from, f.answer),
+        Measure::Tile {
+            body,
+            floor,
+            shape,
+            far,
+        } => seams::tile(t, body, floor, *shape, *far),
         Measure::Past { body, edge, drop } => small::past(&path(t, body), body, *edge, *drop),
         Measure::Topple { last, tilt } => small::toppled(t, *last, *tilt),
         Measure::Rides { body } => turns::rode(&path(t, body), body, f.answer, room(f, t.rate)),
@@ -1209,6 +1278,12 @@ fn named_measure(m: &Measure) -> String {
         Measure::Kept { mover, sensor, .. } => {
             format!("count of sensor_exit rows of {mover} from {sensor}")
         }
+        Measure::Slide { body, from } => {
+            format!("speed of {body} along x from step {from} on, m/s, held at its height within 0.5 mm and over 20 m within 5 mm")
+        }
+        Measure::Tile { body, floor, shape, .. } => {
+            format!("time {body} first hits {floor}'s shape use {shape}, s")
+        }
     }
 }
 
@@ -1216,7 +1291,7 @@ fn named_measure(m: &Measure) -> String {
 fn in_seconds(m: &Measure) -> bool {
     matches!(
         m,
-        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. }
+        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. } | Measure::Tile { .. }
     )
 }
 
@@ -1328,45 +1403,54 @@ fn one(
 /// fresh backend from `new`; a candidate whose caps claim a feature no fixture tests is refused
 /// before any runs. Only the interface's fixtures and tolerances are read.
 pub fn run(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {
-    let probe = new();
-    let id = probe.id();
-    let name = id.split('@').next().unwrap_or_default().to_string();
-    let claims = probe.caps().claims;
-    if name != REFERENCE && planted != Planted::AdmitsUnfixtured {
-        let tested: Vec<&str> = fixtures
-            .iter()
-            .flat_map(|f| f.caps.iter().copied())
-            .collect();
-        let refused: Vec<String> = claims
-            .iter()
-            .filter(|c| !tested.contains(c))
-            .map(|c| c.to_string())
-            .collect();
-        if !refused.is_empty() {
-            return Report {
-                backend: name,
-                refused,
-                results: Vec::new(),
-                miscounted: Vec::new(),
-            };
-        }
+    let mut report = admit(new, fixtures, planted);
+    if !report.refused.is_empty() {
+        return report;
     }
+    let probe = new();
+    let claims = probe.caps().claims;
     let results: Vec<Value> = fixtures
         .iter()
-        .map(|f| one(new, f, &name, claims, planted))
+        .map(|f| one(new, f, &report.backend, claims, planted))
         .collect();
     // #251: a fixture its caps exclude reads excluded_by_caps, never a pass; a report that counts
     // one as passed is refused, naming it.
     let miscounted = fixtures
         .iter()
         .zip(&results)
-        .filter(|(f, r)| r["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c)))
+        .filter(|(f, r)| counts_excluded(f, r, claims))
         .map(|(f, _)| f.name.clone())
         .collect();
+    report.results = results;
+    report.miscounted = miscounted;
+    report
+}
+
+fn counts_excluded(f: &Fixture, row: &Value, claims: &[&str]) -> bool {
+    row["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c))
+}
+
+fn admit(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {
+    let probe = new();
+    let id = probe.id();
+    let name = id.split('@').next().unwrap_or_default().to_string();
+    let claims = probe.caps().claims;
+    let mut refused = Vec::new();
+    if name != REFERENCE && planted != Planted::AdmitsUnfixtured {
+        let tested: Vec<&str> = fixtures
+            .iter()
+            .flat_map(|f| f.caps.iter().copied())
+            .collect();
+        refused = claims
+            .iter()
+            .filter(|c| !tested.contains(c))
+            .map(|c| c.to_string())
+            .collect();
+    }
     Report {
         backend: name,
-        refused: Vec::new(),
-        results,
-        miscounted,
+        refused,
+        results: Vec::new(),
+        miscounted: Vec::new(),
     }
 }

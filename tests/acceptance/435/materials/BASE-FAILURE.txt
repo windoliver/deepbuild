@@ -1,0 +1,494 @@
+#435 part M (materials and maps) at the base f982cff48a0c1cdc98563f372df7d7b267f1085e, one run, Dec 9 12:45 local:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<the tree>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/435/materials \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+17 failed, 1 passed (18 tests, 9 files), on this Mac's Metal device, with GIT_* stripped from the environment.
+
+Per test, the base's reason:
+- AC1 VertexColorTest: fails as expected. The base draws the test row without COLOR_0: every check reads its base color
+  times the dim sun in all three channels (48, 48, 48 of 255) where two of them must be at most 2.
+- AC1 IridescenceLamp, AC3, AC10, AC11, AC16, AC17 (the six tests that are not planted twins): fail as expected. The
+  probe call doesn't exist at the base: {"code":"bad_input","reason":"unknown call"}.
+- AC1, AC3, AC5, AC10, AC11, AC16, AC17 planted twins (7): fail as expected. The base doesn't know --planted <name>:
+  deep-gpu exits 2 with {"ok":false,"code":"bad_input"}.
+- AC5 main test: fails as expected. No probe call at the base, as above.
+- AC18: fails as expected. The base counts only the PNG maps (22,369,620 B), not the six KTX2 lobe textures, names no
+  format for them in receipt.maps, and draws the 72.7 MB document without an over_budget refusal.
+- AC24: INCONCLUSIVE, never a pass. The base draws the four pictures, but no taste call is recorded. VertexColorTest's
+  picture shows the base without vertex colors, so a call on it would be looks_wrong.
+- AC12 EmissiveStrengthTest: PASSES at the base. The base already renders each cube's emissiveFactor times
+  emissiveStrength within 1% on the linear target with tone map none. That is all AC12's text asks, and it names no
+  planted twin. The test holds the criterion as written and was not made stricter to fail at the base. The owner
+  should decide whether AC12 is already met at the base, or whether it means more than its text says.
+
+The four base pictures AC24 wrote to docs/evidence/435/ were not committed.
+
+After this run, lobe-textures.test.ts changed one thing: a sample whose drawn pixels the CPU reference cannot judge
+reads INCONCLUSIVE instead of failing. That code runs only after the probe call, which the base refuses, so the four
+AC16 and AC17 results and their reasons below are unchanged. The base was not run again; the brief allows one run.
+
+Paths: the run's root is written below with the home folder as ~.
+
+---- vitest output ----
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-435-3542d5/agent-ae4e3073c0659dcd0/tests/acceptance/435/materials
+
+ ❯ lobe-textures.test.ts (4 tests | 4 failed) 397813ms
+   ❯ AC16 #435.f0f1df8d the six lobe samples import with nothing dropped and render within 1% of a CPU reference (2)
+     × AC16 #435.f0f1df8d IridescenceLamp, AnisotropyBarnLamp, SpecularTest, AttenuationTest, TransmissionTest and SheenChair, fetched by hash, import with an empty dropped and render within 1% of a CPU reference at 20 sampled pixels each 2747ms
+     × AC16 #435.f0f1df8d planted drops_lobe_texture fails, naming the material and the texture 286ms
+   ❯ AC17 #435.e2fa10f4 lobe textures decode by role (2)
+     × AC17 #435.e2fa10f4 thickness, iridescence thickness, roughness, anisotropy and specular strength decode as linear data, sheen color and specular color from sRGB 129ms
+     × AC17 #435.e2fa10f4 planted thickness_from_srgb fails on AttenuationTest, naming the texture 18ms
+stdout | taste.test.ts > AC24 #435.b7c6da53 the screenshots and the one taste call on them > AC24 #435.b7c6da53 the run writes VertexColorTest, UnlitTest, IridescenceLamp and the 1,000 instanced trees from the renderer's own output, and the recorded call on exactly those says they look right
+AC24 #435.b7c6da53: screenshots written from this run's pixels:
+  docs/evidence/435/khronos-vertex-color.png  46be1396d6a13b5fad8a214474ec8dc12ab9a367c60a37ef497e68bc9ab71660
+  docs/evidence/435/khronos-unlit.png  372c808a7930d190b48ddf67df840345f61597377c16af493b49696c734bc9aa
+  docs/evidence/435/khronos-iridescence-lamp.png  122fbd26191b491eaca3d430db07a7c53ecf38b56ab0adb2a7372766f21314a1
+  docs/evidence/435/instanced-trees.png  edd686594f3acae314c6c2b633c9fa0c356055cba44d1b5160c6d582146fbb16
+
+ ❯ taste.test.ts (1 test | 1 failed) 4863ms
+   ❯ AC24 #435.b7c6da53 the screenshots and the one taste call on them (1)
+     × AC24 #435.b7c6da53 the run writes VertexColorTest, UnlitTest, IridescenceLamp and the 1,000 instanced trees from the renderer's own output, and the recorded call on exactly those says they look right 3527ms
+stdout | vertex-color-iridescence.test.ts > AC1 #435.15e175f2 COLOR_0 multiplies base color; IridescenceLamp's lobes and its thickness texture are kept > AC1 #435.15e175f2 VertexColorTest, fetched by hash, shows each test check in its own channel with the other two at or under 2 of 255
+AC1 #435.15e175f2: VertexColorTest's red test check: 49729 px judged, 36346 channel values over 2 of 255 outside red, 11463 px on the check
+AC1 #435.15e175f2: VertexColorTest's green test check: 49729 px judged, 36172 channel values over 2 of 255 outside green, 11527 px on the check
+AC1 #435.15e175f2: VertexColorTest's blue test check: 49729 px judged, 36300 channel values over 2 of 255 outside blue, 11542 px on the check
+
+ ❯ vertex-color-iridescence.test.ts (3 tests | 3 failed) 3201ms
+   ❯ AC1 #435.15e175f2 COLOR_0 multiplies base color; IridescenceLamp's lobes and its thickness texture are kept (3)
+     × AC1 #435.15e175f2 VertexColorTest, fetched by hash, shows each test check in its own channel with the other two at or under 2 of 255 2099ms
+     × AC1 #435.15e175f2 IridescenceLamp imports transmission, volume and iridescence on their fields, its thickness texture drives iridescence_thickness through a generated operator, and nothing is dropped 56ms
+     × AC1 #435.15e175f2 planted drops_iridescence_thickness_texture fails the asset.import check, naming the texture 21ms
+stdout | cap.test.ts > AC18 #435.653323c6 the decoded-image cap counts lobe textures in their roles' block formats > AC18 #435.653323c6 a material with six 2,048 px lobe textures counts them in BC4, BC5 or BC7 by role and is refused only past the 64 MB cap, naming the textures
+AC18 #435.653323c6: under the cap: 22369620 B decoded, the six lobe textures counting 27962027 B
+
+ ❯ cap.test.ts (1 test | 1 failed) 4603ms
+   ❯ AC18 #435.653323c6 the decoded-image cap counts lobe textures in their roles' block formats (1)
+     × AC18 #435.653323c6 a material with six 2,048 px lobe textures counts them in BC4, BC5 or BC7 by role and is refused only past the 64 MB cap, naming the textures 4030ms
+ ❯ basisu.test.ts (2 tests | 2 failed) 2269ms
+   ❯ AC5 #435.8bbcc95a a glTF requiring KHR_texture_basisu imports its UASTC maps transcoded by role (2)
+     × AC5 #435.8bbcc95a the four UASTC maps import with nothing refused, each transcoded to its role's format, and the file with one image cut short is refused naming that image 1193ms
+     × AC5 #435.8bbcc95a planted basisu_unread refuses the first file with extension_required and fails, naming KHR_texture_basisu 16ms
+ ❯ variants.test.ts (2 tests | 2 failed) 3845ms
+   ❯ AC11 #435.93634452 MaterialsVariantsShoe imports its variants and draws each with its mapped materials (2)
+     × AC11 #435.93634452 MaterialsVariantsShoe, fetched by hash, imports its three variant names in file order and each variant draws every primitive with the material its mapping names 3160ms
+     × AC11 #435.93634452 planted variants_ignored draws the default material for all three and fails, naming the variant 39ms
+ ❯ unlit.test.ts (2 tests | 2 failed) 2282ms
+   ❯ AC3 #435.d8580cac UnlitTest, which requires KHR_materials_unlit, imports unlit and draws at its base color under any light (2)
+     × AC3 #435.d8580cac UnlitTest, fetched by hash, imports unlit true on both materials and draws each at its base color under a bright sun and under no light 1239ms
+     × AC3 #435.d8580cac planted unlit_unread refuses UnlitTest with extension_required and fails, naming KHR_materials_unlit 13ms
+ ❯ clearcoat.test.ts (2 tests | 2 failed) 2784ms
+   ❯ AC10 #435.d197c026 ClearCoatTest imports its clearcoat on its fields with nothing dropped (2)
+     × AC10 #435.d197c026 ClearCoatTest, fetched by hash, imports clearcoat factor, roughness and its maps on their fields with nothing in dropped 2129ms
+     × AC10 #435.d197c026 planted skips_clearcoat_normal lists nothing and fails the asset.import check, naming the material 14ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 17 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  basisu.test.ts > AC5 #435.8bbcc95a a glTF requiring KHR_texture_basisu imports its UASTC maps transcoded by role > AC5 #435.8bbcc95a the four UASTC maps import with nothing refused, each transcoded to its role's format, and the file with one image cut short is refused naming that image
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ basisuProblems basisu.test.ts:39:23
+ ❯ basisu.test.ts:64:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/17]⎯
+
+ FAIL  basisu.test.ts > AC5 #435.8bbcc95a a glTF requiring KHR_texture_basisu imports its UASTC maps transcoded by role > AC5 #435.8bbcc95a planted basisu_unread refuses the first file with extension_required and fails, naming KHR_texture_basisu
+AssertionError: deep-gpu run --planted basisu_unread exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ basisuProblems basisu.test.ts:39:23
+ ❯ basisu.test.ts:69:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/17]⎯
+
+ FAIL  cap.test.ts > AC18 #435.653323c6 the decoded-image cap counts lobe textures in their roles' block formats > AC18 #435.653323c6 a material with six 2,048 px lobe textures counts them in BC4, BC5 or BC7 by role and is refused only past the 64 MB cap, naming the textures
+AssertionError: the decoded-image cap:
+  the receipt counts 22369620 B decoded, not 50331648 B (the six lobe textures in their roles' formats, 28.0 MB, and one PNG map, 22.4 MB) within 1%
+  KHR_materials_clearcoat/clearcoatNormalTexture (35eaf68dc46bd3594b831803d1b729d33cc31907cc6ff3e6c8b6424b52cad2d9): the receipt names null, not format bc5-rg-unorm
+  KHR_materials_sheen/sheenColorTexture (ded558534d237856ff5082572340319fd6db8a557fea967cdb833cb97793705b): the receipt names null, not format bc7-rgba-unorm-srgb
+  KHR_materials_specular/specularColorTexture (b050f139f76581a80308fd6f20ffbd2e9bc97e661b29908f43587ab98ab8c311): the receipt names null, not format bc7-rgba-unorm-srgb
+  KHR_materials_anisotropy/anisotropyTexture (0f4e097883ff60afad6a1b2d66da520a678568ba1b63ef4e19564702e1eb3944): the receipt names null, not format bc7-rgba-unorm
+  KHR_materials_iridescence/iridescenceThicknessTexture (cbd226bc9d7782e2303f0bfae7fcfad0f5ec3af624ddfad8ba2435997f65ebf3): the receipt names null, not format bc4-r-unorm
+  KHR_materials_volume/thicknessTexture (fd7fd59be93fad6c2f84dfea96c0a06c7b23b29c4dae6615e9b7528633714345): the receipt names null, not format bc4-r-unorm
+  the same material with two 2,048 px PNG maps (72.7 MB, past the cap) is not refused over_budget: {"decoded_bytes":44739240,"maps":[{"sha256":"1fce3e5ea2b67ac0128d505fd7d9315e0ee9c506337d31cb9d4a88ba8d2d6496","source":"png","format":"rgba8unorm-srgb","roles":["base_color"],"transcoded":true},{"sha256":"6931a9e44fb372ee54749594902eec9244a519c2910836478d37f69c622a1985","source":"png","format":"rgba8unorm-srgb","roles":["base_color"],"transcoded":false}],"warnings":[{"item":"asset#panel","what":"anisotropic_transmission"}]}: expected [ …(8) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the receipt counts 22369620 B decoded, not 50331648 B (the six lobe textures in their roles' formats, 28.0 MB, and one PNG map, 22.4 MB) within 1%",
++   "KHR_materials_clearcoat/clearcoatNormalTexture (35eaf68dc46bd3594b831803d1b729d33cc31907cc6ff3e6c8b6424b52cad2d9): the receipt names null, not format bc5-rg-unorm",
++   "KHR_materials_sheen/sheenColorTexture (ded558534d237856ff5082572340319fd6db8a557fea967cdb833cb97793705b): the receipt names null, not format bc7-rgba-unorm-srgb",
++   "KHR_materials_specular/specularColorTexture (b050f139f76581a80308fd6f20ffbd2e9bc97e661b29908f43587ab98ab8c311): the receipt names null, not format bc7-rgba-unorm-srgb",
++   "KHR_materials_anisotropy/anisotropyTexture (0f4e097883ff60afad6a1b2d66da520a678568ba1b63ef4e19564702e1eb3944): the receipt names null, not format bc7-rgba-unorm",
++   "KHR_materials_iridescence/iridescenceThicknessTexture (cbd226bc9d7782e2303f0bfae7fcfad0f5ec3af624ddfad8ba2435997f65ebf3): the receipt names null, not format bc4-r-unorm",
++   "KHR_materials_volume/thicknessTexture (fd7fd59be93fad6c2f84dfea96c0a06c7b23b29c4dae6615e9b7528633714345): the receipt names null, not format bc4-r-unorm",
++   "the same material with two 2,048 px PNG maps (72.7 MB, past the cap) is not refused over_budget: {\"decoded_bytes\":44739240,\"maps\":[{\"sha256\":\"1fce3e5ea2b67ac0128d505fd7d9315e0ee9c506337d31cb9d4a88ba8d2d6496\",\"source\":\"png\",\"format\":\"rgba8unorm-srgb\",\"roles\":[\"base_color\"],\"transcoded\":true},{\"sha256\":\"6931a9e44fb372ee54749594902eec9244a519c2910836478d37f69c622a1985\",\"source\":\"png\",\"format\":\"rgba8unorm-srgb\",\"roles\":[\"base_color\"],\"transcoded\":false}],\"warnings\":[{\"item\":\"asset#panel\",\"what\":\"anisotropic_transmission\"}]}",
++ ]
+
+ ❯ none ../../428/helpers.ts:66:73
+     64| /** No failures; the message lists them. */
+     65| export function none(failures: readonly string[], what: string): void {
+     66|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     67| }
+     68| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ cap.test.ts:86:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/17]⎯
+
+ FAIL  clearcoat.test.ts > AC10 #435.d197c026 ClearCoatTest imports its clearcoat on its fields with nothing dropped > AC10 #435.d197c026 ClearCoatTest, fetched by hash, imports clearcoat factor, roughness and its maps on their fields with nothing in dropped
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ clearcoatProblems clearcoat.test.ts:12:23
+ ❯ clearcoat.test.ts:39:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/17]⎯
+
+ FAIL  clearcoat.test.ts > AC10 #435.d197c026 ClearCoatTest imports its clearcoat on its fields with nothing dropped > AC10 #435.d197c026 planted skips_clearcoat_normal lists nothing and fails the asset.import check, naming the material
+AssertionError: deep-gpu run --planted skips_clearcoat_normal exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ clearcoatProblems clearcoat.test.ts:12:23
+ ❯ clearcoat.test.ts:44:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/17]⎯
+
+ FAIL  lobe-textures.test.ts > AC16 #435.f0f1df8d the six lobe samples import with nothing dropped and render within 1% of a CPU reference > AC16 #435.f0f1df8d IridescenceLamp, AnisotropyBarnLamp, SpecularTest, AttenuationTest, TransmissionTest and SheenChair, fetched by hash, import with an empty dropped and render within 1% of a CPU reference at 20 sampled pixels each
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ sampleProblems lobe-textures.test.ts:58:23
+ ❯ lobe-textures.test.ts:131:47
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/17]⎯
+
+ FAIL  lobe-textures.test.ts > AC16 #435.f0f1df8d the six lobe samples import with nothing dropped and render within 1% of a CPU reference > AC16 #435.f0f1df8d planted drops_lobe_texture fails, naming the material and the texture
+AssertionError: deep-gpu run --planted drops_lobe_texture exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ sampleProblems lobe-textures.test.ts:58:23
+ ❯ lobe-textures.test.ts:137:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/17]⎯
+
+ FAIL  lobe-textures.test.ts > AC17 #435.e2fa10f4 lobe textures decode by role > AC17 #435.e2fa10f4 thickness, iridescence thickness, roughness, anisotropy and specular strength decode as linear data, sheen color and specular color from sRGB
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ sampleProblems lobe-textures.test.ts:58:23
+ ❯ lobe-textures.test.ts:146:47
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/17]⎯
+
+ FAIL  lobe-textures.test.ts > AC17 #435.e2fa10f4 lobe textures decode by role > AC17 #435.e2fa10f4 planted thickness_from_srgb fails on AttenuationTest, naming the texture
+AssertionError: deep-gpu run --planted thickness_from_srgb exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ sampleProblems lobe-textures.test.ts:58:23
+ ❯ lobe-textures.test.ts:152:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/17]⎯
+
+ FAIL  taste.test.ts > AC24 #435.b7c6da53 the screenshots and the one taste call on them > AC24 #435.b7c6da53 the run writes VertexColorTest, UnlitTest, IridescenceLamp and the 1,000 instanced trees from the renderer's own output, and the recorded call on exactly those says they look right
+AssertionError: INCONCLUSIVE: no taste call is recorded: show the owner
+  docs/evidence/435/khronos-vertex-color.png  46be1396d6a13b5fad8a214474ec8dc12ab9a367c60a37ef497e68bc9ab71660
+  docs/evidence/435/khronos-unlit.png  372c808a7930d190b48ddf67df840345f61597377c16af493b49696c734bc9aa
+  docs/evidence/435/khronos-iridescence-lamp.png  122fbd26191b491eaca3d430db07a7c53ecf38b56ab0adb2a7372766f21314a1
+  docs/evidence/435/instanced-trees.png  edd686594f3acae314c6c2b633c9fa0c356055cba44d1b5160c6d582146fbb16
+and record the answer in tests/acceptance/435/materials/TASTE.json (README: The taste call); this is not a pass
+ ❯ inconclusive ../../428/helpers.ts:86:10
+     84| /** A test that can't be judged here fails with this, never passes. */
+     85| export function inconclusive(reason: string): never {
+     86|   expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |          ^
+     87| }
+     88| /** A missing input: BLOCKED, with what unblocks it. */
+ ❯ taste.test.ts:111:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/17]⎯
+
+ FAIL  unlit.test.ts > AC3 #435.d8580cac UnlitTest, which requires KHR_materials_unlit, imports unlit and draws at its base color under any light > AC3 #435.d8580cac UnlitTest, fetched by hash, imports unlit true on both materials and draws each at its base color under a bright sun and under no light
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ unlitProblems unlit.test.ts:16:23
+ ❯ unlit.test.ts:57:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/17]⎯
+
+ FAIL  unlit.test.ts > AC3 #435.d8580cac UnlitTest, which requires KHR_materials_unlit, imports unlit and draws at its base color under any light > AC3 #435.d8580cac planted unlit_unread refuses UnlitTest with extension_required and fails, naming KHR_materials_unlit
+AssertionError: deep-gpu run --planted unlit_unread exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ unlitProblems unlit.test.ts:16:23
+ ❯ unlit.test.ts:63:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/17]⎯
+
+ FAIL  variants.test.ts > AC11 #435.93634452 MaterialsVariantsShoe imports its variants and draws each with its mapped materials > AC11 #435.93634452 MaterialsVariantsShoe, fetched by hash, imports its three variant names in file order and each variant draws every primitive with the material its mapping names
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ variantProblems variants.test.ts:21:23
+ ❯ variants.test.ts:60:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/17]⎯
+
+ FAIL  variants.test.ts > AC11 #435.93634452 MaterialsVariantsShoe imports its variants and draws each with its mapped materials > AC11 #435.93634452 planted variants_ignored draws the default material for all three and fails, naming the variant
+AssertionError: deep-gpu run --planted variants_ignored exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ variantProblems variants.test.ts:21:23
+ ❯ variants.test.ts:66:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/17]⎯
+
+ FAIL  vertex-color-iridescence.test.ts > AC1 #435.15e175f2 COLOR_0 multiplies base color; IridescenceLamp's lobes and its thickness texture are kept > AC1 #435.15e175f2 VertexColorTest, fetched by hash, shows each test check in its own channel with the other two at or under 2 of 255
+AssertionError: VertexColorTest's test row:
+  VertexColorTest's red test check: 36346 values in the other two channels over 2 of 255, worst (113, 61) reads 2, 48, 48
+  VertexColorTest's green test check: 36172 values in the other two channels over 2 of 255, worst (505, 66) reads 48, 48, 48
+  VertexColorTest's blue test check: 36300 values in the other two channels over 2 of 255, worst (684, 61) reads 48, 48, 2: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "VertexColorTest's red test check: 36346 values in the other two channels over 2 of 255, worst (113, 61) reads 2, 48, 48",
++   "VertexColorTest's green test check: 36172 values in the other two channels over 2 of 255, worst (505, 66) reads 48, 48, 48",
++   "VertexColorTest's blue test check: 36300 values in the other two channels over 2 of 255, worst (684, 61) reads 48, 48, 2",
++ ]
+
+ ❯ none ../../428/helpers.ts:66:73
+     64| /** No failures; the message lists them. */
+     65| export function none(failures: readonly string[], what: string): void {
+     66|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     67| }
+     68| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ vertex-color-iridescence.test.ts:85:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/17]⎯
+
+ FAIL  vertex-color-iridescence.test.ts > AC1 #435.15e175f2 COLOR_0 multiplies base color; IridescenceLamp's lobes and its thickness texture are kept > AC1 #435.15e175f2 IridescenceLamp imports transmission, volume and iridescence on their fields, its thickness texture drives iridescence_thickness through a generated operator, and nothing is dropped
+AssertionError: the probe call was answered: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ probe helpers.ts:130:74
+    128| export function probe(bin: string, out: string, files: Record<string, …
+    129|   const [reply] = runGpu(bin, out, [{ call: 'probe', files }], planted…
+    130|   expect(reply!['code'], `the probe call was answered: ${shown(reply)}…
+       |                                                                          ^
+    131|   const entries = arr(reply!['probes'], 'probe: probes').map((p, i) =>…
+    132|   expect(entries.length, 'probe: one entry per file').toBe(Object.keys…
+ ❯ iridescenceLampProblems vertex-color-iridescence.test.ts:67:23
+ ❯ vertex-color-iridescence.test.ts:90:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/17]⎯
+
+ FAIL  vertex-color-iridescence.test.ts > AC1 #435.15e175f2 COLOR_0 multiplies base color; IridescenceLamp's lobes and its thickness texture are kept > AC1 #435.15e175f2 planted drops_iridescence_thickness_texture fails the asset.import check, naming the texture
+AssertionError: deep-gpu run --planted drops_iridescence_thickness_texture exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../428/helpers.ts:158:151
+    156|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    157|   const stdout = run.stdout ?? '';
+    158|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    159|   const lines = stdout.split('\n').filter((l) => l !== '');
+    160|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu helpers.ts:31:3
+ ❯ probe helpers.ts:129:19
+ ❯ iridescenceLampProblems vertex-color-iridescence.test.ts:67:23
+ ❯ vertex-color-iridescence.test.ts:96:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/17]⎯
+
+
+ Test Files  8 failed | 1 passed (9)
+      Tests  17 failed | 1 passed (18)
+   Start at  12:45:52
+   Duration  425.88s (tests 100%)
+
+
+exit 1 

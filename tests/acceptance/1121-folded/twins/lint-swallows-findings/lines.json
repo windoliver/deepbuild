@@ -1,0 +1,12 @@
+{
+  "scripts/conformance-lint.mjs": [
+    {
+      "find": [
+        "  if (findings.length) { failed = true; for (const f of findings) console.log(`FAIL ${check}: ${f}`); } else console.log(`PASS ${check}: ${pass}`);"
+      ],
+      "wrong": [
+        "  console.log(`PASS ${check}: ${pass}`);"
+      ]
+    }
+  ]
+}

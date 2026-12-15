@@ -1,0 +1,26 @@
+[
+  {
+    "name": "before-terminal-tab-dark.png",
+    "bytes": 332550,
+    "sha256": "5c3feddc4b7f0e2482ddacbedaa39ebcc13035194227e979a07b2c6a3e4974fe",
+    "commit": "118a7eb823e8f382a948d32c6c6adaad1188d466"
+  },
+  {
+    "name": "before-terminal-tab-light.png",
+    "bytes": 333329,
+    "sha256": "b8872299703efa93b470ac04787e8d2369735781786ccef8ec161d9fdd99a395",
+    "commit": "118a7eb823e8f382a948d32c6c6adaad1188d466"
+  },
+  {
+    "name": "terminal-tab-dark.png",
+    "bytes": 334783,
+    "sha256": "6de637f7a35dacdd41a712d922b6c28d4418a45f1d7fef20056670477e9f02cb",
+    "commit": "118a7eb823e8f382a948d32c6c6adaad1188d466"
+  },
+  {
+    "name": "terminal-tab-light.png",
+    "bytes": 335927,
+    "sha256": "b154086676eb3956d99eedf14f31e7c1bf53163110a8e6b8b4a0cb903925665b",
+    "commit": "118a7eb823e8f382a948d32c6c6adaad1188d466"
+  }
+]

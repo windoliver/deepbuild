@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-sidebar-five-asks-narrowest.png",
+    "bytes": 196831,
+    "sha256": "ddf06774d5b12b691857e85161b633463ea974083040508542a938cf980ae5d0",
+    "commit": "85a5da2bc25fa21f260c9965693e97ce0678654c"
+  },
+  {
+    "name": "after-sidebar-five-asks-reference.png",
+    "bytes": 265104,
+    "sha256": "b82c1e2c35ba375130fb0988bacf78396930e59ce39115034546bdd3c002e4c6",
+    "commit": "85a5da2bc25fa21f260c9965693e97ce0678654c"
+  },
+  {
+    "name": "before-sidebar-five-asks-narrowest.png",
+    "bytes": 197435,
+    "sha256": "0f34c9ebcbbadbdd7bb24d236c2230b0e9c2e711e0ff4d2321d5b698c61c3517",
+    "commit": "85a5da2bc25fa21f260c9965693e97ce0678654c"
+  },
+  {
+    "name": "before-sidebar-five-asks-reference.png",
+    "bytes": 268347,
+    "sha256": "6897c8329bc72b3c0bad5e90523a3dfb95a36db6713c9cb4bcb0f22cdddbfb92",
+    "commit": "85a5da2bc25fa21f260c9965693e97ce0678654c"
+  }
+]

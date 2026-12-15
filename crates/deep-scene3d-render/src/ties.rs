@@ -6,8 +6,8 @@
 //! #450: the ranks are a function of the frame's solids where they stand, so every frame ranks
 //! them again and a frame draws the same however it was reached: a seek and a play that passed a
 //! frame where two solids touched rank alike. The buffers are kept, so a frame that ranks again
-//! allocates nothing once they've grown to its count (#379), and only a changed rank rebuilds the
-//! map.
+//! allocates nothing once they've grown to its count (#379): a changed rank is written in place,
+//! and only a changed set of solids rebuilds the map (#1562).
 
 use std::collections::BTreeMap;
 
@@ -29,6 +29,8 @@ pub(crate) struct Ties {
     /// Each overlapping pair as (later, earlier) places in `at`.
     pairs: Vec<(usize, usize)>,
     used: Vec<u32>,
+    on_set_change: bool,
+    new_map_each_frame: bool,
 }
 
 fn grown(s: &Solid) -> ([f64; 3], [f64; 3]) {
@@ -49,10 +51,32 @@ fn grown(s: &Solid) -> ([f64; 3], [f64; 3]) {
 }
 
 impl Ties {
+    pub(crate) fn planted(on_set_change: bool, new_map_each_frame: bool) -> Ties {
+        Ties {
+            on_set_change,
+            new_map_each_frame,
+            ..Ties::default()
+        }
+    }
+
+    fn holds_set(&self, scene: &Scene) -> bool {
+        let own = || {
+            scene
+                .layers
+                .iter()
+                .flat_map(|l| &l.solids)
+                .filter(|s| s.batch == 0)
+        };
+        own().count() == self.ranks.len() && own().all(|s| self.ranks.contains_key(&s.id))
+    }
+
     /// Ranks the scene's solids (those a culled batch draws tie by index order instead, #484)
     /// where they stand at this frame. With `changed`, each solid whose rank changed is added to
     /// it as (layer, index), unless it's there already.
     pub(crate) fn rank(&mut self, scene: &Scene, changed: Option<&mut Vec<(usize, usize)>>) {
+        if self.on_set_change && self.holds_set(scene) {
+            return;
+        }
         let solid = |&(l, i): &(usize, usize)| &scene.layers[l].solids[i];
         self.at.clear();
         for (l, layer) in scene.layers.iter().enumerate() {
@@ -108,7 +132,9 @@ impl Ties {
         }
         let differs =
             |p: usize| self.ranks.get(solid(&self.at[p]).id.as_str()) != Some(&self.rank[p]);
-        if self.ranks.len() == n && !(0..n).any(&differs) {
+        let same_set = self.ranks.len() == n
+            && (0..n).all(|p| self.ranks.contains_key(solid(&self.at[p]).id.as_str()));
+        if same_set && !self.new_map_each_frame && !(0..n).any(&differs) {
             return;
         }
         if let Some(moved) = changed {
@@ -117,6 +143,14 @@ impl Ties {
                     moved.push(self.at[p]);
                 }
             }
+        }
+        if same_set && !self.new_map_each_frame {
+            for (p, &r) in self.rank.iter().enumerate() {
+                if let Some(rank) = self.ranks.get_mut(solid(&self.at[p]).id.as_str()) {
+                    *rank = r;
+                }
+            }
+            return;
         }
         self.ranks.clear();
         for (p, &r) in self.rank.iter().enumerate() {

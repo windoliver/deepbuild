@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; the file starts a real hub that installs asset-tools and a runner stand-in's plug-in, and serves the stand-in on 127.0.0.1", "slow": ["ac2-converted-imports.test.ts"] }

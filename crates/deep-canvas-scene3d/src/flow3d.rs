@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -101,12 +103,16 @@ fn carried(map: &Map<String, Value>, program: &Program, derived: &str, value: f6
     if let Some(read) = bound_array(map, program, derived) {
         return read.integral(start, t);
     }
-    if value_at(program, derived, t).is_none() {
+    let keyed = program.scalar_keys(derived, &VALUE);
+    if keyed.is_none() && value_at(program, derived, t).is_none() {
         return value * (t - start).max(0) as f64;
     }
     let (num, den) = program.motion.frame_rate;
     let step = (FLICKS_PER_SECOND * i64::from(den) / i64::from(num.max(1))).max(1);
-    let at = |t: i64| value_at(program, derived, t).unwrap_or(value);
+    let at = |t| match &keyed {
+        Some(sample) => sample(t),
+        None => value_at(program, derived, t).unwrap_or(value),
+    };
     let (mut sum, mut a, mut va) = (0.0, start, at(start));
     while a < t {
         let b = (a + step).min(t);
@@ -271,10 +277,26 @@ fn hangs_a_ribbon(doc: &Value, id: &str, _: &Value) -> bool {
 }
 
 fn ribbon_of<'a>(doc: &'a Value, id: &str) -> Option<(&'a String, &'a Value)> {
-    doc.get("items")?.as_object()?.iter().find(|(_, i)| {
-        i.get("kind").and_then(Value::as_str) == Some(KIND)
-            && i.get("parent").and_then(Value::as_str) == Some(id)
-    })
+    doc.get("items")?
+        .as_object()?
+        .iter()
+        .find(|(_, i)| parent_of_ribbon(i) == Some(id))
+}
+
+fn ribbon_parents(doc: &Value) -> BTreeSet<String> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flat_map(|items| items.values())
+        .filter_map(parent_of_ribbon)
+        .map(str::to_string)
+        .collect()
+}
+
+fn parent_of_ribbon(item: &Value) -> Option<&str> {
+    (item.get("kind").and_then(Value::as_str) == Some(KIND))
+        .then(|| item.get("parent").and_then(Value::as_str))
+        .flatten()
 }
 
 fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> Option<V3> {
@@ -338,6 +360,10 @@ pub fn register(r: &mut Registrar) {
     };
     r.kind(crate::spec::entry(&spec, "mesh", "ribbon"), &[], "");
     crate::descriptions::describe(r, KIND);
+    r.refs(&[
+        Decl::new("params/from", Holds::Item, names::TARGET),
+        Decl::new("params/to", Holds::Item, names::TARGET),
+    ]);
     r.contribution(
         "scene3d.ribbon",
         "fields",
@@ -358,6 +384,7 @@ pub fn register(r: &mut Registrar) {
         ],
         &["scene3d.ribbon"],
     )
-    .applies(hangs_a_ribbon)
+    .applies_by_place(hangs_a_ribbon)
+    .applies_ids(ribbon_parents)
     .run(ribbon);
 }

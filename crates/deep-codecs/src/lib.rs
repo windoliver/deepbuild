@@ -18,15 +18,22 @@ mod chunks;
 pub mod color;
 mod export;
 mod flac;
+mod hdr;
+pub mod hdr_video;
 mod helper;
+#[cfg(target_os = "linux")]
+pub mod linux;
 mod live;
 pub mod maps;
+mod meshes;
 mod mkv;
 pub mod mov;
 pub mod mp4;
 mod mux;
 mod ogg;
 mod pipe;
+mod profile;
+mod proxy;
 pub mod sound;
 mod still;
 mod stream;
@@ -38,6 +45,7 @@ mod vp9;
 mod wav;
 use mux::{full_box, mp4_box, mux};
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -45,7 +53,9 @@ use std::path::PathBuf;
 use deep_canvas_cells::recording::Converted;
 pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
+pub use meshes::{serve_meshes, MeshProbe};
 pub use pipe::TerminalDecode;
+pub use proxy::proxy_head;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -58,6 +68,7 @@ pub struct Caps {
     pub max_bytes: u64,
     pub max_duration: u64,
     pub max_pixels: u64,
+    pub max_decoded_bytes: u64,
 }
 
 impl Default for Caps {
@@ -67,13 +78,15 @@ impl Default for Caps {
             max_bytes: 4 << 30,
             max_duration: 3 * 3600,
             max_pixels: 7680 * 4320,
+            max_decoded_bytes: deep_hdr::DECODED_CAP,
         }
     }
 }
 
 impl Caps {
     pub fn json(&self) -> Value {
-        json!({"max_bytes": self.max_bytes, "max_duration": self.max_duration, "max_pixels": self.max_pixels})
+        json!({"max_bytes": self.max_bytes, "max_duration": self.max_duration, "max_pixels": self.max_pixels,
+            "max_decoded_bytes": self.max_decoded_bytes})
     }
 
     fn from_json(v: &Value) -> Caps {
@@ -83,6 +96,7 @@ impl Caps {
             max_bytes: n("max_bytes", d.max_bytes),
             max_duration: n("max_duration", d.max_duration),
             max_pixels: n("max_pixels", d.max_pixels),
+            max_decoded_bytes: n("max_decoded_bytes", d.max_decoded_bytes),
         }
     }
 }
@@ -97,6 +111,9 @@ impl Planted {
     }
     fn is(&self, name: &str) -> bool {
         self.0.contains(name)
+    }
+    fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
     }
 }
 
@@ -404,22 +421,8 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
             ],
             json!({"name": "deep-codecs flac", "version": env!("CARGO_PKG_VERSION")}),
         ),
-        Format::Png(w, h, srgb) => {
-            let mut c = json!({"primaries": "bt709", "transfer": "srgb", "matrix": "rgb", "range": "full",
-                "assumed": ["primaries", "transfer"]});
-            if *srgb {
-                c["assumed"] = json!([]);
-            }
-            (
-                "image",
-                vec![
-                    json!({"index": 0, "type": "image", "codec": "png", "time_base": [1, 1],
-                    "size": still::png_size(data, [*w, *h], planted.is(still::PLANT)), "color": c}),
-                ],
-                json!({"name": "image png", "version": "0.25"}),
-            )
-        }
-        Format::Jpeg(j) => still::probe_jpeg(j, planted.is(still::PLANT)),
+        Format::Png(w, h, srgb) => still::probe_png(data, [*w, *h], *srgb, planted),
+        Format::Jpeg(j) => still::probe_jpeg(j, data, planted),
         Format::Other(o) => still::probe_other(o, planted.is(still::PLANT)),
         Format::Movie(m) => {
             let edits = !planted.is("ignores_edit_lists");
@@ -559,6 +562,7 @@ fn decode(
     let out = PathBuf::from(job.s("out").ok_or("a decode names its out folder")?);
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let bgra = job.s("format") == Some("bgra");
+    let linear = job.s("format") == Some("rgba32f");
     let want = job
         .v
         .get("video_frames")
@@ -634,7 +638,13 @@ fn decode(
                         let mut size = [w, h];
                         if !chosen.is_empty() {
                             let wide = planted.is("reads_16bit_planes_as_8bit");
-                            let pictures = video_frames(t, data, &feed, wide)?;
+                            let depth = color::depth(&t.entry.fourcc, t.entry.config.as_ref());
+                            let keep = linear && depth > 8;
+                            let mut pictures = Vec::new();
+                            video_frames(t, data, &feed, wide, keep, &mut |p| {
+                                pictures.push(p);
+                                Ok(())
+                            })?;
                             let over = caps.max_pixels;
                             if pictures.iter().any(|p| (p.width * p.height) as u64 > over) {
                                 return Err(OVER_PIXELS.into());
@@ -647,22 +657,45 @@ fn decode(
                                 // #1488: the planes turned as the track header shows them.
                                 let prores = &t.entry.fourcc == b"ap4h";
                                 let turn = if prores { 0 } else { t.rotation };
-                                let planes = turn::i420(&p.planes, p.width, p.height, turn);
+                                let planes = match keep {
+                                    true => turn::i420_16(&p.planes, p.width, p.height, turn),
+                                    false => turn::i420(&p.planes, p.width, p.height, turn),
+                                };
                                 let (w, h) = turn::size(p.width, p.height, turn);
                                 size = [w, h];
-                                let name = format!("{i}-{k}.{}", if bgra { "bgra" } else { "yuv" });
+                                let ext = match (linear, bgra) {
+                                    (true, _) => "rgba32f",
+                                    (_, true) => "bgra",
+                                    _ => "yuv",
+                                };
+                                let name = format!("{i}-{k}.{ext}");
                                 let matrix = color["matrix"].as_str().unwrap_or("bt709");
-                                let bytes = match bgra {
+                                let bytes: Cow<[u8]> = match bgra {
+                                    _ if linear && prores => {
+                                        return Err("rgba32f frames come from 4:2:0 video".into())
+                                    }
+                                    _ if linear => Cow::Owned(
+                                        hdr_video::linear_bytes(
+                                            &planes,
+                                            [w, h],
+                                            if keep { depth } else { 8 },
+                                            color,
+                                            planted.is("hdr_video_clamps"),
+                                        )
+                                        .ok_or("a picture holds fewer samples than its size")?,
+                                    ),
                                     // #157: ProRes 4444's 12-bit planes, its alpha straight.
-                                    true if prores => color::yuva12_to_bgra(&planes, w, h, matrix),
-                                    true => color::i420_to_bgra(
+                                    true if prores => {
+                                        Cow::Owned(color::yuva12_to_bgra(&planes, w, h, matrix))
+                                    }
+                                    true => Cow::Owned(color::i420_to_bgra(
                                         &planes,
                                         w,
                                         h,
                                         color["matrix"].as_str().unwrap_or("bt709"),
                                         color["range"].as_str().unwrap_or("limited"),
-                                    ),
-                                    false => planes.to_vec(),
+                                    )),
+                                    false => Cow::Borrowed(&planes),
                                 };
                                 write(&name, &bytes)?;
                                 let mut frame =
@@ -726,7 +759,9 @@ fn video_frames(
     data: &[u8],
     feed: &[usize],
     wide_read_as_bytes: bool,
-) -> Result<Vec<apple::Picture>, String> {
+    keep_wide: bool,
+    each: &mut dyn FnMut(apple::Picture) -> Result<(), String>,
+) -> Result<(), String> {
     // #157: ProRes has no configuration box.
     let config = t.entry.config.as_ref();
     if config.is_none() && &t.entry.fourcc != b"ap4h" {
@@ -740,7 +775,12 @@ fn video_frames(
         (t.entry.width, t.entry.height),
         &samples,
         full,
-        (color::depth(&t.entry.fourcc, config), wide_read_as_bytes),
+        (
+            color::depth(&t.entry.fourcc, config),
+            wide_read_as_bytes,
+            keep_wide,
+        ),
+        each,
     )
 }
 
@@ -750,25 +790,36 @@ fn video_frames(
     data: &[u8],
     feed: &[usize],
     _: bool,
-) -> Result<Vec<Picture>, String> {
-    if &t.entry.fourcc != b"av01" {
-        return Err(format!("no decoder for {}", codec(&t.entry.fourcc)));
+    _: bool,
+    each: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
+    match &t.entry.fourcc {
+        b"av01" => av1::decode(&fed(t, data, feed), each),
+        #[cfg(target_os = "linux")]
+        b"avc1" | b"avc3" => linux::h264(t, &fed(t, data, feed), each),
+        _ => Err(format!("no decoder for {}", codec(&t.entry.fourcc))),
     }
-    av1::decode(&fed(t, data, feed))
 }
 
 #[cfg(target_arch = "wasm32")]
-fn video_frames(t: &mp4::Track, _: &[u8], _: &[usize], _: bool) -> Result<Vec<Picture>, String> {
+fn video_frames(
+    t: &mp4::Track,
+    _: &[u8],
+    _: &[usize],
+    _: bool,
+    _: bool,
+    _: &mut dyn FnMut(Picture) -> Result<(), String>,
+) -> Result<(), String> {
     Err(format!("no decoder for {}", codec(&t.entry.fourcc)))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn fed(t: &mp4::Track, data: &[u8], feed: &[usize]) -> Vec<(usize, Vec<u8>)> {
+fn fed<'a>(t: &mp4::Track, data: &'a [u8], feed: &[usize]) -> Vec<(usize, &'a [u8])> {
     feed.iter()
         .map(|i| {
             let s = &t.samples[*i];
             let range = s.offset as usize..(s.offset as usize).saturating_add(s.size as usize);
-            (*i, data.get(range).unwrap_or_default().to_vec())
+            (*i, data.get(range).unwrap_or_default())
         })
         .collect()
 }
@@ -781,66 +832,24 @@ struct Picture {
     planes: Vec<u8>,
 }
 
-/// A proxy: every frame decoded, scaled by `scale`, kept as raw I420 frames after a one-line
-/// header. Every frame of it is whole, so it seeks as a GOP of 1 does; nothing is encoded.
-fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
-    let Format::Movie(m) = f else {
-        return Err("a proxy is of a video".into());
-    };
-    let t = m
-        .tracks
-        .iter()
-        .find(|t| t.kind == mp4::Kind::Video)
-        .ok_or("no video track")?;
-    let scale = job
-        .v
-        .get("scale")
-        .and_then(Value::as_f64)
-        .unwrap_or(1.0)
-        .clamp(0.01, 1.0);
-    let gop = job.v.get("gop").and_then(Value::as_u64).unwrap_or(1);
-    let (chosen, feed) = video_plan(t, m.timescale, true, None, None);
-    let pictures = video_frames(t, data, &feed, false)?;
-    let mut body = Vec::new();
-    let mut size = [0usize; 2];
-    for (sample, _) in &chosen {
-        let Some(p) = pictures.iter().find(|p| p.sample == *sample) else {
-            continue;
-        };
-        let (w, h) = (
-            ((p.width as f64 * scale) as usize).max(2) & !1,
-            ((p.height as f64 * scale) as usize).max(2) & !1,
-        );
-        size = [w, h];
-        let planes = [
-            (p.width, p.height, w, h),
-            (p.width.div_ceil(2), p.height.div_ceil(2), w / 2, h / 2),
-        ];
-        let mut at = 0;
-        for (sw, sh, dw, dh) in [planes[0], planes[1], planes[1]] {
-            for y in 0..dh {
-                for x in 0..dw {
-                    body.push(p.planes[at + (y * sh / dh) * sw + x * sw / dw]);
-                }
-            }
-            at += sw * sh;
-        }
-    }
-    let head = json!({"proxy": 1, "gop": gop, "scale": scale, "size": size,
-        "pts": chosen.iter().map(|c| [c.1, t.timescale as i64]).collect::<Vec<_>>()});
-    let mut bytes = format!("{head}\n").into_bytes();
-    bytes.extend_from_slice(&body);
-    let path = job.s("out").ok_or("a proxy names its out file")?;
-    std::fs::write(path, &bytes).map_err(|e| e.to_string())?;
-    Ok(json!({"proxy": {"path": path, "sha256": sha256(&bytes), "gop": gop, "scale": scale}}))
-}
-
-/// The encode job: I420 frames (one file each) through the platform's H.264 encoder into an MP4.
+/// The encode job: I420 frames (one file each, or a raw proxy's) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
-    let paths =
-        (job.v.get("frames").and_then(Value::as_array)).ok_or("an encode names its frames")?;
-    let frames = (paths.iter())
-        .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()));
+    let read = |p: &Value| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string());
+    let side = |v: &Value, k: usize| v[k].as_u64().unwrap_or(0) as usize;
+    let size = job.v.get("size").ok_or("an encode names its size")?;
+    let (w, h) = (side(size, 0), side(size, 1));
+    let runs: Vec<[usize; 3]> = (job.v.get("runs").and_then(Value::as_array).into_iter())
+        .flatten()
+        .map(|r| [side(r, 0), side(r, 1), side(r, 2)])
+        .collect();
+    let frames: Box<dyn Iterator<Item = Result<Vec<u8>, String>>> = match job.v.get("frames") {
+        Some(Value::String(raw)) => {
+            let raw = std::io::BufReader::new(std::fs::File::open(raw).map_err(|e| e.to_string())?);
+            Box::new(proxy::raw_frames(raw, &runs, [w, h])?)
+        }
+        Some(Value::Array(paths)) => Box::new(paths.iter().map(read)),
+        _ => return Err("an encode names its frames".into()),
+    };
     let pts: Vec<i64> = (job
         .v
         .get("pts")
@@ -854,15 +863,6 @@ fn encode(job: &Job) -> Result<Value, String> {
         .get("timescale")
         .and_then(Value::as_u64)
         .ok_or("an encode names its timescale")? as u32;
-    let size = job
-        .v
-        .get("size")
-        .and_then(Value::as_array)
-        .ok_or("an encode names its size")?;
-    let (w, h) = (
-        size[0].as_u64().unwrap_or(0) as usize,
-        size[1].as_u64().unwrap_or(0) as usize,
-    );
     let out = job.s("out").ok_or("an encode names its out file")?;
     #[cfg(target_os = "macos")]
     {
@@ -941,6 +941,9 @@ fn run_holding(
     };
     let sha = Some(opened.sha.clone());
     // #423: a material's map made ready for the GPU, its texels written to `out` (maps.rs).
+    if op == "transcode" && job.s("role") == Some("environment") {
+        return (hdr::environment(&opened.data, job.v, caps, planted), sha);
+    }
     if op == "transcode" {
         return (map_job(&opened.data, &job, planted), sha);
     }
@@ -972,6 +975,12 @@ fn run_holding(
         };
         *converted = (op == "decode").then_some(c);
         return (reply, sha);
+    }
+    if deep_hdr::sniff(&opened.data).is_some() && matches!(op, "probe" | "decode") {
+        return (
+            hdr::job(op, &opened.data, &opened.sha, job.v, caps, planted),
+            sha,
+        );
     }
     let mut f = match format(&opened.data) {
         Ok(f) => f,
@@ -1018,7 +1027,7 @@ fn run_holding(
         "decode" => decode(&f, &opened.data, &job, planted, (&probed, caps))
             .map(|d| json!({"decoded": d}))
             .map_err(|e| bad(e, caps)),
-        "proxy" => proxy(&f, &opened.data, &job).map_err(error),
+        "proxy" => proxy::proxy(&f, &opened.data, &job, (planted, caps)).map_err(error),
         _ => Err(error(format!("no job {op}"))),
     };
     (reply.unwrap_or_else(|e| e), sha)
@@ -1070,6 +1079,13 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
                 let mut v = r.json();
                 v["source"] = json!(source);
                 v["transcoder"] = json!(maps::TRANSCODER);
+                let (sha, role) = (sha256(data), job.s("role"));
+                let cut = cutoff.map_or("none".into(), |c| c.to_string());
+                v["key"] = json!(format!(
+                    "{sha}:{}:{cut}:{bc}:{}",
+                    role.unwrap_or_default(),
+                    maps::TRANSCODER
+                ));
                 v
             }
             Err(e) => json!({"error": e.to_string()}),
@@ -1089,6 +1105,10 @@ pub const NEVER_REPLIES: &str = "never_replies";
 /// the planted one that follows URLs; it answers jobs one JSON line at a time and refuses an
 /// encode. The encode tool runs only encodes.
 pub fn serve(role: &str, args: &[String]) -> i32 {
+    served(role, args, None)
+}
+
+fn served(role: &str, args: &[String], meshes: Option<MeshProbe>) -> i32 {
     let mut caps = Caps::default();
     let mut planted = Planted::default();
     for pair in args.chunks(2) {
@@ -1144,6 +1164,19 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
         }
         if allowed && op == "stream" {
             stream::run(&Job { v: &job }, &caps, &planted, &mut pipe);
+            continue;
+        }
+        if let (true, "mesh.probe", Some(probe)) = (allowed, op, meshes) {
+            let check = meshes::image_check(caps);
+            let reply =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| probe(&job, &check)))
+                    .unwrap_or_else(|_| {
+                        refused(
+                            "undecodable",
+                            json!({"why": "the mesh probe failed on the file"}),
+                        )
+                    });
+            pipe.reply_decoded(&reply, None, None);
             continue;
         }
         let mut converted = None;
@@ -1371,7 +1404,9 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_video_sample_past_the_end_of_the_file_reads_as_empty() {
-        let got = video_frames(&track_past_the_end(), &[], &[0], false);
+        let got = video_frames(&track_past_the_end(), &[], &[0], false, false, &mut |_| {
+            Ok(())
+        });
         assert!(got.is_err_and(|e| e.starts_with("no decoder for")));
     }
 

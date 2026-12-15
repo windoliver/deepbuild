@@ -58,6 +58,7 @@ impl Controller {
                         words: words(events, &self.model.ask),
                         undo: by_default(events, &self.model.ask),
                     }),
+                    taken: true,
                 });
                 self.machine.answered();
                 self.send_down = None;
@@ -71,13 +72,17 @@ impl Controller {
     }
 
     pub fn not_sent(&mut self, now: u64) {
-        let own = self
-            .receipt
-            .as_ref()
-            .is_some_and(|receipt| receipt.held.is_none() && receipt.closed.is_none());
-        if own {
+        if self.receipt.as_ref().is_some_and(|receipt| !receipt.taken)
+            && !crate::plain::planted("refused-keeps-answered")
+        {
             self.receipt = None;
             self.machine.undo(now);
+        }
+    }
+
+    pub fn sent(&mut self) {
+        if let Some(receipt) = self.receipt.as_mut() {
+            receipt.taken = true;
         }
     }
 

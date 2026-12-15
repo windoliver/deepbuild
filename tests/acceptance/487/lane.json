@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device; ac3 also builds deep-show for the geometry audit, and ac4 builds the merge base's deep-gpu apart and times GPU frames", "slow": ["ac3-vertex-offset.test.ts", "ac4-budgets.test.ts"] }

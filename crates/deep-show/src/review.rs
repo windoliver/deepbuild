@@ -16,11 +16,24 @@ use serde_json::{json, Map, Value};
 use crate::hub::{Claim, Hub, Planted, Requirement};
 use crate::pixels::Drawn;
 
+mod kit;
+pub(crate) use kit::{model, parse_call, ReviewCall, PLANTED};
+
 pub(crate) const KIND: &str = lr::KIND;
 /// The asks a check input names when it names none.
 const ASKS: [&str; 3] = ["matches_brief", "reads_as_modeled", "mood"];
 /// The most findings a reading keeps.
 const FINDINGS: usize = 5;
+
+#[derive(Clone)]
+pub(crate) struct Shot {
+    pub snapshot: Value,
+    pub view: Option<Value>,
+    pub id_view_ms: f64,
+    pub rgba: Vec<u8>,
+    pub items: Vec<Numbered>,
+    pub flat: Frame,
+}
 
 /// A finding an earlier review kept, and whether a later one ever marked it resolved.
 struct Kept {
@@ -148,6 +161,12 @@ impl Hub<'_> {
             return Ok(row(r, "INVALID", Vec::new()));
         };
         let (rev, hash, document) = (cur.rev, cur.hash.to_string(), cur.doc.clone());
+        let grounded = r.check["grounding"].as_str() != Some("none");
+        let not_read = match self.qualification(grounded) {
+            Ok(not_read) => not_read,
+            Err(_) if self.planted_as(kit::READS_UNQUALIFIED) => Vec::new(),
+            Err(unqualified) => return Err(unqualified),
+        };
         let times = crate::pixels::times(&r.check);
         let frames = match self.frames_of(&document, &times, 1) {
             Drawn::Frames(f, _) => f,
@@ -166,13 +185,11 @@ impl Hub<'_> {
                 return Ok(m);
             }
         };
-        let grounded = r.check["grounding"].as_str() != Some("none");
         let salt = if self.planted(Planted::IdViewVariesByRun) {
             format!("{:?}", std::time::SystemTime::now())
         } else {
             String::new()
         };
-        let camera = document["camera"].clone();
         let size = crate::snapshot::px([0, 1].map(|i| document["size"][i].as_f64().unwrap_or(1.0)));
         // The snapshots, as render-back draws them, and each one's ID view at its size.
         let mut snapshots = Vec::new();
@@ -180,46 +197,18 @@ impl Hub<'_> {
         let mut shown: Vec<(Vec<u8>, Vec<Numbered>)> = Vec::new();
         // #457: what drawing the ID view (its flat pass and numbers) adds to the render-back.
         let mut id_view_ms = 0.0;
+        let keep: Vec<String> = r.check["keep"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|k| k.as_str().map(str::to_string))
+            .collect();
         for f in &frames {
-            let snap = crate::snapshot::png(f.rgba.clone(), size);
-            let sha = self.put(&snap)?;
-            snapshots.push(
-                json!({"sha256": sha, "w": size[0], "h": size[1], "camera": camera, "t": f.t}),
-            );
-            let started = std::time::Instant::now();
-            // The check input's kept items that the table doesn't list are numbered too, with no mark.
-            let mut table = self.id_table(&document, f, size);
-            for k in r.check["keep"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                if !table.iter().any(|t| t == k) {
-                    table.push(k.to_string());
-                }
-            }
-            let flat = Frame {
-                size: [u32::from(size[0]), u32::from(size[1])],
-                ids: resampled(&f.ids, f.size, [u32::from(size[0]), u32::from(size[1])]),
-                picks: f.picks.clone(),
-                ..Frame::default()
-            };
-            let view = lr::id_view(&flat, &table, &salt);
-            if grounded {
-                let png = crate::snapshot::png(view.rgba.clone(), size);
-                let numbers: Vec<Value> = view
-                    .items
-                    .iter()
-                    .map(|n| {
-                        let item = &document["items"][&n.id];
-                        json!({"n": n.n, "id": n.id, "kind": item["kind"], "material": item["material"], "at": n.at})
-                    })
-                    .collect();
-                views.push(json!({"sha256": self.put(&png)?, "w": size[0], "h": size[1], "numbers": numbers}));
-            }
-            id_view_ms += started.elapsed().as_secs_f64() * 1000.0;
-            shown.push((f.rgba.clone(), view.items));
+            let shot = self.shot(&document, f, &keep, &salt, grounded)?;
+            snapshots.push(shot.snapshot);
+            views.extend(shot.view);
+            id_view_ms += shot.id_view_ms;
+            shown.push((shot.rgba, shot.items));
         }
         let asks: Vec<String> = match r.check["asks"].as_array() {
             Some(a) => a
@@ -274,6 +263,11 @@ impl Hub<'_> {
             &[]
         };
         let (kept, mut dropped) = lr::sift(&observations, numbered, &[]);
+        let keeps_unread = self.planted_as(kit::KEEPS_NOT_READ);
+        let (kept, unread): (Vec<_>, Vec<_>) = kept
+            .into_iter()
+            .partition(|(c, _, _)| keeps_unread || !not_read.contains(c));
+        dropped = dropped.saturating_add(unread.len() as u16);
         let mut listed: Vec<Value> = kept
             .iter()
             .map(|(category, n, id)| {
@@ -298,8 +292,15 @@ impl Hub<'_> {
         }
         reading["observations"] = Value::Array(listed);
         reading["dropped"] = json!(dropped);
+        reading["not_read"] = json!(not_read);
         // Findings: worst first, at most five, each with its evidence.
         let mut raw = reply["findings"].as_array().cloned().unwrap_or_default();
+        raw.retain(|f| {
+            keeps_unread
+                || !f["category"]
+                    .as_str()
+                    .is_some_and(|c| not_read.iter().any(|n| n == c))
+        });
         raw.sort_by(|a, b| {
             let s = |v: &Value| v["severity"].as_f64().unwrap_or(0.0);
             s(b).total_cmp(&s(a))
@@ -389,11 +390,80 @@ impl Hub<'_> {
         }
         // Planted (#456): a model that agrees and finds nothing passes the requirement.
         let agrees = !doubts && reading["findings"].as_array().is_some_and(Vec::is_empty);
-        if self.planted(Planted::ReviewPassesOnYes) && agrees {
+        let every_read =
+            not_read.is_empty() && self.planted_as(kit::PASSES_WHEN_EVERY_CATEGORY_READ);
+        if (self.planted(Planted::ReviewPassesOnYes) || every_read) && agrees {
             m.insert("result".into(), json!("PASS"));
         }
         m.insert("reading".into(), reading);
         Ok(m)
+    }
+
+    pub(crate) fn shot(
+        &mut self,
+        document: &Value,
+        f: &Frame,
+        keep: &[String],
+        salt: &str,
+        grounded: bool,
+    ) -> Result<Shot, Value> {
+        let size = crate::snapshot::px([0, 1].map(|i| document["size"][i].as_f64().unwrap_or(1.0)));
+        let snap = crate::snapshot::png(f.rgba.clone(), size);
+        let sha = self.put(&snap)?;
+        let snapshot = json!({"sha256": sha, "w": size[0], "h": size[1], "camera": document["camera"], "t": f.t});
+        let started = std::time::Instant::now();
+        let mut table = self.id_table(document, f, size);
+        for k in keep {
+            if !table.contains(k) {
+                table.push(k.clone());
+            }
+        }
+        let wide = [u32::from(size[0]), u32::from(size[1])];
+        let flat = Frame {
+            size: wide,
+            ids: resampled(&f.ids, f.size, wide),
+            picks: f.picks.clone(),
+            ..Frame::default()
+        };
+        let view = lr::id_view(&flat, &table, salt);
+        let mut drawn = None;
+        if grounded {
+            let png = crate::snapshot::png(view.rgba.clone(), size);
+            let numbers: Vec<Value> = view
+                .items
+                .iter()
+                .map(|n| {
+                    let item = &document["items"][&n.id];
+                    json!({"n": n.n, "id": n.id, "kind": item["kind"], "material": item["material"], "at": n.at})
+                })
+                .collect();
+            drawn = Some(
+                json!({"sha256": self.put(&png)?, "w": size[0], "h": size[1], "numbers": numbers}),
+            );
+        }
+        Ok(Shot {
+            snapshot,
+            view: drawn,
+            id_view_ms: started.elapsed().as_secs_f64() * 1000.0,
+            rgba: f.rgba.clone(),
+            items: view.items,
+            flat,
+        })
+    }
+
+    fn qualification(&self, grounded: bool) -> Result<Vec<String>, Value> {
+        let Some(model) = &self.scenario.review_model else {
+            return Ok(Vec::new());
+        };
+        let built = deep_canvas_loop::review_kit::kit();
+        let empty = Vec::new();
+        let list = |k: &str| built[k].as_array().unwrap_or(&empty).clone();
+        let hash = kit::kit_hash(&list("frames"), &list("pairs"));
+        let key = kit::key_of(model, &kit::views(grounded), &hash);
+        match self.kit_run_of(key["sha256"].as_str().unwrap_or_default()) {
+            Some(run) => Ok(kit::not_read_of(&run)),
+            None => Err(json!({"code": "unqualified", "key": key})),
+        }
     }
 
     /// Render-back's ID table of `doc` drawn as `f`: a 3D revision's visible items by their

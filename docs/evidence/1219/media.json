@@ -1,0 +1,38 @@
+[
+  {
+    "name": "folded-beside-straight.png",
+    "bytes": 1607735,
+    "sha256": "5c3fbcc8c4327fb5f3f182bd2096cd63458c5041f0672707c703b9cc7fcf71c9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hall-flush-gable.png",
+    "bytes": 1369786,
+    "sha256": "474ecece11a294f13fafeeddfc77d2fd2aa1749c9a5cd6e8644468e97e3ac804",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hall-hip-gable.png",
+    "bytes": 1403755,
+    "sha256": "45b8eae586c5001d451d87954b763879d4479bd1879c543e47258eb560306509",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hall-hip-ridge.png",
+    "bytes": 1409316,
+    "sha256": "8d75be833ec593e5a9241a43af892d39a397856bb03250d4a7aec402b5585589",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hall-overhang-gable.png",
+    "bytes": 1388353,
+    "sha256": "af6719d0d5813d95aecf8a6e5a04e5a3e263a290469dd1c18d3aa5928abeefb7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hall-pyramid.png",
+    "bytes": 1298194,
+    "sha256": "bba3a508d41c0cee765c5702ef79ac99549c0bb84adb82ea8539be8cfee96a1f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

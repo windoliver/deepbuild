@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/sky.rs": [
+    {
+      "find": ["    let fog_density = f(\"fog_density\", 0.0)?;"],
+      "wrong": ["    let fog_density = f(\"fog_density\", 0.0)? * 2.0;"]
+    }
+  ]
+}

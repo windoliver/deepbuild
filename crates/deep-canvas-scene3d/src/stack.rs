@@ -481,7 +481,9 @@ pub fn apply(
                 let n = levels(modifier).ok_or_else(|| at("params/levels"))?;
                 subdivide(m, &params, n as u32, run).map_err(|f| at(&f))?
             }
-            "mod.bevel@1" => bevel(m, &params, run).map_err(|f| at(&f))?,
+            "mod.bevel@1" => {
+                bevel(m, &params, run).map_err(|f| crate::bevel::params::under(&f, k))?
+            }
             // A refusal with its own code names its path after it (#1928).
             "mod.offset_faces@1" => {
                 crate::faces::offset_faces(m, &params, run).map_err(|f| {
@@ -1016,7 +1018,12 @@ pub(crate) fn keep_annotations(src: &Mesh, out: &mut Mesh) {
     out.cage = src.cage.clone();
 }
 
-fn word<'a>(p: &'a Value, name: &str, default: &'a str, of: &[&str]) -> Result<&'a str, String> {
+pub(crate) fn word<'a>(
+    p: &'a Value,
+    name: &str,
+    default: &'a str,
+    of: &[&str],
+) -> Result<&'a str, String> {
     let v = match p.get(name) {
         None => default,
         Some(v) => v.as_str().ok_or_else(|| format!("params/{name}"))?,
@@ -1041,7 +1048,7 @@ pub(crate) fn number(
     }
 }
 
-fn truth(p: &Value, name: &str, default: bool) -> Result<bool, String> {
+pub(crate) fn truth(p: &Value, name: &str, default: bool) -> Result<bool, String> {
     match p.get(name) {
         None => Ok(default),
         Some(v) => v.as_bool().ok_or_else(|| format!("params/{name}")),
@@ -1167,46 +1174,16 @@ fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String>
     Ok(mesh)
 }
 
-/// A bevel's params.
-fn bevel_of(p: &Value) -> Result<(crate::bevel::Bevel, Vec<String>), String> {
-    let width = number(p, "width", 0.02, |w| w > 0.0)?;
-    let segments = match p.get("segments") {
-        None => 1,
-        Some(v) => v
-            .as_u64()
-            .filter(|s| (1..=8).contains(s))
-            .ok_or("params/segments")? as usize,
-    };
-    let shape = number(p, "shape", 0.5, |s| (0.0..=1.0).contains(&s))?;
-    let angle = number(p, "angle", 30.0, |a| (0.0..=180.0).contains(&a))?;
-    let parts: Vec<String> = match p.get("parts") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()
-            .and_then(|a| a.iter().map(|x| x.as_str().map(str::to_string)).collect())
-            .ok_or("params/parts")?,
-    };
-    let limit = match word(p, "limit", "angle", &["angle", "parts", "all"])? {
-        "parts" => crate::bevel::Limit::Parts((0..parts.len() as u32).collect()),
-        "all" => crate::bevel::Limit::All,
-        _ => crate::bevel::Limit::Angle(angle),
-    };
-    Ok((
-        crate::bevel::Bevel {
-            width,
-            segments,
-            shape,
-            limit,
-            clamp: truth(p, "clamp", true)?,
-            harden: truth(p, "harden", true)?,
-        },
+fn beveled(
+    m: &Mesh,
+    p: &Value,
+    plants: crate::bevel::Plants,
+) -> Result<(Poly, crate::bevel::Beveled), String> {
+    let crate::bevel::params::Params {
+        bevel: mut b,
         parts,
-    ))
-}
-
-/// The bevel of `m`'s polygon view, each face's place in `parts` known from its origin.
-fn beveled(m: &Mesh, p: &Value) -> Result<(Poly, crate::bevel::Beveled), String> {
-    let (b, parts) = bevel_of(p)?;
+        weight,
+    } = crate::bevel::params::parse(p, plants)?;
     let poly = Poly::of(m);
     let part_of: Vec<Option<u32>> = poly
         .origin
@@ -1218,8 +1195,20 @@ fn beveled(m: &Mesh, p: &Value) -> Result<(Poly, crate::bevel::Beveled), String>
                 .map(|k| k as u32)
         })
         .collect();
+    if let Some(name) = weight {
+        b.limit = crate::bevel::Limit::Weight(point_values(&poly, &name).ok_or("params/weight")?);
+    }
     let out = crate::bevel::bevel(&poly, &b, &part_of);
     Ok((poly, out))
+}
+
+fn point_values(poly: &Poly, name: &str) -> Option<Vec<f64>> {
+    match poly.typed.get(name) {
+        Some(a) => {
+            (a.domain == crate::attrs::Domain::Point && a.ty.width() == 1).then(|| a.values.clone())
+        }
+        None => poly.attrs.get(name).cloned(),
+    }
 }
 
 /// Modifier: bevel, on the polygon view; its own faces are weak.
@@ -1234,7 +1223,9 @@ fn bevel(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
     if run.planted("bevel_ignores_clamp") {
         p["clamp"] = json!(false);
     }
-    let (_, b) = beveled(&m, &p)?;
+    crate::bevel::params::planted(&mut p, run.planted.as_deref());
+    let plants = crate::bevel::params::plants(run.planted.as_deref());
+    let (_, b) = beveled(&m, &p, plants)?;
     let mut poly = b.poly;
     poly.weak = b.weak;
     let mut out = poly.mesh(&m, b.normals.as_deref());
@@ -1382,6 +1373,7 @@ pub fn estimate(
     counts: (u64, u64),
     item: &Value,
     before: &dyn Fn(usize) -> Result<Mesh, Fault>,
+    plants: crate::bevel::Plants,
 ) -> Result<Declared, Fault> {
     let (mut v, mut t) = counts;
     let mut topo: Option<(u64, u64, u64, u64)> = None;
@@ -1422,8 +1414,8 @@ pub fn estimate(
                 topo = Some(c);
             }
             "mod.bevel@1" => {
-                let (_, b) =
-                    beveled(&before(k)?, &params).map_err(|f| format!("modifiers/{k}/{f}"))?;
+                let (_, b) = beveled(&before(k)?, &params, plants)
+                    .map_err(|f| crate::bevel::params::under(&f, k))?;
                 let c = topology(&b.poly);
                 v = c.3;
                 t = b.poly.faces.iter().map(|f| f.len() as u64 - 2).sum();

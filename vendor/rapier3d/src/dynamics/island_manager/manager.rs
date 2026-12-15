@@ -145,6 +145,11 @@ impl IslandManager {
         }
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): each contact edge's (island, link) slot, which a filtered rollback checkpoint compares.
+    pub fn contact_link_locs(&self) -> &[(u32, u32)] {
+        &self.persistent.contact_link_locs
+    }
+
     pub(crate) fn island(&self, island_id: usize) -> &Island {
         &self.islands[island_id]
     }
@@ -267,6 +272,12 @@ impl IslandManager {
         self.persistent.body_island(bodies, handle)
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): a body's slot in `islands`, which a filtered rollback checkpoint marks.
+    pub fn active_island_of(&self, bodies: &RigidBodySet, handle: RigidBodyHandle) -> Option<u32> {
+        let id = bodies.get(handle)?.ids.active_island_id;
+        (id != u32::MAX).then_some(id)
+    }
+
     /// Handles of dynamic and kinematic rigid-bodies that are currently active (i.e. not sleeping).
     #[inline]
     pub fn active_bodies(&self) -> impl Iterator<Item = RigidBodyHandle> + '_ {
@@ -284,6 +295,12 @@ impl IslandManager {
         self.awake_island
             .into_iter()
             .map(|i| self.islands[i].bodies.as_slice())
+    }
+
+    /// DeepBuild patch (windoliver/deepbuild#4039): the islands with removals pending a split, which a filtered rollback checkpoint marks with their bodies.
+    pub fn pending_splits(&self) -> impl Iterator<Item = (u32, &[RigidBodyHandle])> + '_ {
+        let islands = self.persistent.islands.iter().filter(|(_, i)| i.constraint_remove_count > 0);
+        islands.map(|(id, i)| (id as u32, &i.bodies[..]))
     }
 
     /// Number of currently active (non-sleeping) dynamic and kinematic bodies.

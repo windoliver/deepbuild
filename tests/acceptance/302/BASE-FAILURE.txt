@@ -1,0 +1,29 @@
+#302 acceptance suite at the base: NOT RUN (no test grant)
+
+Base: 2787cb642 (main; the brief named 974eb6fc0, one merge earlier, #4992 touching #2359's suite and the known failures only).
+
+Built under scripts/lease (one build grant), exit 0, 20 min 58 s:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-show --bin deep-input
+
+Asked for once, 2026-12-06 about 21:20 local, one-minute load 174.6 at the ask and 61.8 at the end:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/302 --no-file-parallelism \
+    --testTimeout=900000 --hookTimeout=3600000
+
+Its whole output:
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No file ran, and none was run outside the throttle. So no test has been seen to fail at the base, for the expected
+reason or any other. What did run:
+  node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/302/tsconfig.json   (no error)
+  each file's quoted criterion hashes to the issue's ID (#302.5b2a3e83, .d6708cd3, .e0635874, .127bdd18, .a292a2b4, .40b78728)
+
+Expected at the base, from reading it (README: Where the issue and the design part), not from a run:
+  ac01  the stick entry is coarse (38, -16) or the document is refused; the plant's name is refused (bad_input)
+  ac02  radial and fine are not read: (19, 0), not (9830, 1638); the plant's name is refused
+  ac03  a look's value has no raw; the logic reads [2, 0, ...]; the plant's name is refused
+  ac04  spikes/302/record.json and spikes/302/rule.mjs do not exist; the web page asks requestPointerLock() with no options
+  ac05  the look fixtures' entries carry no raw; the actions value fields name no raw; the plant's name is refused
+  ac06  the swept stick's entries stay inside x 64 (coarse); the plant's name is refused; budgets.json lacks canvas-fine-sticks

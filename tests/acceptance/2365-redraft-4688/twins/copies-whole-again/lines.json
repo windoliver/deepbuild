@@ -1,0 +1,12 @@
+{
+  "packages/archive/src/copy-file.ts": [
+    {
+      "find": [
+        "  if (!grew) { offset = 0; hash = createHash('sha256'); }"
+      ],
+      "wrong": [
+        "  grew = false; offset = 0; hash = createHash('sha256');"
+      ]
+    }
+  ]
+}

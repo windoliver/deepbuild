@@ -12,6 +12,7 @@
 
 mod dieline;
 mod draft;
+mod exr;
 mod feed;
 mod fidelity;
 mod frames;
@@ -28,6 +29,7 @@ mod program;
 mod qualify;
 mod reuse;
 mod share;
+pub(crate) mod sheet;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -39,6 +41,7 @@ mod sources;
 mod subset;
 mod web;
 mod web_sound;
+mod wide;
 mod work;
 pub(crate) use web::full_player;
 
@@ -95,6 +98,8 @@ pub enum Guard {
     PptxReceiptFewer,
     /// #169: the page keys each state by its picture and its controls alone.
     PageKeysByPicture,
+    SheetCropsEachFrame,
+    SheetDropsBeats,
     /// #169: the page draws its targets only as boxes on each still.
     PageTargetsOnImage,
     /// #468: the glTF export drops a camera's lens shift without a warning.
@@ -186,8 +191,11 @@ pub enum Guard {
     ShareUnescaped,
     ShareEmptyStillAllowed,
     ShareReadsAiField,
+    ExrWritesToneMapped,
+    ExrDepthHalf,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
+    Gltf(&'static str),
 }
 
 /// #518: the encode job that reads every frame before it codes the first: the export hands a
@@ -195,7 +203,7 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 21] = [
+const CODEC_PLANTS: [&str; 28] = [
     "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
@@ -218,6 +226,13 @@ const CODEC_PLANTS: [&str; 21] = [
     "reader_pads_last_packet",
     // #1488: every still decoder ignores a photo's EXIF orientation (media::plant_images).
     "decoder_ignores_orientation",
+    "hdr_tags_bt709",
+    "hdr_video_clamps",
+    "intake_keeps_profile_bytes",
+    "intake_converts_every_tagged",
+    "intake_ignores_gamma",
+    "intake_raises_no_notice",
+    "probe_decodes_for_tag",
 ];
 
 /// #501's wrong programs, #1897's and #157's, by the names their acceptance suites give them.
@@ -254,6 +269,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "export_without_disk_gate" => Planted::Export(G::NoDiskGate),
         "export_stores_raw_frames" => Planted::Export(G::StoresRawFrames),
         "fidelity_keeps_frames" => Planted::Export(G::FidelityKeepsFrames),
+        "sheet_crops_each_frame" => Planted::Export(G::SheetCropsEachFrame),
+        "sheet_drops_beats" => Planted::Export(G::SheetDropsBeats),
         "blank_counts_dark_only" => Planted::Export(G::BlankDarkOnly),
         "wrap_compares_second_frame" => Planted::Export(G::WrapAgainstSecond),
         "pdf_writer_skips_stage_4" => Planted::Export(G::PdfSkipsStage4),
@@ -314,7 +331,12 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "share_unescaped" => Planted::Export(G::ShareUnescaped),
         "share_empty_still_allowed" => Planted::Export(G::ShareEmptyStillAllowed),
         "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
-        other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
+        "exr_writes_tone_mapped" => Planted::Export(G::ExrWritesToneMapped),
+        "exr_depth_half" => Planted::Export(G::ExrDepthHalf),
+        other => Planted::Export(match gltf::PLANTS.iter().find(|p| **p == other) {
+            Some(p) => G::Gltf(p),
+            None => G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?),
+        }),
     })
 }
 
@@ -423,7 +445,7 @@ impl Hub<'_> {
             let (rgba, _, size) = match sides {
                 Some(sides) => self.film_rgba(&drawing, size, &sides, doc, (opaque, Some(t)))?,
                 None if opaque => self.printed_frame(doc, t, &drawing, size)?,
-                None => self.canonical_rgba(&drawing, size, opaque)?,
+                None => self.canonical_rgba(&drawing, doc, size, opaque)?,
             };
             (rgba, size)
         };
@@ -451,7 +473,7 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
     ) -> Result<(Vec<u8>, crate::snapshot::Drawn, [u16; 2]), Unfit> {
         let Some(def) = self.print_look(doc, None) else {
-            return self.canonical_rgba(drawing, size, true);
+            return self.canonical_rgba(drawing, doc, size, true);
         };
         let drawn = self
             .renderer
@@ -460,7 +482,7 @@ impl Hub<'_> {
         let Some(mut rgba) =
             self.print_part(&def, doc, &drawn.part(drawn.view, true, false), px, t)?
         else {
-            return self.canonical_rgba(drawing, size, true);
+            return self.canonical_rgba(drawing, doc, size, true);
         };
         self.caption_over(&mut rgba, px);
         let status = self
@@ -526,6 +548,15 @@ impl Hub<'_> {
 }
 
 pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
+pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
+pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
+pub const WEB_SHIPS_IMAGE_MARKS_ALONE: &str = "web_ships_image_marks_alone";
+pub const WEB_PLANTED: [&str; 4] = [
+    WEB_SYSTEMS_SWAPPED,
+    WEB_LIVE_DRAWS_TRACK,
+    WEB_TRANSFORM_DROPPED,
+    WEB_SHIPS_IMAGE_MARKS_ALONE,
+];
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
@@ -576,12 +607,17 @@ pub struct Job {
     /// #169: the page's own clips are tagged with their pixels' transfer, sRGB, so a browser
     /// draws them as it draws the page's stills; never read from a request.
     pub srgb: bool,
+    pub color: String,
+    pub bit_depth: u64,
+    pub mastering: Value,
     /// #518: `tool: name@version`, the encode tool that encodes in place of the first qualified
     /// one for the codec, and `brief: {tools}`, the tools the brief pins.
     pub tool: Option<String>,
     pub pins: Vec<String>,
     /// #1250: `gif: {scale}` (or `video.gif`), an indexed look's GIF's options.
     pub gif: Value,
+    pub sheet: Value,
+    pub gltf: Value,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
     pub share: Value,
@@ -625,9 +661,14 @@ impl Default for Job {
             dieline: Value::Null,
             page: Value::Null,
             srgb: false,
+            color: "bt709".into(),
+            bit_depth: 8,
+            mastering: Value::Null,
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
+            sheet: Value::Null,
+            gltf: Value::Null,
             web: Value::Null,
             share: Value::Null,
             draft: false,
@@ -813,6 +854,18 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .cloned()
             .unwrap_or(Value::Null),
         srgb: false,
+        color: match video.and_then(|v| v.get("color")) {
+            None => "bt709".into(),
+            Some(c) => c.as_str()?.to_string(),
+        },
+        bit_depth: match video.and_then(|v| v.get("bit_depth")) {
+            None => 8,
+            Some(d) => d.as_u64()?,
+        },
+        mastering: video
+            .and_then(|v| v.get("mastering"))
+            .cloned()
+            .unwrap_or(Value::Null),
         tool: crate::optional(c.get("tool"), |t| Some(t.as_str()?.to_string()))?,
         pins: c
             .get("brief")
@@ -827,6 +880,12 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("gif")))
             .cloned()
             .unwrap_or(Value::Null),
+        sheet: c
+            .get("sheet")
+            .or_else(|| video.and_then(|v| v.get("sheet")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        gltf: c.get("gltf").cloned().unwrap_or(Value::Null),
         web: c
             .get("web")
             .or_else(|| video.and_then(|v| v.get("web")))

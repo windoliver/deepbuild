@@ -1,0 +1,33 @@
+# The AC4 redraft at the base, 2ccf66799 (Merge pull request #4998), before any implementation of #479.
+# Run once on 2026-12-06 (local time), Node v24, macOS 27.2, at a 1-minute load of 18.50 on taking the grant, with
+# packages/jobs/import/vdb/ absent:
+#
+#   node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/479-redraft-ac4 --testTimeout=600000
+#
+# Result: exit 1, one test, failed, for the expected reason: the convert packages/jobs/import/vdb/vdb.mjs doesn't exist
+# at the base. The checkout's path is written <checkout>.
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/479-redraft-ac4
+
+ ❯ ac4-vdb-sphere.test.ts (1 test | 1 failed) 16ms
+   ❯ AC4 #479.12633b46 an OpenVDB density sphere converts to a dense grid (1)
+     × AC4 #479.12633b46 a sphere of radius 16 voxels converts with its count above 0.5 within 1% of 4/3·π·16³ and its centre within half a voxel of the grid transform's world position, and a planted convert that ignores the transform fails naming the grid 15ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-vdb-sphere.test.ts > AC4 #479.12633b46 an OpenVDB density sphere converts to a dense grid > AC4 #479.12633b46 a sphere of radius 16 voxels converts with its count above 0.5 within 1% of 4/3·π·16³ and its centre within half a voxel of the grid transform's world position, and a planted convert that ignores the transform fails naming the grid
+AssertionError: the OpenVDB convert packages/jobs/import/vdb/vdb.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ convertVdb helpers.ts:198:67
+ ❯ sphereFailures helpers.ts:223:21
+ ❯ ac4-vdb-sphere.test.ts:6:10
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  260ms (transform 57%, tests 22%, import 15%, worker 6%)

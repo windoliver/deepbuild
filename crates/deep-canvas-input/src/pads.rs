@@ -6,6 +6,8 @@ pub const STICKS: [&str; 2] = ["left", "right"];
 pub const TRIGGERS: [&str; 2] = ["l2", "r2"];
 pub const FULL_TILT: f64 = 64.0;
 pub const FULL_PULL: f64 = 32_767.0;
+pub const SHAPES: [&str; 2] = ["axis", "radial"];
+pub const PRECISIONS: [&str; 2] = ["coarse", "fine"];
 const PRESSED_FROM: f64 = 0.5;
 
 pub const WEB_BUTTONS: [&str; 16] = [
@@ -50,27 +52,52 @@ pub struct Stick {
     pub dead_zone: f64,
     pub outer: Option<f64>,
     pub curve: Option<f64>,
+    pub radial: bool,
+    pub fine: bool,
 }
 
 impl Stick {
-    fn axis(&self, raw: f64) -> i32 {
-        let size = raw.abs().min(1.0);
-        if size <= self.dead_zone {
-            return 0;
+    fn full(&self) -> f64 {
+        match self.fine {
+            true => FULL_PULL,
+            false => FULL_TILT,
         }
-        let share = match (self.outer, self.curve) {
+    }
+
+    fn share(&self, size: f64) -> f64 {
+        match (self.outer, self.curve) {
             (None, None) => size,
             (outer, curve) => {
                 let outer = outer.unwrap_or(1.0);
                 let rescaled = ((size - self.dead_zone) / (outer - self.dead_zone)).min(1.0);
                 deep_canvas::ops::pow(rescaled, curve.unwrap_or(1.0))
             }
-        };
-        (FULL_TILT * share).round().copysign(raw) as i32
+        }
+    }
+
+    fn axis(&self, raw: f64) -> i32 {
+        let size = raw.abs().min(1.0);
+        if size <= self.dead_zone {
+            return 0;
+        }
+        (self.full() * self.share(size)).round().copysign(raw) as i32
+    }
+
+    fn around(&self, raw: [f64; 2]) -> [i32; 2] {
+        let length = deep_canvas::ops::hypot(raw[0], raw[1]);
+        if length <= self.dead_zone {
+            return [0, 0];
+        }
+        let size = length.min(1.0);
+        let along = self.share(size) / length;
+        raw.map(|v| (self.full() * (v * along).clamp(-1.0, 1.0)).round() as i32)
     }
 
     pub fn shaped(&self, raw: [f64; 2]) -> [i32; 2] {
-        [self.axis(raw[0]), self.axis(raw[1])]
+        match self.radial {
+            true => self.around(raw),
+            false => [self.axis(raw[0]), self.axis(raw[1])],
+        }
     }
 }
 
@@ -180,6 +207,8 @@ mod tests {
         dead_zone: 0.2,
         outer: None,
         curve: None,
+        radial: false,
+        fine: false,
     };
 
     #[test]
@@ -210,6 +239,28 @@ mod tests {
             ..PLAIN
         };
         assert_eq!(bent_only.shaped([0.6, 0.0]), [16, 0]);
+    }
+
+    #[test]
+    fn a_fine_stick_writes_32767_times_each_axis_and_a_radial_one_keeps_a_diagonal() {
+        let fine = Stick {
+            fine: true,
+            ..PLAIN
+        };
+        assert_eq!(fine.shaped([0.6, -0.25]), [19_660, -8_192]);
+        assert_eq!(fine.shaped([0.3, 0.05]), [9_830, 0]);
+        let radial = Stick {
+            radial: true,
+            ..fine
+        };
+        assert_eq!(radial.shaped([0.3, 0.05]), [9_830, 1_638]);
+        assert_eq!(radial.shaped([0.1, 0.1]), [0, 0]);
+        assert_eq!(radial.shaped([1.0, 1.0]), [23_170, 23_170]);
+        let coarse_radial = Stick {
+            radial: true,
+            ..PLAIN
+        };
+        assert_eq!(coarse_radial.shaped([0.5, 0.1]), [32, 6]);
     }
 
     #[test]

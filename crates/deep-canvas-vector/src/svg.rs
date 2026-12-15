@@ -209,7 +209,6 @@ pub fn import(bytes: &[u8], classes: &[String], twin: Twin) -> Result<Svg, Refus
     let options = ParsingOptions {
         allow_dtd: false,
         nodes_limit: 1_000_000,
-        ..ParsingOptions::default()
     };
     let doc = Document::parse_with_options(text, options)
         .map_err(|e| Refusal::Malformed(e.to_string()))?;

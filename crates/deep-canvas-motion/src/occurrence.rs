@@ -135,6 +135,44 @@ impl Read {
         !matches!(self.how, How::Count | How::Between(..) | How::Inside)
     }
 
+    pub fn misses_in(&self, time: Iv) -> bool {
+        let first = self.times.first().map(|&x| x as f64);
+        match self.how {
+            How::Last | How::Since | How::Rank => first.is_none_or(|x| x >= time.lo * F - 1.0),
+            _ => self.needs_fallback(),
+        }
+    }
+
+    pub fn bound_in(&self, time: Iv, span: f64) -> Iv {
+        let whole = self.bound(span);
+        if time.is_empty() || time.lo <= 0.0 && time.hi >= span {
+            return whole;
+        }
+        let time = time.meet(Iv::new(0.0, span));
+        if time.is_empty() {
+            return whole;
+        }
+        let (lo, hi) = (
+            (time.lo * F).floor() as i64 - 1,
+            (time.hi * F).ceil() as i64 + 1,
+        );
+        let (before, by) = (
+            self.times.partition_point(|&x| x < lo),
+            self.times.partition_point(|&x| x <= hi),
+        );
+        match &self.how {
+            How::Count => Iv::new(before as f64, by as f64),
+            How::Rank => Iv::new(before.saturating_sub(1) as f64, by.saturating_sub(1) as f64),
+            How::Since if by == 0 => Iv::EMPTY,
+            How::Since if before == by => {
+                let at = self.times[before - 1];
+                Iv::new((lo - at) as f64 / F, (hi - at) as f64 / F)
+            }
+            How::Since => Iv::new(0.0, (hi - self.times[before.max(1) - 1]) as f64 / F),
+            _ => whole,
+        }
+    }
+
     /// The read's bound over a span of `span` seconds.
     pub fn bound(&self, span: f64) -> Iv {
         let hull = |vals: &mut dyn Iterator<Item = f64>| {

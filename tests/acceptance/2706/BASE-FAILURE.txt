@@ -1,0 +1,63 @@
+# #2706 acceptance suite at the base, 2ea1a09a30 (Merge pull request #5182), before any implementation.
+#
+# Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/2706/tsconfig.json -> exit 0, no errors.
+#
+# Not run at the base (no build grant): every test that draws. The base's deep-gpu build was started under
+# scripts/lease at 21:36 and waited its full 30 minutes:
+#
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu
+#   scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs under the throttle's grant with no lease
+#   INCONCLUSIVE no grant: no build grant came within 30 min
+#   Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+#   exit 3
+#
+# With the hour for testing spent on that wait, it was not run again (AGENTS.md, Delivery). So these read INCONCLUSIVE
+# at the base, not run:
+#   passes.test.ts        AC1 the shipped pass list; AC1 --planted ao_contact_blur
+#   hashes.test.ts        AC2 ten turning frames vs the merge base and vs ao_contact_blur; AC2 --planted ao_stale_blur;
+#                         AC3 ao on at half vs the merge base; AC3 --planted ao_contact_skips_blur
+#   unedited-446.test.ts  AC2 run as it is, every test of #446's suite passes
+#   timing.test.ts        AC4 the timed run: left unrun at the base by design (it holds the GPU lease and writes evidence)
+# Expected when they run at the base, read from its code: deep-gpu refuses each --planted name this suite adds
+# (ao_contact_blur, ao_stale_blur, ao_contact_skips_blur are not in Planted::parse), so the three plant tests and the
+# AC2 hash test's ao_contact_blur half fail there. The shipped AC1 pass list and the merge-base comparisons are expected
+# to pass at the base: ao.rs's Passes::frame already skips the blur at strength 0 (560130074f), and the base is its
+# own merge base.
+#
+# Run at the base, under node scripts/throttle.mjs test --wait 30 (home folders written as ~):
+
+## node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2706 design.test.ts
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2706-5b8216/agent-a91a62b5cfa73da44/tests/acceptance/2706
+ ❯ design.test.ts (2 tests | 2 failed) 7182ms
+     × AC5 #2706.e3e8ecc8 the contact line says a contact shadow draws the ao prepass at full size and the look's ao runs at that size with it, and the look's ao line says its resolution gives way to one 6ms
+     × AC5 #2706.e3e8ecc8 the design links and names lane passes 7176ms
+ FAIL  design.test.ts > … > AC5 #2706.e3e8ecc8 the contact line says a contact shadow draws the ao prepass at full size …
+AssertionError: a contact line of Light policy: soft shadows names the ao prepass at full size and the look's ao with it:
+  - `contact: {length: m = 0.3, samples: u8 = 16} | none = none` (screen-space contact shadows for the key light)
+  **Semantics:** PCSS: … Contact shadows march the depth target toward the key light for a short world-space length with a fixed step pattern.
+  **Cost:** About 32 to 48 extra shadow-map fetches per pixel per shadowed light, roughly 0.5 to 1 ms at 1080p for the sun; contact shadows about 16 depth fetches per pixel, 0.2 to 0.4 ms (estimates). Budget class: figure, work product, showpiece, export.: expected [] to not deeply equal []
+ FAIL  design.test.ts > … > AC5 #2706.e3e8ecc8 the design links and names lane passes
+AssertionError: node scripts/design-links.mjs exits 0:
+FAIL 0 links into docs/*.md land on no heading, 5 names are not in the design, 0 planned names are stale, 0 principles findings, 0 places where the design is behind main, 0 phrases an issue replaced
+  #5011 names `deep_app`, which neither design doc holds in code nor scripts/planned-names.txt plans
+  #4447 names `deep_read`, which neither design doc holds in code nor scripts/planned-names.txt plans
+  #4376 names `deep hook`, which neither design doc holds in code nor scripts/planned-names.txt plans
+  #4376 names `deep waiter`, which neither design doc holds in code nor scripts/planned-names.txt plans
+  #4376 names `deep relay`, which neither design doc holds in code nor scripts/planned-names.txt plans
+: expected 1 to be +0
+      Tests  2 failed (2)
+exit 1
+# The lane's five findings name other issues' names, none of #2706's: main's failure, listed, not this suite's.
+
+## node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2706 cost.test.ts unedited-446.test.ts -t "byte for byte|lease|Cost line"
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2706-5b8216/agent-a91a62b5cfa73da44/tests/acceptance/2706
+ ❯ cost.test.ts (2 tests | 1 failed) 7ms
+     × AC4 #2706.ccfc84de the soft shadows Cost line carries a judged run's contact shadow readings in place of its 0.2 to 0.4 ms estimate 5ms
+ FAIL  cost.test.ts > … > AC4 #2706.ccfc84de the soft shadows Cost line carries a judged run's contact shadow readings in place of its 0.2 to 0.4 ms estimate
+AssertionError: the contact shadow estimate "0.2 to 0.4 ms" is gone: expected '**Cost:** About 32 to 48 extra shadow…' not to contain '0.2 to 0.4 ms'
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 2 passed | 1 skipped (4)
+exit 1
+# Passed at the base: AC4 "a run timed while another GPU job holds the lease reads INCONCLUSIVE and reports no number"
+# (it holds test code to its rule) and AC2 "tests/acceptance/446 is byte for byte as at the merge base, with nothing
+# added". Skipped by the filter: AC2 "run as it is, every test of #446's suite passes" (draws; not run, above).

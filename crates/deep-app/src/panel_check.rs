@@ -12,7 +12,7 @@ use std::{
     time::Instant,
 };
 
-use gpui_kit::{assets::Assets, test::TestWindowExt as _, *};
+use deep_shell::ui::{test::TestWindowExt as _, *};
 use serde_json::{json, Value};
 
 use crate::hosted::{click_handler, element, stale_mark, unknown_element, Drawn, Rect};
@@ -223,14 +223,11 @@ impl Check {
             return Err("--panel-area isn't inside --window".into());
         }
         let mut cx = HeadlessAppContext::with_platform(
-            gpui_kit::platform::current_platform(true).text_system(),
-            Arc::new(Assets),
-            gpui_kit::platform::current_headless_renderer,
+            deep_shell::ui::platform::current_platform(true).text_system(),
+            Arc::new(()),
+            deep_shell::ui::platform::current_headless_renderer,
         );
-        cx.update(|cx| {
-            gpui_kit::init(cx);
-            crate::init(cx);
-        });
+        cx.update(crate::init);
         if let Some(record) = flag(args, "--record") {
             let text = std::fs::read_to_string(&record)
                 .map_err(|error| format!("--record {record}: {error}"))?;
@@ -345,7 +342,6 @@ impl Check {
         self.cx
             .update_window(self.window, |_, window, cx| {
                 window.render_frame(cx);
-                window.draw(cx).clear(cx);
             })
             .map_err(|error| error.to_string())?;
         Ok(bounds)
@@ -374,12 +370,12 @@ impl Check {
                 if let Some(refused) = root.update(cx, |root, cx| root.apply(op, planted, cx)) {
                     return Err(refused);
                 }
-                drop(gpui_kit::frame_counts::take_frame_counts());
+                drop(deep_shell::ui::frame_counts::take_frame_counts());
                 let (cpu, started) = (cpu_ns(), Instant::now());
-                window.draw(cx).clear(cx);
+                window.render_frame(cx);
                 let frame_ns = started.elapsed().as_nanos() as u64;
                 let cpu_ns = cpu_ns() - cpu;
-                let drawn = gpui_kit::frame_counts::take_frame_counts();
+                let drawn = deep_shell::ui::frame_counts::take_frame_counts();
                 Ok(json!({
                     "viewsRendered": drawn.iter().map(|frame| frame.rendered.len()).sum::<usize>(),
                     "elementsBuilt": drawn.iter().map(|frame| frame.elements).sum::<u64>(),
@@ -433,7 +429,11 @@ impl Check {
             .cx
             .capture_screenshot(self.window)
             .map_err(|error| error.to_string())?;
-        image.save(path).map_err(|error| error.to_string())
+        let (width, height) = image.dimensions();
+        image::RgbaImage::from_raw(width, height, image.into_raw())
+            .ok_or("the screenshot's size doesn't match its pixels")?
+            .save(path)
+            .map_err(|error| error.to_string())
     }
 }
 

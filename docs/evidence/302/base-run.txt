@@ -1,0 +1,71 @@
+#302 suite on the merge base e6669b4ff (main, without #302), deep-show and deep-input built from it, run under the throttle's test grant on 2026-12-07:
+
+ ❯ ac04-spike.test.ts (3 tests | 3 failed)
+     × AC4 #302.127bdd18 the spike records, for one physical sweep at a slow and a fast speed on the reference Mac, the Game Controller framework's summed deltas and the accelerated ones, and stores its verdict by the 2% rule
+     × AC4 #302.127bdd18 a planted record whose sums differ by 5% yields no, after which macOS reads accelerated motion with raw false
+     × AC4 #302.127bdd18 in the web player in Chrome a lock granted with unadjustedMovement marks its entries raw, and one granted without it does not
+ ❯ ac06-budgets.test.ts (3 tests | 2 failed)
+     × AC6 #302.40b78728 a fine stick held still writes no entries, and one swept for 10 s writes at most 600 at 60 Hz
+     × AC6 #302.40b78728 planted stick_fine_writes_each_frame: a stick that writes each frame at 120 frames a second writes 1,200 and fails, naming the stick
+ ❯ ac03-raw-look.test.ts (2 tests | 2 failed)
+     × AC3 #302.e0635874 motions of (3.5, -1.25) px and (0.5, 0) px before acceleration on one step write one look entry (64, -20) with raw, read as tag 2, 1, 64 and -20; withheld, the entry holds the accelerated sum and reads 0 for raw
+     × AC3 #302.e0635874 planted look_backend_marks_accelerated_raw: a backend that marks accelerated motion raw fails, naming the entry
+ ❯ ac05-replay.test.ts (3 tests | 3 failed)
+     × AC5 #302.a292a2b4 every stick and look fixture replayed at 30, 60 and 120 frames a second gives one input track hash
+     × AC5 #302.a292a2b4 a fine stick's and a look's read regions match the layout digest
+     × AC5 #302.a292a2b4 planted stick_fine_writes_each_frame: a fine stick that writes an entry each frame instead of at most once a step gives another hash at 30 than at 120 and fails, naming the entry
+ ❯ ac01-fine-stick.test.ts (2 tests | 2 failed)
+     × AC1 #302.5b2a3e83 the left stick at (0.6, -0.25) with precision fine writes one stick entry (19,660, -8,192), which the logic reads as tag 1, 0, 19,660 and -8,192
+     × AC1 #302.5b2a3e83 planted pad_backend_scales_coarse: a backend that scales a coarse value up writes (19,456, -8,192) and fails, naming the entry
+ ❯ ac02-radial.test.ts (2 tests | 2 failed)
+     × AC2 #302.d6708cd3 with dead zone 0.2, (0.3, 0.05) writes (9,830, 1,638) radial and (9,830, 0) axis, and (0.1, 0.1) writes (0, 0)
+     × AC2 #302.d6708cd3 planted stick_radial_zeroes_each_axis: a radial shape that zeroes each axis inside the dead zone writes (9,830, 0) and fails, naming the entry
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+ ❯ ac01-fine-stick.test.ts:46:5
+ ❯ ac01-fine-stick.test.ts:51:12
+ ❯ ac02-radial.test.ts:32:5
+ ❯ ac02-radial.test.ts:39:21
+ ❯ ac03-raw-look.test.ts:51:5
+ ❯ ac03-raw-look.test.ts:55:12
+ ❯ ac04-spike.test.ts:66:98
+ ❯ ac04-spike.test.ts:100:19
+ ❯ ac04-spike.test.ts:126:5
+ ❯ ac05-replay.test.ts:70:5
+ ❯ ac05-replay.test.ts:86:5
+ ❯ ac05-replay.test.ts:90:18
+ ❯ ac06-budgets.test.ts:39:164
+ ❯ ac06-budgets.test.ts:43:19
+ Test Files  6 failed (6)
+      Tests  14 failed | 1 passed (15)
+
+Why each fails:
+AssertionError: the fine stick at (0.6, -0.25):
+  the entry {control: moves, step 120, value {"stick":"left","x":38,"y":-16}}, want the stick entry (19,660, -8,192) on moves
+AssertionError: the fine stick at (0.6, -0.25), planted pad_backend_scales_coarse: deep-show run takes the scenario (ok: true), which knows the planted program pad_backend_scales_coarse (README: Wrong programs); it answered {"code":"bad_input","ok":false}
+
+AssertionError: the radial and axis sticks:
+  shape radial: (0.3, 0.05) at step 60 writes the entry {control: moves, step 60, value {"stick":"left","x":19,"y":0}}, want (9830, 1638)
+AssertionError: shape radial, planted stick_radial_zeroes_each_axis at 60 frames a second: deep-input plays the session (ok: true), which knows the planted program stick_radial_zeroes_each_axis (README: Wrong programs); it answered {"code":"bad_input","ok":fal
+
+AssertionError: the look entries before and after acceleration:
+  with the motion before acceleration: the entry {control: moves, step 301, value {"dx":92,"dy":-30}}, want the look entry (64, -20) with raw true
+AssertionError: the look piece with the unaccelerated source withheld, planted look_backend_marks_accelerated_raw: deep-show run takes the scenario (ok: true), which knows the planted program look_backend_marks_accelerated_raw (README: Wrong programs); it answ
+
+AssertionError: the spike's record spikes/302/record.json exists (README: The spike's record)
+
+AssertionError: the look entries input.macos's motion wrote (looks) is an array, got undefined
+
+AssertionError: the web player's pointer lock:
+  a press in the look piece asks the page's Pointer Lock API with [null], want { unadjustedMovement: true }
+AssertionError: the fixtures at three frame rates:
+  the look before acceleration at 30 frames a second holds not the entries it should: the entry {control: moves, step 301, value {"dx":92,"dy":-30}}; the entry {control: moves, step 303, value {"dx":30,"dy":12}}; the entry {control: moves, step 304, value {"dx
+AssertionError: the fine stick's and the look's read regions:
+  the actions value fields, whose layout digest is the read region's, name no word for a look's raw bit in its second u32: {"action, stick, trigger or cause":"u32","repeat, x, dx or value":"i32","tag":"u32","y or dy":"i32"}
+AssertionError: the fine stick swept for 1 s, planted stick_fine_writes_each_frame at 30 frames a second: deep-input plays the session (ok: true), which knows the planted program stick_fine_writes_each_frame (README: Wrong programs); it answered {"code":"bad_i
+
+AssertionError: the swept stick's entries reach x 61 at most, inside the coarse range of 64; a fine stick's sweep to 0.95 reaches past it
+ ❯ ac06-budgets.test.ts:39:164
+AssertionError: the fine stick swept for 10 s, planted stick_fine_writes_each_frame at 120 frames a second: deep-input plays the session (ok: true), which knows the planted program stick_fine_writes_each_frame (README: Wrong programs); it answered {"code":"bad
+
+
+On the change at the merged head (ef9156676): Test Files 1 failed | 5 passed (6); Tests 1 failed | 14 passed (15). The one failure is AC4's spike record, BLOCKED (no physical mouse), moved to #5040.

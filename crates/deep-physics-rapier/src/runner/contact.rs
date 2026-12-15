@@ -16,7 +16,7 @@
 use super::*;
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 18] = [
+pub const PLANTED: [&str; 25] = [
     "contact_hz_quarter",
     "static_contact_same_hz",
     "contact_default_30",
@@ -35,6 +35,13 @@ pub const PLANTED: [&str; 18] = [
     "wrapper_keeps_rotation_as_written",
     "wrapper_sets_pose_outright",
     "reader_normalizes_rotation",
+    "lint_reads_body_sizes_only",
+    "seam_separate_colliders",
+    "seam_compound_box_parts",
+    "seam_edges_untreated",
+    "seam_up_normal_everywhere",
+    "seam_contacts_name_first_part",
+    "seam_lint_one_body",
 ];
 
 /// #2308's planted programs, and #2317's two, as `Twin::Small` holds them.
@@ -48,6 +55,7 @@ pub enum Small {
     RangeOnly,
     ReuseKept,
     ReuseOff,
+    SizesOnly,
 }
 
 /// #2308: what the wrapper hands Rapier of `w` under `twin`: its contact frequency, Hz; its
@@ -77,14 +85,31 @@ pub(super) fn warned(run: &Run, w: &World, mut issues: Vec<Value>) -> Vec<Value>
     use deep_canvas_physics::small::{issues as small, Planted};
     let planted = match run.twin {
         Twin::Small(Small::FirstShape) => Planted::FirstShape,
+        Twin::Small(Small::SizesOnly) => Planted::SizesOnly,
         _ => Planted::None,
     };
     issues.extend(small(w, planted));
+    issues.extend(crate::seam::lint::issues(w));
     issues
 }
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
 pub fn planted(name: &str, run: &mut Run) -> bool {
+    use crate::seam::{plant, Seam};
+    let seam = match name {
+        "seam_separate_colliders" => Some(Seam::Apart),
+        "seam_compound_box_parts" => Some(Seam::BoxParts),
+        "seam_edges_untreated" => Some(Seam::Untreated),
+        "seam_up_normal_everywhere" => Some(Seam::FloorNormal),
+        "seam_contacts_name_first_part" => Some(Seam::FirstPart),
+        "seam_lint_one_body" => Some(Seam::OneBody),
+        "active_edges_unclamped" => Some(Seam::Untreated),
+        _ => None,
+    };
+    if let Some(seam) = seam {
+        plant(seam);
+        return true;
+    }
     run.twin = match name {
         "contact_hz_quarter" => Twin::ContactsAtAQuarter,
         "static_contact_same_hz" => Twin::StaticContactSame,
@@ -104,6 +129,7 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "wrapper_keeps_rotation_as_written" => Twin::FollowKeepsRotation,
         "wrapper_sets_pose_outright" => Twin::FollowSetsOutright,
         "reader_normalizes_rotation" => Twin::FollowNormalizes,
+        "lint_reads_body_sizes_only" => Twin::Small(Small::SizesOnly),
         _ => return false,
     };
     true

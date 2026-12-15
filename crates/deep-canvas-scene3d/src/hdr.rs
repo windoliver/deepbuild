@@ -1,72 +1,12 @@
-use deep_canvas::ops::{cos, powi, sin, sqrt};
+use deep_canvas::ops::{cos, sin, sqrt};
 use std::f64::consts::{PI, TAU};
 
 type Vec3 = [f64; 3];
 
 pub fn decode(bytes: &[u8]) -> Option<([u32; 2], Vec<[f32; 3]>)> {
-    let text_end = bytes.windows(2).position(|w| w == b"\n\n")? + 2;
-    let header = std::str::from_utf8(&bytes[..text_end]).ok()?;
-    if !header.starts_with("#?") {
-        return None;
-    }
-    let res_end = text_end + bytes[text_end..].iter().position(|b| *b == b'\n')?;
-    let res = std::str::from_utf8(&bytes[text_end..res_end]).ok()?;
-    let parts: Vec<&str> = res.split_whitespace().collect();
-    let (h, w) = match parts.as_slice() {
-        ["-Y", h, "+X", w] => (h.parse::<u32>().ok()?, w.parse::<u32>().ok()?),
-        _ => return None,
-    };
-    let mut at = res_end + 1;
-    let mut rgb = Vec::with_capacity((w * h) as usize);
-    let mut line = vec![[0u8; 4]; w as usize];
-    for _ in 0..h {
-        let rle = (8..32768).contains(&w)
-            && bytes.get(at..at + 4)?[0] == 2
-            && bytes[at + 1] == 2
-            && (u32::from(bytes[at + 2]) << 8 | u32::from(bytes[at + 3])) == w;
-        if rle {
-            at += 4;
-            for ch in 0..4 {
-                let mut x = 0usize;
-                while x < w as usize {
-                    let n = *bytes.get(at)? as usize;
-                    at += 1;
-                    if n > 128 {
-                        let v = *bytes.get(at)?;
-                        at += 1;
-                        for _ in 0..n - 128 {
-                            line.get_mut(x)?[ch] = v;
-                            x += 1;
-                        }
-                    } else {
-                        for _ in 0..n {
-                            line.get_mut(x)?[ch] = *bytes.get(at)?;
-                            at += 1;
-                            x += 1;
-                        }
-                    }
-                }
-            }
-        } else {
-            for px in line.iter_mut() {
-                px.copy_from_slice(bytes.get(at..at + 4)?);
-                at += 4;
-            }
-        }
-        for px in &line {
-            let f = if px[3] == 0 {
-                0.0
-            } else {
-                powi(2.0, i32::from(px[3]) - 136) as f32
-            };
-            rgb.push([
-                f32::from(px[0]) * f,
-                f32::from(px[1]) * f,
-                f32::from(px[2]) * f,
-            ]);
-        }
-    }
-    Some(([w, h], rgb))
+    deep_hdr::decode(bytes, &deep_hdr::Limits::exact())
+        .ok()
+        .map(|image| (image.size, image.rgb))
 }
 
 pub fn sun(

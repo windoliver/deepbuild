@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: panels.rs's AC5 test times the load path of the 12 panels with the module check and without it, 5 runs of 15 loads each; other work on the machine moves the readings", "timed": ["panels.rs"] }

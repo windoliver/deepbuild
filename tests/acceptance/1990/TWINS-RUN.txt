@@ -1,0 +1,27 @@
+Twins of #1990, Dec 8 2026, base 8be041a6ef.
+
+At the base the private runner's plug-in leaves abc-convert@1.8.12 out of convert (no Alembic qualification
+fixture), so no twin ran through the hub: every test of the folder, the twins' included, ends BLOCKED
+(BASE-FAILURE.txt). Not run: the twins through deep_job, and the AC3 twins
+against the job's check convert.glb.
+
+What did run: a probe outside the hub (a scratch script, not committed) that builds the sequence an honest convert of
+cloth.abc would write from the closed form (120 frames, frame k at k/24 s, the cloth's 1,000 vertices in world
+space, extras.sequence {frame_rate: 24, start: 0, frames: 120}), passes it through the AC1 twins of twins.ts, and
+reads each result with sequence.ts's clothErrors and firstOff (tolerance 1e-5 m), as the tests do; and reads the
+AC2 twin's planted .glb with readSequence.
+
+  node --experimental-strip-types <scratchpad>/probe.ts
+
+honest no sample is off the closed form
+30fps sample 1 (t = 0.033333 s) is 0.006678 m off the closed form
+k sample 1 (t = 0.041667 s) is 0.010417 m off the closed form
+[ [ 4 ], [ 4 ], [ 4 ] ]
+
+So the closed-form check passes the honest sequence, fails the 30 fps twin first at sample 1 by more than 0.005 m,
+and fails the transform-sample-k twin first at sample 1 by 0.0104 m; the first-topology twin's .glb reads as three
+frames of 4 vertices.
+
+The Alembic fixtures were checked with Alembic 1.8.12's own tools: abctree lists /cloth/clothShape,
+/rope/ropeShape and /spray/sprayShape in mixed.abc; abcls -t gives its time samplings 1/24 s (120 samples) and
+1/48 s (239 samples) from 0; abcecho gives /blob/blobShape's P, .faceIndices and .faceCounts three samples each.

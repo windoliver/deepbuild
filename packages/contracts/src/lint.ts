@@ -15,14 +15,14 @@ const ROOT_ONLY = ['$defs', 'x-hash', 'x-feeds', 'x-closure', 'x-rules', ...HIST
 /** The keywords each closed node type may use besides its annotations. */
 const NODE_KEYWORDS: Record<string, string[]> = {
   string: ['type', 'pattern', 'minLength', 'maxLength', 'enum', 'format', 'x-closure'],
-  integer: ['type', 'minimum', 'maximum'],
-  number: ['type', 'minimum', 'maximum'],
+  integer: ['type', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'],
+  number: ['type', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'],
   boolean: ['type'],
-  array: ['type', 'items', 'minItems', 'maxItems'],
+  array: ['type', 'items', 'minItems', 'maxItems', 'uniqueItems'],
   record: ['type', 'properties', 'required', 'additionalProperties'],
   map: ['type', 'propertyNames', 'additionalProperties'],
 };
-const NUMBER_KEYWORDS = ['minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems'];
+const NUMBER_KEYWORDS = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minItems', 'maxItems'];
 const COUNT_KEYWORDS = ['minLength', 'maxLength', 'minItems', 'maxItems'];
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 
@@ -134,6 +134,7 @@ export function lintSchemas(entries: readonly SchemaEntry[]): LintProblem[] {
           flag(path + segment(key), `keyword ${key} is not part of the closed node types`);
         }
         for (const key of NUMBER_KEYWORDS) if (key in value && typeof value[key] !== 'number') flag(path + segment(key), `${key} must be a number`);
+        if ('uniqueItems' in value && typeof value.uniqueItems !== 'boolean') flag(path + '/uniqueItems', 'uniqueItems must be a boolean');
         for (const key of COUNT_KEYWORDS) if (typeof value[key] === 'number' && !(Number.isInteger(value[key]) && value[key] >= 0)) flag(path + segment(key), `${key} is a count, a whole number from 0`);
       };
       if (typeof value.$ref === 'string') {

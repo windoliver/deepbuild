@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_marks::look;
-use gpui_kit::{assets::Assets, AssetSource as _, *};
+use deep_shell::ui::*;
 
 use crate::chrome::{marks, sizes, Typed as _};
 use crate::states;
@@ -60,12 +60,12 @@ pub fn planted_18(color: Hsla) -> Option<Svg> {
 
 /// The status mark for a status-map entry: its drawn glyph in the mark's slot, tinted in the entry's color, turned
 /// `turns` quarter turns, as a working mark turns at each event (#2021).
-pub fn mark(entry: &str, turns: usize) -> Div {
-    mark_at(entry, sizes().mark, turns)
+pub fn mark(entry: &str, turns: usize, dark: bool) -> Div {
+    mark_at(entry, sizes().mark, turns, dark)
 }
 
 /// [`mark`] drawn `size` on a side, as a contact sheet enlarges it.
-pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize) -> Div {
+pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize, dark: bool) -> Div {
     let entry = look::STATES
         .into_iter()
         .find(|state| *state == entry)
@@ -89,7 +89,7 @@ pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize) -> Div {
     let drawn = svg()
         .data(&bytes(Drawing::Mark(shape)))
         .size(size)
-        .text_color(rgb(states::color(entry)));
+        .text_color(crate::chrome::status_color(entry, dark));
     slot.child(if turns == 0 {
         drawn
     } else {
@@ -110,6 +110,7 @@ pub enum Drawing {
 /// What the SVG whose atlas tile GPUI keyed by `path` is, when the chrome drew it as an icon, a status mark or the
 /// brand's artwork: a replica reads its frame's sprites by it.
 pub fn drawing(path: &str) -> Option<Drawing> {
+    // fixed: the brand artwork's two tile paths, built on first use
     static BRAND: OnceLock<[String; 2]> = OnceLock::new();
     let brand = BRAND.get_or_init(|| {
         [
@@ -144,12 +145,11 @@ fn bytes(drawing: Drawing) -> Arc<[u8]> {
     }
     let made: Arc<[u8]> = match drawing {
         Drawing::Icon(name, place) => {
-            let source = Assets
-                .load(&format!("icons/{name}.svg"))
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| panic!("the kit's icon set has {name}"));
-            stroked(&String::from_utf8_lossy(&source), f32::from(place.size())).into()
+            let source = match name {
+                "external-link" => include_str!("icons/external-link.svg"),
+                _ => panic!("the icon set has {name}"),
+            };
+            stroked(source, f32::from(place.size())).into()
         }
         Drawing::Mark(entry) => marks().svg(entry).unwrap_or_default().into_bytes().into(),
         Drawing::Brand => {
@@ -232,20 +232,5 @@ mod tests {
             drawing(&tile_path(crate::brand::TITLE_BAR_MARK)),
             Some(Drawing::Brand)
         );
-    }
-
-    #[std::prelude::v1::test]
-    fn gpui_draws_an_svg_s_shapes_and_none_of_its_text() {
-        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="20" height="40"/><text x="30" y="34" font-family="sans-serif" font-size="36">WW</text></svg>"#;
-        let image = SvgRenderer::new(Arc::new(()))
-            .render_single_frame(svg, 1.)
-            .unwrap();
-        let (width, height) = (image.size(0).width.0, image.size(0).height.0);
-        let bgra = image.as_bytes(0).unwrap();
-        let inked = |from: i32, to: i32| {
-            (0..height).any(|y| (from..to).any(|x| bgra[((y * width + x) * 4 + 3) as usize] > 0))
-        };
-        assert!(inked(0, width / 4), "the rect draws");
-        assert!(!inked(width * 3 / 8, width), "the text draws nothing");
     }
 }

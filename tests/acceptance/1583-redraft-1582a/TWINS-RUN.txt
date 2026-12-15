@@ -1,0 +1,3 @@
+1583-redraft-1582a twins: none run.
+
+No case in channel.test.ts names a DEEP_HUB_PLANT or a planted package. The suite's one twin, card-draws-raw (twins.json, #1583.f0f56109), is a lines.json source twin for app.test.ts, not for channel.test.ts. The wrong program the channel cases name is the merge base before #1583, an older commit this redraft doesn't check out.

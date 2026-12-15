@@ -27,7 +27,7 @@
     "variants": null,
     "since": "R1",
     "stability": "stable",
-    "digest": "d1:e5b4ac3ae847d95b597f2b176572bd2deee01520d16b9b61b2c3ff74d3d87318",
+    "digest": "d1:19907812808bbd95e8d86cde5e042ef98267e3172deb6c2dadc34974fa310fa1",
     "params": {
       "type": "object",
       "properties": {
@@ -49,6 +49,12 @@
               "items": {
                 "type": "string"
               }
+            },
+            "params": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
             }
           },
           "required": [],
@@ -1175,7 +1181,7 @@
     "tracking": "#1944",
     "preview_since": "R3",
     "decide_by": "R6",
-    "digest": "d1:2a364534c66e7f31b4f6ce33c33e6b8c3ac9ae640677de215b40fe9ae97b6a2d",
+    "digest": "d1:2f249206b772878a810be793946f82bbb74a4aaa65b29817fa75f1d6d2b12eee",
     "params": {
       "type": "object",
       "properties": {
@@ -1185,7 +1191,7 @@
         },
         "endpoint": {
           "type": "string",
-          "pattern": "^http://[^\\s/]+(/[^\\s]*)?$"
+          "pattern": "^https?://[^\\s/]+(/[^\\s]*)?$"
         },
         "host": {
           "type": "string",

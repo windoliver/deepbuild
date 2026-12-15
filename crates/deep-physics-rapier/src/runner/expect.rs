@@ -23,7 +23,9 @@ impl Expect {
             let limit = s.get("speed").and_then(Value::as_f64).unwrap_or(0.05);
             Some(((by * step_rate).round() as u64, limit))
         });
-        let joint_error = expect.pointer("/joints/max_error").and_then(|e| e.as_f64().or_else(|| e.get("m")?.as_f64()));
+        let joint_error = expect
+            .pointer("/joints/max_error")
+            .and_then(|e| e.as_f64().or_else(|| e.get("m")?.as_f64()));
         Expect {
             settle,
             max_speed: expect.get("max_speed").and_then(Value::as_f64),
@@ -42,7 +44,12 @@ impl Expect {
     pub(super) fn step(&self, k: u64, w: &World, state: &State, failures: &mut Vec<Value>) {
         let has = |f: &Vec<Value>, rule: &str| f.iter().any(|x| x["rule"] == rule);
         if let Some((at, limit)) = self.settle.filter(|(at, _)| *at == k) {
-            let fast = state.bodies.iter().filter(|b| moving(w, &b.id) && !b.sleeping).map(|b| (b, speed(b.linear))).filter(|(_, s)| *s > limit);
+            let fast = state
+                .bodies
+                .iter()
+                .filter(|b| moving(w, &b.id) && !b.sleeping)
+                .map(|b| (b, speed(b.linear)))
+                .filter(|(_, s)| *s > limit);
             if let Some((b, s)) = fast.max_by(|x, y| x.1.total_cmp(&y.1)) {
                 failures.push(json!({"rule": "settle", "id": b.id, "step": at, "measured": s, "limit": limit,
                     "what": format!("{} still moves at {s:.4} m/s at step {at}, its settle time, past settle.speed {limit} m/s", b.id),
@@ -50,7 +57,11 @@ impl Expect {
             }
         }
         if let Some(limit) = self.max_speed.filter(|_| !has(failures, "max_speed")) {
-            let fast = state.bodies.iter().map(|b| (b, speed(b.linear))).filter(|(_, s)| *s > limit);
+            let fast = state
+                .bodies
+                .iter()
+                .map(|b| (b, speed(b.linear)))
+                .filter(|(_, s)| *s > limit);
             if let Some((b, s)) = fast.max_by(|x, y| x.1.total_cmp(&y.1)) {
                 failures.push(json!({"rule": "max_speed", "id": b.id, "step": k, "measured": s, "limit": limit,
                     "what": format!("{} moves at {s:.4} m/s at step {k}, past max_speed {limit} m/s", b.id),
@@ -65,8 +76,14 @@ impl Expect {
                 Some([b.pos[0] + r[0], b.pos[1] + r[1], b.pos[2] + r[2]])
             };
             for (id, j) in w.joints.iter().filter(|(_, j)| j.active) {
-                let (Some(a), Some(b)) = (at(&j.a.body, j.a.point), at(&j.b.body, j.b.point)) else { continue };
-                if !matches!(j.kind, JointKind::Ball | JointKind::Hinge | JointKind::Fixed) {
+                let (Some(a), Some(b)) = (at(&j.a.body, j.a.point), at(&j.b.body, j.b.point))
+                else {
+                    continue;
+                };
+                if !matches!(
+                    j.kind,
+                    JointKind::Ball | JointKind::Hinge | JointKind::Fixed
+                ) {
                     continue;
                 }
                 let e = speed([a[0] - b[0], a[1] - b[1], a[2] - b[2]]);

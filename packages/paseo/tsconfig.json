@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true },
-  "include": ["index.server.ts", "server"]
+  "include": ["index.server.ts", "server", "shared"]
 }

@@ -1,6 +1,7 @@
-use gpui_kit::{
-    canvas, div, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, Styled, Window,
+use deep_shell::ui::prelude::FluentBuilder as _;
+use deep_shell::ui::{
+    canvas, div, px, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
 };
 
 use super::{look, shown, PAGE};
@@ -22,13 +23,13 @@ impl AskPage {
     }
 }
 
-impl gpui_kit::base::dock::Panel for AskPage {
+impl deep_shell::ui::dock::Panel for AskPage {
     fn panel_name(&self) -> &'static str {
         ASK_PAGE
     }
 }
 
-impl EventEmitter<gpui_kit::base::dock::PanelEvent> for AskPage {}
+impl EventEmitter<deep_shell::ui::dock::PanelEvent> for AskPage {}
 
 impl Focusable for AskPage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -106,17 +107,26 @@ impl Render for AskPage {
                 .flex_col()
                 .pt(sizes().space(4))
                 .text_color(chrome.ink_primary)
+                .children(crate::rows::hub_down_line(crate::views::now(), chrome))
                 .children(card),
             !ended,
         );
+        let fixed = crate::plain::planted("ask-page-fixed-lane");
         let lane = match evidence {
             Some(evidence) => div()
                 .size_full()
                 .flex()
-                .child(div().flex_1().min_w_0().h_full().child(evidence))
                 .child(
                     div()
-                        .flex_none()
+                        .flex_1()
+                        .min_w(if fixed { px(0.) } else { sizes().page_min / 2. })
+                        .h_full()
+                        .child(evidence),
+                )
+                .child(
+                    div()
+                        .when(fixed, |lane| lane.flex_none())
+                        .min_w_0()
                         .h_full()
                         .w(sizes().lane + sizes().space(4) * 2.)
                         .child(lane),

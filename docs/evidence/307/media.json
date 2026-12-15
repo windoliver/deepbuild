@@ -1,0 +1,20 @@
+[
+  {
+    "name": "crowd.apng",
+    "bytes": 2398237,
+    "sha256": "488d41e64fce0a801588a46bf82c6e6de70b7867e4426268edb99a039a19634a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "element-phase-0.5-at-2.25s.png",
+    "bytes": 3523,
+    "sha256": "2b492f6367d6ae7cdf25e7f8b619add3089f6a0e00405bac80af667f44e0a234",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "walkers-100000.png",
+    "bytes": 2121937,
+    "sha256": "c8f507038b278304c582fbe2195fb27da5c85ab5330f41da742dbf6b11d71e4b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "#2429.3f15d52f": ["key-always-magenta"],
+  "#2429.c9f12c94": ["key-magenta-or-green", "key-magenta-reads-red-only"],
+  "#2429.4d4d6ac6": ["key-clash-asks-magenta", "key-named-recorded-auto"],
+  "#2429.a4cdf9f8": ["key-lean-over-40"],
+  "#2429.222daaaf": ["key-read-slow"]
+}

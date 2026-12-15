@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build deep-logic, deep-physics and #416's assembler with cargo into target/ and run the navigate tool by Node; ac1-hosts.test.ts also builds deep-logic for linux/amd64 in Docker and starts headless Chrome", "slow": ["ac1-hosts.test.ts", "ac1-path.test.ts", "ac2-funnel.test.ts"] }

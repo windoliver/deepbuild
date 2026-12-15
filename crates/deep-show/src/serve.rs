@@ -1,8 +1,8 @@
 //! Issue #402: `deep-show serve`, the hub's terminal side on the wall clock, with real
 //! processes (technical design: Blocks for extensions that host something live; Panels and devices:
 //! Stream and raw input). Line 1 is the setup, a scenario with no calls (plus `clipboard`, the
-//! test clipboard, and `record`, a record the hub must never write a stream to); each later line
-//! is one call, answered by one line.
+//! test clipboard, `record`, a record the hub must never write a stream to, and `appearance`, the
+//! app's, #3453); each later line is one call, answered by one line.
 //!
 //! - A terminal's program runs on a PTY the hub opens, in a session of its own, and its panel
 //!   host is a process of its own (`deep-show host`), never the hub. The hub reads the program's
@@ -81,6 +81,7 @@ enum Plant {
     InsertDropped,
     /// Text another app inserts goes straight to the program.
     InsertTypedStraight,
+    StatusHost(&'static str),
 }
 
 /// One frame for the host: the program's bytes, or a query, which reads every byte before it.
@@ -115,7 +116,13 @@ struct Stream {
 type Master = Arc<Mutex<Arc<File>>>;
 
 /// A query's answer from the host, routed back to the call waiting on it.
-type Replies = Arc<(Mutex<VecDeque<Value>>, Condvar)>;
+#[derive(Default)]
+struct Answers {
+    queued: VecDeque<Value>,
+    gone: bool,
+}
+
+type Replies = Arc<(Mutex<Answers>, Condvar)>;
 
 struct Term {
     panel: String,
@@ -190,6 +197,7 @@ struct Serve {
     plant: Plant,
     /// The app windows `ax` left up, ended with the rest by their PIDs.
     windows: Vec<Child>,
+    dark: bool,
 }
 
 fn bad() -> Value {
@@ -360,6 +368,7 @@ impl Serve {
             Some(Some("insert_dropped")) => Plant::InsertDropped,
             Some(Some("insert_typed_straight")) => Plant::InsertTypedStraight,
             Some(Some("scrollback_in_rows")) => Plant::ScrollbackInRows,
+            Some(Some(p)) => Plant::StatusHost(crate::host::PLANTED.into_iter().find(|h| *h == p)?),
             _ => return None,
         };
         Some(Serve {
@@ -376,6 +385,7 @@ impl Serve {
             record: optional(input.get("record"), |r| Some(r.as_str()?.to_string()))?,
             plant,
             windows: Vec::new(),
+            dark: crate::terminal::appearance(input)?.unwrap_or(false),
         })
     }
 
@@ -410,14 +420,18 @@ impl Serve {
             "seam" => self.seam(c),
             "raw_input" => self.raw_input(c),
             "stream_stats" => self.stats(c),
-            "cells" | "rows" | "cell" => {
+            "cells" | "rows" | "cell" | "status_records" => {
                 let Some(t) = s("terminal") else { return bad() };
                 let mut q = c.clone();
                 q.insert("q".into(), json!(name));
                 let mut reply = self.ask(&t, &Value::Object(q));
-                if let (Some(term), "cells", Some(r)) =
-                    (self.terms.get(&t), name.as_str(), reply.as_object_mut())
-                {
+                let answered = reply.get("code").is_none();
+                if let (Some(term), "cells", Some(r), true) = (
+                    self.terms.get(&t),
+                    name.as_str(),
+                    reply.as_object_mut(),
+                    answered,
+                ) {
                     // What the app draws beside the grid: your composition at the program's
                     // cursor, the box of inserted text, and where the cells are drawn.
                     let cursor = r.get("cursor").cloned().unwrap_or(Value::Null);
@@ -500,8 +514,16 @@ impl Serve {
         let (Some(points), Some(program)) = (points, c.get("program")) else {
             return bad();
         };
+        if let Some(t) = self.terms.get(&id) {
+            if !t.replies.0.lock().expect("replies").gone {
+                return json!({"code": "already_open", "terminal": id});
+            }
+            if let Some(t) = self.terms.remove(&id) {
+                end(t);
+            }
+        }
         let (cols, rows) = (cols as u16, rows as u16);
-        let (master, program) = match spawn_program(program, cols, rows) {
+        let (master, mut program) = match spawn_program(program, cols, rows) {
             Ok(p) => p,
             Err(e) => return e,
         };
@@ -510,11 +532,13 @@ impl Serve {
             cols.to_string(),
             rows.to_string(),
             history.to_string(),
+            (if self.dark { "dark" } else { "light" }).to_string(),
         ];
         match self.plant {
             Plant::RepliesSecret | Plant::RepliesInSt => host_args.push("answers".into()),
             Plant::QueriesDropped => host_args.push("queries_dropped".into()),
             Plant::ScrollbackInRows => host_args.push("scrollback_in_rows".into()),
+            Plant::StatusHost(p) => host_args.push(p.into()),
             _ => {}
         }
         let host = Command::new(std::env::current_exe().unwrap_or_default())
@@ -525,7 +549,11 @@ impl Serve {
             .spawn();
         let mut host = match host {
             Ok(h) => h,
-            Err(e) => return json!({"code": "spawn_failed", "what": e.to_string()}),
+            Err(e) => {
+                let _ = program.kill();
+                let _ = program.wait();
+                return json!({"code": "spawn_failed", "what": e.to_string()});
+            }
         };
         let master: Master = Arc::new(Mutex::new(Arc::new(master)));
         let stream = Arc::new(Stream {
@@ -534,7 +562,7 @@ impl Serve {
             reading: Mutex::new(()),
         });
         let to_host = File::from(OwnedFd::from(host.stdin.take().expect("piped")));
-        let replies: Replies = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
+        let replies: Replies = Arc::new((Mutex::new(Answers::default()), Condvar::new()));
         let program_pid = program.id();
         self.spawn_reader(Arc::clone(&master), program_pid, Arc::clone(&stream));
         self.spawn_writer(Arc::clone(&stream), to_host);
@@ -763,8 +791,8 @@ impl Serve {
     }
 
     /// The host's answers: `A n` for bytes applied, `R <hex>` for its answers to the program's
-    /// queries, written to the program as they come, `S <hex>` for a program-status report,
-    /// kept as a reading on the terminal's session, `C <end>` for a clipboard read only the
+    /// queries, written to the program as they come, `S <hex>` for a program-status report the
+    /// host kept, `<state>;<reading>`, kept as a reading on the terminal's session, `C <end>` for a clipboard read only the
     /// planted host reports, and one JSON line per query.
     fn spawn_host_reader(
         &self,
@@ -829,10 +857,13 @@ impl Serve {
                 } else {
                     let v = serde_json::from_str(&line).unwrap_or(Value::Null);
                     let (q, cv) = &*replies;
-                    q.lock().expect("replies").push_back(v);
+                    q.lock().expect("replies").queued.push_back(v);
                     cv.notify_all();
                 }
             }
+            let (q, cv) = &*replies;
+            q.lock().expect("replies").gone = true;
+            cv.notify_all();
         });
     }
 
@@ -841,6 +872,9 @@ impl Serve {
         let Some(t) = self.terms.get(id) else {
             return json!({"code": "unknown_terminal"});
         };
+        if t.replies.0.lock().expect("replies").gone {
+            return json!({"code": "host_gone"});
+        }
         // The query goes after what the stream already holds, so its answer reads them.
         {
             let mut f = t.stream.flow.lock().expect("flow");
@@ -851,13 +885,16 @@ impl Serve {
         let (lock, cv) = &*t.replies;
         let mut r = lock.lock().expect("replies");
         loop {
-            if let Some(v) = r.pop_front() {
+            if let Some(v) = r.queued.pop_front() {
                 return v;
+            }
+            if r.gone {
+                return json!({"code": "host_gone"});
             }
             let (g, timeout) = cv
                 .wait_timeout(r, Duration::from_secs(600))
                 .expect("replies");
-            if timeout.timed_out() && g.is_empty() {
+            if timeout.timed_out() && g.queued.is_empty() {
                 return json!({"code": "host_gone"});
             }
             r = g;
@@ -1252,19 +1289,23 @@ impl Serve {
             unsafe { libc::kill(window.id() as libc::pid_t, libc::SIGKILL) };
             let _ = window.wait();
         }
-        for (_, mut t) in std::mem::take(&mut self.terms) {
-            let mut program = t.program.lock().expect("program").take();
-            for child in std::iter::once(&mut t.host).chain(program.as_mut()) {
-                let pid = child.id() as libc::pid_t;
-                // SAFETY: kill on a PID this process started and has not reaped, so it is still
-                // that child's.
-                unsafe {
-                    libc::kill(pid, libc::SIGCONT);
-                    libc::kill(pid, libc::SIGKILL);
-                }
-                let _ = child.wait();
-            }
+        for (_, t) in std::mem::take(&mut self.terms) {
+            end(t);
         }
+    }
+}
+
+fn end(mut t: Term) {
+    let mut program = t.program.lock().expect("program").take();
+    for child in std::iter::once(&mut t.host).chain(program.as_mut()) {
+        let pid = child.id() as libc::pid_t;
+        // SAFETY: kill on a PID this process started and has not reaped, so it is still
+        // that child's.
+        unsafe {
+            libc::kill(pid, libc::SIGCONT);
+            libc::kill(pid, libc::SIGKILL);
+        }
+        let _ = child.wait();
     }
 }
 
@@ -1353,16 +1394,11 @@ fn record_events(path: &str) -> Vec<Value> {
     read().unwrap_or_default()
 }
 
-/// A program-status report (`state[;text]`) as a reading on its session in the record: a signal
-/// only, never a state. The planted twin also sets the session's state from it.
+/// A program-status report the host kept (`<state>;<reading>`, #2615) as a reading on its session
+/// in the record: a signal only, never a state. The planted twin also sets the session's state.
 fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: bool) {
-    // A reading is a line on the session's row: its first 200 characters.
-    let report: String = report.chars().take(200).collect();
-    let (state, text) = report.split_once(';').unwrap_or((&report, ""));
-    let reading = match text {
-        "" => format!("its terminal's program reports {state}"),
-        t => format!("its terminal's program reports {state}: {t}"),
-    };
+    let (state, reading) = report.split_once(';').unwrap_or(("", report));
+    let reading = reading.to_string();
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);

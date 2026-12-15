@@ -79,6 +79,7 @@ pub(crate) fn read_light_in(
     if l.fill && l.shadow {
         return refused("out_of_range", field("shadow"));
     }
+    l.function = crate::light_fn::read(l.kind, params, &field)?;
     l.receivers = names(params.get("receivers"), &field("receivers"))?;
     l.casters = names(params.get("casters"), &field("casters"))?;
     let from_file = params.get("power").and_then(Value::as_str) == Some("from_file");
@@ -158,13 +159,7 @@ pub(crate) fn read_light_in(
 
 /// `bytes` parsed once per hash in `memo`, however many frames read them.
 fn parsed(sha: &str, bytes: &[u8], memo: &Memo) -> Result<Arc<Distribution>, &'static str> {
-    let mut seen = memo.ies.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(t) = seen.get(sha) {
-        return Ok(t.clone());
-    }
-    let table = Arc::new(ies::parse(sha, &String::from_utf8_lossy(bytes))?);
-    seen.insert(sha.to_string(), table.clone());
-    Ok(table)
+    memo.table(sha, || ies::parse(sha, &String::from_utf8_lossy(bytes)))
 }
 
 /// The ids a list of collections holds; an unknown name is `ref_unresolved` at `path`.

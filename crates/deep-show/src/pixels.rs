@@ -280,8 +280,7 @@ impl Hub<'_> {
                     .prepare(
                         doc.as_object()?,
                         t,
-                        &hub.look.light,
-                        hub.look.status.as_ref(),
+                        &hub.look,
                         &hub.record(),
                         &hub.scenario.evidence,
                     )

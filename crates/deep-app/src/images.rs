@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_images::{Key, Queue, Shown, Store};
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 /// A thumbnail as the window takes it: its sprite, with the one it replaced, or why it failed.
 type Thumbnail = Result<(Arc<RenderImage>, Option<Arc<RenderImage>>), ImageCacheError>;
@@ -81,7 +81,7 @@ impl Thumbnails {
         }
         let bytes = bgra.len() as u64;
         let frame = image::RgbaImage::from_raw(level.size[0], level.size[1], bgra)?;
-        let image = Arc::new(RenderImage::new([image::gpui::frame(frame)]));
+        let image = Arc::new(RenderImage::new([image::shell::frame(frame)]));
         let replaced = self.made.remove(path);
         self.made
             .insert(path.clone(), (level.sha256, image.clone()), bytes);

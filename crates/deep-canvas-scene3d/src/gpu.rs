@@ -16,6 +16,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("coat_normal", "vec3<f32>", Some("coat")),
     ("coat_roughness", "f32", Some("coat")),
     ("diffuse_roughness", "f32", Some("diffuse_roughness")),
+    ("iridescence", "f32", Some("iridescence/weight")),
     ("iridescence_thickness", "f32", Some("iridescence/weight")),
     ("normal", "vec3<f32>", None),
     ("occlusion", "f32", None),
@@ -25,6 +26,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("specular_color", "vec3<f32>", Some("specular_color")),
     ("specular_level", "f32", None),
     ("subsurface", "f32", Some("subsurface/weight")),
+    ("thickness", "f32", Some("absorption/thickness")),
     ("translucency", "f32", Some("translucency/amount")),
     ("transmission", "f32", Some("transmission")),
 ];
@@ -34,11 +36,13 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
 pub const TABLE_LOBES: &[&str] = &[
     "anisotropy",
     "diffuse_roughness",
+    "iridescence",
     "iridescence_thickness",
     "sheen",
     "sheen_color",
     "sheen_roughness",
     "subsurface",
+    "thickness",
     "translucency",
     "transmission",
 ];
@@ -55,8 +59,14 @@ pub fn writes(item: &Value, outputs: &[&str]) -> bool {
 
 /// The WGSL type a material operator writes scene3d's output `name` as, if it is one.
 pub fn output_type(name: &str) -> Option<&'static str> {
-    OUTPUTS.iter().find(|o| o.0 == name).map(|o| o.1)
+    OUTPUTS
+        .iter()
+        .find(|o| o.0 == name)
+        .map(|o| o.1)
+        .or_else(|| MOVED_AND_FILTERED.contains(&name).then_some("vec3<f32>"))
 }
+
+pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "filter"];
 
 /// The part's own values a light response reads beside the light's (#485: "the operator's own
 /// outputs"): each as the part's operator left it, or its material's where it wrote none.
@@ -143,14 +153,53 @@ pub fn functions() -> Map<String, Value> {
 /// (∂h/∂x r1 + ∂h/∂y r2) × strength), given in the tangent frame the renderer rebuilds the normal
 /// in, its bitangent cross(n, t) times the frame's handedness; (0, 0, 1) where there is no tangent.
 fn bump() -> Value {
+    let (far_m, step_m_per_px, least_squared_length) = (1e18, 1e8, 1e-37);
     let steps: Vec<(&str, &str, Value)> = vec![
         ("p", "position@1", json!({"space": "world"})),
         ("n0", "normal@1", json!({"space": "world"})),
-        ("n", "normalize@1", json!({"x": "n0"})),
-        ("sx", "ddx@1", json!({"x": "p"})),
-        ("sy", "ddy@1", json!({"x": "p"})),
-        ("hx", "ddx@1", json!({"x": "height"})),
-        ("hy", "ddy@1", json!({"x": "height"})),
+        ("nl", "dot@1", json!({"a": "n0", "b": "n0"})),
+        (
+            "nl1",
+            "max@1",
+            json!({"a": "nl", "b": least_squared_length}),
+        ),
+        ("ni", "inverse_sqrt@1", json!({"x": "nl1"})),
+        ("nu", "mul@1", json!({"a": "n0", "b": "ni"})),
+        ("n", "clamp@1", json!({"x": "nu", "lo": -1.0, "hi": 1.0})),
+        (
+            "pc",
+            "clamp@1",
+            json!({"x": "p", "lo": -far_m, "hi": far_m}),
+        ),
+        ("sx0", "ddx@1", json!({"x": "pc"})),
+        ("sy0", "ddy@1", json!({"x": "pc"})),
+        (
+            "sx",
+            "clamp@1",
+            json!({"x": "sx0", "lo": -step_m_per_px, "hi": step_m_per_px}),
+        ),
+        (
+            "sy",
+            "clamp@1",
+            json!({"x": "sy0", "lo": -step_m_per_px, "hi": step_m_per_px}),
+        ),
+        (
+            "hc",
+            "clamp@1",
+            json!({"x": "height", "lo": -far_m, "hi": far_m}),
+        ),
+        ("hx0", "ddx@1", json!({"x": "hc"})),
+        ("hy0", "ddy@1", json!({"x": "hc"})),
+        (
+            "hx",
+            "clamp@1",
+            json!({"x": "hx0", "lo": -step_m_per_px, "hi": step_m_per_px}),
+        ),
+        (
+            "hy",
+            "clamp@1",
+            json!({"x": "hy0", "lo": -step_m_per_px, "hi": step_m_per_px}),
+        ),
         ("r1", "cross@1", json!({"a": "sy", "b": "n"})),
         ("r2", "cross@1", json!({"a": "n", "b": "sx"})),
         ("det", "dot@1", json!({"a": "sx", "b": "r1"})),
@@ -163,7 +212,15 @@ fn bump() -> Value {
         ("ad", "abs@1", json!({"x": "det"})),
         ("nd", "mul@1", json!({"a": "n", "b": "ad"})),
         ("nb0", "sub@1", json!({"a": "nd", "b": "grad"})),
-        ("nb", "normalize@1", json!({"x": "nb0"})),
+        ("bl", "dot@1", json!({"a": "nb0", "b": "nb0"})),
+        (
+            "bl1",
+            "max@1",
+            json!({"a": "bl", "b": least_squared_length}),
+        ),
+        ("bi", "inverse_sqrt@1", json!({"x": "bl1"})),
+        ("bu", "mul@1", json!({"a": "nb0", "b": "bi"})),
+        ("nb", "clamp@1", json!({"x": "bu", "lo": -1.0, "hi": 1.0})),
         ("tg", "tangent@1", json!({})),
         ("tv", "split@1", json!({"x": "tg", "pick": "xyz"})),
         ("tw", "split@1", json!({"x": "tg", "pick": "w"})),
@@ -236,7 +293,7 @@ pub fn register(r: &mut Registrar) {
         );
     }
     // #485: the light loop's responses, each the radiance it reads, and the vertex offset.
-    for name in ["light", "ambient", "vertex_offset"] {
+    for name in ["light", "ambient", "vertex_offset", "filter"] {
         r.entry(
             "gpu.output@1",
             &format!("material.{name}"),

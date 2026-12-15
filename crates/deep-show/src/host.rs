@@ -1,12 +1,12 @@
-//! Issue #402: the panel host for a terminal (`deep-show host <cols> <rows> <history> [planted]`),
-//! a process of its own, apart from the hub. It holds the terminal's emulator and cell grid and
-//! takes the program's output through its stream, on stdin, framed: `D` and the bytes the
-//! program wrote, `X` when the program's modes are reset (#990: it exited, or the shell took its
-//! terminal back), or `Q` and a query (its grid, rows of it, its modes, or a resize), answered on
-//! stdout as one JSON line, after every byte that came before it in the stream is applied. After
-//! each `D` frame it writes `R <hex>`, the emulator's answers to the program's queries in their
-//! order, for the hub to write to the program, `S <hex>` for each program-status report, and
-//! `A <bytes applied>`.
+//! Issue #402: the panel host for a terminal (`deep-show host <cols> <rows> <history> <appearance>
+//! [planted]`), a process of its own, apart from the hub. It holds the terminal's emulator and
+//! cell grid and takes the program's output through its stream, on stdin, framed: `D` and the
+//! bytes the program wrote, `X` when the program's modes are reset (#990: it exited, or the shell
+//! took its terminal back), or `Q` and a query (its grid, rows of it, its modes, or a resize),
+//! answered on stdout as one JSON line, after every byte that came before it in the stream is
+//! applied. After each `D` frame it writes `R <hex>`, the emulator's answers to the program's
+//! queries in their order, for the hub to write to the program, `S <state>;<reading>` in hex for
+//! each program-status report it keeps as a record (#2615; `status_records` reads them), and `A n`.
 //!
 //! A clipboard read through the terminal's escape is counted and never answered. Only the planted
 //! twins report each read (`C <terminator>`) for the hub to answer, or drop every answer.
@@ -16,9 +16,10 @@ use std::io::{BufWriter, Read, Write};
 use std::time::{Duration, Instant};
 
 use deep_canvas_cells::emulator::Terminal;
+use deep_canvas_cells::status::{self, Dropped, Records, Report};
 use serde_json::{json, Value};
 
-use crate::terminal::{cell_json, grid_json, Colors};
+use crate::terminal::{appearance, cell_json, grid_json, with_runs, Colors};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -30,10 +31,14 @@ pub fn run(args: &[String]) -> i32 {
     let (Some(cols), Some(rows), Some(history)) = (n(1), n(2), n(3)) else {
         return 2;
     };
-    let planted = args.get(4).map(String::as_str);
+    let (dark, planted) = (
+        args.get(4).is_some_and(|a| a == "dark"),
+        args.get(5).map(String::as_str),
+    );
     let mut term = Terminal::new(cols as u16, rows as u16, history);
     // The look's terminal colors, as the hub draws them (#1003), and OSC 10 and 11 answer.
-    let colors = Colors::of(&crate::hub::shipped_look());
+    let look = crate::hub::shipped_look();
+    let mut colors = Colors::of(&look, dark);
     term.colors = colors.defaults();
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
@@ -41,6 +46,8 @@ pub fn run(args: &[String]) -> i32 {
     let mut out = BufWriter::new(stdout.lock());
     let mut applied: u64 = 0;
     let mut answered = 0usize;
+    let mut records = Records::default();
+    let mut status_answers = 0u64;
     let mut update_opened: Option<(u64, Instant)> = None;
     let mut rows_kept_whole = VecDeque::new();
     let mut head = [0u8; 5];
@@ -77,12 +84,28 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
                 applied += len as u64;
-                let replies = std::mem::take(&mut term.replies);
+                let mut replies = std::mem::take(&mut term.replies);
                 if !replies.is_empty() && planted != Some("queries_dropped") {
+                    let answers = replies
+                        .windows(status::ANSWER.len())
+                        .filter(|w| *w == status::ANSWER.as_bytes())
+                        .count();
+                    status_answers += answers as u64;
+                    if planted == Some("status_query_old_form") && answers > 0 {
+                        replies = String::from_utf8_lossy(&replies)
+                            .replace(status::ANSWER, "\x1b]7501;working;blocked;done;failed")
+                            .into_bytes();
+                    }
                     let _ = writeln!(out, "R {}", hex(&replies));
                 }
-                for status in std::mem::take(&mut term.statuses) {
-                    let _ = writeln!(out, "S {}", hex(status.as_bytes()));
+                for sent in std::mem::take(&mut term.statuses) {
+                    if let Some((report, reading)) = kept(&sent, planted) {
+                        let line = format!("{};{reading}", report.state);
+                        if report.state != "clear" {
+                            let _ = writeln!(out, "S {}", hex(line.as_bytes()));
+                        }
+                        records.apply(report);
+                    }
                 }
                 if planted == Some("answers") {
                     for (_, end) in &term.queries[answered..] {
@@ -92,10 +115,28 @@ pub fn run(args: &[String]) -> i32 {
                 }
                 let _ = writeln!(out, "A {applied}");
             }
-            b'X' => term.reset_modes(),
+            b'X' => {
+                term.reset_modes();
+                records.ended();
+            }
             b'Q' => {
                 let q: Value = serde_json::from_slice(&buf).unwrap_or(Value::Null);
-                let reply = query(&mut term, &q, &colors);
+                let reply = match q.as_object().map(appearance) {
+                    Some(None) => json!({"code": "bad_input"}),
+                    Some(Some(Some(dark))) => {
+                        colors = Colors::of(&look, dark);
+                        term.colors = colors.defaults();
+                        query(&mut term, &q, &colors)
+                    }
+                    _ if q.get("q").and_then(Value::as_str) == Some("status_records") => json!({
+                        "records": records.all().map(|r| json!({
+                            "id": r.id, "state": r.state, "kind": r.kind, "app": r.app,
+                            "msg": r.msg, "title": r.title, "progress": r.progress,
+                        })).collect::<Vec<_>>(),
+                        "answered": status_answers,
+                    }),
+                    _ => query(&mut term, &q, &colors),
+                };
                 let _ = writeln!(out, "{reply}");
             }
             _ => return 2,
@@ -104,12 +145,56 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
+pub const PLANTED: [&str; 7] = [
+    "status_query_old_form",
+    "status_reader_old_form",
+    "status_keeps_no_state",
+    "status_keeps_unknown_state",
+    "status_keeps_deep_id",
+    "status_keeps_control_msg",
+    "status_keeps_oversize",
+];
+
+fn kept(sent: &str, planted: Option<&str>) -> Option<(Report, String)> {
+    let (bytes, body) = sent.split_once(';')?;
+    let bytes = bytes.parse().unwrap_or(usize::MAX);
+    let report = match (status::read(bytes, body), planted) {
+        (Ok(r), _) => r,
+        (Err(Dropped::NoState), Some("status_keeps_no_state"))
+        | (Err(Dropped::UnknownState), Some("status_keeps_unknown_state"))
+        | (Err(Dropped::Id), Some("status_keeps_deep_id"))
+        | (Err(Dropped::Text), Some("status_keeps_control_msg"))
+        | (Err(Dropped::Size), Some("status_keeps_oversize")) => Report {
+            id: String::new(),
+            state: body.to_string(),
+            kind: None,
+            app: None,
+            progress: None,
+            msg: None,
+            title: None,
+        },
+        (Err(_), _) => return None,
+    };
+    let reading = match planted {
+        Some("status_reader_old_form") => {
+            let body: String = body.chars().take(status::READING_CHARS).collect();
+            match body.split_once(';') {
+                None => format!("its terminal's program reports {body}"),
+                Some((state, t)) => format!("its terminal's program reports {state}: {t}"),
+            }
+        }
+        _ => status::reading(&report),
+    };
+    Some((report, reading))
+}
+
 fn query(term: &mut Terminal, q: &Value, colors: &Colors) -> Value {
     let n = |k: &str| q.get(k).and_then(Value::as_u64);
     match q.get("q").and_then(Value::as_str) {
         Some("cells") => {
             let mut g = grid_json(term, 0);
             g["vsync"] = Value::Null;
+            with_runs(&mut g, term, colors, |cell| cell_json(cell, colors, None));
             g
         }
         Some("cell") => {

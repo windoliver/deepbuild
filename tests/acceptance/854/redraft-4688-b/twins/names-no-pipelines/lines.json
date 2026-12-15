@@ -1,0 +1,8 @@
+{
+  "benchmarks/canvas-judge.mjs": [
+    {
+      "find": ["    return [first.length ? `pipelines compiled on the first frame: ${first.join(', ')}` : 'no pipeline compiled on the first frame'];"],
+      "wrong": ["    return [first.length ? `${first.length} pipelines compiled on the first frame` : 'no pipeline compiled on the first frame'];"]
+    }
+  ]
+}

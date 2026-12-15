@@ -3961,6 +3961,7 @@ export interface AdapterFactsV2 {
   };
   transcripts: {
     readBy: AdapterFactsV2Text;
+    anywhere?: boolean;
     conformance: AdapterFactsV2Text;
     home: Array<AdapterFactsV2Text>;
     path: AdapterFactsV2Text;
@@ -10181,6 +10182,47 @@ export interface BriefMade {
     words?: string;
     links?: Array<string>;
     files?: Array<string>;
+    reason?: string;
+    project?: string;
+    folder?: string;
+    repo?: string;
+    clone?: string;
+    there?: boolean;
+    title?: string;
+    number?: number;
+    tasks?: Array<number>;
+    index?: number;
+    ask?: string;
+    round?: number;
+  };
+  evidence?: Array<string>;
+}
+
+/** brief.made@2 */
+export interface BriefMadeV2 {
+  v: 2;
+  id: string;
+  kind: "brief.made";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    step: "asked" | "refused" | "made" | "entered" | "applied" | "held" | "repeated";
+    key: string;
+    heading?: string;
+    words?: string;
+    links?: Array<string>;
+    files?: Array<string>;
+    attached?: Array<{
+      path: string;
+      sha256: string;
+      size: number;
+      excerpt: string;
+    }>;
     reason?: string;
     project?: string;
     folder?: string;

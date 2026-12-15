@@ -1,0 +1,8 @@
+{
+  "crates/deep-net/src/server.rs": [
+    {
+      "find": ["        let late = self.next > 0 && !self.cfg.join_in_progress;"],
+      "wrong": ["        let late = self.next > 0;"]
+    }
+  ]
+}

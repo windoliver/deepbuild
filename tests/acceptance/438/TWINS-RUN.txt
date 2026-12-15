@@ -1,0 +1,19 @@
+#438 planted twins, run by the implementer against the implementation (deep-gpu run --planted <name>), Dec 7 2026,
+macOS on Metal, one run of each file (vitest run --root tests/acceptance/438 --no-file-parallelism).
+
+simplify_keeps_falling_level (AC1 #438.0422de39)
+  ac1-levels-by-error.test.ts: 3 of 3 passed; the twin test passed: under the plant the refusal check fails naming level 2.
+
+collection_proxy_ignores_member_edit (AC2 #438.69e3e6aa)
+  ac2-collection-proxy.test.ts (after the projection redraft 88768b3b1): 3 of 3 passed; the twin test passed: under the
+  plant the stale check fails naming "after member w2 moves".
+
+merge_shares_by_positions (AC3 #438.02977eb0)
+  ac3-merge-attributes.test.ts: 2 of 2 passed; the twin test passed: under the plant the check fails naming
+  "member b: TEXCOORD_0".
+
+probe_copies_reported_errors (AC4 #438.0e774ada)
+  ac4-measured-errors.test.ts (after the projection redraft 88768b3b1): 3 of 3 passed; the twin test passed: under the
+  plant the check fails naming "rock draws level".
+
+Without a plant every criterion's own tests pass in the same runs; AC5 passes on the recorded taste call (TASTE.json).

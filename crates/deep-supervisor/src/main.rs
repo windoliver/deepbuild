@@ -1,6 +1,6 @@
 fn main() {
     #[cfg(unix)]
     std::process::exit(deep_supervisor::cli::run());
-    #[cfg(not(unix))]
-    std::process::exit(2);
+    #[cfg(windows)]
+    std::process::exit(deep_supervisor::windows::run());
 }

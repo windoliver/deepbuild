@@ -259,13 +259,18 @@ mod tests {
         let s = &t.samples[0];
         let bytes = &file[s.offset as usize..(s.offset + u64::from(s.size)) as usize];
         assert_eq!(crate::color::depth(&t.entry.fourcc, Some(&config)), 12);
-        let worker = apple::decode_video(
+        let mut worker = Vec::new();
+        apple::decode_video(
             t.entry.fourcc,
             Some(&config),
             (64, 64),
-            &[(0, bytes.to_vec())],
+            &[(0, bytes)],
             false,
-            (12, false),
+            (12, false, false),
+            &mut |p| {
+                worker.push(p);
+                Ok(())
+            },
         )
         .unwrap();
         assert_eq!(crate::sha256(&worker[0].planes), ffmpeg);

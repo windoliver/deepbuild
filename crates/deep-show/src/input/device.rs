@@ -18,6 +18,12 @@ pub(crate) fn plant(twin: &str) -> Option<&'static str> {
     if twin == ROUTER_PLANT {
         return Some(ROUTER_PLANT);
     }
+    if let Some(p) = crate::input::hands::session::PLANTS
+        .into_iter()
+        .find(|p| *p == twin)
+    {
+        return Some(p);
+    }
     deep_canvas_input::module::started_as(twin)
 }
 
@@ -28,15 +34,18 @@ pub(crate) fn planted(name: &str) -> bool {
 
 pub(crate) fn backed() -> Vec<&'static str> {
     let without_motion = cfg!(feature = "test-leave-out-motion-backend");
-    ["pen@1", "touches@1", "motion@1", "midi@1"]
+    let without_camera =
+        cfg!(feature = "test-leave-out-camera-backend") || !cfg!(target_os = "macos");
+    ["pen@1", "touches@1", "motion@1", "midi@1", classes::HANDS]
         .into_iter()
         .filter(|c| !(without_motion && *c == "motion@1"))
+        .filter(|c| !(without_camera && *c == classes::HANDS))
         .collect()
 }
 
 pub(crate) fn admitted() -> Vec<&'static str> {
     match planted("opens_without_backend") {
-        true => vec!["pen@1", "touches@1", "motion@1", "midi@1"],
+        true => vec!["pen@1", "touches@1", "motion@1", "midi@1", classes::HANDS],
         false => backed(),
     }
 }
@@ -63,7 +72,7 @@ pub(crate) fn replayed(read: &[Value], reads_the_device: bool) -> Vec<Value> {
 
 #[derive(Default)]
 pub(crate) struct Viewer {
-    live: BTreeMap<String, Value>,
+    pub(crate) live: BTreeMap<String, Value>,
 }
 
 struct Installed {
@@ -84,7 +93,11 @@ fn refusal(code: &str, class: &str, why: String) -> Value {
     json!({"code": code, "class": class, "why": why})
 }
 
-fn readers<'a>(form: &'a Value, class: &str, from: Option<&str>) -> Vec<(&'a str, bool)> {
+pub(crate) fn readers<'a>(
+    form: &'a Value,
+    class: &str,
+    from: Option<&str>,
+) -> Vec<(&'a str, bool)> {
     let controls = form.get("controls").and_then(Value::as_object);
     (controls.into_iter().flatten())
         .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some("device"))
@@ -325,6 +338,46 @@ impl Hub<'_> {
             .collect()
     }
 
+    pub(crate) fn bridged(
+        &self,
+        plugin: &str,
+        payload: &Value,
+    ) -> Result<(String, Class, Vec<u8>, Value), Value> {
+        let name = payload
+            .get("class")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let installed = self.ring_installed(plugin);
+        let class = match self.ports.devices.classes.get(&name) {
+            Some(i) if i.plugin == plugin => Some(i.class.clone()),
+            Some(_) => None,
+            None => classes::named(&name).filter(|_| installed),
+        };
+        let Some(class) = class.filter(|_| installed) else {
+            return Err(refusal(
+                "not_installed",
+                &name,
+                format!("{plugin} has no bridge installed for {name}"),
+            ));
+        };
+        let Some(bytes) = payload
+            .get("bytes")
+            .and_then(Value::as_str)
+            .and_then(classes::unhex)
+        else {
+            return Err(refusal(
+                "bad_input",
+                &name,
+                "the payload holds no bytes in hex".into(),
+            ));
+        };
+        let value = class
+            .decode(&bytes, !planted("class_kit_skips_range"))
+            .map_err(|r| r.to_json())?;
+        Ok((name, class, bytes, value))
+    }
+
     pub(crate) fn bridge_call(&mut self, c: &Map<String, Value>) -> Value {
         let started = Instant::now();
         let plugin = c
@@ -333,38 +386,9 @@ impl Hub<'_> {
             .unwrap_or("")
             .to_string();
         let payload = c.get("payload").cloned().unwrap_or(Value::Null);
-        let name = payload
-            .get("class")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let installed = self.ring_installed(&plugin);
-        let class = match self.ports.devices.classes.get(&name) {
-            Some(i) if i.plugin == plugin => Some(i.class.clone()),
-            Some(_) => None,
-            None => classes::named(&name).filter(|_| installed),
-        };
-        let Some(class) = class.filter(|_| installed) else {
-            return refusal(
-                "not_installed",
-                &name,
-                format!("{plugin} has no bridge installed for {name}"),
-            );
-        };
-        let Some(bytes) = payload
-            .get("bytes")
-            .and_then(Value::as_str)
-            .and_then(classes::unhex)
-        else {
-            return refusal(
-                "bad_input",
-                &name,
-                "the payload holds no bytes in hex".into(),
-            );
-        };
-        let value = match class.decode(&bytes, !planted("class_kit_skips_range")) {
-            Ok(v) => v,
-            Err(r) => return r.to_json(),
+        let (name, class, bytes, value) = match self.bridged(&plugin, &payload) {
+            Ok(b) => b,
+            Err(r) => return r,
         };
         let now = self.now;
         let focused = self.ring_focus().and_then(|p| self.panel_doc(&p));
@@ -460,6 +484,9 @@ impl Hub<'_> {
         if c.get("seam").and_then(Value::as_str) != Some("input") {
             return json!({"code": "bad_input", "path": "seam"});
         }
+        if let Some(reply) = self.hands_suite(c) {
+            return reply;
+        }
         if c.get("part").and_then(Value::as_str) == Some("lock") {
             let backend = c.get("backend").and_then(Value::as_str).unwrap_or("");
             let motions = c
@@ -467,7 +494,8 @@ impl Hub<'_> {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            return crate::input::lock::part(backend, &motions, planted("macos_cursor_attached"));
+            let attached = planted("macos_cursor_attached");
+            return crate::input::lock::part(backend, &motions, attached, c.get("record"));
         }
         let name = c.get("class").and_then(Value::as_str).unwrap_or("");
         let class = classes::named(name).or_else(|| {

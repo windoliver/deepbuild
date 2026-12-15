@@ -24,7 +24,7 @@ fn lines(modifiers: Value, t: i64) -> Vec<Line> {
     );
     let mut labels = Labels::new();
     let scene = evaluate(&doc(modifiers), t, &look, &mut labels).unwrap();
-    scene.layers.into_iter().flat_map(|l| l.lines).collect()
+    scene.layers.iter().flat_map(|l| l.lines.clone()).collect()
 }
 
 #[test]

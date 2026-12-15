@@ -47,11 +47,20 @@ struct Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     /// A render began in the slot.
-    Drawn { frame: u64, slot: usize },
+    Drawn {
+        frame: u64,
+        slot: usize,
+    },
     /// The GPU signalled the slot's render done (its `gpu_done` fence).
-    GpuDone { frame: u64, slot: usize },
+    GpuDone {
+        frame: u64,
+        slot: usize,
+    },
     /// The UI thread latched the slot for the window.
-    Shown { frame: u64, slot: usize },
+    Shown {
+        frame: u64,
+        slot: usize,
+    },
     /// A GPUI frame command buffer that samples the slot, holding `frame`, was committed.
     Sampled {
         frame: u64,
@@ -59,13 +68,27 @@ pub enum Mark {
         buffer: u64,
     },
     /// That command buffer completed, after `gpu_ns` on the GPU.
-    Completed { buffer: u64, gpu_ns: u64 },
+    Completed {
+        buffer: u64,
+        gpu_ns: u64,
+    },
     /// The slot was released (its `released` fence) and is free again.
-    Released { slot: usize },
+    Released {
+        slot: usize,
+    },
     /// A ready slot was passed over for a newer one and freed without being shown.
-    Dropped { frame: u64, slot: usize },
+    Dropped {
+        frame: u64,
+        slot: usize,
+    },
     /// No slot was free, so the frame was skipped.
-    Skipped { frame: u64 },
+    Skipped {
+        frame: u64,
+    },
+    Abandoned {
+        frame: u64,
+        slot: usize,
+    },
 }
 
 pub struct Ring {
@@ -146,6 +169,10 @@ impl Ring {
         self.slots[slot].state
     }
 
+    pub fn frame(&self, slot: usize) -> Option<u64> {
+        self.slots[slot].frame
+    }
+
     /// The window's new size. A slot drawn at the old size is never shown again; the renderer
     /// reallocates each slot lazily, when it next begins a render in it.
     pub fn resize(&mut self, size: [u32; 2]) {
@@ -193,6 +220,13 @@ impl Ring {
             s.state = SlotState::Free;
             self.mark(Mark::GpuDone { frame, slot });
             self.mark(Mark::Dropped { frame, slot });
+        }
+    }
+
+    pub fn failed(&mut self, slot: usize) {
+        if self.slots[slot].state == SlotState::Rendering {
+            let frame = self.slots[slot].frame.unwrap_or_default();
+            self.mark(Mark::Abandoned { frame, slot });
         }
     }
 
@@ -374,6 +408,7 @@ pub fn audit(record: &[Mark], slots: usize) -> Result<(), String> {
                 s.retiring = false;
             }
             Mark::Dropped { slot, .. } => seen[slot].on_screen = false,
+            Mark::Abandoned { .. } => {}
             Mark::Skipped { frame } => {
                 if let Some(slot) = seen
                     .iter()

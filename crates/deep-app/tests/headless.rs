@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 
 use deep_app::hosted::Hosted;
 use deep_app::{menu_bar_title, sessions, stocks, waiting_count, Spike, SESSION_COUNT};
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::{
-    point, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId, Entity, Point,
-    ScrollDelta, TestAppContext, WindowBounds, WindowOptions,
+use deep_shell::ui::test::TestWindowExt;
+use deep_shell::ui::{
+    point, px, size, AnyWindowHandle, Bounds, ElementId, Entity, Point, ScrollDelta,
+    TestAppContext, WindowBounds, WindowOptions,
 };
 
 fn panel_dir(agent: &str) -> PathBuf {
@@ -25,14 +25,13 @@ fn open(
     panel: Option<&str>,
 ) -> (AnyWindowHandle, Entity<Spike>, Option<Entity<Hosted>>) {
     cx.update(|cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
     });
     // The app's runtime: its component registry holds the canvas a panel draws its lines with.
     let runtime = deep_app::new_runtime().expect("panel runtime");
     let mut mounted = None;
     let (window, spike) = cx.update(|cx| {
-        gpui_kit::open_window(
+        deep_shell::ui::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
                     origin: Point::default(),
@@ -83,8 +82,9 @@ fn assert_has(tree: &str, text: &str) {
 
 /// Issue #79: the title bar carries the mark, and where no panel is mounted the welcome screen
 /// shows the lockup; a mounted panel takes the welcome screen's place.
-#[gpui_kit::test]
-fn mark_in_the_title_bar_and_the_welcome_screen(cx: &mut TestAppContext) {
+#[test]
+fn mark_in_the_title_bar_and_the_welcome_screen() {
+    let cx = &mut TestAppContext::single();
     let (window, _, _) = open(cx, None);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -94,8 +94,9 @@ fn mark_in_the_title_bar_and_the_welcome_screen(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-#[gpui_kit::test]
-fn a_panel_replaces_the_welcome_screen(cx: &mut TestAppContext) {
+#[test]
+fn a_panel_replaces_the_welcome_screen() {
+    let cx = &mut TestAppContext::single();
     let (window, _, _) = open(cx, Some("codex"));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -105,8 +106,9 @@ fn a_panel_replaces_the_welcome_screen(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-#[gpui_kit::test]
-fn session_list_count_and_report(cx: &mut TestAppContext) {
+#[test]
+fn session_list_count_and_report() {
+    let cx = &mut TestAppContext::single();
     let (window, spike, _) = open(cx, None);
     let expected = waiting_count(&sessions());
     assert_eq!(sessions().len(), SESSION_COUNT);
@@ -168,8 +170,9 @@ fn session_list_count_and_report(cx: &mut TestAppContext) {
 /// The menu-bar item is an NSStatusItem, which gpui's offscreen renderer can't capture and no
 /// test reads back; main.rs gives it `menu_bar_title`, checked here against the count the window
 /// draws.
-#[gpui_kit::test]
-fn menu_bar_count(cx: &mut TestAppContext) {
+#[test]
+fn menu_bar_count() {
+    let cx = &mut TestAppContext::single();
     let (window, _, _) = open(cx, None);
     let title = menu_bar_title(&sessions());
     assert_eq!(title, "143");
@@ -265,12 +268,14 @@ fn stocks_panel(agent: &str, cx: &mut TestAppContext) {
     assert_has(&end, &format!("{:.2}", prices[last]));
 }
 
-#[gpui_kit::test]
-fn claude_code_stocks_panel(cx: &mut TestAppContext) {
+#[test]
+fn claude_code_stocks_panel() {
+    let cx = &mut TestAppContext::single();
     stocks_panel("claude-code", cx);
 }
 
-#[gpui_kit::test]
-fn codex_stocks_panel(cx: &mut TestAppContext) {
+#[test]
+fn codex_stocks_panel() {
+    let cx = &mut TestAppContext::single();
     stocks_panel("codex", cx);
 }

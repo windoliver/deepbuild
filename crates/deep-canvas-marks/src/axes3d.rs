@@ -478,6 +478,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         path,
         what,
         fix_ops: None,
+        actual: None,
     };
     let items = doc.get("items").and_then(Value::as_object);
     let item_of = |k: &str| items.and_then(|m| m.get(k));

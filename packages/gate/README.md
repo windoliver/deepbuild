@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The core's gate runner (#29): which stops and calls make a claim, the floor every claim passes before any check runs, head trust, the lanes and queue on a virtual clock, and the real runs under `cpu.slot` leases. What calls it: the hub, from its stops. `packages/hub/src/stop-judging.ts` reads a stop as a claim through `claimsFor` and holds it to the floor's `validityGate`; `packages/hub/src/gate-runner.ts` runs the claim's checks, reads whose checks count through `ownChanges` and sets a timing check's failed run aside under load through `setAsideUnderLoad`, the rule `runTiming` keeps. Checks-command reads its masked-exit rule, github its head trust, checks-journey the tree a stack served and config-eval its error shape. Only tests call `lockDefinition`, `recomputeHash`, `floor`, `checkSource`, `runTiming`, `executeClaim`, `runHeavy`, `verdictMemory`, `pushRecordKit`, `runPushRecordKit` and `simulate`: the hub keeps its own definition hash (`packages/hub/src/ask-tasks.ts`) and its own scheduling, and #1982 tracks moving the hub onto them or taking them out.
+The core's gate runner (#29): which stops and calls make a claim, the floor every claim passes before any check runs, head trust, the lanes and queue on a virtual clock, and the real runs under `cpu.slot` leases. What calls it: the hub, from its stops. `packages/hub/src/stop-judging.ts` reads a stop as a claim through `claimsFor` and holds it to the floor's `validityGate`; `packages/hub/src/gate-runner.ts` runs the claim's checks, reads whose checks count through `ownChanges` and sets a timing check's failed run aside under load through `setAsideUnderLoad`, the rule `runTiming` keeps. Checks-command reads its masked-exit rule and its control format, the hub's shared runs that format, github its head trust, checks-journey the tree a stack served and config-eval its error shape. Only tests call `lockDefinition`, `recomputeHash`, `floor`, `checkSource`, `runTiming`, `executeClaim`, `runHeavy`, `verdictMemory`, `pushRecordKit`, `runPushRecordKit` and `simulate`: the hub keeps its own definition hash (`packages/hub/src/ask-tasks.ts`) and its own scheduling, and #1982 tracks moving the hub onto them or taking them out.
 
 ## Where new code goes
 
@@ -21,3 +21,4 @@ Core: only `@deepbuild/contracts`, `@deepbuild/leases`, `@deepbuild/verdicts`, `
 ## Deviations
 
 - `src/mask.ts`: the one masked-exit rule the core holds, moved here from `@deepbuild/checks-command` (#30), which now reads it from the core; keep it here.
+- `src/controls.ts`: the control's marker and blocks, moved here from `@deepbuild/checks-command` (#5493) so the hub's shared runs strip controls from a run's key without importing an extension; checks-command writes controls with it.

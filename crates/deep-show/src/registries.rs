@@ -38,7 +38,8 @@ impl Hub<'_> {
             .layout_entries
             .iter()
             .filter(|e| self.packs.all().any(|p| p.id.text() == e.pack));
-        self.packs
+        let mut out: Vec<SealedEntry> = self
+            .packs
             .all()
             .flat_map(|p| p.entries.iter())
             .chain(layouts)
@@ -47,7 +48,18 @@ impl Hub<'_> {
                 e.origin = self.pack_origin(&e.pack);
                 e
             })
-            .collect()
+            .collect();
+        let held: Vec<String> = out
+            .iter()
+            .filter(|e| e.registry == deep_canvas_sandbox::interfaces::REGISTRY)
+            .map(|e| e.name.clone())
+            .collect();
+        out.extend(
+            crate::sandbox::first_party_interfaces(&self.startup.sealed)
+                .into_iter()
+                .filter(|e| !held.contains(&e.name)),
+        );
+        out
     }
 
     /// Where an admitted pack, `owner/name@version`, came from: `agent` when the working agent
@@ -110,8 +122,10 @@ impl Hub<'_> {
                     .filter(|i| i["slot"] == interface)
                     .map(|i| {
                         let mut f = json!({"name": i["fill"], "kit": i["kit"]});
-                        if let Some(codes) = i.get("codes") {
-                            f["codes"] = codes.clone();
+                        for k in ["codes", "params", "outputs"] {
+                            if let Some(v) = i.get(k) {
+                                f[k] = v.clone();
+                            }
                         }
                         f
                     })

@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_scene3d_render::Profiler;
 
 use super::{timings, Effects};
@@ -12,7 +14,7 @@ impl Effects {
     pub(super) fn counts_job(&mut self, device: &Device, size: [u32; 2]) -> Job {
         if self.counts.as_ref().is_none_or(|c| c.0 != size) {
             let tex = target(device, "particles overdraw", size);
-            let view = tex.create_view(&Default::default());
+            let view = tex.counted_view(&Default::default());
             self.counts = Some((size, tex, view));
         }
         let into = self.counts.as_ref().expect("made above").2.clone();
@@ -53,9 +55,10 @@ pub fn profiler(device: &Device) -> Option<Profiler> {
 
 pub fn pass_ms(device: &Device, p: &Profiler) -> BTreeMap<String, f64> {
     let mut p = p.lock().unwrap_or_else(|e| e.into_inner());
-    let mut enc = device.device.create_command_encoder(&Default::default());
-    p.resolve_queries(&mut enc);
-    device.queue.submit([enc.finish()]);
+    let wait = "audit::pass_ms";
+    resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+        p.resolve_queries(enc)
+    });
     if p.end_frame().is_err() {
         return BTreeMap::new();
     }

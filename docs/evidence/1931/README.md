@@ -70,9 +70,9 @@ numbers.
 
 | Sheet | Left to right |
 |---|---|
-| ![orbit](pictures/sheet-orbit.png) | The orbit over its first turn, on the worked circle 2 m from the point; planted `inverse_square_one_over_r`, which falls inside it to 1.067 m; planted `check_admits_force_substeps` at `substeps: 4` over 8 s, which spirals out past it |
-| ![gyration](pictures/sheet-gyration.png) | The gyration over one turn, on the worked circle of 0.5 m between y = −1 m and 0 m; planted `magnetic_force_held` over 5 s from farther back, speeding up and spiralling out; planted `magnetic_b_cross_v`, the same circle on the +y side |
-| ![pair](pictures/sheet-pair.png) | One time a row from the top. Top: the pair released 0.7 m apart every 0.2 s for 2 s, then at 10 s, settling on the worked rest places; planted `lennard_jones_no_factor_2`, settling inside them at 0.500 m. Bottom: the pair released 1.3 m apart every 0.83 s for 10 s, which stays; planted `lennard_jones_no_cutoff`, which pulls it in to 0.561 m |
+| ![orbit](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1931/pictures/sheet-orbit.png?raw=true) | The orbit over its first turn, on the worked circle 2 m from the point; planted `inverse_square_one_over_r`, which falls inside it to 1.067 m; planted `check_admits_force_substeps` at `substeps: 4` over 8 s, which spirals out past it |
+| ![gyration](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1931/pictures/sheet-gyration.png?raw=true) | The gyration over one turn, on the worked circle of 0.5 m between y = −1 m and 0 m; planted `magnetic_force_held` over 5 s from farther back, speeding up and spiralling out; planted `magnetic_b_cross_v`, the same circle on the +y side |
+| ![pair](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1931/pictures/sheet-pair.png?raw=true) | One time a row from the top. Top: the pair released 0.7 m apart every 0.2 s for 2 s, then at 10 s, settling on the worked rest places; planted `lennard_jones_no_factor_2`, settling inside them at 0.500 m. Bottom: the pair released 1.3 m apart every 0.83 s for 10 s, which stays; planted `lennard_jones_no_cutoff`, which pulls it in to 0.561 m |
 
 The single pictures are `pictures/<world>[-<planted>]-<hash>.png`, named by the frame's hash. The films show the same
 strobes growing a step at a time: `pictures/film-orbit.mp4` (9 s), `pictures/film-gyration.mp4` (6 s) and

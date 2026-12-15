@@ -1,0 +1,789 @@
+{
+ "articulated/contact_friction/linked": {
+  "issues": [],
+  "step_hashes": "de893e3791dbd84e"
+ },
+ "articulated/frames/hinge": {
+  "issues": [],
+  "step_hashes": "b71d157836158ea5"
+ },
+ "articulated/frames/robot": {
+  "issues": [],
+  "step_hashes": "1cc6362b0dab0f1e"
+ },
+ "articulated/frames/slider": {
+  "issues": [],
+  "step_hashes": "3664df82e8e62f31"
+ },
+ "articulated/hinge_limit": {
+  "issues": [],
+  "step_hashes": "ecc7ffad9d1de393"
+ },
+ "articulated/hinge_motor": {
+  "issues": [],
+  "step_hashes": "9580e8de139eda81"
+ },
+ "articulated/hinge_motor_speed": {
+  "issues": [],
+  "step_hashes": "9580e8de139eda81"
+ },
+ "articulated/loaded_chain": {
+  "issues": [
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ]
+  ],
+  "step_hashes": "4139e1f86246ee07"
+ },
+ "articulated/pendulum_period": {
+  "issues": [],
+  "step_hashes": "d2b5a7f674e03e99"
+ },
+ "articulated/slider_motor_speed": {
+  "issues": [],
+  "step_hashes": "b355c47860306162"
+ },
+ "articulated/swing": {
+  "issues": [
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/contact_hz"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ],
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ]
+  ],
+  "step_hashes": "b901927222090f63"
+ },
+ "balloon_volume": {
+  "issues": [],
+  "step_hashes": "ed58e7d345b4c0d2"
+ },
+ "bar_period": {
+  "issues": [
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ]
+  ],
+  "step_hashes": "ca704f967eef3e16"
+ },
+ "bar_period_centre": {
+  "issues": [
+   [
+    "physics.small_body",
+    "solver/length_unit"
+   ]
+  ],
+  "step_hashes": "7e2f8c2c3a85a0f1"
+ },
+ "belt_level": {
+  "issues": [],
+  "step_hashes": "341b3733ace1c754"
+ },
+ "belt_reversed": {
+  "issues": [],
+  "step_hashes": "f448cf39c10fcf33"
+ },
+ "belt_tilted": {
+  "issues": [],
+  "step_hashes": "083808e1db259091"
+ },
+ "belt_turned": {
+  "issues": [],
+  "step_hashes": "e28029f7bf3c7dd0"
+ },
+ "bounce_average": {
+  "issues": [],
+  "step_hashes": "321ff105d03c8237"
+ },
+ "bounce_geometric": {
+  "issues": [],
+  "step_hashes": "9193a706475aac17"
+ },
+ "bounce_max": {
+  "issues": [],
+  "step_hashes": "1f765cc748c0894b"
+ },
+ "bounce_min": {
+  "issues": [],
+  "step_hashes": "d9d332874aa73a59"
+ },
+ "bounce_multiply": {
+  "issues": [],
+  "step_hashes": "99116499bd591354"
+ },
+ "box_slope_20": {
+  "issues": [],
+  "step_hashes": "b6d9b9646cbd78f8"
+ },
+ "box_slope_33": {
+  "issues": [],
+  "step_hashes": "bd4a018b19644f20"
+ },
+ "box_slope_33_centre": {
+  "issues": [],
+  "step_hashes": "bde2678040d4924f"
+ },
+ "box_slope_45_centre": {
+  "issues": [],
+  "step_hashes": "9d3df810cda644e0"
+ },
+ "buoyancy": {
+  "issues": [],
+  "step_hashes": "ffbe1fa076eeffa8"
+ },
+ "ccd_wall": {
+  "issues": [],
+  "step_hashes": "0f4b5b2e921827ae"
+ },
+ "character/grounded_0.04": {
+  "issues": [],
+  "step_hashes": "d4f44a9fbd6f83cd"
+ },
+ "character/grounded_0.07": {
+  "issues": [],
+  "step_hashes": "cb87dadd0ed97b5d"
+ },
+ "character/head_on": {
+  "issues": [],
+  "step_hashes": "931e7ecda3a7ef0a"
+ },
+ "character/into_standing": {
+  "issues": [],
+  "step_hashes": "59c303a652de7e91"
+ },
+ "character/jump": {
+  "issues": [],
+  "step_hashes": "188ecced73dd8932"
+ },
+ "character/sliding_30": {
+  "issues": [],
+  "step_hashes": "0de97fbbb798f73c"
+ },
+ "character/sliding_50": {
+  "issues": [],
+  "step_hashes": "632230805dd8835a"
+ },
+ "character/slope": {
+  "issues": [],
+  "step_hashes": "c02150831002b7b5"
+ },
+ "character/snap": {
+  "issues": [],
+  "step_hashes": "812fbe0927a75e35"
+ },
+ "character/step": {
+  "issues": [],
+  "step_hashes": "f5156e69a714cc95"
+ },
+ "contact_force/asleep": {
+  "issues": [],
+  "step_hashes": "250c719d7a67f8be"
+ },
+ "contact_force/falling": {
+  "issues": [],
+  "step_hashes": "85a397ff49de1ae6"
+ },
+ "contact_force/floor_stack": {
+  "issues": [],
+  "step_hashes": "aa716d67d7f87af3"
+ },
+ "contact_force/risen": {
+  "issues": [],
+  "step_hashes": "658779adbd08ad4f"
+ },
+ "contact_force/rising": {
+  "issues": [],
+  "step_hashes": "c1d8d5b0f0c9fe36"
+ },
+ "contact_force/slope": {
+  "issues": [],
+  "step_hashes": "fb3b8cfdf55283d9"
+ },
+ "contact_force/stack_floor": {
+  "issues": [],
+  "step_hashes": "aa716d67d7f87af3"
+ },
+ "contact_force/stack_upper": {
+  "issues": [],
+  "step_hashes": "aa716d67d7f87af3"
+ },
+ "contact_force/untouched": {
+  "issues": [],
+  "step_hashes": "30f7721dc090075e"
+ },
+ "contact_friction/asleep": {
+  "issues": [],
+  "step_hashes": "6234b44b6de84444"
+ },
+ "contact_friction/falling": {
+  "issues": [],
+  "step_hashes": "52dd297e08f511d9"
+ },
+ "contact_friction/hold_10": {
+  "issues": [],
+  "step_hashes": "79c80aa8ac6650f6"
+ },
+ "contact_friction/hold_20": {
+  "issues": [],
+  "step_hashes": "7b5771cf980afc2e"
+ },
+ "contact_friction/hold_30": {
+  "issues": [],
+  "step_hashes": "fb3b8cfdf55283d9"
+ },
+ "contact_friction/hold_5": {
+  "issues": [],
+  "step_hashes": "fba97e0994d6b9aa"
+ },
+ "contact_friction/share_10": {
+  "issues": [],
+  "step_hashes": "79c80aa8ac6650f6"
+ },
+ "contact_friction/share_20": {
+  "issues": [],
+  "step_hashes": "7b5771cf980afc2e"
+ },
+ "contact_friction/share_5": {
+  "issues": [],
+  "step_hashes": "fba97e0994d6b9aa"
+ },
+ "contact_friction/slide_30": {
+  "issues": [],
+  "step_hashes": "4675ca539fc8449d"
+ },
+ "contact_friction/slide_share": {
+  "issues": [],
+  "step_hashes": "4675ca539fc8449d"
+ },
+ "contact_friction/slope_stack": {
+  "issues": [],
+  "step_hashes": "296862d6838ff83a"
+ },
+ "contact_friction/stack_slope": {
+  "issues": [],
+  "step_hashes": "296862d6838ff83a"
+ },
+ "contact_friction/stack_upper": {
+  "issues": [],
+  "step_hashes": "296862d6838ff83a"
+ },
+ "contact_friction/untouched": {
+  "issues": [],
+  "step_hashes": "6234b44b6de84444"
+ },
+ "docs/evidence/2010/golden-macos.json": {
+  "issues": [],
+  "step_hashes": "6aebe09bb7003e75"
+ },
+ "docs/evidence/2012/golden-macos.json": {
+  "issues": [],
+  "step_hashes": "f1f182510c41fac5"
+ },
+ "first_contact_speed": {
+  "issues": [],
+  "step_hashes": "6bec61a7a09ee1fa"
+ },
+ "first_contact_time": {
+  "issues": [],
+  "step_hashes": "6bec61a7a09ee1fa"
+ },
+ "frames/hinge": {
+  "issues": [],
+  "step_hashes": "27afc47ab94ceaae"
+ },
+ "frames/slider": {
+  "issues": [],
+  "step_hashes": "c52f2f301f183429"
+ },
+ "free_fall": {
+  "issues": [],
+  "step_hashes": "a3858118c7ecabad"
+ },
+ "friction_static_launch": {
+  "issues": [],
+  "step_hashes": "2cba09880049fe71"
+ },
+ "friction_static_rest": {
+  "issues": [],
+  "step_hashes": "6598e1cc0cb5c0be"
+ },
+ "friction_static_slope_30": {
+  "issues": [],
+  "step_hashes": "868b59f17424486f"
+ },
+ "friction_static_slope_33": {
+  "issues": [],
+  "step_hashes": "63ff60e2d88284dc"
+ },
+ "hinge_limit": {
+  "issues": [],
+  "step_hashes": "f5b3cc08cab0ccb7"
+ },
+ "hinge_motor": {
+  "issues": [],
+  "step_hashes": "fa46c8df2a9572a0"
+ },
+ "hinge_motor_speed": {
+  "issues": [],
+  "step_hashes": "fa46c8df2a9572a0"
+ },
+ "hinge_speed_crossing": {
+  "issues": [
+   [
+    "physics.inertia_scale",
+    "bodies/ball/inertia"
+   ],
+   [
+    "physics.inertia_scale",
+    "bodies/ball/inertia"
+   ],
+   [
+    "physics.inertia_scale",
+    "bodies/ball/inertia"
+   ]
+  ],
+  "step_hashes": "a460a9b0eea3ccda"
+ },
+ "inverse_square_orbit": {
+  "issues": [],
+  "step_hashes": "25315d20094aeb15"
+ },
+ "lennard_jones_rest": {
+  "issues": [],
+  "step_hashes": "f59279b3bd0b33cf"
+ },
+ "linear_drag": {
+  "issues": [],
+  "step_hashes": "9fd0098bf33090eb"
+ },
+ "magnetic_gyration": {
+  "issues": [],
+  "step_hashes": "9ed990e01a684963"
+ },
+ "pendulum_period": {
+  "issues": [],
+  "step_hashes": "327e75bfee5ada78"
+ },
+ "projectile_range": {
+  "issues": [],
+  "step_hashes": "5998062faf33fa1d"
+ },
+ "queries": {
+  "issues": [],
+  "step_hashes": "fba6b287aa087886"
+ },
+ "resting_stack": {
+  "issues": [],
+  "step_hashes": "792dcc8033f6783a"
+ },
+ "roll_cylinder": {
+  "issues": [],
+  "step_hashes": "33b3a53a41d631d2"
+ },
+ "roll_hoop_inertia": {
+  "issues": [],
+  "step_hashes": "2b0963c396f80a2a"
+ },
+ "roll_sphere": {
+  "issues": [],
+  "step_hashes": "f65fdce1fa8323b6"
+ },
+ "rolling_without_slipping": {
+  "issues": [],
+  "step_hashes": "208c390d0547329a"
+ },
+ "rope_sag": {
+  "issues": [],
+  "step_hashes": "1630e336e323647e"
+ },
+ "sensor/dynamic/character": {
+  "issues": [],
+  "step_hashes": "37e09a5d67e7f329"
+ },
+ "sensor/dynamic/dynamic": {
+  "issues": [],
+  "step_hashes": "f9be1a0a5de580db"
+ },
+ "sensor/dynamic/inside": {
+  "issues": [],
+  "step_hashes": "b9fc553f87ed95df"
+ },
+ "sensor/dynamic/kinematic": {
+  "issues": [],
+  "step_hashes": "e39ae88970994942"
+ },
+ "sensor/dynamic/placed": {
+  "issues": [],
+  "step_hashes": "b903bee4b7becb2f"
+ },
+ "sensor/kinematic/character": {
+  "issues": [],
+  "step_hashes": "37e09a5d67e7f329"
+ },
+ "sensor/kinematic/dynamic": {
+  "issues": [],
+  "step_hashes": "f9be1a0a5de580db"
+ },
+ "sensor/kinematic/inside": {
+  "issues": [],
+  "step_hashes": "b9fc553f87ed95df"
+ },
+ "sensor/kinematic/kinematic": {
+  "issues": [],
+  "step_hashes": "e39ae88970994942"
+ },
+ "sensor/kinematic/placed": {
+  "issues": [],
+  "step_hashes": "b903bee4b7becb2f"
+ },
+ "sensor/static/character": {
+  "issues": [],
+  "step_hashes": "37e09a5d67e7f329"
+ },
+ "sensor/static/dynamic": {
+  "issues": [],
+  "step_hashes": "f9be1a0a5de580db"
+ },
+ "sensor/static/inside": {
+  "issues": [],
+  "step_hashes": "b9fc553f87ed95df"
+ },
+ "sensor/static/kinematic": {
+  "issues": [],
+  "step_hashes": "e39ae88970994942"
+ },
+ "sensor/static/placed": {
+  "issues": [],
+  "step_hashes": "b903bee4b7becb2f"
+ },
+ "sensor_entry": {
+  "issues": [],
+  "step_hashes": "6bec61a7a09ee1fa"
+ },
+ "sensor_rest": {
+  "issues": [],
+  "step_hashes": "d5e78999495a7504"
+ },
+ "sleep": {
+  "issues": [],
+  "step_hashes": "214c48ac220c8fcf"
+ },
+ "sleep_off": {
+  "issues": [],
+  "step_hashes": "95ed3de3dd776b2c"
+ },
+ "slide_average": {
+  "issues": [],
+  "step_hashes": "277cec552324a3d4"
+ },
+ "slide_geometric": {
+  "issues": [],
+  "step_hashes": "8ae81491f1f30fe1"
+ },
+ "slide_max": {
+  "issues": [],
+  "step_hashes": "01af35741396dabb"
+ },
+ "slide_min": {
+  "issues": [],
+  "step_hashes": "c0182bb82ee39951"
+ },
+ "slide_multiply": {
+  "issues": [],
+  "step_hashes": "24c7bb15107591c1"
+ },
+ "slider_limit": {
+  "issues": [],
+  "step_hashes": "0c6afa317efa3ba8"
+ },
+ "slider_motor_speed": {
+  "issues": [],
+  "step_hashes": "3a0ef74c61dada58"
+ },
+ "slope_hold": {
+  "issues": [],
+  "step_hashes": "7078190befa944db"
+ },
+ "slope_slide": {
+  "issues": [],
+  "step_hashes": "3f11d73b34257bbf"
+ },
+ "small_bounce": {
+  "issues": [],
+  "step_hashes": "015eaaf69f96244b"
+ },
+ "small_dominoes": {
+  "issues": [],
+  "step_hashes": "17ad53ea57bfcc33"
+ },
+ "small_edge": {
+  "issues": [],
+  "step_hashes": "6341eab157bf083b"
+ },
+ "small_slide": {
+  "issues": [],
+  "step_hashes": "c4f2e12dade4b2f7"
+ },
+ "small_stack": {
+  "issues": [],
+  "step_hashes": "ddae861847fca427"
+ },
+ "small_stack_beside_friction_static": {
+  "issues": [],
+  "step_hashes": "c124cf81b3381667"
+ },
+ "soft_volume": {
+  "issues": [],
+  "step_hashes": "37abae14649adbd0"
+ },
+ "spin_long_axis": {
+  "issues": [],
+  "step_hashes": "04c5b154ec98c8a2"
+ },
+ "spin_tumble_size": {
+  "issues": [],
+  "step_hashes": "ae6fa2ce788e1628"
+ },
+ "spin_tumble_turn": {
+  "issues": [],
+  "step_hashes": "ae6fa2ce788e1628"
+ },
+ "spin_up": {
+  "issues": [
+   [
+    "physics.inertia_scale",
+    "bodies/ball/inertia"
+   ],
+   [
+    "physics.inertia_scale",
+    "bodies/ball/inertia"
+   ],
+   [
+    "physics.inertia_scale",
+    "bodies/ball/inertia"
+   ]
+  ],
+  "step_hashes": "20dcff65fbe01f56"
+ },
+ "spring_to_point": {
+  "issues": [],
+  "step_hashes": "9e2e0d49455b52cc"
+ },
+ "tear": {
+  "issues": [],
+  "step_hashes": "bdbead63248a0d2d"
+ },
+ "tilted_cross_coupling": {
+  "issues": [
+   [
+    "physics.inertia_scale",
+    "bodies/tilted/inertia"
+   ]
+  ],
+  "step_hashes": "d3d16dba537d1f4b"
+ },
+ "turntable": {
+  "issues": [],
+  "step_hashes": "f2f586310849131c"
+ },
+ "vehicle_beam": {
+  "issues": [],
+  "step_hashes": "b0a5cfff669f3191"
+ },
+ "vehicle_brake": {
+  "issues": [],
+  "step_hashes": "098e4e1351f6c070"
+ },
+ "vehicle_contacts": {
+  "issues": [],
+  "step_hashes": "c55b4b6e6dc5efc0"
+ },
+ "vehicle_drive": {
+  "issues": [],
+  "step_hashes": "d1f7ab1ffaac0e82"
+ },
+ "vehicle_platform": {
+  "issues": [],
+  "step_hashes": "defb7849763180c8"
+ },
+ "vehicle_sag": {
+  "issues": [],
+  "step_hashes": "249bd14e628ff304"
+ },
+ "vehicle_slab": {
+  "issues": [],
+  "step_hashes": "af8bac14df5fee90"
+ },
+ "vehicle_sleeping_drive": {
+  "issues": [],
+  "step_hashes": "098ec67f6af48dfe"
+ },
+ "vehicle_slope": {
+  "issues": [],
+  "step_hashes": "0fdbb3a2faa78f56"
+ },
+ "vehicle_turn": {
+  "issues": [],
+  "step_hashes": "ffa9953d73767c1e"
+ },
+ "vehicle_weak_brake": {
+  "issues": [],
+  "step_hashes": "6ffc6ad7eb4e1f9f"
+ },
+ "vehicle_weight": {
+  "issues": [],
+  "step_hashes": "271d56c779fda98f"
+ }
+}

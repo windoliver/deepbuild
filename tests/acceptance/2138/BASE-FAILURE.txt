@@ -1,0 +1,35 @@
+#2138 blind suite at the base 01c5af53e (Linux, the Spark), runs b2138a (suite at 7bb1d0580) and b2138b (marks.rs at c8c4473e5).
+
+bounded.rs (b2138a, cargo test -p deep-marks-render --test acceptance_2138_bounded -- --test-threads=1): 0 passed, 3 failed
+  ac1 (criterion 1): criterion 1: the child was stopped: holding 2155155456 bytes, past the 2147483648-byte cap, after 1.62563489s
+      the numbers check loops n = 4e9 times pushing a row each; it never returns.
+  ac2 (criterion 2): criterion 2: the child ended signal: 6 (SIGABRT) (core dumped) after 1.110971725s:
+      memory allocation of 240000000000000 bytes failed
+      the process aborts on the column list sized from the box's width.
+  ac3 (criterion 3): criterion 3: the child was stopped: holding 2147856384 bytes, past the 2147483648-byte cap, after 10.295758292s
+      the 500 u line with dash [1e-6, 1e-6] builds dashes without limit (the [6, 4] control over 480 u ran first and drew its 48).
+
+marks.rs (b2138b, cargo test -p deep-marks-render --test acceptance_2138_marks): 0 passed, 4 failed
+  ac4 (criterion 4): assertion `left == right` failed
+        left: [0.0, 10.0, 20.0, 20.0]
+       right: [0.0, 10.0, 10.0, 20.0]
+      (the open and closed single sub-paths before it gave [0, 10, 20], as today)
+  ac5 (criterion 5): assertion `left == right` failed
+        left: ["10", "5a", "9"]
+       right: ["9", "10", "5a"]
+      the comparator's cycle: rows 5a, 10, 9 sort to 10, 5a, 9.
+  ac6 (criterion 6): assertion `left == right` failed: in a de view
+        left: "1,234.5"
+       right: "1.234,5"
+      (in an en view it shows 1,234.5, as owed)
+  ac8 (criterion 8): format_notation's help: Use the notation fixed, compact, percent or duration.
+
+lint.test.mjs (b2138a, node --test, canvas-lint over the checkout, 50 s): PASSES at the base
+  criterion 7 already holds at 01c5af53e: no FAIL names a disallowed method in animator.rs, data.rs, held.rs,
+  chrome_fx.rs or interp.rs, and a text search finds no std sqrt/cos/sin/sin_cos/hypot/atan2/tan/powi/powf/log2
+  call left in them (the issue counted sixteen on the audit's branch 20f19f16; main moved them to the ops module,
+  #2382 "deterministic canvas math"). This test cannot fail at the base; it stays as the criterion's proof.
+
+Corrections of my own tests between the runs (b2138a's reds for these two were not the criterion's reason):
+  ac6 first failed with "—" in an en view: a set with no reveal has no #head. The set now reveals to its last row.
+  ac5 first passed: rows in key order 10, 9, 5a happen to sort right; the rows now come 5a, 10, 9.

@@ -46,7 +46,7 @@ pub(crate) fn of(
     let mut out = Sizes::new();
     for r in refs(doc, sealed) {
         let Name::Asset(sha) = r.name else { continue };
-        if out.contains_key(&sha) {
+        if out.assets.contains_key(&sha) {
             continue;
         }
         let size = match known.get(&sha) {
@@ -61,10 +61,17 @@ pub(crate) fn of(
             },
         };
         if let Some(size) = size {
-            out.insert(sha, size);
+            out.assets.insert(sha, size);
         }
     }
+    out.look = look(doc, root).unwrap_or(Value::Null);
     out
+}
+
+fn look(doc: &Value, root: &Path) -> Option<Value> {
+    let id = doc.pointer("/look/asset")?.as_str()?.split('@').next()?;
+    let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
+    serde_json::from_slice(&crate::evidence::read(root, sha)?).ok()
 }
 
 /// A PNG's pixels, as RGBA8 decoded and with its mips on the device.

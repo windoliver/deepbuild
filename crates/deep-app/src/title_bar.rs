@@ -1,7 +1,7 @@
 // The bar's drag and double click follow gpui-component's TitleBar (longbridge/gpui-kit e97fe43,
 // crates/component/src/title_bar.rs). Copyright 2024 - 2026 Longbridge. SPDX-License-Identifier: Apache-2.0
 
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use crate::{brand, chrome, views::observed};
 
@@ -36,10 +36,17 @@ pub fn bar(window: &Window) -> TitleBar {
     }
 }
 
-#[derive(IntoElement)]
 pub struct TitleBar {
     ground: Hsla,
-    mark: gpui_kit::base::ObservedElement<Stateful<Div>>,
+    mark: deep_shell::ui::ObservedElement<Stateful<Div>>,
+}
+
+impl IntoElement for TitleBar {
+    type Element = Component<TitleBar>;
+
+    fn into_element(self) -> Component<TitleBar> {
+        Component::new(self)
+    }
 }
 
 impl RenderOnce for TitleBar {
@@ -64,7 +71,7 @@ impl RenderOnce for TitleBar {
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 let start = !window.default_prevented();
                 pressed.update(cx, |moving, _| *moving = start);
-                gpui_kit::base::GlobalState::suppress_text_selection(cx);
+                deep_shell::ui::GlobalState::suppress_text_selection(cx);
             })
             .on_mouse_up(MouseButton::Left, move |_, _, cx| {
                 released.update(cx, |moving, _| *moving = false);
@@ -73,7 +80,7 @@ impl RenderOnce for TitleBar {
                 let start = event.pressed_button == Some(MouseButton::Left) && *moved.read(cx);
                 moved.update(cx, |moving, _| *moving = false);
                 if start {
-                    gpui_kit::base::TextSelection::end(window, cx);
+                    deep_shell::ui::TextSelection::end(window, cx);
                     cx.stop_active_drag(window);
                     window.start_window_move();
                 }

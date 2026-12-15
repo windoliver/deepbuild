@@ -37,15 +37,15 @@
     "dark": {}
   },
   "status": {
-    "pass": "#007429",
-    "fail": "#bf232b",
-    "invalid": "#8645b0",
-    "blocked": "#a44700",
-    "inconclusive": "#666600",
-    "running": "#0063b8",
-    "needs_you": "#8a5900",
-    "stale": "#326c6f",
-    "idle": "#636464"
+    "pass": "#4cc764",
+    "fail": "#ff728f",
+    "invalid": "#c08cff",
+    "blocked": "#ff6723",
+    "inconclusive": "#bcc611",
+    "running": "#5aa9ff",
+    "needs_you": "#e89601",
+    "stale": "#34d1c9",
+    "idle": "#a4a859"
   },
   "status_treatment": {
     "core_min_px": 4,
@@ -59,10 +59,6 @@
       "needs_you": "!",
       "stale": "◇",
       "idle": "○"
-    },
-    "outline": {
-      "px": 1,
-      "role": "ink"
     }
   },
   "min_distance": 0.1,
@@ -109,7 +105,7 @@
   "fonts": {
     "body": {
       "family": "Inter",
-      "file": "Inter-Regular.ttf",
+      "file": "InterVariable.ttf",
       "license": "OFL-1.1",
       "embed": true,
       "single_line": false
@@ -149,6 +145,55 @@
       "embed": true,
       "single_line": false
     },
+    "hangul": {
+      "family": "Noto Sans KR",
+      "file": "NotoSansKR-Regular.otf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "hebrew": {
+      "family": "Noto Sans Hebrew",
+      "file": "NotoSansHebrew-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "devanagari": {
+      "family": "Noto Sans Devanagari",
+      "file": "NotoSansDevanagari-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "bengali": {
+      "family": "Noto Sans Bengali",
+      "file": "NotoSansBengali-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "tamil": {
+      "family": "Noto Sans Tamil",
+      "file": "NotoSansTamil-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "telugu": {
+      "family": "Noto Sans Telugu",
+      "file": "NotoSansTelugu-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
+    "thai": {
+      "family": "Noto Sans Thai",
+      "file": "NotoSansThai-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+    },
     "hand": {
       "family": "Caveat",
       "file": "Caveat-Regular.ttf",
@@ -160,7 +205,14 @@
   "fallback": [
     "cjk",
     "arabic",
-    "emoji"
+    "emoji",
+    "hangul",
+    "hebrew",
+    "devanagari",
+    "bengali",
+    "tamil",
+    "telugu",
+    "thai"
   ],
   "time": {
     "state": {

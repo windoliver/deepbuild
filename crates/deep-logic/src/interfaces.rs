@@ -655,9 +655,9 @@ impl crate::Logic {
     }
 }
 
-/// The first expected value a fixture's run lands outside its tolerance, at the earliest step, in
-/// the fixture's own order of arrays, as a refusal naming the interface, the fixture, the array,
-/// the element, the expected value, what the run gave and the tolerance as the fixture wrote it.
+/// The earliest step past the fixture's `fuel` (over_budget), else the first expected value outside
+/// its tolerance in the fixture's order of arrays: a refusal naming the interface, fixture, array,
+/// element (also under `names`' word for that array), expected value, actual and tolerance.
 fn outside(
     iface: &Interface,
     library: &str,
@@ -676,6 +676,20 @@ fn outside(
         .collect();
     steps.sort_by_key(|s| s.0);
     let ran = bake["steps"].as_array().cloned().unwrap_or_default();
+    if let Some(ceiling) = expect.get("fuel").and_then(Value::as_i64) {
+        if let Some(s) = ran.iter().find(|s| {
+            s["items"]["fixture"]["fuel"]
+                .as_i64()
+                .is_some_and(|f| f > ceiling)
+        }) {
+            let (step, fuel) = (&s["step"], &s["items"]["fixture"]["fuel"]);
+            return Some(
+                json!({"rule": "interface", "code": "over_budget", "interface": iface.name, "library": library,
+                "fixture": fixture, "step": step, "fuel": fuel, "ceiling": ceiling,
+                "what": format!("{library} fails {}'s fixture {fixture}: step {step} burns {fuel} fuel, past its {ceiling}", iface.name)}),
+            );
+        }
+    }
     for (step, arrays) in steps {
         let at = ran.iter().find(|s| s["step"] == json!(step));
         for (name, want) in arrays {
@@ -691,12 +705,14 @@ fn outside(
             if let Some(index) = index {
                 let e = w.get(index).cloned().unwrap_or(Value::Null);
                 let a = g.get(index).cloned().unwrap_or(Value::Null);
-                return Some(
-                    json!({"rule": "interface", "interface": iface.name, "library": library, "fixture": fixture,
+                let mut r = json!({"rule": "interface", "interface": iface.name, "library": library, "fixture": fixture,
                     "step": step, "array": name, "index": index, "expected": e, "actual": a, "tolerance": written,
                     "what": format!("{library} fails {}'s fixture {fixture}: {name}[{index}] at step {step} is {a}, outside {e} within {written}",
-                        iface.name)}),
-                );
+                        iface.name)});
+                if let Some(word) = expect["names"][name.as_str()].as_str() {
+                    r[word] = json!(index);
+                }
+                return Some(r);
             }
         }
     }

@@ -99,7 +99,7 @@ const judgeKnown = (judge, entries, extra = '') => {
 };
 // A row of the carried-patch table may hold hunks over budget (#1426). The numbers it allows, in the table's order, are
 // guarded, so the count over budget falls or rises only by a signature; a README with no table yet guards none.
-const CARRIED_TABLE = 'vendor/gpui-pre-apple/upstream/README.md';
+const CARRIED_TABLE = 'vendor/README.md';
 const budgetsIn = (text) => {
   const start = (text ?? '').indexOf('\n## Carried patches\n');
   if (start < 0) return null;
@@ -179,6 +179,18 @@ function namedFileProblem(name, folder, holds, added) {
   return null;
 }
 
+const caseIds = (text) => {
+  try {
+    const list = JSON.parse(text ?? 'null');
+    return list?.schema === 'lane.cases@1' && Array.isArray(list.cases) ? list.cases.map((c) => c?.id).filter((id) => typeof id === 'string') : null;
+  } catch {
+    return null;
+  }
+};
+const droppedCases = (before, after) => {
+  const kept = new Set(caseIds(after) ?? []);
+  return (caseIds(before) ?? []).filter((id) => !kept.has(id));
+};
 export function guard({ root, change, issue }, approvals, say) {
   // Every tag, whatever issue the change names (#2487): another issue's tagged test is as guarded as its own.
   const relevant = tagsIn;
@@ -240,7 +252,7 @@ export function guard({ root, change, issue }, approvals, say) {
       // A name a disk that folds case reads as tests/acceptance/<issue>/lane.json is refused even approved, as is a wrong
       // shape there; anywhere else lanes.mjs never reads it.
       const problem = laneFileProblem(text), place = LANE_FILE.exec(path), read = LANE_FILE.test(fold(path));
-      const folder = path.slice(0, -'lane.json'.length), own = place && !/redraft|oracle/.test(place[2] ?? '') && !place[3];
+      const folder = path.slice(0, -'lane.json'.length), own = place && !/redraft|oracle/.test(`${place[2] ?? ''}/${place[3] ?? ''}`);
       if (read && !place) return judge({ detail: `${path}: a lane file named other than exactly ${fold(path)}, which a disk that folds case reads in its place${how}`, hard: true }, path);
       if (problem && read) return judge({ detail: `${path}: a suite's lane file refused${how}, since ${problem}`, hard: true }, path);
       if (landed) return;
@@ -252,7 +264,7 @@ export function guard({ root, change, issue }, approvals, say) {
           if (why) judge({ detail: `${path}: a suite's lane file refused${how}, since ${why}`, hard: true }, path);
         }
       }
-      if (!place) judge({ detail: `${path}: a lane file lanes.mjs never reads, since it reads only a numbered suite's tests/acceptance/<issue>/lane.json, a suffixed folder's tests/acceptance/<issue>-<suffix>/lane.json, or a redraft or oracle subfolder's` }, path);
+      if (!place) judge({ detail: `${path}: a lane file lanes.mjs never reads, since it reads only a numbered suite's tests/acceptance/<issue>/lane.json, a suffixed folder's tests/acceptance/<issue>-<suffix>/lane.json, or a subfolder's tests/acceptance/<issue>/<subfolder>/lane.json` }, path);
       else if (own && place[1] !== String(issue?.number)) judge({ detail: `${path}: a lane file in #${place[1]}'s folder, added by a change ${issue?.number ? `that names #${issue.number}` : 'that names no issue'}; a new one lands only with its own issue's suite` }, path);
       // A landed folder's tests run where they ran: alone, a test that fails only beside the parallel block would pass.
       else if (git(root, ['ls-tree', '--name-only', change.base, '--', folder]).trim()) judge({ detail: `${path}: a lane file added to ${folder}, whose files landed before it; a new one lands only with its folder's files` }, path);
@@ -298,6 +310,7 @@ export function guard({ root, change, issue }, approvals, say) {
       }
       if (isLaneFile(file.path)) laneEdits(file.path, file.status === 'D' || file.hunks.length > 0, '');
       if (before === null) continue; // an added file removes nothing
+      for (const id of droppedCases(before, show(root, commit.sha, file.path))) judge({ detail: `${file.path}: case ${id} removed from the lane's case list` }, file.path, named(file.path, id));
       if (isTestFile(file.path) && relevant(before).length && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the runner reads other text than the guard does` }, file.path);
       if (isTestFile(file.path)) for (const edit of testEdits(root, commit, file, before, relevant)) judge(edit, file.path, ...edit.test ? [named(file.path, edit.test)] : []);
       else if (underTestPaths(file.path)) for (const edit of fixtureEdits(root, commit, file, before, relevant)) judge(edit, file.path);

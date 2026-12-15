@@ -1,0 +1,15 @@
+Not run: held. The coordinator asked for a quiet Mac for a landing run while this draft was building, so the one run
+started (throttled, at base 1dd40ad06a66033116e361d65cf9477624fc6047, compiling dependencies, no test reached) was
+stopped by its own PID before any test ran.
+
+Command, with the wiring README.md names appended to crates/deep-canvas-physics/src/lib.rs:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<tmp> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-canvas-physics --lib acceptance_4240_redraft_moments_2
+
+Expected at the base, which already holds #4240: 6 tests, all ok. The three criterion tests pass on the real check,
+and each of the three twin tests passes because its judge fails on its planted reader:
+  #4240.e3edb12f: the reader holding each moment only above 0 leaves [1, 1, 5] clean
+  #4240.88223d79: the reader bounding only the last moment leaves [2.00001, 1, 1] clean; the one with no tolerance
+                  refuses [1, 1, 2.000001]
+  #4240.52abc841: the reader bounding a 2D body's three numbers adds an out_of_range for [1, 1, 5]

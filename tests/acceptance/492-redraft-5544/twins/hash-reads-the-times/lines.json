@@ -1,0 +1,13 @@
+{
+  "crates/deep-motion/src/main.rs": [
+    {
+      "find": [
+        "    let value = Value::Object(doc.clone());"
+      ],
+      "wrong": [
+        "    let mut value = Value::Object(doc.clone());",
+        "    value[\"title\"] = json!(format!(\"{} frames\", times.len()));"
+      ]
+    }
+  ]
+}

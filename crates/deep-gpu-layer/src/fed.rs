@@ -105,6 +105,14 @@ fn to_json(order: &[String], arrays: &Arrays) -> Map<String, Value> {
         .collect()
 }
 
+fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
+    let prefix = format!("{id}.");
+    item["params"]["program"].is_null()
+        && doc["occurrences"]
+            .as_object()
+            .is_some_and(|o| o.keys().any(|k| k.starts_with(&prefix)))
+}
+
 /// Each logic item of `doc` stepped from step 0 through the step the last of `frames` (in the
 /// order drawn, at `fps`) reads, its program read from `assets`: the arrays it wrote, each step's
 /// changes with the ranges the logic module hands over. The planted line reads each array its
@@ -119,6 +127,7 @@ pub(crate) fn bake(
     let until = (last * FLICKS_PER_SECOND / fps.max(1)) as i64;
     let items: Map<String, Value> = (doc["items"].as_object().into_iter().flatten())
         .filter(|(_, i)| i["kind"] == "logic@1")
+        .filter(|(id, i)| !recorded(doc, id, i))
         .map(|(id, i)| {
             (
                 id.clone(),
@@ -148,6 +157,7 @@ pub(crate) fn bake(
         max_per_step: cast::MAX_PER_STEP,
         fuel_per_request: cast::FUEL_PER_REQUEST,
         answer: Rc::new(move |t, r| caster.borrow_mut().answer(t, r)),
+        frozen: None,
     };
     let piece = check_in(
         &piece,
@@ -186,6 +196,13 @@ pub(crate) fn bake(
         .collect();
     if planted == Some(Planted::LineReadsPreviousStep) {
         points::plant_previous_step(doc, &mut arrays);
+    }
+    if planted
+        == Some(Planted::Named(
+            deep_canvas_scene3d::bars::READS_PREVIOUS_STEP,
+        ))
+    {
+        deep_canvas_scene3d::bars::plant_previous_step(doc, &mut arrays);
     }
     let meshed = meshed(doc, &mut arrays);
     order.retain(|form| arrays.contains_key(form));
@@ -254,6 +271,10 @@ impl Baked {
 
     pub(crate) fn columns(&self) -> &Arrays {
         &self.settled
+    }
+
+    pub(crate) fn array(&self, form: &str) -> Option<&baked::Baked> {
+        self.arrays.get(form)
     }
 
     /// Settles each baked array as a frame at `t` reads it: one step holding every row as the
@@ -341,7 +362,8 @@ pub(crate) fn values(
     for path in paths {
         let rest = path.strip_prefix("items/").unwrap_or_default();
         let (id, field) = rest.split_once('/').unwrap_or((rest, ""));
-        let value = match contributed(doc, scene, id, field) {
+        let own = deep_canvas_scene3d::icons::reading(scene, id, field);
+        let value = match own.or_else(|| contributed(doc, scene, id, field)) {
             Some(v) => v,
             None => match slots::reading(
                 (doc, Some(logic)),
@@ -444,7 +466,9 @@ pub(crate) fn framed(
     }
     slots::drop_stale((doc, Some(logic)), t, call, plant_name(planted));
     slots::drop_stale((doc, Some(logic)), t, viewer, plant_name(planted));
-    json!(call.iter().chain(viewer.iter()).collect::<Vec<_>>())
+    let selection: Vec<String> = call.iter().chain(viewer.iter()).cloned().collect();
+    deep_canvas_scene3d::icons::select(scene, &selection);
+    json!(selection)
 }
 
 /// Whether `doc` reads an item's place at earlier times than the frame's (#265): a line's trail,

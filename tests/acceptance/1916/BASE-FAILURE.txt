@@ -1,0 +1,21 @@
+Base commit d80cb4477 (no #1916 change). Worktree builds done: npm ci, npm run build --workspaces, cargo build --locked -p deep-hook -p deep-evidence (both under scripts/lease, exit 0).
+
+Typecheck at the base:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1916/tsconfig.json
+  exit 0
+
+The base run is UNRUN: the machine's throttle gave no test grant.
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 5 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916 --no-file-parallelism --testTimeout=3600000 ac3-budgets ac2-import-off
+  INCONCLUSIVE no grant: no test grant came within 5 min
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 7 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916 --no-file-parallelism --testTimeout=3600000 ac3-budgets ac2-import-off
+  INCONCLUSIVE no grant: no test grant came within 7 min (exit 3)
+ac1-kinds, ac2-import-on and ac2-canvas were not started: each needs more than one 10-minute window (four plug-in installs, or two cold deep-show builds).
+
+Expected reasons at the base, read from the base code and not yet shown by a run:
+- ac1 test 1: the second simplify tool and the refusal naming simplify and deepbuild/engine already hold at the base (#1914); the test then fails on "deep_job lists no kind convert / preview / bake.occlusion / import.headless".
+- ac1 test 2: installing a convert tool fails because no package registers convert, and that refusal doesn't name the runner.
+- ac2-import-off: asset-tools' manifest doesn't hold asset.import, so host.runCheck answers "no loaded extension registered the check kind asset.import", naming no plug-in.
+- ac2-import-on: the runner stand-in's tools for convert and import.headless don't install, since no kind exists for them.
+- ac2-canvas test 1: deep-show answers BLOCKED with module_missing for asset.import but with no plugin field, so the plug-in check fails.
+- ac2-canvas test 2: cargo refuses the feature test-asset-import-in-canvas, which doesn't exist (BLOCKED build).
+- ac3 tests 1 and 2: no task in benchmarks/tasks lists #1916.cc0f8039.

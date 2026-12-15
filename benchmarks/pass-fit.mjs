@@ -22,3 +22,18 @@ export function costsFit({ costs, planted }) {
   writeFileSync(arg('--out'), `${JSON.stringify(file, null, 2)}\n`);
   console.log(JSON.stringify(Object.fromEntries(Object.keys(readings).map((pass) => [pass, file.terms[pass]]))));
 }
+
+export const drawReading = (scene, items, vertices) => ({ items, vertices, ns: scene.times.frame });
+
+export const frameShares = (times) => ({ ...times, 'scene3d.output': Math.max(times.frame - times['scene3d.geometry'], 0) });
+
+export function fitDraws({ grids, coarse, fine }) {
+  const readings = [...grids, coarse, fine];
+  if (!readings.every(({ ns }) => ns > 0)) throw Error(`a draw reading has no frame GPU time: ${JSON.stringify(readings)}`);
+  const ns_per_vertex = Number(((fine.ns - coarse.ns) / (fine.items * (fine.vertices - coarse.vertices))).toFixed(2));
+  const [few, many] = grids.slice(-2);
+  const step = (many.ns - few.ns) / (many.items - few.items);
+  const fit = { ns_per_item: Math.ceil(Math.max(step - ns_per_vertex * many.vertices, 0) * 10) / 10, ns_per_vertex };
+  if (!(step > 0 && fit.ns_per_vertex > 0)) throw Error(`the draw fit is not positive: ${JSON.stringify({ fit, readings })}`);
+  return fit;
+}

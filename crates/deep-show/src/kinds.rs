@@ -21,6 +21,7 @@ use deep_canvas::schedule::sha256_hex;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use installed::INSTALLED;
 
 /// What a page's own content may take: the reply's cap (the call's room, #2896), leaving room for
 /// the fields every reply carries.
@@ -86,6 +87,10 @@ pub enum Planted {
     GpuPassCopiesMaterial,
     ArchWallGeneratedLine,
     LogicThreadsCores,
+    ControllerClimbsUnopened,
+    MovesBodyClimbs,
+    StampRowOrder,
+    ShotsFromStepSeed,
 }
 
 impl Planted {
@@ -121,6 +126,10 @@ impl Planted {
             "drawn_table_without_matte" => Planted::DrawnTableWithoutMatte,
             "gpu_pass_copies_material" => Planted::GpuPassCopiesMaterial,
             "arch_wall_generated_line" => Planted::ArchWallGeneratedLine,
+            "example_controller_climbs_unopened" => Planted::ControllerClimbsUnopened,
+            "guide_moves_body_climbs" => Planted::MovesBodyClimbs,
+            "example_stamp_row_order" => Planted::StampRowOrder,
+            "example_shots_from_step_seed" => Planted::ShotsFromStepSeed,
             _ => return crate::physics::defaults::planted(name),
         })
     }
@@ -159,45 +168,6 @@ fn refused(code: &str, path: &str, remediation: &str, actual: &str) -> Value {
 
 // ---------------------------------------------------------------------------------------------
 // The installed guides and gallery, and a scenario's folder in their place.
-
-/// The installed corpus: the gallery index and each file it names, as this build ships them.
-const INSTALLED: &[(&str, &str)] = &[
-    ("gallery.json", include_str!("../gallery/gallery.json")),
-    (
-        "product-reveal.json",
-        include_str!("../gallery/product-reveal.json"),
-    ),
-    (
-        "data-story.json",
-        include_str!("../gallery/data-story.json"),
-    ),
-    (
-        "canvas-working-order.md",
-        include_str!("../gallery/canvas-working-order.md"),
-    ),
-    // #2697: craft@1's checks, which scripts/skill.mjs writes from craft.json.
-    ("craft.md", include_str!("../gallery/craft.md")),
-    (
-        "familiar-names.md",
-        include_str!("../gallery/familiar-names.md"),
-    ),
-    ("logic.md", include_str!("../gallery/logic.md")),
-    ("tiles.md", include_str!("../gallery/tiles.md")),
-    // #548: logic@1's example, and its program's source.
-    (
-        "logic-counter.json",
-        include_str!("../gallery/logic-counter.json"),
-    ),
-    (
-        "logic-counter.wat",
-        include_str!("../gallery/logic-counter.wat"),
-    ),
-    // #550: net@1's example, a two-player piece, and its program's source.
-    ("net-rally.json", include_str!("../gallery/net-rally.json")),
-    ("net-rally.wat", include_str!("../gallery/net-rally.wat")),
-    // #508: the figure the canvas skill embeds, its example of a 3D figure.
-    ("figure.json", include_str!("../gallery/figure.json")),
-];
 
 /// The installed guide the patch schema prints (#1972), as the gallery index names its file.
 const PATCHES_GUIDE: &str = "patches.md";
@@ -347,8 +317,7 @@ pub(crate) struct Ladder {
 pub(crate) struct Corpus {
     dir: Option<PathBuf>,
     pub(crate) examples: Vec<Example>,
-    /// `(name, title, file)`.
-    guides: Vec<(String, String, String)>,
+    pub(crate) guides: Vec<(String, String, String)>,
     pub(crate) batches: Value,
 }
 
@@ -711,6 +680,7 @@ fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
         "camera@1" => "the camera a 3D view looks through",
         "series@1" => "rows in typed columns over time, drawn as a line or candles, decimated per pixel column",
         "score.music@1" => "original music written as data: instruments and timed notes, looped or split into stems",
+        "anim.layer@1" => "one animation layer on a rig, stacked by order over the layers below it, masked, muted or soloed",
         "test.slab@3" => "a fixture box with a label and a corner radius, kept for migration tests",
         "test.rect@1" => "a fixture rectangle from its top-left corner, with an sRGB fill",
         "test.dot@1" => "a fixture disc about its position in 3D, with an sRGB fill",
@@ -730,6 +700,7 @@ fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
         "axes3d@1" => "3D axes with ticks and labels that surfaces, curves and fields plot in",
         "vector_field@1" => "a field from formulas, drawn as arrows or as the stream lines that follow it",
         "grid_image@1" => "a logic grid's cells drawn as one picture, each value colored by its role",
+        "nine_patch@1" => "a picture cut in nine by four margins: its corners at their own size, its edges and centre stretched or tiled over a box",
         "sources@1" => "the public data a piece reads: each file's publisher, release, license and URL",
         "net@1" => deep_net::kind::LINE,
         _ => return None,
@@ -847,7 +818,7 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
                 e["migrations"] = json!(migrations);
             }
         }
-        out.push(KindRow { entry: e, example });
+        out.push(KindRow::of(&name, e, example));
     };
     for entry in registry.entries() {
         let full = entry.full_name();
@@ -1022,10 +993,15 @@ pub struct Listing {
 }
 
 mod corpus_run;
+mod installed;
 pub(crate) mod ladder;
 mod ladder_files;
 pub(crate) mod ladder_listing;
 mod replies;
+
+pub(crate) fn installed_look(id: &str) -> Option<Vec<u8>> {
+    ladder_files::bytes(&format!("{id}.look.json"))
+}
 
 /// The listing of `sealed` with `registries`, the `deep://registries` reply, and the plug-ins'
 /// entries.
@@ -1272,7 +1248,7 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
                     let mut d = json!({"name": e["name"], "registry": r["name"], "origin": e["origin"],
                                        "since": e["since"], "stability": e["stability"], "digest": e["digest"],
                                        "fields": fields});
-                    for k in ["migrations", "paths", "description"] {
+                    for k in ["migrations", "paths", "description", "module"] {
                         if let Some(m) = e.get(k) {
                             d[k] = m.clone();
                         }

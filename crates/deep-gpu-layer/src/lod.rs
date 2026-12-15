@@ -32,6 +32,8 @@ pub struct Selection {
     last: Option<(u64, Vec<Choice>)>,
     /// The terrain tiles this frame selected afresh (#2017: `counts`' `terrain_tiles_selected`).
     pub tiles_selected: usize,
+    pub collections: crate::collection_lod::Collections,
+    pub collection_rows: Vec<Value>,
 }
 
 impl Selection {
@@ -40,6 +42,22 @@ impl Selection {
             planted,
             ..Selection::default()
         }
+    }
+
+    pub fn of(
+        planted: Option<Planted>,
+        doc: &Value,
+        assets: &BTreeMap<String, std::path::PathBuf>,
+    ) -> Result<Selection, crate::refusal::Refusal> {
+        let ignores_edits = planted == Some(Planted::CollectionProxyIgnoresMemberEdit);
+        Ok(Selection {
+            collections: crate::collection_lod::Collections::of(doc, assets, ignores_edits)?,
+            ..Selection::new(planted)
+        })
+    }
+
+    pub fn rows(&self, choices: &[Choice]) -> Value {
+        rows(choices, &self.collection_rows)
     }
 
     /// The frame's choices and light cut: computed, drawn into `scene`, and returned for the
@@ -129,6 +147,7 @@ impl Selection {
         deep_scene3d_render::proxy::made(scene);
         drawn_triangles(scene, &mut choices);
         lod::resolve(scene, &choices);
+        self.collection_rows = self.collections.apply(scene);
         (choices, policy)
     }
 
@@ -256,7 +275,7 @@ fn read_by_selection(scene: &Scene) -> u64 {
 
 /// The frame's `lod` rows (Assumed surfaces 1): one per leveled item, and one per terrain plate
 /// with each of its tiles' level and errors (#2017).
-pub fn rows(choices: &[Choice]) -> Value {
+pub fn rows(choices: &[Choice], collections: &[Value]) -> Value {
     let mut plates: Vec<(&str, Vec<Value>)> = Vec::new();
     for c in choices {
         let Some(tile) = c.tile else { continue };
@@ -280,7 +299,10 @@ pub fn rows(choices: &[Choice]) -> Value {
     let plates = plates
         .into_iter()
         .map(|(item, tiles)| json!({"item": item, "tiles": tiles}));
-    json!(items.chain(plates).collect::<Vec<_>>())
+    json!(items
+        .chain(plates)
+        .chain(collections.iter().cloned())
+        .collect::<Vec<_>>())
 }
 
 /// A terrain plate's tiles before the selection draws them: each its tile, its place and its

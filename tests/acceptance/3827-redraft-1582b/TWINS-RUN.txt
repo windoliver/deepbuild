@@ -1,0 +1,4 @@
+Not run. The case #3827.00fa5c84 #3827.71ed2410 names the wrong programs ends-a-feed-holder and drops-sleeping-registrations
+(../3827/twins.json). Each is a line twin: an edit of the supervisor's source that scripts/proof-runs.mjs lays over a copy
+of the tree (../3827/twins/<name>/lines.json), not a DEEP_HUB_PLANT value. Laying it here would mean editing files outside
+this folder, which the brief forbids, so neither twin was run against this redraft.

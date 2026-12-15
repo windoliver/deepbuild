@@ -1,0 +1,26 @@
+[
+  {
+    "name": "signal-after.png",
+    "bytes": 14460,
+    "sha256": "e6efd0ff63912ac04d9a11f85797e54520461cab036e1263ee79609b4d6de1f4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "signal-before.png",
+    "bytes": 13936,
+    "sha256": "d3a89092aeecb0f6574934c76ec43a43bd6a9a7477ba8ced51f55dff304e47ec",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "signal-steps.png",
+    "bytes": 97246,
+    "sha256": "6d75791a930a2b5d608a8b68d70c100d37861a21455af3d31ff7707d9d74643a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "signal-writes.mp4",
+    "bytes": 76714,
+    "sha256": "ce93ed3e0d7c76209b5eb8844d69850c961570f149055117aa799f88f91e68c5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

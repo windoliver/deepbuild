@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 use crate::hub::{Hub, Planted};
 use crate::placement::Grid;
 use crate::refused;
+use crate::scene3d::look::BACK_IN_HELD;
 use crate::shared::FLICKS;
 
 pub(crate) use device::plant;
@@ -28,10 +29,14 @@ pub(crate) mod actions;
 pub(crate) mod camera;
 pub(crate) mod device;
 pub(crate) mod follow;
+pub(crate) mod hands;
 pub(crate) mod lens;
 pub(crate) mod lock;
 pub(crate) mod look;
 pub(crate) mod measure;
+pub(crate) mod ui;
+
+pub(crate) const VIEW_SKIPS_INSTANCES: &str = "view_skips_instances";
 
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
 /// revision and what it hides.
@@ -73,6 +78,7 @@ pub struct PanelScope {
     pub(crate) timings: serde_json::Map<String, Value>,
     pub(crate) lens: deep_canvas_scene3d::reading::Viewer,
     pub(crate) devices: device::Viewer,
+    pub(crate) ui: ui::Viewer,
 }
 
 pub(crate) fn module() -> deep_canvas::registry::Module {
@@ -272,6 +278,7 @@ impl Hub<'_> {
                     timings: Default::default(),
                     lens: Default::default(),
                     devices: Default::default(),
+                    ui: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -424,6 +431,33 @@ impl Hub<'_> {
         (serial, reached)
     }
 
+    fn pressed_value(&self, id: &str, c: &str, spec: &Value) -> Value {
+        if spec.get("kind").and_then(Value::as_str) != Some("toggle") {
+            return json!(1);
+        }
+        // The value it holds: a view-class one in the session's view state, a document-class one
+        // as its input track's latest entry left it.
+        let tracked = self.tracks.get(id).and_then(|t| {
+            t.entries()
+                .iter()
+                .rev()
+                .find(|e| e.control == c)
+                .map(|e| e.value.clone())
+        });
+        let held = match crate::played::class_of(spec) {
+            "view" => self
+                .session_state
+                .get(id)
+                .and_then(|s| s["view"].get(c))
+                .cloned(),
+            _ => tracked,
+        }
+        .or_else(|| spec.get("default").cloned())
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+        json!(!held)
+    }
+
     /// `input`: one hardware input to a panel's canvas.
     fn input_taken(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
         // #498: a panel that shows no canvas document still takes your input, so a press there
@@ -438,12 +472,19 @@ impl Hub<'_> {
         let Some((doc, _)) = self.panel_document(panel) else {
             return refused("not_presented");
         };
+        let doc = self.with_derived_controls(panel, doc);
         if matches!(event, Event::Pad) && g.synthetic {
             return json!({"serial": null, "appended": []});
+        }
+        if let Some(reply) = self.camera_synthetic(g) {
+            return reply;
         }
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
         let (serial, reached) = self.routed(panel, event, g);
+        if let Some(reply) = self.camera_press(panel, event, g, serial) {
+            return reply;
+        }
         if let Some(reply) = self.follow_control(panel, &doc, event, serial) {
             return reply;
         }
@@ -497,12 +538,16 @@ impl Hub<'_> {
                 };
             }
         }
+        if let Some(reply) = self.ui_input(panel, &doc, event, g, serial) {
+            return reply;
+        }
+        let doc = self.ui_unhit(panel, doc);
         // #542: the focused text field takes the keys, and a scroll control the wheel over its
         // area; a press off the field commits it before the scope takes the press.
         let mut fielded = match self.field_input(panel, &doc, event, g, serial) {
             Ok((true, appended)) => {
                 return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended})
+                    "commits": [], "appended": appended});
             }
             Ok((false, appended)) => appended,
             Err(e) => return e,
@@ -539,35 +584,10 @@ impl Hub<'_> {
             let kind = control
                 .and_then(|(_, c)| c.get("kind"))
                 .and_then(Value::as_str);
-            if let (true, Some((c, spec)), Some(kind @ ("toggle" | "press"))) =
+            if let (true, Some((c, spec)), Some("toggle" | "press")) =
                 (matches!(key.as_str(), "Enter" | "Return"), control, kind)
             {
-                let value = match kind {
-                    "toggle" => {
-                        // The value it holds: a view-class one in the session's view state, a
-                        // document-class one as its input track's latest entry left it.
-                        let tracked = self.tracks.get(id).and_then(|t| {
-                            t.entries()
-                                .iter()
-                                .rev()
-                                .find(|e| e.control == c)
-                                .map(|e| e.value.clone())
-                        });
-                        let held = match crate::played::class_of(spec) {
-                            "view" => self
-                                .session_state
-                                .get(id)
-                                .and_then(|s| s["view"].get(c))
-                                .cloned(),
-                            _ => tracked,
-                        }
-                        .or_else(|| spec.get("default").cloned())
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false);
-                        json!(!held)
-                    }
-                    _ => json!(1),
-                };
+                let value = self.pressed_value(id, c, spec);
                 return match self.enter(id, c, value, now, serial) {
                     Ok(entry) => json!({"serial": serial, "state": self.state(panel), "picks": 0,
                         "commits": [{"gesture": serial}], "appended": entry.into_iter().collect::<Vec<_>>()}),
@@ -624,7 +644,7 @@ impl Hub<'_> {
         match self.point_pointer(panel, &doc, event, g, serial) {
             Ok(Some(appended)) => {
                 return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended})
+                    "commits": [], "appended": appended});
             }
             Ok(None) => {}
             Err(e) => return e,
@@ -652,7 +672,13 @@ impl Hub<'_> {
                 .scopes
                 .get(panel)
                 .and_then(|s| s.scope.time())
+                .or(g.frame)
                 .unwrap_or(self.now);
+            if let Some(id) = doc_id.as_deref().filter(|_| g.frame.is_some()) {
+                if let Err(e) = self.shot_camera(panel, id, t) {
+                    return e;
+                }
+            }
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             if let Some(id) = doc_id.as_deref() {
@@ -722,7 +748,12 @@ impl Hub<'_> {
             } else {
                 now
             };
-            match self.enter(id, &pick.control, json!(pick.option), at, serial) {
+            let spec = doc.get("controls").and_then(|c| c.get(&pick.control));
+            let value = match spec.and_then(|c| c.get("kind")).and_then(Value::as_str) {
+                Some("toggle" | "press") => self.pressed_value(id, &pick.control, spec.unwrap()),
+                _ => json!(pick.option),
+            };
+            match self.enter(id, &pick.control, value, at, serial) {
                 Ok(entry) => appended.extend(entry),
                 Err(e) => return e,
             }
@@ -765,14 +796,7 @@ impl Hub<'_> {
         let record = self.record();
         let texts = match shown.as_object() {
             Some(d) => crate::snapshot::Renderer::new()
-                .prepare(
-                    d,
-                    0,
-                    &self.look.light,
-                    self.look.status.as_ref(),
-                    &record,
-                    &self.scenario.evidence,
-                )
+                .prepare(d, 0, &self.look, &record, &self.scenario.evidence)
                 .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
                 .unwrap_or_default(),
             None => Vec::new(),
@@ -797,7 +821,7 @@ impl Hub<'_> {
     }
 
     /// The panel's scope over the revisions it shows and compares against.
-    fn state(&self, panel: &str) -> Value {
+    pub(crate) fn state(&self, panel: &str) -> Value {
         match (self.scopes.get(panel), self.panel_document(panel)) {
             (Some(s), Some((doc, before))) => {
                 let mut state = s
@@ -810,6 +834,7 @@ impl Hub<'_> {
                 s.measure
                     .shown_in(&doc, self.scenario.module_planted.as_deref(), &mut state);
                 lens::shown_in(&s.lens, &mut state);
+                self.ui_state(panel, &doc, &mut state);
                 state
             }
             _ => Value::Null,
@@ -819,9 +844,14 @@ impl Hub<'_> {
     /// `view`: the panel's view drawn by render-back, as a PNG in the evidence store: the
     /// revision it shows with what it hides invisible and its lens's colors, never saved.
     pub fn view(&mut self, panel: &str) -> Value {
+        self.view_at(panel, 0)
+    }
+
+    pub(crate) fn view_at(&mut self, panel: &str, t: i64) -> Value {
         if let Err(e) = self.panel_scope(panel) {
             return e;
         }
+        self.ui_sync(panel);
         let (Some(s), Some((doc, before))) = (self.scopes.get(panel), self.panel_document(panel))
         else {
             return refused("not_presented");
@@ -833,13 +863,17 @@ impl Hub<'_> {
             // #539: the current revision as its session draws it, its logic baked, unless the
             // view is scrubbed back to an older one.
             Some(id) if live && self.forms.contains_key(id) => {
-                self.shown_at(id, &self.forms[id], 0)
+                self.shown_at(id, &self.forms[id], t)
             }
-            Some(id) => self.shown_at(id, &doc, 0),
+            Some(id) => self.shown_at(id, &doc, t),
             None => doc,
         };
+        if let Some(id) = &id {
+            self.preview_box_into(id, &mut played);
+        }
         // #539: the live view draws the viewer state of its pick controls, hover and focus.
         self.viewer_into(panel, &mut played);
+        self.ui_into(panel, &mut played);
         let lens = self.lens_into(panel, &mut played, 0);
         // #548: and its logic items' previews of that state.
         if let Some(id) = id.filter(|_| live) {
@@ -848,11 +882,16 @@ impl Hub<'_> {
         let Some(s) = self.scopes.get(panel) else {
             return refused("not_presented");
         };
-        let viewed = s.scope.view_document(&played, before.as_ref());
+        let mut viewed = s.scope.view_document(&played, before.as_ref());
+        if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
+            if let Some(items) = viewed.get_mut("items").and_then(Value::as_object_mut) {
+                items.retain(|_, item| item["kind"] != "instance@1");
+            }
+        }
         let shown = crate::shared::drawable(&viewed);
         // #506: a 3D panel draws its frame, its 2D items and its overlays on top, its materials
         // and lights read as the 3D frame reads them.
-        if deep_canvas_scene3d::scene::has_3d(&shown) {
+        if deep_canvas_scene3d::scene::has_3d(&viewed) {
             match self.view3d(&viewed, 0) {
                 Ok(Some((rgba, size))) => {
                     let png = crate::snapshot::png(rgba, size);
@@ -868,7 +907,7 @@ impl Hub<'_> {
                 Err(e) => return e,
             }
         }
-        match self.snapshot(&shown, 0, None) {
+        match self.snapshot(&shown, t, None) {
             Ok(snap) => json!({"snapshot": snap}),
             Err(e) => e,
         }
@@ -882,19 +921,21 @@ impl Hub<'_> {
         t: i64,
         size: Option<[u16; 2]>,
     ) -> Result<Value, Value> {
+        self.renderer.videos = self.videos_at(doc, t, true).1;
+        let own = self.own_look(doc, BACK_IN_HELD);
+        let look = own.as_ref().map_or(&self.look, |(look, _)| look);
         let drawn = self
             .renderer
             .prepare(
                 doc.as_object().expect("a document is an object"),
                 t,
-                &self.look.light,
-                self.look.status.as_ref(),
+                look,
                 &self.record(),
                 &self.scenario.evidence,
             )
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         crate::evidence::put(&self.scenario.evidence, &png)
             .map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1]}))
@@ -906,6 +947,7 @@ impl Hub<'_> {
         match self.panel_scope(panel) {
             Ok(_) => {
                 self.settle_focus(panel);
+                self.ui_sync(panel);
                 let mut state = self.state(panel);
                 // #549: the app's own Join prompt, null where the piece declares no relay.
                 // #278: the app's own Start, for a piece whose match is a room's: null but for

@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1635/ac9-exr-export.test.ts › AC9 #1635.b61db971 the exr export: scene-linear color within half rounding, depth 32-bit bit for bit, normal and ID as read back; the tone-mapped and half-depth writers fail › AC9 #1635.b61db971 a 3D still with an emissive patch of radiance 16 reads back through the independent reader: color, the patch at 16, depth, normal and ID",
+      "note": "",
+      "reason": "retired by #1635 AC9's blind redraft: the first draft's backdrop box fills with role dot on suite 418's dot() document, which carries no look, so deep-show run refuses the scene with ref_unresolved before it renders and no right program can pass. tests/acceptance/1635-redraft-ac9/ tests the same layers and planted writers on a scene the base accepts. It still runs and reads as LISTED.",
+      "approval": "#1635, the redraft path AGENTS.md sets for a disputed blind test, approved by the merge",
+      "redraft": "tests/acceptance/1635-redraft-ac9/"
+    },
+    {
+      "id": "tests/acceptance/1635/ac9-exr-export.test.ts › AC9 #1635.b61db971 the exr export: scene-linear color within half rounding, depth 32-bit bit for bit, normal and ID as read back; the tone-mapped and half-depth writers fail › AC9 #1635.b61db971 planted exr_writes_tone_mapped fails, naming the layer color",
+      "note": "",
+      "reason": "retired by #1635 AC9's blind redraft: the first draft's backdrop box fills with role dot on suite 418's dot() document, which carries no look, so deep-show run refuses the scene with ref_unresolved before it renders and no right program can pass. tests/acceptance/1635-redraft-ac9/ tests the same layers and planted writers on a scene the base accepts. It still runs and reads as LISTED.",
+      "approval": "#1635, the redraft path AGENTS.md sets for a disputed blind test, approved by the merge",
+      "redraft": "tests/acceptance/1635-redraft-ac9/"
+    },
+    {
+      "id": "tests/acceptance/1635/ac9-exr-export.test.ts › AC9 #1635.b61db971 the exr export: scene-linear color within half rounding, depth 32-bit bit for bit, normal and ID as read back; the tone-mapped and half-depth writers fail › AC9 #1635.b61db971 planted exr_depth_half fails, naming the layer depth",
+      "note": "",
+      "reason": "retired by #1635 AC9's blind redraft: the first draft's backdrop box fills with role dot on suite 418's dot() document, which carries no look, so deep-show run refuses the scene with ref_unresolved before it renders and no right program can pass. tests/acceptance/1635-redraft-ac9/ tests the same layers and planted writers on a scene the base accepts. It still runs and reads as LISTED.",
+      "approval": "#1635, the redraft path AGENTS.md sets for a disputed blind test, approved by the merge",
+      "redraft": "tests/acceptance/1635-redraft-ac9/"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "pictures/edge.png",
+    "bytes": 71770,
+    "sha256": "878efd9843c28bc4fe1cb9d820a2328ab69a70addb01d6faa3029bbd14560317",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/film-sheet.png",
+    "bytes": 86619,
+    "sha256": "22108ff33168d4d11c9ea5ff426a1faf822ee9f4ce938d023fe7d33e1b3a7ebc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/stack.png",
+    "bytes": 48997,
+    "sha256": "95b2c1f61d9f2258764212ba27d83b092e0750e65f9b5de40ea5a1181aed67a4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/turntable-strobe.png",
+    "bytes": 68143,
+    "sha256": "5544338f78aa740d3a8692b14e4adaa10d145ee2f8e5fbf13f0c5363d0102fbe",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pictures/turntable.mp4",
+    "bytes": 151242,
+    "sha256": "8c8acdd3ce456cce912be0bbb5e868b71e603206965add9f0b54a62ff035a3e5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

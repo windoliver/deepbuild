@@ -21,7 +21,7 @@ import type { AppKey } from './forge-port.js';
 import type { Plant } from './plant.js';
 import { globMatches } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import { forgeFetch } from '@deepbuild/github';
+import type { ForgeProvider } from './forge-port.js';
 
 type Obj = Record<string, unknown>;
 const letters = (s: string): string => s.replace(/[^0-9A-Za-z]/g, '');
@@ -64,6 +64,7 @@ interface Round {
 }
 
 interface LandingOptions {
+  request: ForgeProvider['request'];
   root: string;
   repoOf(remote: string): string | undefined;
   /** The forge's REST root, and the token its reads and merges go with. */
@@ -119,7 +120,7 @@ export class Landing {
   /** A call to the forge with your login, or with `as`, the gate's landing token, where the gate acts. */
   private async call(method: string, path: string, body?: Obj, as?: string): Promise<{ status: number; body: unknown }> {
     const token = as ?? await this.o.token();
-    const res = await forgeFetch(this.o.api, path, { method, token, body, signal: AbortSignal.timeout(30_000) });
+    const res = await this.o.request(this.o.api, path, { method, token, body, signal: AbortSignal.timeout(30_000) });
     const text = await res.text();
     let parsed: unknown;
     try { parsed = text ? JSON.parse(text) : undefined; } catch { parsed = text; }
@@ -299,7 +300,7 @@ export class Landing {
     await must(checkout, ['push', '-q', '--no-verify', 'origin', `+${commit}:refs/deep/land/${commit}`], authEnv(token));
     const gate = this.o.gateApp() ? await this.o.gateToken(repo) : undefined;
     const by = gate ?? token;
-    const res = await forgeFetch(this.o.api, `/repos/${repo}/statuses/${commit}`, {
+    const res = await this.o.request(this.o.api, `/repos/${repo}/statuses/${commit}`, {
       method: 'POST', token: by, signal: AbortSignal.timeout(30_000),
       body: { context: CONTEXT, state: 'success', description: `${judged.outcome}${onlyWindow(judged) ? '; the budget window settles the rest' : onlyCalls(judged) ? '; your calls settle the rest' : ''}`.slice(0, 140) },
     });

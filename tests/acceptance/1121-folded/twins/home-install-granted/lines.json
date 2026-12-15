@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/package-process.ts": [
+    {
+      "find": [
+        "  return install.split('/').filter(Boolean).length >= 3 && !holds(realpathSync(homedir())) && !holds(folder) ? { read: [install], env: {} } : none;"
+      ],
+      "wrong": [
+        "  return install.split('/').filter(Boolean).length >= 3 && (holds(realpathSync(homedir())) || !holds(folder) || holds(folder)) ? { read: [install], env: {} } : none;"
+      ]
+    }
+  ]
+}

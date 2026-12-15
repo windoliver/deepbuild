@@ -20,8 +20,14 @@ fn per_unit(w: &World, id: &str) -> f64 {
 
 impl Work {
     pub(super) fn new(w: &World, joints: &[JointState]) -> Work {
-        let mut work = Work { last: BTreeMap::new(), sums: BTreeMap::new() };
-        for j in joints.iter().filter(|j| w.joints.get(&j.id).is_some_and(|d| d.motor.is_some())) {
+        let mut work = Work {
+            last: BTreeMap::new(),
+            sums: BTreeMap::new(),
+        };
+        for j in joints
+            .iter()
+            .filter(|j| w.joints.get(&j.id).is_some_and(|d| d.motor.is_some()))
+        {
             if let Some(c) = j.coordinate {
                 work.last.insert(j.id.clone(), c);
                 work.sums.insert(j.id.clone(), vec![0.0]);
@@ -32,7 +38,10 @@ impl Work {
 
     pub(super) fn step(&mut self, w: &World, joints: &[JointState]) {
         for (id, sum) in &mut self.sums {
-            let now = joints.iter().find(|j| &j.id == id).and_then(|j| Some((j.motor, j.coordinate?)));
+            let now = joints
+                .iter()
+                .find(|j| &j.id == id)
+                .and_then(|j| Some((j.motor, j.coordinate?)));
             let done = match (now, self.last.get_mut(id)) {
                 (Some((load, c)), Some(last)) => {
                     let moved = c - *last;

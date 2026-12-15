@@ -11,7 +11,7 @@ The hub ran with Linux binaries built for this tree's sources, so the sandbox ra
 `linux-hub.sh` starts that container, and `linux-hub.mjs` drives it:
 1. starts `deep hub run`;
 2. runs `deep install packages/jobs/asset-tools`;
-3. runs the three jobs the suite writes to `$TMPDIR/deep-183-proof/` through `deep_job {op: run}`;
+3. runs each job the suite writes to `$TMPDIR/deep-<issue>-proof/` through `deep_job {op: run}` (`linux-hub.sh 271` runs #271's; the issue defaults to 183);
 4. runs `deep job export`.
 
 The export's `jobs.json` says `x64-linux`. Its three graphs have the sha256 below, the same as macOS arm64's.

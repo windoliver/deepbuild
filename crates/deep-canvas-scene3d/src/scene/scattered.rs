@@ -27,7 +27,31 @@ pub fn evaluate_any(
     evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
 }
 
-pub(crate) fn program_any(doc: &Value) -> Result<Program, Refused> {
+pub fn evaluate_posed(
+    doc: &Value,
+    motion: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Assets<'_>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    let Some(map) = doc.as_object() else {
+        return refused("out_of_range", "");
+    };
+    let camera = map.get("camera").and_then(Value::as_str);
+    let bound = motion.fields.iter().any(|f| {
+        f.item
+            .is_some_and(|i| Some(motion.items[i].as_str()) == camera)
+    });
+    if bound || bound_hidden(map).is_some() {
+        return evaluate_any(doc, t, look, labels, Some(assets), outlines);
+    }
+    check_motion(map)?;
+    evaluate_compiled(doc, motion, t, look, labels, Some(assets), outlines)
+}
+
+pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -35,15 +59,82 @@ pub(crate) fn program_any(doc: &Value) -> Result<Program, Refused> {
     // the core's draw reads it), such as a card its close button closed.
     let unbound = bound_hidden(map);
     let map = unbound.as_ref().unwrap_or(map);
+    check_motion(map)?;
+    compiled_once(map)
+}
+
+fn check_motion(map: &Map<String, Value>) -> Result<(), Refused> {
     // #265: a wake or a trail behind an item a live drag moves, refused at check before anything
     // else.
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
-    crate::shore::static_items(map)?;
-    Program::compile(map).map_err(|r| Refused {
+    crate::shore::static_items(map)
+}
+
+type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);
+
+thread_local! {
+    static LAST_COMPILED: std::cell::RefCell<Option<CompiledOf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
+    let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
+    for (k, v) in map {
+        h.text(k);
+        fingerprint(&mut h, v);
+    }
+    let of = h.finish();
+    let last = LAST_COMPILED.with_borrow(|last| {
+        last.as_ref()
+            .filter(|(key, _)| *key == of)
+            .map(|(_, program)| program.clone())
+    });
+    if let Some(program) = last {
+        return Ok(program);
+    }
+    let program = Arc::new(Program::compile(map).map_err(|r| Refused {
         code: r.code,
         path: r.path,
-    })
+    })?);
+    LAST_COMPILED.set(Some((of, program.clone())));
+    Ok(program)
+}
+
+fn fingerprint(h: &mut deep_canvas::schedule::Hasher, v: &Value) {
+    match v {
+        Value::Null => {
+            h.int(0);
+        }
+        Value::Bool(b) => {
+            h.int(1).int(i64::from(*b));
+        }
+        Value::Number(n) => {
+            match (n.as_i64(), n.as_u64()) {
+                (Some(i), _) => h.int(2).int(i),
+                (None, Some(u)) => h.int(3).bytes(&u.to_le_bytes()),
+                (None, None) => h
+                    .int(4)
+                    .bytes(&n.as_f64().unwrap_or(f64::NAN).to_bits().to_le_bytes()),
+            };
+        }
+        Value::String(s) => {
+            h.int(5).text(s);
+        }
+        Value::Array(a) => {
+            h.int(6).bytes(&a.len().to_le_bytes());
+            for x in a {
+                fingerprint(h, x);
+            }
+        }
+        Value::Object(o) => {
+            h.int(7).bytes(&o.len().to_le_bytes());
+            for (k, x) in o {
+                h.text(k);
+                fingerprint(h, x);
+            }
+        }
+    }
 }
 
 /// The document with each item hidden that a view-class control bound to its `visible` holds
@@ -103,7 +194,7 @@ pub(super) fn named_items(
 }
 
 /// The faces of `on` (`<item>` or `<item>#<part>`) in the world: a builder's mesh, or a box's
-/// six sides, whose parts are `top`, `bottom` and `side`.
+/// six sides, whose parts are `top`, `bottom` and `side`, and `front`, `back`, `right` and `left`.
 pub(super) fn faces_of(
     doc: &Value,
     items: &Items<'_>,
@@ -128,7 +219,14 @@ pub(super) fn faces_of(
                     (1, false) => "bottom",
                     _ => "side",
                 };
-                if part.is_some_and(|p| p != name) {
+                let facing = match (axis, sign > 0.0) {
+                    (0, true) => "right",
+                    (0, false) => "left",
+                    (2, true) => "front",
+                    (2, false) => "back",
+                    _ => name,
+                };
+                if part.is_some_and(|p| p != name && p != facing) {
                     continue;
                 }
                 let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -379,10 +477,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
-    let program = Program::compile(map).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
+    let program = compiled_once(map)?;
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();
@@ -431,7 +526,7 @@ pub(super) fn inked(
     if own.is_some() {
         return Ok(own);
     }
-    if shape != Shape::Box {
+    if !matches!(shape, Shape::Box | Shape::Built(_)) {
         return refused("stroke_shape", format!("{path}/material"));
     }
     Ok(Some(Stroke {
@@ -561,17 +656,14 @@ pub(crate) fn corners_of(s: &Solid) -> Vec<Vec3> {
     let Some(mesh) = &s.mesh else {
         return Vec::new();
     };
-    let [lo, hi] = mesh.bounds();
-    (0..8)
-        .map(|c| {
-            let p = [
-                if c & 1 == 0 { lo[0] } else { hi[0] },
-                if c & 2 == 0 { lo[1] } else { hi[1] },
-                if c & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            apply(&s.model, p)
-        })
-        .collect()
+    bounds_corners(&s.model, mesh.bounds()).into()
+}
+
+pub(super) fn bounds_corners(model: &Affine3, bounds: [Vec3; 2]) -> [Vec3; 8] {
+    std::array::from_fn(|c| {
+        let point = std::array::from_fn(|axis| bounds[(c >> axis) & 1][axis]);
+        apply(model, point)
+    })
 }
 
 /// Object: `materials` (#1636): an item's mesh split by material, each part `named` drawn in its
@@ -679,7 +771,14 @@ pub(super) fn asset_scene(
     item: &Value,
     model: &Affine3,
     look: &Look3,
-) -> Result<(Vec<Solid>, Vec<([[f64; 4]; 3], Value)>), Refused> {
+) -> Result<
+    (
+        Vec<Solid>,
+        Vec<([[f64; 4]; 3], Value)>,
+        Vec<(Shape, String)>,
+    ),
+    Refused,
+> {
     let path = format!("items/{id}/params/sha256");
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", path);
@@ -707,16 +806,51 @@ pub(super) fn asset_scene(
         }
         None => None,
     };
+    let variant = match params.get("variant") {
+        None => None,
+        Some(v) => Some(
+            imported
+                .variants
+                .iter()
+                .position(|n| Some(n.as_str()) == v.as_str())
+                .ok_or_else(|| Refused {
+                    code: "out_of_range",
+                    path: format!("items/{id}/params/variant"),
+                })?,
+        ),
+    };
+    let lobe_ops: Vec<Option<SolidOp>> = imported
+        .materials
+        .iter()
+        .enumerate()
+        .map(|(m, material)| {
+            let item = crate::gltf::lobe_operator(material)?;
+            Some(SolidOp {
+                id: format!("{id}#operator{m}"),
+                item: Arc::new(item),
+                t: 0.0,
+                doc_seed: 0,
+                lobe_inputs: true,
+                wide_fetches: false,
+            })
+        })
+        .collect();
     // How many of the skinned mesh's vertices the primitives before this one hold.
     let mut before = 0;
     let mut out = Vec::new();
+    let mut drawn_as = Vec::new();
     // The file's punctual lights at their world transforms under the item's (#428).
     let lights = imported
         .lights
         .iter()
         .map(|(w, l)| (matmul(model, w), l.clone()))
         .collect();
+    let kept_ids = params.get("import_ids").and_then(Value::as_array);
     for (k, node) in imported.nodes.iter().enumerate() {
+        let node_id = kept_ids
+            .and_then(|ids| ids.get(node.index)?.as_str())
+            .unwrap_or(&node.id);
+        let overrides = params.get("overrides").and_then(|o| o.get(node_id));
         let named = |n: &Value| match n {
             Value::Number(i) => i.as_u64() == Some(node.index as u64),
             Value::String(s) => *s == node.name,
@@ -746,22 +880,33 @@ pub(super) fn asset_scene(
             }
             let pick = match one {
                 Some(_) => id.to_string(),
-                None => format!("{id}#{}", node.name),
+                None => format!("{id}#{node_id}"),
             };
-            let mat_id = format!("{id}#material{}", prim.material.map_or(-1, |m| m as i64));
-            let mat_item = serde_json::json!({"kind": "material@1", "params": prim
-                .material
+            let drawn = prim.material_under(variant);
+            let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
+            let mut fields = drawn
                 .and_then(|m| imported.materials.get(m))
-                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone())});
+                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone());
+            for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
+                fields[field] = value.clone();
+            }
+            let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
             let holder = serde_json::json!({"material": mat_id});
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
             let maps = light::maps(&holder, named, &Map::new(), &material)?;
+            let lobe_maps = drawn
+                .and_then(|m| imported.materials.get(m))
+                .is_some_and(|m| !m.lobes.is_empty());
+            let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
             match &skinned {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
                 Some(_) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                None => h.text(&format!("{sha}#scene{scene_i}#{k}#{p}")),
+                None => h.text(&format!(
+                    "{sha}#scene{scene_i}#{k}#{p}{}",
+                    tint.unwrap_or_default()
+                )),
             };
             let key = h.finish().0;
             let hash = u64::from_le_bytes([
@@ -773,7 +918,7 @@ pub(super) fn asset_scene(
                 light::AlphaMode::Opaque => 1.0,
                 _ => m.base[3],
             });
-            out.push(Solid {
+            let solid = Solid {
                 id: pick,
                 shape: Shape::Built(hash),
                 model: solid_model,
@@ -795,18 +940,51 @@ pub(super) fn asset_scene(
                 sort_bias: 0.0,
                 alpha,
                 maps,
-                // An imported material names no operator.
-                op: None,
+                op: drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()),
                 cut: false,
                 per_pixel: false,
                 adjust: None,
                 batch: 0,
                 row: 0,
                 sway: None,
-            });
+            };
+            drawn_as.push((solid.shape, mat_id.clone()));
+            match one.is_none() && !node.instances.is_empty() {
+                false => out.push(solid),
+                true => out.extend(node.instances.iter().enumerate().map(|(r, w)| Solid {
+                    id: format!("{id}#{}.{r}", node.id),
+                    model: matmul(model, w),
+                    ..solid.clone()
+                })),
+            }
         }
     }
-    Ok((out, lights))
+    Ok((out, lights, drawn_as))
+}
+
+fn vertex_colored(
+    mesh: &mut crate::geom::Mesh,
+    material: Option<&light::Material>,
+    maps: Option<&light::Maps>,
+    lobe_maps: bool,
+) -> Option<String> {
+    let m = material?;
+    let channels = ["color.r", "color.g", "color.b"];
+    if !channels.iter().all(|c| mesh.attributes.contains_key(*c)) {
+        return None;
+    }
+    for (k, c) in channels.iter().enumerate() {
+        for v in mesh.attributes.get_mut(*c).into_iter().flatten() {
+            let linear = deep_canvas::color::srgb_decode(*v) * m.base[k];
+            *v = deep_canvas::color::srgb_encode(linear);
+        }
+    }
+    let reads_tangent =
+        maps.is_some_and(|m| m.normal.is_some()) || m.lobes.anisotropy != 0.0 || lobe_maps;
+    if !reads_tangent {
+        mesh.tangents = vec![[0.0; 4]; mesh.positions.len()];
+    }
+    Some(format!("#tint{:?}{reads_tangent}", &m.base[..3]))
 }
 
 /// A figure lights one item at most (Object: `tone`, "one lit per figure"), and every tone is
@@ -854,5 +1032,10 @@ pub(super) fn solid_op(
         item: Arc::new(op_item.clone()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
+        lobe_inputs: false,
+        wide_fetches: matches!(
+            map.get("budget").and_then(|b| b["class"].as_str()),
+            Some("showpiece" | "export")
+        ),
     }))
 }

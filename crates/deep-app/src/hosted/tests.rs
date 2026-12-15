@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use gpui_kit::{
-    point, px, test::TestWindowExt as _, AppContext as _, Entity, Modifiers, Pixels, Point,
-    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, WindowHandle,
+use deep_shell::ui::{
+    point, px, test::TestWindowExt as _, Entity, Modifiers, Pixels, Point, ScrollDelta,
+    ScrollEvent, TestAppContext, VisualTestContext, WindowHandle,
 };
 use serde_json::json;
 
@@ -158,8 +158,9 @@ fn an_id_that_is_not_a_string_is_refused() {
     assert_eq!(unknown_element(&odd), Some(".id".to_owned()));
 }
 
-#[gpui_kit::test]
-fn a_click_on_a_panel_button_runs_its_press_in_the_panel(cx: &mut TestAppContext) {
+#[test]
+fn a_click_on_a_panel_button_runs_its_press_in_the_panel() {
+    let cx = &mut TestAppContext::single();
     let window = mounted(cx, "click", COUNTER, None).unwrap();
     assert!(texts(cx, window).contains(&"pressed 0 ".to_owned()));
     click_go(cx, window);
@@ -170,8 +171,9 @@ fn a_click_on_a_panel_button_runs_its_press_in_the_panel(cx: &mut TestAppContext
     );
 }
 
-#[gpui_kit::test]
-fn a_key_typed_after_a_press_focused_the_panel_reaches_its_handler(cx: &mut TestAppContext) {
+#[test]
+fn a_key_typed_after_a_press_focused_the_panel_reaches_its_handler() {
+    let cx = &mut TestAppContext::single();
     let window = mounted(cx, "key", COUNTER, None).unwrap();
     click_go(cx, window).simulate_keystrokes("x");
     assert!(
@@ -181,8 +183,9 @@ fn a_key_typed_after_a_press_focused_the_panel_reaches_its_handler(cx: &mut Test
     );
 }
 
-#[gpui_kit::test]
-fn a_key_with_no_focus_granted_reaches_no_handler(cx: &mut TestAppContext) {
+#[test]
+fn a_key_with_no_focus_granted_reaches_no_handler() {
+    let cx = &mut TestAppContext::single();
     let window = mounted(cx, "unkeyed", COUNTER, None).unwrap();
     window
         .update(cx, |view, window, cx| window.focus(&view.focus, cx))
@@ -195,8 +198,9 @@ fn a_key_with_no_focus_granted_reaches_no_handler(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
-fn a_timer_runs_in_the_panel_and_its_focus_move_is_refused(cx: &mut TestAppContext) {
+#[test]
+fn a_timer_runs_in_the_panel_and_its_focus_move_is_refused() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View, div } from "@deepbuild/panel";
 export default class Ticks extends View {
   init(_props, cx) { this.n = 0; this.handle = cx.focus_handle(); cx.timer.every(100, () => { this.n += 1; this.handle.focus(); cx.notify(); }); }
@@ -222,8 +226,9 @@ export default class Ticks extends View {
         .unwrap();
 }
 
-#[gpui_kit::test]
-fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
+#[test]
+fn a_scrolled_region_moves_its_rows_in_the_app() {
+    let cx = &mut TestAppContext::single();
     let rows = (0..10)
         .map(|_| {
             node(
@@ -253,7 +258,7 @@ fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
     let laid = bounds(cx, window);
     let (before, at) = (laid[2][1], center(laid[1]));
     let mut visual = VisualTestContext::from_window(window.into(), cx);
-    visual.simulate_mouse_move(at, None::<gpui_kit::MouseButton>, Modifiers::none());
+    visual.simulate_mouse_move(at, None::<deep_shell::ui::MouseButton>, Modifiers::none());
     visual.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(-60.))), // size-literal-exception: a test's scroll, in no shipped build; review 2027-06-01
@@ -266,8 +271,9 @@ fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
-fn a_record_move_draws_every_live_panel_again_with_the_record(cx: &mut TestAppContext) {
+#[test]
+fn a_record_move_draws_every_live_panel_again_with_the_record() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View, div, sessions } from "@deepbuild/panel";
 export default class Count extends View { render() { return div().child(`sessions ${sessions().length}`); } }
 "#;
@@ -279,15 +285,17 @@ export default class Count extends View { render() { return div().child(`session
     assert_eq!(texts(cx, window), vec!["sessions 2".to_owned()]);
 }
 
-#[gpui_kit::test]
-fn a_first_tree_the_rules_refuse_is_never_shown(cx: &mut TestAppContext) {
+#[test]
+fn a_first_tree_the_rules_refuse_is_never_shown() {
+    let cx = &mut TestAppContext::single();
     let dir = panel("held", BLANK);
     let mounted = cx.update(|cx| mount("held", &dir, None, held, None, cx).map(drop));
     assert_eq!(mounted, Err("held".to_owned()));
 }
 
-#[gpui_kit::test]
-fn a_panel_using_a_component_outside_the_hosted_set_is_refused_by_name(cx: &mut TestAppContext) {
+#[test]
+fn a_panel_using_a_component_outside_the_hosted_set_is_refused_by_name() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View, v_flex, DataTable } from "@deepbuild/panel";
 export default class Table extends View { render() { return v_flex().size_full().child(DataTable.new("rows")); } }
 "#;
@@ -301,8 +309,9 @@ export default class Table extends View { render() { return v_flex().size_full()
     assert_eq!(unknown_element(&odd), Some(".role".to_owned()));
 }
 
-#[gpui_kit::test]
-fn a_panel_that_fails_before_its_first_tree_is_never_shown(cx: &mut TestAppContext) {
+#[test]
+fn a_panel_that_fails_before_its_first_tree_is_never_shown() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View } from "@deepbuild/panel";
 export default class Throws extends View { render() { throw new Error("thrown"); } }
 "#;
@@ -310,8 +319,9 @@ export default class Throws extends View { render() { throw new Error("thrown");
     assert!(failed.contains("thrown"), "{failed}");
 }
 
-#[gpui_kit::test]
-fn a_panel_that_runs_forever_is_stopped_and_never_shown(cx: &mut TestAppContext) {
+#[test]
+fn a_panel_that_runs_forever_is_stopped_and_never_shown() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View } from "@deepbuild/panel";
 export default class Spins extends View { render() { for (;;) {} } }
 "#;
@@ -319,8 +329,9 @@ export default class Spins extends View { render() { for (;;) {} } }
     assert!(failed.contains("fuel"), "{failed}");
 }
 
-#[gpui_kit::test]
-fn a_failed_update_keeps_the_last_good_tree_marked_stale(cx: &mut TestAppContext) {
+#[test]
+fn a_failed_update_keeps_the_last_good_tree_marked_stale() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View, div, Button } from "@deepbuild/panel";
 export default class Breaks extends View {
   init() { this.broken = false; }
@@ -341,8 +352,9 @@ export default class Breaks extends View {
         .unwrap();
 }
 
-#[gpui_kit::test]
-fn the_styles_installed_panels_use_are_drawn(cx: &mut TestAppContext) {
+#[test]
+fn the_styles_installed_panels_use_are_drawn() {
+    let cx = &mut TestAppContext::single();
     let inner = node(
         "div",
         vec![("w", Value::Number(10.)), ("h", Value::Number(10.))],
@@ -395,8 +407,9 @@ fn the_styles_installed_panels_use_are_drawn(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
-fn each_page_runs_with_its_own_props(cx: &mut TestAppContext) {
+#[test]
+fn each_page_runs_with_its_own_props() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View, div } from "@deepbuild/panel";
 export default class Board extends View { init(props) { this.id = props.page.params.id; } render() { return div().child(`board ${this.id}`); } }
 "#;
@@ -418,8 +431,9 @@ export default class Board extends View { init(props) { this.id = props.page.par
     assert_eq!(texts(cx, b), vec!["board b".to_owned()]);
 }
 
-#[gpui_kit::test]
-fn a_press_writes_the_clipboard_only_when_granted_as_declared(cx: &mut TestAppContext) {
+#[test]
+fn a_press_writes_the_clipboard_only_when_granted_as_declared() {
+    let cx = &mut TestAppContext::single();
     let source = r#"import { View, div, Button } from "@deepbuild/panel";
 export default class Copies extends View {
   render() { return div().size_full().child(div()).child(Button.new("go").w(100).h(40).on_click((_e, cx) => cx.write_to_clipboard("copied")).child("Go")); }
@@ -474,8 +488,9 @@ fn crashed_three_times(
     (dir, window)
 }
 
-#[gpui_kit::test]
-fn a_panel_that_crashes_three_times_is_quarantined_with_why(cx: &mut TestAppContext) {
+#[test]
+fn a_panel_that_crashes_three_times_is_quarantined_with_why() {
+    let cx = &mut TestAppContext::single();
     let (dir, window) = crashed_three_times(
         cx,
         "quarantined",
@@ -500,10 +515,9 @@ fn a_panel_that_crashes_three_times_is_quarantined_with_why(cx: &mut TestAppCont
     });
 }
 
-#[gpui_kit::test]
-fn a_panel_that_crashes_three_times_runs_its_earlier_version_when_there_is_one(
-    cx: &mut TestAppContext,
-) {
+#[test]
+fn a_panel_that_crashes_three_times_runs_its_earlier_version_when_there_is_one() {
+    let cx = &mut TestAppContext::single();
     let earlier = panel("rolled-back", CRASHES);
     let (_, window) = crashed_three_times(
         cx,

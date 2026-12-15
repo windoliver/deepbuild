@@ -10,7 +10,7 @@
 // Prints `PASS physics-build: …` and exits 0, or a `FAIL <flag or function>: <why>` line for each refused and exits 1.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -86,15 +86,63 @@ const walk = (v, path) => {
 walk(JSON.parse(conf.stdout.trim() || '{}'), '');
 for (const [source, value] of flags) for (const [flag, re] of FLAGS) if (re.test(value)) fail(flag, `${source} gives the physics build's rustc ${value}; it builds for the target's baseline features`);
 
-const binary = join(process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'target'), 'debug', 'deep-physics');
+const binary = join(process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'target'), 'debug', process.platform === 'win32' ? 'deep-physics.exe' : 'deep-physics');
 const named = (file) => (relative(root, file).startsWith('..') ? file : relative(root, file));
-const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return null; } };
-const nm = undefinedFile === null ? spawnSync('nm', ['-u', binary], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }) : null;
-const [read_from, symbols] = nm ? [named(binary), nm.status === 0 ? nm.stdout : null] : [undefinedFile, read(undefinedFile)];
+const read = (file, encoding = 'utf8') => { try { return readFileSync(file, encoding); } catch { return null; } };
+const pdbPublics = (pdb, guid) => {
+  if (pdb?.toString('latin1', 0, 24) !== 'Microsoft C/C++ MSF 7.00') return null;
+  const size = pdb.readUInt32LE(32);
+  const words = (buffer, at, count) => Array.from({ length: count }, (_, i) => buffer.readUInt32LE(at + i * 4));
+  const blocks = (list, bytes) => Buffer.concat(list.map((b) => pdb.subarray(b * size, (b + 1) * size))).subarray(0, bytes);
+  const directory = blocks(words(pdb, pdb.readUInt32LE(52) * size, Math.ceil(pdb.readUInt32LE(44) / size)), pdb.readUInt32LE(44));
+  let next = 4 + directory.readUInt32LE(0) * 4;
+  const streams = words(directory, 4, directory.readUInt32LE(0)).map((bytes) => {
+    const list = words(directory, next, bytes === 0xffffffff ? 0 : Math.ceil(bytes / size));
+    next += list.length * 4;
+    return blocks(list, bytes);
+  });
+  if (!streams[1].subarray(12, 28).equals(guid)) return null;
+  const records = streams[streams[3].readUInt16LE(20)];
+  const names = [];
+  for (let i = 0; i + 4 <= records.length; i += 2 + records.readUInt16LE(i)) if (records.readUInt16LE(i + 2) === 0x110e) names.push(records.toString('latin1', i + 14, records.indexOf(0, i + 14)));
+  return names;
+};
+const windowsBuild = (image, pdb) => {
+  try {
+    const pe = image.readUInt32LE(0x3c);
+    if (image.readUInt32LE(pe) !== 0x4550 || image.readUInt16LE(pe + 24) !== 0x20b) return null;
+    const sections = Array.from({ length: image.readUInt16LE(pe + 6) }, (_, i) => pe + 24 + image.readUInt16LE(pe + 20) + i * 40);
+    const offset = (rva) => {
+      const at = sections.find((s) => rva >= image.readUInt32LE(s + 12) && rva < image.readUInt32LE(s + 12) + (image.readUInt32LE(s + 8) || image.readUInt32LE(s + 16)));
+      if (at === undefined) throw new RangeError(`RVA ${rva} is in no section`);
+      return image.readUInt32LE(at + 20) + rva - image.readUInt32LE(at + 12);
+    };
+    const names = [];
+    for (let d = offset(image.readUInt32LE(pe + 144)); image.readUInt32LE(d + 12) !== 0; d += 20) {
+      for (let t = offset(image.readUInt32LE(d) || image.readUInt32LE(d + 16)); image.readBigUInt64LE(t) !== 0n; t += 8) {
+        if (image.readBigUInt64LE(t) >> 63n) continue;
+        const at = offset(Number(image.readBigUInt64LE(t))) + 2;
+        names.push(image.toString('latin1', at, image.indexOf(0, at)));
+      }
+    }
+    const codeView = Array.from({ length: image.readUInt32LE(pe + 188) / 28 }, (_, i) => offset(image.readUInt32LE(pe + 184)) + i * 28).find((e) => image.readUInt32LE(e + 12) === 2);
+    const record = codeView === undefined ? -1 : image.readUInt32LE(codeView + 24);
+    if (record < 0 || image.toString('latin1', record, record + 4) !== 'RSDS') return null;
+    const linked = pdbPublics(pdb, image.subarray(record + 4, record + 20));
+    return linked && [...names, ...linked].join('\n');
+  } catch { return null; }
+};
+const undefinedOf = (file) => {
+  const image = read(file, null);
+  if (image?.toString('latin1', 0, 2) === 'MZ') return windowsBuild(image, read(join(dirname(file), 'deep_physics.pdb'), null));
+  const nm = spawnSync('nm', ['-u', file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  return nm.status === 0 ? nm.stdout : null;
+};
+const [read_from, symbols] = undefinedFile === null ? [named(binary), undefinedOf(binary)] : [undefinedFile, read(undefinedFile)];
 const rowsFile = allowFile ?? join(root, 'scripts', 'physics-imports.json');
 const rows = JSON.parse(read(rowsFile) ?? '[]');
 const blocked = symbols === null
-  ? `BLOCKED physics-build: ${read_from} can't be read for the math functions it imports${nm ? ', and this never builds it: cargo build --locked --bin deep-physics' : ''}`
+  ? `BLOCKED physics-build: ${read_from} can't be read for the math functions it imports${undefinedFile === null ? ', and this never builds it: cargo build --locked --bin deep-physics' : ''}`
   : null;
 const imported = new Set((symbols ?? '').split('\n').flatMap((line) => {
   const symbol = line.trim().split(/\s+/).pop().replace(/^_/, '').replace(/@.*$/, '');

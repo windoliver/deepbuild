@@ -29,7 +29,7 @@ use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 
 use deep_canvas_effects::chrome_fx as pack;
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
 /// How a layer composites: once, at `opacity`, clipped to `radii` with a soft edge `edge` wide.
@@ -150,6 +150,7 @@ const PACK: &str = include_str!("../../../packs/chrome-fx-1.0.0/pack.json");
 
 /// The pack's operators, checked once.
 fn operators() -> &'static BTreeMap<String, pack::Operator> {
+    // fixed: chrome-fx@1's operators, checked on first use
     static OPS: OnceLock<BTreeMap<String, pack::Operator>> = OnceLock::new();
     OPS.get_or_init(|| {
         let manifest: Value = serde_json::from_str(PACK).expect("chrome-fx@1's manifest is JSON");
@@ -207,14 +208,18 @@ fn is_reading(src: &Value) -> bool {
 
 thread_local! {
     /// The record's readings by handle: the value and its as-of time in ms.
+    // cache: entries one per reading the fixture's record holds, bytes those readings' handles and values
     static READINGS: RefCell<BTreeMap<String, (f64, u64)>> = const { RefCell::new(BTreeMap::new()) };
     /// The effect clock: a fixed time (the replica's), or the real clock from its first read.
     static CLOCK: Cell<Option<f64>> = const { Cell::new(None) };
     static STARTED: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
     /// Each bound param as the last frame showed it.
+    // cache: entries one per bound param the last frame showed, bytes those params' effects and readings
     static BOUND: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
     /// The embers' emitters this frame, and the particles the last frame drew.
+    // cache: entries one per edge.flame the frame drew, bytes those emitters' params and colliders
     static EMITTERS: RefCell<Vec<Emitter>> = const { RefCell::new(Vec::new()) };
+    // cache: entries one per ember the last frame drew, bytes those embers' paths
     static PARTICLES: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -260,6 +265,7 @@ pub fn begin_frame() {
     EMITTERS.with(|e| e.borrow_mut().clear());
 }
 
+// cache: entries one per effect refused since the last take, bytes those refusals' names and reasons
 static REFUSED: Mutex<Vec<Refusal>> = Mutex::new(Vec::new());
 
 /// The refusals recorded since the last take, oldest first.
@@ -276,6 +282,7 @@ pub const CARD: &str = "card";
 thread_local! {
     /// The surfaces each frame guards before it paints, in window points: the card's slot while a
     /// card shows.
+    // cache: entries one per guarded surface (the card's slot), bytes a static name and its bounds each
     static GUARDED: std::cell::RefCell<Vec<(&'static str, Bounds<Pixels>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -335,17 +342,13 @@ fn redraws_settled() -> bool {
 
 /// Registers every shipped chrome operator with the renderer, once.
 pub fn register_operators() {
-    #[cfg(target_os = "macos")]
-    {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(register);
-    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(register);
 }
 
-#[cfg(target_os = "macos")]
 fn register() {
     use deep_effects_render::chrome::{self, Input};
-    use gpui_apple::metal_renderer::chrome_layers::{
+    use deep_shell::ui::chrome_layers::{
         register_operator, ChromeGraph, ChromeInput, ChromeOperator, ChromeRun,
     };
     for name in chrome::OPERATORS
@@ -366,9 +369,7 @@ fn register() {
             .iter()
             .map(|g| ChromeGraph {
                 label: g.label.clone(),
-                msl: g.msl.clone(),
-                vertex: g.vertex.clone(),
-                fragment: g.fragment.clone(),
+                wgsl: g.wgsl.clone(),
             })
             .collect();
         let lit = deep_canvas_effects::lit::NAMES.contains(name);
@@ -660,6 +661,7 @@ struct Emitter {
 }
 
 thread_local! {
+    // cache: entries one per effect the fixture or the gallery names, bytes those effects' names
     static PAINTED: RefCell<BTreeMap<String, &'static str>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -720,7 +722,7 @@ fn paint_embers(window: &mut Window, cx: &App) {
                 fill(
                     Bounds {
                         origin: point(px(x as f32) - r, px(y as f32) - r),
-                        size: gpui_kit::size(r * 2., r * 2.),
+                        size: deep_shell::ui::size(r * 2., r * 2.),
                     },
                     Rgba {
                         r: color[0],

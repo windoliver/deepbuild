@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::Planted;
 use serde_json::{json, Value};
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 10] = [
+pub const PLANTED: [&str; 15] = [
     "slope_limit_ignored",
     "checkpoint_drops_vertical",
     "kit_passes_excluded",
@@ -27,6 +27,11 @@ pub const PLANTED: [&str; 10] = [
     "corner_one_wall_at_a_time",
     "characters_against_last_step",
     "approach_moves_standing",
+    "platform_no_carry",
+    "platform_carry_after_move",
+    "platform_leave_adds_once",
+    "checkpoint_drops_stands_on",
+    "platform_carry_by_tangential_velocity",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -53,6 +58,11 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "corner_one_wall_at_a_time" => Twin::EachWallAlone,
         "characters_against_last_step" => Twin::StalePoses,
         "approach_moves_standing" => Twin::StandingGivesWay,
+        "platform_no_carry" => Twin::NoCarry,
+        "platform_carry_after_move" => Twin::CarryLate,
+        "platform_leave_adds_once" => Twin::LeaveOnce,
+        "checkpoint_drops_stands_on" => Twin::CheckpointWithoutStandsOn,
+        "platform_carry_by_tangential_velocity" => Twin::CarryTangential,
         _ => return false,
     };
     true
@@ -107,7 +117,8 @@ pub(super) fn with_character(
     if let Some(c) = walkers.iter().find(|c| c.id == id) {
         let touching: Vec<Value> = c.touching.iter().map(|r| shape_use(w, r)).collect();
         state["character"] = json!({"wants": c.wants, "vertical": c.vertical, "grounded": c.grounded,
-                                    "sliding": c.sliding, "crouched": c.crouched, "touching": touching});
+                                    "sliding": c.sliding, "crouched": c.crouched, "touching": touching,
+                                    "stands_on": c.stands_on, "carried": c.carried});
     }
     state
 }

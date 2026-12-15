@@ -1,0 +1,136 @@
+#3496 acceptance suite at the base commit 1dd40ad06a66033116e361d65cf9477624fc6047 (origin/main), before any #3496 code.
+
+Command:  NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3496
+Where:    a clone of the base outside deepbuild-core/.claude/worktrees (the parent checkout's .cargo/config.toml makes the lane's cargo build --locked refuse in a worktree there), npm ci, Node v24.22.0, rust 1.99.1 aarch64; deep-plain-words built first under the throttle's build slot
+Run:      2026-12-08T07:50Z, macOS. Exit 1: 5 failed (5), each at its assertion:
+  AC1 #3496.b9f4eb9d: the base's lane dumps four surfaces, no string on surface deep
+  AC3 #3496.a5f0b83b (fixture): no deep line is the heading no project (the base dumps no deep line)
+  AC2 #3496.cb9b02c0 (deep-line-pr, status-line-pr) and AC3 (deep-repo-headings): the plant was never drawn (no such plant at the base; no deep or deep status surface)
+
+----- output -----
+
+ RUN  v5.0.5 <repo>/tests/acceptance/3496
+
+ ❯ deep.test.ts (2 tests | 2 failed) 6540ms
+   ❯ the plain words lane reads what deep with no arguments prints (2)
+     × #3496.b9f4eb9d: the dump holds each line bare deep prints on its fixture run, on the surface deep, and the lane passes 6ms
+     × #3496.a5f0b83b: bare deep's headings say project where the merge base says repo, and the lane passes them 2ms
+ ❯ plants.test.ts (3 tests | 3 failed) 12263ms
+   ❯ the plain words lane judges planted lines of deep (3)
+     × #3496.cb9b02c0: a planted bare deep line holding "PR" fails the lane, naming the string and its plain word 6379ms
+     × #3496.cb9b02c0: the same "PR" line in what deep status prints passes the lane 2891ms
+     × #3496.a5f0b83b: the merge base's headings "no repo" and "quiet, by repo" on bare deep fail the lane, each named with "project" 2992ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  deep.test.ts > the plain words lane reads what deep with no arguments prints > #3496.b9f4eb9d: the dump holds each line bare deep prints on its fixture run, on the surface deep, and the lane passes
+AssertionError: the dump holds no string on the surface "deep"
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.35s
+
+plain words: 84 strings read, 38 on plain surfaces, 0 failing: expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ deep.test.ts:15:96
+     13|   it(`${AC1}: the dump holds each line bare deep prints on its fixture…
+     14|     const deep = linesOn(run.dump, DEEP);
+     15|     expect(deep, `the dump holds no string on the surface "${DEEP}"\n$…
+       |                                                                                                ^
+     16|     expect(deep.filter((line) => COUNT.test(line)), `no "${DEEP}" line…
+     17|     expect(run.status, `the lane failed its own fixture run\n${tail(ru…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  deep.test.ts > the plain words lane reads what deep with no arguments prints > #3496.a5f0b83b: bare deep's headings say project where the merge base says repo, and the lane passes them
+AssertionError: no "deep" line is the heading over rows with no project
+: expected [] to include 'no project'
+ ❯ deep.test.ts:23:100
+     21|     const deep = linesOn(run.dump, DEEP);
+     22|     expect(deep.filter((line) => OLD_HEADINGS.some((heading) => line.i…
+     23|     expect(deep, `no "${DEEP}" line is the heading over rows with no p…
+       |                                                                                                    ^
+     24|     expect(deep.filter((line) => /^\d+ quiet, by project: \S/.test(lin…
+     25|     expect(run.status, `the lane failed its own fixture run\n${tail(ru…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  plants.test.ts > the plain words lane judges planted lines of deep > #3496.cb9b02c0: a planted bare deep line holding "PR" fails the lane, naming the string and its plain word
+AssertionError: the dump's "deep" holds no "PR #12 is ready for review"; the plant was never drawn: expected [] to include 'PR #12 is ready for review'
+ ❯ plants.test.ts:8:110
+      6|     const list = words();
+      7|     const run = await lane('deep-line-pr');
+      8|     expect(linesOn(run.dump, DEEP), `the dump's "${DEEP}" holds no "${…
+       |                                                                                                              ^
+      9|     expect(run.status, `the lane passed a bare deep line "${PR_LINE}"\…
+     10|     expect(linesNaming(run.output, PR_LINE, list.PR!), `no output line…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  plants.test.ts > the plain words lane judges planted lines of deep > #3496.cb9b02c0: the same "PR" line in what deep status prints passes the lane
+AssertionError: the dump's "deep status" holds no "PR #12 is ready for review"; the plant was never drawn: expected [] to include 'PR #12 is ready for review'
+ ❯ plants.test.ts:16:124
+     14|     words();
+     15|     const run = await lane('status-line-pr');
+     16|     expect(linesOn(run.dump, DEEP_STATUS), `the dump's "${DEEP_STATUS}…
+       |                                                                                                                            ^
+     17|     expect(linesOn(run.dump, DEEP), `the deep status plant reached bar…
+     18|     expect(run.status, `the lane failed "${PR_LINE}" in deep status, a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  plants.test.ts > the plain words lane judges planted lines of deep > #3496.a5f0b83b: the merge base's headings "no repo" and "quiet, by repo" on bare deep fail the lane, each named with "project"
+AssertionError: the dump's "deep" holds no "no repo" heading; the plant was never drawn: expected [] to include 'no repo'
+ ❯ plants.test.ts:25:96
+     23|     const run = await lane('deep-repo-headings');
+     24|     const deep = linesOn(run.dump, DEEP);
+     25|     expect(deep, `the dump's "${DEEP}" holds no "no repo" heading; the…
+       |                                                                                                ^
+     26|     expect(deep.filter((line) => /^\d+ quiet, by repo: \S/.test(line))…
+     27|     expect(run.status, `the lane passed bare deep's old headings\n${ta…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  23:51:00
+   Duration  12.46s (tests 99%)
+
+exit 1

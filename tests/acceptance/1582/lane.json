@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: redirect.test.ts and paseo.test.ts each start a hub and run deep install, paseo.test.ts starts a real paseo daemon, and live.test.ts waits on a person and real provider accounts",
+  "timed": [],
+  "slow": ["paseo.test.ts", "live.test.ts", "redirect.test.ts"]
+}

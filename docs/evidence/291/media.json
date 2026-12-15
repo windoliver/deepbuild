@@ -1,0 +1,38 @@
+[
+  {
+    "name": "base-1-before-press.png",
+    "bytes": 37520,
+    "sha256": "235303c5584b8d19eab6b313ba2a42cec0eae74b24aa09bb99bd62211c19169b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "base-2-held.png",
+    "bytes": 37537,
+    "sha256": "554a17903ff1cb78ef7686265d31f0c40809c2b462dbcc3526245374ab409842",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "base-3-after-release.png",
+    "bytes": 37537,
+    "sha256": "554a17903ff1cb78ef7686265d31f0c40809c2b462dbcc3526245374ab409842",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-1-before-press.png",
+    "bytes": 37520,
+    "sha256": "235303c5584b8d19eab6b313ba2a42cec0eae74b24aa09bb99bd62211c19169b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-2-held.png",
+    "bytes": 37537,
+    "sha256": "554a17903ff1cb78ef7686265d31f0c40809c2b462dbcc3526245374ab409842",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "work-3-after-release.png",
+    "bytes": 37520,
+    "sha256": "235303c5584b8d19eab6b313ba2a42cec0eae74b24aa09bb99bd62211c19169b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

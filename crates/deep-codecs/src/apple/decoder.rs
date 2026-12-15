@@ -1,6 +1,6 @@
 //! #157: the stream op's decoder. One VideoToolbox session is fed samples in decode order with
 //! asynchronous decompression, at most `DEPTH` in flight, and each picture is kept as the decoder
-//! gave it: in its own pixel format ('420v', '420f'), or 'y416' for ProRes 4444, never converted.
+//! gave it: in its own pixel format ('420v', '420f'), 'x420' past 8 bits, or 'y416' for ProRes 4444.
 
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex};
@@ -136,7 +136,7 @@ pub struct Decoder {
 
 impl Decoder {
     /// A session for a track whose sample entry is `fourcc` with configuration box `config`:
-    /// H.264 and HEVC in the decoder's own format, ProRes 4444 ('ap4h') as 'y416'.
+    /// H.264 and HEVC in the decoder's own format or 'x420' past 8 bits, ProRes 4444 as 'y416'.
     pub fn open(
         fourcc_: [u8; 4],
         config: Option<&([u8; 4], Vec<u8>)>,
@@ -150,50 +150,22 @@ impl Decoder {
             other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
         };
         unsafe {
-            let ext = config.map(|(kind, body)| {
-                let key = cfstr(std::str::from_utf8(kind).unwrap_or("avcC"));
-                let data = Cf(CFDataCreate(null(), body.as_ptr(), body.len() as isize));
-                let atoms = dict(&[(key.0, data.0)]);
-                dict(&[(
-                    kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
-                    atoms.0,
-                )])
-            });
-            let mut fd: CFTypeRef = null();
-            let st = CMVideoFormatDescriptionCreate(
-                null(),
-                codec,
-                size.0 as i32,
-                size.1 as i32,
-                ext.as_ref().map_or(null(), |e| e.0),
-                &mut fd,
-            );
-            if st != 0 {
-                return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
-            }
-            let fd = Cf(fd);
-            let y416 = i32_number(fourcc(b"y416") as i32);
-            let attrs = (codec == fourcc(b"ap4h"))
-                .then(|| dict(&[(kCVPixelBufferPixelFormatTypeKey, y416.0)]));
+            let fd = video_format(codec, config, size)?;
+            let wide = crate::color::depth(&fourcc_, config) > 8;
+            let format = match (codec == fourcc(b"ap4h"), wide) {
+                (true, _) => Some(b"y416"),
+                (false, true) => Some(b"x420"),
+                (false, false) => None,
+            };
+            let format = format.map(|f| i32_number(fourcc(f) as i32));
+            let attrs = (format.as_ref()).map(|f| dict(&[(kCVPixelBufferPixelFormatTypeKey, f.0)]));
             let slot: Box<Slot> = Box::default();
             let cb = DecodeCallback {
                 callback: on_image,
                 refcon: &*slot as *const Slot as *mut c_void,
             };
-            let mut session: CFTypeRef = null();
-            let st = VTDecompressionSessionCreate(
-                null(),
-                fd.0,
-                null(),
-                attrs.as_ref().map_or(null(), |a| a.0),
-                &cb,
-                &mut session,
-            );
-            if st != 0 {
-                return Err(format!("VTDecompressionSessionCreate: {st}"));
-            }
             Ok(Decoder {
-                session: Cf(session),
+                session: decode_session(&fd, attrs.as_ref(), &cb)?,
                 fd,
                 slot,
             })
@@ -221,23 +193,7 @@ impl Decoder {
         }
         unsafe {
             let b = block(bytes)?;
-            let mut sample: CFTypeRef = null();
-            let size = bytes.len();
-            let st = CMSampleBufferCreateReady(
-                null(),
-                b.0,
-                self.fd.0,
-                1,
-                0,
-                null(),
-                1,
-                &size,
-                &mut sample,
-            );
-            if st != 0 {
-                return Err(format!("CMSampleBufferCreateReady: {st}"));
-            }
-            let sample = Cf(sample);
+            let sample = video_sample(&b, &self.fd, bytes.len())?;
             let mut info = 0u32;
             let st = VTDecompressionSessionDecodeFrame(
                 self.session.0,

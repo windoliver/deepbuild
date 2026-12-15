@@ -1,0 +1,71 @@
+Base 1dd40ad06a66033116e361d65cf9477624fc6047, run 2026-12-07 on Node v24.22.0 (deep-hook built through scripts/throttle.mjs build)
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/5086
+
+
+ RUN  v5.0.5 /private/tmp/claude-501/s/010355744318/scratchpad/blind5086
+
+ ❯ tests/acceptance/5086/ac1-kind-params.test.ts (2 tests | 2 failed) 16984ms
+   ❯ AC1 #5086.0fba8e28 deep_job {op: list} names each installed job kind's params with their types, read from the kind's own params schema (2)
+     × AC1 #5086.0fba8e28 with asset-tools installed, navigate's listed params name links.drop.fall, tags and shapes with the installed schema's types 8823ms
+     × AC1 #5086.0fba8e28 a copy of asset-tools whose navigate params gain a field is listed with that field and its type 7456ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5086/ac1-kind-params.test.ts > AC1 #5086.0fba8e28 deep_job {op: list} names each installed job kind's params with their types, read from the kind's own params schema > AC1 #5086.0fba8e28 with asset-tools installed, navigate's listed params name links.drop.fall, tags and shapes with the installed schema's types
+AssertionError: deep_job {op: list}'s navigate entry carries params whose fields have the installed schema's types: {"kind":"navigate","plugin":"deepbuild/asset-tools","tools":[{"tool":"deep-navigate@1.0.0","plugin":"deepbuild/asset-tools","build":"d1:b084d77ca9c268f494cb793898fe06e6ed65413dc692b1f745c874323fd3a692","cost":{"usd":0},"same_bytes":false,"triples":["arm64-darwin"]}]}: expected { 'links.drop.fall': undefined, …(2) } to deeply equal { 'links.drop.fall': 'number', …(2) }
+
+- Expected
++ Received
+
+  {
+-   "links.drop.fall": "number",
+-   "shapes": "boolean",
+-   "tags": "object",
++   "links.drop.fall": undefined,
++   "shapes": undefined,
++   "tags": undefined,
+  }
+
+ ❯ tests/acceptance/5086/ac1-kind-params.test.ts:15:143
+     13|     if (typeof entry === 'string') return;
+     14|     const listed = Object.fromEntries(NAMED.map((path) => [path, typeA…
+     15|     expect(listed, `deep_job {op: list}'s ${KIND} entry carries params…
+       |                                                                                                                                               ^
+     16|   }, TIMEOUT);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/5086/ac1-kind-params.test.ts > AC1 #5086.0fba8e28 deep_job {op: list} names each installed job kind's params with their types, read from the kind's own params schema > AC1 #5086.0fba8e28 a copy of asset-tools whose navigate params gain a field is listed with that field and its type
+AssertionError: the listing follows the installed schema, the gained field gained included: {"kind":"navigate","plugin":"deepbuild/asset-tools","tools":[{"tool":"deep-navigate@1.0.0","plugin":"deepbuild/asset-tools","build":"d1:b084d77ca9c268f494cb793898fe06e6ed65413dc692b1f745c874323fd3a692","cost":{"usd":0},"same_bytes":false,"triples":["arm64-darwin"]}]}: expected { 'links.drop.fall': undefined, …(3) } to deeply equal { 'links.drop.fall': 'number', …(3) }
+
+- Expected
++ Received
+
+  {
+-   "gained": "integer",
+-   "links.drop.fall": "number",
+-   "shapes": "boolean",
+-   "tags": "object",
++   "gained": undefined,
++   "links.drop.fall": undefined,
++   "shapes": undefined,
++   "tags": undefined,
+  }
+
+ ❯ tests/acceptance/5086/ac1-kind-params.test.ts:33:8
+     31|     const names = [...NAMED, gained[0]!];
+     32|     expect(Object.fromEntries(names.map((path) => [path, typeAt(entry.…
+     33|       .toEqual(Object.fromEntries(names.map((path) => [path, typeAt(af…
+       |        ^
+     34|   }, TIMEOUT);
+     35| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  23:21:30
+   Duration  17.27s (tests 99%, transform 1%)
+

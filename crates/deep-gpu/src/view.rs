@@ -2,22 +2,38 @@
 //! into a GPU surface's slots off the UI thread. The render side begins a frame in a free slot,
 //! has the encode workers record its writer layers, submits them in frame order and learns from a
 //! GPU callback, never a wait, that the slot is done. The UI side only latches the newest ready
-//! slot and reports which GPUI command buffers sample it; that's all the UI thread spends on the
+//! slot and reports which of the shell's frames sample it; that's all the UI thread spends on the
 //! GPU layer.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::device::{Device, Gpu};
-use crate::encode::{Encode, Pool};
-use crate::render::{self, PassQuery, RenderModule, Target};
+use crate::encode::{Encode, Job, Pool};
+use crate::failed::{self, Check, FailedBuffer, PlantedBuffer};
+use crate::render::{self, Pass, PassQuery, RenderModule, Target};
 use crate::ring::{Mark, Ring, SlotState};
+use crate::stamps::Stamps;
 use crate::surface::{allocate, Handoff, Path, Shown};
+use crate::trail::{self, Row, Step, Trail, Written};
 use crate::upload::Uploads;
 
 const MAX_TIMED_PASSES: u32 = 16;
+pub const REPEATED_FAILURES: u32 = 3;
+
+pub type PlantedJob = Arc<dyn Fn(&Device) -> Job + Send + Sync>;
+const PLANTED_JOB: &str = "planted.job";
+const DONE_BITS: u32 = 16;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    pub code: &'static str,
+    pub frame: u64,
+    pub last_complete: Option<String>,
+    pub in_flight: Option<String>,
+}
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -32,55 +48,39 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Per slot, what GPUI paints for it and the identity GPUI reports it by.
-struct Table(Mutex<Vec<Option<(u64, Shown)>>>);
+/// Per slot, what the shell samples for it.
+type Table = Mutex<Vec<Option<Shown>>>;
 
-// SAFETY: `Shown` is a CoreVideo pixel buffer, whose retain, release and reads are thread-safe, or
-// plain bytes; the lock guards the table itself.
-unsafe impl Send for Table {}
-unsafe impl Sync for Table {}
-
-/// What the UI side holds: the ring and, per slot, the pixel buffer GPUI paints for it.
+/// What the UI side holds: the ring and, per slot, the texture the shell samples for it.
 #[derive(Clone)]
 pub struct Ui {
     ring: Arc<Mutex<Ring>>,
     shown: Arc<Table>,
-    /// Time GPUI's commits spent here, on the UI thread, since it was last taken.
+    /// Time the shell's frame reports spent here, on the UI thread, since it was last taken.
     committed_ns: Arc<AtomicU64>,
 }
 
-/// The identity GPUI's frame report gives a pixel buffer: its address.
-#[cfg(target_os = "macos")]
+/// The identity the shell's frame report gives a slot.
 pub fn identity(shown: &Shown) -> u64 {
-    std::ptr::from_ref::<objc2_core_video::CVPixelBuffer>(shown) as usize as u64
-}
-#[cfg(windows)]
-pub fn identity(shown: &Shown) -> u64 {
-    shown
-        .handle()
-        .map_or(Arc::as_ptr(shown) as usize as u64, |h| h as u64)
-}
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn identity(shown: &Shown) -> u64 {
-    Arc::as_ptr(shown) as usize as u64
+    shown.id()
 }
 
 impl Ui {
     /// The UI thread's latch: the slot to show this frame and the frame it holds.
     pub fn latch(&self) -> Option<(Shown, u64)> {
         let (slot, frame) = lock(&self.ring).latch()?;
-        let shown = lock(&self.shown.0)[slot].as_ref().map(|(_, s)| s.clone())?;
+        let shown = lock(&self.shown)[slot].clone()?;
         Some((shown, frame))
     }
 
-    /// GPUI committed `buffer`, which samples these pixel buffers.
+    /// The shell committed frame `buffer`, which samples these slots.
     pub fn committed(&self, buffer: u64, surfaces: &[u64]) {
         let started = Instant::now();
         {
-            let table = lock(&self.shown.0);
+            let table = lock(&self.shown);
             let mut ring = lock(&self.ring);
             for (slot, entry) in table.iter().enumerate() {
-                if entry.as_ref().is_some_and(|(id, _)| surfaces.contains(id)) {
+                if entry.as_ref().is_some_and(|s| surfaces.contains(&s.id())) {
                     ring.sampled(slot, buffer);
                 }
             }
@@ -89,7 +89,7 @@ impl Ui {
         self.committed_ns.fetch_add(ns, Ordering::Relaxed);
     }
 
-    /// The UI-thread time GPUI's commits spent here since this was last called.
+    /// The UI-thread time the shell's frame reports spent here since this was last called.
     pub fn take_committed(&self) -> Duration {
         Duration::from_nanos(self.committed_ns.swap(0, Ordering::Relaxed))
     }
@@ -106,7 +106,7 @@ impl Ui {
         ring.hide();
     }
 
-    /// GPUI's `buffer` completed, after `gpu_ns` on the GPU.
+    /// The shell's frame `buffer` completed, after `gpu_ns`.
     pub fn completed(&self, buffer: u64, gpu_ns: u64) {
         lock(&self.ring).completed(buffer, gpu_ns);
     }
@@ -169,6 +169,23 @@ pub struct DrawParts {
     pub wait: Duration,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameFailed {
+    pub frame: u64,
+    pub slot: usize,
+    pub buffer: FailedBuffer,
+}
+
+impl FrameFailed {
+    pub fn describe(&self, view: &str) -> String {
+        format!(
+            "view {view} frame {}: {}",
+            self.frame,
+            self.buffer.describe()
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrawTimes {
     pub total: Duration,
@@ -184,73 +201,31 @@ struct PendingDraw {
 }
 
 struct SlotQuery {
+    stamps: Stamps,
     set: Arc<wgpu::QuerySet>,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
     period_ns: f64,
 }
 
 impl SlotQuery {
     fn new(device: &Device, period_ns: f32) -> Self {
-        let d = &device.device;
-        let count = 2 * MAX_TIMED_PASSES;
-        let bytes = u64::from(count) * 8;
-        let set = Arc::new(d.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("deep-gpu view passes"),
-            ty: wgpu::QueryType::Timestamp,
-            count,
-        }));
-        let resolve = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("deep-gpu view pass times"),
-            size: bytes,
-            usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let read = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("deep-gpu view pass times read"),
-            size: bytes,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let stamps = Stamps::new(&device.device, "deep-gpu view passes", 2 * MAX_TIMED_PASSES);
         Self {
-            set,
-            resolve,
-            read,
+            set: Arc::new(stamps.set.clone()),
+            stamps,
             period_ns: f64::from(period_ns),
         }
     }
 
     fn resolve_duration(&self, device: &Device, passes: u32) -> Option<Duration> {
-        if passes == 0 {
-            return Some(Duration::ZERO);
-        }
-        let count = 2 * passes;
-        let bytes = u64::from(count) * 8;
-        let mut encoder = device.device.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(&self.set, 0..count, &self.resolve, 0);
-        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, bytes);
-        device.queue.submit([encoder.finish()]);
-        let slice = self.read.slice(..bytes);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = crate::wait::poll(&device.device, "view::resolve_duration");
-        let mut spans: Vec<[f64; 2]> = match slice.get_mapped_range() {
-            Ok(data) => data
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .filter_map(|t| {
-                    let begin = u64::from_le_bytes(t[..8].try_into().ok()?);
-                    let end = u64::from_le_bytes(t[8..].try_into().ok()?);
-                    (end >= begin)
-                        .then_some([begin as f64 * self.period_ns, end as f64 * self.period_ns])
-                })
-                .collect(),
-            Err(_) => {
-                self.read.unmap();
-                return None;
-            }
-        };
-        self.read.unmap();
+        let wait = "view::resolve_duration";
+        let read = self
+            .stamps
+            .spans(&device.device, &device.queue, passes, wait)?;
+        let mut spans: Vec<[f64; 2]> = read
+            .into_iter()
+            .flatten()
+            .map(|ticks| ticks.map(|t| t as f64 * self.period_ns))
+            .collect();
         spans.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
         let (mut total_ns, mut reach) = (0.0f64, f64::NEG_INFINITY);
         for [a, b] in spans {
@@ -275,6 +250,7 @@ pub struct View {
     ui: Ui,
     storage: Vec<Option<Box<dyn Handoff>>>,
     module: Box<dyn RenderModule>,
+    declared: Vec<Pass>,
     /// The module's passes in frame order.
     plan: Vec<String>,
     pool: Pool,
@@ -300,6 +276,22 @@ pub struct View {
     /// leaves a slot whose resize failed rendering.
     failing_resizes: u32,
     resize_leaves_rendering: bool,
+    submitted: Vec<Option<(u64, u64)>>,
+    failed: Vec<Option<FailedBuffer>>,
+    awaiting: Vec<Option<u64>>,
+    failed_frames: Vec<FrameFailed>,
+    failed_in_a_row: u32,
+    planted_buffers: Vec<(u64, Vec<PlantedBuffer>)>,
+    planted_jobs: Vec<(u64, PlantedJob)>,
+    names: Vec<Vec<String>>,
+    progress: Vec<Arc<AtomicU64>>,
+    values: Vec<Vec<u64>>,
+    renders: u64,
+    lose_during: Option<usize>,
+    reports_last_encoded: bool,
+    trail_on: bool,
+    trail: Option<(u64, Trail)>,
+    trails: Vec<Option<trail::Pending>>,
 }
 
 impl View {
@@ -309,7 +301,8 @@ impl View {
         mut module: Box<dyn RenderModule>,
         pool: Pool,
     ) -> Result<Self, String> {
-        let plan = render::plan(&module.passes())?;
+        let declared = module.passes();
+        let plan = render::plan(&declared)?;
         let device = gpu.recover()?;
         module.build(&device)?;
         let mut uploads = Uploads::new(config.upload_bytes_per_frame);
@@ -321,7 +314,7 @@ impl View {
         Ok(Self {
             ui: Ui {
                 ring: Arc::new(Mutex::new(Ring::new(n, config.size))),
-                shown: Arc::new(Table(Mutex::new(vec![None; n]))),
+                shown: Arc::new(Mutex::new(vec![None; n])),
                 committed_ns: Arc::new(AtomicU64::new(0)),
             },
             storage: (0..n).map(|_| None).collect(),
@@ -337,6 +330,7 @@ impl View {
             gpu,
             device,
             module,
+            declared,
             plan,
             pool,
             done_tx,
@@ -347,6 +341,22 @@ impl View {
             done_while_held: vec![false; n],
             failing_resizes: 0,
             resize_leaves_rendering: false,
+            submitted: vec![None; n],
+            failed: vec![None; n],
+            awaiting: vec![None; n],
+            failed_frames: Vec::new(),
+            failed_in_a_row: 0,
+            planted_buffers: Vec::new(),
+            planted_jobs: Vec::new(),
+            names: vec![Vec::new(); n],
+            progress: (0..n).map(|_| Arc::new(AtomicU64::new(0))).collect(),
+            values: vec![Vec::new(); n],
+            renders: 0,
+            lose_during: None,
+            reports_last_encoded: false,
+            trail_on: false,
+            trail: None,
+            trails: (0..n).map(|_| None).collect(),
             config,
         })
     }
@@ -424,11 +434,14 @@ impl View {
         {
             let mut ring = lock(&self.ui.ring);
             for (slot, f) in self.in_flight.iter_mut().enumerate() {
-                if f.take().is_some() {
+                if f.take().is_some() || self.awaiting[slot].take().is_some() {
                     ring.abandon(slot);
                 }
             }
         }
+        self.submitted.fill(None);
+        self.failed.fill(None);
+        self.failed_in_a_row = 0;
         self.device = device;
         for q in &mut self.slot_queries {
             *q = None;
@@ -440,9 +453,10 @@ impl View {
             *q = None;
         }
         self.draw_times.fill(None);
+        self.trails.fill_with(|| None);
         let states = self.ui.states();
         for (slot, state) in states.into_iter().enumerate() {
-            // A slot on screen keeps its old pixel buffer in GPUI's hands until it's released,
+            // A slot on screen keeps its old texture in the shell's hands until it's released,
             // and is reallocated when it's next drawn.
             self.storage[slot] = None;
             if state == SlotState::Free {
@@ -477,9 +491,8 @@ impl View {
         }
         let storage = allocate(&self.device, self.config.path, self.config.size)?;
         let shown = storage.shown();
-        let entry = (identity(&shown), shown);
         self.storage[slot] = Some(storage);
-        lock(&self.ui.shown.0)[slot] = Some(entry);
+        lock(&self.ui.shown)[slot] = Some(shown);
         Ok(())
     }
 
@@ -495,13 +508,20 @@ impl View {
         if crate::wait::slots_never_free() {
             return Ok(None);
         }
-        let Some((slot, stale)) = lock(&self.ui.ring).begin(frame) else {
+        for (slot, state) in self.ui.states().into_iter().enumerate() {
+            if state == SlotState::Free && self.storage[slot].is_none() {
+                self.reallocate(slot)?;
+            }
+        }
+        self.release_when_stuck();
+        let Some((slot, _)) = lock(&self.ui.ring).begin(frame) else {
             return Ok(None);
         };
         self.held[slot] = std::mem::take(&mut self.hold_next);
         self.done_while_held[slot] = false;
+        self.failed[slot] = None;
         let size = self.config.size;
-        if stale || self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
+        if self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
             // A failed allocation gives its slot back (#1413): on a healthy device the next
             // frame tries again, and a lost device takes the reopen path at the next `recover`.
             if let Err(e) = self.reallocate(slot) {
@@ -525,7 +545,19 @@ impl View {
         };
         let settling = self.uploads.flush(&self.device.queue);
         let mut raw_layers = self.module.layers(&self.device, &target);
-        let jobs = if raw_layers.len() == 1 && self.plan.len() == 1 {
+        let declared = self.module.passes();
+        if declared != self.declared {
+            match render::plan(&declared) {
+                Ok(plan) => (self.plan, self.declared) = (plan, declared),
+                Err(e) => {
+                    lock(&self.ui.ring).abandon(slot);
+                    return Err(e);
+                }
+            }
+        }
+        let names = &mut self.names[slot];
+        names.clear();
+        let mut jobs = if raw_layers.len() == 1 && self.plan.len() == 1 {
             let (name, job) = raw_layers.pop().expect("one layer");
             if name != self.plan[0] {
                 lock(&self.ui.ring).abandon(slot);
@@ -534,6 +566,7 @@ impl View {
                     self.module.name()
                 ));
             }
+            names.push(name);
             vec![job]
         } else {
             let mut keyed = Vec::with_capacity(raw_layers.len());
@@ -545,15 +578,62 @@ impl View {
                         self.module.name()
                     ));
                 };
-                keyed.push((at, job));
+                keyed.push((at, name, job));
             }
-            keyed.sort_by_key(|(at, _)| *at);
-            keyed.into_iter().map(|(_, job)| job).collect()
+            keyed.sort_by_key(|(at, _, _)| *at);
+            let mut jobs = Vec::with_capacity(keyed.len());
+            for (_, name, job) in keyed {
+                names.push(name);
+                jobs.push(job);
+            }
+            jobs
         };
+        for (_, job) in self.planted_jobs.iter().filter(|(at, _)| *at == frame) {
+            names.push(PLANTED_JOB.to_string());
+            jobs.push(job(&self.device));
+        }
+        self.trails[slot] = None;
+        if self.trail_on {
+            let steps = self.steps(slot, storage.target().texture());
+            let epoch = self.device.epoch;
+            if self.trail.as_ref().is_none_or(|(e, _)| *e != epoch) {
+                self.trail = Some((epoch, Trail::new(&self.device)));
+            }
+            let (_, trail) = self.trail.as_mut().expect("made above");
+            let (wrapped, pending) = trail.wrap(&self.device, steps, jobs);
+            jobs = wrapped;
+            self.trails[slot] = Some(pending);
+        }
         let before_pool = Instant::now();
+        let first = failed::last_submission(&self.device);
+        if let Some((_, buffers)) = self.planted_buffers.iter().find(|(at, _)| *at == frame) {
+            failed::plant_next_submission(&self.device, buffers);
+        }
+        self.renders += 1;
+        let generation = self.renders;
+        let progress = &self.progress[slot];
+        progress.store(generation << DONE_BITS, Ordering::SeqCst);
+        let device = &self.device;
+        let lost = device.lost_flag();
+        let lose_during = self.lose_during;
+        let values = &mut self.values[slot];
+        values.clear();
+        let mut submitted = |i: usize| {
+            values.push(failed::last_submission(device));
+            let (progress, lost) = (progress.clone(), lost.clone());
+            device
+                .queue
+                .on_submitted_work_done(move || completed(&progress, &lost, generation, i));
+            if lose_during == Some(i + 2) {
+                let _ = crate::wait::poll(&device.device, "view::lose_during");
+            }
+            if lose_during == Some(i + 1) {
+                device.force_loss();
+            }
+        };
         let (encodes, pool_encode, pool_submit) =
             self.pool
-                .run_timed(&self.device.device, &self.device.queue, jobs);
+                .run_timed(&device.device, &device.queue, jobs, &mut submitted);
         let after_pool = Instant::now();
         let epoch = self.device.epoch;
         let (encode, submit, submit_end) = if storage.needs_after_render() {
@@ -595,6 +675,7 @@ impl View {
             (encode, submit, submit_end)
         };
         self.in_flight[slot] = Some(epoch);
+        self.submitted[slot] = Some((first, failed::last_submission(&self.device)));
         self.render_done[slot] = None;
         self.times[slot] = None;
         self.draw_times[slot] = None;
@@ -624,7 +705,13 @@ impl View {
             match done {
                 Done::Render => self.render_done[slot] = Some(at),
                 Done::All => {
+                    self.claim_failures();
                     self.in_flight[slot] = None;
+                    if self.failed[slot].is_some() {
+                        self.abandon_failed(slot);
+                        continue;
+                    }
+                    self.failed_in_a_row = 0;
                     let render_done = self.render_done[slot].unwrap_or(at);
                     if let Some(storage) = self.storage[slot].as_ref() {
                         if storage.finish(&self.device).is_err() {
@@ -654,9 +741,170 @@ impl View {
                     } else {
                         lock(&self.ui.ring).gpu_done(slot);
                     }
+                    if let Some((_, last)) = self.submitted[slot] {
+                        self.release_failed(|at| at < last);
+                    }
                 }
             }
         }
+    }
+
+    fn claim_failures(&mut self) {
+        if failed::check() == Check::TrustsWorkDone {
+            return;
+        }
+        let ranges: Vec<(usize, (u64, u64))> = (0..self.submitted.len())
+            .filter(|&slot| self.in_flight[slot].is_some())
+            .filter_map(|slot| self.submitted[slot].map(|range| (slot, range)))
+            .collect();
+        if ranges.is_empty() {
+            return;
+        }
+        let of = |submission: u64| {
+            ranges
+                .iter()
+                .find(|(_, (after, last))| submission > *after && submission <= *last)
+                .map(|(slot, _)| *slot)
+        };
+        for buffer in failed::claim(&self.device, |s| of(s).is_some()) {
+            let slot = of(buffer.submission).expect("claimed for a slot");
+            let frame = lock(&self.ui.ring).frame(slot).unwrap_or_default();
+            self.failed_frames.push(FrameFailed {
+                frame,
+                slot,
+                buffer: buffer.clone(),
+            });
+            self.failed[slot].get_or_insert(buffer);
+        }
+    }
+
+    fn abandon_failed(&mut self, slot: usize) {
+        self.pending_draw[slot] = None;
+        self.failed_in_a_row += 1;
+        let mut ring = lock(&self.ui.ring);
+        ring.failed(slot);
+        if failed::check() == Check::FreesAbandonedAtOnce {
+            ring.abandon(slot);
+        } else {
+            self.awaiting[slot] = self.submitted[slot].map(|(_, last)| last);
+        }
+        drop(ring);
+        if self.failed_in_a_row >= REPEATED_FAILURES {
+            self.failed_in_a_row = 0;
+            self.device.force_loss();
+        }
+    }
+
+    fn release_failed(&mut self, before: impl Fn(u64) -> bool) {
+        let mut ring = lock(&self.ui.ring);
+        for (slot, awaiting) in self.awaiting.iter_mut().enumerate() {
+            if awaiting.is_some_and(&before) {
+                *awaiting = None;
+                ring.abandon(slot);
+            }
+        }
+    }
+
+    fn release_when_stuck(&mut self) {
+        let stuck = self.awaiting.iter().any(Option::is_some)
+            && self.in_flight.iter().all(Option::is_none)
+            && !self.ui.states().contains(&SlotState::Free);
+        if !stuck {
+            return;
+        }
+        self.device.queue.submit(std::iter::empty());
+        if crate::wait::poll(&self.device.device, "view::release_when_stuck").is_ok() {
+            self.release_failed(|_| true);
+        }
+    }
+
+    fn steps(&self, slot: usize, texture: &wgpu::Texture) -> Vec<Step> {
+        self.names[slot]
+            .iter()
+            .map(|name| {
+                let declared = self.declared.iter().find(|p| p.name == *name);
+                let writes = declared.map_or(&[][..], |p| &p.writes[..]);
+                Step {
+                    pass: name.clone(),
+                    reads: declared.map_or_else(Vec::new, |p| p.reads.clone()),
+                    writes: writes
+                        .iter()
+                        .map(|&target| {
+                            let written = self.module.written(name, target).or_else(|| {
+                                (target == "slot").then(|| Written::Texture(texture.clone(), 0))
+                            });
+                            (target, written)
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    pub fn trail(&mut self, on: bool) {
+        self.trail_on = on;
+    }
+
+    pub fn trailed(&self) -> bool {
+        self.trail_on
+    }
+
+    pub fn take_trail(&mut self, slot: usize) -> Option<(Vec<Row>, Duration)> {
+        let pending = self.trails[slot].take()?;
+        Some(pending.read(&self.device))
+    }
+
+    pub fn passes(&self, slot: usize) -> &[String] {
+        &self.names[slot]
+    }
+
+    pub fn lose_during(&mut self, pass: usize) {
+        self.lose_during = Some(pass);
+    }
+
+    pub fn plant_reports_last_encoded(&mut self) {
+        self.reports_last_encoded = true;
+    }
+
+    pub fn stopped(&self, slot: usize) -> Option<Stopped> {
+        let names = &self.names[slot];
+        let (code, done) = if self.device.is_lost() {
+            let progress = self.progress[slot].load(Ordering::SeqCst);
+            ("device_lost", (progress & ((1 << DONE_BITS) - 1)) as usize)
+        } else if let Some(f) = &self.failed[slot] {
+            let at = self.values[slot].iter().position(|v| *v >= f.submission);
+            ("submission_refused", at.unwrap_or(names.len()))
+        } else {
+            return None;
+        };
+        let (last_complete, in_flight) = if self.reports_last_encoded {
+            (names.last().cloned(), None)
+        } else {
+            let last = done.checked_sub(1).and_then(|d| names.get(d)).cloned();
+            (last, names.get(done).cloned())
+        };
+        Some(Stopped {
+            code,
+            frame: lock(&self.ui.ring).frame(slot).unwrap_or_default(),
+            last_complete,
+            in_flight,
+        })
+    }
+
+    pub fn failure(&self, slot: usize) -> Option<&FailedBuffer> {
+        self.failed[slot].as_ref()
+    }
+
+    pub fn take_failed_frames(&mut self) -> Vec<FrameFailed> {
+        std::mem::take(&mut self.failed_frames)
+    }
+
+    pub fn plant_buffers(&mut self, plants: Vec<(u64, Vec<PlantedBuffer>)>) {
+        self.planted_buffers = plants;
+    }
+
+    pub fn plant_jobs(&mut self, jobs: Vec<(u64, PlantedJob)>) {
+        self.planted_jobs = jobs;
     }
 
     /// Off the UI thread: waits until `slot`'s frame is done (the virtual clock's wait for the
@@ -687,8 +935,8 @@ impl View {
         true
     }
 
-    /// Off the UI thread: waits until a slot is free for the next frame, as GPUI completes the
-    /// command buffers that read the others.
+    /// Off the UI thread: waits until a slot is free for the next frame, as the shell completes
+    /// the frames that read the others.
     pub fn wait_free(&mut self, waits: &mut u32) -> Result<(), String> {
         let start = Instant::now();
         while (crate::wait::slots_never_free() || !self.ui.states().contains(&SlotState::Free))
@@ -746,8 +994,23 @@ impl View {
         self.draw_times[slot]
     }
 
-    /// The bytes a slot holds now, as GPUI samples them.
+    /// The bytes a slot holds now, as the shell samples them.
     pub fn read(&self, slot: usize) -> Option<Vec<u8>> {
+        if self.failed[slot].is_some() {
+            return None;
+        }
+        self.read_ignoring_status(slot)
+    }
+
+    pub fn read_ignoring_status(&self, slot: usize) -> Option<Vec<u8>> {
         self.storage[slot].as_ref().map(|s| s.read())
     }
+}
+
+fn completed(progress: &AtomicU64, lost: &AtomicBool, generation: u64, pass: usize) {
+    if lost.load(Ordering::SeqCst) {
+        return;
+    }
+    let done = (generation << DONE_BITS) | (pass as u64 + 1);
+    progress.fetch_max(done, Ordering::SeqCst);
 }

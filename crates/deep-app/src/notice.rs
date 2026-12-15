@@ -4,7 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::chrome::{self, sizes, Typed as _};
 
@@ -12,6 +12,7 @@ use crate::chrome::{self, sizes, Typed as _};
 const KEPT: usize = 3;
 
 thread_local! {
+    // cache: entries 3, bytes three notices' words
     static SHOWN: RefCell<(u64, Vec<(u64, String)>)> = const { RefCell::new((0, Vec::new())) };
     /// How far above the window's foot the box's top was last drawn, so notices never cover the box's Send.
     static ABOVE_BOX: Cell<Option<Pixels>> = const { Cell::new(None) };
@@ -79,4 +80,34 @@ pub fn notices(window: &Window) -> impl IntoElement {
                 .child(words)
                 .on_click(move |_, _, cx| dismiss(id, cx))
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(notices(window))
+        }
+    }
+
+    #[std::prelude::v1::test]
+    fn a_click_takes_a_notice_off_the_window_it_is_drawn_in() {
+        let cx = &mut TestAppContext::single();
+        let window = cx.add_window(|_, _| Page);
+        cx.update(|cx| show("Pause didn't run".into(), cx));
+        let drawn = |cx: &mut TestAppContext| {
+            cx.update_window(window.into(), |_, window, _| {
+                window.debug_bounds("notice:1").map(|b| b.center())
+            })
+            .unwrap()
+        };
+        let at = drawn(cx).expect("the notice is drawn");
+        VisualTestContext::from_window(window.into(), cx).simulate_click(at, Modifiers::none());
+        assert!(shown().is_empty(), "the click dismissed the notice");
+        assert_eq!(drawn(cx), None, "the window still draws it");
+    }
 }

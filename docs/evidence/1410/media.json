@@ -1,0 +1,38 @@
+[
+  {
+    "name": "saved-output-mac.png",
+    "bytes": 391005,
+    "sha256": "dacf66ea702d8927646c62ed7e30923792fb972939fbcad2fa2f5c447fea9595",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-acceptance-linux.png",
+    "bytes": 88643,
+    "sha256": "4f0efefcee6b57989ef72b88979fe1101213c91dd4d9d9ae41c7a651ed241a94",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-evidence-sync-linux.png",
+    "bytes": 265764,
+    "sha256": "2942250e2f68e517afad03cf72445c9499b40b8d577bbd66ba87bd6442cef259",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-hub-linux.png",
+    "bytes": 206015,
+    "sha256": "19f4fa6f3eeb3973c1ab00ddbea201c2855f2aa25e386087ab00a1741c462216",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-record-sync-linux.png",
+    "bytes": 491866,
+    "sha256": "14b73dd103912c2260a141cd738fe0bee39459dbe80c3e0805b6fa444e0d0f3f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-verdict-probe-linux.png",
+    "bytes": 37194,
+    "sha256": "d2028950f3954dddfdee43a00acd902bdf7610dd60c4ef97a7d82245147d0a05",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

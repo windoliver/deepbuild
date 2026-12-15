@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/65/answers.test.ts › AC2 #65.c0406413 An authority answer arriving through a chat channel is refused and points to the trusted path › AC2 #65.c0406413 an approve from your linked chat account on an authority ask is refused naming the trusted path, the ask stays open, and chat gets the card back with the reason",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/65-redraft-1582a/ and tests/acceptance/65-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/65-redraft-1582b/answers.test.ts"
+    },
+    {
+      "id": "tests/acceptance/65/answers.test.ts › AC3 #65.19700b29 An answer given in paseo's phone app, signed with the phone's paired device key, reaches the waiting session and is saved as a decision; the same answer with no valid signature counts as nothing for an authority ask and points to the trusted path › AC3 #65.19700b29 the same approve with no signature counts as nothing for the authority ask and points to the trusted path",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/65-redraft-1582a/ and tests/acceptance/65-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/65-redraft-1582b/answers.test.ts"
+    },
+    {
+      "id": "tests/acceptance/65/budgets.test.ts › AC9 #65.a9fef351 Budgets, on the reference Mac in the local preflight, compared with the merge base: an item reaches a channel within 10 s, and a channel plug-in stays under 50 MB › AC9 #65.a9fef351 through a real hub, an ask raised while chat is connected reaches chat's provider within 10 s",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/65-redraft-1582a/ and tests/acceptance/65-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/65-redraft-1582b/budgets.test.ts"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "        if (from === 'continuation' && !foreign && adapterOf(live.agent ?? meta.agent)?.caps.holdStop === true && !noWake(live.agent ?? meta.agent)) { live.resumed = true; this.judging.nudgeable.add(meta.session); this.askingSoon(); }"
+      ],
+      "wrong": [
+        "        if (from === 'continuation' && live.agent === 'claude-code' && !noWake(live.agent)) { live.resumed = true; this.judging.nudgeable.add(meta.session); this.askingSoon(); }"
+      ]
+    }
+  ]
+}

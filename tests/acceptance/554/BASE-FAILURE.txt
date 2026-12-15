@@ -1,0 +1,349 @@
+#554 blind acceptance tests at the base 8499761b0 (main), run once each under scripts/lease on this Mac.
+Every test fails, none is a guard. The two command lines, then each run's vitest output (colour codes stripped,
+home folders as ~, temp folders as <tmp>).
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/554 --no-file-parallelism ac1-port-confirmed.test.ts ac2-readings-from.test.ts ac3-port-readings.test.ts ac4-page-map.test.ts ac5-bridge-stamp.test.ts --testTimeout=600000 --hookTimeout=5400000
+
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --root tests/acceptance/554 --no-file-parallelism ac1-port-confirmed.test.ts ac2-readings-from.test.ts ac3-port-readings.test.ts ac4-page-map.test.ts ac5-bridge-stamp.test.ts --testTimeout=600000 --hookTimeout=5400000` runs with no lease.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-554-e14751/agent-a77c9a2e09769cf90/tests/acceptance/554
+
+ ❯ ac2-readings-from.test.ts (2 tests | 2 failed) 517872ms
+   ❯ AC2 #554.8570eb5f readings in a match come from player 2's copy alone (2)
+     × AC2 #554.8570eb5f only player 2's copy calls the source, every copy reads the same readings at the same steps with equal hashes, and the Join prompt shows the readings line 9155ms
+     × AC2 #554.8570eb5f a planted copy for player 1 that fetches too is refused at its first call, naming the copy 143ms
+ ❯ ac3-port-readings.test.ts (2 tests | 2 failed) 3919ms
+   ❯ AC3 #554.c4c4be26 a port's readings in a match come in on player 2's copy alone (2)
+     × AC3 #554.c4c4be26 a port's readings arrive only on player 2's copy and reach player 1 as its entries at the same steps, with full-state hashes equal 2447ms
+     × AC3 #554.c4c4be26 a planted port that takes readings on every copy makes the copies' hashes differ at the first reading and fails, naming the step 145ms
+ ❯ ac1-port-confirmed.test.ts (2 tests | 2 failed) 3279ms
+   ❯ AC1 #554.239c2af1 a port in a match sends only confirmed steps (2)
+     × AC1 #554.239c2af1 under planted late inputs each copy's port sends only confirmed steps, each once, and both plug-ins receive the same entries by hash 2452ms
+     × AC1 #554.239c2af1 a planted port that sends predicted steps sends an entry a rollback later replaced and fails, naming the step 150ms
+ ❯ ac4-page-map.test.ts (2 tests | 2 failed) 5083ms
+   ❯ AC4 #554.144b88ca rollback over a world's page map (2)
+     × AC4 #554.144b88ca with moves inside the rollback window net.rollback passes and both copies reach the same full-state hash at every confirmed step 3627ms
+     × AC4 #554.144b88ca a planted rollback that keeps a replaced step's map entry fails net.rollback, naming the step and the page 786ms
+ ❯ ac5-bridge-stamp.test.ts (2 tests | 2 failed) 3580ms
+   ❯ AC5 #554.45fb3a34 a bridge entry in a match is stamped delay steps on (2)
+     × AC5 #554.45fb3a34 a bridge entry on player 2's copy is stamped delay match steps after the step the input track's rule gives and reaches player 1 at that step with no rollback 2695ms
+     × AC5 #554.45fb3a34 a planted core that stamps it at the next step makes player 1 roll back on every bridge entry and fails, naming the step 150ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-port-confirmed.test.ts > AC1 #554.239c2af1 a port in a match sends only confirmed steps > AC1 #554.239c2af1 under planted late inputs each copy's port sends only confirmed steps, each once, and both plug-ins receive the same entries by hash
+AssertionError: AC1: copy 1's ports (each port's state, what its plug-in received and what it took in); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track, effects is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj ../549/helpers.ts:75:68
+     73| export const show = (v: unknown, n = 1500): string => JSON.stringify(v…
+     74| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     75|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     76|   return v as JsonObject;
+     77| }
+ ❯ portOf helpers.ts:102:17
+ ❯ ac1-port-confirmed.test.ts:32:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac1-port-confirmed.test.ts > AC1 #554.239c2af1 a port in a match sends only confirmed steps > AC1 #554.239c2af1 a planted port that sends predicted steps sends an entry a rollback later replaced and fails, naming the step
+AssertionError: AC1: the drum pad for two, planted (planted net_port_sends_predicted): deep-show run answers the scenario ok (it takes the planted net_port_sends_predicted); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ playMatch helpers.ts:73:13
+ ❯ ac1-port-confirmed.test.ts:43:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac2-readings-from.test.ts > AC2 #554.8570eb5f readings in a match come from player 2's copy alone > AC2 #554.8570eb5f only player 2's copy calls the source, every copy reads the same readings at the same steps with equal hashes, and the Join prompt shows the readings line
+AssertionError: AC2: the sail race: the piece is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["sail"],"path":"items/sail/params","actual":{"ok":false,"code":"logic_refused","item":"sail","refusals":[{"rule":"read","what":"reading:wind names no control or logic item of this piece","read":"reading:wind"}]},"what":"the logic module refuses this logic item","fix":"See the issue."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"sources","actual":{"wind":{"shape":"scalar","delivery":"latest"}},"what":"not a field of the document envelope","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["match"],"path":"items/match/params/readings_from","actual":2,"what":"net@1.0 does not define `readings_from`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ playMatch helpers.ts:74:3
+ ❯ ac2-readings-from.test.ts:25:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac2-readings-from.test.ts > AC2 #554.8570eb5f readings in a match come from player 2's copy alone > AC2 #554.8570eb5f a planted copy for player 1 that fetches too is refused at its first call, naming the copy
+AssertionError: AC2: the sail race, planted (planted net_copy1_fetches_too): deep-show run answers the scenario ok (it takes the planted net_copy1_fetches_too); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ playMatch helpers.ts:73:13
+ ❯ ac2-readings-from.test.ts:46:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac3-port-readings.test.ts > AC3 #554.c4c4be26 a port's readings in a match come in on player 2's copy alone > AC3 #554.c4c4be26 a port's readings arrive only on player 2's copy and reach player 1 as its entries at the same steps, with full-state hashes equal
+AssertionError: AC3: the gauge for two: the piece is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["dial"],"path":"items/dial/params","actual":{"ok":false,"code":"logic_refused","item":"dial","refusals":[{"rule":"read","what":"reading:gauge names no control or logic item of this piece","read":"reading:gauge"}]},"what":"the logic module refuses this logic item","fix":"See the issue."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"ports/gear/in/0","actual":"gauge","what":"a port reads a reading (`reading:<source>`)","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"sources","actual":{"gauge":{"shape":"scalar","delivery":"each","max_per_step":4}},"what":"not a field of the document envelope","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["match"],"path":"items/match/params/readings_from","actual":2,"what":"net@1.0 does not define `readings_from`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ playMatch helpers.ts:74:3
+ ❯ ac3-port-readings.test.ts:24:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac3-port-readings.test.ts > AC3 #554.c4c4be26 a port's readings in a match come in on player 2's copy alone > AC3 #554.c4c4be26 a planted port that takes readings on every copy makes the copies' hashes differ at the first reading and fails, naming the step
+AssertionError: AC3: the gauge for two, for its first reading: the piece is presented: [{"check":"document.validate","code":"logic_refused","severity":"error","ids":["dial"],"path":"items/dial/params","actual":{"ok":false,"code":"logic_refused","item":"dial","refusals":[{"rule":"read","what":"reading:gauge names no control or logic item of this piece","read":"reading:gauge"}]},"what":"the logic module refuses this logic item","fix":"See the issue."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"ports/gear/in/0","actual":"gauge","what":"a port reads a reading (`reading:<source>`)","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"sources","actual":{"gauge":{"shape":"scalar","delivery":"each","max_per_step":4}},"what":"not a field of the document envelope","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["match"],"path":"items/match/params/readings_from","actual":2,"what":"net@1.0 does not define `readings_from`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ playMatch helpers.ts:74:3
+ ❯ ac3-port-readings.test.ts:40:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac4-page-map.test.ts > AC4 #554.144b88ca rollback over a world's page map > AC4 #554.144b88ca with moves inside the rollback window net.rollback passes and both copies reach the same full-state hash at every confirmed step
+AssertionError: AC4: rollback over the page map:
+  net.rollback gives FAIL: [{"schedule":{"up_to":8},"copy":1,"step":3,"what":"copy 1's full-state hash at match step 3 isn't the on-time run's"},{"schedule":{"up_to":8},"copy":1,"step":3,"what":"copy 1 keeps an occurrence, a step hash or a checkpoint at step 3 that the on-time run doesn't"},{"schedule":{"up_to":8},"copy":1,"step":6,"what":"copy 1 records another merged track than the on-time run from match step 6"},{"schedule":{"up_to":8},"copy":1,"step":6,"what":"copy 1 ran 6 steps and ended desync, where the on-time run ran 600 and ended running"},{"schedule":{"up_to":8},"copy":2,"step":8,"what":"copy 2's full-state hash at match step 8 isn't the on-time run's"},{"schedule":{"up_to":8},"copy":2,"step":8,"what":"copy 2 keeps an occurrence, a step hash or a checkpoint at step 8 that the on-time run doesn't"},{"sched
+  AC4: copy 1 and the on-time run: the full-state hashes differ first at match step 3: 93474df5515a0387, and 465e53422e6466a5 on the run it is held to
+  AC4: copy 1 and the on-time run: only 4 full-state hashes at steps both give, fewer than 584
+  copy 2 never rolled back
+  AC4: copy 2 and the on-time run: the full-state hashes differ first at match step 8: 1ebf1da0d3931057, and e7d70fab882440fc on the run it is held to
+  AC4: copy 2 and the on-time run: only 9 full-state hashes at steps both give, fewer than 584
+  AC4: copy 1 and copy 2: the full-state hashes differ first at match step 3: 93474df5515a0387, and 465e53422e6466a5 on the run it is held to
+  AC4: copy 1 and copy 2: only 4 full-state hashes at steps both give, fewer than 584: expected [ …(8) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "net.rollback gives FAIL: [{\"schedule\":{\"up_to\":8},\"copy\":1,\"step\":3,\"what\":\"copy 1's full-state hash at match step 3 isn't the on-time run's\"},{\"schedule\":{\"up_to\":8},\"copy\":1,\"step\":3,\"what\":\"copy 1 keeps an occurrence, a step hash or a checkpoint at step 3 that the on-time run doesn't\"},{\"schedule\":{\"up_to\":8},\"copy\":1,\"step\":6,\"what\":\"copy 1 records another merged track than the on-time run from match step 6\"},{\"schedule\":{\"up_to\":8},\"copy\":1,\"step\":6,\"what\":\"copy 1 ran 6 steps and ended desync, where the on-time run ran 600 and ended running\"},{\"schedule\":{\"up_to\":8},\"copy\":2,\"step\":8,\"what\":\"copy 2's full-state hash at match step 8 isn't the on-time run's\"},{\"schedule\":{\"up_to\":8},\"copy\":2,\"step\":8,\"what\":\"copy 2 keeps an occurrence, a step hash or a checkpoint at step 8 that the on-time run doesn't\"},{\"sched",
++   "AC4: copy 1 and the on-time run: the full-state hashes differ first at match step 3: 93474df5515a0387, and 465e53422e6466a5 on the run it is held to",
++   "AC4: copy 1 and the on-time run: only 4 full-state hashes at steps both give, fewer than 584",
++   "copy 2 never rolled back",
++   "AC4: copy 2 and the on-time run: the full-state hashes differ first at match step 8: 1ebf1da0d3931057, and e7d70fab882440fc on the run it is held to",
++   "AC4: copy 2 and the on-time run: only 9 full-state hashes at steps both give, fewer than 584",
++   "AC4: copy 1 and copy 2: the full-state hashes differ first at match step 3: 93474df5515a0387, and 465e53422e6466a5 on the run it is held to",
++   "AC4: copy 1 and copy 2: only 4 full-state hashes at steps both give, fewer than 584",
++ ]
+
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ ac4-page-map.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac4-page-map.test.ts > AC4 #554.144b88ca rollback over a world's page map > AC4 #554.144b88ca a planted rollback that keeps a replaced step's map entry fails net.rollback, naming the step and the page
+AssertionError: AC4: the paged walk, planted (planted net_keeps_replaced_map_entry): deep-show run answers the scenario ok (it takes the planted net_keeps_replaced_map_entry); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ playMatch helpers.ts:73:13
+ ❯ ac4-page-map.test.ts:35:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac5-bridge-stamp.test.ts > AC5 #554.45fb3a34 a bridge entry in a match is stamped delay steps on > AC5 #554.45fb3a34 a bridge entry on player 2's copy is stamped delay match steps after the step the input track's rule gives and reaches player 1 at that step with no rollback
+AssertionError: AC5: bridge entries stamped delay steps on:
+  AC5: copy 2 recorded no bridge entry near step 63
+  AC5: copy 2 recorded no bridge entry near step 133
+  AC5: copy 2 recorded no bridge entry near step 203
+  AC5: copy 2 recorded no bridge entry near step 273
+  AC5: copy 2 recorded no bridge entry near step 343: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "AC5: copy 2 recorded no bridge entry near step 63",
++   "AC5: copy 2 recorded no bridge entry near step 133",
++   "AC5: copy 2 recorded no bridge entry near step 203",
++   "AC5: copy 2 recorded no bridge entry near step 273",
++   "AC5: copy 2 recorded no bridge entry near step 343",
++ ]
+
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ ac5-bridge-stamp.test.ts:23:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac5-bridge-stamp.test.ts > AC5 #554.45fb3a34 a bridge entry in a match is stamped delay steps on > AC5 #554.45fb3a34 a planted core that stamps it at the next step makes player 1 roll back on every bridge entry and fails, naming the step
+AssertionError: AC5: the tilt table for two, planted (planted net_bridge_at_next_step): deep-show run answers the scenario ok (it takes the planted net_bridge_at_next_step); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ playMatch helpers.ts:73:13
+ ❯ ac5-bridge-stamp.test.ts:27:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  10 failed (10)
+   Start at  17:56:23
+   Duration  534.98s (tests 100%)
+
+exit 1
+
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/554-oracle synctest.test.ts --testTimeout=600000 --hookTimeout=5400000
+
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --root tests/acceptance/554-oracle synctest.test.ts --testTimeout=600000 --hookTimeout=5400000` runs with no lease.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-554-e14751/agent-a77c9a2e09769cf90/tests/acceptance/554-oracle
+
+ ❯ synctest.test.ts (2 tests | 2 failed) 5561ms
+   ❯ the upstream rollback library's sync-test session, on our paged walk (2)
+     × AC4 #554.144b88ca with every message held back exactly 2 steps every step rolls back over the page map, lands on the on-time run, and two runs agree 3512ms
+     × AC4 #554.144b88ca a game whose state doesn't survive a load, the rollback that keeps a replaced step's map entry, fails net.rollback naming the step and the page 422ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  synctest.test.ts > the upstream rollback library's sync-test session, on our paged walk > AC4 #554.144b88ca with every message held back exactly 2 steps every step rolls back over the page map, lands on the on-time run, and two runs agree
+AssertionError: a rollback every step over the page map, deterministic:
+  net.rollback gives FAIL: [{"schedule":{"exactly":2},"copy":1,"step":3,"what":"copy 1's match ended faulted: net.fault {\"step\":3,\"item\":\"walk\",\"kind\":\"pages\"}"},{"schedule":{"exactly":2},"copy":1,"step":2,"what":"copy 1's full-state hash at match step 2 isn't the on-time run's"},{"schedule":{"exactly":2},"copy":1,"step":4,"what":"copy 1 records another merged track than the on-time run from match step 4"},{"schedule":{"exactly":2},"copy":2,"step":3,"what":"copy 2's match ended faulted: net.fault {\"step\":3,\"item\":\"walk\",\"kind\":\"pages\"}"},{"schedule":{"exactly":2},"copy":2,"step":2,"what":"copy 2's fu
+  copy 1 rolled back 5 times in 200 steps, not about every step
+  copy 1 and the on-time run: the full-state hashes differ first at match step 2: de5f11705cde8805, and adad90d2fa8255e7 on the run it is held to
+  copy 1 and the on-time run: only 3 full-state hashes at steps both give, fewer than 190
+  copy 1 in two runs: only 5 full-state hashes at steps both give, fewer than 190
+  copy 2 rolled back 4 times in 200 steps, not about every step
+  copy 2 and the on-time run: the full-state hashes differ first at match step 2: ae19eabcf225cab7, and adad90d2fa8255e7 on the run it is held to
+  copy 2 and the on-time run: only 3 full-state hashes at steps both give, fewer than 190
+  copy 2 in two runs: only 3 full-state hashes at steps both give, fewer than 190: expected [ …(9) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "net.rollback gives FAIL: [{\"schedule\":{\"exactly\":2},\"copy\":1,\"step\":3,\"what\":\"copy 1's match ended faulted: net.fault {\\\"step\\\":3,\\\"item\\\":\\\"walk\\\",\\\"kind\\\":\\\"pages\\\"}\"},{\"schedule\":{\"exactly\":2},\"copy\":1,\"step\":2,\"what\":\"copy 1's full-state hash at match step 2 isn't the on-time run's\"},{\"schedule\":{\"exactly\":2},\"copy\":1,\"step\":4,\"what\":\"copy 1 records another merged track than the on-time run from match step 4\"},{\"schedule\":{\"exactly\":2},\"copy\":2,\"step\":3,\"what\":\"copy 2's match ended faulted: net.fault {\\\"step\\\":3,\\\"item\\\":\\\"walk\\\",\\\"kind\\\":\\\"pages\\\"}\"},{\"schedule\":{\"exactly\":2},\"copy\":2,\"step\":2,\"what\":\"copy 2's fu",
++   "copy 1 rolled back 5 times in 200 steps, not about every step",
++   "copy 1 and the on-time run: the full-state hashes differ first at match step 2: de5f11705cde8805, and adad90d2fa8255e7 on the run it is held to",
++   "copy 1 and the on-time run: only 3 full-state hashes at steps both give, fewer than 190",
++   "copy 1 in two runs: only 5 full-state hashes at steps both give, fewer than 190",
++   "copy 2 rolled back 4 times in 200 steps, not about every step",
++   "copy 2 and the on-time run: the full-state hashes differ first at match step 2: ae19eabcf225cab7, and adad90d2fa8255e7 on the run it is held to",
++   "copy 2 and the on-time run: only 3 full-state hashes at steps both give, fewer than 190",
++   "copy 2 in two runs: only 3 full-state hashes at steps both give, fewer than 190",
++ ]
+
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ synctest.test.ts:33:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  synctest.test.ts > the upstream rollback library's sync-test session, on our paged walk > AC4 #554.144b88ca a game whose state doesn't survive a load, the rollback that keeps a replaced step's map entry, fails net.rollback naming the step and the page
+AssertionError: the oracle: the sync test, planted (planted net_keeps_replaced_map_entry): deep-show run answers the scenario ok (it takes the planted net_keeps_replaced_map_entry); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ playMatch ../554/helpers.ts:73:13
+ ❯ synctest.test.ts:38:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  18:10:03
+   Duration  5.95s (tests 96%, transform 3%, import 1%)
+
+exit 1

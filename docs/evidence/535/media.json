@@ -1,0 +1,38 @@
+[
+  {
+    "name": "door-after.png",
+    "bytes": 431,
+    "sha256": "7349b8c4e500b66d23b852b2204069b27164c435073bff68de0a52dcf16ca682",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "door-before.png",
+    "bytes": 432,
+    "sha256": "cc0bd150e20cb888f259937f641eb020efe8dac85b565921c78f5c4b21f6071b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "door-changing.apng",
+    "bytes": 7242,
+    "sha256": "8f8d14cb5fac0b885dc5aa7c1e6ff5aac24cc29a8829bf47a3d3210225dc974a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "layer-after-step.png",
+    "bytes": 6008,
+    "sha256": "cc23246042bde9b089c1d67beca09e560e70d4d56e1904421ed814a662a12dd8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "layer-before-step.png",
+    "bytes": 5997,
+    "sha256": "d85a28c0f5c3ee2ca60181d050ae34cbe7ca88ff543361a6f90d231edafc6fdc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "unit-pool.png",
+    "bytes": 556,
+    "sha256": "63f97f4fe9e60fb835a65e3a7549065f12b154b22c928192b0488a2ce575cfa4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

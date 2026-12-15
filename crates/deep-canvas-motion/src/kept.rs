@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
-use deep_canvas::schedule::Reused;
+use deep_canvas::schedule::{Canonical, Reused};
 
 use crate::eval::Validity;
 use crate::program::{Program, State, TRANSFORM};
@@ -25,30 +25,45 @@ impl Program {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Evaluated(Option<(Arc<Program>, State)>);
+#[derive(Debug)]
+pub(crate) struct Evaluation(Arc<Program>, State);
 
-impl Evaluated {
-    pub(crate) fn at(&mut self, program: &Arc<Program>, t: i64) -> &State {
-        match &mut self.0 {
-            Some((p, state)) if Arc::ptr_eq(p, program) => program.reset(state),
-            held => *held = Some((program.clone(), program.state())),
+impl Evaluation {
+    pub(crate) fn of(program: &Arc<Program>, t: i64) -> Evaluation {
+        let mut state = program.state();
+        program.evaluate_local(t, Validity::Full, &mut state);
+        Evaluation(program.clone(), state)
+    }
+
+    pub(crate) fn again(&mut self, program: &Arc<Program>, t: i64) {
+        if Arc::ptr_eq(&self.0, program) {
+            program.reset(&mut self.1);
+        } else {
+            *self = Evaluation(program.clone(), program.state());
         }
-        let (_, state) = self.0.as_mut().expect("set above");
-        program.evaluate_local(t, Validity::Full, state);
-        state
+        program.evaluate_local(t, Validity::Full, &mut self.1);
+    }
+
+    pub(crate) fn state(&self) -> &State {
+        &self.1
+    }
+}
+
+impl Canonical for Evaluation {
+    fn encode(&self, out: &mut Vec<u8>) {
+        let s = &self.1;
+        (&s.t, &s.doc_t, &s.pass).encode(out);
+        (&s.slots, &s.values, &s.valid_until).encode(out);
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Clocked {
-    pub(crate) evaluated: Evaluated,
     pub(crate) next: Reused<Option<i64>>,
 }
 
 #[derive(Default)]
 pub(crate) struct Channeled {
-    pub(crate) evaluated: Evaluated,
     pub(crate) at: Reused<Edits>,
     pub(crate) fields: Reused<Edits>,
 }
@@ -109,11 +124,11 @@ mod tests {
     #[test]
     fn a_state_evaluated_again_at_another_time_equals_a_fresh_one() {
         let program = program();
-        let mut kept = Evaluated::default();
-        assert_eq!(*kept.at(&program, 7 * SECOND), fresh(&program, 7 * SECOND));
-        let again = kept.at(&program, 2 * SECOND).clone();
-        assert_eq!(again, fresh(&program, 2 * SECOND));
-        assert_ne!(again, fresh(&program, 7 * SECOND));
+        let mut kept = Evaluation::of(&program, 7 * SECOND);
+        assert_eq!(*kept.state(), fresh(&program, 7 * SECOND));
+        kept.again(&program, 2 * SECOND);
+        assert_eq!(*kept.state(), fresh(&program, 2 * SECOND));
+        assert_ne!(*kept.state(), fresh(&program, 7 * SECOND));
     }
 
     #[test]

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "base-1-ao-on.png",
+    "bytes": 41512,
+    "sha256": "13e1feb00d3ea5aba17e951714053ae851da31a10d48f7b60c8edb4f37d250e2",
+    "commit": "6fa555121439ddb6ebc41ed12b3a95896ca37c61"
+  },
+  {
+    "name": "base-2-ao-off-after-on.png",
+    "bytes": 18521,
+    "sha256": "afe3994e797b519f2edb27d52d9f37c55d197721174e11ca9b177024c5e721dc",
+    "commit": "6fa555121439ddb6ebc41ed12b3a95896ca37c61"
+  },
+  {
+    "name": "base-3-ao-off-fresh.png",
+    "bytes": 18521,
+    "sha256": "afe3994e797b519f2edb27d52d9f37c55d197721174e11ca9b177024c5e721dc",
+    "commit": "6fa555121439ddb6ebc41ed12b3a95896ca37c61"
+  },
+  {
+    "name": "change-1-ao-on.png",
+    "bytes": 41512,
+    "sha256": "13e1feb00d3ea5aba17e951714053ae851da31a10d48f7b60c8edb4f37d250e2",
+    "commit": "6fa555121439ddb6ebc41ed12b3a95896ca37c61"
+  },
+  {
+    "name": "change-2-ao-off-after-on.png",
+    "bytes": 18521,
+    "sha256": "afe3994e797b519f2edb27d52d9f37c55d197721174e11ca9b177024c5e721dc",
+    "commit": "6fa555121439ddb6ebc41ed12b3a95896ca37c61"
+  },
+  {
+    "name": "change-3-ao-off-fresh.png",
+    "bytes": 18521,
+    "sha256": "afe3994e797b519f2edb27d52d9f37c55d197721174e11ca9b177024c5e721dc",
+    "commit": "6fa555121439ddb6ebc41ed12b3a95896ca37c61"
+  }
+]

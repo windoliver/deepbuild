@@ -1,0 +1,80 @@
+# Expected: at the base the redraft doesn't build, because deep_shell doesn't exist there (#4382 adds it).
+# Base 66ea68178 (origin/main), 2026-12-06T20:36Z, Mac17,10 arm64, rustc 1.99.1 (58cf8f9c3 2026-10-13)
+# node scripts/throttle.mjs test --wait 30 -- scripts/lease cargo test --locked -p deep-app --test acceptance_1738
+# Only crates/deep-app/Cargo.toml's [[test]] path, pointed at this folder, differed from the base; it was reverted after. Warnings and Compiling lines dropped.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo test --locked -p deep-app --test acceptance_1738` runs under the throttle's grant with no lease
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+ --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:8:5
+  |
+8 | use deep_shell::ui::test::{snapshots, TestWindowExt as _};
+  |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+  |
+  = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+ --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:9:5
+  |
+9 | use deep_shell::ui::{
+  |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+  |
+  = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:148:3
+    |
+148 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:174:3
+    |
+174 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:189:3
+    |
+189 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:204:3
+    |
+204 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:219:3
+    |
+219 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:234:3
+    |
+234 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:271:3
+    |
+271 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:276:3
+    |
+276 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-app/../../tests/acceptance/1738-redraft-4382/titles.rs:281:3
+    |
+281 | #[deep_shell::ui::test]
+    |   ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+
+error: could not compile `deep-app` (test "acceptance_1738") due to 11 previous errors
+warning: build failed, waiting for other jobs to finish...
+exit 101
+exit 101

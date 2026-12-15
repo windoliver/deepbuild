@@ -1,0 +1,33 @@
+Base cf269a7496d640d7814cb6f777533a3b948c25af, macOS arm64, Node v24.22.0, 2026-12-13.
+
+node node_modules/vitest/vitest.mjs run --root tests/acceptance/195-redraft-2387-a pack.test.ts
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/195-redraft-2387-a
+ ❯ pack.test.ts (4 tests | 1 failed) 179ms
+   × #195.c9dd6e81 the index atlas.pack writes records atlas, the SHA-256 of the atlas image it was packed with 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  pack.test.ts > #195.c9dd6e81 the index atlas.pack writes records atlas, the SHA-256 of the atlas image it was packed with
+AssertionError: expected undefined to be '592c1bed40e4eb806363f8da3719f2893592f…' // Object.is equality
+- Expected:
+"592c1bed40e4eb806363f8da3719f2893592fc489792b33a443526edf907bea5"
++ Received:
+undefined
+ ❯ pack.test.ts:23:33
+     21|
+     22| it(`${ID} the index atlas.pack writes records atlas, the SHA-256 of th…
+     23|   expect(first.fields['atlas']).toBe(sha256(first.atlas));
+       |                                 ^
+     24| });
+     25|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  21:25:23
+   Duration  253ms (tests 90%, import 7%, transform 2%, worker 1%)
+
+Fails on its own assertion: the index has no atlas field (undefined, not the atlas image's SHA-256). The three other pack.test.ts tests pass on the base: #195 shipped the packing, the byte sameness and the planted padding check; each fails on its twin (README).
+
+Not run here (need cargo or a hub; never run on this Mac):
+- hub.test.ts: a real hub (deep-hook built through scripts/lease, packages/cli/dist) running atlas.pack through deep_job twice. On the base it is expected to fail at the index's atlas field before the rerun.
+- render.test.ts: deep-canvas-render (cargo build --locked --bin deep-canvas-render, or DEEP_BIN_DIR). On the base it is expected to pass: the drawing by number shipped in #195.
+- macOS arm64 against Linux x86_64 byte sameness: one machine compares two runs only; the Linux run is the release's.

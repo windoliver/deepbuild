@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/hub.rs": [
+    {
+      "find": [
+        "        if self.startup.run_per_document {"
+      ],
+      "wrong": [
+        "        if self.startup.run_per_document || self.scenario.planted.is_none() {"
+      ]
+    }
+  ]
+}

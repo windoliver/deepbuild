@@ -1,0 +1,13 @@
+{
+  "scripts/canvas-skill.mjs": [
+    {
+      "find": [
+        "export function canvasSkill(dump) {"
+      ],
+      "wrong": [
+        "export function canvasSkill(dump) {",
+        "  dump = { ...dump, registries: dump.registries.map((r) => ({ ...r, entries: r.entries.filter((e) => e.name !== 'camera@1') })) };"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+#125 part C (the checks, as functions) at the base 1c55869618feab0f3be243530e77e1e0ed6185f5, one run, Dec 10 15:21 local
+(the grant came after about 46 minutes in the throttle's queue):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/125/checks \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+ Test Files  6 failed (6)
+      Tests  13 failed (13)
+   Duration  3.35s
+
+None passed and none is BLOCKED. Every test fails for the expected reason: the check module the criterion names
+doesn't exist at the base, so its import fails before any fixture is judged.
+
+- AC6 #125.bfd0536f (lighting.test.ts, 2 tests: the criterion, planted lighting-ungrouped):
+  Error: Cannot find module 'file://~/dev/claude-worktrees/github-issue-125-578845/<tree>/packages/jobs/meshgen/check/lighting.mjs'
+- AC11 #125.d9e9a608 (fringe.test.ts, 2 tests: the criterion, planted fringe-ignored):
+  Error: Cannot find module 'file://~/dev/claude-worktrees/github-issue-125-578845/<tree>/packages/jobs/meshgen/check/drawing.mjs'
+- AC12 #125.458d3f50 (reference.test.ts, 3 tests: the criterion, planted reference-area-only, planted
+  reference-colour-only):
+  Error: Cannot find module 'file://~/dev/claude-worktrees/github-issue-125-578845/<tree>/packages/jobs/meshgen/check/drawing.mjs'
+- AC13 #125.0e395d7f (coverage.test.ts, 2 tests: the criterion, planted coverage-alpha-only):
+  Error: Cannot find module 'file://~/dev/claude-worktrees/github-issue-125-578845/<tree>/packages/jobs/meshgen/check/texture.mjs'
+- AC14 #125.ba28ddad (seams.test.ts, 2 tests: the criterion, planted seams-unbaselined):
+  Error: Cannot find module 'file://~/dev/claude-worktrees/github-issue-125-578845/<tree>/packages/jobs/meshgen/check/texture.mjs'
+- AC16 #125.e6b13777 (weights.test.ts, 2 tests: the criterion, planted weights-unchecked):
+  Error: Cannot find module 'file://~/dev/claude-worktrees/github-issue-125-578845/<tree>/packages/jobs/meshgen/check/rig.mjs'
+
+The fixtures were tuned before this run against throwaway CPU references of the brief's rules, kept out of the tree:
+the lit sphere fits with R2 0.9996 toward +Y, the noise sphere 0.009, the cap over gills 0 grouped and 0.75 as one
+group; the hard-keyed walk's frames hold 53% fringe pixels and the spill-removed ones 0%; the olive cloak's bin is
+0.150 from the nearest design colour and the grown frame holds 1.499 times the reference's opaque pixels; the
+underside is 14.6% of the globe's area; the unpadded views' seams differ by 0.126 to 0.181 over a baseline of 0, and
+the blended strip's seams by 0.053 to 0.067 over a baseline near 0.058. Those references are not oracles; the checks'
+own runs decide.

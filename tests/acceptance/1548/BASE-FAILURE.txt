@@ -1,0 +1,267 @@
+The #1548 suite at base commit f982cff48a, run by its blind job, home folders written as ~ and temporary folders as <tmp>.
+deep-gpu was built first with: CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu (19m 30s, exit 0).
+Then: CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1548 --no-file-parallelism
+Result: 6 files, 10 tests, 10 failed. Every test fails because the base refuses a flat camera event (bad_input, "camera is {session, azimuth}"); every planted twin fails because the base refuses its unknown --planted name (ok: false).
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1548-a6c3c2/agent-a04eff33d75b0b143/tests/acceptance/1548
+
+ ❯ taste.test.ts (1 test | 1 failed) 2818ms
+   ❯ AC5 #1548.2337450d the screenshots and the one taste call on them (1)
+     × AC5 #1548.2337450d the run writes the bench board's screenshots before and after a pan and a 2× zoom, and the recorded call on exactly those says they look right 1663ms
+ ❯ zoom-cull.test.ts (2 tests | 2 failed) 2975ms
+   ❯ AC3 #1548.6e7a8916 a zoom culls to the view and a margin (2)
+     × AC3 #1548.6e7a8916 at 8× on the 10,000-mark board each frame encodes at most the marks meeting the view and its margin 1390ms
+     × AC3 #1548.6e7a8916 planted culls_nothing fails naming the count it encoded 197ms
+ ❯ drag-zoom.test.ts (2 tests | 2 failed) 2591ms
+   ❯ AC1 #1548.f2ab9a4a a flat view draws the camera a drag and a zoom moved (2)
+     × AC1 #1548.f2ab9a4a a 100 px drag moves the known mark by 100 ± 0.5 device px and a 2× zoom keeps the point under the pointer within 0.5 px 1371ms
+     × AC1 #1548.f2ab9a4a planted draws_old_camera, which reports the camera and draws the old one, fails naming frame 3 14ms
+ ❯ settled-pan.test.ts (2 tests | 2 failed) 2597ms
+   ❯ AC4 #1548.f30ce366 a settled pan at an odd pixel offset is the fresh render at its pose (2)
+     × AC4 #1548.f30ce366 a pan settled at (37, 23) px is byte-equal to a fresh render at that pose with a stroke, a glyph run and a gradient in view 1237ms
+     × AC4 #1548.f30ce366 planted reuses_moved_raster fails at the stroke's edge, naming item arc 14ms
+ ❯ pan-counts.test.ts (2 tests | 2 failed) 2168ms
+   ❯ AC2 #1548.ce481e2d a pan is a transform over kept marks (2)
+     × AC2 #1548.ce481e2d each pan frame on the 1,000- and the 10,000-mark board evaluates 0 items and uploads 0 mark bytes 1415ms
+     × AC2 #1548.ce481e2d planted rebuilds_marks_each_frame fails naming the count it evaluated or uploaded 116ms
+ ❯ pan-cpu.test.ts (1 test | 1 failed) 2314ms
+   ❯ AC2 #1548.ce481e2d a pan's CPU per frame doesn't grow with the board (1)
+     × AC2 #1548.ce481e2d CPU per pan frame at 1,000 and at 10,000 marks differs by under 25% 1251ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  drag-zoom.test.ts > AC1 #1548.f2ab9a4a a flat view draws the camera a drag and a zoom moved > AC1 #1548.f2ab9a4a a 100 px drag moves the known mark by 100 ± 0.5 device px and a 2× zoom keeps the point under the pointer within 0.5 px
+AssertionError: the live view of the known mark was answered, not refused: {"code":"bad_input","reason":"camera is {session, azimuth}"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:173:79
+    171| function answered(reply: JsonObject, what: string): JsonObject {
+    172|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    173|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    174|   return reply;
+    175| }
+ ❯ liveRows helpers.ts:186:3
+ ❯ dragAndZoomFailures drag-zoom.test.ts:22:16
+ ❯ drag-zoom.test.ts:49:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  drag-zoom.test.ts > AC1 #1548.f2ab9a4a a flat view draws the camera a drag and a zoom moved > AC1 #1548.f2ab9a4a planted draws_old_camera, which reports the camera and draws the old one, fails naming frame 3
+AssertionError: deep-gpu run --planted draws_old_camera accepted scenario 1: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:113:97
+    111|     try { return obj(JSON.parse(l) as JsonValue, `${label}: line ${i +…
+    112|   });
+    113|   answers.forEach((a, i) => expect(a['ok'], `${label} accepted scenari…
+       |                                                                                                 ^
+    114|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); ${s…
+    115|   expect(answers.length, `${label}: one output line for the one scenar…
+ ❯ lines helpers.ts:113:11
+ ❯ runGpu helpers.ts:119:18
+ ❯ dragAndZoomFailures drag-zoom.test.ts:21:19
+ ❯ drag-zoom.test.ts:54:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  pan-counts.test.ts > AC2 #1548.ce481e2d a pan is a transform over kept marks > AC2 #1548.ce481e2d each pan frame on the 1,000- and the 10,000-mark board evaluates 0 items and uploads 0 mark bytes
+AssertionError: the 1000-mark board was answered, not refused: {"code":"bad_input","reason":"camera is {session, azimuth}"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:173:79
+    171| function answered(reply: JsonObject, what: string): JsonObject {
+    172|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    173|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    174|   return reply;
+    175| }
+ ❯ liveRows helpers.ts:186:3
+ ❯ pan-counts.test.ts:21:18
+ ❯ panCountFailures pan-counts.test.ts:19:10
+ ❯ pan-counts.test.ts:45:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  pan-counts.test.ts > AC2 #1548.ce481e2d a pan is a transform over kept marks > AC2 #1548.ce481e2d planted rebuilds_marks_each_frame fails naming the count it evaluated or uploaded
+AssertionError: deep-gpu run --planted rebuilds_marks_each_frame accepted scenario 1: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:113:97
+    111|     try { return obj(JSON.parse(l) as JsonValue, `${label}: line ${i +…
+    112|   });
+    113|   answers.forEach((a, i) => expect(a['ok'], `${label} accepted scenari…
+       |                                                                                                 ^
+    114|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); ${s…
+    115|   expect(answers.length, `${label}: one output line for the one scenar…
+ ❯ lines helpers.ts:113:11
+ ❯ runGpu helpers.ts:119:18
+ ❯ panCountFailures pan-counts.test.ts:17:19
+ ❯ pan-counts.test.ts:50:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  pan-cpu.test.ts > AC2 #1548.ce481e2d a pan's CPU per frame doesn't grow with the board > AC2 #1548.ce481e2d CPU per pan frame at 1,000 and at 10,000 marks differs by under 25%
+AssertionError: the 1000-mark board was answered, not refused: {"code":"bad_input","reason":"camera is {session, azimuth}"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:173:79
+    171| function answered(reply: JsonObject, what: string): JsonObject {
+    172|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    173|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    174|   return reply;
+    175| }
+ ❯ liveRows helpers.ts:186:3
+ ❯ medianPanCpuMs pan-cpu.test.ts:21:16
+ ❯ pan-cpu.test.ts:37:50
+ ❯ pan-cpu.test.ts:37:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  settled-pan.test.ts > AC4 #1548.f30ce366 a settled pan at an odd pixel offset is the fresh render at its pose > AC4 #1548.f30ce366 a pan settled at (37, 23) px is byte-equal to a fresh render at that pose with a stroke, a glyph run and a gradient in view
+AssertionError: the view panned in three steps was answered, not refused: {"code":"bad_input","reason":"camera is {session, azimuth}"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:173:79
+    171| function answered(reply: JsonObject, what: string): JsonObject {
+    172|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    173|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    174|   return reply;
+    175| }
+ ❯ liveRows helpers.ts:186:3
+ ❯ settledPanFailures settled-pan.test.ts:25:18
+ ❯ settled-pan.test.ts:45:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  settled-pan.test.ts > AC4 #1548.f30ce366 a settled pan at an odd pixel offset is the fresh render at its pose > AC4 #1548.f30ce366 planted reuses_moved_raster fails at the stroke's edge, naming item arc
+AssertionError: deep-gpu run --planted reuses_moved_raster accepted scenario 1: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:113:97
+    111|     try { return obj(JSON.parse(l) as JsonValue, `${label}: line ${i +…
+    112|   });
+    113|   answers.forEach((a, i) => expect(a['ok'], `${label} accepted scenari…
+       |                                                                                                 ^
+    114|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); ${s…
+    115|   expect(answers.length, `${label}: one output line for the one scenar…
+ ❯ lines helpers.ts:113:11
+ ❯ runGpu helpers.ts:119:18
+ ❯ settledPanFailures settled-pan.test.ts:24:19
+ ❯ settled-pan.test.ts:50:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  taste.test.ts > AC5 #1548.2337450d the screenshots and the one taste call on them > AC5 #1548.2337450d the run writes the bench board's screenshots before and after a pan and a 2× zoom, and the recorded call on exactly those says they look right
+AssertionError: the bench board in the live view was answered, not refused: {"code":"bad_input","reason":"camera is {session, azimuth}"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:173:79
+    171| function answered(reply: JsonObject, what: string): JsonObject {
+    172|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    173|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    174|   return reply;
+    175| }
+ ❯ liveRows helpers.ts:186:3
+ ❯ taste.test.ts:25:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  zoom-cull.test.ts > AC3 #1548.6e7a8916 a zoom culls to the view and a margin > AC3 #1548.6e7a8916 at 8× on the 10,000-mark board each frame encodes at most the marks meeting the view and its margin
+AssertionError: the 10000-mark board at 8× was answered, not refused: {"code":"bad_input","reason":"camera is {session, azimuth}"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:173:79
+    171| function answered(reply: JsonObject, what: string): JsonObject {
+    172|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    173|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    174|   return reply;
+    175| }
+ ❯ liveRows helpers.ts:186:3
+ ❯ cullFailures zoom-cull.test.ts:41:16
+ ❯ zoom-cull.test.ts:63:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  zoom-cull.test.ts > AC3 #1548.6e7a8916 a zoom culls to the view and a margin > AC3 #1548.6e7a8916 planted culls_nothing fails naming the count it encoded
+AssertionError: deep-gpu run --planted culls_nothing accepted scenario 1: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:113:97
+    111|     try { return obj(JSON.parse(l) as JsonValue, `${label}: line ${i +…
+    112|   });
+    113|   answers.forEach((a, i) => expect(a['ok'], `${label} accepted scenari…
+       |                                                                                                 ^
+    114|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); ${s…
+    115|   expect(answers.length, `${label}: one output line for the one scenar…
+ ❯ lines helpers.ts:113:11
+ ❯ runGpu helpers.ts:119:18
+ ❯ cullFailures zoom-cull.test.ts:40:19
+ ❯ zoom-cull.test.ts:68:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  10 failed (10)
+   Start at  12:46:55
+   Duration  16.70s (tests 99%, import 1%)
+
+    Isolate  6 workers spawned · ~169ms startup each (spawn + environment, per file)
+             at least ~843ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit 1

@@ -1,0 +1,5 @@
+3252-redraft-1582a twin: receipt-prints-ten fails, naming the receipt.
+
+The twin is a case of its own in surfaces.test.ts: "#3252.509d46ea a planted receipt that prints 10 under a 30 s setting (receipt-prints-ten) fails, naming the receipt". It starts its hub with DEEP_HUB_PLANT=receipt-prints-ten, makes the same three readings, and passes only when the readings' failures include one naming "the receipt of <ask>". So the planted hub fails the first case's check, naming the receipt.
+
+Run with the base run (BASE-RUN.txt, same log): 2 of 2 passed at base f982cff48a, 2026-12-10T00:13Z. That means the twin case passed, which means the plant was caught.

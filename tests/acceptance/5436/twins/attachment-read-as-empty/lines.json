@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/intake.ts": [
+    {
+      "find": [
+        "    if (size < CAP) head.push(chunk.subarray(0, CAP - size));"
+      ],
+      "wrong": [
+        "    if (size < 0) head.push(chunk.subarray(0, CAP - size));"
+      ]
+    }
+  ]
+}

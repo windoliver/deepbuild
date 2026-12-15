@@ -25,7 +25,10 @@ fn framed(mut data: GenericJoint, j: &Joint) -> GenericJoint {
 }
 
 pub(crate) fn ball(j: &Joint, p1: Vector, p2: Vector, unlimited: bool) -> GenericJoint {
-    let mut data: GenericJoint = SphericalJointBuilder::new().local_anchor1(p1).local_anchor2(p2).into();
+    let mut data: GenericJoint = SphericalJointBuilder::new()
+        .local_anchor1(p1)
+        .local_anchor2(p2)
+        .into();
     let Some(c) = j.cone.as_ref().filter(|_| !unlimited) else {
         return data;
     };
@@ -48,7 +51,11 @@ pub(crate) fn pose_motor(j: &Joint) -> Option<GenericJoint> {
         .local_anchor1(v3(j.a.point))
         .local_anchor2(v3(j.b.point))
         .build();
-    for (axis, i) in [(JointAxis::AngX, 0), (JointAxis::AngY, 1), (JointAxis::AngZ, 2)] {
+    for (axis, i) in [
+        (JointAxis::AngX, 0),
+        (JointAxis::AngY, 1),
+        (JointAxis::AngZ, 2),
+    ] {
         let target = 2.0 * deep_canvas::ops::asin((s * q[i]).clamp(-1.0, 1.0)) as f32;
         data.set_motor_model(axis, MotorModel::AccelerationBased);
         data.set_motor_position(axis, target, k, c);

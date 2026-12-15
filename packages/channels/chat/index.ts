@@ -1,40 +1,64 @@
-// The chat channel (#65): a chat app, through its bot token, which the hub adds. It only transports. Its provider calls are the hub's (ctx.fetch, which holds
-// the call to this channel's api and adds any token), and each answer's proof is passed on unchanged for the hub to
-// check: POST /messages delivers an item, acknowledged by the provider; GET /answers reads what you answered or saw.
-// The same protocol as packages/channels/{paseo,chat,email,text}, each a package of its own, installed alone.
+// The chat channel (#65, #1582): Slack's Web API with your bot's token, which the hub adds (ctx.fetch). It only
+// transports: POST /api/chat.postMessage posts each item to the channel `to` names, acknowledged by the message's ts;
+// GET /api/conversations.replies reads its thread, where a reply that is an option's number, id or label is your
+// answer and its Slack user the account it links. Each channel is a package of its own, installed alone.
 type Reply = { status: number; body: any };
+type Option = { id: string; label: string };
+type Item = { thread_key: string; summary: string; link: string; answerable: string; options: Option[]; refused: string | null };
 type Ctx = { settings: Record<string, unknown>; fetch(request: { method: 'GET' | 'POST'; path: string; body?: unknown }): Promise<Reply> };
-let cursor: string | undefined;
-const said = (reply: Reply): string | undefined => (reply.status === 409 ? String(reply.body?.conflict ?? 'another client holds this account') : undefined);
+type Thread = { ts: string; options: Option[]; heard: Set<string> };
+const threads = new Map<string, Thread>();
+const KEPT = 200;
+const QUIET_MS = 2000;
+let readAt = 0;
+let turn = 0;
+
+function words(item: Item): string {
+  const answer = item.answerable === 'answer' ? [item.options.map((o, i) => `${i + 1}. ${o.label}`).join('\n'), 'Reply in this thread with a number.'] : [];
+  return [item.summary, ...(item.refused ? [`Refused: ${item.refused}`] : []), ...answer, item.link].filter(Boolean).join('\n');
+}
+function optionOf(text: string, options: Option[]): Option | undefined {
+  const said = text.trim().toLowerCase().replace(/[.!]+$/, '');
+  const n = Number(said);
+  if (Number.isInteger(n) && n >= 1 && n <= options.length) return options[n - 1];
+  return options.find((o) => o.id.toLowerCase() === said || o.label.toLowerCase() === said);
+}
 
 export default function (deep: any): void {
   void deep.registerChannel('chat', {
-    slot: 'channel@1', revision: 1, kind: 'chat',
-    async deliver(item: unknown, ctx: Ctx) {
+    slot: 'channel@1', revision: 1, kind: 'chat', provider: 'slack',
+    async deliver(item: Item, ctx: Ctx) {
+      const thread = threads.get(item.thread_key);
       let reply: Reply;
       try {
-        reply = await ctx.fetch({ method: 'POST', path: '/messages', body: { to: ctx.settings.to ?? null, item } });
+        reply = await ctx.fetch({ method: 'POST', path: '/api/chat.postMessage', body: { channel: ctx.settings.to ?? null, text: words(item), ...(thread ? { thread_ts: thread.ts } : {}) } });
       } catch {
         return { outcome: 'timed_out' };
       }
-      const conflict = said(reply);
-      if (conflict) return { outcome: 'conflict', conflict };
-      const ack = reply.body?.ack;
-      return reply.status === 200 && typeof ack === 'string' && ack ? { outcome: 'delivered', ack } : { outcome: 'stalled' };
+      const ts = reply.status === 200 && reply.body?.ok === true ? reply.body.ts : undefined;
+      if (typeof ts !== 'string' || !ts) return { outcome: 'stalled' };
+      threads.delete(item.thread_key);
+      threads.set(item.thread_key, { ts: thread?.ts ?? ts, options: item.answerable === 'answer' ? item.options : [], heard: thread?.heard ?? new Set([ts]) });
+      for (const key of [...threads.keys()].slice(0, Math.max(0, threads.size - KEPT))) threads.delete(key);
+      return { outcome: 'delivered', ack: ts };
     },
     async receive(ctx: Ctx) {
-      const reply = await ctx.fetch({ method: 'GET', path: cursor === undefined ? '/answers' : `/answers?after=${encodeURIComponent(cursor)}` });
-      const conflict = said(reply);
-      if (conflict) return { answers: [], seen: [], conflict };
-      if (reply.status !== 200) return { answers: [], seen: [], conflict: null };
-      const body = reply.body ?? {};
-      if (typeof body.cursor === 'string') cursor = body.cursor;
-      const answers = (Array.isArray(body.answers) ? body.answers : []).map((a: any) => ({
-        thread_key: String(a?.thread_key ?? ''), answer: String(a?.answer ?? ''),
-        ...(a?.signature !== undefined ? { signature: a.signature } : {}),
-        ...(typeof a?.account === 'string' ? { account_link_id: a.account } : {}),
-      }));
-      return { answers, seen: Array.isArray(body.seen) ? body.seen.map(String) : [], conflict: null };
+      const open = [...threads].filter(([, t]) => t.options.length);
+      if (!open.length || Date.now() - readAt < QUIET_MS) return { answers: [], seen: [], conflict: null };
+      readAt = Date.now();
+      const [key, thread] = open[turn++ % open.length]!;
+      const reply = await ctx.fetch({ method: 'GET', path: `/api/conversations.replies?channel=${encodeURIComponent(String(ctx.settings.to ?? ''))}&ts=${encodeURIComponent(thread.ts)}` });
+      if (reply.status !== 200 || reply.body?.ok !== true) return { answers: [], seen: [], conflict: null };
+      const answers: { thread_key: string; answer: string; account_link_id: string }[] = [];
+      let seen = false;
+      for (const m of Array.isArray(reply.body.messages) ? reply.body.messages : []) {
+        if (typeof m?.ts !== 'string' || thread.heard.has(m.ts) || typeof m.user !== 'string' || m.bot_id) continue;
+        thread.heard.add(m.ts);
+        seen = true;
+        const option = optionOf(String(m.text ?? ''), thread.options);
+        if (option) answers.push({ thread_key: key, answer: option.id, account_link_id: m.user });
+      }
+      return { answers, seen: seen ? [key] : [], conflict: null };
     },
   });
 }

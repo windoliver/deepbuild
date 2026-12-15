@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-marks/src/atlas_index.rs": [
+    {
+      "find": [
+        "                let Some(k) = index.names.get(name).and_then(Value::as_u64) else {"
+      ],
+      "wrong": [
+        "                let mut order: Vec<&String> = index.names.keys().collect();",
+        "                order.sort();",
+        "                let Some(k) = order.iter().position(|k| *k == name).map(|p| p as u64) else {"
+      ]
+    }
+  ]
+}

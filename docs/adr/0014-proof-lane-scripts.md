@@ -1,6 +1,6 @@
 # 0014: The kit ledger lint, a vendored file with no row, and a taste criterion's file
 
-Status: accepted (#3715). The comments these came from were taken out to bring their scripts back under the comment ratchet's ceilings; `vendor/gpui-pre-apple/upstream/README.md` states #3622's rules for the carried patches, and `docs/parallel-proof.md` and the suites' own `DISPUTE-3694.md` and `lane.json` files state the lanes' lists. The decisions below are the ones written nowhere else.
+Status: accepted (#3715). The comments these came from were taken out to bring their scripts back under the comment ratchet's ceilings; #3622's rules for the carried GPUI patches went with the fork when #4382 retired it, and `docs/parallel-proof.md` and the suites' own `DISPUTE-3694.md` and `lane.json` files state the lanes' lists. The decisions below are the ones written nowhere else.
 
 ## The kit ledger lint
 

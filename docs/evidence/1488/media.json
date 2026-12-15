@@ -1,0 +1,14 @@
+[
+  {
+    "name": "photo-and-clip-0.1s.png",
+    "bytes": 27641,
+    "sha256": "aea38afa3ad622a8bfc690053d8540af8bf8c74ab8550c9d0cc13b1fdd4dd257",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "photo-and-clip-0.8s.png",
+    "bytes": 27770,
+    "sha256": "3514b6cb4a9ccf351083dcaa1dd16269ab4dd33eb968028c8273507f876d3f4d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

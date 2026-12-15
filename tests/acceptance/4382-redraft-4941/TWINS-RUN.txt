@@ -1,0 +1,21 @@
+Twin run of tests/acceptance/4382-redraft-4941 (the planted test, in the same run as BASE-RUN.txt)
+
+Command, at the base 17595a62f (HEAD = merge base = 17595a62f), on a Mac17,10 (M5 Max, 64 GB) at a load average of 37 on 18 cores when it started, Sun Dec 6 2026 08:23 to 09:05 PST:
+
+    PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/4382-redraft-4941/
+
+Result: BLOCKED, not run to its reading. The twin sizes its planted program from the merge base's deep-app readings, and the merge base's deep-app exited during its idle window (see BASE-RUN.txt), so the planted program never ran. Whether the planted program reads over the limit is unproven. Not rerun: the job's hour was spent.
+
+The twin's lines, from BASE-RUN.txt's output:
+
+✖ #4382.c70930bc planted: a program holding 64 MB more than the merge base's release deep-app reads over the limit and never passes (30271.212291ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2530518.67825
+✖ #4382.c70930bc planted: a program holding 64 MB more than the merge base's release deep-app reads over the limit and never passes (30271.212291ms)
+exit 1

@@ -10,13 +10,15 @@
 #[cfg(feature = "fixtures")]
 use std::collections::BTreeMap;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 // The items a replica reads (#2661): only its build records them, and the shipped app keeps neither map.
 #[cfg(feature = "fixtures")]
 thread_local! {
+    // cache: entries one per item drawn since the replica last cleared them, bytes those items' IDs and values
     static DRAWN: std::cell::RefCell<BTreeMap<String, Value>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    // cache: entries one per item drawn since the replica last cleared them, bytes those items' IDs and bounds
     static PLACED: std::cell::RefCell<BTreeMap<String, Bounds<Pixels>>> =
         const { std::cell::RefCell::new(BTreeMap::new()) };
 }
@@ -109,5 +111,10 @@ fn paint_line(bounds: Bounds<Pixels>, values: &[f64], color: Hsla, window: &mut 
         .collect();
     // The canvas's stroke paint, 2 px wide: no view paints a line of its own (#380).
     let origin = [f32::from(bounds.origin.x), f32::from(bounds.origin.y)];
-    deep_marks_gpui::paint(&deep_marks_gpui::stroke(points, 2.0), origin, color, window);
+    deep_shell::ui::marks::paint(
+        &deep_shell::ui::marks::stroke(points, 2.0),
+        origin,
+        color,
+        window,
+    );
 }

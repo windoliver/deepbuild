@@ -1,0 +1,26 @@
+[
+  {
+    "name": "box-deform-keyed.gif",
+    "bytes": 519795,
+    "sha256": "d2a6865a7171ab17c75b5c16879efb7849d354c4e6de77a56d3401b98f67453e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "box-deform.png",
+    "bytes": 228036,
+    "sha256": "1722fcaa9a9e5aae52ce3debd26fc3b71a86edbed6a612e1b59c439803505135",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mesh-deform-keyed.gif",
+    "bytes": 442050,
+    "sha256": "1ba072eb628719e232391d5451a52008b42dc8e8e91f86f1c433ee92ff914215",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mesh-deform.png",
+    "bytes": 150258,
+    "sha256": "5de1bd5202533ec579660eade3048e6f2bfe3e1254868858f756e1a2a57c3cd0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

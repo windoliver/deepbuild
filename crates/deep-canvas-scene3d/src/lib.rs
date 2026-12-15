@@ -6,6 +6,7 @@ pub mod arrays;
 pub mod atmosphere;
 pub mod attrs;
 pub mod bake;
+pub mod bars;
 pub mod bevel;
 pub mod bind;
 pub mod build;
@@ -18,10 +19,13 @@ pub mod cover;
 pub mod curve;
 pub mod cut;
 pub mod cycle;
+pub mod data_roles;
 pub mod descriptions;
 pub mod deviation;
+pub mod disclosure;
 pub mod distribute;
 pub mod dof;
+pub mod dress;
 pub mod emission;
 pub mod emitters;
 pub mod faces;
@@ -43,11 +47,14 @@ pub mod history;
 pub mod hit;
 pub mod horizon;
 pub mod hull;
+pub mod icons;
 pub mod ies;
+pub mod image;
 pub mod inset;
 pub mod label;
 pub mod lens;
 pub mod light;
+pub mod light_fn;
 pub mod lod;
 pub mod logic_mesh;
 pub mod look;
@@ -58,6 +65,7 @@ pub mod mirror;
 pub mod modifiers;
 pub mod module;
 pub mod overlay;
+pub mod passes;
 pub mod pattern;
 mod placing;
 pub mod pointer;
@@ -100,7 +108,7 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 87] = [
+pub const PLANTED: [&str; 97] = [
     logic_mesh::REGISTERS_COLLIDER,
     logic_mesh::PLANTED[0],
     logic_mesh::PLANTED[1],
@@ -211,4 +219,14 @@ pub const PLANTED: [&str; 87] = [
     building::timber::PLANTED[1],
     building::timber::PLANTED[2],
     building::timber::PLANTED[3],
+    building::rules::PLANTED[0],
+    building::rules::PLANTED[1],
+    bevel::params::PLANTS[0],
+    bevel::params::PLANTS[1],
+    bevel::params::PLANTS[2],
+    bevel::params::PLANTS[3],
+    bevel::params::PLANTS[4],
+    bevel::params::PLANTS[5],
+    bevel::params::PLANTS[6],
+    bevel::params::PLANTS[7],
 ];

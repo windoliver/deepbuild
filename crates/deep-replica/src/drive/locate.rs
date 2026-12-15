@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use gpui_kit::{base::test_support::snapshots, point, px, ElementId, HitboxBehavior, Window};
+use deep_shell::ui::{point, px, snapshots::snapshots, ElementId, HitboxBehavior, Window};
 use serde_json::{json, Value};
 
 use super::glyphs::{Drawn, Glyphs, Run};
@@ -85,7 +85,7 @@ pub enum Miss {
 impl Frame {
     pub fn read(window: &Window, glyphs: &Glyphs) -> Frame {
         let scale = window.scale_factor();
-        let device = |v: gpui_kit::Pixels| (f32::from(v) * scale).round() as i64;
+        let device = |v: deep_shell::ui::Pixels| (f32::from(v) * scale).round() as i64;
         let elements = snapshots(window)
             .into_iter()
             .filter_map(|e| {
@@ -242,8 +242,11 @@ impl Frame {
             path => path,
         };
         let position = point(px(at[0] as f32 / self.scale), px(at[1] as f32 / self.scale));
-        for hit in window.hits_at(position) {
-            let path: &[ElementId] = &hit.element;
+        for id in window.hits_at(position) {
+            let Some(hit) = window.hitboxes().iter().find(|h| h.id == id) else {
+                continue;
+            };
+            let path: &[ElementId] = hit.element.as_ref().map_or(&[], |e| e.ids());
             if path.starts_with(own) {
                 break;
             }
@@ -259,7 +262,7 @@ impl Frame {
                 return element.clone();
             }
             if hit.behavior == HitboxBehavior::BlockMouse {
-                let device = |v: gpui_kit::Pixels| (f32::from(v) * self.scale).round() as i64;
+                let device = |v: deep_shell::ui::Pixels| (f32::from(v) * self.scale).round() as i64;
                 let b = hit.bounds;
                 return Target {
                     role: "element".into(),

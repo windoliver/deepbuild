@@ -1,0 +1,32 @@
+[
+  {
+    "name": "castle-after-seek.png",
+    "bytes": 269192,
+    "sha256": "db1c2bd51b4ee25a9bf3124c7d3f4856194da7f597a6e573d00ecdbaadf202c3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "castle-moving.png",
+    "bytes": 272641,
+    "sha256": "4ff5156bfc4fc0daa401db2f24e6200e61e989e801d6a23c1fd3253d93a05e47",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fence-turning.png",
+    "bytes": 144701,
+    "sha256": "bf705bf7f240ef5e9948f55261678722901550b43aeedc8112ad1a5e62bf34ef",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "flythrough-history-off.apng",
+    "bytes": 1697517,
+    "sha256": "1d755da2c11d777fa288f9d4af280df561502268900f36f4b02675d8a777c180",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "flythrough-history-on.apng",
+    "bytes": 2167169,
+    "sha256": "8515f4e02c9bc157416e569b4cee529da20f4755ed3c95a4045658671f90dace",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

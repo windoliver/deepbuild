@@ -47,7 +47,12 @@ pub(crate) fn is_array(v: &Value) -> bool {
 /// Every reader of item `id`, by its kind.
 fn readers(id: &str, item: &Value) -> Vec<Reader> {
     match item["kind"].as_str() {
-        Some("instance@1") => crate::slots::readers(id, &item["params"]),
+        Some("instance@1") => {
+            let mut out = crate::slots::readers(id, &item["params"]);
+            out.extend(crate::icons::readers(id, item));
+            out
+        }
+        Some(crate::bars::KIND) => crate::bars::readers(id, item),
         Some("mark.line@1") => crate::points::readers(id, &item["params"]),
         _ => Vec::new(),
     }
@@ -66,18 +71,30 @@ pub(crate) fn at(
     r: &Reader,
     t: i64,
 ) -> Result<Mapped, Refused> {
+    let mut m = Mapped::default();
+    at_onto(map, logic, r, t, &mut m)?;
+    Ok(m)
+}
+
+pub(crate) fn at_onto(
+    map: &Map<String, Value>,
+    logic: Option<&Arrays>,
+    r: &Reader,
+    t: i64,
+    m: &mut Mapped,
+) -> Result<(), Refused> {
     let refused = |code| Refused {
         code,
         path: format!("{}/array", r.path),
     };
-    let mapped = |array: &dyn Steps| {
+    let mut onto = |array: &dyn Steps| {
         let ty = array.shape().map_or("", |s| s.0);
         let read = r.read(ty).ok_or_else(|| refused("bad_column"))?;
-        columns::mapped(&read, array, t, None).ok_or_else(|| refused("bad_column"))
+        columns::mapped_onto(&read, array, t, m).ok_or_else(|| refused("bad_column"))
     };
     match logic.and_then(|l| l.get(r.form())) {
-        Some(array) => mapped(array),
-        None => mapped(baked(map, r).ok_or_else(|| refused("ref_unresolved"))?),
+        Some(array) => onto(array),
+        None => onto(baked(map, r).ok_or_else(|| refused("ref_unresolved"))?),
     }
 }
 

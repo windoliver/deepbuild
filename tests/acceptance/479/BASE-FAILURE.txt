@@ -1,0 +1,35 @@
+# #479 acceptance suite at the base, 2787cb642 (Merge pull request #4992), before any implementation.
+#
+# NOT RUN: no test grant came within the wait. One run was started:
+#
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 PATH=/opt/homebrew/opt/rustup/bin:$PATH \
+#   node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/479 \
+#     --no-file-parallelism --testTimeout=1800000 --hookTimeout=3600000
+#
+# and the throttle answered, exit 3:
+#
+#   INCONCLUSIVE no grant: no test grant came within 60 min
+#     Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+#
+# It was not run bare. The base's failures are therefore INCONCLUSIVE here: the next run of this suite at the base
+# records them.
+#
+# What was checked without a test run:
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/479/tsconfig.json: exit 0.
+#   The fixtures, built on their own: the sphere's voxels above 0.5 number 17,071, 0.5% under 4/3·π·16³; the OpenVDB
+#   file's header, descriptor offsets, grid metadata, transform, topology (8 root children, 76 leaves, 20,377 active
+#   voxels) and buffers walk end to end, the block position and the end position landing where they say; the ramp's
+#   OKLab midpoint is [134, 149, 161], its sRGB one [137, 138, 113]; the OKLab colors at 200 ÷ 255 and 100 ÷ 255 are
+#   [195, 177, 112] and [111, 137, 175].
+#
+# Expected at the base, from reading its code (not observed):
+#   ac1-data-volume.test.ts: every test fails. The base parses a data volume's fields but draws none and never reads its
+#     grid, so the constant grid passes all of the backdrop (share 1, not 0.0375), the slice draws nothing at the
+#     centre (black, not the midpoint), the swept window changes no pixel (frame 0's hash equals frame 12's), and the
+#     empty window is drawn, not refused with volume.window. Each planted name is refused by Planted::parse (bad_input).
+#   ac2-maximum-intensity.test.ts: fails; nothing draws, so pixel (100, 100) is the black backdrop, not the ramp's color
+#     at 200 ÷ 255.
+#   ac3-nrrd.test.ts: both tests fail: packages/jobs/import/nrrd/nrrd.mjs doesn't exist (no NRRD import tool).
+#   ac4-openvdb.test.ts: fails: packages/jobs/import/vdb/vdb.mjs doesn't exist (no OpenVDB convert).
+#   ac5-taste.test.ts: fails before the taste call: the base draws no data volume, and if it answers at all the
+#     screenshots show the backdrop alone; with no TASTE.json it would be INCONCLUSIVE, never PASS.

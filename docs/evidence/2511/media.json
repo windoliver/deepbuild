@@ -1,0 +1,116 @@
+[
+  {
+    "name": "callout-dashed-arrow-after.png",
+    "bytes": 6825,
+    "sha256": "5c9cf48dc6ae5c6884aef13cd376bea30535fa968cb99a186d4392b1f93157b7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "callout-dashed-arrow-before.png",
+    "bytes": 5500,
+    "sha256": "c00b0ef0a9d21803abefef436b90816dff7abadb8d18c37089855c1b8f56eabe",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "callout-film-before-after.gif",
+    "bytes": 68290,
+    "sha256": "80e1187e7f74c7fefd342865f42069e9edf5dfaeae7372eba8eed1f370a85dc4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "callout-film-before-after.mp4",
+    "bytes": 14273,
+    "sha256": "d12f47508704724ce1517d1611b1665e5139bc004fd76158d2bbf6ae870f748a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "callout-leader-after.png",
+    "bytes": 7166,
+    "sha256": "c63292bc75e6d45f028ec7a0caab91ad2356db50fff7eed052491025a208ca18",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "callout-leader-before.png",
+    "bytes": 5500,
+    "sha256": "c00b0ef0a9d21803abefef436b90816dff7abadb8d18c37089855c1b8f56eabe",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "controls-after.png",
+    "bytes": 7281,
+    "sha256": "99c5b012d297cb4aeec75b3778e8632b6d97c4283de20dd2f8559ea59887e66c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "controls-before.png",
+    "bytes": 4938,
+    "sha256": "2a9d7cf22d0d3d11692067f2d241c037f9f825ad01c52b7427b860c8281945b6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "recess-turn-before-after.gif",
+    "bytes": 603602,
+    "sha256": "d02042d804bb757e4f1422c3d87d64cd5affd7e15db9b6e644b99c4da6586ee6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "recess-turn-before-after.mp4",
+    "bytes": 115294,
+    "sha256": "175da958b3eed0506b2a6adcf261ff0f3a98558ae65ed2ea2e5ae009e409f12d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "recessed-screen-after.png",
+    "bytes": 18590,
+    "sha256": "91724517fa9961539cec019ad5ffa1fa5f29cff8dd9683db1f24aea7b6cbc9d5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "recessed-screen-before.png",
+    "bytes": 18747,
+    "sha256": "67660528b4c1ed2af8a82cfe7b921ca22caba8cc74a2747093be8a677f09d20f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "recessed-screen-lit-after.png",
+    "bytes": 31643,
+    "sha256": "e933fd761675d08c3164473843bc2b07a5db7ef359426e630c50929eb72c9f10",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "split-film-before-after.gif",
+    "bytes": 119417,
+    "sha256": "d66d93972f41fa1196bb235962e064e660d7cf169583617068a6f4a8cc0d3788",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "split-film-before-after.mp4",
+    "bytes": 36504,
+    "sha256": "2dd280fedf65da253ed06ef9710e676e5afc63bd42639e69b2d9306ded0b0896",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "split-screen-after.png",
+    "bytes": 31040,
+    "sha256": "2c45f2c47862cb077fc05d14627453b3e5e9c5d9e917ec0041b055bf1d1c8c1b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "split-screen-before.png",
+    "bytes": 28651,
+    "sha256": "8cf751cbf55b39c1d8fc2abfcb897961fbc7941cca074c504c2a9ec3f1f3bee2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-roles-after.png",
+    "bytes": 10571,
+    "sha256": "a1e117e00aef9ded3063ff305bf58b86b02f3380927a9f4d467b30b10bb0d585",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-roles-before.png",
+    "bytes": 5683,
+    "sha256": "634c84f0fa741760acfbc089d785dd44ad378467d91a96104e549da8bbbd0ab9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

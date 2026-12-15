@@ -1,0 +1,34 @@
+{
+  "format": 1, "profile": "figure", "title": "Guard: draw the guard to the intruder",
+  "description": "bt@1 steps the guard's tree from the root each step: a guard on its alert flag over a chase leaf, else a sequence of two patrol legs. perceive.lib@1 gives it sight in a 45° cone out to 2.5 m, kept to 3.5 m once seen, a memory of where it last saw the intruder and the last noise it heard within 6 m. The intruder waits out of sight; a noise sends the guard toward it, and catching it wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "go": {"kind": "press", "class": "document", "label": "Go", "role": "button", "keys": {"g": 1}},
+    "noise": {"kind": "press", "class": "document", "label": "Noise", "role": "button", "keys": {"n": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Send the intruder in, then make a noise."}},
+    "beat": {"id": "beat", "kind": "rect@1", "name": "Patrol", "order": "a1", "params": {"box": [44, 100, 92, 8], "paint": {"fill": {"role": "muted"}}}},
+    "way": {"id": "way", "kind": "rect@1", "name": "Way in", "order": "a2", "params": {"box": [184, 44, 92, 8], "paint": {"fill": {"role": "muted"}}}},
+    "caught": {"id": "caught", "kind": "rect@1", "name": "Caught", "order": "a3", "params": {"box": [284, 12, 24, 12], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "intruder": {"id": "intruder", "kind": "rect@1", "name": "Intruder", "order": "a4", "at": {"pos": [272, 48, 0]}, "params": {"box": [-6, -6, 12, 12], "paint": {"fill": {"role": "ink"}}}},
+    "guard": {"id": "guard", "kind": "rect@1", "name": "Guard", "order": "a5", "at": {"pos": [48, 104, 0]}, "params": {"box": [-7, -7, 14, 14], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.5}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "17f28ef333986eb67b01ae78930d9528a05604436cc7808582b838f54d5f19bb", "budget": {"fuel": 10000000, "memory": 16},
+      "links": [{"name": "behave.tree@1.0.0", "asset": "97109f29807696a518d7c03e5a89536bffb129290f0552b43242ff6b5b31ba36"}, {"name": "behave.sense@1.0.0", "asset": "252ca3a62848ba57bc742f970861b8625c9e54f385e85c2eaa4abcf23f9578c0"}],
+      "reads": ["go", "noise"], "assets": ["122f2f7eda7121d5b6bde280ec37293bc3fa9c49fce19cee32a0d9d7ba35372a"],
+      "writes": {"gx": {"type": "f64"}, "gz": {"type": "f64"}, "ix": {"type": "f64"}, "seen": {"type": "i32"}, "age": {"type": "i32"}, "heard": {"type": "i32"}, "leaf": {"type": "i32"}, "won": {"type": "i32"}}
+    }}
+  },
+  "drivers": {
+    "guard_x": {"target": "items/guard/at/pos/0", "expr": "20 + 28 * x", "vars": {"x": "game.gx"}},
+    "guard_y": {"target": "items/guard/at/pos/1", "expr": "132 - 28 * z", "vars": {"z": "game.gz"}},
+    "guard_sees": {"target": "items/guard/adjust/opacity", "expr": "0.5 + 0.5 * s", "vars": {"s": "game.seen[0]"}},
+    "intruder_x": {"target": "items/intruder/at/pos/0", "expr": "20 + 28 * x", "vars": {"x": "game.ix"}},
+    "caught_lit": {"target": "items/caught/adjust/opacity", "expr": "0.2 + 0.8 * w", "vars": {"w": "game.won[0]"}}
+  },
+  "assets": {"game_program": {"sha256": "17f28ef333986eb67b01ae78930d9528a05604436cc7808582b838f54d5f19bb", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

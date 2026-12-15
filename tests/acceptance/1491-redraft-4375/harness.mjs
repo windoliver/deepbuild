@@ -6,6 +6,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { idleMark, idleSince } from '../../../scripts/benchmark.mjs';
 
 export const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const here = realpathSync(fileURLToPath(new URL('./', import.meta.url)));
@@ -240,11 +241,12 @@ export function runBench(panel, { writes, planted } = {}) {
 }
 
 export function fiveRuns(take) {
-  const runs = [], loads = [];
+  const runs = [], loads = [], idle = [];
   for (let run = 0; run < 5; run += 1) {
-    const start = loadavg()[0];
+    const start = loadavg()[0], mark = idleMark();
     runs.push(take());
+    idle.push(idleSince(mark));
     loads.push({ start, end: loadavg()[0] });
   }
-  return { runs, loads };
+  return { runs, loads, idle };
 }

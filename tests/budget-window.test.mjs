@@ -1,6 +1,7 @@
 // #1116, beside the blind suite: what a real window runs into that its scene doesn't. A window outlasts a caller's
 // grant wait, and two commits of one issue can land in one window. The scene's helpers are reused, not its tests.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -112,4 +113,98 @@ test('a log line a full disk cut short names no close: the window goes by the ne
   const said = `exit ${run.status}\n${run.stdout}${run.stderr}`;
   assert.match(run.stdout, /^INCONCLUSIVE window: 0 grants held; the last window closed 0\.1 h ago\n/, said);
   assert.equal(run.status, 3, said);
+});
+
+const CHOSEN = 'DEEP_WINDOW_COMMITS';
+const SLOW = 600_000;
+const idOf = (number, text) => `#${number}.${createHash('sha256').update(text.trim().replace(/\s+/g, ' ')).digest('hex').slice(0, 8)}`;
+const budgetText = (number) => issue_(number).split('\n').find((line) => line.startsWith('- [ ] `'))?.slice(6) ?? '';
+const issue_ = (number) => `A fixture issue for #1116.\n\n### Acceptance criteria\n- [ ] The fixture's other behaviour holds\n- [ ] \`fixture-bench\` stays within its budget on a reference Mac, in the local preflight (${number})\n`;
+const markOf = (box) => readFileSync(join(box.home, '.deepbuild', 'budget-window', 'mark'), 'utf8').trim();
+const namedAtHead = (numbers) => `${JSON.stringify({ tasks: [{ id: 'fixture-bench', command: ['node', 'bench.mjs'], margin: 0.5, limits: { p50Ms: 60_000 }, initialReason: 'Fixture for #1116.', criteria: numbers.map((number) => idOf(number, budgetText(number))) }] }, null, 2)}\n`;
+function openIssue(box, number, proven) {
+  const body = proven ? issue_(number).replace("- [ ] The fixture's", "- [x] The fixture's") : issue_(number);
+  writeFileSync(join(box.gh, `issue-${number}.json`), JSON.stringify({ number, title: `Fixture ${number}`, state: 'OPEN', body, comments: [] }));
+}
+async function mergedThenNamed(box, number, proven) {
+  const repo = fixture(box);
+  openIssue(box, number, proven);
+  for (const filed of [9398, 9399]) openIssue(box, filed, true);
+  const first = await fullWindow(box, repo, { ms: SLOW });
+  assert.match(first.stdout, /PASS budget-window: the first window on this machine marks/, dump(box, first));
+  const before = markOf(box);
+  repo.branch('a', repo.r1, number);
+  const measuredOne = repo.merge('a', number);
+  repo.branch('b', measuredOne, 9399);
+  const other = repo.merge('b', 9399);
+  const naming = repo.push('name', 9398, { 'benchmarks/budgets.json': namedAtHead([number]) });
+  return { repo, before, measuredOne, other, naming };
+}
+
+test('a window given chosen commits measures only those, by the tasks and criteria at main\'s head, and leaves the mark', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9310, { repo, before, measuredOne, other, naming } = await mergedThenNamed(box, number, true);
+  const run = await fullWindow(box, repo, { ms: SLOW, env: { [CHOSEN]: measuredOne } });
+  assert.deepEqual([recordOf(box, other), recordOf(box, naming)], [undefined, undefined], `a commit not chosen was measured\n${dump(box, run)}`);
+  assert.equal(recordOf(box, measuredOne)?.state, 'PASS', dump(box, run));
+  assert.deepEqual(recordOf(box, measuredOne).unmeasured, [], `the criterion main's head names was read as unmeasured\n${dump(box, run)}`);
+  assert.equal(issue(box, number).state, 'CLOSED', dump(box, run));
+  assert.equal(markOf(box), before, `a window of chosen commits moved the mark\n${dump(box, run)}`);
+});
+
+test('with chosen commits, a criterion no task at main\'s head names still reads unmeasured and keeps its issue open', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9311, { repo, measuredOne } = await mergedThenNamed(box, number, false);
+  const run = await fullWindow(box, repo, { ms: SLOW, env: { [CHOSEN]: measuredOne } });
+  assert.equal(recordOf(box, measuredOne)?.state, 'PASS', dump(box, run));
+  assert.deepEqual(recordOf(box, measuredOne).unmeasured, [idOf(number, "The fixture's other behaviour holds")], dump(box, run));
+  assert.equal(issue(box, number).state, 'OPEN', dump(box, run));
+});
+
+test('a chosen commit off main\'s first-parent line is BLOCKED, and nothing is measured', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9312, { repo, before, measuredOne, other } = await mergedThenNamed(box, number, true);
+  const tip = repo.git('rev-parse', 'a');
+  const run = await fullWindow(box, repo, { ms: SLOW, env: { [CHOSEN]: `${measuredOne},${tip}` } });
+  assert.match(run.stdout, new RegExp(`BLOCKED budget-window: .*${tip}`), dump(box, run));
+  assert.deepEqual([recordOf(box, measuredOne), recordOf(box, other)], [undefined, undefined], dump(box, run));
+  assert.equal(markOf(box), before, dump(box, run));
+});
+
+test('without chosen commits a window reads each commit\'s own tasks, from the mark to main\'s tip, as before', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9313, { repo, measuredOne, naming } = await mergedThenNamed(box, number, true);
+  const run = await fullWindow(box, repo, { ms: SLOW });
+  assert.equal(recordOf(box, measuredOne)?.state, 'PASS', dump(box, run));
+  assert.deepEqual(recordOf(box, measuredOne).unmeasured, [idOf(number, budgetText(number))], dump(box, run));
+  assert.equal(markOf(box), naming, dump(box, run));
+});
+
+test('with chosen commits, an issue a later merge on main still names stays open, chosen or not', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9314, { repo, measuredOne } = await mergedThenNamed(box, number, true);
+  repo.branch('c', repo.git('rev-parse', 'HEAD'), number);
+  const later = repo.merge('c', number);
+  const run = await fullWindow(box, repo, { ms: SLOW, env: { [CHOSEN]: measuredOne } });
+  assert.equal(recordOf(box, later), undefined, dump(box, run));
+  assert.equal(recordOf(box, measuredOne)?.state, 'PASS', dump(box, run));
+  assert.equal(issue(box, number).state, 'OPEN', `a window closed an issue whose later merge it never measured\n${dump(box, run)}`);
+});
+
+test('with chosen commits, a task the chosen commit adds runs with no merge-base side, and its criteria are read at main\'s head', LONG, async (t) => {
+  const box = sandbox(t);
+  const number = 9315, repo = fixture(box);
+  openIssue(box, number, true);
+  openIssue(box, 9398, true);
+  const first = await fullWindow(box, repo, { ms: SLOW });
+  assert.match(first.stdout, /PASS budget-window: the first window on this machine marks/, dump(box, first));
+  const two = (criteria) => `${JSON.stringify({ tasks: [JSON.parse(namedAtHead([])).tasks[0], { id: 'fixture-two', command: ['node', 'two.mjs'], margin: 0.5, limits: { p50Ms: 60_000 }, initialReason: 'Fixture for #1116.', criteria }] }, null, 2)}\n`;
+  repo.branch('a', repo.r1, number, { 'two.mjs': 'await new Promise((done) => setTimeout(done, 20));\n', 'benchmarks/budgets.json': two([]) });
+  const adding = repo.merge('a', number);
+  repo.push('name', 9398, { 'benchmarks/budgets.json': two([idOf(number, budgetText(number))]) });
+  const run = await fullWindow(box, repo, { ms: SLOW, env: { [CHOSEN]: adding } });
+  const row = recordOf(box, adding)?.tests.find(({ id }) => id === 'fixture-two');
+  assert.notEqual(row?.state, 'BLOCKED', `the task the commit adds was run on a merge base that lacks it\n${dump(box, run)}`);
+  assert.equal(row?.sides?.base, null, dump(box, run));
+  assert.deepEqual(recordOf(box, adding).unmeasured, [], dump(box, run));
 });

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "        if (session) { const turn = promptTurnOf(meta.agent, meta.fields); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }"
+      ],
+      "wrong": [
+        "        if (session) { const turn = promptTurnOf(meta.agent, meta.fields) ?? [...session.prompts.keys()].at(-1); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }"
+      ]
+    }
+  ]
+}

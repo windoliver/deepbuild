@@ -1,15 +1,17 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use deep_canvas::ops::sqrt;
 use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
-use crate::scene::{num, Affine3, Refused};
+use crate::scene::{num, Affine3, Assets, Refused};
 use crate::spec::{item, p, ranged, Spec, S};
 
 pub const KIND: &str = "volume@1";
 pub const MOST: usize = 16;
 pub const PLANTED_BACKGROUND_FOG: &str = "froxels_take_background_fog";
+pub const PLANTED_WINDOW_UNMEASURED: &str = "data_window_unmeasured";
 
 type Vec3 = [f64; 3];
 
@@ -76,7 +78,15 @@ pub enum Dtype {
 pub struct Stop {
     pub at: f64,
     pub role: String,
+    pub rgb: Vec3,
     pub opacity: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grid {
+    pub sha: String,
+    pub values: Arc<[f32]>,
+    pub range: [f64; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +100,7 @@ pub struct Data {
     pub steps: u32,
     pub slice_planes: Vec<(Vec3, f64)>,
     pub max: bool,
+    pub values: Option<Arc<Grid>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -195,6 +206,62 @@ fn is_sha(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+pub const WINDOW: &str = "volume.window";
+const WINDOW_SPLIT: &str = ": the window ";
+const RANGE_SPLIT: &str = " misses the grid's measured range, or isn't ordered: ";
+
+pub fn window_refusal(r: &Refused) -> Option<Value> {
+    let (item, rest) = r
+        .path
+        .split_once(WINDOW_SPLIT)
+        .filter(|_| r.code == WINDOW)?;
+    let (window, range) = rest.split_once(RANGE_SPLIT)?;
+    let pair = |s: &str| -> Option<Value> {
+        let (a, b) = s.strip_prefix('[')?.strip_suffix(']')?.split_once(", ")?;
+        Some(json!([a.parse::<f64>().ok()?, b.parse::<f64>().ok()?]))
+    };
+    Some(json!({
+        "code": WINDOW,
+        "reason": format!("items/{}", r.path),
+        "item": item,
+        "window": pair(window)?,
+        "range": pair(range)?,
+    }))
+}
+
+pub fn grid_of(sha: &str, bytes: &[u8], dims: [u32; 3], dtype: Dtype) -> Option<Grid> {
+    let count = dims.iter().map(|d| *d as usize).product::<usize>();
+    let width = match dtype {
+        Dtype::U8 => 1,
+        Dtype::U16 => 2,
+        Dtype::F32 => 4,
+    };
+    if bytes.len() != count * width {
+        return None;
+    }
+    let values: Arc<[f32]> = bytes
+        .chunks_exact(width)
+        .map(|b| match dtype {
+            Dtype::U8 => f32::from(b[0]),
+            Dtype::U16 => f32::from(u16::from_le_bytes([b[0], b[1]])),
+            Dtype::F32 => f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+        })
+        .collect();
+    if values.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let range = values
+        .iter()
+        .fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], v| {
+            [lo.min(f64::from(*v)), hi.max(f64::from(*v))]
+        });
+    Some(Grid {
+        sha: sha.to_string(),
+        values,
+        range,
+    })
+}
+
 pub fn froxels(v: Option<&Value>, path: &str) -> Result<Option<Froxels>, Refused> {
     let bad = |k: &str| Refused {
         code: "out_of_range",
@@ -265,10 +332,10 @@ fn cap(doc: &Value) -> usize {
 pub fn parse(
     id: &str,
     params: &Value,
-    model: &Affine3,
     path: &str,
     look: &Look3,
     t_s: f64,
+    (model, assets, planted): (Affine3, Option<Assets<'_>>, Option<&str>),
 ) -> Result<Volume, Refused> {
     let bad = |k: &str| Refused {
         code: "out_of_range",
@@ -472,6 +539,9 @@ pub fn parse(
                     Some(Stop {
                         at: num(s.get("at")).filter(|x| (0.0..=1.0).contains(x))?,
                         role: role.to_string(),
+                        rgb: look
+                            .role(role)?
+                            .map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0)),
                         opacity: num(s.get("opacity")).filter(|x| (0.0..=1.0).contains(x))?,
                     })
                 })
@@ -495,8 +565,30 @@ pub fn parse(
                 Some("max") => true,
                 Some(_) => return Err(bad("mode")),
             };
+            let grid = sha("grid")?;
+            let values = match assets {
+                None => None,
+                Some(read) => {
+                    let bytes = read(&grid).ok_or_else(|| bad("grid"))?;
+                    let g = grid_of(&grid, &bytes, dims, dtype).ok_or_else(|| bad("grid"))?;
+                    let [lo, hi] = g.range;
+                    let misses = window[1] < lo || window[0] > hi;
+                    if window[1] <= window[0]
+                        || (misses && planted != Some(PLANTED_WINDOW_UNMEASURED))
+                    {
+                        return Err(Refused {
+                            code: WINDOW,
+                            path: format!(
+                                "{id}{WINDOW_SPLIT}[{}, {}]{RANGE_SPLIT}[{lo}, {hi}]",
+                                window[0], window[1]
+                            ),
+                        });
+                    }
+                    Some(Arc::new(g))
+                }
+            };
             Kind::Data(Data {
-                grid: sha("grid")?,
+                grid,
                 dims,
                 dtype,
                 size: vec3(params, "size", [1.0; 3])?,
@@ -505,6 +597,7 @@ pub fn parse(
                 steps: steps(96)?,
                 slice_planes,
                 max,
+                values,
             })
         }
         _ => return Err(bad("kind")),

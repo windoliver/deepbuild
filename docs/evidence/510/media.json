@@ -1,0 +1,32 @@
+[
+  {
+    "name": "pack-row-captions.apng",
+    "bytes": 429963,
+    "sha256": "d6e1a8835033ad0e1b8d7f1574890ecb15ebcb227f35d41771ceb1510d2c19f9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pack-row-frame-100.png",
+    "bytes": 4719,
+    "sha256": "b6f8d2c2368919855398485b15c56601df2f221918ef4a791324480cf6b719ee",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pack-row-frame-60.png",
+    "bytes": 7670,
+    "sha256": "56a765fc9ec40a5bfe4188bef156969fa4deb1bed38423a8bda19289ef1c8398",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shipped-row-frame-60.png",
+    "bytes": 9172,
+    "sha256": "43276f25213a5e1f8cad51d38a21486e211957d63d366347e06b6aa96eb9acaa",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "strip.png",
+    "bytes": 19265,
+    "sha256": "6df3529e19e9d0cf7e0a7a16eb0e9ec0ce17d68fc4029892777a070ef518f854",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

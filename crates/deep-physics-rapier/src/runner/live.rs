@@ -39,6 +39,7 @@ impl Run {
             key_without_carried: self.key_without_carried,
             table: self.table,
             engine_order: self.engine_order,
+            finish_order: self.finish_order,
             bypass: self.bypass,
             machines_any: self.machines_any,
             build: self.build.clone(),
@@ -57,6 +58,7 @@ impl Run {
             falls: self.falls,
             test: self.test,
             kit_planted: self.kit_planted,
+            rates_quiet: self.rates_quiet,
             leave_ccd_off: self.leave_ccd_off,
             lint: self.lint,
             ccd_on_kinematic: self.ccd_on_kinematic,
@@ -66,7 +68,8 @@ impl Run {
             through: self.through,
             module: self.module,
             acceleration: self.acceleration,
-            views: std::cell::RefCell::default(),
+            drops_both_ways: self.drops_both_ways,
+            views: std::sync::Mutex::default(),
         }
     }
 
@@ -81,7 +84,7 @@ impl Run {
             .ok()?;
         let mut first = from.recv().ok()?;
         if first.get("ok") == Some(&json!(true)) {
-            let mut views = self.views.borrow_mut();
+            let mut views = self.views.lock().expect("the views");
             let session = format!("view-{}", views.len() + 1);
             first["session"] = json!(session);
             views.insert(session, View { to, from });
@@ -90,7 +93,7 @@ impl Run {
     }
 
     fn ask(&self, call: &Value) -> Option<Value> {
-        let views = self.views.borrow();
+        let views = self.views.lock().expect("the views");
         let v = views.get(call.get("session")?.as_str()?)?;
         v.to.send(call.clone()).ok()?;
         v.from.recv().ok()

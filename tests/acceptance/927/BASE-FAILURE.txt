@@ -1,0 +1,48 @@
+The #927 suite at the base 5e6b5d89b8, run once on this Mac (macOS arm64) on 2026-12-07:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/927 --no-file-parallelism --testTimeout=3600000
+
+  Test Files  7 failed (7)
+       Tests  17 failed | 1 passed (18)
+
+An earlier run in the same session failed every deep-physics call on this suite's own bug (spawnSync's maxBuffer
+written as 1 << 31, a negative number); the helper was fixed to 2 ** 31 and the run above is the one after it. The
+builds (deep-physics, deep-show --features full) and the merge base's navigate tool unpacked under
+<tmp>/deep-927-base-5e6b5d89b844/ all ran; each failure below is the feature missing, none a broken test.
+
+ac01-road.test.ts (#927.0285ff6b)
+  FAIL byte for byte: deep-show's geometry of the road was read; deep-physics answers the unknown call built_shapes with
+       {"ok":false,"code":"bad_input"}.
+  FAIL car at 100 points: the bake is refused, document.validate unknown_field at shapes/paving/from ("shapes/paving/from
+       is not a field here").
+ac02-stale.test.ts (#927.b0c0473e)
+  FAIL edit reaches key, hash and nav.reach: built_shapes answers bad_input.
+  FAIL stale hash refused: built_shapes answers bad_input.
+ac03-agree.test.ts (#927.659b562f)
+  FAIL floor passes agree: built_shapes answers bad_input.
+  FAIL crate hull: built_shapes answers bad_input.
+  FAIL part_from_lod1 twin: physics.agree (call agree) answers bad_input. Once a right program exists the twin builds the
+       floor from 8 x 8 quads of the 32 x 32 floor's wave, up to about 26 mm off between vertices, and fails past 1 mm.
+ac04-decompose.test.ts (#927.6a12698f)
+  FAIL hulls and bytes at 1/8 threads and in headless Chrome: built_shapes answers bad_input (Chrome not reached).
+  FAIL 25 sphere drops: the bake is refused, unknown_field at shapes/block/from.
+  FAIL decompose_thread_order twin: the unplanted physics.determinism is refused, unknown_field at shapes/block/from.
+       Once a right program exists the twin's bytes differ at 1 and 8 threads and determinism fails naming block.
+  FAIL Linux x86_64: INCONCLUSIVE (cross-machine), DEEP_927_X64_LINUX_EXPORT names no folder from #520's run on #1090;
+       this stays INCONCLUSIVE, never PASS, until that run exists.
+ac05-sources.test.ts (#927.248df7be)
+  FAIL moving sources refused, still admitted: the still item's world is refused too, unknown_field at
+       shapes/collider/from (the base reads no from).
+  PASS no built or mesh shape: the kinds level's graph and static.shapes@1 are the merge base's bytes; the clause guards
+       bytes the change must keep, so it holds at the base.
+  FAIL static.shapes@2 and its validator: built_shapes answers bad_input. Once a right program exists the twin (the floor
+       mesh's first index set to its vertex count) is refused at that index's offset.
+ac06-fits.test.ts (#927.e0f0b5de)
+  FAIL crate box and chair: built_shapes answers bad_input.
+  FAIL box_axis_aligned twin: built_shapes answers bad_input. Once a right program exists the twin's box is about 1.98 x
+       the oriented 0.48 m^3 and agree fails naming crate.
+ac07-inset.test.ts (#927.4e31d4c8)
+  FAIL inset 0.01 passes: built_shapes answers bad_input.
+  FAIL inset_declared_zero twin: agree answers bad_input. Once a right program exists the twin's box hits come 1 cm or
+       more after the drawn hits and agree fails naming the ray and the gap.

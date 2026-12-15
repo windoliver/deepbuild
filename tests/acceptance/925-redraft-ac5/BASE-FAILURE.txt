@@ -1,0 +1,31 @@
+Base: main ef3f30b63 with the first blind suite for #925 (tests/acceptance/925/, from d80cb4477) on top; macOS arm64, run once under the throttle as README.md shows. The test fails at navlib()'s first assertion: no first-party pack declares nav.lib@1 at the base.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/925-redraft-ac5 --no-file-parallelism --testTimeout=600000` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 <repo>/tests/acceptance/925-redraft-ac5
+
+ ❯ ac5-swap.test.ts (1 test | 1 failed) 1393ms
+   ❯ #925.e5a9d2ee swapping nav.astar for another nav.lib@1 library links the piece again and reruns exactly nav.lib@1's fixtures (1)
+     × #925.e5a9d2ee a piece that swaps nav.astar for another nav.lib@1 library links again against it and reruns exactly nav.lib@1's fixtures on it 629ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-swap.test.ts > #925.e5a9d2ee swapping nav.astar for another nav.lib@1 library links the piece again and reruns exactly nav.lib@1's fixtures > #925.e5a9d2ee a piece that swaps nav.astar for another nav.lib@1 library links again against it and reruns exactly nav.lib@1's fixtures on it
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ navlib ../925/helpers.ts:45:126
+     43|   const assets = Object.fromEntries(Object.entries(obj(reply!['assets'…
+     44|   const pack = packs.find((p) => isObject(p['interfaces']) && isObject…
+     45|   expect(pack, `a first-party pack declares ${NAV} (packs: ${packs.map…
+       |                                                                                                                              ^
+     46|   expect([pack!['name'], pack!['origin']], `the pack declaring ${NAV} …
+     47|   const entry = obj((pack!['interfaces'] as JsonObject)[NAV], NAV);
+ ❯ ac5-swap.test.ts:15:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:28:19
+   Duration  1.79s (tests 88%, transform 9%, import 3%)
+

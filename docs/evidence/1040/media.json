@@ -1,0 +1,20 @@
+[
+  {
+    "name": "fallback-game-tour.mp4",
+    "bytes": 9504,
+    "sha256": "eb86490f183a7acd28f472a9f3920bd30cb5026eaeeb59dc2f35a1705127cf9a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fallback-quiz-after-q1.png",
+    "bytes": 27287,
+    "sha256": "0ff2fbe9748a6860c8b64ba2a47335c56346805a6e2b23af40da25ab739d33fb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fallback-quiz-end.png",
+    "bytes": 14213,
+    "sha256": "b00b7adbc3fca84ccb7fa8721ecf880380ad4170c1b1093c744f2531802dd521",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

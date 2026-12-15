@@ -234,6 +234,9 @@ pub(super) fn placed(
         }
         "path@1"
             if !r1
+                || fill
+                    .zip(stroke)
+                    .is_some_and(|(f, s)| f.get("role") != s.get("role"))
                 || [fill, stroke]
                     .iter()
                     .flatten()
@@ -338,16 +341,17 @@ pub(super) fn placed(
             };
             data::series(id, item, ctx.palette, pos, how)?
         }
-        "image@1" => {
-            let Some(Value::String(asset)) = params.get("asset") else {
-                return refuse("bad_doc", format!("{path}/params/asset"));
+        "nine_patch@1" => {
+            let Some(bounds) = four(params.get("box")) else {
+                return refuse("bad_doc", format!("{path}/params/box"));
             };
-            if asset.len() != 64 {
-                return refuse("bad_asset", format!("{path}/params/asset"));
-            }
-            if !deep_canvas::stored::is_name(asset) {
-                return refuse("asset_missing", format!("{path}/params/asset"));
-            }
+            let asset = asset_named(params, &path)?;
+            let turn = num(item.pointer("/at/rot/2")).unwrap_or(0.0);
+            let bounds = crate::turn::about(place.rect(bounds), place.offset, turn);
+            crate::nine_patch::marks((id, &path), params, asset, (bounds, turn), ctx.planted)?
+        }
+        "image@1" => {
+            let asset = asset_named(params, &path)?;
             if params
                 .get("alt")
                 .and_then(Value::as_str)
@@ -377,7 +381,7 @@ pub(super) fn placed(
             let origin = place.offset;
             vec![Mark::Image {
                 item: id.clone(),
-                asset: asset.to_ascii_lowercase(),
+                asset,
                 bounds: crate::turn::about(place.rect(bounds), origin, turn),
                 fit,
                 sampling,
@@ -667,4 +671,17 @@ pub(super) fn moved(mark: &Mark, d: [f64; 2], name: &str) -> Mark {
         }
     }
     m
+}
+
+fn asset_named(params: &Map<String, Value>, path: &str) -> Result<String, Refused> {
+    let Some(Value::String(asset)) = params.get("asset") else {
+        return refuse("bad_doc", format!("{path}/params/asset"));
+    };
+    if asset.len() != 64 {
+        return refuse("bad_asset", format!("{path}/params/asset"));
+    }
+    if !deep_canvas::stored::is_name(asset) {
+        return refuse("asset_missing", format!("{path}/params/asset"));
+    }
+    Ok(asset.to_ascii_lowercase())
 }

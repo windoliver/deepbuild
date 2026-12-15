@@ -1,0 +1,12 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "  const why = text.match(/\"why\"\\s*:\\s*\"(binary\\b|timing\\b|shared: [^\".;,]+)/);"
+      ],
+      "wrong": [
+        "  const why = text.match(/\"why\"\\s*:\\s*\"(binary\\b|shared: [^\".;,]+)/);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "cards-groups.png",
+    "bytes": 51471,
+    "sha256": "25b003f7b8760838e8f5553863941ee9aecc83426f6dd496ca7a20264e47a665",
+    "commit": "4d6159dc16410117b8a5ce4f7463b4d508e6cbc8"
+  },
+  {
+    "name": "graph-after.png",
+    "bytes": 48693,
+    "sha256": "1d1bb353ca3ed4f98e15eac1240fc63198f91f2e6e444eed1f77da815352295c",
+    "commit": "4d6159dc16410117b8a5ce4f7463b4d508e6cbc8"
+  },
+  {
+    "name": "graph-before.png",
+    "bytes": 47934,
+    "sha256": "70c083b0f78d6bb09bcea44f29525701048ce57e96d8e3c12b804dd25ef5c749",
+    "commit": "4d6159dc16410117b8a5ce4f7463b4d508e6cbc8"
+  },
+  {
+    "name": "labels.png",
+    "bytes": 21716,
+    "sha256": "cd93d9acad299de3ef1d40b50d0167bd01f743310210c7acfed54f501923013e",
+    "commit": "4d6159dc16410117b8a5ce4f7463b4d508e6cbc8"
+  }
+]

@@ -1,4 +1,4 @@
-//! #542: the carried GPUI patch's momentum phase (vendor/gpui-pre-macos's `events::momentum`),
+//! #542: the shell's momentum phase (deep_shell::ui::momentum, once gpui-pre-macos's patch),
 //! read from a scroll event AppKit makes from a Core Graphics one, as a trackpad's tail would
 //! arrive: the patch's row in the carried-patch table names this test.
 
@@ -6,7 +6,7 @@
 mod tests {
     use std::ffi::c_void;
 
-    use gpui_kit::TouchPhase;
+    use deep_shell::ui::TouchPhase;
     use objc2::encode::{Encoding, RefEncode};
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
@@ -51,7 +51,7 @@ mod tests {
             CGEventSetIntegerValueField(cg.cast(), MOMENTUM_PHASE, momentum);
             let ns: *mut AnyObject = msg_send![class!(NSEvent), eventWithCGEvent: cg];
             assert!(!ns.is_null(), "AppKit made no event");
-            let read = gpui_macos::momentum::phase(ns.cast());
+            let read = deep_shell::ui::momentum::phase(&*ns);
             CFRelease(cg.cast());
             read
         }

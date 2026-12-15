@@ -2,13 +2,13 @@
 
 ## What it is for
 
-The macOS app shell on gpui-kit (issues #337, #338, #326, #327, #339, #105, #1172 and on): the window as one list and one page (#1461: the list on the left, then an ask's card, a session's page or a project's page, with the box at the foot of every page), the menu-bar count, the question card with its arming and confirmation, notifications, setup, capture, and the canvas drawn from the canvas crates. It reads the record only from the hub's socket through one record reader. People run it; deep-replica and deep-gpu-layer build on it.
+The macOS app shell on deep-shell's `ui` (issues #337, #338, #326, #327, #339, #105, #1172 and on): the window as one list and one page (#1461: the list on the left, then an ask's card, a session's page or a project's page, with the box at the foot of every page), the menu-bar count, the question card with its arming and confirmation, notifications, setup, capture, and the canvas drawn from the canvas crates. It reads the record only from the hub's socket through one record reader. People run it; deep-replica and deep-gpu-layer build on it.
 
 ## Where new code goes
 
 - One module per surface in `src/` (`card.rs`, `question.rs`, `views.rs`, `list.rs` for the list's rows and when they move, `empties.rs`, `unread.rs`, `commands.rs` for ⌘K, `capture.rs` and so on), declared in `src/lib.rs`. `src/main.rs` holds only the app's start, its menu bar and its notifications; the probes the suites run as `deep-app --flag` are each a file in `src/probes/` (#1457).
 - Hub calls go through `src/hub.rs`, and the record is read only through `src/record.rs`. A view that draws the record or bound values observes them with `record::observe`, and an age it shows sets its next tick from `states::ages_written` (#1546), so a change marks the window dirty with no input.
-- Canvas text goes through deep-text-gpui (`src/text.rs`), never GPUI's text system, which stays for the chrome.
+- `src/text.rs` uses `deep_shell::ui::label` to measure, shape and paint canvas labels.
 - What the window says with nothing drawn is `src/said.rs` (#3232): the one polite live region, its last five lines as rows, and the closed list of changes it says. A new kind of line is a change read there from the record's events or the card's state table, in the copy table's words; no view announces anything itself.
 - Unit tests sit in a `#[cfg(test)]` module in the file; integration tests in `tests/`; pixel tests rendered offscreen in `screens.rs`.
 - Brand assets live in the repo's `brand/` folder, listed in `brand/surfaces.json`; `src/brand.rs` embeds their bytes as they are.
@@ -17,7 +17,9 @@ The macOS app shell on gpui-kit (issues #337, #338, #326, #327, #339, #105, #117
 
 ## What it may import
 
-The app: the top of the stack. It may use the canvas crates (deep-canvas-marks, deep-canvas-cells, deep-text-gpui, deep-marks-gpui, deep-gpu, deep-effects-render for the chrome operators, #1434, deep-canvas-effects for the chrome-fx@1 pack read as data, #1436, deep-images for chrome thumbnails, #1486, deep-text for the bundled code face's bytes, #1458, and deep-scene3d-render, deep-canvas-scene3d, deep-canvas-motion and deep-play's `scene` for the canvas panel's GPU-layer view of a 3D writer layer, #2494) by crate name only, and talks to the hub over its socket, never by linking hub code. No core crate imports it. It sits outside `scripts/canvas-lint.mjs`'s and `scripts/text-lint.mjs`'s scope.
+The app uses deep-shell for the UI, deep-panel-runtime for installed panels, deep-local-socket to reach the hub and deep-threads for worker threads. Off macOS it keeps the device key in the Secret Service through deep-supervisor's own client (#5310). It reads the record over the socket. No core crate imports the app.
+
+For drawing it links deep-canvas, deep-canvas-marks, deep-canvas-cells, deep-gpu, deep-effects-render and deep-canvas-effects for chrome effects (#1434, #1436), deep-images and deep-pixels for pictures, and deep-fonts and deep-text for type. The canvas panel uses deep-scene3d-render, deep-canvas-scene3d, deep-canvas-motion and deep-play's `scene` for a 3D writer layer (#2494). The app sits outside the scope of `scripts/canvas-lint.mjs` and `scripts/text-lint.mjs`.
 
 ## Deviations
 

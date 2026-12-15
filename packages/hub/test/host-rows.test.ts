@@ -98,7 +98,7 @@ it('is listed under its host\'s name, as a session here is under its project\'s'
     const lines = text.split('\n');
     // Its host's name is its heading, its row directly under it; the one here keeps its project's.
     expect(lines[lines.indexOf(HOST) + 1], text).toMatch(new RegExp(`^  ${on.title}  claude-code  working`));
-    expect(lines[lines.indexOf(here.project ?? 'no repo') + 1], text).toMatch(new RegExp(`^  ${here.title}  claude-code  working`));
+    expect(lines[lines.indexOf(here.project ?? 'no project') + 1], text).toMatch(new RegExp(`^  ${here.title}  claude-code  working`));
   });
 });
 

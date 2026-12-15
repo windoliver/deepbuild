@@ -1,3 +1,5 @@
+import { hullTriangles } from './hull.mjs';
+
 export class Refused extends Error {}
 
 const BAKED = new Set(['sphere', 'box', 'capsule', 'cylinder']);
@@ -49,9 +51,30 @@ function placed(shapes, id, at, body, out, depth) {
     }
     return;
   }
-  if (!BAKED.has(s.kind)) throw new Refused(`the static body ${body}'s shape ${id} is a ${s.kind}, and the navigate job bakes boxes, spheres, capsules and cylinders`);
+  if (s.kind === 'mesh' || s.kind === 'convex') {
+    out.push(triangles(s, id, at, body));
+    return;
+  }
+  if (!BAKED.has(s.kind)) throw new Refused(`the static body ${body}'s shape ${id} is a ${s.kind}, and the navigate job bakes boxes, spheres, capsules, cylinders, meshes and convex hulls`);
   const sizes = s.kind === 'box' ? vec3(s.half, [0.5, 0.5, 0.5]) : s.kind === 'sphere' ? [num(s.radius, 0.5), 0, 0] : [num(s.half_height, 0.5), num(s.radius, 0.5), 0];
-  out.push({ body, shape: id, kind: s.kind, sizes, pos: at.pos, q: at.q });
+  out.push({ body, shape: id, kind: s.kind, sizes, pos: at.pos, q: at.q, source: s.source ?? null });
+}
+
+function triangles(s, id, at, body) {
+  const points = (s.kind === 'mesh' ? s.vertices : s.points) ?? [];
+  if (!points.every((v) => vec3(v, null))) throw new Refused(`the static body ${body}'s shape ${id} has a point that is no [x, y, z]`);
+  const local = s.kind === 'mesh'
+    ? (s.triangles ?? []).map((t) => t.map((i) => points[i]))
+    : hullTriangles(points);
+  if (!local || local.some((t) => t.some((v) => !v))) throw new Refused(`the static body ${body}'s shape ${id} builds no triangles`);
+  const tris = local.map((t) => t.map((v) => rotate(at.q, v).map((c, k) => c + at.pos[k])));
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const v of tris.flat()) for (let k = 0; k < 3; k++) [lo[k], hi[k]] = [Math.min(lo[k], v[k]), Math.max(hi[k], v[k])];
+  return {
+    body, shape: id, kind: 'triangles', of: s.kind, tris, source: s.source ?? null, local: s.kind === 'mesh' ? { vertices: points, triangles: s.triangles } : { points, radius: num(s.radius, 0) },
+    sizes: [(hi[0] - lo[0]) / 2, 0, (hi[2] - lo[2]) / 2], pos: [(lo[0] + hi[0]) / 2, 0, (lo[2] + hi[2]) / 2], q: [0, 0, 0, 1], at,
+  };
 }
 
 export function readWorld(doc) {

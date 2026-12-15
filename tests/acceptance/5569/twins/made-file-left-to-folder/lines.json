@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/file-watch.ts": [
+    {
+      "find": [
+        "      if (this.files.has(file)) continue;"
+      ],
+      "wrong": [
+        "      if (this.files.has(file) || this.folders.size) continue;"
+      ]
+    }
+  ]
+}

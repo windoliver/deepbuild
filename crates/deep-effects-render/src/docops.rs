@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use crate::compile::{compile_planted, compile_with, Compiled};
 use crate::mips::{Chain, Fill, Fills, Mips};
 use crate::planted::Pre;
-use crate::runner::{texture_format, Frame, Runner, LINEAR};
+use crate::runner::{texture_format, Bound, Frame, Groups, Runner, LINEAR};
 use crate::structural::{Plan, Structural};
 use deep_scene3d_render::created::{key128, Created, Log};
 
@@ -70,6 +70,7 @@ pub struct Hooks {
     pub restore_from_clear: bool,
     /// #853: a stepped operator's `t` is the frame's time, not its step's.
     pub frame_time: bool,
+    pub kept_after_resize: bool,
 }
 
 /// One iterate step of a pass operator: its body's pipeline and its two ping-pong targets.
@@ -110,7 +111,14 @@ impl Pool {
             return (key, r.clone());
         }
         let kind = compiled.kind().name();
-        let runner = Arc::new(Runner::new(device, compiled, format));
+        let (label, source) = (format!("operator {key:032x}"), body.to_string());
+        let runner = Arc::new(Runner::labeled(
+            &device.programs(),
+            compiled,
+            format,
+            &label,
+            source,
+        ));
         self.runners.insert(key, runner.clone());
         self.log.push(Created {
             key,
@@ -123,6 +131,10 @@ impl Pool {
             target: "view".into(),
         });
         (key, runner)
+    }
+
+    pub fn forget(&mut self, key: u128) {
+        self.runners.remove(&key);
     }
 
     /// How many operator pipelines it holds.
@@ -166,7 +178,7 @@ pub struct Op {
     /// The device's message when it rejected the pipeline (`operator_compile`).
     pub failed: Option<String>,
     /// The mark name it is timed under: `op.<item>`.
-    pub mark: &'static str,
+    pub mark: Arc<str>,
     iterates: Vec<IterRun>,
     /// Whether it is a sort, a scan or a compaction, run on the shipped kernels.
     structural: bool,
@@ -196,7 +208,7 @@ pub struct Row {
 
 /// The timer the passes are recorded under: the live meter's or the view's profiler.
 pub trait Times {
-    fn start(&mut self, mark: &'static str, encoder: &mut wgpu::CommandEncoder) -> Option<usize>;
+    fn start(&mut self, mark: &Arc<str>, encoder: &mut wgpu::CommandEncoder) -> Option<usize>;
     fn render(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>>;
     fn compute(&self, i: Option<usize>) -> Option<wgpu::ComputePassTimestampWrites<'_>>;
     fn end(&mut self, i: Option<usize>, encoder: &mut wgpu::CommandEncoder);
@@ -215,12 +227,12 @@ impl Profiled {
 }
 
 impl Times for Profiled {
-    fn start(&mut self, mark: &'static str, encoder: &mut wgpu::CommandEncoder) -> Option<usize> {
+    fn start(&mut self, mark: &Arc<str>, encoder: &mut wgpu::CommandEncoder) -> Option<usize> {
         let p = self.0.as_ref()?;
         let q = p
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .begin_pass_query(mark, encoder);
+            .begin_pass_query(&**mark, encoder);
         self.1 = Some(q);
         Some(0)
     }
@@ -239,13 +251,25 @@ impl Times for Profiled {
     }
 }
 
-/// The marks operator passes are timed under, one per item ID, kept for the process.
-pub fn mark_of(item: &str) -> &'static str {
+/// The mark an operator item's passes are timed under, `op.<item>`, kept while the item is drawn.
+pub fn mark_of(item: &str) -> Arc<str> {
+    use deep_canvas::gauge::{Gauge, Kept, Place};
     use std::sync::Mutex;
-    static MARKS: Mutex<BTreeMap<String, &'static str>> = Mutex::new(BTreeMap::new());
+    static GAUGE: Gauge = Gauge::new("MARKS", Place::Heap, 4_096, 1_048_576);
+    // cache: entries 4_096, bytes 1_048_576
+    static MARKS: Mutex<Option<Kept<String, Arc<str>>>> = Mutex::new(None);
     let mut m = MARKS.lock().unwrap_or_else(|e| e.into_inner());
-    m.entry(item.to_string())
-        .or_insert_with(|| Box::leak(format!("op.{item}").into_boxed_str()))
+    let m = m.get_or_insert_with(|| Kept::new(&GAUGE));
+    m.turn();
+    let key = item.to_string();
+    if let Some(mark) = m.get(&key) {
+        return mark.clone();
+    }
+    let mark: Arc<str> = Arc::from(format!("op.{item}"));
+    let bytes = (key.len() + mark.len() + 2 * std::mem::size_of::<usize>()) as u64;
+    m.insert(key, mark.clone(), bytes);
+    m.evict();
+    mark
 }
 
 /// The marks a document's pass and compute operator items run under, with their declared costs,
@@ -285,14 +309,23 @@ pub fn feeders(doc: &Value) -> BTreeSet<String> {
 }
 
 pub fn marks(doc: &Value) -> Vec<(String, f64)> {
-    let mut out = item_marks(doc);
-    out.extend(fused_marks(doc));
+    let mut fused = fused_marks(doc);
+    let mut out = Vec::new();
+    for (mark, ns) in item_marks(doc) {
+        let item = item_of_mark(&mark).unwrap_or_default();
+        out.extend(
+            fused
+                .extract_if(.., |(first, ..)| first == item)
+                .map(|(_, run, run_ns)| (run, run_ns)),
+        );
+        out.push((mark, ns));
+    }
     out
 }
 
-/// The marks the document's fused passes run under (#432: pass fusion), each with its members'
-/// summed cost: its pass items in chain order, fused as [`DocOps`] fuses them.
-fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
+/// The marks the document's fused passes run under (#432: pass fusion), each with its run's first
+/// member and its members' summed cost: pass items in chain order, fused as [`DocOps`] does.
+fn fused_marks(doc: &Value) -> Vec<(String, String, f64)> {
     let in_groups: BTreeSet<&str> = doc["items"]
         .as_object()
         .into_iter()
@@ -325,7 +358,11 @@ fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
                 .iter()
                 .map(|&k| chain[k].1["cost"]["ns_per_px"].as_f64().unwrap_or(0.0))
                 .sum();
-            (mark_of(&names.join("+")).to_string(), ns)
+            (
+                names[0].to_string(),
+                mark_of(&names.join("+")).to_string(),
+                ns,
+            )
         })
         .collect()
 }
@@ -365,6 +402,8 @@ fn blit() -> Value {
 /// declared clear value before the operator stores into it, and its mip chain.
 pub struct OutTex {
     pub tex: wgpu::Texture,
+    level0: wgpu::TextureView,
+    whole: wgpu::TextureView,
     pub out: TexOut,
     chain: Option<Arc<Chain>>,
     /// Whether its chain was made once (the planted chain kept under the old key makes it only
@@ -386,7 +425,10 @@ pub struct DocOps {
     pub collections: BTreeMap<(String, String), wgpu::TextureView>,
     images: BTreeMap<(String, graph::Tex), wgpu::TextureView>,
     /// Each pass operator's own target, with its size; each iterate's two ping-pong targets.
-    targets: BTreeMap<String, ([u32; 2], wgpu::Texture)>,
+    targets: BTreeMap<String, ([u32; 2], wgpu::Texture, wgpu::TextureView)>,
+    planned: BTreeSet<String>,
+    slots: BTreeMap<String, Slots>,
+    blitted: Option<Bound>,
     /// Each pass operator's target in the last frame planned, by item.
     drawn: BTreeMap<String, String>,
     /// Each multi-dispatch operator's plan, made once its buffers are known.
@@ -427,7 +469,7 @@ const REBUILD: u64 = 64;
 pub struct Untimed;
 
 impl Times for Untimed {
-    fn start(&mut self, _: &'static str, _: &mut wgpu::CommandEncoder) -> Option<usize> {
+    fn start(&mut self, _: &Arc<str>, _: &mut wgpu::CommandEncoder) -> Option<usize> {
         None
     }
     fn render(&self, _: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
@@ -447,7 +489,7 @@ fn submit(device: &Device, parts: Vec<Part>) {
             label: Some("stepped operators"),
         });
     Rec {
-        mark: "op.steps",
+        mark: Arc::from("op.steps"),
         parts,
     }
     .record_passes(&mut enc, &mut Untimed, None);
@@ -509,6 +551,7 @@ struct Carried {
     item: String,
     output: String,
     prev: Held,
+    prev_view: Option<wgpu::TextureView>,
     bytes: u64,
     carry: graph::Carry,
     spacing: u64,
@@ -564,6 +607,7 @@ fn thin_together(carried: &mut [Carried]) {
 struct Stepping {
     rate: u32,
     carried: Vec<Carried>,
+    slots: BTreeMap<String, Slots>,
     at: Option<u64>,
     restored: Option<(u64, u64)>,
     /// After a lost device (#1993): the state is being stepped again from the start, across
@@ -636,9 +680,31 @@ mod stepping;
 /// A blit bound, to record.
 pub struct Blit {
     runner: Arc<Runner>,
-    groups: (wgpu::BindGroup, wgpu::BindGroup),
-    _keep: [wgpu::Buffer; 2],
+    groups: Groups,
     to: wgpu::TextureView,
+}
+
+#[derive(Default)]
+struct Slots {
+    bound: Vec<Option<Bound>>,
+    fills: Vec<Arc<Fill>>,
+}
+
+impl Slots {
+    fn fill(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        fills: &Fills,
+        t: &OutTex,
+        value: [f32; 4],
+    ) -> Arc<Fill> {
+        let held = self.fills.iter().find(|f| f.fills(&t.tex, value)).cloned();
+        let fill = held.unwrap_or_else(|| Arc::new(fills.fill(d, &t.tex, &t.out.format, value)));
+        if !self.fills.iter().any(|f| Arc::ptr_eq(f, &fill)) {
+            self.fills.push(fill.clone());
+        }
+        fill
+    }
 }
 
 impl Blit {
@@ -647,10 +713,7 @@ impl Blit {
     }
 }
 
-type Groups = (wgpu::BindGroup, wgpu::BindGroup);
-
-/// One pass or clear of an operator's run; the uniform buffers a bind group reads are kept
-/// beside it.
+/// One pass or clear of an operator's run.
 #[allow(dead_code)]
 enum Part {
     ClearBuffer(wgpu::Buffer),
@@ -658,15 +721,9 @@ enum Part {
     Clears(Arc<Plan>),
     Fill(Arc<Fill>),
     CopyBuffer(wgpu::Buffer, wgpu::Buffer),
-    Dispatch(Arc<Runner>, Groups, [wgpu::Buffer; 2], u32),
-    DispatchIndirect(Arc<Runner>, Groups, [wgpu::Buffer; 2], wgpu::Buffer),
-    Draw(
-        Arc<Runner>,
-        Groups,
-        [wgpu::Buffer; 2],
-        wgpu::TextureView,
-        Option<[u32; 4]>,
-    ),
+    Dispatch(Arc<Runner>, Groups, u32),
+    DispatchIndirect(Arc<Runner>, Groups, wgpu::Buffer),
+    Draw(Arc<Runner>, Groups, wgpu::TextureView, Option<[u32; 4]>),
     Blit(Blit),
     Pre(Arc<Pre>),
     Plan(Arc<Plan>),
@@ -682,7 +739,7 @@ enum Part {
 /// One operator's run, bound, to record into the frame's encoder: its clears, then its passes,
 /// each timed under its mark.
 pub struct Rec {
-    pub mark: &'static str,
+    pub mark: Arc<str>,
     parts: Vec<Part>,
 }
 
@@ -737,8 +794,8 @@ impl Rec {
         let pair = |used: u32| stamps.map(|(s, at)| (s, at + used));
         for p in &self.parts {
             match p {
-                Part::Dispatch(r, g, _, n) => {
-                    let i = times.start(self.mark, encoder);
+                Part::Dispatch(r, g, n) => {
+                    let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
                             used += 2;
@@ -753,8 +810,8 @@ impl Rec {
                     r.dispatch(encoder, *n, g, writes);
                     times.end(i, encoder);
                 }
-                Part::DispatchIndirect(r, g, _, args) => {
-                    let i = times.start(self.mark, encoder);
+                Part::DispatchIndirect(r, g, args) => {
+                    let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
                             used += 2;
@@ -769,8 +826,8 @@ impl Rec {
                     r.dispatch_indirect(encoder, args, g, writes);
                     times.end(i, encoder);
                 }
-                Part::Draw(r, g, _, into, within) => {
-                    let i = times.start(self.mark, encoder);
+                Part::Draw(r, g, into, within) => {
+                    let i = times.start(&self.mark, encoder);
                     let writes = match pair(used) {
                         Some((s, at)) => {
                             used += 2;
@@ -788,12 +845,12 @@ impl Rec {
                 Part::Blit(b) => b.record(encoder),
                 // A multi-dispatch step's passes are timed under its mark as one span.
                 Part::Pre(pre) if stamps.is_none() => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     pre.dispatch_spanned(encoder, times.compute(i));
                     times.end(i, encoder);
                 }
                 Part::Plan(plan) if stamps.is_none() => {
-                    let i = times.start(self.mark, encoder);
+                    let i = times.start(&self.mark, encoder);
                     plan.dispatch_spanned(encoder, times.compute(i));
                     times.end(i, encoder);
                 }

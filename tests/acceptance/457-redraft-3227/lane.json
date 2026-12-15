@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac9-budgets.test.ts builds deep-show in release and times the loop's checks and the ID view on Metal in five fresh processes against the reference Mac's budgets, each after a kit run that qualifies its reviewer", "timed": ["ac9-budgets.test.ts"] }

@@ -62,14 +62,33 @@ fn units(px: f64) -> i32 {
 struct Sum {
     at: i64,
     by: [i32; 2],
+    raw: bool,
     serial: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    pub px: [f64; 2],
+    pub raw: bool,
+}
+
+impl Motion {
+    pub fn read(accelerated: [f64; 2], unaccelerated: Option<[f64; 2]>) -> Motion {
+        match unaccelerated {
+            Some(px) => Motion { px, raw: true },
+            None => Motion {
+                px: accelerated,
+                raw: false,
+            },
+        }
+    }
 }
 
 fn written(spec: &Spec, sum: Sum) -> Option<Wrote> {
     (sum.by != [0, 0]).then(|| Wrote {
         t: sum.at,
         control: spec.id.clone(),
-        value: json!({"dx": sum.by[0], "dy": sum.by[1]}),
+        value: json!({"dx": sum.by[0], "dy": sum.by[1], "raw": sum.raw}),
         serial: sum.serial,
     })
 }
@@ -98,9 +117,9 @@ impl Sums {
         self.closed(specs, |sum| sum.at > t)
     }
 
-    pub fn add(&mut self, specs: &[Spec], px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+    pub fn add(&mut self, specs: &[Spec], motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
         self.open.resize(specs.len(), None);
-        let by = px.map(units);
+        let by = motion.px.map(units);
         let mut out = Vec::new();
         for (spec, held) in specs.iter().zip(self.open.iter_mut()) {
             if spec.look.is_none() {
@@ -113,9 +132,11 @@ impl Sums {
             let sum = held.get_or_insert(Sum {
                 at,
                 by: [0, 0],
+                raw: motion.raw,
                 serial,
             });
             sum.by = [sum.by[0] + by[0], sum.by[1] + by[1]];
+            sum.raw &= motion.raw;
             sum.serial = serial;
         }
         out

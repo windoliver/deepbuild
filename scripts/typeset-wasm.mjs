@@ -31,7 +31,7 @@ cpSync(join(root, 'rust-toolchain.toml'), join(crate, 'rust-toolchain.toml'));
 cpSync(join(root, '.cargo/config.toml'), join(crate, '.cargo/config.toml'));
 cpSync(join(root, 'packages/jobs/typeset/tool/fonts'), join(stage, 'packages/jobs/typeset/tool/fonts'), { recursive: true, preserveTimestamps: true });
 const remaps = [[target, '/target'], [cargoHome, '/cargo-home'], [stage, '/checkout']];
-const env = { ...process.env, CARGO_INCREMENTAL: '0' };
+const env = { ...process.env, CARGO_INCREMENTAL: '0', RUSTC_WRAPPER: join(root, 'scripts/rustc-pinned-metadata.mjs') };
 for (const k of Object.keys(env)) if (/^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_\w+_RUSTFLAGS)$/.test(k)) delete env[k];
 env.CARGO_ENCODED_RUSTFLAGS = remaps.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f');
 

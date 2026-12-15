@@ -407,7 +407,7 @@ export function mainLayer(out: string, reply: JsonObject | undefined, size: read
 // no `layers`, no item `layer`), checked by the document check before it shows.
 
 const STATUS: JsonObject = {
-  pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464',
+  pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#643502', inconclusive: '#645a00', running: '#0063b8', needs_you: '#9d5207', stale: '#025d58', idle: '#656565',
 };
 const GLYPHS: JsonObject = { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' };
 export const STATUS_COLORS = STATUS as Record<string, string>;

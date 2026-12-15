@@ -15,8 +15,8 @@ use std::path::Path;
 
 use deep_app::cells::{terminal, Screen};
 use deep_app::views::{Layout, EXTENSION, LINE, SIDEBAR};
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::*;
+use deep_shell::ui::test::TestWindowExt as _;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -152,7 +152,7 @@ pub fn screenshot(spec: &Value) -> Result<Value, String> {
         .ok_or("the window doesn't draw the part the spec names")?;
     let whole = cx
         .capture_screenshot(handle)
-        .map(image::gpui::from_gpui)
+        .map(crate::picture)
         .map_err(|e| format!("offscreen rendering isn't available: {e}"))?;
     let [x, y, w, h] = part.map(|v| v.max(0) as u32);
     let (x, y) = (x.min(whole.width()), y.min(whole.height()));
@@ -191,8 +191,7 @@ mod live {
     /// text, as AppKit gives them to an assistive client. The window stays up, its tab focused for
     /// VoiceOver, until the process is ended.
     pub fn ax(spec: Value) -> i32 {
-        gpui_kit::application().run(move |cx| {
-            gpui_kit::init(cx);
+        deep_shell::ui::application().run(move |cx| {
             deep_app::init(cx);
             let options = WindowOptions {
                 show: true,

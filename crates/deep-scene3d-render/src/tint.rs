@@ -78,6 +78,7 @@ pub struct Store {
     rows: BTreeMap<String, Vec<[u32; 2]>>,
     /// #538: this frame's upload time per plate, in ms.
     pub upload_ms: BTreeMap<String, f64>,
+    words: Vec<u32>,
 }
 
 fn buffer(d: &deep_gpu::counted::Wgpu, words: usize) -> wgpu::Buffer {
@@ -95,6 +96,7 @@ impl Store {
         Store {
             buffer: buffer(d, 4),
             held: Vec::new(),
+            words: Vec::new(),
             table: Written::default(),
             rows: BTreeMap::new(),
             upload_ms: BTreeMap::new(),
@@ -171,7 +173,9 @@ impl Store {
         tints: &[Tint],
         picks: &BTreeMap<String, u32>,
     ) -> BTreeMap<String, Vec<[u32; 2]>> {
-        let mut words = vec![tints.len() as u32];
+        let mut words = std::mem::take(&mut self.words);
+        words.clear();
+        words.push(tints.len() as u32);
         for (t, h) in tints.iter().zip(&self.held) {
             words.push(picks.get(&t.plate).copied().unwrap_or(NO_PICK));
             words.extend([t.size[0], t.size[1], h.at as u32]);
@@ -189,6 +193,7 @@ impl Store {
                 .queue
                 .write_changed(&self.buffer, &self.table, bytemuck::cast_slice(&words))
         });
+        self.words = words;
         std::mem::take(&mut self.rows)
     }
 }

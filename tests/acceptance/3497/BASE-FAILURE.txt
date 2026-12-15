@@ -1,0 +1,807 @@
+Base commit: 6ce58701fd211041097421ddd1085b28d147092a (the suite at 5635af22f0, base plus the blind suite)
+Command: DA3497_SHOWN=<out>/shown node node_modules/vitest/vitest.mjs run --root tests/acceptance/3497
+Date: 2026-12-11T01:57:15Z  Node v24.22.0  vitest 5.0.5 darwin-arm64; run i3497b on the Mac, alone, load1 22.8
+Exit code: 1
+
+
+ RUN  v5.0.5 ~/mac-runs/i3497b.noindex/tests/acceptance/3497
+
+----- shown run: dump-by-state-and-flag, kept at ~/mac-runs/i3497b-out/shown/dump-by-state-and-flag.txt -----
+lane exit status: 0
+the lane run with no plant: every state word and every flag with the rows that reached it
+states in the dump: none (the dump holds no "states")
+flags in the dump: none (the dump holds no "flags")
+page strings holding "BLOCKED": []
+----- lane output -----
+warning: patch `fontdb v0.23.0 (~/mac-runs/i3497b.noindex/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized] target(s) in 1.19s
+
+plain words: 214 strings read, 86 on plain surfaces, 0 failing
+
+----- shown run: run-without-invalid, kept at ~/mac-runs/i3497b-out/shown/run-without-invalid.txt -----
+lane exit status: 0
+DEEP_HUB_PLANT=run-without-invalid
+states in the dump: none (the dump holds no "states")
+flags in the dump: none (the dump holds no "flags")
+page strings holding "BLOCKED": []
+----- lane output -----
+warning: patch `fontdb v0.23.0 (~/mac-runs/i3497b.noindex/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized] target(s) in 0.39s
+
+plain words: 214 strings read, 86 on plain surfaces, 0 failing
+
+ × states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: the dump holds a row on the page for each of the fifteen words, each row showing its word, and the lane passes 6ms
+   → the dump holds no "states" object: expected undefined to be type of 'object'
+ × states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: the dump holds a row on the page for each of the five flags, each row showing its flag, and the lane passes 1ms
+   → the dump holds no "flags" object: expected undefined to be type of 'object'
+----- shown run: run-without-unpushed, kept at ~/mac-runs/i3497b-out/shown/run-without-unpushed.txt -----
+lane exit status: 0
+DEEP_HUB_PLANT=run-without-unpushed
+states in the dump: none (the dump holds no "states")
+flags in the dump: none (the dump holds no "flags")
+page strings holding "BLOCKED": []
+----- lane output -----
+warning: patch `fontdb v0.23.0 (~/mac-runs/i3497b.noindex/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized] target(s) in 0.55s
+
+plain words: 214 strings read, 86 on plain surfaces, 0 failing
+
+ × states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: a planted run with no INVALID session fails the lane, naming the state 4704ms
+   → the dump holds no "states" object: expected undefined to be type of 'object'
+ × states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: a planted run with no unpushed row fails the lane, naming the flag 3832ms
+   → the dump holds no "flags" object: expected undefined to be type of 'object'
+----- shown run: merge-base-sentences, kept at ~/mac-runs/i3497b-out/shown/merge-base-sentences.txt -----
+lane exit status: 0
+DEEP_HUB_PLANT=merge-base-sentences: the stale row and the unpushed flag say the merge base's sentences
+states in the dump: none (the dump holds no "states")
+flags in the dump: none (the dump holds no "flags")
+page strings holding "BLOCKED": []
+----- lane output -----
+warning: patch `fontdb v0.23.0 (~/mac-runs/i3497b.noindex/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized] target(s) in 0.30s
+
+plain words: 214 strings read, 86 on plain surfaces, 0 failing
+
+----- shown run: blocked-row-pr, kept at ~/mac-runs/i3497b-out/shown/blocked-row-pr.txt -----
+lane exit status: 0
+DEEP_HUB_PLANT=blocked-row-pr: the BLOCKED row's own sentence is "PR #12 is ready for review"; on the merge base this is its lane with the same plant
+states in the dump: none (the dump holds no "states")
+flags in the dump: none (the dump holds no "flags")
+page strings holding "BLOCKED": []
+----- lane output -----
+warning: patch `fontdb v0.23.0 (~/mac-runs/i3497b.noindex/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized] target(s) in 0.36s
+
+plain words: 214 strings read, 86 on plain surfaces, 0 failing
+
+ × sentences.test.ts > the plain words lane judges the sentences of the rows its run draws > AC2 #3497.f25c1bc7: with the merge base's sentences, the run fails on the stale row's and the unpushed flag's strings, naming each and its plain words 4707ms
+   → the dump holds no "states" object: expected undefined to be type of 'object'
+ × sentences.test.ts > the plain words lane judges the sentences of the rows its run draws > AC3 #3497.2e1e9d2f: a planted BLOCKED row whose own sentence holds "PR" fails the lane, naming the string and its plain word 4098ms
+   → the dump holds no "states" object: expected undefined to be type of 'object'
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  sentences.test.ts > the plain words lane judges the sentences of the rows its run draws > AC2 #3497.f25c1bc7: with the merge base's sentences, the run fails on the stale row's and the unpushed flag's strings, naming each and its plain words
+AssertionError: the dump holds no "states" object: expected undefined to be type of 'object'
+
+Expected: "object"
+Received: "undefined"
+
+ ❯ reached helpers.ts:52:52
+     50| export function reached(dump: Run['dump'], key: 'states' | 'flags', na…
+     51|   const map = dump[key];
+     52|   expect(map, `the dump holds no "${key}" object`).toBeTypeOf('object'…
+       |                                                    ^
+     53|   const rows = (map as Record<string, unknown>)[name];
+     54|   expect(Array.isArray(rows), `the dump's "${key}" holds no list for "…
+ ❯ rowsShowing helpers.ts:63:10
+ ❯ sentences.test.ts:9:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  sentences.test.ts > the plain words lane judges the sentences of the rows its run draws > AC3 #3497.2e1e9d2f: a planted BLOCKED row whose own sentence holds "PR" fails the lane, naming the string and its plain word
+AssertionError: the dump holds no "states" object: expected undefined to be type of 'object'
+
+Expected: "object"
+Received: "undefined"
+
+ ❯ reached helpers.ts:52:52
+     50| export function reached(dump: Run['dump'], key: 'states' | 'flags', na…
+     51|   const map = dump[key];
+     52|   expect(map, `the dump holds no "${key}" object`).toBeTypeOf('object'…
+       |                                                    ^
+     53|   const rows = (map as Record<string, unknown>)[name];
+     54|   expect(Array.isArray(rows), `the dump's "${key}" holds no list for "…
+ ❯ rowsShowing helpers.ts:63:10
+ ❯ sentences.test.ts:24:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: the dump holds a row on the page for each of the fifteen words, each row showing its word, and the lane passes
+AssertionError: the dump holds no "states" object: expected undefined to be type of 'object'
+
+Expected: "object"
+Received: "undefined"
+
+ ❯ reached helpers.ts:52:52
+     50| export function reached(dump: Run['dump'], key: 'states' | 'flags', na…
+     51|   const map = dump[key];
+     52|   expect(map, `the dump holds no "${key}" object`).toBeTypeOf('object'…
+       |                                                    ^
+     53|   const rows = (map as Record<string, unknown>)[name];
+     54|   expect(Array.isArray(rows), `the dump's "${key}" holds no list for "…
+ ❯ rowsShowing helpers.ts:63:10
+ ❯ states.test.ts:13:44
+ ❯ states.test.ts:13:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: the dump holds a row on the page for each of the five flags, each row showing its flag, and the lane passes
+AssertionError: the dump holds no "flags" object: expected undefined to be type of 'object'
+
+Expected: "object"
+Received: "undefined"
+
+ ❯ reached helpers.ts:52:52
+     50| export function reached(dump: Run['dump'], key: 'states' | 'flags', na…
+     51|   const map = dump[key];
+     52|   expect(map, `the dump holds no "${key}" object`).toBeTypeOf('object'…
+       |                                                    ^
+     53|   const rows = (map as Record<string, unknown>)[name];
+     54|   expect(Array.isArray(rows), `the dump's "${key}" holds no list for "…
+ ❯ rowsShowing helpers.ts:63:10
+ ❯ states.test.ts:19:44
+ ❯ states.test.ts:19:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: a planted run with no INVALID session fails the lane, naming the state
+AssertionError: the dump holds no "states" object: expected undefined to be type of 'object'
+
+Expected: "object"
+Received: "undefined"
+
+ ❯ reached helpers.ts:52:52
+     50| export function reached(dump: Run['dump'], key: 'states' | 'flags', na…
+     51|   const map = dump[key];
+     52|   expect(map, `the dump holds no "${key}" object`).toBeTypeOf('object'…
+       |                                                    ^
+     53|   const rows = (map as Record<string, unknown>)[name];
+     54|   expect(Array.isArray(rows), `the dump's "${key}" holds no list for "…
+ ❯ states.test.ts:27:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  states.test.ts > the plain words lane draws a row in every state and with every flag > AC1 #3497.d3d5c83b: a planted run with no unpushed row fails the lane, naming the flag
+AssertionError: the dump holds no "flags" object: expected undefined to be type of 'object'
+
+Expected: "object"
+Received: "undefined"
+
+ ❯ reached helpers.ts:52:52
+     50| export function reached(dump: Run['dump'], key: 'states' | 'flags', na…
+     51|   const map = dump[key];
+     52|   expect(map, `the dump holds no "${key}" object`).toBeTypeOf('object'…
+       |                                                    ^
+     53|   const rows = (map as Record<string, unknown>)[name];
+     54|   expect(Array.isArray(rows), `the dump's "${key}" holds no list for "…
+ ❯ states.test.ts:35:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  6 failed (6)
+   Start at  17:56:50
+   Duration  23.74s (tests 100%)
+

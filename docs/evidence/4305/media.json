@@ -1,0 +1,20 @@
+[
+  {
+    "name": "before-after.gif",
+    "bytes": 822556,
+    "sha256": "36fe5a6d77ba7fa19956c88fe2141fec31bb98b31ed0acd13caa66e51f8fd2b1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-after.mp4",
+    "bytes": 590912,
+    "sha256": "87782ba602bfb6dc3d07b01fe4580fef986cc15ac51bc334bd30b4512fda57ae",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-after.png",
+    "bytes": 377079,
+    "sha256": "fb9feeb2d0ac2dd0972b53bfab145f888f20494d67ed1e3504309aecced6586b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

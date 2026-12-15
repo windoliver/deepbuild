@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/plain_words.rs": [
+    {
+      "find": [
+        "    const PLAIN: [&str; 5] = [\"card\", \"page\", \"notification\", \"end_notice\", \"deep\"];"
+      ],
+      "wrong": [
+        "    const PLAIN: [&str; 4] = [\"card\", \"page\", \"notification\", \"end_notice\"];"
+      ]
+    }
+  ]
+}

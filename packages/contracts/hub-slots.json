@@ -201,7 +201,7 @@
     "method": "deep.registerChannel",
     "variant": null,
     "interface": "channel@1",
-    "digest": "d1:4f9569201cf5158abbc21e0033965360d10f0b9c41307bf03f8a8d6a2317bf43",
+    "digest": "d1:80d9c736ac66d47a66dbe8d4e043a7848c282aec822ca1fb7e580c883aa865bb",
     "fills": "many",
     "kit": "channel@1",
     "planted": [

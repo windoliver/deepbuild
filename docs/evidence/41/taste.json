@@ -1,0 +1,12 @@
+{
+  "criterion": "#41.bff357be",
+  "by": "the owner, by delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening), judged in the session that built #1833",
+  "at": "2026-12-10",
+  "screens": {
+    "set-up.png": "9a0fb7cf27421c1e2dad19dee6671085af9ea067152d750dbd129057491f7567",
+    "version-mismatch.png": "ab2556136c86a211d60703735cca64fbf122fb5e8f1a9de15415b8c7f8f0c8af",
+    "update-check.png": "032c6809932dde42aa92673f44786dce6fc20baad809765d5b85a0d50b0f5939"
+  },
+  "call": "looks right",
+  "note": "Each is the screen it names at 1512 x 982 points, legible, nothing blank or cut off. Three nits in code this change does not touch, filed as #5304: the login-service notice and its Restart button sit at a 13 px inset against the sidebar rows 25 px and flush under the older-hub paragraph (hub_down::place); the older-hub paragraph says \"contract none\"; the update line says \"the last check was never\", which tests/acceptance/41/app/update-line.test.ts pins."
+}

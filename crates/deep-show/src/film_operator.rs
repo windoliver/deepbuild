@@ -5,10 +5,11 @@
 //! the cut; and the pass drawn over the two finished sides on the CPU reference interpreter, so a
 //! canonical frame is the same on every machine.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use deep_canvas::document::Issue;
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::transition::{self, Pass};
 use deep_canvas_motion::program::Program;
@@ -98,10 +99,13 @@ fn reads_of(f: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// Reveal offsets already measured, by the pass, span, rate and ease they came from.
-fn measured() -> &'static Mutex<HashMap<String, Option<i64>>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Option<i64>>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+static GAUGE: Gauge = Gauge::new("CACHE", Place::Heap, 64, 1_048_576);
+// cache: entries 64, bytes 1_048_576
+static CACHE: Mutex<Option<Kept<String, Option<i64>>>> = Mutex::new(None);
+
+fn measured<T>(with: impl FnOnce(&mut Kept<String, Option<i64>>) -> T) -> T {
+    let mut held = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    with(held.get_or_insert_with(|| Kept::new(&GAUGE)))
 }
 
 /// `program` with each operator transition that aligns on its reveal placed there: the window
@@ -113,6 +117,7 @@ pub(crate) fn placed(program: Arc<Program>, doc: &Value) -> Arc<Program> {
     };
     let rate = plan.frame_rate;
     let mut moves = Vec::new();
+    measured(Kept::turn);
     for (i, tr) in plan.transitions.iter().enumerate() {
         let (Kind::Operator(o), Align::Reveal) = (&tr.kind, tr.align) else {
             continue;
@@ -124,7 +129,7 @@ pub(crate) fn placed(program: Arc<Program>, doc: &Value) -> Arc<Program> {
             tr.ease,
             doc.get("items").and_then(|i| i.get(&o.op))
         );
-        let hit = measured().lock().ok().and_then(|m| m.get(&key).copied());
+        let hit = measured(|m| m.get(&key).copied());
         let offset = match hit {
             Some(v) => v,
             None => {
@@ -135,9 +140,11 @@ pub(crate) fn placed(program: Arc<Program>, doc: &Value) -> Arc<Program> {
                         pass.coverage(probe.progress(at), PROBE).ok()
                     })
                 });
-                if let Ok(mut m) = measured().lock() {
-                    m.insert(key, v);
-                }
+                let bytes = (key.len() + std::mem::size_of::<Option<i64>>()) as u64;
+                measured(|m| {
+                    m.insert(key, v, bytes);
+                    m.evict();
+                });
                 v
             }
         };

@@ -1,4 +1,5 @@
 use deep_gpu::device::Device;
+use deep_gpu::stamps::Stamps;
 
 use crate::read_back;
 use deep_gpu::degradations::Pipelined as _;
@@ -125,32 +126,16 @@ impl Counter {
             .timestamps
             .period_ns
             .filter(|_| device.timestamps.query);
-        let stamps = period.map(|_| {
-            let set = d.create_query_set(&wgpu::QuerySetDescriptor {
-                label: Some(FINITE_PASS),
-                ty: wgpu::QueryType::Timestamp,
-                count: 2,
-            });
-            let resolve = d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(FINITE_PASS),
-                size: 16,
-                usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-                mapped_at_creation: false,
-            });
-            (set, resolve)
-        });
-        let total = 8 + if stamps.is_some() { 16 } else { 0 };
-        let out = read_back(device, FINITE_PASS, total, |encoder, staging| {
+        let stamps = period.map(|_| Stamps::new(d, FINITE_PASS, 2));
+        let out = read_back(device, FINITE_PASS, 8, |encoder, staging| {
             {
                 deep_gpu::counted::compute_pass();
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some(FINITE_PASS),
-                    timestamp_writes: stamps.as_ref().map(|(set, _)| {
-                        wgpu::ComputePassTimestampWrites {
-                            query_set: set,
-                            beginning_of_pass_write_index: Some(0),
-                            end_of_pass_write_index: Some(1),
-                        }
+                    timestamp_writes: stamps.as_ref().map(|s| wgpu::ComputePassTimestampWrites {
+                        query_set: &s.set,
+                        beginning_of_pass_write_index: Some(0),
+                        end_of_pass_write_index: Some(1),
                     }),
                 });
                 pass.uses(&self.pipeline);
@@ -158,19 +143,14 @@ impl Counter {
                 pass.dispatch_workgroups(size[0].div_ceil(GROUP), size[1].div_ceil(GROUP), 1);
             }
             encoder.copy_buffer_to_buffer(&found, 0, staging, 0, 8);
-            if let Some((set, resolve)) = &stamps {
-                encoder.resolve_query_set(set, 0..2, resolve, 0);
-                encoder.copy_buffer_to_buffer(resolve, 0, staging, 8, 16);
-            }
         })?;
         let word = |k: usize| u32::from_le_bytes(std::array::from_fn(|j| out[4 * k + j]));
-        let tick = |k: usize| u64::from_le_bytes(std::array::from_fn(|j| out[8 + 8 * k + j]));
         let count = word(0);
         let pick = word(1);
         Some(Found {
             count,
             pick: (count > 0 && pick != u32::MAX).then_some(pick),
-            gpu_ms: period.map(|ns| tick(1).saturating_sub(tick(0)) as f64 * f64::from(ns) / 1e6),
+            gpu_ms: super::pass_ms(device, stamps.as_ref().zip(period), FINITE_PASS),
         })
     }
 }

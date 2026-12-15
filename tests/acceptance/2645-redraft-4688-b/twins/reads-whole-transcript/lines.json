@@ -1,0 +1,19 @@
+{
+  "packages/hub/src/open-items.ts": [
+    {
+      "find": [
+        "async function newestList(facts: TaskListFacts, transcript: string): Promise<unknown> {",
+        "  const tool = Buffer.from(facts.tool);"
+      ],
+      "wrong": [
+        "async function newestList(facts: TaskListFacts, transcript: string): Promise<unknown> {",
+        "  const whole = await readFile(transcript, 'utf8').catch(() => undefined);",
+        "  if (whole === undefined) return undefined;",
+        "  let found: { list: unknown } | undefined;",
+        "  for (const line of whole.split('\\n')) if (line.includes(facts.tool)) found = listIn(facts, line) ?? found;",
+        "  if (whole.length >= 0) return found?.list;",
+        "  const tool = Buffer.from(facts.tool);"
+      ]
+    }
+  ]
+}

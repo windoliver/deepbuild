@@ -5,12 +5,12 @@
 //                                                   its own, and write ~/.deepbuild/reach/<tree>.json
 //   node scripts/reach.mjs compare <path ...>       the tests affected.mjs selects for the change, by that record
 //
-// A row is a test file's: the workspace binaries its processes started, whether one started cargo, which builds every
-// crate it is asked for, and the repository source files its node processes loaded (NODE_V8_COVERAGE's file list):
-// paths and names only. A file that didn't run whole and pass has no row: it failed, was skipped in part, was stopped,
-// was never started, or one of its node processes left no coverage (killed, or still running at its end), and `compare`
-// counts it as reaching the change. A record is one run's, of one tree; a recording of the same tree adds to it, so a
-// part of the lane can be recorded at a time.
+// A row is a test file's: the workspace binaries its processes started, the crates its cargo commands build (the
+// packages each selects and their workspace dependencies, or every crate where it selects none), and the repository
+// source files its node processes loaded (NODE_V8_COVERAGE's file list): paths and names only. A file that didn't run
+// whole and pass has no row: it failed, was skipped in part, was stopped, was never started, or one of its node
+// processes left no coverage (killed, or still running at its end), and `compare` counts it as reaching the change. A
+// record is one run's, of one tree; a recording of the same tree adds to it, so a lane can be recorded in parts.
 //
 // What a row can't show, each of which reads as not reaching: a binary seen only when a node process names it in a
 // command it starts (reach-preload.cjs) or it starts from DEEP_BIN_DIR, so not one another program starts by a path
@@ -66,12 +66,13 @@ function sourceOf(path, tracked) {
  * process noted itself as it started (reach-preload.cjs), so one that left no coverage, or coverage cut short, is
  * known: the job then has `why` and no row, since what that process loaded is unknown.
  */
-function rowOf(dir, names, tracked) {
+function rowOf(dir, names, tracked, workspace) {
   let noted = [];
   try { noted = readFileSync(join(dir, 'started'), 'utf8').split('\n').filter(Boolean); } catch {}
   // Each thread by `<pid>-<thread>`, as its coverage-<pid>-<time>-<thread>.json names it.
   const pids = new Set(noted.filter((line) => line.startsWith('pid ')).map((line) => line.slice(4)));
-  const started = noted.filter((line) => !line.startsWith('pid ')).map((path) => basename(path));
+  const commands = noted.filter((line) => !line.startsWith('pid ')).map((line) => JSON.parse(line));
+  const started = commands.flat().flatMap((word) => word.split(/[^\w@.\/+-]+/)).filter(Boolean).map((path) => basename(path));
   const files = new Set();
   let coverage = [];
   try { coverage = readdirSync(join(dir, 'coverage')); } catch {}
@@ -88,7 +89,37 @@ function rowOf(dir, names, tracked) {
     }
   }
   if (pids.size) return { why: `${pids.size} node ${pids.size === 1 ? 'thread' : 'threads'} of its job left no coverage: killed, or still running` };
-  return { row: { binaries: [...new Set(started.filter((name) => names.has(name)))].sort(), ...(started.includes('cargo') && { cargo: true }), files: [...files].sort() } };
+  const built = commands.flatMap((command) => cargoCommands(command)).map((args) => cargoCrates(args, workspace));
+  return { row: { binaries: [...new Set(started.filter((name) => names.has(name)))].sort(), ...(built.length && { crates: [...new Set(built.some((crates) => crates === null) ? workspace.map((crate) => crate.name) : built.flat())].sort() }), files: [...files].sort() } };
+}
+
+function cargoCommands(command) {
+  const words = command.flatMap((word) => word.replace(/[;&|\n]+/g, ' ; ').split(/[\s()`]+/)).map((word) => word.replace(/^['"]+|['"]+$/g, '')).filter(Boolean);
+  return words.flatMap((word, at) => {
+    if (basename(word) !== 'cargo') return [];
+    const end = words.indexOf(';', at);
+    return [words.slice(at + 1, end === -1 ? undefined : end)];
+  });
+}
+
+function cargoCrates(args, workspace) {
+  const selected = [];
+  for (let at = 0; at < args.length && args[at] !== '--'; at++) {
+    const [flag, inline] = args[at].startsWith('--') ? args[at].split(/=(.*)/s) : args[at].startsWith('-p') && args[at].length > 2 ? ['-p', args[at].slice(2)] : [args[at]];
+    if (flag === '--workspace' || flag === '--all') return null;
+    if (!['-p', '--package', '--bin', '--manifest-path'].includes(flag)) continue;
+    const value = inline ?? args[++at];
+    if (value === undefined) return null;
+    const crate = flag === '--bin' ? workspace.find((one) => one.targets.some((target) => target.rerun === `-p ${one.name} --bin ${value}`))
+      : flag === '--manifest-path' ? workspace.find((one) => one.dir && `/${value.replace(/\/?Cargo\.toml$/, '')}`.endsWith(`/${one.dir}`))
+        : workspace.find((one) => one.name === value.replace(/[@:].*$/, ''));
+    if (!crate) return null;
+    selected.push(crate.name);
+  }
+  if (!selected.length) return null;
+  const crates = new Set(selected);
+  for (const name of crates) for (const dep of workspace.find((crate) => crate.name === name).deps) if (workspace.some((crate) => crate.name === dep)) crates.add(dep);
+  return [...crates];
 }
 
 // A DEEP_BIN_DIR of the job's own: each binary's name there notes its start and becomes the binary, so a start by any
@@ -97,7 +128,7 @@ const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 function shims(dir, bin, names) {
   mkdirSync(join(dir, 'bin'), { recursive: true });
   for (const name of names) {
-    writeFileSync(join(dir, 'bin', name), `#!/bin/sh\necho ${quoted(name)} >> ${quoted(join(dir, 'started'))}\nexec ${quoted(join(bin, name))} "$@"\n`);
+    writeFileSync(join(dir, 'bin', name), `#!/bin/sh\necho ${quoted(JSON.stringify([name]))} >> ${quoted(join(dir, 'started'))}\nexec ${quoted(join(bin, name))} "$@"\n`);
     chmodSync(join(dir, 'bin', name), 0o755);
   }
   return join(dir, 'bin');
@@ -195,12 +226,12 @@ async function record(args) {
       let text = '';
       try { text = readFileSync(report, 'utf8'); } catch {}
       const { failures, passed, skips = [] } = reportResults(root, text, vitest ? 'vitest' : 'node');
-      const left = rowOf(dir, known, tracked);
+      const left = rowOf(dir, known, tracked, workspace);
       const why = result.why ?? (failures.length ? `${failures[0].state} ${failures[0].id}: ${failures[0].message}` : result.status !== 0 ? `its job exited ${result.status}` : skips.length ? `${skips.length} of its tests ${skips.length === 1 ? 'was' : 'were'} skipped` : passed.length ? left.why ?? null : 'it reported no test');
       // A job the recording itself stopped says nothing of its file, whose earlier row stands.
       if (!stopped || !why) mine.set(file, why ? null : left.row);
       if (!why) kept++;
-      console.log(why ? `NO ROW ${file}: ${why}` : `ROW ${file}: ${left.row.files.length} files${left.row.binaries.length ? `, ${left.row.binaries.join(' ')}` : ''}${left.row.cargo ? ', cargo' : ''}`);
+      console.log(why ? `NO ROW ${file}: ${why}` : `ROW ${file}: ${left.row.files.length} files${left.row.binaries.length ? `, ${left.row.binaries.join(' ')}` : ''}${left.row.crates ? `, crates ${left.row.crates.join(' ')}` : ''}`);
       // A process the test leaked may still write there; the run's folder goes at the end.
       try { rmSync(dir, { recursive: true, force: true }); } catch {}
       if (!stopped && performance.now() - saved > 60_000) save();
@@ -228,9 +259,9 @@ async function record(args) {
 
 /**
  * Whether a row reaches a changed path, and whether a record could tell: a file its node processes loaded, or a file
- * of a crate whose binary, or a binary built on it, the test started, since a crate's change reaches its binary whole.
- * A test that started cargo built what it asked for, so it reaches every crate. Null for a path no row can show: one
- * that is neither code node runs nor a crate's.
+ * of a crate whose binary, or a binary built on it, the test started, since a crate's change reaches its binary whole,
+ * or of a crate its cargo commands built. Null for a path no row can show: one that is neither code node runs nor a
+ * crate's.
  */
 function reaches(row, path, workspace) {
   const owners = workspace.filter((crate) => (within(crate.dir, path) && !path.endsWith('.md')) || (path.endsWith('.rs') && crate.away.some((folder) => within(folder, path))));
@@ -245,7 +276,7 @@ function reaches(row, path, workspace) {
     }
   }
   const binaries = workspace.filter((crate) => built.has(crate.name)).flatMap((crate) => crate.names);
-  return (code && row.files.includes(path)) || (owners.length > 0 && (row.cargo === true || row.binaries.some((name) => binaries.includes(name))));
+  return (code && row.files.includes(path)) || (owners.length > 0 && (owners.some((crate) => row.crates?.includes(crate.name)) || row.binaries.some((name) => binaries.includes(name))));
 }
 
 function compare(paths) {

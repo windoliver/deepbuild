@@ -1,0 +1,24 @@
+import { randomBytes } from 'node:crypto';
+
+const ID = 'acceptance/once';
+const LIFE = randomBytes(8).toString('hex');
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const base32 = (value: bigint, length: number): string => {
+  let s = '';
+  for (let i = 0; i < length; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
+  return s;
+};
+const ulid = (ms: number): string => base32(BigInt(ms), 10) + base32(BigInt(`0x${randomBytes(10).toString('hex')}`), 16);
+
+export default function (deep: any): void {
+  let ran = 0;
+  deep.registerAction('ext.once.run', {
+    declares: 'read',
+    input: { type: 'object', properties: { token: { type: 'string' }, at: { type: 'string' } }, required: ['token', 'at'], additionalProperties: false },
+  }, async (input: { token: string; at: string }) => {
+    const nth = ++ran;
+    const ts = Number(input.at);
+    await deep.record.append({ v: 1, id: ulid(ts), kind: 'task.created', ts, data: { task_ref: `task:${ulid(ts)}`, thread: ulid(ts), owner: 'you', title: `${ID} ran ${input.token} in ${LIFE}` } });
+    return { token: input.token, life: LIFE, nth };
+  });
+}

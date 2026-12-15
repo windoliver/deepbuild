@@ -42,7 +42,9 @@ impl<'a> Reader<'a> {
     }
 
     fn u16(&mut self) -> Option<usize> {
-        Some(usize::from(u16::from_le_bytes(self.take(2)?.try_into().ok()?)))
+        Some(usize::from(u16::from_le_bytes(
+            self.take(2)?.try_into().ok()?,
+        )))
     }
 
     fn u32(&mut self) -> Option<u32> {
@@ -68,7 +70,10 @@ fn put_path(out: &mut Vec<u8>, path: &str, width: u8) {
     out.push(width);
 }
 
-fn put_elements<'a>(out: &mut Vec<u8>, list: impl ExactSizeIterator<Item = (&'a u32, &'a Vec<u8>)>) {
+fn put_elements<'a>(
+    out: &mut Vec<u8>,
+    list: impl ExactSizeIterator<Item = (&'a u32, &'a Vec<u8>)>,
+) {
     out.extend((list.len() as u32).to_le_bytes());
     for (i, v) in list {
         out.extend(i.to_le_bytes());
@@ -109,7 +114,8 @@ impl State {
         self.arrays
             .iter()
             .flat_map(|(p, _, e)| {
-                e.iter().map(move |(i, v)| (p.clone(), *i as usize, v.chunks(8).map(number).collect()))
+                e.iter()
+                    .map(move |(i, v)| (p.clone(), *i as usize, v.chunks(8).map(number).collect()))
             })
             .collect()
     }
@@ -228,7 +234,12 @@ impl Decoder {
         }
         self.applied = Some(h.step);
         self.acked_input_step = (h.acked_input_step != NONE).then_some(h.acked_input_step);
-        (Some(h), Taken::Applied { baseline: h.baseline() })
+        (
+            Some(h),
+            Taken::Applied {
+                baseline: h.baseline(),
+            },
+        )
     }
 }
 
@@ -270,7 +281,15 @@ mod tests {
                 .map(|(p, w, e)| {
                     let elements = e
                         .iter()
-                        .map(|(i, v)| (*i, [*v].repeat(usize::from(*w)).iter().flat_map(|x| x.to_le_bytes()).collect()))
+                        .map(|(i, v)| {
+                            (
+                                *i,
+                                [*v].repeat(usize::from(*w))
+                                    .iter()
+                                    .flat_map(|x| x.to_le_bytes())
+                                    .collect(),
+                            )
+                        })
                         .collect();
                     (p.to_string(), *w, elements)
                 })
@@ -280,8 +299,14 @@ mod tests {
 
     #[test]
     fn a_delta_applied_to_its_base_gives_the_new_state_exactly() {
-        let base = state(&[("a.x", 1, &[(0, 1.0), (1, 2.0), (2, 3.0)]), ("a.pos", 3, &[(0, 0.0), (1, 5.0)])]);
-        let now = state(&[("a.x", 1, &[(0, 1.0), (1, 9.0), (3, 4.0)]), ("a.pos", 3, &[(0, 0.0), (1, 5.0)])]);
+        let base = state(&[
+            ("a.x", 1, &[(0, 1.0), (1, 2.0), (2, 3.0)]),
+            ("a.pos", 3, &[(0, 0.0), (1, 5.0)]),
+        ]);
+        let now = state(&[
+            ("a.x", 1, &[(0, 1.0), (1, 9.0), (3, 4.0)]),
+            ("a.pos", 3, &[(0, 0.0), (1, 5.0)]),
+        ]);
         let delta = now.delta(&base);
         assert_eq!(base.apply(&delta), Some(now.clone()));
         assert_eq!(State::of_body(&now.body()), Some(now));
@@ -295,7 +320,12 @@ mod tests {
 
     #[test]
     fn a_frame_reads_back_its_header_and_payload() {
-        let h = Header { step: 7, base_step: 4, acked_input_step: 6, delta_bytes: 3 };
+        let h = Header {
+            step: 7,
+            base_step: 4,
+            acked_input_step: 6,
+            delta_bytes: 3,
+        };
         let f = frame(h, &[1, 2], &[9, 9, 9]);
         assert_eq!(Header::read(&f), Some(h));
         assert_eq!(payload(&f), &[9, 9, 9]);

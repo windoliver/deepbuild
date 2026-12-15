@@ -5,6 +5,6 @@
   "type": "module",
   "license": "Apache-2.0",
   "keywords": ["paseo-plugin"],
-  "files": ["paseo-plugin.json", "index.server.ts", "server"],
+  "files": ["paseo-plugin.json", "index.server.ts", "index.client.tsx", "server", "shared"],
   "scripts": { "build": "tsc -p tsconfig.json" }
 }

@@ -1,27 +1,30 @@
 //! Issue #499: a video image item in the live view (canvas primitives: Image `image@1`: video
 //! frames). Its frames are decoded in a decode worker of their own, a copy of this binary
 //! started as `decode-worker-live` and sandboxed, near the size the item is drawn, and handed
-//! over a pipe into a pooled NV12 pixel buffer per player, rewritten frame after frame,
-//! tagged with the probe's matrix and range so the live shader converts them by those. The frame
+//! over a pipe into an NV12 buffer per player, converted to the picture the view draws by the
+//! probe's matrix and range. The frame
 //! shown at t is a pure function of t, so an item that comes back into view seeks to it.
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::rc::Rc;
+use std::sync::Arc;
 
-use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
-use objc2_core_video::{
-    kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020,
-    kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_709_2,
-    kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
-    kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVReturnSuccess, CVAttachmentMode,
-    CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
-    CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
-    CVPixelBufferUnlockBaseAddress,
-};
+use deep_shell::ui::{ImageFrame, RenderImage};
 use serde_json::{json, Map, Value};
+
+pub type Picture = Rc<RefCell<Option<Arc<RenderImage>>>>;
+
+thread_local! {
+    static STOCK_FRAGMENT: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn plant_stock_fragment(on: bool) {
+    STOCK_FRAGMENT.with(|stock| stock.set(on));
+}
 
 /// What a new frame shown was: its run time, document time, source frame and planes' hash.
 #[derive(Clone)]
@@ -47,8 +50,9 @@ pub struct Player {
     /// Each frame's presentation time in the stream's ticks, and its timescale.
     pub pts: Vec<i64>,
     pub timescale: i64,
-    /// The pooled buffer the frame on screen samples, rewritten in place for each new frame.
-    buffer: CFRetained<CVPixelBuffer>,
+    picture: Picture,
+    matrix: &'static str,
+    range: &'static str,
     scratch: Vec<u8>,
     /// The source frame on screen.
     pub showing: Option<usize>,
@@ -64,68 +68,6 @@ pub struct Player {
 
 fn u32_at(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
-}
-
-/// An NV12 pixel buffer backed by an IOSurface, with its matrix tagged.
-fn pixel_buffer(
-    w: usize,
-    h: usize,
-    full: bool,
-    matrix: u32,
-) -> Result<CFRetained<CVPixelBuffer>, String> {
-    let empty = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
-    let yes = objc2_core_foundation::CFBoolean::new(true);
-    // SAFETY: the keys are CoreVideo's own statics.
-    let (surface_key, metal_key) = unsafe {
-        (
-            kCVPixelBufferIOSurfacePropertiesKey,
-            kCVPixelBufferMetalCompatibilityKey,
-        )
-    };
-    let attrs = CFDictionary::<CFString, CFType>::from_slices(
-        &[surface_key, metal_key],
-        &[empty.as_ref(), yes.as_ref()],
-    );
-    let format = if full {
-        kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-    } else {
-        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    };
-    let mut out = std::ptr::null_mut();
-    // SAFETY: the attributes are a CFString-keyed dictionary and `out` is a valid pointer.
-    let status = unsafe {
-        CVPixelBufferCreate(
-            None,
-            w,
-            h,
-            format,
-            Some(attrs.as_opaque()),
-            std::ptr::NonNull::from(&mut out),
-        )
-    };
-    if status != kCVReturnSuccess {
-        return Err(format!("CVPixelBufferCreate failed: {status}"));
-    }
-    let out = std::ptr::NonNull::new(out).ok_or("CVPixelBufferCreate returned null")?;
-    // SAFETY: a Create function hands over one reference.
-    let buffer: CFRetained<CVPixelBuffer> = unsafe { CFRetained::from_raw(out) };
-    // SAFETY: CoreVideo's constants live for the process.
-    let tag = unsafe {
-        match matrix {
-            1 => kCVImageBufferYCbCrMatrix_ITU_R_601_4,
-            2 => kCVImageBufferYCbCrMatrix_ITU_R_2020,
-            _ => kCVImageBufferYCbCrMatrix_ITU_R_709_2,
-        }
-    };
-    // SAFETY: as above.
-    unsafe {
-        buffer.set_attachment(
-            kCVImageBufferYCbCrMatrixKey,
-            tag.as_ref(),
-            CVAttachmentMode::ShouldPropagate,
-        )
-    };
-    Ok(buffer)
 }
 
 impl Player {
@@ -175,7 +117,6 @@ impl Player {
             .iter()
             .map(|c| i64::from_le_bytes(*c))
             .collect();
-        let buffer = pixel_buffer(out.0, out.1, full, matrix).map_err(&mut stop)?;
         Ok(Player {
             child,
             stdin,
@@ -183,7 +124,13 @@ impl Player {
             out,
             pts,
             timescale,
-            buffer,
+            picture: Rc::default(),
+            matrix: match matrix {
+                1 => "bt601",
+                2 => "bt2020",
+                _ => "bt709",
+            },
+            range: if full { "full" } else { "limited" },
             scratch: vec![0; out.0 * out.1 * 3 / 2],
             showing: None,
             pending: None,
@@ -197,9 +144,8 @@ impl Player {
         })
     }
 
-    /// The buffer on screen.
-    pub fn surface(&self) -> &CFRetained<CVPixelBuffer> {
-        &self.buffer
+    pub fn picture(&self) -> Picture {
+        self.picture.clone()
     }
 
     /// Asks the worker for source frame `k`, unless it is already asked for.
@@ -237,9 +183,9 @@ impl Player {
         u32_at(&head, 4) == 1
     }
 
-    /// Puts source frame `k` on screen, decoding it in the worker into the buffer on screen, and
+    /// Puts source frame `k` on screen, decoding it in the worker into the picture on screen, and
     /// asks for the frame after it, so the worker decodes that while this one shows; false when
-    /// it is already there or the worker failed. Allocates nothing.
+    /// it is already there or the worker failed.
     pub fn show(&mut self, k: usize, at_ms: f64) -> bool {
         if self.showing == Some(k) || k >= self.pts.len() {
             return false;
@@ -248,25 +194,15 @@ impl Player {
             return false;
         }
         let (w, h) = self.out;
-        let buffer = &self.buffer;
-        // SAFETY: locked while the planes are written; each row's bytes lie inside its plane.
-        unsafe {
-            CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(0));
-            let mut at = 0;
-            for (plane, rows) in [(0usize, h), (1, h / 2)] {
-                let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane) as *mut u8;
-                let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
-                for row in 0..rows {
-                    std::ptr::copy_nonoverlapping(
-                        self.scratch.as_ptr().add(at),
-                        base.add(row * stride),
-                        w,
-                    );
-                    at += w;
-                }
-            }
-            CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(0));
-        }
+        let (matrix, range) = if STOCK_FRAGMENT.with(Cell::get) {
+            ("bt601", "full")
+        } else {
+            (self.matrix, self.range)
+        };
+        let bgra = deep_codecs::color::i420_to_bgra(&self.i420(), w, h, matrix, range);
+        *self.picture.borrow_mut() = Some(Arc::new(RenderImage::new([ImageFrame::new(
+            w as u32, h as u32, bgra,
+        )])));
         self.showing = Some(k);
         // The next frame decodes in the worker meanwhile; `scratch` keeps this one until it's read.
         if k + 1 < self.pts.len() {
@@ -289,13 +225,18 @@ impl Player {
         let decodes: Vec<Value> = (self.log.decodes.iter())
             .map(|(at_ms, k, n)| json!({"at_ms": at_ms, "frame": k, "samples": n}))
             .collect();
-        let bytes = json!({"app": 2 * self.scratch.len(), "worker": self.worker_bytes});
+        let (w, h) = self.out;
+        let bytes = json!({"app": 2 * self.scratch.len() + 4 * w * h, "worker": self.worker_bytes});
         json!({"shown": shown, "decodes": decodes, "frame_bytes": bytes})
     }
 
     /// The SHA-256 of the frame on screen's planes in I420 order (Y, then Cb, then Cr), as the
     /// decode worker's canonical decode names them.
     pub fn planes_hash(&self) -> String {
+        deep_canvas_marks::key::sha256_hex(&self.i420())
+    }
+
+    fn i420(&self) -> Vec<u8> {
         let (w, h) = self.out;
         let y = w * h;
         let mut i420 = Vec::with_capacity(y * 3 / 2);
@@ -303,7 +244,7 @@ impl Player {
         let c = &self.scratch[y..];
         i420.extend(c.iter().step_by(2));
         i420.extend(c.iter().skip(1).step_by(2));
-        deep_canvas_marks::key::sha256_hex(&i420)
+        i420
     }
 
     /// The frame whose presentation interval holds source time `src` (flicks).

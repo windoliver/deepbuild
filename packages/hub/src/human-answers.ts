@@ -9,7 +9,7 @@ import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { type RecordStore } from '@deepbuild/record';
 import { type Checkouts } from '@deepbuild/gate';
 
-import { listRows } from './rows.js';
+import { listRows, type Placed } from './rows.js';
 import type { HubCanvas } from './hub-canvas.js';
 
 import { dropKept, syncRejected } from './memory.js';
@@ -40,6 +40,9 @@ import { about, sinceView } from './receipts.js';
 
 /** The events that close or open an ask itself, as its table names them (ask.machine@1): what an undo from a view can't go past. */
 const REACHED = new Set(['shown', 'later', 'folded']);
+const OPEN_CURSOR = 'open:';
+const OPEN_BATCH = 50;
+const OPEN_PAGE_BYTES = 64 * 1024;
 const ASK_MOVES = ['ask.answered', 'ask.defaulted', 'default.undone', 'ask.cancelled', 'ask.escalated', 'ask.moot', 'ask.superseded', 'ask.unanswerable'];
 
 interface HumanAnswersOptions {
@@ -69,6 +72,8 @@ memory: () => Pick<SessionMemoryPort, "syncStanding">;
 
 export class HumanAnswers {
  constructor(private readonly options: HumanAnswersOptions) {}
+  private readonly recording = new Map<string, Map<object, Promise<unknown>>>();
+  private readonly checking = new Set<string>();
 
   /**
    * The revision an answer to an ask is given on, which deep-confirm's signature covers (#880): the commit its session's
@@ -80,9 +85,9 @@ export class HumanAnswers {
   }
 
   /**
-   * The asks as a phone can afford them (#1576), with each one's question and options: every open ask, then the 25 newest
-   * settled, by when each settled; `rest`, the older settled asks no page has held, and `next`, the cursor whose `page`
-   * reads them, 25 at a time. `deep inbox` lists the open ones.
+   * The asks as a phone can afford them (#1576), with question and options: the open asks that fit `OPEN_PAGE_BYTES` of
+   * asks and rows, then, with none left, the 25 newest settled; `rest`, the older settled asks no page held; `next`, whose
+   * `page` reads the open asks left, then the settled 25 at a time, as `deep inbox` and the app follow it.
    */
   async inbox(params: Obj = {}, person?: string): Promise<Obj> {
     const viewer = person ?? OWNER;
@@ -91,22 +96,14 @@ export class HumanAnswers {
       if (this.options.settings.plant === 'notify-first-as-ask' && r.outcome === 'answered' && r.handed.some((h) => h.by === viewer)) return { ...r, status: 'shown' as const, closed_at: null };
       return away ? { ...r, status: 'closed' as const, outcome: 'handed', closed_at: away.at } : r;
     }).filter((r) => person === undefined || (r.routes.includes(person) && (r.closed_at !== null || REACHED.has(r.status))));
-    const from = params.page === undefined ? undefined : cursorAt(params.page);
+    const afterOpen = typeof params.page === 'string' && params.page.startsWith(OPEN_CURSOR) ? params.page.slice(OPEN_CURSOR.length) : undefined;
+    const from = params.page === undefined || afterOpen !== undefined ? undefined : cursorAt(params.page);
+    const open = from ? [] : all.filter((r) => r.closed_at === null).sort((a, b) => (a.ask < b.ask ? -1 : a.ask > b.ask ? 1 : 0));
+    const after = afterOpen === undefined ? 0 : open.findIndex((r) => r.ask > afterOpen);
     const older = all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
       .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
     const settled = older.slice(0, SETTLED_PAGE);
-    const page = [...(from ? [] : all.filter((r) => r.closed_at === null)), ...settled];
-    const last = settled.at(-1);
-    const rest = older.length - settled.length;
     const raw: RecordStore['raw'] = (sql, values) => this.options.services.record.raw(sql, values);
-    const ids = JSON.stringify(page.map((r) => r.ask.slice(4)));
-    // The planted wrong program reads each ask on the page with a query of its own.
-    if (this.options.settings.plant === 'query-per-row') for (const r of page) await raw('SELECT id FROM asks WHERE id = ?', [r.ask.slice(4)]);
-    const rows = (await raw('SELECT id, question, options FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null }[];
-    const texts = new Map(rows.map((r) => [r.id, r]));
-    // What each decision answered, for the asks it decided for you (#27).
-    const decided = JSON.stringify(page.flatMap((r) => (r.decision ? [r.decision.slice('decision:'.length)] : [])));
-    const saved = new Map(((await raw('SELECT id, answer FROM decisions WHERE id IN (SELECT value FROM json_each(?))', [decided])) as { id: string; answer: string | null }[]).map((d) => [`decision:${d.id}`, d.answer === null ? null : JSON.parse(d.answer) as string]));
     // An authority ask's plan, by the digest an approval binds: what `deep inbox` shows before you answer (#69).
     // The first the core proposed for each ask, as the asks core holds it; an agent's plan.proposed binds nothing.
     const plans = (await raw("SELECT data FROM events WHERE kind = 'plan.proposed' AND writer = 'core' ORDER BY log_pos")) as { data: string }[];
@@ -115,21 +112,58 @@ export class HumanAnswers {
       const d = JSON.parse(data) as { ask: string; hash: string; steps: unknown };
       if (!planOf.has(d.ask)) planOf.set(d.ask, { hash: d.hash, steps: d.steps });
     }
-    return {
-      asks: page.map((row) => {
+    type Listed = (typeof all)[number];
+    const shown = async (batch: Listed[]): Promise<{ ask: Obj; rows: Placed[] }[]> => {
+      const ids = JSON.stringify(batch.map((r) => r.ask.slice(4)));
+      // The planted wrong program reads each ask on the page with a query of its own.
+      if (this.options.settings.plant === 'query-per-row') for (const r of batch) await raw('SELECT id FROM asks WHERE id = ?', [r.ask.slice(4)]);
+      const texts = new Map(((await raw('SELECT id, question, options FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null }[]).map((r) => [r.id, r]));
+      // What each decision answered, for the asks it decided for you (#27).
+      const decided = JSON.stringify(batch.flatMap((r) => (r.decision ? [r.decision.slice('decision:'.length)] : [])));
+      const saved = new Map(((await raw('SELECT id, answer FROM decisions WHERE id IN (SELECT value FROM json_each(?))', [decided])) as { id: string; answer: string | null }[]).map((d) => [`decision:${d.id}`, d.answer === null ? null : JSON.parse(d.answer) as string]));
+      // The open asks' rows, as every reader of the list holds them (#1463); a handed-on ask's row isn't yours.
+      const rowsOf = new Map<string, Placed[]>();
+      for (const p of await listRows((q, values) => raw(q, values), batch.filter((r) => r.outcome !== 'handed').map((r) => r.ask))) rowsOf.set(p.row.id, [...(rowsOf.get(p.row.id) ?? []), p]);
+      return batch.map((row) => {
         const text = texts.get(row.ask.slice(4));
         const url = this.options.settings.plant === 'link-from-agent-url' ? /https?:\/\/\S+/.exec(text?.question ?? '')?.[0] : undefined;
         const opens = row.kind === 'unblock' && text?.question ? opensOf(text.question, signInCommands()) : undefined;
         return {
-          ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: text?.options ? (JSON.parse(text.options) as { id: string }[]).map((o) => o.id) : [], plan: planOf.get(row.ask) ?? null,
-          ...(row.outcome === 'decided_for_you' && row.decision ? { answer: saved.get(row.decision) ?? null } : {}),
+          ask: {
+            ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: text?.options ? (JSON.parse(text.options) as { id: string }[]).map((o) => o.id) : [], plan: planOf.get(row.ask) ?? null,
+            ...(row.outcome === 'decided_for_you' && row.decision ? { answer: saved.get(row.decision) ?? null } : {}),
+          },
+          rows: rowsOf.get(row.ask) ?? [],
         };
-      }),
-      rest, next: rest && last ? cursorOf(last.closed_at!, last.ask) : null,
+      });
+    };
+    const page: { ask: Obj; rows: Placed[] }[] = [];
+    let bytes = 0;
+    let at = after < 0 ? open.length : after;
+    let openLeft = false;
+    for (let done = false; !done && !openLeft;) {
+      const batch = open.slice(at, at + OPEN_BATCH);
+      done = at + batch.length >= open.length;
+      const asked = done ? [...batch, ...settled] : batch;
+      if (!asked.length) break;
+      const got = await shown(asked);
+      for (const one of got.slice(0, batch.length)) {
+        const size = Buffer.byteLength(JSON.stringify(one.ask)) + Buffer.byteLength(JSON.stringify(one.rows.map((p) => p.row)));
+        if (page.length && bytes + size > OPEN_PAGE_BYTES) { openLeft = true; break; }
+        page.push(one);
+        bytes += size;
+        at++;
+      }
+      if (done && !openLeft) page.push(...got.slice(batch.length));
+    }
+    const last = settled.at(-1);
+    const rest = openLeft ? all.filter((r) => r.closed_at !== null).length : older.length - settled.length;
+    return {
+      asks: page.map((p) => p.ask),
+      rest, next: openLeft ? `${OPEN_CURSOR}${String(open[at - 1]!.ask)}` : rest && last ? cursorOf(last.closed_at!, last.ask) : null,
       // Permissions you said yes to in the terminal, offered back as decisions to save: never asks (#23).
       offers: person === undefined ? await this.options.delivery().openOffers() : [],
-      // The open asks' rows, as every reader of the list holds them (#1463).
-      rows: (await listRows((q, values) => raw(q, values), true)).filter((p) => !all.some((r) => r.ask === p.row.id && r.outcome === 'handed') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
+      rows: page.flatMap((p) => p.rows).sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : a.row.id < b.row.id ? -1 : 1)).map((p) => p.row) as unknown as Obj[],
     };
   }
 
@@ -194,18 +228,25 @@ export class HumanAnswers {
     // A channel's answer with an account link (#65) is the asks core's as `channel`: that ask alone, never a decision.
     const writer = channel?.proof === 'account_link' ? 'channel' : context.role === 'app' ? 'app' : 'cli';
     const person = personOf(context.role);
-    const answered = (): Promise<void> => this.options.services.asks.answer(this.options.events.connection(writer, person ? { actor: person, ...(row.project ? { project: row.project } : {}) } : {}), handle, input).catch((error: unknown) => { throw asRefused(error); });
+    const self = {};
+    const stands = (first: { answer: string; where: string }): Refused => new Refused(refusal('not_found', '/params/ask', `${handle} was already answered ${first.answer} ${first.where}; the first answer stands, so ${String(input.option ?? 'this answer')} counts for nothing.`, handle));
+    const answered = (): Promise<void> => this.options.services.asks.answer(this.options.events.connection(writer, person ? { actor: person, ...(row.project ? { project: row.project } : {}) } : {}), handle, input).catch(async (error: unknown) => {
+      this.recording.get(handle)?.delete(self);
+      const first = error instanceof AskRefused && error.outcome === 'answered' ? await this.firstAnswer(handle, self) : undefined;
+      throw first ? stands(first) : asRefused(error);
+    });
     // A closed ask takes no answer: the asks core records the refusal, and there's nothing to confirm you for. The
     // first answer appended stands, and the refusal names it and where it came from (#65).
     if (row.status !== 'open' && row.status !== 'later') {
-      const first = row.status === 'answered' ? await this.firstAnswer(handle) : undefined;
+      const first = row.status === 'answered' ? await this.firstAnswer(handle, self) : undefined;
       // A hub that takes every answer, the last one written over the first: the planted wrong program.
       if (first && this.options.settings.plant === 'last-writer-wins' && typeof input.option === 'string') {
         await this.options.events.appendCore('ask.answered', { answer: input.option, plan_hash: null, decision: 'none', via: 'card', verified: true, on: (JSON.parse(row.data) as { pinned_to: JsonValue }).pinned_to, token: null, words: null, image: null }, { subject: handle, v: 4 });
+        if (channel) await this.options.events.appendCore('channel.answered', { channel: channel.channel, thread_key: handle, answer: input.option, proof: channel.proof }, { subject: handle });
         return { ask: handle, answer: input.option, scope: null };
       }
       await answered().catch((error: unknown) => { if (!first) throw error; });
-      throw new Refused(refusal('not_found', '/params/ask', first ? `${handle} was already answered ${first.answer} ${first.where}; the first answer stands, so ${String(input.option ?? 'this answer')} counts for nothing.` : `${handle} is closed.`, handle));
+      throw first ? stands(first) : new Refused(refusal('not_found', '/params/ask', `${handle} is closed.`, handle));
     }
     const ask = JSON.parse(row.data) as { key: string; question: string; options: { id: string; label: string; decision?: string }[]; pinned_to?: { ref?: string } };
     const chosen = ask.options.find((o) => o.id === input.option);
@@ -236,11 +277,20 @@ export class HumanAnswers {
     // Your answer differs from the option a provisional ask went on with (#84): the commits made under it go with your answer.
     if (data.provisional === true && chosen && chosen.id !== data.recommended && row.session && this.options.settings.plant !== 'records-switch-only') await this.provisionalSwitched(handle, row.session, data).catch(() => undefined);
     if (this.options.settings.plant === 'why-to-agent') input.words = ((await this.options.services.record.raw(`SELECT json_extract(data, '$.why') AS why FROM events WHERE kind = 'ask.handed' AND subject = ?`, [handle])) as { why: string }[]).map((h) => h.why).join(' ') || input.words;
-    await answered();
-    // "I did it" to a task proved by a spec check runs that check again at once (#323): a claim never passes on it alone.
-    if (data.kind === 'unblock' && chosen?.id === 'done' && row.session && typeof data.proves === 'string' && await this.proves((await this.options.services.teardowns.of(data))?.cwd ?? this.options.state().sessions.get(row.session)?.cwd ?? '', data.proves)) {
-      void this.didIt(handle, row.session, data).catch((error: unknown) => process.stderr.write(`deep hub: ${handle}'s check did not run again: ${error instanceof Error ? error.message : String(error)}\n`));
+    const record = (): Promise<unknown> => (channel ? this.recorded(handle, self, answered().then(() => this.options.events.appendCore('channel.answered', { channel: channel.channel, thread_key: handle, answer: String(input.option ?? ''), proof: channel.proof }, { subject: handle }))) : answered());
+    // "I did it" to a task proved by a spec check runs that check first (#323): a claim never passes on it alone, and a session's task takes the answer only once the check passes, staying open with what's missing while it fails (#5230).
+    const cwd = data.kind === 'unblock' && chosen?.id === 'done' ? (await this.options.services.teardowns.of(data))?.cwd : undefined;
+    const unran = (error: unknown) => process.stderr.write(`deep hub: ${handle}'s "I did it" did not finish: ${error instanceof Error ? error.message : String(error)}\n`);
+    const claimed = data.kind === 'unblock' && chosen?.id === 'done' && typeof data.proves === 'string' && row.session && await this.proves(cwd ?? this.options.state().sessions.get(row.session)?.cwd ?? '', data.proves) ? row.session : undefined;
+    if (claimed && cwd === undefined) {
+      if (!this.checking.has(handle)) {
+        this.checking.add(handle);
+        void this.didIt(handle, claimed, data, record).catch(unran).finally(() => this.checking.delete(handle));
+      }
+      return { ask: handle, answer: 'done', scope: null };
     }
+    await record();
+    if (claimed) void this.didIt(handle, claimed, data).catch(unran);
     // Your waiver of an open item closes it (#323).
     await this.options.services.openItems.answered(data, chosen?.id);
     // The asks core saved an option you chose for the ask's repo, or its session, never wider than its card showed.
@@ -293,10 +343,10 @@ export class HumanAnswers {
   private async proves(cwd: string, check: string): Promise<boolean> { return (await this.approvedChecks(cwd).catch(() => new Map())).has(check); }
   /**
    * Your "I did it" to a task (#323; design: Tasks only you can do): its check runs again at once, as your claim on the
-   * session's task, on a snapshot of the session's folder. One that still fails returns the task to you, raised again
-   * with what's missing; one that passes leaves it closed.
+   * session's task, on a snapshot of the session's folder. A session's task records your answer once it passes and
+   * stays open with what's missing while it fails (#5230); a teardown task that still fails is raised again.
    */
-  async didIt(handle: string, session: string, data: Obj): Promise<void> {
+  async didIt(handle: string, session: string, data: Obj, record?: () => Promise<unknown>): Promise<void> {
     // A teardown task's session may be long over: its check runs on the folder that session worked in, for its own
     // resource, with no claim, so one resource's check passing says nothing of another's task on the same check (#342).
     const resource = await this.options.services.teardowns.of(data);
@@ -304,6 +354,7 @@ export class HumanAnswers {
     const agent = resource?.agent ?? this.options.state().sessions.get(session)!.agent;
     if (resource && this.options.settings.plant === 'teardown-closes-on-word') return;
     let findings: string[] = [];
+    let passed = false;
     try {
       const cwd = resource?.cwd ?? this.options.state().sessions.get(session)!.cwd;
       const check = (await this.approvedChecks(cwd)).get(name);
@@ -322,18 +373,22 @@ export class HumanAnswers {
       const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
       const { run } = await this.options.services.runs.start({ check: name, claim: `claim:${id}`, commit, argv: ['/bin/sh', '-c', check.run], command: check.run, cwd: checkout.dir, ...(resource?.key === undefined ? {} : { env: { DEEP_RESOURCE_KEY: resource.key } }) }, deadline);
       const outcome = await this.options.judging().runEnded(String(run)).finally(() => this.options.services.checkouts.ended(checkout, `claim:${id}`).catch(() => undefined));
-      if (outcome === 'passed') return;
-      const [done] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.findings') AS findings FROM events WHERE kind = 'run.finished' AND subject = ? LIMIT 1`, [String(run)])) as { findings: string | null }[];
+      passed = outcome === 'passed';
+      const [done] = passed ? [] : (await this.options.services.record.raw(`SELECT json_extract(data, '$.findings') AS findings FROM events WHERE kind = 'run.finished' AND subject = ? LIMIT 1`, [String(run)])) as { findings: string | null }[];
       findings = (JSON.parse(done?.findings ?? '[]') as string[]).slice(0, 5);
     } catch (error) {
       // A teardown task closes on its check alone: one that couldn't run leaves the task with you.
-      if (!resource) throw error;
+      if (!resource && !record) throw error;
       findings = [error instanceof Error ? error.message : String(error)];
+    }
+    if (passed) {
+      await record?.();
+      return;
     }
     const reasons = [`${name} still fails after your "I did it"${findings.length ? `: ${findings.join('; ')}` : ''}`];
     const fields = ['kind', 'question', 'options', 'recommended', 'default', 'steps', 'where', 'why', 'unblocks', 'proves', 'cost_usd', 'fallback', 'provisional', 'owner', 'pinned_to'];
     const again = { ...Object.fromEntries(fields.filter((f) => f in data).map((f) => [f, data[f]])), may_answer: 'verified_channel', key: sha256Hex(canonicalize({ again: handle, key: data.key ?? null } as JsonValue)) };
-    await this.raiseTask(session, agent, again);
+    if (!record) await this.raiseTask(session, agent, again);
     if (!resource) await this.options.services.asks.stillFails(name, reasons);
   }
 
@@ -380,8 +435,21 @@ export class HumanAnswers {
     return { overruled: id };
   }
 
-  /** The answer a closed ask took first, and where it came from: the channel that carried it, or the app or deep inbox. */
-  private async firstAnswer(handle: string): Promise<{ answer: string; where: string } | undefined> {
+  private async recorded(handle: string, self: object, both: Promise<unknown>): Promise<void> {
+    const held = this.recording.get(handle) ?? new Map<object, Promise<unknown>>();
+    this.recording.set(handle, held);
+    held.set(self, both.catch(() => undefined));
+    try {
+      await both;
+    } finally {
+      held.delete(self);
+      if (!held.size && this.recording.get(handle) === held) this.recording.delete(handle);
+    }
+  }
+
+  /** The answer a closed ask took first, and where it came from: the channel that carried it, once a channel's answer being recorded has its channel too (#5230), or the app or deep inbox. */
+  private async firstAnswer(handle: string, self?: object): Promise<{ answer: string; where: string } | undefined> {
+    await Promise.all([...(this.recording.get(handle) ?? new Map<object, Promise<unknown>>())].filter(([by]) => by !== self).map(([, recording]) => recording));
     const [first] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.answer') AS answer, json_extract(data, '$.via') AS via FROM events WHERE kind = 'ask.answered' AND subject = ? ORDER BY log_pos LIMIT 1`, [handle])) as { answer: string; via: string }[];
     if (!first) return undefined;
     const [by] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.channel') AS channel FROM events WHERE kind = 'channel.answered' AND subject = ? AND json_extract(data, '$.answer') = ? ORDER BY log_pos LIMIT 1`, [handle, first.answer])) as { channel: string }[];

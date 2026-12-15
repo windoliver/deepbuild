@@ -15,6 +15,7 @@ use deep_effects_render::compile::{compile_planted, compile_with, validate, Comp
 use deep_effects_render::frame::{self as fx, Settings};
 use deep_effects_render::reference::{self, Camera};
 use deep_effects_render::runner::{dispatch, Frame, Runner, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_scene3d_render::{draw_offscreen, Planted as Planted3, Post, PostFrame, Renderer};
 use serde_json::{json, Map, Value};
@@ -48,6 +49,7 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         dirt_overlay: p == Some(Planted::DirtOverlay),
         block_copy: p == Some(Planted::PuffBlockCopy),
         haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
+        kept_after_resize: false,
     }
 }
 
@@ -367,6 +369,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                 name => {
                     let mut params = BTreeMap::new();
                     let mut camera = inputs.camera;
+                    let mut roles = &s.roles;
                     match name {
                         "grid.ground@1" => params = s.grid.clone().unwrap_or_default(),
                         "shadow.resolve@1" => {
@@ -378,6 +381,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                                 params.insert("light.clip".into(), json!(l.to_vec()));
                             }
                         }
+                        "ink.edges@1" => params = s.edges.clone().unwrap_or_default(),
                         "outline.select@1" => {
                             let mut bits = vec![0u64; 16];
                             for id in &s.selection {
@@ -390,7 +394,13 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                             params.insert("selection.bits".into(), json!(bits));
                             params.insert("selection.width".into(), json!(s.outline_width));
                         }
-                        _ => {}
+                        _ => {
+                            if let Some(e) = s.emits.iter().find(|e| e.op == name) {
+                                params = e.params.clone();
+                                camera.seed = e.seed;
+                                roles = &e.roles;
+                            }
+                        }
                     }
                     reference::pass(
                         &device,
@@ -398,7 +408,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                         &gpu_stages[0],
                         &inputs.images,
                         &params,
-                        &s.roles,
+                        roles,
                         &camera,
                         size,
                     )
@@ -433,18 +443,21 @@ struct Reached {
     naga: bool,
     pipeline: bool,
     gpu: bool,
+    pipeline_ms: f64,
 }
 
 /// A pass compiled and run once on a 64 × 64 frame, its texture inputs blank; a compute operator
 /// dispatched once over its elements.
 fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), String> {
     let d = &device.device;
+    let started = std::time::Instant::now();
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), LINEAR);
+    let runner = Runner::new(&d.programs(), c.clone(), LINEAR);
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }
     reached.pipeline = true;
+    reached.pipeline_ms = started.elapsed().as_secs_f64() * 1e3;
     let size = [64u32, 64];
     let mut textures = Vec::new();
     for name in &c.checked.textures {
@@ -453,9 +466,14 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
         };
         textures.push(reference::upload(device, kind, &Image::new(size[0], size[1])).0);
     }
-    let views: Vec<wgpu::TextureView> = textures
-        .iter()
-        .map(|t| t.create_view(&Default::default()))
+    let views: Vec<wgpu::TextureView> = (textures.iter().zip(&c.checked.textures))
+        .map(|(t, name)| {
+            let layered = matches!(c.checked.op.inputs[name].from, graph::From::Layers(_));
+            t.counted_view(&wgpu::TextureViewDescriptor {
+                dimension: layered.then_some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
+        })
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let storage: Vec<wgpu::Buffer> = c
@@ -483,7 +501,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
             let out = output(d, "check_operator output", size);
             runner.encode(
                 &mut enc,
-                &out.create_view(&Default::default()),
+                &out.counted_view(&Default::default()),
                 &(g0, g1),
                 None,
             );
@@ -682,6 +700,7 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             skips_bound: p == Some(Planted::CheckSkipsBound),
             unit_float_textures: false,
             mul_two_corners: false,
+            skips_integer_steps: false,
             source: deep_canvas_effects::source::Plants::named(match p {
                 Some(Planted::Named(n)) => Some(n),
                 _ => None,
@@ -710,6 +729,7 @@ pub fn operator_hooks(p: Option<Planted>) -> deep_effects_render::docops::Hooks 
         live_inputs: p == Some(Planted::StepReadsLivePointer),
         alternate_checkpoints: p == Some(Planted::RingCheckpointsTexturesOnAlternateSteps),
         restore_from_clear: p == Some(Planted::RestoreStartsFromClearValue),
+        kept_after_resize: false,
     }
 }
 

@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use gpui_kit::{base::test_support::snapshots, ElementId, Pixels, Role, Window};
+use deep_shell::ui::{snapshots::snapshots, ElementId, Pixels, Role, Window};
 use serde_json::{json, Value};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +18,7 @@ pub struct Node {
     /// The element's author ID, which the live tree carries as its accessibility identifier; never drawn or spoken
     /// (#1459). A row's is its record's: an ask's handle or a session's ID, never its place.
     pub id: Option<String>,
+    pub ax_index: Option<usize>,
     /// `[x, y, width, height]` in device pixels, inside the window.
     pub bounds: [i64; 4],
     pub children: Vec<Node>,
@@ -25,14 +26,18 @@ pub struct Node {
 
 impl Node {
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut node = json!({
             "role": self.role,
             "name": self.name,
             "value": self.value,
             "id": self.id,
             "bounds": self.bounds,
             "children": self.children.iter().map(Node::to_json).collect::<Vec<_>>(),
-        })
+        });
+        if let Some(index) = self.ax_index {
+            node["ax_index"] = json!(index);
+        }
+        node
     }
 
     pub fn from_json(value: &Value) -> Result<Self, String> {
@@ -62,6 +67,15 @@ impl Node {
                 Value::Null => None,
                 Value::String(id) => Some(id.clone()),
                 other => return Err(format!("a node whose id is not text: {other}")),
+            },
+            ax_index: match value.get("ax_index") {
+                None => None,
+                Some(index) => Some(
+                    index
+                        .as_u64()
+                        .ok_or("an ax_index that is not a whole number")?
+                        as usize,
+                ),
             },
             bounds: [bounds[0], bounds[1], bounds[2], bounds[3]],
             // A leaf says so with `[]`; a missing list is missing evidence, not a leaf.
@@ -213,6 +227,7 @@ fn differ(x: &Node, y: &Node, index: &mut usize) -> Result<(), (usize, String)> 
         ("name", x.name == y.name),
         ("value", x.value == y.value),
         ("id", x.id == y.id),
+        ("ax_index", x.ax_index == y.ax_index),
         ("bounds", x.bounds == y.bounds),
     ] {
         if !same {
@@ -252,6 +267,7 @@ fn describe(node: &Node, field: &str) -> String {
         "name" => format!("{:?}", node.name),
         "value" => format!("{:?}", node.value),
         "id" => format!("{:?}", node.id),
+        "ax_index" => format!("{:?}", node.ax_index),
         _ => format!("{:?}", node.bounds),
     }
 }
@@ -299,6 +315,7 @@ pub fn from_observed(window: &Window) -> Snapshot {
                     name: element.label().map(str::to_owned),
                     value: element.value().map(|value| json!(value)),
                     id: author_id(element.path()),
+                    ax_index: element.row_index(),
                     bounds: [
                         device(bounds.origin.x),
                         device(bounds.origin.y),
@@ -334,6 +351,7 @@ pub fn from_observed(window: &Window) -> Snapshot {
         name: None,
         value: None,
         id: None,
+        ax_index: None,
         bounds: [0, 0, device(viewport.width), device(viewport.height)],
         children: Vec::new(),
     };
@@ -436,6 +454,7 @@ mod tests {
             name: Some(name.into()),
             value: None,
             id: None,
+            ax_index: None,
             bounds,
             children: Vec::new(),
         }
@@ -450,6 +469,7 @@ mod tests {
                 name: None,
                 value: None,
                 id: None,
+                ax_index: None,
                 bounds: [0, 0, 3024, 1964],
                 children,
             },
@@ -557,7 +577,7 @@ mod tests {
     /// drawn around them, top to bottom, while a view of several elements, a panel, stays one group.
     #[test]
     fn a_view_of_one_element_goes_with_its_parents_other_children() {
-        let view = |n: u64| ElementId::View(gpui_kit::EntityId::from(n));
+        let view = |n: u64| ElementId::View(deep_shell::ui::EntityId::from(n));
         let at = |mut path: Vec<ElementId>, name: &'static str, y: i64| {
             path.push(ElementId::Name(name.into()));
             (path, leaf("label", name, [0, y, 10, 10]))

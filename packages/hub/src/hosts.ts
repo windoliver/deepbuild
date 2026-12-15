@@ -43,20 +43,69 @@ const DAY = 86_400_000;
 const sha = (s: string | Uint8Array): string => createHash('sha256').update(s).digest('hex');
 const RUNS = 'd="$HOME/.deepbuild/runs/$1"';
 
+const SYS = String.raw`if [ "$(uname -s)" = Darwin ]; then
+began() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/ *$//' | tr -s ' ' _; }
+argsof() { ps -o command= -p "$1" 2>/dev/null; }
+boot() { sysctl -n kern.bootsessionuuid; }
+owner() { stat -f %u -- "$1" 2>/dev/null; }
+command -v flock >/dev/null || flock() { perl -MFcntl=:flock -e 'open(my $f, "<&=", $ARGV[1]) or open($f, ">&=", $ARGV[1]) or exit 2; for (1 .. $ARGV[0] * 10) { exit 0 if flock($f, LOCK_EX | LOCK_NB); select(undef, undef, undef, 0.1) } exit 1' "$2" "$3"; }
+else
+began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
+argsof() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null; }
+boot() { cat /proc/sys/kernel/random/boot_id; }
+owner() { stat -c %u -- "$1" 2>/dev/null; }
+fi`;
+const LISTENERS = String.raw`if [ "$(uname -s)" = Darwin ]; then netstat -an -p tcp | awk '$6 == "LISTEN" { a = $4; i = length(a); while (i > 0 && substr(a, i, 1) != ".") i--; h = substr(a, 1, i - 1); if (h == "*") h = $1 == "tcp4" ? "0.0.0.0" : $1 == "tcp6" ? "[::]" : "*"; else if (index(h, ":")) h = "[" h "]"; printf "listening\t%s:%s\n", h, substr(a, i + 1) }'
+elif command -v ss >/dev/null; then ss -Hltn | awk '{ printf "listening\t%s\n", $4 }'
+else awk 'NR > 1 && $4 == "0A" { split($2, a, ":"); print a[2] }' /proc/net/tcp /proc/net/tcp6 | while read -r p; do printf 'listening\t:%d\n' "0x$p"; done; fi`;
 /** The host's facts, one `<name>\t<value>` line each; /proc stands in where `ss` is missing. */
 const FACTS = String.raw`printf 'kernel\t%s\narch\t%s\n' "$(uname -r)" "$(uname -m)"
-[ -r /etc/os-release ] && (. /etc/os-release; printf 'os\t%s\n' "$PRETTY_NAME")
 printf 'cores\t%s\n' "$(getconf _NPROCESSORS_ONLN)"
+if [ "$(uname -s)" = Darwin ]; then
+printf 'os\t%s %s\n' "$(sw_vers -productName)" "$(sw_vers -productVersion)"
+m=$(sysctl -n hw.memsize); printf 'memory_kb\t%s\n' $((m / 1024))
+system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' -v mb=$((m / 1048576)) '/Chipset Model:/ { n = $2 } /Metal Support:/ { v = $2 } END { if (n) { printf "gpu\t%s, %s, %s\n", n, mb, v; printf "metal\t%s\n", v } }'
+else
+[ -r /etc/os-release ] && (. /etc/os-release; printf 'os\t%s\n' "$PRETTY_NAME")
 awk '/^MemTotal:/ { printf "memory_kb\t%s\n", $2 }' /proc/meminfo
 command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits | sed 's/^/gpu\t/'
 [ -r /proc/driver/nvidia/version ] && printf 'nvidia\t%s\n' "$(head -n 1 /proc/driver/nvidia/version)"
+fi
 df -Pk "$HOME" | awk 'NR == 2 { printf "disk\t%s\t%s\n", $6, $4 }'
-if command -v ss >/dev/null; then ss -Hltn | awk '{ printf "listening\t%s\n", $4 }'
-else awk 'NR > 1 && $4 == "0A" { split($2, a, ":"); print a[2] }' /proc/net/tcp /proc/net/tcp6 | while read -r p; do printf 'listening\t:%d\n' "0x$p"; done; fi`;
+${LISTENERS}`;
 /** The unit: its command is a file of its folder, so systemd expands nothing in what the run says; its exit goes to `exit`. */
 const UNIT = String.raw`systemd-run --user --quiet --collect -p WorkingDirectory=~ -p StandardOutput="append:$d/out" -p StandardError="append:$d/err" -p ExecStopPost="$d/post"`;
+const UNITS = String.raw`if [ "$(uname -s)" = Darwin ]; then
+unit() {
+  cat > "$2/wrap" <<'DEEP_WRAP'
+d=$(dirname "$0")
+/bin/sh "$d/cmd" >> "$d/out" 2>> "$d/err" & c=$!
+trap 'kill -TERM "$c" 2>/dev/null' TERM INT HUP
+while :; do wait "$c"; rc=$?; kill -0 "$c" 2>/dev/null || break; done
+if [ "$rc" -gt 128 ]; then e="killed $(kill -l $((rc - 128)))"; else e="exited $rc"; fi
+printf '%s\n' "$e" > "$d/exit.part" && mv "$d/exit.part" "$d/exit"
+exec /bin/launchctl bootout "user/$(id -u)/$1"
+DEEP_WRAP
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' "<key>Label</key><string>$1</string>" \
+    "<key>ProgramArguments</key><array><string>/bin/sh</string><string>$2/wrap</string><string>$1</string></array>" \
+    "<key>WorkingDirectory</key><string>$HOME</string>" '<key>RunAtLoad</key><true/>' '<key>LimitLoadToSessionType</key><string>Background</string>' '</dict></plist>' > "$2/unit.plist"
+  launchctl bootstrap "user/$(id -u)" "$2/unit.plist"
+}
+loaded() { launchctl print "user/$(id -u)/$1" >/dev/null 2>&1 && echo loaded || echo not-found; }
+stop() { launchctl bootout "user/$(id -u)/$1"; }
+else
+unit() {
+  printf '%s\n' '#!/bin/sh' 'printf "%s %s\n" "$EXIT_CODE" "$EXIT_STATUS" > "$(dirname "$0")/exit.part" && mv "$(dirname "$0")/exit.part" "$(dirname "$0")/exit"' > "$2/post"
+  chmod 700 "$2/post"
+  d=$2; ${UNIT} --unit="$1" /bin/sh "$2/cmd"
+}
+loaded() { systemctl --user show -p LoadState --value "$1" 2>/dev/null; }
+stop() { systemctl --user stop "$1"; }
+fi`;
 /** Starts the run once, `cmd` its command file: the folder's mkdir is the lock, and its state is kept before the reply, which a drop may lose. */
 const start = (cmd: string, end: string): string => String.raw`trap '' HUP PIPE
+${SYS}
+${UNITS}
 r="$HOME/.deepbuild/runs"; d="$r/$1"
 umask 077; mkdir -p "$r" || exit 3
 exec 9<"$r"; flock -w 60 9 || exit 3
@@ -66,19 +115,20 @@ cat > "$d/cmd" <<'${end}'
 : > "$(dirname "$0")/began"
 ${cmd}
 ${end}
-printf '%s\n' '#!/bin/sh' 'printf "%s %s\n" "$EXIT_CODE" "$EXIT_STATUS" > "$(dirname "$0")/exit.part" && mv "$(dirname "$0")/exit.part" "$(dirname "$0")/exit"' > "$d/post"
-chmod 700 "$d/post"
-if ${UNIT} --unit="$2" /bin/sh "$d/cmd"; then echo started > "$d/state"; echo started
+if unit "$2" "$d"; then echo started > "$d/state"; echo started
 else echo failed > "$d/state"; echo failed; fi`;
 /** The planted wrong program's resend: no lock and a unit of another name, so the run really starts again. */
-const RESEND = String.raw`d="$HOME/.deepbuild/runs/$1"
-${UNIT} --unit="$2-again" /bin/sh "$d/cmd" && echo started`;
+const RESEND = String.raw`${UNITS}
+d="$HOME/.deepbuild/runs/$1"
+unit "$2-again" "$d" && echo started`;
 /** What became of a start: absent (never reached the host), its state once written, or not_started (ADR 0066). */
 const READ_BACK = String.raw`${RUNS}
+${SYS}
+${UNITS}
 exec 9<"$HOME/.deepbuild/runs" 2>/dev/null && flock -w 60 9 || { [ -d "$d" ] && echo unknown || echo absent; exit 0; }
 [ -d "$d" ] || { echo absent; exit 0; }
 [ -s "$d/state" ] && { cat "$d/state"; exit 0; }
-u=$(systemctl --user show -p LoadState --value "$2" 2>/dev/null) || { echo unknown; exit 0; }
+u=$(loaded "$2") || { echo unknown; exit 0; }
 if [ -e "$d/began" ] || [ -e "$d/exit" ] || [ "$u" = loaded ]; then echo started > "$d/state"; echo started
 else rm -rf "$d" && echo not_started || echo unknown; fi`;
 /**
@@ -87,9 +137,9 @@ else rm -rf "$d" && echo not_started || echo unknown; fi`;
  */
 const FOLLOW = String.raw`${RUNS}; off=$2; n=0
 [ -d "$d" ] || { echo 'no such run' >&2; exit 5; }
-began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
+${SYS}
 exec 9>>"$d/follower.lock"; flock -w 30 9 || { echo 'another follower holds follower.lock' >&2; exit 6; }
-p=$(cat "$d/follower" 2>/dev/null) && t=$(cat "$d/follower.began" 2>/dev/null) && [ -n "$t" ] && [ "$(began "$p")" = "$t" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF -- "$1" && kill "$p" 2>/dev/null
+p=$(cat "$d/follower" 2>/dev/null) && t=$(cat "$d/follower.began" 2>/dev/null) && [ -n "$t" ] && [ "$(began "$p")" = "$t" ] && argsof "$p" | grep -qF -- "$1" && kill "$p" 2>/dev/null
 began $$ > "$d/follower.began"; echo $$ > "$d/follower"
 exec 9>&-
 while :; do
@@ -102,7 +152,7 @@ done`;
 
 /** Lingering for your user there: `on` already, `enabled` as you with the linger file's SHA-256, or `needs-root` and why. */
 const LINGER = String.raw`u=$(id -un); f="/var/lib/systemd/linger/$u"
-[ -e "$f" ] && { printf 'on\t%s\n' "$u"; exit 0; }
+[ -e "$f" ] || [ "$(uname -s)" = Darwin ] && { printf 'on\t%s\n' "$u"; exit 0; }
 if e=$(loginctl enable-linger "$u" 2>&1 </dev/null) && [ -e "$f" ]; then printf 'enabled\t%s\t%s\n' "$u" "$(sha256sum < "$f" | cut -d' ' -f1)"
 else printf 'needs-root\t%s\t%s\n' "$u" "$(printf %s "$e" | tr '\t\n' '  ')"; fi`;
 /** A script where the agent wrote it, read as you: its bytes, base64. */
@@ -122,7 +172,6 @@ const PLANS = '/var/lib/deepbuild/plans';
 const HANDED = '/var/lib/deepbuild/ran';
 /** Each file named in its arguments with its SHA-256, or `-` when it isn't a file: `<sha256>\t<path>` lines. */
 const PRINTS = String.raw`for p; do if [ -f "$p" ]; then printf '%s\t%s\n' "$(sha256sum < "$p" | cut -d' ' -f1)" "$p"; else printf -- '-\t%s\n' "$p"; fi; done`;
-const BEGAN = String.raw`began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }`;
 /**
  * The root side of `deep host run`, run by `sudo sh -c` with the script's bytes on its stdin: copied into a folder only
  * root can write, its hash checked there against the one your yes locked, and only then that copy run, from /. Its
@@ -131,18 +180,29 @@ const BEGAN = String.raw`began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | 
  * digest (`how` digest), checked by visudo before it's moved in; `rule` is `-` for none.
  */
 const ROOT_RUN = String.raw`umask 077; want=$1; d=${PLANS}/$2; y=${HANDED}/$2; rule=$3; how=$4; shift 4
-${BEGAN}
-install -d -m 0711 -o root -g root /var/lib/deepbuild ${PLANS} ${HANDED} && mkdir -m 0700 "$d" || exit 96
+${SYS}
+install -d -m 0711 -o 0 -g 0 /var/lib/deepbuild ${PLANS} ${HANDED} && mkdir -m 0700 "$d" || exit 96
 g=$(id -g -- "$SUDO_USER" 2>/dev/null) || g=0
-others=$( { awk -F: -v g="$g" -v u="$SUDO_USER" '$4 == g && $1 != u { print $1 }' /etc/passwd; getent group "$g" | cut -d: -f4 | tr , '\n' | grep -vx -- "$SUDO_USER"; } | grep . )
-if [ "$g" = 0 ] || [ -n "$others" ]; then g=0; hm=0700; fm=0600; echo "deep: $SUDO_USER's group is shared, so this run stays in $d, readable by root alone" >&2; else hm=0750; fm=0640; fi
+if [ "$(uname -s)" = Darwin ]; then
+  n=$(dscl . -list /Groups PrimaryGroupID | awk -v g="$g" '$2 == g { print $1; exit }')
+  others=$( { dscl . -list /Users PrimaryGroupID | awk -v g="$g" -v u="$SUDO_USER" '$2 == g && $1 != u { print $1 }'; [ -n "$n" ] && dscl . -read "/Groups/$n" GroupMembership 2>/dev/null | cut -d: -f2 | tr ' ' '\n' | grep -vx -- "$SUDO_USER"; } | grep . )
+else
+  others=$( { awk -F: -v g="$g" -v u="$SUDO_USER" '$4 == g && $1 != u { print $1 }' /etc/passwd; getent group "$g" | cut -d: -f4 | tr , '\n' | grep -vx -- "$SUDO_USER"; } | grep . )
+fi
+acl=
+if [ "$g" = 0 ] || [ -n "$others" ]; then
+  g=0; hm=0700; fm=0600
+  if [ "$(uname -s)" = Darwin ] && [ -n "$SUDO_USER" ]; then acl=1; echo "deep: $SUDO_USER's group is shared, so this run's copy in $y is readable by root and $SUDO_USER alone" >&2
+  else echo "deep: $SUDO_USER's group is shared, so this run stays in $d, readable by root alone" >&2; fi
+else hm=0750; fm=0640; fi
 mkdir -m 0700 "$y" && chgrp "$g" "$y" && chmod "$hm" "$y" || exit 96
-hand() { install -m "$fm" -o root -g "$g" "$d/$1" "$y/$1.part" && mv "$y/$1.part" "$y/$1"; }
+[ -z "$acl" ] || chmod +a "user:$SUDO_USER allow list,search,readattr" "$y" || exit 96
+hand() { install -m "$fm" -o 0 -g "$g" "$d/$1" "$y/$1.part" && { [ -z "$acl" ] || chmod +a "user:$SUDO_USER allow read,readattr" "$y/$1.part"; } && mv "$y/$1.part" "$y/$1"; }
 cat > "$d/script" && chmod 0700 "$d/script" || exit 96
 found=$(sha256sum < "$d/script" | cut -d' ' -f1)
 if [ "$found" != "$want" ]; then rm -rf "$d" "$y"; printf 'deep: refused before anything ran as root: the plan you approved locked sha256 %s, and its copy has sha256 %s\n' "$want" "$found" >&2; exit 97; fi
 echo "$found" > "$d/sha"; hand sha
-printf '%s %s %s\n' $$ "$(began $$)" "$(cat /proc/sys/kernel/random/boot_id)" > "$d/pid"; hand pid
+printf '%s %s %s\n' $$ "$(began $$)" "$(boot)" > "$d/pid"; hand pid
 : > "$d/out"; hand out
 (cd / && sh "$d/script" 2> "$d/err"; echo $? > "$d/exit") | tee "$d/out" "$y/out"
 cat "$d/err" >&2
@@ -173,12 +233,12 @@ deep_undo() {
 }`;
 /** What a root plan's run left in its folder, read as you: whose the folder is, the copy's hash, its exit, output and prints. */
 const RAN = String.raw`d=${PLANS}/$1; y=${HANDED}/$1
-${BEGAN}
+${SYS}
 [ -d "$y" ] || { echo absent; exit 0; }
 if [ -s "$y/exit" ]; then s=ended
-elif read -r p t b < "$y/pid" 2>/dev/null && [ "$b" = "$(cat /proc/sys/kernel/random/boot_id)" ] && [ "$(began "$p")" = "$t" ]; then s=running
+elif read -r p t b < "$y/pid" 2>/dev/null && [ "$b" = "$(boot)" ] && [ "$(began "$p")" = "$t" ]; then s=running
 else s=crashed; fi
-printf 'owner\t%s\nsha\t%s\nexit\t%s\nstate\t%s\n' "$(stat -c %u -- "$d" 2>/dev/null)" "$(cat "$y/sha" 2>/dev/null)" "$(cat "$y/exit" 2>/dev/null)" "$s"
+printf 'owner\t%s\nsha\t%s\nexit\t%s\nstate\t%s\n' "$(owner "$d")" "$(cat "$y/sha" 2>/dev/null)" "$(cat "$y/exit" 2>/dev/null)" "$s"
 [ -f "$y/out" ] && printf 'out\t%s\nerr\t%s\n' "$(base64 -w0 < "$y/out")" "$(cat "$y/err" 2>/dev/null | base64 -w0)"
 sed 's/^/print\t/' "$y/prints" 2>/dev/null; true`;
 
@@ -325,7 +385,7 @@ export class Hosts {
     const facts: Record<string, Reading> = {
       system: { value: { kernel: one('kernel'), arch: one('arch'), os: one('os'), cores: Number(one('cores')), memory_bytes: Number(one('memory_kb')) * 1024 }, as_of },
       gpus: { value: gpus, as_of },
-      drivers: { value: { nvidia: one('nvidia') ?? gpus[0]?.driver ?? null }, as_of },
+      drivers: { value: one('metal') ? { metal: one('metal') } : { nvidia: one('nvidia') ?? gpus[0]?.driver ?? null }, as_of },
       disk: { value: all('disk').map(([path, kb]) => ({ path, free_bytes: Number(kb) * 1024 })), as_of },
       listening: { value: all('listening').map(([at = '']) => ({ address: at.slice(0, at.lastIndexOf(':')), port: Number(at.slice(at.lastIndexOf(':') + 1)) })), as_of },
     };
@@ -349,11 +409,12 @@ export class Hosts {
       const key = sha(`host.change:${host}`);
       open = { answer, done };
       this.asking.set(host, open);
+      const os = await this.facts(host, false).then((f) => String(((f.facts as Record<string, Reading>).system?.value as Obj | undefined)?.os ?? ''), () => '');
       open.ask = await this.o.raise('host.change', {
         kind: 'authority', may_answer: 'trusted_path', question: `Let DeepBuild start runs as you on ${host}, as user services under your user there?`,
         options: [{ id: 'allow', label: `Allow on ${host}`, decision: 'allow' }, { id: 'decline', label: "Don't", decision: 'deny' }],
         recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-      }, { steps: [{ does: `Start runs on ${host} as you: user services under your user, their files under ~/.deepbuild/runs there, never as root`, changes: [`${host}: user services deep-<run token>`], undo: `Stop them with systemctl --user stop on ${host}`, public: false, cost: 0 }], diff: key })
+      }, { steps: [{ does: `Start runs on ${host} as you: user services under your user, their files under ~/.deepbuild/runs there, never as root`, changes: [`${host}: user services deep-<run token>`], undo: `Stop them with ${os.startsWith('macOS') ? 'launchctl bootout' : 'systemctl --user stop'} on ${host}`, public: false, cost: 0 }], diff: key })
         .catch((error: unknown) => { this.asking.delete(host); throw error; });
     }
     if (!(await open.answer)) throw new Refused(refusal('denied', '/params/host', `You said no to runs as you on ${host}.`, host));
@@ -625,7 +686,7 @@ export class Hosts {
       if (err.code === 0 && err.stdout) spec.output.stderr(Buffer.from(err.stdout));
       return end;
     })();
-    return { ended, stop: () => void this.exec(spec.host, [unit], 'systemctl --user stop "$1"') };
+    return { ended, stop: () => void this.exec(spec.host, [unit], `${UNITS}\nstop "$1"`) };
   }
   /** A run's declared changes as host.changed as you, each file it names fingerprinted as the host has it now. */
   private async recordDeclared(host: string, run: string, declared: Declared[]): Promise<void> {

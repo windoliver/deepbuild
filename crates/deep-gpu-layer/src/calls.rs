@@ -25,10 +25,11 @@ impl App {
             Some("frames") => frames::call(self, out, call),
             Some("surface") => self.surface(),
             Some("resources") => self.resources(),
+            Some("gpu_counts") => self.gpu_counts(),
             Some("health") => self.health(),
             Some("buffer") => self.buffer(call),
             Some("conformance") => conformance::call(self, out, call),
-            Some("render") => frames::render(self, call),
+            Some("render") => frames::render(self, out, call),
             Some("compile") => compile::call(self, call),
             Some("lose_device") => compile::lose_device(self),
             Some("release_job") => compile::release_job(self),
@@ -46,14 +47,19 @@ impl App {
             Some("full_lane") => full_lane::call(self, out, call),
             Some("particles") => particles::call(self, out, call),
             Some("trail") => trails::call(self, out, call),
-            Some("simplify") => simplify::call(out, call),
+            Some("simplify") => simplify::call(out, call, self.planted),
+            Some("merge") => crate::merge::call(out, call, self.planted),
             Some("material_at") => crate::material_at::call(call),
             Some("workers") => textures::workers(self),
+            Some("probe") => crate::mesh_probe::call(self, call),
             Some("tone") => tone::call(self, out, call),
-            Some("host") => host::call(self, out, call),
+            Some("host") => {
+                effects::authored::assets(call);
+                host::call(self, out, call)
+            }
             Some("guard") => guard::call(self, out, call),
             Some("operators") => effects::operators(self),
-            Some("calibrate") => calibrate::calibrate(self),
+            Some("calibrate") => calibrate::calibrate(self, call),
             Some("reference") => effects::reference(self, out, call),
             Some("check_operator") if opframe::wants(call) => opframe::call(self, out, call),
             Some("check_operator") => effects::check_operator(self, out, call),
@@ -94,6 +100,10 @@ impl App {
             Some("replay_frame") => crate::saved_frame::replay(self, out, call),
             Some("passes") => passes::passes(),
             Some("kept_targets") => crate::kept::call(self),
+            Some("footprint") => {
+                serde_json::json!({"reading": deep_gpu::footprint::read(deep_gpu::footprint::SYSTEM).json()})
+            }
+            Some("test_adapter") => crate::pass_trail::test_adapter(self, call),
             Some("pass_fixture") => passes::fixture(self, call),
             #[cfg(feature = "test-meter")]
             Some("allocate") => allocations::allocate(self, call),

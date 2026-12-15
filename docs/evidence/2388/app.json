@@ -1,0 +1,286 @@
+{
+ "jobs": [
+  {
+   "map": "forms.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "25a14a9eeeed29cda464c1784782c512f01dff1f25ef7595b7767e0d620a2677",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475"
+     ],
+     "file": "9c5eaa93fd5c2b1b001cbf13a3660aa33f99acb8e48136b1ba16bc2c5a472dfd"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 32,
+     "cpu_s": 0.166
+    }
+   },
+   "outputs": {
+    "table": "e0476fdab4d358c357c7a8185511eafde4fcdf00c35145f887fee7eb9b0c4061",
+    "tables": "01d44f5e64cc4ac0487b5f3c8834b8400b6985e6a5766056b17ab1f21aa803a2",
+    "atlas": "6e470d7c546be3b7af290f2c7fff2e218bdc7032466a353f8648096b87a70d5b",
+    "fragment": "6b0e57aeb2a9f9f14018d87b961fe1c04f95b9f6445188fb06126f30e16c76b9",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "e99051763bca2dab88c836e49b4daddf28166b890575bb21bd3be8384a6899cc"
+   }
+  },
+  {
+   "map": "chunks.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "2161d25a0e50ef2ef053ca32c2096b9361e95f81c14db5b2fc63b6cc981a952d",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475"
+     ],
+     "file": "f53a8f2a4c4989c4840fb33587773eeb7fb8f2bcea1d2407d44b4b51d193415b"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 0,
+     "cpu_s": 0.083
+    }
+   },
+   "outputs": {
+    "table": "9cb14339739ed9db6f0a4160accd49e35057873db25eb6b5583d0d83237f3c22",
+    "tables": "b58fc0f64d875b80ecbe05ea059e521799cd3d067df62dea5edd72ae7ff957a3",
+    "atlas": "6e470d7c546be3b7af290f2c7fff2e218bdc7032466a353f8648096b87a70d5b",
+    "fragment": "9db8351a1ad5003df49ab7c28b563f4b865b7b300aa0341af53ffa51be3a0bf3",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "a05c7aa8b510a1263bea0db802e22f583b84045668a401434457b9cba9994fe1"
+   }
+  },
+  {
+   "map": "order-stone-first.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "c22593cfff9b3ae216fe7ea741c966afb0405e430abde26926852e435243470c",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "c6e46b46f2d763f15e12eea4472341c19d141f34df5e36fe56747f590da8238d",
+      "0dc078cc151e42718ee855133c49ef753c6455ac98b997e9460fbeb407121335"
+     ],
+     "file": "5323118607db14101512cd8144271e5e27979aac5a2369c22d9f779af6b2fe00"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 1,
+     "cpu_s": 0.102
+    }
+   },
+   "outputs": {
+    "table": "ed2fcc336d25d4a3d72046d18d89ff30023b7d844d5ae9444d68e8e68a51b7f6",
+    "tables": "96189e3aef0a9002f2ec06a2ecfa42664e7424f00fff36d70a79f33f2cf6c343",
+    "atlas": "c6270a96b98df27dd8bf218860fb96a3777052e611a93dd4c53a4658b0a757ce",
+    "fragment": "86bf1df9cd6925b6755f485a2e2c58fe4a60d4a346934c69cefcd609c505faad",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "44d02bde05b9907d2b7753e9a548f7265d9e6610f1c899fedab9028639453756"
+   }
+  },
+  {
+   "map": "stagger-odd.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "e334e9c7ab8bc31fe9ae47fd52695c7e1b3820d2ac19e17efe125a14aebe6c00",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "20784534cbeddca3ca25dd3e36aeb5185d22a7db946233522e71a00b554bb2c0"
+     ],
+     "file": "650d44d82908d71df21d6e31b63147fcd5d6e5889ab02fb4b2e8b1379f05b341"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 14,
+     "cpu_s": 0.129
+    }
+   },
+   "outputs": {
+    "table": "c8dbafab2ec053a8e5334865f69e650888b14d9bd68a722d83e71ff8a054a074",
+    "tables": "ae06ad97c2261aab8795ee40119458265518b597b24cbb0342b280c2b17e8cd7",
+    "atlas": "0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728",
+    "fragment": "ac697dd54ad10bbcdd3f5931df2e1defcd63ac65e8217f77b2c914a9f56cec31",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "dea16da6b12bdea9ed3a7ecd0a5ae36c3c84c2cd081494cc38dc3f6e5e8a7790"
+   }
+  },
+  {
+   "map": "hex-pointy.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "1275a48788853f72468263595382b1ecae105abb3c6ab79189354db9507e3125",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "e540d7f52c99eb1d2a77c563bf2a0cbb253f5e7ed81bda45fb533013ee2ebc74"
+     ],
+     "file": "2c660a34b70da7b005939f520c14a7a61ef7e6d931db9da7ec8d09afc400ffeb"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 3,
+     "cpu_s": 0.104
+    }
+   },
+   "outputs": {
+    "table": "a1d9f1ec486c9a43222371ecaeb551b6ccf929d12f7861c7c0ff50effa2b5c92",
+    "tables": "15abac5dada1f3260c12d0ec0c744b412037f25a28df6616474495c2bf6e4c82",
+    "atlas": "38ca2da757ea2dd24c870be5e5d513b008bebc04f7563472d5c4af89eebc964f",
+    "fragment": "aa55b27fa5decda57a21ccef96c76feb3cffe7a132f36928093c8454e28240f2",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "34dd7817a5b787824414397e0f1dab6d947f4f3597ea324794b9934ea3927fe8"
+   }
+  },
+  {
+   "map": "tall-iso.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "52ae4cc77157966b8af0d898c74bfce5bff8cbe921a826ed8fbbcab87dbe2b77",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "466278883b8ff98dd654861751b84c35ea33464ede4b702eafb051717510f3a7"
+     ],
+     "file": "07be36cae997f23df5b978fdc5f2b01e192ba2ccc3465dcbf5e80bceef98c3a8"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 0,
+     "cpu_s": 0.097
+    }
+   },
+   "outputs": {
+    "table": "18cb05f99bf2d263225d30c4c4dd45b765926aec2d97c500110d2732d3e0fb83",
+    "tables": "57f036b925ddafcd92fd086f33db27411355438af1d2e7b23a749c0c21a6ebcc",
+    "atlas": "e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09",
+    "fragment": "31f616a425ff8705bf39ac107b069848337633fa5e089bc75e9283d0ccd67b56",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "bbe6e7c9419dce906876de13ceadf1739b5b001263b89e527ee247aab8fdbc98"
+   }
+  },
+  {
+   "map": "flame.tmx",
+   "receipt": {
+    "kind": "import",
+    "tool": "tilemap-import@1.1.0",
+    "key": "02befc73e28d7c0cf6f6757ae6998e1d882d47b41ca4de90c3b5da10161ea158",
+    "build": "d1:6b8775304075ad5d2d1ccf596b11f52e651bd63bcc926061194207904848db29",
+    "cache": "miss",
+    "inputs": {
+     "look": [],
+     "tileset": [],
+     "image": [
+      "1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475"
+     ],
+     "file": "d357fe779a7bb74dfd3be8becfb84651a8e0f6c1f531ddbb3deaa2a6790065d4"
+    },
+    "triple": "arm64-darwin",
+    "same_bytes": false,
+    "used": {
+     "memory_peak_mb": 0,
+     "cpu_s": 0.034
+    }
+   },
+   "outputs": {
+    "table": "e267b5359ae733866de086c44e6c020015cf8f2469751f4e0f5f57f58500a5cd",
+    "tables": "1bcb793ecad3e40d9641e83a7ee27c5370a9019f03102b7b00375c7a8908fe9d",
+    "atlas": "430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871",
+    "fragment": "2b596bb729d48331fe7e1f21324e307c9080aa7be29b4d3721242faf3cf90149",
+    "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+    "report": "9687631b26da7d0d0b43adfd0a515ad33523dccc26e6041d56006f289ba905b0"
+   }
+  }
+ ],
+ "show": {
+  "outcome": "presented",
+  "rev": 1,
+  "issues": [],
+  "snapshots": [
+   "fbb41da2ed1b3316f9e7e75f2fdd83eccc377bf15f8dae3a321c8dfb687ac6f4"
+  ],
+  "batches": [
+   {
+    "batch": "atlas:6e470d7c546be3b7af290f2c7fff2e218bdc7032466a353f8648096b87a70d5b",
+    "items": [
+     "m0-zstd",
+     "m1-field"
+    ],
+    "instances": 1032
+   },
+   {
+    "batch": "atlas:c6270a96b98df27dd8bf218860fb96a3777052e611a93dd4c53a4658b0a757ce",
+    "items": [
+     "m2-floor"
+    ],
+    "instances": 31
+   },
+   {
+    "batch": "atlas:0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728",
+    "items": [
+     "m3-ground"
+    ],
+    "instances": 4
+   },
+   {
+    "batch": "atlas:38ca2da757ea2dd24c870be5e5d513b008bebc04f7563472d5c4af89eebc964f",
+    "items": [
+     "m4-board"
+    ],
+    "instances": 9
+   },
+   {
+    "batch": "atlas:e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09",
+    "items": [
+     "m5-walls"
+    ],
+    "instances": 8
+   },
+   {
+    "batch": "atlas:430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871",
+    "items": [
+     "m6-hearth"
+    ],
+    "instances": 2
+   }
+  ]
+ },
+ "load_1m": [
+  17.3,
+  17.4
+ ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the probes here are deep-replica example targets that tests/acceptance/1550's tests build in the shared target dir and run; a sibling's cargo build rewrites them under it" }

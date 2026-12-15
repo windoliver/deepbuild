@@ -1,0 +1,26 @@
+[
+  {
+    "name": "prompt-key-azerty.png",
+    "bytes": 51169,
+    "sha256": "b06f1c17ee346da926983238f8c259ec29db07defec17226fdbd7885446f6dc4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "prompt-pad-south.png",
+    "bytes": 54627,
+    "sha256": "cfc76c24b40c595cad5cdf51fe458e4b5fd10d3abb580f2aec750ee207a34901",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "prompt-rebound-l.png",
+    "bytes": 50040,
+    "sha256": "5994819c3bb32e5d2fa66de2639dbdd4ae5903620288f7646758ba12f563f0e0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "prompt-steps.gif",
+    "bytes": 12721,
+    "sha256": "9f6144d918c5be10eee644e194e29ab795e3a6a647d840c9cb1097546c1fc2ed",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

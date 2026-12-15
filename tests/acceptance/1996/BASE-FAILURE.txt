@@ -1,0 +1,532 @@
+Base 6ce58701fd, node --test 'tests/acceptance/1996/*.test.mjs' with Node 24.22.0 on macOS (arm64), one-minute load about 21, run in a
+git archive of the base outside any checkout (so cargo reads the base's own .cargo/config.toml), the suite copied in.
+All 12 tests fail, each at an AssertionError of its own, for the expected reason:
+- scripts/tool-versions.mjs is missing (Cannot find module), so no report line, PASS line, FAIL line or lint line exists (10 tests);
+- releaseLanes in scripts/lanes.mjs runs no tool-versions step (1 test);
+- cargo has no test target acceptance_1996_transcoder_key, exit 101 where "test result: ok" was asked (1 test).
+No test fails on a syntax, import or harness error.
+
+Also run: with that target added to a scratch copy of crates/deep-codecs/Cargo.toml at the base, transcoder_key.rs compiled
+(deep-codecs, 1 min 08 s warm-ish) and failed at its assertion on `key`, which the base's transcode reply lacks:
+  first load {"format":"bc7-rgba-unorm-srgb","size":[16,16],"mips":5,"bytes":368,"source":"ktx2","transcoder":"basisu 0.1.0"}
+  panicked at tests/acceptance/1996/transcoder_key.rs:118:5: #1996.19035686: the first load's key "" names the map's sha256 ... and basisu 0.1.0
+
+✖ #1996.20a73f17 the release preflight has a step that reruns changed job tools under both versions (494.065ms)
+✖ #1996.20a73f17 a stub tool whose versions 1 and 2 give the same bytes on its 3 fixtures passes with no break file, and the report says 0 of 3 changed (34.470834ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.20a73f17 a planted version 2 that flips one output byte fails without a break file, naming the tool, both versions and the fixture (38.45125ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.1d5e5a4c a stub tangent tool whose version 2 turns the tangents at 129 corners by 0.35 degrees reports 129 corners and a largest angle within 0.01 degrees of 0.35 (56.380541ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.1d5e5a4c the turned tangents pass with a break file whose bound is 0.5 degrees (40.169959ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.1d5e5a4c the turned tangents fail with a break file whose bound is 0.2 degrees, naming the measure (35.134292ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.1d5e5a4c the turned tangents fail with no break file, naming the fixture (32.648792ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.19035686 on this checkout the lint finds the transcoder version in a texture map's key equal to the one the lock file pins (47.315916ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.19035686 a planted build whose lock pins another basisu version while the key keeps the old string fails the lint, naming both versions (49.886959ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.19035686 with the key's transcoder version equal to the lock file's, a second load of a KTX2 map the test writes is kept under the first load's key, so it transcodes nothing (1052.316ms)
+ℹ exit 101
+warning: patch `fontdb v0.23.0 (<base archive>/vendor/fontdb)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+error: no test target named `acceptance_1996_transcoder_key` in `deep-codecs` package
+help: available test targets:
+    acceptance_1414_helper_reply
+    acceptance_1414_helper_waits
+    recording_memory
+
+✖ #1996.c4da52aa a kind that registers no delta measure reports a changed output as unmeasured, and the step is INCONCLUSIVE for that tool, never PASS (53.921083ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+✖ #1996.c4da52aa an unmeasured change stays INCONCLUSIVE with a break file that names the tool and both versions, naming the kind (36.9815ms)
+ℹ exit 1
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.22.0
+
+ℹ tests 12
+ℹ suites 0
+ℹ pass 0
+ℹ fail 12
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1215.914125
+
+✖ failing tests:
+
+test at tests/acceptance/1996/delta.test.mjs:8:1
+✖ #1996.20a73f17 the release preflight has a step that reruns changed job tools under both versions (494.065ms)
+  AssertionError [ERR_ASSERTION]: no release lane in scripts/lanes.mjs runs node scripts/tool-versions.mjs check; release lanes: [{"name":"advisories","commands":[["scripts/advisories.mjs"]]},{"name":"copy","commands":[["scripts/app-copy-lint.mjs","--release"]]},{"name":"release budgets","commands":[["scripts/release-budgets.mjs","--candidate","HEAD"]]},{"name":"hub churn","commands":[["benchmarks/hub-churn.mjs","--merge-base"]]},{"name":"hub sessions","commands":[["benchmarks/hub-sessions.mjs","--merge-base"]]},{"name":"ecosystem corpus","commands":[["scripts/contract-diff.mjs","corpus"],["scripts/contract-diff.mjs","old-load"]]},{"name":"operator calibration","commands":[["node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/429","--no-file-parallelism","calibration.test.ts"]]},{"name":"spine checkpoint","commands":[["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/666","session.live.test.ts"]]},{"name":"setup checkpoint","commands":[["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/668","--exclude","linux/**","session.live.test.ts"]]},{"name":"done gate checkpoint","commands":[["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/669","--exclude","linux/**","session.live.test.ts"]]},{"name":"risky calls checkpoint","commands":[["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/1156","--exclude","linux/**","session.live.test.ts"]]},{"name":"spine exit","commands":[["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/567/redraft-1715-live","session.live.test.ts"]]},{"name":"claude code adapter live","commands":[["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/18/mapping","record.live.test.ts"],["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/18/install","tamper.live.test.ts"],["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/25/live","routes.live.test.ts"],["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/25/live-redraft","ac2.live.test.ts"],["DEEP_HARNESS_LIVE=1","~/.nvm/versions/node/v24.22.0/bin/node","node_modules/vitest/vitest.mjs","run","--root","tests/acceptance/27","session.live.test.ts"]]},{"name":"parity suite release","commands":[["scripts/parity-suite.mjs","run","full"],["scripts/parity-suite.mjs","run","cross"],["scripts/parity-suite.mjs","run","oracle"],["scripts/parity-suite.mjs","report"]]},{"name":"gpu validation","commands":[["scripts/gpu-validation.mjs"]]}]
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/delta.test.mjs:11:10)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/delta.test.mjs:14:1
+✖ #1996.20a73f17 a stub tool whose versions 1 and 2 give the same bytes on its 3 fixtures passes with no break file, and the report says 0 of 3 changed (34.470834ms)
+  AssertionError [ERR_ASSERTION]: the report names stub-rows 1.0.0 -> 2.0.0 with 0 of 3 changed:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/delta.test.mjs:21:10)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /^TOOL stub-rows 1\.0\.0 -> 2\.0\.0 .*: 0 of 3 changed$/m,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/delta.test.mjs:28:1
+✖ #1996.20a73f17 a planted version 2 that flips one output byte fails without a break file, naming the tool, both versions and the fixture (38.45125ms)
+  AssertionError [ERR_ASSERTION]: the report says 1 of 3 changed:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/delta.test.mjs:36:10)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /^TOOL stub-rows 1\.0\.0 -> 2\.0\.0 .*: 1 of 3 changed$/m,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/tangents.test.mjs:23:1
+✖ #1996.1d5e5a4c a stub tangent tool whose version 2 turns the tangents at 129 corners by 0.35 degrees reports 129 corners and a largest angle within 0.01 degrees of 0.35 (56.380541ms)
+  AssertionError [ERR_ASSERTION]: the report has the line "corners-mesh mesh: tangent_angle <degrees> deg largest, at <n> corners":
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at largestAngle (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:19:10)
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:26:32)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/tangents.test.mjs:32:1
+✖ #1996.1d5e5a4c the turned tangents pass with a break file whose bound is 0.5 degrees (40.169959ms)
+  AssertionError [ERR_ASSERTION]: the report has the line "corners-mesh mesh: tangent_angle <degrees> deg largest, at <n> corners":
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at largestAngle (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:19:10)
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:35:23)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/tangents.test.mjs:42:1
+✖ #1996.1d5e5a4c the turned tangents fail with a break file whose bound is 0.2 degrees, naming the measure (35.134292ms)
+  AssertionError [ERR_ASSERTION]: the report has the line "corners-mesh mesh: tangent_angle <degrees> deg largest, at <n> corners":
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at largestAngle (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:19:10)
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:45:23)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/tangents.test.mjs:53:1
+✖ #1996.1d5e5a4c the turned tangents fail with no break file, naming the fixture (32.648792ms)
+  AssertionError [ERR_ASSERTION]: a FAIL line for stub-tangents 1.0.0 -> 2.0.0 names the fixture corners-mesh:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/tangents.test.mjs:57:10)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/transcoder.test.mjs:7:1
+✖ #1996.19035686 on this checkout the lint finds the transcoder version in a texture map's key equal to the one the lock file pins (47.315916ms)
+  AssertionError [ERR_ASSERTION]: the lint prints PASS key versions:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/transcoder.test.mjs:13:10)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/transcoder.test.mjs:17:1
+✖ #1996.19035686 a planted build whose lock pins another basisu version while the key keeps the old string fails the lint, naming both versions (49.886959ms)
+  AssertionError [ERR_ASSERTION]: a FAIL key versions line names the key's basisu 0.1.0 and the lock's basisu 0.2.0:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/transcoder.test.mjs:23:10)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/transcoder.test.mjs:28:1
+✖ #1996.19035686 with the key's transcoder version equal to the lock file's, a second load of a KTX2 map the test writes is kept under the first load's key, so it transcodes nothing (1052.316ms)
+  AssertionError [ERR_ASSERTION]: cargo test -p deep-codecs --test acceptance_1996_transcoder_key runs tests/acceptance/1996/transcoder_key.rs and its one test passes:
+  exit 101
+  warning: patch `fontdb v0.23.0 (<base archive>/vendor/fontdb)` was not used in the crate graph
+  help: Check that the patched package version and available features are compatible
+        with the dependency requirements. If the patch has a different version from
+        what is locked in the Cargo.lock file, run `cargo update` to use the new
+        version. This may also occur with an optional dependency that is not enabled.
+  error: no test target named `acceptance_1996_transcoder_key` in `deep-codecs` package
+  help: available test targets:
+      acceptance_1414_helper_reply
+      acceptance_1414_helper_waits
+      recording_memory
+  
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/transcoder.test.mjs:31:10)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'warning: patch `fontdb v0.23.0 (<base archive>/vendor/fontdb)` was not used in the crate graph\nhelp: Check that the patched package version and available features are compatible\n      with the dependency requirements. If the patch has a different version from\n      what is locked in the Cargo.lock file, run `cargo update` to use the new\n      version. This may also occur with an optional dependency that is not enabled.\nerror: no test target named `acceptance_1996_transcoder_key` in `deep-codecs` package\nhelp: available test targets:\n    acceptance_1414_helper_reply\n    acceptance_1414_helper_waits\n    recording_memory\n',
+    expected: /test result: ok\. 1 passed; 0 failed/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/unmeasured.test.mjs:29:1
+✖ #1996.c4da52aa a kind that registers no delta measure reports a changed output as unmeasured, and the step is INCONCLUSIVE for that tool, never PASS (53.921083ms)
+  AssertionError [ERR_ASSERTION]: the report gives fx-one's text as unmeasured, naming the kind test.plain:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at inconclusive (file://<base archive>/tests/acceptance/1996/unmeasured.test.mjs:20:12)
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/unmeasured.test.mjs:32:3)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1996/unmeasured.test.mjs:35:1
+✖ #1996.c4da52aa an unmeasured change stays INCONCLUSIVE with a break file that names the tool and both versions, naming the kind (36.9815ms)
+  AssertionError [ERR_ASSERTION]: the report gives fx-one's text as unmeasured, naming the kind test.plain:
+  exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '<base archive>/scripts/tool-versions.mjs'
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at inconclusive (file://<base archive>/tests/acceptance/1996/unmeasured.test.mjs:20:12)
+      at TestContext.<anonymous> (file://<base archive>/tests/acceptance/1996/unmeasured.test.mjs:38:3)
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

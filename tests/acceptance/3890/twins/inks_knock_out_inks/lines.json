@@ -1,0 +1,15 @@
+{
+  "crates/deep-gpu-layer/src/marks2d.rs": [
+    {
+      "find": [
+        "                        let marks = marks",
+        "                            .filter(|d| items.contains(d.mark.item()) || knocks(d.mark.item()));",
+        "                        v.coverage(&dev, &queue, &mut own, marks, &knocks, size, cov, options)"
+      ],
+      "wrong": [
+        "                        let others = |item: &str| !items.contains(item) || knocks(item);",
+        "                        v.coverage(&dev, &queue, &mut own, marks, &others, size, cov, options)"
+      ]
+    }
+  ]
+}

@@ -100,18 +100,19 @@ it('answers a web fetch of a recorded page whatever the agent asks of it', async
 });
 
 it("tunnels only to the agent's model endpoint", async () => {
-  // Failed on a tunnel that connected to whatever host the CONNECT named.
-  const listen = async (host: string) => {
-    const server = http.createServer((_req, res) => res.end(`answered by ${host}`));
-    await new Promise<void>((done) => server.listen(0, host, done));
+  // Failed on a tunnel to whatever host the CONNECT named, and on one that let the model's port through at another host.
+  const listen = async (name: string) => {
+    const server = http.createServer((_req, res) => res.end(`answered by ${name}`));
+    await new Promise<void>((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });
     closers.push(() => new Promise<void>((done) => server.close(() => done())));
-    return `${host}:${(server.address() as AddressInfo).port}`;
+    return (server.address() as AddressInfo).port;
   };
-  const model = await listen('127.0.0.2');
-  const other = await listen('127.0.0.3');
+  const modelPort = await listen('the model');
+  const model = `127.0.0.1:${modelPort}`;
+  const other = `127.0.0.1:${await listen('the other')}`;
   const answering = await openAnswering([], model);
   closers.push(() => answering.close());
-  const through = (target: string) => new Promise<string>((done, fail) => {
+  const through = (target: string) => new Promise<string>((done) => {
     const req = request({ host: '127.0.0.1', port: answering.port, method: 'CONNECT', path: target });
     req.on('connect', (res, socket) => {
       if (res.statusCode !== 200) { socket.destroy(); done(`refused ${res.statusCode}`); return; }
@@ -120,11 +121,13 @@ it("tunnels only to the agent's model endpoint", async () => {
       socket.on('end', () => done(text.slice(text.indexOf('\r\n\r\n') + 4)));
       socket.write(`GET / HTTP/1.1\r\nHost: ${target}\r\nConnection: close\r\n\r\n`);
     });
-    req.on('error', fail);
+    req.on('error', (e: NodeJS.ErrnoException) => done(`failed ${e.code ?? e.message}`));
     req.end();
   });
-  expect(await through(model)).toBe('answered by 127.0.0.2');
+  expect(model).not.toBe(other);
+  expect(await through(model)).toBe('answered by the model');
   expect(await through(other)).toBe('refused 403');
+  expect(await through(`127.0.0.2:${modelPort}`)).toBe('refused 403');
 });
 
 it("a served world gives a session the server's instructions at initialize and its up-front mark in the tool list", async () => {

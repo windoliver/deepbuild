@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/channel-text",
   "version": "1.0.0",
-  "digest": "d1:62064cfada63bfa9ebd03aa8d258d6b287bd53df7a3cc6068f1829b57dfbc9c3",
+  "digest": "d1:c6dd533efd5ee051e971c132662d0a28ccf1bf634e0f7ef16b621674c9eb3f09",
   "requires": {
     "preview": [
       "deep.registerChannel",

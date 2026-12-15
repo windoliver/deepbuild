@@ -1,0 +1,10 @@
+{
+  "crates/deep-app/src/hosted.rs": [
+    {
+      "find": [
+        "        at.push_back(now);"
+      ],
+      "wrong": []
+    }
+  ]
+}

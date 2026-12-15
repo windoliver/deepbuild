@@ -1,0 +1,16 @@
+{
+  "#1175.21ce838f": [
+    "clip-ignored",
+    "mask-ignored",
+    "pattern-never-found",
+    "marker-ref-x-zero",
+    "style-class-never-matches"
+  ],
+  "#1175.865b5629": [
+    "verdict-never-passes",
+    "warning-passes"
+  ],
+  "#1175.0c534063": [
+    "style-class-never-matches"
+  ]
+}

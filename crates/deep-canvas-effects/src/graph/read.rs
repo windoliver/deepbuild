@@ -21,6 +21,25 @@ fn carry(name: &str, output: &Value, issues: &mut Vec<Issue>) -> Option<Carry> {
     }
 }
 
+pub fn read_blended(v: &Value) -> Result<Operator, Vec<Issue>> {
+    let Some(replaced) = blend_in(v) else {
+        return read(v);
+    };
+    let mut op = read(&replaced)?;
+    let added = |part: &str| {
+        let had = &v[part];
+        replaced[part]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(k, _)| had.get(k.as_str()).is_none())
+            .map(|(k, _)| k.clone())
+            .collect::<Vec<_>>()
+    };
+    op.blended = added("steps").into_iter().chain(added("inputs")).collect();
+    Ok(op)
+}
+
 /// Reads an operator. Refuses shader text in a field of its own (`operator_source`), unknown
 /// fields and malformed parts (`operator_type`) before any later check runs.
 pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
@@ -480,11 +499,22 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
         })
         .unwrap_or_default();
     let responses = read_responses(o, kind, &inputs, &id, &mut issues);
+    let offset_max = o
+        .get("offset_max")
+        .map(|v| v.as_f64().filter(|m| m.is_finite() && *m >= 0.0));
+    if offset_max == Some(None) {
+        issues.push(Issue::at_path(
+            "operator_type",
+            "offset_max",
+            "offset_max is a length in m, 0 or more",
+        ));
+    }
     if !issues.is_empty() {
         return Err(issues);
     }
     Ok(Operator {
         responses,
+        offset_max: offset_max.flatten(),
         id,
         kind,
         about,
@@ -495,6 +525,7 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
         textures,
         instances,
         blend,
+        blended: BTreeSet::new(),
         declared,
         fallback,
         cost,

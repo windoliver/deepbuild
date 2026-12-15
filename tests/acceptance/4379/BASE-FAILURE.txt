@@ -1,0 +1,64 @@
+Run at the base 9162d8f7b1 on the arm64 reference Mac (Dec 7-8, 2026), the machine shared with other sessions' builds and suites:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=$PWD/target NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 240 -- npx vitest run --root tests/acceptance/4379 --testTimeout=600000 --no-file-parallelism
+
+ Test Files  4 failed (4)
+      Tests  6 failed | 3 passed (9)
+   Duration  1625.30s
+
+Each test, and what the base answers:
+
+ac1-bincode.test.ts
+  FAIL  #4379.f5b0c8a5 the workspace's Cargo.lock resolves no bincode 1.x package
+        AssertionError: bincode 1.x packages in Cargo.lock: expected [ 'bincode 1.3.3' ] to deeply equal []
+        Expected reason: deep-physics-rapier still depends on bincode 1.
+  PASS  #4379.f5b0c8a5 (twin) the lock judge finds bincode 1.3.3 in the Cargo.lock this suite was written at
+
+ac2-cross-machine.test.ts
+  FAIL  #4379.59701363 each golden recorded on the Mac matches on Linux x86_64 step for step, straight and seeking after a fork, on the VBD solver
+        AssertionError: runtime: soft_solver names the VBD solver of crates/deep-physics-vbd:
+          expected 'rapier3d 0.36.1 soft bodies (constrai…' to match /^deep-physics-vbd\b/
+        Expected reason: soft bodies still step on the upstream engine's soft-body solver. No golden or container leg ran.
+  FAIL  #4379.59701363 (twin) a solver that iterates constraints in HashMap order fails the cross-machine golden
+        cargo build --locked -p deep-physics-rapier --bin deep-physics --features deep-physics-vbd/test-hashmap-order failed:
+        error: the package 'deep-physics-rapier' does not contain this feature: deep-physics-vbd/test-hashmap-order
+        Expected reason: no crates/deep-physics-vbd and no planted feature.
+  FAIL  #4379.59701363 (twin) a solver that fuses multiply-adds where the target has FMA fails the cross-machine golden
+        error: the package 'deep-physics-rapier' does not contain this feature: deep-physics-vbd/test-fused-multiply-add
+        Expected reason: as above.
+
+ac3-cloth-budget.test.ts
+  FAIL  #4379.f889cd69 a 1,024-particle net steps under 1.5 ms p95 at 120 Hz, checkpoints and restores under 50 us, at most 64 KB a checkpoint, on the reference Mac at rest
+        AssertionError: runtime: soft_solver names the VBD solver of crates/deep-physics-vbd:
+          expected 'rapier3d 0.36.1 soft bodies (constrai…' to match /^deep-physics-vbd\b/
+        Expected reason: no VBD solver. No timing ran.
+  PASS  #4379.f889cd69 (twin) the merge base's cloth, on the upstream engine's soft bodies, is caught by the checkpoint judge
+        The merge base's probe (deep-physics-rapier at 9162d8f7b1, through the Backend seam, in its base64/JSON form) builds
+        the 32 x 32 net and its checkpoint is caught, read in a verbose rerun of the twin alone (-t twin --reporter=verbose):
+        the merge base's checkpoint of the net: 907694 bytes, restored_same true, continues_same true
+        (907,694 bytes against the 65,536 the criterion allows.)
+
+ac4-rigid-checkpoint.test.ts
+  FAIL  #4379.c0ff1c74 a 200-box pile's checkpoint is at least 5x smaller and its roundtrip at least 5x faster than the merge base's, restoring the same state
+        the pile's checkpoint after 120 steps: 1675830 bytes here, 2234566 bytes at the merge base
+        AssertionError: the checkpoint (1675830 bytes) is at most a fifth of the merge base's 2234566: expected 8379150 to be less than or equal to 2234566
+        Expected reason: at the base the checkout's probe is the merge base's code, so this is criterion 4's twin: the
+        checkout's checkpoint is the raw bincode 1 state of the whole world (1,675,830 bytes; the change side's probe
+        takes Checkpoint.state as it is), and the base's full-world bincode 1 + base64/JSON text is 2,234,566 bytes.
+        A change passes at or under 446,913 bytes. The base's restored world equals the straight run bit for bit and steps
+        on as it does (restored_same, continues_same), so the probe's roundtrip judge passes the base's codec.
+  PASS  #4379.c0ff1c74 the #2009, #1918, #1919, #1921 and #4039 suites are unchanged from the merge base and their checkpoint files pass
+        No file differs from the merge base; no tests/acceptance/4039* folder exists; 2009/ac4-interface, 1918/ac1-channel-targets
+        and 1921/ac5-seek-columns pass. It holds at the base by construction: it guards the change.
+
+The base's roundtrip time for criterion 4 (the merge base's measured reading). After the first run, ac4's first test was
+changed to take its timed reading before judging the size, so the base's roundtrip would be recorded, and rerun alone:
+
+  node scripts/throttle.mjs test --wait 240 -- npx vitest run --root tests/acceptance/4379 ac3-cloth-budget.test.ts ac4-rigid-checkpoint.test.ts -t "twin|200-box" ...
+
+  Its timed grant (`throttle.mjs timed`, which waits for every slot to empty) did not arrive in 39 minutes on the loaded
+  machine, so the waiting request, this test's own child, was stopped by its PID and the test failed:
+  AssertionError: BLOCKED: measure.mjs ratio <...>/probe-change/... <...>/probe-base/... <tmp>/deep-4379-pile-... exited null
+  The base's roundtrip time is INCONCLUSIVE here: not read. The test reads it beside the change's on every run, in the
+  same timed grant, so the 5x judge never depends on a recorded number.

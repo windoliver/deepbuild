@@ -1,0 +1,26 @@
+[
+  {
+    "name": "blur-move.apng",
+    "bytes": 15710,
+    "sha256": "92b73525dca1a95cce2bc037bf4f0f2c72d0a77635d0ea50af9ffc837da06544",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "car-lines-blur.png",
+    "bytes": 1283224,
+    "sha256": "a189e4feb6dd243e64e6021252322c2c6a7ff7331448c75f1827450101fe1800",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "still-16-samples.png",
+    "bytes": 15110,
+    "sha256": "def9ba5a1503668a4642e5fba004c836c587094982dce2c48d34b6400949c89b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "walker-velocity.png",
+    "bytes": 46277,
+    "sha256": "71515323233701f01231c28e9f15feadcb7250d8799aff1bff2588bfd80aec81",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

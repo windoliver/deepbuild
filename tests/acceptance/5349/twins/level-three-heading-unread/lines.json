@@ -1,0 +1,13 @@
+{
+  "scripts/proof-change.mjs": [
+    {
+      "find": [
+        "  if (body === null) return { number, word, blocked: `cannot read issue #${number}` };"
+      ],
+      "wrong": [
+        "  if (body === null) return { number, word, blocked: `cannot read issue #${number}` };",
+        "  body = body.replace(/^###(?=\\s+Acceptance criteria\\s*$)/gm, '####');"
+      ]
+    }
+  ]
+}

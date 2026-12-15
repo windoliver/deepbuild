@@ -1,0 +1,604 @@
+{
+ "date": "2026-12-10T01:01:12.868Z",
+ "machine": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "cpus": 18,
+  "memory_gb": 64,
+  "os": "Darwin 27.2.0 (macOS 27.2)",
+  "node": "v26.14.0",
+  "canvas_core": "target/debug/deep-show",
+  "commit": "f982cff48a0c1cdc98563f372df7d7b267f1085e"
+ },
+ "load": {
+  "start": [
+   49.3,
+   32.68,
+   21.56
+  ],
+  "end": [
+   44.45,
+   32.19,
+   21.52
+  ]
+ },
+ "calls": [
+  {
+   "session": "75b809c2-89ca-442b-87a9-7474926c6a03",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000007",
+   "arrivedMs": 1796864483438.0745,
+   "startedMs": 1796864483833.789,
+   "repliedMs": 1796864483882.6013,
+   "outcome": "presented",
+   "code": null,
+   "held": 1,
+   "parts": {
+    "hub": 25.75146484375,
+    "behind": 1.734375,
+    "world": 368.0400390625
+   },
+   "sentMs": 1796864483340.1577,
+   "answeredMs": 1796864483884.2407
+  },
+  {
+   "session": "463ccfea-bb9c-4dce-8ce7-ffc7db059c52",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000029",
+   "arrivedMs": 1796864483442.5715,
+   "startedMs": 1796864483883.1577,
+   "repliedMs": 1796864483888.3047,
+   "outcome": "presented",
+   "code": null,
+   "held": 2,
+   "parts": {
+    "hub": 21.64013671875,
+    "behind": 418.946044921875,
+    "world": 0
+   },
+   "sentMs": 1796864483340.3345,
+   "answeredMs": 1796864483889.615
+  },
+  {
+   "session": "f9e8a85f-2fc7-419a-8834-52b38983f179",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000027",
+   "arrivedMs": 1796864483443.76,
+   "startedMs": 1796864483888.5698,
+   "repliedMs": 1796864483891.573,
+   "outcome": "presented",
+   "code": null,
+   "held": 3,
+   "parts": {
+    "hub": 20.51025390625,
+    "behind": 424.299560546875,
+    "world": 0
+   },
+   "sentMs": 1796864483340.3218,
+   "answeredMs": 1796864483892.899
+  },
+  {
+   "session": "933418f4-2096-411e-8f64-a7a64dcab1e1",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000001",
+   "arrivedMs": 1796864483444.5999,
+   "startedMs": 1796864483892.0227,
+   "repliedMs": 1796864483894.9426,
+   "outcome": "presented",
+   "code": null,
+   "held": 4,
+   "parts": {
+    "hub": 19.789306640625,
+    "behind": 427.633544921875,
+    "world": 0
+   },
+   "sentMs": 1796864483339.9995,
+   "answeredMs": 1796864483896.2344
+  },
+  {
+   "session": "64572a71-8bc9-40ac-8d4f-8d7abe5406bd",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000017",
+   "arrivedMs": 1796864483445.4382,
+   "startedMs": 1796864483895.3035,
+   "repliedMs": 1796864483898.1157,
+   "outcome": "presented",
+   "code": null,
+   "held": 5,
+   "parts": {
+    "hub": 19.0087890625,
+    "behind": 430.8564453125,
+    "world": 0
+   },
+   "sentMs": 1796864483340.2366,
+   "answeredMs": 1796864483899.3826
+  },
+  {
+   "session": "d7263625-fd6e-43bb-84fd-acc928fc4eaa",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000023",
+   "arrivedMs": 1796864483446.9841,
+   "startedMs": 1796864483898.4324,
+   "repliedMs": 1796864483901.3508,
+   "outcome": "presented",
+   "code": null,
+   "held": 6,
+   "parts": {
+    "hub": 17.5048828125,
+    "behind": 433.943359375,
+    "world": 0
+   },
+   "sentMs": 1796864483340.2942,
+   "answeredMs": 1796864483902.4583
+  },
+  {
+   "session": "3da37e12-5c1c-429f-8371-0b908b2ddd5f",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000005",
+   "arrivedMs": 1796864483447.948,
+   "startedMs": 1796864483901.6248,
+   "repliedMs": 1796864483904.58,
+   "outcome": "presented",
+   "code": null,
+   "held": 7,
+   "parts": {
+    "hub": 16.582763671875,
+    "behind": 437.093994140625,
+    "world": 0
+   },
+   "sentMs": 1796864483340.141,
+   "answeredMs": 1796864483905.9214
+  },
+  {
+   "session": "d4fadf44-3d5a-4f1c-8983-9b89ddd7983f",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000025",
+   "arrivedMs": 1796864483448.989,
+   "startedMs": 1796864483904.8599,
+   "repliedMs": 1796864483907.6992,
+   "outcome": "presented",
+   "code": null,
+   "held": 8,
+   "parts": {
+    "hub": 15.584716796875,
+    "behind": 440.2861328125,
+    "world": 0
+   },
+   "sentMs": 1796864483340.309,
+   "answeredMs": 1796864483908.9316
+  },
+  {
+   "session": "1ff8f18a-e78d-4bec-8e52-c388bc2453a2",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000011",
+   "arrivedMs": 1796864483451.153,
+   "startedMs": 1796864483908.0737,
+   "repliedMs": 1796864483910.8354,
+   "outcome": "presented",
+   "code": null,
+   "held": 9,
+   "parts": {
+    "hub": 13.463134765625,
+    "behind": 443.45751953125,
+    "world": 0
+   },
+   "sentMs": 1796864483340.1904,
+   "answeredMs": 1796864483912.2966
+  },
+  {
+   "session": "258368d0-ae0b-40f6-825b-d75ea1449939",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000019",
+   "arrivedMs": 1796864483452.1711,
+   "startedMs": 1796864483911.1858,
+   "repliedMs": 1796864483914.205,
+   "outcome": "presented",
+   "code": null,
+   "held": 10,
+   "parts": {
+    "hub": 12.49609375,
+    "behind": 446.5185546875,
+    "world": 0
+   },
+   "sentMs": 1796864483340.2605,
+   "answeredMs": 1796864483915.4185
+  },
+  {
+   "session": "1e37da0f-5918-47cb-894d-cfaf07f70d5f",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000015",
+   "arrivedMs": 1796864483453.209,
+   "startedMs": 1796864483914.5457,
+   "repliedMs": 1796864483917.3755,
+   "outcome": "presented",
+   "code": null,
+   "held": 11,
+   "parts": {
+    "hub": 11.5087890625,
+    "behind": 449.827880859375,
+    "world": 0
+   },
+   "sentMs": 1796864483340.2207,
+   "answeredMs": 1796864483918.3372
+  },
+  {
+   "session": "ab594d3f-d5b4-45d1-8615-fe4f261c9f84",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000013",
+   "arrivedMs": 1796864483454.1238,
+   "startedMs": 1796864483917.59,
+   "repliedMs": 1796864483920.2861,
+   "outcome": "presented",
+   "code": null,
+   "held": 12,
+   "parts": {
+    "hub": 10.63134765625,
+    "behind": 452.8349609375,
+    "world": 0
+   },
+   "sentMs": 1796864483340.2058,
+   "answeredMs": 1796864483921.3533
+  },
+  {
+   "session": "32101912-5538-4d84-8c98-54fc5ecf663e",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000021",
+   "arrivedMs": 1796864483455.1643,
+   "startedMs": 1796864483920.5107,
+   "repliedMs": 1796864483923.4075,
+   "outcome": "presented",
+   "code": null,
+   "held": 13,
+   "parts": {
+    "hub": 9.62451171875,
+    "behind": 455.721923828125,
+    "world": 0
+   },
+   "sentMs": 1796864483340.279,
+   "answeredMs": 1796864483924.58
+  },
+  {
+   "session": "53403b46-1f5e-449e-8dca-0a963f52f044",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000003",
+   "arrivedMs": 1796864483455.9973,
+   "startedMs": 1796864483923.731,
+   "repliedMs": 1796864483926.528,
+   "outcome": "presented",
+   "code": null,
+   "held": 14,
+   "parts": {
+    "hub": 8.827392578125,
+    "behind": 458.90625,
+    "world": 0
+   },
+   "sentMs": 1796864483340.1191,
+   "answeredMs": 1796864483927.5947
+  },
+  {
+   "session": "f443d306-e26b-43d7-88e8-94829b952d15",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000009",
+   "arrivedMs": 1796864483456.72,
+   "startedMs": 1796864483926.796,
+   "repliedMs": 1796864483929.6306,
+   "outcome": "presented",
+   "code": null,
+   "held": 15,
+   "parts": {
+    "hub": 8.13818359375,
+    "behind": 461.937744140625,
+    "world": 0
+   },
+   "sentMs": 1796864483340.1753,
+   "answeredMs": 1796864483930.6191
+  },
+  {
+   "session": "7e2162df-8c2f-4660-8459-cbc3bf00bd7f",
+   "kind": "revision",
+   "doc": "01JC3200000000000000000032",
+   "arrivedMs": 1796864483955.6648,
+   "startedMs": 1796864483960.9456,
+   "repliedMs": 1796864484014.1929,
+   "outcome": "presented",
+   "code": null,
+   "held": 16,
+   "parts": {
+    "hub": 4.900146484375,
+    "behind": 0.380615234375,
+    "world": 0
+   },
+   "sentMs": 1796864483930.6274,
+   "answeredMs": 1796864484030.5474
+  },
+  {
+   "session": "933418f4-2096-411e-8f64-a7a64dcab1e1",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000001",
+   "arrivedMs": 1796864484034.5034,
+   "startedMs": 1796864484840.063,
+   "repliedMs": 1796864484846.4539,
+   "outcome": "applied",
+   "code": null,
+   "held": 17,
+   "parts": {
+    "hub": 0.420166015625,
+    "behind": 805.139404296875,
+    "world": 0
+   },
+   "sentMs": 1796864484033.2324,
+   "answeredMs": 1796864484847.7175
+  },
+  {
+   "session": "7e2162df-8c2f-4660-8459-cbc3bf00bd7f",
+   "kind": "render_back_3d",
+   "doc": "01JC3200000000000000000032",
+   "arrivedMs": 1796864484031.3428,
+   "startedMs": 1796864484031.7664,
+   "repliedMs": 1796864484739.688,
+   "planted": true,
+   "outcome": "presented",
+   "code": null,
+   "held": 16,
+   "parts": {
+    "hub": 0.30224609375,
+    "behind": 0.121337890625,
+    "world": 0
+   },
+   "sentMs": 1796864484030.653,
+   "answeredMs": 1796864484847.904
+  },
+  {
+   "session": "53403b46-1f5e-449e-8dca-0a963f52f044",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000003",
+   "arrivedMs": 1796864484035.0125,
+   "startedMs": 1796864484846.715,
+   "repliedMs": 1796864484848.4497,
+   "outcome": "applied",
+   "code": null,
+   "held": 18,
+   "parts": {
+    "hub": 0.129638671875,
+    "behind": 811.572998046875,
+    "world": 0
+   },
+   "sentMs": 1796864484033.3203,
+   "answeredMs": 1796864484849.5342
+  },
+  {
+   "session": "3da37e12-5c1c-429f-8371-0b908b2ddd5f",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000005",
+   "arrivedMs": 1796864484035.1802,
+   "startedMs": 1796864484848.7422,
+   "repliedMs": 1796864484849.5396,
+   "outcome": "applied",
+   "code": null,
+   "held": 19,
+   "parts": {
+    "hub": 0.102783203125,
+    "behind": 813.459228515625,
+    "world": 0
+   },
+   "sentMs": 1796864484033.3386,
+   "answeredMs": 1796864484850.7876
+  },
+  {
+   "session": "75b809c2-89ca-442b-87a9-7474926c6a03",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000007",
+   "arrivedMs": 1796864484035.3184,
+   "startedMs": 1796864484849.9512,
+   "repliedMs": 1796864484850.7222,
+   "outcome": "applied",
+   "code": null,
+   "held": 20,
+   "parts": {
+    "hub": 0.0830078125,
+    "behind": 814.5498046875,
+    "world": 0
+   },
+   "sentMs": 1796864484033.355,
+   "answeredMs": 1796864484851.737
+  },
+  {
+   "session": "f443d306-e26b-43d7-88e8-94829b952d15",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000009",
+   "arrivedMs": 1796864484035.4348,
+   "startedMs": 1796864484851.0054,
+   "repliedMs": 1796864484852.275,
+   "outcome": "applied",
+   "code": null,
+   "held": 21,
+   "parts": {
+    "hub": 0.08642578125,
+    "behind": 815.484130859375,
+    "world": 0
+   },
+   "sentMs": 1796864484033.3674,
+   "answeredMs": 1796864484853.4429
+  },
+  {
+   "session": "ab594d3f-d5b4-45d1-8615-fe4f261c9f84",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000013",
+   "arrivedMs": 1796864484035.5515,
+   "startedMs": 1796864484852.5305,
+   "repliedMs": 1796864484853.3079,
+   "outcome": "applied",
+   "code": null,
+   "held": 22,
+   "parts": {
+    "hub": 0.068603515625,
+    "behind": 816.910400390625,
+    "world": 0
+   },
+   "sentMs": 1796864484033.4766,
+   "answeredMs": 1796864484854.4988
+  },
+  {
+   "session": "1ff8f18a-e78d-4bec-8e52-c388bc2453a2",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000011",
+   "arrivedMs": 1796864484035.651,
+   "startedMs": 1796864484853.5898,
+   "repliedMs": 1796864484854.3718,
+   "outcome": "applied",
+   "code": null,
+   "held": 23,
+   "parts": {
+    "hub": 0.105224609375,
+    "behind": 817.833740234375,
+    "world": 0
+   },
+   "sentMs": 1796864484033.413,
+   "answeredMs": 1796864484855.4812
+  },
+  {
+   "session": "64572a71-8bc9-40ac-8d4f-8d7abe5406bd",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000017",
+   "arrivedMs": 1796864484035.7947,
+   "startedMs": 1796864484854.731,
+   "repliedMs": 1796864484855.5256,
+   "outcome": "applied",
+   "code": null,
+   "held": 24,
+   "parts": {
+    "hub": 0.080078125,
+    "behind": 818.856201171875,
+    "world": 0
+   },
+   "sentMs": 1796864484033.5923,
+   "answeredMs": 1796864484856.4272
+  },
+  {
+   "session": "258368d0-ae0b-40f6-825b-d75ea1449939",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000019",
+   "arrivedMs": 1796864484035.9204,
+   "startedMs": 1796864484855.762,
+   "repliedMs": 1796864484856.4778,
+   "outcome": "applied",
+   "code": null,
+   "held": 25,
+   "parts": {
+    "hub": 0.3466796875,
+    "behind": 819.494873046875,
+    "world": 0
+   },
+   "sentMs": 1796864484033.617,
+   "answeredMs": 1796864484857.6992
+  },
+  {
+   "session": "1e37da0f-5918-47cb-894d-cfaf07f70d5f",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000015",
+   "arrivedMs": 1796864484036.311,
+   "startedMs": 1796864484856.8367,
+   "repliedMs": 1796864484857.619,
+   "outcome": "applied",
+   "code": null,
+   "held": 26,
+   "parts": {
+    "hub": 0.079833984375,
+    "behind": 820.44580078125,
+    "world": 0
+   },
+   "sentMs": 1796864484033.496,
+   "answeredMs": 1796864484858.634
+  },
+  {
+   "session": "32101912-5538-4d84-8c98-54fc5ecf663e",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000021",
+   "arrivedMs": 1796864484036.4878,
+   "startedMs": 1796864484857.9236,
+   "repliedMs": 1796864484858.677,
+   "outcome": "applied",
+   "code": null,
+   "held": 27,
+   "parts": {
+    "hub": 0.308837890625,
+    "behind": 821.126953125,
+    "world": 0
+   },
+   "sentMs": 1796864484033.644,
+   "answeredMs": 1796864484859.7415
+  },
+  {
+   "session": "d7263625-fd6e-43bb-84fd-acc928fc4eaa",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000023",
+   "arrivedMs": 1796864484036.8538,
+   "startedMs": 1796864484858.9355,
+   "repliedMs": 1796864484861.406,
+   "outcome": "applied",
+   "code": null,
+   "held": 28,
+   "parts": {
+    "hub": 0.255859375,
+    "behind": 821.825927734375,
+    "world": 0
+   },
+   "sentMs": 1796864484033.658,
+   "answeredMs": 1796864484862.5688
+  },
+  {
+   "session": "d4fadf44-3d5a-4f1c-8983-9b89ddd7983f",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000025",
+   "arrivedMs": 1796864484037.169,
+   "startedMs": 1796864484861.731,
+   "repliedMs": 1796864484862.6008,
+   "outcome": "applied",
+   "code": null,
+   "held": 29,
+   "parts": {
+    "hub": 0.09228515625,
+    "behind": 824.4697265625,
+    "world": 0
+   },
+   "sentMs": 1796864484033.6924,
+   "answeredMs": 1796864484863.7263
+  },
+  {
+   "session": "f9e8a85f-2fc7-419a-8834-52b38983f179",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000027",
+   "arrivedMs": 1796864484037.296,
+   "startedMs": 1796864484862.8984,
+   "repliedMs": 1796864484863.7432,
+   "outcome": "applied",
+   "code": null,
+   "held": 30,
+   "parts": {
+    "hub": 0.1015625,
+    "behind": 825.5009765625,
+    "world": 0
+   },
+   "sentMs": 1796864484033.705,
+   "answeredMs": 1796864484864.7607
+  },
+  {
+   "session": "463ccfea-bb9c-4dce-8ce7-ffc7db059c52",
+   "kind": "patch",
+   "doc": "01JC3200000000000000000029",
+   "arrivedMs": 1796864484037.4338,
+   "startedMs": 1796864484864.028,
+   "repliedMs": 1796864484864.792,
+   "outcome": "applied",
+   "code": null,
+   "held": 31,
+   "parts": {
+    "hub": 0.089599609375,
+    "behind": 826.504638671875,
+    "world": 0
+   },
+   "sentMs": 1796864484033.7288,
+   "answeredMs": 1796864484865.4487
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+Fails to build at the base, as expected: deep_shell doesn't exist there, so every probe-driven test in tests/acceptance/1550/wrap.test.ts and tests/acceptance/1550/redraft/wrap.test.ts would fail BLOCKED with these words.
+Base: origin/main 66ea68178, run 2026-12-06T20:19:11Z, with crates/deep-replica/Cargo.toml's two [[example]] paths pointed at this folder for the run and put back after.
+$ node scripts/throttle.mjs test --wait 30 -- scripts/lease cargo build --locked -p deep-replica --features env-plants --example acceptance_1550_probe --example acceptance_1550_redraft_probe
+(573 Compiling lines and the vendored crates' warnings left out.)
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-replica --features env-plants --example acceptance_1550_probe --example acceptance_1550_redraft_probe` runs under the throttle's grant with no lease
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+ --> crates/deep-replica/../../tests/acceptance/1550-redraft-4382/rows_probe.rs:4:5
+  |
+4 | use deep_shell::ui::{font, px, SharedString, TextRun, TextSystem, WindowTextSystem};
+  |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+  |
+  = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+ --> crates/deep-replica/../../tests/acceptance/1550-redraft-4382/probe.rs:4:5
+  |
+4 | use deep_shell::ui::{
+  |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+  |
+  = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+For more information about this error, try `rustc --explain E0433`.
+error: could not compile `deep-replica` (example "acceptance_1550_redraft_probe") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `deep-replica` (example "acceptance_1550_probe") due to 1 previous error
+exit 101

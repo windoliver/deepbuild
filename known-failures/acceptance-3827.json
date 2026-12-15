@@ -1,0 +1,32 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/3827/idle.test.ts › #3827.a40dfadf after five idle minutes with no call a process is left for each of the 6 packages that hold a stream source or a listening channel, and for none of the 8 that hold nothing open",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/3827-redraft-1582a/ and tests/acceptance/3827-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/3827-redraft-1582b/idle.test.ts"
+    },
+    {
+      "id": "tests/acceptance/3827/idle.test.ts › #3827.a40dfadf the reading at five idle minutes lists every one of the 14 packages, with its process's footprint or as asleep",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/3827-redraft-1582a/ and tests/acceptance/3827-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/3827-redraft-1582b/idle.test.ts"
+    },
+    {
+      "id": "tests/acceptance/3827/idle.test.ts › #3827.7ed4f5d1 the summed footprint of package processes on that hub at ten idle minutes has fallen from the 14 processes' by at least what the 8 packages that hold nothing open held",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/3827-redraft-1582a/ and tests/acceptance/3827-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/3827-redraft-1582b/idle.test.ts"
+    },
+    {
+      "id": "tests/acceptance/3827/idle.test.ts › #3827.00fa5c84 #3827.71ed2410 a package that holds a stream source or a listening channel open keeps its process over an hour with no call",
+      "note": "",
+      "reason": "retired by #1582: the shipped channels now call their real providers (paseo's plugin, Slack, Resend, Twilio) and install only on their provider's recorded run, and the paseo channel is no longer a device, so this test, which installs a shipped channel against #65's stand-in provider, fails on that protocol and not on what it tests; tests/acceptance/3827-redraft-1582a/ and tests/acceptance/3827-redraft-1582b/ are its tests, installing the base's channel code as packages of their own. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1582a and 1582b, 2026-12-09)",
+      "redraft": "tests/acceptance/3827-redraft-1582b/idle.test.ts"
+    }
+  ]
+}

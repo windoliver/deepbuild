@@ -15,14 +15,16 @@ use deep_canvas::ops;
 use crate::scene::{num, Camera, Refused};
 
 mod chains;
-use chains::{cover_uses, map_use};
-pub use chains::{Chain, MapUse, MapUses};
+use chains::{cover_uses, map_use, operator_use};
+pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{shadowed, Contact, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
-use frustum::frustum;
+use frustum::{dot, frustum, sub};
+mod key;
+pub use key::{key_sun, key_sun_of, BINDS_FIRST_SUN, PLANTED_SUNS, SWAPS_SHADOW_IDS};
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -274,10 +276,9 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
         let inputs =
             s.op.as_ref()
                 .and_then(|o| o.item["params"]["inputs"].as_object());
-        for (_, i) in inputs.into_iter().flatten() {
-            if let Some(sha) = i["from"]["texture"].as_str() {
-                map_use(&mut out, &sha.to_ascii_lowercase(), "operator", None);
-            }
+        let lobes = s.op.as_ref().is_some_and(|o| o.lobe_inputs);
+        for (name, i) in inputs.into_iter().flatten() {
+            operator_use(&mut out, &i["from"]["texture"], name, lobes);
         }
         let Some(m) = &s.maps else { continue };
         for (field, slot) in m.slots() {
@@ -288,7 +289,12 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
         }
     }
     // An image mark's picture (#1992), color as a base color map is.
-    for i in scene.layers.iter().flat_map(|l| &l.images) {
+    for i in scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.images)
+        .filter(|i| !i.asset.is_empty())
+    {
         map_use(&mut out, &i.asset, "base_color", None);
     }
     cover_uses(&mut out, &scene.covers);
@@ -363,7 +369,7 @@ pub fn map_field(doc: &Value, sha: &str) -> Option<String> {
 
 /// One map field: a SHA-256, or `{sha256, uv, transform: {offset, scale, rotation: deg}, wrap,
 /// filter_taps}`; refused at its field's path.
-fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
+pub(crate) fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
     let bad = |k: &str| Refused {
         code: "out_of_range",
         path: if k.is_empty() {
@@ -584,6 +590,7 @@ pub struct Light {
     /// Whether it names no `range`, so its range follows the shot's exposure.
     pub auto_range: bool,
     pub emission: Option<u32>,
+    pub function: Option<crate::light_fn::LightFunction>,
 }
 
 /// A light's IES table: its layer in the scene's distributions, what its values are multiplied by
@@ -981,65 +988,8 @@ pub fn light(
         fill: params.get("fill").and_then(Value::as_bool).unwrap_or(false),
         auto_range: kind != LightKind::Sun && num(params.get("range")).is_none(),
         emission: None,
+        function: None,
     })
-}
-
-/// The shadows a view keeps: each light by its index with the share of its shadow the policy
-/// keeps, and the ones asking that lost theirs, by ID.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shadowed {
-    pub kept: Vec<(usize, f64)>,
-    pub dropped: Vec<String>,
-}
-
-/// The lights `policy` shades that cast a shadow this view, by the policy's order: the first sun
-/// asking for one, and the top spots and the top point and area lights the budget holds. A shadow
-/// near its cap fades by score across the margin, and a light the cut has begun to dim loses its
-/// shadow first; either way it's reported by ID, never silent.
-pub fn shadowed(lights: &[Light], policy: &Policy, budget: &Shadowing, scores: &[f64]) -> Shadowed {
-    let mut out = Shadowed::default();
-    let (mut sun, mut spots, mut points) = (false, Vec::new(), Vec::new());
-    let mut cuts = [None, None];
-    for &(i, weight) in &policy.shaded {
-        let l = &lights[i];
-        if !l.shadow {
-            continue;
-        }
-        // Shadow tiles hold every shaded light's shadow (#2034).
-        if budget.tiles && l.kind != LightKind::Sun {
-            out.kept.push((i, 1.0));
-            continue;
-        }
-        let (list, cap, group): (&mut Vec<usize>, usize, usize) = match l.kind {
-            LightKind::Sun => {
-                if std::mem::replace(&mut sun, true) {
-                    out.dropped.push(l.id.clone());
-                } else {
-                    out.kept.push((i, 1.0));
-                }
-                continue;
-            }
-            LightKind::Spot => (&mut spots, budget.spots, 0),
-            _ => (&mut points, budget.points, 1),
-        };
-        if weight >= 1.0 && list.len() < cap {
-            list.push(i);
-        } else {
-            out.dropped.push(l.id.clone());
-            cuts[group] = cuts[group].or(Some(scores[i]));
-        }
-    }
-    for (list, cut) in [spots, points].iter().zip(cuts) {
-        for &i in list {
-            let share = cut.map_or(1.0, |c| ((scores[i] - c) / (c * MARGIN)).clamp(0.0, 1.0));
-            if share > 0.0 {
-                out.kept.push((i, share));
-            } else {
-                out.dropped.push(lights[i].id.clone());
-            }
-        }
-    }
-    out
 }
 
 /// The lights a view shades, with each one's weight, and the ones its budget left out, by ID.
@@ -1146,14 +1096,6 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
             }) * ops::pow(2.0, l.priority)
         })
         .collect()
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[cfg(test)]
@@ -1270,7 +1212,8 @@ mod tests {
         ];
         let p = policy(&lights, &cam);
         let budget = Shadowing::named();
-        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam));
+        let key = key_sun(&lights).map(|i| lights[i].id.as_str());
+        let got = shadowed(&lights, &p, &budget, &scores(&lights, &cam), key);
         let kept: Vec<usize> = got.kept.iter().map(|k| k.0).collect();
         let dropped = got.dropped;
         let ids: Vec<&str> = kept.iter().map(|&i| lights[i].id.as_str()).collect();
@@ -1304,6 +1247,7 @@ mod tests {
         crate::scene::evaluate(&doc, 0, &look, &mut crate::scene::Labels::new())
             .expect("evaluates")
             .camera
+            .clone()
     }
 
     #[test]

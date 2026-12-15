@@ -1,0 +1,466 @@
+#4382 acceptance suite at the base 17595a62f, Mac17,10 (M5 Max), CARGO_TARGET_DIR this worktree's target/.
+Command: node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 --test-skip-pattern="AC6 the #" removed platforms suites budgets hover card (tests/acceptance/4382/*.test.mjs)
+Not run at the base:
+- build.test.mjs (AC2 clean release build >= 50% faster): two clean release builds of deep-app (merge base and head); the base's release build alone took 26 min here, so two clean builds don't fit the job's time box. At the base there is no shell change to compare.
+- suites.test.mjs's suite runs (AC6, nine real-app suites): hours of real-window lanes, each with its own base record; at the base the code is main's, unchanged. Only the unchanged-from-base check ran.
+Expected at the base: AC1 fails (gpui crates, vendored forks, 1095 packages); AC2 fails on Mac17,10 (cold start ~170 ms, idle CPU 0.15%, idle RSS 89-135 MB, stripped 45.6 MB) and is BLOCKED for Mac15,12; AC3 and AC4 fail (deep-replica has no --rows, --hover or --cover); AC5 fails (no deep-shell, Metal/HLSL handoff shaders in vendor/) and is BLOCKED for Linux and Windows; AC6's unchanged check passes (it is the base). The #339 card-input suite passes at the base, as a no-regression check should.
+
+﹣ #4382 AC2 on Mac15,12 the release deep-app reports its first frame within 150 ms of spawn, five runs after warm-up (1561630.141583ms) # BLOCKED: cold start ms is judged on Mac15,12; this Mac is Mac17,10
+﹣ #4382 AC2 on Mac15,12 the still deep-app window uses at most 0.05% of a core over 20 s (150235.321542ms) # BLOCKED: idle CPU % is judged on Mac15,12; this Mac is Mac17,10
+﹣ #4382 AC2 on Mac15,12 the still deep-app window holds at most 40 MB resident (119.083ms) # BLOCKED: idle RSS MB is judged on Mac15,12; this Mac is Mac17,10
+✖ #4382 AC2 on Mac17,10 the release deep-app reports its first frame within 150 ms of spawn, five runs after warm-up (120.523875ms)
+ℹ cold start ms: 168.995, 169.439, 173.598, 170.196, 174.691 against 150 on Mac17,10, thermal nominal, idle [5245,4078,2434,2344,3074]: FAIL
+✖ #4382 AC2 on Mac17,10 the still deep-app window uses at most 0.05% of a core over 20 s (130.563625ms)
+ℹ idle CPU %: 0.200, 0.150, 0.150, 0.150, 0.150 against 0.05 on Mac17,10, thermal nominal, idle [3880,4027,4119,9712,9569]: FAIL
+✖ #4382 AC2 on Mac17,10 the still deep-app window holds at most 40 MB resident (119.08075ms)
+ℹ idle RSS MB: 89.000, 96.844, 122.297, 135.125, 118.750 against 40 on Mac17,10, thermal nominal, idle [3880,4027,4119,9712,9569]: FAIL
+✖ #4382 AC2 the stripped release deep-app is at most 25 MB (137.881416ms)
+ℹ stripped deep-app 47799960 B
+✔ #4382 AC2 planted: a program that reports its first frame after 300 ms reads over 150 ms cold start (402.313208ms)
+✔ #4382 AC2 planted: a program that redraws every 16 ms while still reads over 0.05% idle CPU (6015.5835ms)
+✔ #4382 AC2 planted: a program holding 64 MB while still reads over 40 MB resident (3016.303875ms)
+✖ #4382 AC4 a panel layer composed over the Needs you page sits in a band strictly under the question card, and the card is on top at its centre and corners (560809.390292ms)
+✖ #4382 AC4 a canvas layer composed over the Needs you page sits in a band strictly under the question card, and the card is on top at its centre and corners (8.251ms)
+✖ #4382 AC4 planted: a panel layer that overrides the question card's z-band fails (32158.50025ms)
+✖ #4382 AC4 the replica's 1,000-row list exposes every row with its stable element id and its AXIndex, the same in two runs (7.547125ms)
+✔ #4382 AC4 the #339 card-input suite, unchanged, passes on the new shell (82.56425ms)
+✖ #4382 AC3 moving the pointer down 40 rows of a 1,000-row session list repaints only the row left and the row entered, by the replica's views-repainted counter and damage rects (2159.382958ms)
+✖ #4382 AC3 planted: a shell that invalidates the root on hover fails, its repaints naming views beyond the two rows (2147.173667ms)
+✖ #4382 AC5 deep-app links deep-shell, and deep-shell sits on winit, wgpu 30, taffy 0.14 and accesskit in Cargo.lock (2.679041ms)
+✖ #4382 AC5 no Metal or HLSL handoff shader is left in crates/ or vendor/, and no surface handoff in deep-gpu's surface, deep-shell or deep-app (35.942125ms)
+✔ #4382 AC5 planted: the base tree is found holding the Metal and HLSL handoff shaders and deep-gpu's IOSurface/DXGI handoff (3755.427083ms)
+✖ #4382 AC5 on darwin the release deep-app builds and the replica renders the first screen and a 3D canvas natively on metal (2735.784333ms)
+﹣ #4382 AC5 on linux the release deep-app builds and the replica renders the first screen and a 3D canvas natively on vulkan (0.063083ms) # BLOCKED: needs linux hardware; this is darwin
+﹣ #4382 AC5 on win32 the release deep-app builds and the replica renders the first screen and a 3D canvas natively on dx12 or vulkan (0.023833ms) # BLOCKED: needs win32 hardware; this is darwin
+✖ #4382 AC1 Cargo.lock holds no gpui-*, wgpu@29, cocoa@0.25/0.26, objc2@0.5, cosmic-text, taffy@0.13 or resvg package (2.935375ms)
+✖ #4382 AC1 vendor/ holds no gpui-pre*, gpui-* or accesskit_macos fork and no resvg, and .cargo/config.toml patches none in (0.257125ms)
+✖ #4382 AC1 the root Cargo.lock holds fewer than 350 packages (1.094708ms)
+✔ #4382 AC1 planted: the base commit's Cargo.lock, vendor/ and .cargo/config.toml are found holding the retired crates and forks (43.826917ms)
+✔ #4382 AC6 the named app and replica suites are unchanged from the base (20.702792ms)
+ℹ suites the base holds: 1002 1003 1100 1172 1454 1477 1482 1550 1551; none at the base for 1453
+ℹ tests 28
+ℹ suites 0
+ℹ pass 7
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 5
+ℹ todo 0
+ℹ duration_ms 2326519.898875
+
+✖ failing tests:
+
+test at tests/acceptance/4382/budgets.test.mjs:26:3
+✖ #4382 AC2 on Mac17,10 the release deep-app reports its first frame within 150 ms of spawn, five runs after warm-up (120.523875ms)
+  AssertionError [ERR_ASSERTION]: cold start ms reads 168.99487500009127, 169.43904200010002, 173.59799999999814, 170.1964999998454, 174.69120800006203 against 150: all five runs are over 150 by more than the 5.0% margin
+  
+  'FAIL' !== 'PASS'
+  
+      at judgeOnModel (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/helpers.mjs:145:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/budgets.test.mjs:27:5)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/budgets.test.mjs:30:3
+✖ #4382 AC2 on Mac17,10 the still deep-app window uses at most 0.05% of a core over 20 s (130.563625ms)
+  AssertionError [ERR_ASSERTION]: idle CPU % reads 0.20000000000000004, 0.15, 0.15, 0.15, 0.15 against 0.05: all five runs are over 0.05 by more than the 100.0% margin
+  
+  'FAIL' !== 'PASS'
+  
+      at judgeOnModel (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/helpers.mjs:145:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/budgets.test.mjs:31:5)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/budgets.test.mjs:34:3
+✖ #4382 AC2 on Mac17,10 the still deep-app window holds at most 40 MB resident (119.08075ms)
+  AssertionError [ERR_ASSERTION]: idle RSS MB reads 89, 96.84375, 122.296875, 135.125, 118.75 against 40: all five runs are over 40 by more than the 115.3% margin
+  
+  'FAIL' !== 'PASS'
+  
+      at judgeOnModel (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/helpers.mjs:145:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/budgets.test.mjs:35:5)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/budgets.test.mjs:39:1
+✖ #4382 AC2 the stripped release deep-app is at most 25 MB (137.881416ms)
+  AssertionError [ERR_ASSERTION]: the stripped deep-app is 45.6 MB, over 25 MB
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/budgets.test.mjs:42:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/card.test.mjs:30:3
+✖ #4382 AC4 a panel layer composed over the Needs you page sits in a band strictly under the question card, and the card is on top at its centre and corners (560809.390292ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view needs-you --cover panel exited 2: deep-replica: unknown argument --cover
+  
+  
+  2 !== 0
+  
+      at layersUnder (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:12:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:31:35)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/card.test.mjs:30:3
+✖ #4382 AC4 a canvas layer composed over the Needs you page sits in a band strictly under the question card, and the card is on top at its centre and corners (8.251ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view needs-you --cover canvas exited 2: deep-replica: unknown argument --cover
+  
+  
+  2 !== 0
+  
+      at layersUnder (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:12:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:31:35)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/card.test.mjs:35:1
+✖ #4382 AC4 planted: a panel layer that overrides the question card's z-band fails (32158.50025ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view needs-you --cover panel exited 2: deep-replica: unknown argument --cover
+  
+  
+  2 !== 0
+  
+      at layersUnder (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:12:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:36:33)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/card.test.mjs:40:1
+✖ #4382 AC4 the replica's 1,000-row list exposes every row with its stable element id and its AXIndex, the same in two runs (7.547125ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view sidebar --rows 1000 exited 2: deep-replica: unknown argument --rows
+  
+  
+  2 !== 0
+  
+      at snapshotOf (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:43:12)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:51:17)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/hover.test.mjs:37:1
+✖ #4382 AC3 moving the pointer down 40 rows of a 1,000-row session list repaints only the row left and the row entered, by the replica's views-repainted counter and damage rects (2159.382958ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view sidebar --rows 1000 --hover 0..40 exited 2: deep-replica: unknown argument --rows
+  
+  
+  2 !== 0
+  
+      at hoverReport (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/hover.test.mjs:14:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/hover.test.mjs:38:18)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/hover.test.mjs:43:1
+✖ #4382 AC3 planted: a shell that invalidates the root on hover fails, its repaints naming views beyond the two rows (2147.173667ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view sidebar --rows 1000 --hover 0..40 exited 2: deep-replica: unknown argument --rows
+  
+  
+  2 !== 0
+  
+      at hoverReport (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/hover.test.mjs:14:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/hover.test.mjs:44:18)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/platforms.test.mjs:20:1
+✖ #4382 AC5 deep-app links deep-shell, and deep-shell sits on winit, wgpu 30, taffy 0.14 and accesskit in Cargo.lock (2.679041ms)
+  AssertionError [ERR_ASSERTION]: Cargo.lock has no deep-shell package
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/platforms.test.mjs:23:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/platforms.test.mjs:30:1
+✖ #4382 AC5 no Metal or HLSL handoff shader is left in crates/ or vendor/, and no surface handoff in deep-gpu's surface, deep-shell or deep-app (35.942125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'vendor/gpui-fast-apple/src/shaders.metal',
+  +   'vendor/gpui-fast-apple/src/shaders_carried.metal',
+  +   'vendor/gpui-pre-apple/src/shaders.metal',
+  +   'vendor/gpui-pre-apple/src/shaders_carried.metal',
+  +   'vendor/gpui-pre-windows/src/alpha_correction.hlsl',
+  +   'vendor/gpui-pre-windows/src/shaders.hlsl'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/platforms.test.mjs:31:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'vendor/gpui-fast-apple/src/shaders.metal', 'vendor/gpui-fast-apple/src/shaders_carried.metal', 'vendor/gpui-pre-apple/src/shaders.metal', 'vendor/gpui-pre-apple/src/shaders_carried.metal', 'vendor/gpui-pre-windows/src/alpha_correction.hlsl', 'vendor/gpui-pre-windows/src/shaders.hlsl' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/platforms.test.mjs:42:3
+✖ #4382 AC5 on darwin the release deep-app builds and the replica renders the first screen and a 3D canvas natively on metal (2735.784333ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --first-screen --scene3d exited 2: deep-replica: unknown argument --scene3d
+  
+  
+  2 !== 0
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/platforms.test.mjs:46:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/removed.test.mjs:9:1
+✖ #4382 AC1 Cargo.lock holds no gpui-*, wgpu@29, cocoa@0.25/0.26, objc2@0.5, cosmic-text, taffy@0.13 or resvg package (2.935375ms)
+  AssertionError [ERR_ASSERTION]: Cargo.lock still holds cocoa@0.25.0, cosmic-text@0.19.0, gpui-base@0.11.0, gpui-component@0.11.0, gpui-component-macros@0.11.0, gpui-fast@0.1.19, gpui-fast-apple@0.1.19, gpui-fast-linux@0.1.19, gpui-fast-macos@0.1.19, gpui-fast-macros@0.1.19, gpui-fast-platform@0.1.19, gpui-fast-scheduler@0.1.19, gpui-fast-web@0.1.19, gpui-fast-wgpu@0.1.19, gpui-fast-windows@0.1.19, gpui-kit@0.11.0, gpui-kit-assets@0.11.0, gpui-pre@0.3.14, gpui-pre-apple@0.3.14, gpui-pre-bench-metrics@0.3.14, gpui-pre-collections@0.3.14, gpui-pre-derive-refineable@0.3.14, gpui-pre-http-client@0.3.14, gpui-pre-ios@0.3.14, gpui-pre-linux@0.3.14, gpui-pre-macos@0.3.14, gpui-pre-macros@0.3.14, gpui-pre-platform@0.3.14, gpui-pre-refineable@0.3.14, gpui-pre-reqwest@0.12.15, gpui-pre-scheduler@0.3.14, gpui-pre-shared-string@0.3.14, gpui-pre-sum-tree@0.3.14, gpui-pre-util@0.3.14, gpui-pre-web@0.3.14, gpui-pre-wgpu@0.3.14, gpui-pre-windows@0.3.14, gpui-pre-ztracing@0.3.14, gpui-pre-ztracing-macro@0.3.14, objc2@0.5.3, resvg@0.45.1, resvg@0.46.0
+  + actual - expected
+  
+  + [
+  +   'cocoa@0.25.0',
+  +   'cosmic-text@0.19.0',
+  +   'gpui-base@0.11.0',
+  +   'gpui-component@0.11.0',
+  +   'gpui-component-macros@0.11.0',
+  +   'gpui-fast@0.1.19',
+  +   'gpui-fast-apple@0.1.19',
+  +   'gpui-fast-linux@0.1.19',
+  +   'gpui-fast-macos@0.1.19',
+  +   'gpui-fast-macros@0.1.19',
+  +   'gpui-fast-platform@0.1.19',
+  +   'gpui-fast-scheduler@0.1.19',
+  +   'gpui-fast-web@0.1.19',
+  +   'gpui-fast-wgpu@0.1.19',
+  +   'gpui-fast-windows@0.1.19',
+  +   'gpui-kit@0.11.0',
+  +   'gpui-kit-assets@0.11.0',
+  +   'gpui-pre@0.3.14',
+  +   'gpui-pre-apple@0.3.14',
+  +   'gpui-pre-bench-metrics@0.3.14',
+  +   'gpui-pre-collections@0.3.14',
+  +   'gpui-pre-derive-refineable@0.3.14',
+  +   'gpui-pre-http-client@0.3.14',
+  +   'gpui-pre-ios@0.3.14',
+  +   'gpui-pre-linux@0.3.14',
+  +   'gpui-pre-macos@0.3.14',
+  +   'gpui-pre-macros@0.3.14',
+  +   'gpui-pre-platform@0.3.14',
+  +   'gpui-pre-refineable@0.3.14',
+  +   'gpui-pre-reqwest@0.12.15',
+  +   'gpui-pre-scheduler@0.3.14',
+  +   'gpui-pre-shared-string@0.3.14',
+  +   'gpui-pre-sum-tree@0.3.14',
+  +   'gpui-pre-util@0.3.14',
+  +   'gpui-pre-web@0.3.14',
+  +   'gpui-pre-wgpu@0.3.14',
+  +   'gpui-pre-windows@0.3.14',
+  +   'gpui-pre-ztracing@0.3.14',
+  +   'gpui-pre-ztracing-macro@0.3.14',
+  +   'objc2@0.5.3',
+  +   'resvg@0.45.1',
+  +   'resvg@0.46.0'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/removed.test.mjs:11:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [
+      'cocoa@0.25.0',                   'cosmic-text@0.19.0',
+      'gpui-base@0.11.0',               'gpui-component@0.11.0',
+      'gpui-component-macros@0.11.0',   'gpui-fast@0.1.19',
+      'gpui-fast-apple@0.1.19',         'gpui-fast-linux@0.1.19',
+      'gpui-fast-macos@0.1.19',         'gpui-fast-macros@0.1.19',
+      'gpui-fast-platform@0.1.19',      'gpui-fast-scheduler@0.1.19',
+      'gpui-fast-web@0.1.19',           'gpui-fast-wgpu@0.1.19',
+      'gpui-fast-windows@0.1.19',       'gpui-kit@0.11.0',
+      'gpui-kit-assets@0.11.0',         'gpui-pre@0.3.14',
+      'gpui-pre-apple@0.3.14',          'gpui-pre-bench-metrics@0.3.14',
+      'gpui-pre-collections@0.3.14',    'gpui-pre-derive-refineable@0.3.14',
+      'gpui-pre-http-client@0.3.14',    'gpui-pre-ios@0.3.14',
+      'gpui-pre-linux@0.3.14',          'gpui-pre-macos@0.3.14',
+      'gpui-pre-macros@0.3.14',         'gpui-pre-platform@0.3.14',
+      'gpui-pre-refineable@0.3.14',     'gpui-pre-reqwest@0.12.15',
+      'gpui-pre-scheduler@0.3.14',      'gpui-pre-shared-string@0.3.14',
+      'gpui-pre-sum-tree@0.3.14',       'gpui-pre-util@0.3.14',
+      'gpui-pre-web@0.3.14',            'gpui-pre-wgpu@0.3.14',
+      'gpui-pre-windows@0.3.14',        'gpui-pre-ztracing@0.3.14',
+      'gpui-pre-ztracing-macro@0.3.14', 'objc2@0.5.3',
+      'resvg@0.45.1',                   'resvg@0.46.0'
+    ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/removed.test.mjs:14:1
+✖ #4382 AC1 vendor/ holds no gpui-pre*, gpui-* or accesskit_macos fork and no resvg, and .cargo/config.toml patches none in (0.257125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'accesskit_macos',
+  +   'gpui-fast',
+  +   'gpui-fast-apple',
+  +   'gpui-fast-macos',
+  +   'gpui-pre',
+  +   'gpui-pre-apple',
+  +   'gpui-pre-macos',
+  +   'gpui-pre-windows',
+  +   'resvg'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/removed.test.mjs:15:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'accesskit_macos', 'gpui-fast', 'gpui-fast-apple', 'gpui-fast-macos', 'gpui-pre', 'gpui-pre-apple', 'gpui-pre-macos', 'gpui-pre-windows', 'resvg' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/removed.test.mjs:19:1
+✖ #4382 AC1 the root Cargo.lock holds fewer than 350 packages (1.094708ms)
+  AssertionError [ERR_ASSERTION]: Cargo.lock holds 1095 packages, not fewer than 350
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/removed.test.mjs:21:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1

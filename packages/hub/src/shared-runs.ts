@@ -10,7 +10,7 @@ import type { Dirent } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { ownRead, type RecordedRun } from '@deepbuild/gate';
+import { CONTROL, ownRead, withoutControls, type RecordedRun } from '@deepbuild/gate';
 import type { Used } from '@deepbuild/supervisor';
 
 /** A run on a key, with the claim and session it ran for. */
@@ -49,7 +49,8 @@ export const keyPaths = (read: readonly string[]): string[] => [...new Set(read.
 /** The contents of `paths` in `dir` as one digest: each path with its bytes' digest and, but for `check`'s, its exec bit, or `-` where it's absent. */
 export async function contents(dir: string, paths: readonly string[], check: string): Promise<string> {
   const fileOf = async (p: string): Promise<string> => {
-    const [bytes, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    const [read, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    const bytes = read.includes(CONTROL) ? Buffer.from(withoutControls(read.toString('utf8'))) : read;
     return p === check ? sha(bytes) : `${sha(bytes)}\0${s.mode & 0o100 ? '755' : '644'}`;
   };
   const lines = await Promise.all(paths.map(async (p) => `${p}\0${await fileOf(p).catch(() => '-')}`));

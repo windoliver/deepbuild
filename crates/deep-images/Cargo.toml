@@ -20,10 +20,13 @@ image = { package = "deep-pixels", path = "../deep-pixels" }
 gif = "0.14"
 image-webp = "0.2"
 png = "0.18"
-# #4454: 0.11 hashes on the CPU's SHA-256 instructions wherever it finds them, where 0.10 needs `asm`.
-sha2 = "0.11"
+# #4454, #4980: hashes on the CPU's SHA-256 instructions, SHA-NI always, ARMv8's through `asm` below.
+sha2 = { version = "0.10" }
 # #4370: a level's block sums four lanes at a time (NEON, AVX or SSE2), the same products and sums as
 # one at a time.
 wide = { version = "1", default-features = false }
 # #172: a level's time on the page's clock in the web player, the system's elsewhere.
 web-time = "=1.1.0"
+
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }

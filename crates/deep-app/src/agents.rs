@@ -1,7 +1,7 @@
 //! Issue #148: the Agents page, each agent's MCP servers and skills and a sync's diff to approve.
 
-use gpui_kit::base::ObservedElement;
-use gpui_kit::*;
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::*;
 use serde_json::json;
 
 use crate::address::Address;
@@ -281,6 +281,7 @@ pub(crate) fn agents_page(
     if crate::plain::planted("agents-title-only") {
         return page;
     }
+    let page = page.children(crate::rows::hub_down_line(crate::views::now(), chrome));
     page.child(section(
         "agents-reach-title",
         copy::text("views.how_each_agent_reaches"),
@@ -333,10 +334,10 @@ fn review_panel(
     let s = sizes();
     let width = f32::from(s.lane - (s.space(2) + s.space(1) + s.hairline * 2.) * 2.);
     let mono = |text: &str| text::Label {
-        family: deep_text_gpui::Role::Mono.family(),
+        family: deep_shell::ui::label::Role::Mono.family(),
         width: Some(width),
         max_lines: alone.then_some(1),
-        ..text::Label::new(text)
+        ..text::body(text)
     };
     let advance = f32::from(text::measure(&mono(&"0".repeat(10))).width) / 10.;
     let fits = ((width / advance.max(1.)) as usize)

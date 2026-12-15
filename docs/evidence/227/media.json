@@ -1,0 +1,38 @@
+[
+  {
+    "name": "glide-25.png",
+    "bytes": 23373,
+    "sha256": "1e98e61794c48ddbc8c0ba9e76abe3a73caa1e9d42c401559bb357f3fd7688a9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "glide-50.png",
+    "bytes": 20683,
+    "sha256": "9991154fb62e863c1689cbe4aefd934b3792ca8860ef8c5352848bd0194b24aa",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "glide-75.png",
+    "bytes": 18618,
+    "sha256": "9ea67719f1d9d672298dac9bdc4ad342a2619820777efaf7d04c9267ae88924e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "glide.apng",
+    "bytes": 3247354,
+    "sha256": "d05e134e3fcfe435fc7bc26772d760bd494ffb5021e9709ca6f89a95add6a2f7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "petersen-circular.png",
+    "bytes": 25812,
+    "sha256": "fd2312b0359a9648bdd03a0719ffbcb7fe6cd8ffe82b352320466c43c665ab3d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "petersen-force.png",
+    "bytes": 17168,
+    "sha256": "9925261171dbacf24b703deca99404d87fd3baeed40ff9760a112213c7ae2b16",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

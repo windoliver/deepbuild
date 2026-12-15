@@ -23,10 +23,10 @@ mod spike {
 
     use deep_app::cells::{cells, Screen};
     use deep_canvas_cells::emulator::Terminal;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        div, px, size, AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Point,
-        Render, TestAppContext, TestDispatcher, Window, WindowBounds, WindowOptions,
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::{
+        div, px, size, Bounds, Context, IntoElement, ParentElement as _, Point, Render,
+        TestAppContext, TestDispatcher, Window, WindowBounds, WindowOptions,
     };
     use serde_json::json;
 
@@ -88,12 +88,11 @@ mod spike {
         std::fs::create_dir_all(&out).expect("the output folder");
         let mut cx = TestAppContext::build(TestDispatcher::new(0), None);
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         let (window, grid) = cx.update(|cx| {
             let mut view = None;
-            let (w, _) = gpui_kit::open_window(
+            let (w, _) = deep_shell::ui::open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds {
                         origin: Point::default(),

@@ -425,6 +425,11 @@ fn of_building(kind: &str) -> Option<Spec> {
                     json!("right"),
                 ),
                 ranged(
+                    p("risers", "u16", "", json!(0), G, json!(0), json!(15)),
+                    0.0,
+                    1000.0,
+                ),
+                ranged(
                     p("split", "u16", "", json!(0), G, json!(0), json!(6)),
                     0.0,
                     1000.0,
@@ -601,5 +606,6 @@ pub fn of(kind: &str) -> Option<Spec> {
     of_scene3d(kind)
         .or_else(|| of_building(kind))
         .or_else(|| (kind == crate::inset::KIND).then(crate::inset::schema))
+        .or_else(|| (kind == crate::bars::KIND).then(crate::bars::spec))
         .or_else(|| (kind == crate::volume::KIND).then(crate::volume::schema))
 }

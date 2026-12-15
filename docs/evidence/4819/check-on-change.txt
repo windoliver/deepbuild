@@ -1,0 +1,12 @@
+$ node scripts/wide-target-lint.mjs   # on the change, before #4815 lands
+LIST wide-target: crates/deep-effects-render/src/docops/methods.rs:462: Rgba32Float, 16 bytes a pixel: an unfused pass's output rounds nothing a fused chain doesn't (#432): a half float rounds each pass by up to 4.9e-4 of its value, so two passes already reach the one 10-bit code (9.8e-4) #432's fusion test allows between fused and unfused on pre_tone
+LIST wide-target: crates/deep-effects-render/src/drawn.rs:277: Rgba32Float, 16 bytes a pixel: the ground is copied into the group compositor's ACC and the medium and relief draw into ACC targets, so it holds ACC's width: a half float rounds a blend past a 10-bit code
+LIST wide-target: crates/deep-groups-render/src/groups.rs:162: Rgba32Float, 16 bytes a pixel: The format a layer and its groups composite in: a half float rounds a blend's result past a 10-bit code, and operators run on [`LINEAR`], so a pass's input is copied there.
+LIST wide-target: crates/deep-marks-render/src/strips.rs:674: Rgba32Float, 16 bytes a pixel: a layer blends its marks in place, and a half float rounds each blend by up to 4.9e-4, past half a 10-bit code, as groups' ACC states; an adapter that can't blend f32 takes the half float
+LIST wide-target: crates/deep-scene3d-render/src/grids.rs:122: Rgba32Float, 16 bytes a pixel: a cell's visibility distances reach bake.rs's OPEN, 1e4 m, where a half float steps by 8 m, and its irradiance must match the CPU bake within 3% (#447)
+LIST wide-target: crates/deep-scene3d-render/src/status.rs:31: Rgba32Float, 16 bytes a pixel: The finished frame's format: display-referred, sRGB-encoded, in f32 so the guard's move is exact before the slot quantizes it.
+LIST wide-target: crates/deep-scene3d-render/src/tone.rs:39: Rgba32Float, 16 bytes a pixel: #418 holds the curve within one 10-bit code, 9.8e-4, of its f64 form, and a half float rounds both the ramp going in and the curve coming out by up to 4.9e-4 each, which together reach that code; above white the ramp runs to about 1,042, where a half float steps by 1
+FAIL wide-target: crates/deep-scene3d-render/src/motion.rs:18: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/motion.rs:19: Rgba32Float, 16 bytes a pixel, states no reason
+  Fix: make the target Rgba16Float, holding its pass fixtures within their tolerance, or state beside its format, in a `// wide-target:` comment on its line or just above, the error a half float target shows there and where.
+exit=1

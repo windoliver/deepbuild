@@ -106,6 +106,8 @@ pub struct Planted {
     pub no_edges: bool,
     pub device_bridge_serial: bool,
     pub device_hardware_no_serial: bool,
+    pub device_camera_serial: bool,
+    pub device_pen_no_serial: bool,
     pub keyboard_skips_fallback: bool,
     pub lock_end_without_serial: bool,
     pub actions: Option<&'static str>,
@@ -324,7 +326,7 @@ impl Session {
             hover: BTreeMap::new(),
             built: BTreeMap::new(),
             scrolls: scrolls::Scrolls::of(doc),
-            actions: actions::Actions::of(doc, planted.actions),
+            actions: actions::Actions::of(doc, planted.actions, frame.max(1)),
             games: game::Games::of(doc),
             devices: device::Devices::of(doc),
         })

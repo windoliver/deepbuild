@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use gpui_kit::base::dock::{Panel, PanelBuildContext, PanelEvent, PanelState, PanelView};
-use gpui_kit::*;
+use deep_shell::ui::dock::{Panel, PanelBuildContext, PanelEvent, PanelState, PanelView};
+use deep_shell::ui::*;
 
 use crate::hosted::{Fallback, FirstCheck, Hosted};
 
@@ -19,7 +19,7 @@ pub fn register(
     for slot in slots {
         let name = panel_name(APPLICATION, slot);
         let (dir, slot, fallback) = (dir.clone(), slot.clone(), fallback.clone());
-        gpui_kit::base::dock::register_panel(
+        deep_shell::ui::dock::register_panel(
             cx,
             name,
             move |context: PanelBuildContext, _, cx| -> Arc<dyn PanelView> {
@@ -52,6 +52,7 @@ pub fn panel_name(application: &str, panel: &str) -> &'static str {
 }
 
 fn intern(name: &str) -> &'static str {
+    // cache: entries one per slot the mounted panels declare, bytes those slots' dock names
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let mut names = NAMES
         .get_or_init(|| Mutex::new(HashSet::new()))
@@ -60,6 +61,7 @@ fn intern(name: &str) -> &'static str {
     if let Some(interned) = names.get(name) {
         return interned;
     }
+    // cache: entries one per slot the mounted panels declare, bytes those slots' dock names
     let interned: &'static str = Box::leak(name.to_owned().into_boxed_str());
     names.insert(interned);
     interned

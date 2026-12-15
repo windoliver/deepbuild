@@ -5,6 +5,7 @@ use deep_canvas_scene3d::atmosphere::{
     Atmosphere, Tables, AERIAL, AERIAL_FAR, MULTI, SKY_VIEW, TRANSMITTANCE,
 };
 use deep_canvas_scene3d::sky::{AirSun, Sky};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
@@ -22,6 +23,8 @@ pub const ATLAS: [u32; 2] = [
 
 pub const TINT_FORMAT: wgpu::TextureFormat = FORMAT;
 
+// wide-target: multi_fs divides the gathered sums by 1 - fms, so a half float's rounding of
+// fms, up to 2.4e-4 near 0.9, grows by 1 / (1 - fms): at fms = 0.9 the multiple scattering moves 0.24%
 const TABLE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const FILTERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DIRS: usize = 8;
@@ -152,7 +155,7 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
             format,
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default())
+        .counted_view(&Default::default())
     };
     let sampler = d.create_sampler(&wgpu::SamplerDescriptor {
         label: Some(label),
@@ -375,11 +378,11 @@ fn atlas(
             | wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC,
     );
-    let v = t.create_view(&wgpu::TextureViewDescriptor {
+    let v = t.counted_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..Default::default()
     });
-    let target = t.create_view(&wgpu::TextureViewDescriptor {
+    let target = t.counted_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2),
         ..Default::default()
     });
@@ -546,7 +549,7 @@ mod tests {
             FORMAT,
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         );
-        let target = atlas.create_view(&Default::default());
+        let target = atlas.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         k.planet_tables(&mut encoder, &None);
         let groups = k.view_groups();

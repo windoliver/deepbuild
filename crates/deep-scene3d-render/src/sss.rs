@@ -14,6 +14,7 @@
 use crate::{
     bind_group, buffer_entry, culled, multisampled, texture2d, Profiler, DEPTH, IDS_MS, LINEAR,
 };
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 
 /// The pass names in a frame's timings.
@@ -256,13 +257,13 @@ impl Target {
         format: wgpu::TextureFormat,
     ) -> (Target, wgpu::TextureView) {
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let one = texture2d(d, SHARE_PASS, size, format, read).create_view(&Default::default());
+        let one = texture2d(d, SHARE_PASS, size, format, read).counted_view(&Default::default());
         let target = if samples > 1 {
             let transient =
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
             Target {
                 drawn: multisampled(d, samples, SHARE_PASS, size, format, transient)
-                    .create_view(&Default::default()),
+                    .counted_view(&Default::default()),
                 resolved: Some(one.clone()),
             }
         } else {
@@ -337,7 +338,7 @@ impl Subsurface {
                 usage,
                 view_formats: &[],
             })
-            .create_view(&Default::default())
+            .counted_view(&Default::default())
         });
         let ids_ms = stand_in.as_ref().unwrap_or(i.ids_ms);
         let share_pipeline = share_pipeline(d, i.samples, i.layout, i.module, "sss_fs");

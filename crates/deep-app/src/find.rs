@@ -6,9 +6,9 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
-use gpui_kit::base::input::{Input, InputEvent, InputState};
-use gpui_kit::base::ObservedElement;
-use gpui_kit::*;
+use deep_shell::ui::input::{Input, InputEvent, InputState};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::*;
 
 use crate::address::Address;
 use crate::cells::Screen;
@@ -33,6 +33,7 @@ struct Find {
 thread_local! {
     static FIND: RefCell<Option<Find>> = const { RefCell::new(None) };
     /// While the page searched renders: the query, case aside, and the matches counted so far.
+    // cache: entries 1, bytes the find query's characters
     static READING: RefCell<Option<(Vec<char>, usize)>> = const { RefCell::new(None) };
     /// How many more frames may move the lane to the match walked to: where a line not drawn yet is, then the match in
     /// it. At 0 the page keeps its place, whatever draws.
@@ -345,10 +346,17 @@ pub(crate) fn lane(key: SharedString, content: impl IntoElement) -> impl IntoEle
     }
 }
 
-#[derive(IntoElement)]
 struct Lane {
     id: ElementId,
     content: AnyElement,
+}
+
+impl IntoElement for Lane {
+    type Element = Component<Lane>;
+
+    fn into_element(self) -> Component<Lane> {
+        Component::new(self)
+    }
 }
 
 impl RenderOnce for Lane {

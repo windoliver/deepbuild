@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "      return { session: served.length === 1 && !manyThreads(served[0]!.agent) ? served[0]!.id : null, parent };"
+      ],
+      "wrong": [
+        "      return { session: served.length >= 1 && !manyThreads(served[0]!.agent) ? served[0]!.id : null, parent };"
+      ]
+    }
+  ]
+}

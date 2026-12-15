@@ -25,6 +25,7 @@ pub(crate) struct Args {
     pub(crate) selection: Vec<String>,
     pub(crate) from: u64,
     pub(crate) timings: bool,
+    pub(crate) trail: bool,
     pub(crate) size: [u32; 2],
     pub(crate) frames: u64,
     pub(crate) fps: u64,
@@ -38,6 +39,7 @@ pub(crate) struct Args {
     pub(crate) cull_report: bool,
     pub(crate) occlusion_off: bool,
     pub(crate) seeks: Vec<(u64, u64)>,
+    pub(crate) paint: Value,
     pub(crate) lose_at: Option<u64>,
     pub(crate) window: Option<Window3>,
     pub(crate) latency: Vec<u64>,
@@ -45,6 +47,7 @@ pub(crate) struct Args {
     pub(crate) ground_points: Option<Points>,
     pub(crate) cover_points: Option<Points>,
     pub(crate) assets: BTreeMap<String, PathBuf>,
+    pub(crate) after_status: Option<std::sync::Arc<deep_canvas_marks::color_transform::Transform>>,
     pub(crate) paper: Map<String, Value>,
     pub(crate) uris: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) licenses: BTreeMap<String, Value>,
@@ -59,6 +62,7 @@ pub(crate) struct Args {
     pub(crate) states: BTreeMap<String, String>,
     pub(crate) cold: bool,
     pub(crate) theme: String,
+    pub(crate) drawn_in: &'static str,
     pub(crate) status: Option<Status>,
     pub(crate) surface: Surface,
     pub(crate) packs: Vec<(Option<String>, PathBuf)>,
@@ -137,6 +141,7 @@ pub(crate) struct Prepared {
     pub(crate) text_floor: BTreeMap<Key, f64>,
     pub(crate) packs: Packs,
     pub(crate) operators: Value,
+    pub(crate) images: BTreeMap<String, deep_canvas_effects::interp::Image>,
     pub(crate) shown: Vec<Shown>,
     pub(crate) bakes: crate::probes::Bakes,
     pub(crate) breakables: Map<String, Value>,
@@ -285,14 +290,32 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         v => v.clone(),
     };
     let look_json = status::themed(&look_def, &theme);
-    let look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let assets = crate::color_transform::assets_of(call);
+    let mut look = crate::color_transform::look_of(&look_json, &assets, "look", planted)?;
     let status = status::status_of(&look_json)?;
     let states = status::states(call).ok_or_else(|| bad("states maps handles to states"))?;
+    let pixel_scale = match &call["pixel_scale"] {
+        Value::Null => 1,
+        v => v
+            .as_u64()
+            .filter(|s| (1..=2).contains(s))
+            .ok_or_else(|| bad("pixel_scale is 1 or 2"))? as u32,
+    };
     let size = pair(&call["size"])
         .filter(|s| s[0] > 0 && s[1] > 0)
-        .ok_or_else(|| bad("size is [w, h]"))?;
+        .ok_or_else(|| bad("size is [w, h]"))?
+        .map(|s| s * pixel_scale);
     if let Some(d) = doc.as_object_mut() {
         d.insert("size".into(), json!(size));
+        if pixel_scale > 1 {
+            d.insert("pixel_scale".into(), json!(pixel_scale));
+        }
+        if planted == Some(Planted::Named(deep_canvas_scene3d::icons::BAND_BY_DISTANCE)) {
+            d.insert(
+                "planted".into(),
+                json!(deep_canvas_scene3d::icons::BAND_BY_DISTANCE),
+            );
+        }
         if let Some(track) = call.get("track").filter(|t| !t.is_null()) {
             d.insert("track".into(), track.clone());
         }
@@ -467,17 +490,16 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
-    let assets: BTreeMap<String, PathBuf> = call["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(sha, p)| Some((sha.clone(), PathBuf::from(p.as_str()?))))
-        .collect();
+    let after_status = match planted {
+        Some(Planted::TransformAfterStatusMarks) => look.color_transform.take(),
+        _ => None,
+    };
     let dirt = match look_json["bloom"]["dirt"]["texture"].as_str() {
         Some("seeded") | None => None,
         Some(sha) => Some(sha.to_string()),
     };
     Ok(Args {
+        after_status,
         axes: call["axes"].as_bool().unwrap_or(false),
         world: world.ok_or_else(|| bad("world lists item IDs"))?,
         packs,
@@ -498,6 +520,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .collect(),
         from: call["from"].as_u64().unwrap_or(0),
         timings: call["timings"].as_bool().unwrap_or(false),
+        trail: call["trail"].as_bool().unwrap_or(false),
         size,
         frames,
         fps,
@@ -526,6 +549,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             Some(_) => return Err(refused("bad_input", "occlusion is \"off\" when it's given")),
         },
         lose_at: call["lose_device_at"].as_u64(),
+        paint: json!({"fold": call["fold"], "match": call["match"], "probe": call["probe"]}),
         seeks: call["seeks"]
             .as_array()
             .into_iter()
@@ -568,6 +592,11 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .map_or(3, |m| m.min(64) as i64),
         cutaway: call.get("cutaway").filter(|c| !c.is_null()).cloned(),
         states,
+        drawn_in: if theme == "dark" && planted != Some(Planted::StatusColorsInDark) {
+            "dark"
+        } else {
+            "light"
+        },
         theme,
         status,
         cold: call["cold"].as_bool().unwrap_or(false),
@@ -747,6 +776,21 @@ pub(crate) fn lowered(doc: &Value, packs: &Packs) -> Result<Value, Value> {
         return Err(issues_refused(&errors));
     }
     Ok(checked.lowered)
+}
+
+pub(crate) fn paint_checked(doc: &Value, packs: &Packs) -> Result<(), Value> {
+    let errors: Vec<Issue> = check_packed(doc, pack_sealed()?, packs)
+        .issues
+        .into_iter()
+        .filter(|i| {
+            i.severity == "error" && (i.code.starts_with("paint.") || i.code == "over_budget")
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(issues_refused(&errors))
+    }
 }
 
 pub(crate) fn apply_patch(
@@ -984,8 +1028,9 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
     let evidence = call["evidence"].as_str().map(std::path::Path::new);
-    let breakables = crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
-    let operators = crate::particles::refuse(app, call, &mut args.doc)?;
+    let breakables =
+        crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
+    let (operators, images) = crate::particles::refuse(app, call, &mut args.doc, &args.assets)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
     let determinism = args.history.determinism.clone();
@@ -1000,6 +1045,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
         text_floor,
         packs,
         operators,
+        images,
         shown,
         bakes,
         breakables,
@@ -1151,4 +1197,33 @@ fn determinism_of(
         rows.push(json!({"t": t, "play": {"pixel_hash": play}, "seek": {"pixel_hash": seek}}));
     }
     Ok(json!({"result": if pass { "PASS" } else { "FAIL" }, "frames": rows}))
+}
+
+impl Args {
+    pub(crate) fn apply_cutaway(
+        &self,
+        scene: &mut Scene,
+        composed: &Value,
+    ) -> Result<(), crate::refusal::Refusal> {
+        if let Some(c) = &self.cutaway {
+            let look = &self.look;
+            let mut cut = deep_canvas_scene3d::cut::cutaway(
+                "view",
+                c,
+                "cutaway",
+                |r| {
+                    look.role(r)
+                        .map(|c| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0)))
+                },
+                look.basis == deep_canvas_scene3d::look::Basis::Physical,
+            )
+            .map_err(|r| crate::refusal::Refusal::new(r.code, r.path))?;
+            if let Some(doc) = composed.as_object() {
+                cut.resolve(doc, "cutaway")
+                    .map_err(|r| crate::refusal::Refusal::new(r.code, r.path))?;
+            }
+            scene.set_cutaway(Some(cut));
+        }
+        Ok(())
+    }
 }

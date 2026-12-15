@@ -7,12 +7,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use deep_canvas_marks::scene::{self, Palette, Record};
+use deep_canvas_marks::scene::{self, Palette, Record, Type};
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{Map, Value};
 
+use crate::refusal::Refusal;
 use crate::refused;
+use crate::window::{OverlayPicture, RenderImage};
 
 /// The one conversion from the raster's premultiplied render to straight alpha (#506): each
 /// pixel's color over its alpha, a transparent one black.
@@ -69,17 +71,23 @@ pub struct Pictures {
     frames: std::cell::RefCell<BTreeMap<String, Arc<image::RgbaImage>>>,
     store: Option<Store>,
     palette: Palette,
+    ty: Type,
     /// #506 criterion 8's planted wrong program: the premultiplied render sampled as straight.
     as_drawn: bool,
 }
 
 impl Pictures {
-    pub fn new(assets: &BTreeMap<String, PathBuf>, palette: Palette, as_drawn: bool) -> Pictures {
+    pub fn new(
+        assets: &BTreeMap<String, PathBuf>,
+        (palette, ty): (Palette, Type),
+        as_drawn: bool,
+    ) -> Pictures {
         Pictures {
             kept: BTreeMap::new(),
             frames: Default::default(),
             store: Store::of(assets),
             palette,
+            ty,
             as_drawn,
         }
     }
@@ -109,8 +117,15 @@ impl Pictures {
             .get("items")
             .and_then(Value::as_object)
             .unwrap_or(&empty);
-        let frame = scene::frame(doc, items, &self.palette, &Record::default(), 1.0)
-            .map_err(|r| refused(r.code, r.path))?;
+        let frame = scene::frame_planted(
+            doc,
+            items,
+            (&self.palette, &self.ty),
+            &Record::default(),
+            1.0,
+            scene::Planted::None,
+        )
+        .map_err(|r| refused(r.code, r.path))?;
         let marks: Vec<_> = frame
             .layers
             .iter()
@@ -265,6 +280,51 @@ impl Pictures {
     }
 }
 
+pub fn overlay_pictures(
+    pictures: &Pictures,
+    composed: &Value,
+    scene: &Scene,
+) -> Result<Vec<OverlayPicture>, Refusal> {
+    let mut shown = Vec::new();
+    for (_, at, picture) in pictures.frames(composed, &scene.overlays)? {
+        let (w, h) = picture.dimensions();
+        let mut bgra = picture.as_raw().clone();
+        crate::insets::straight(&mut bgra);
+        for px in bgra.as_chunks_mut::<4>().0 {
+            px.swap(0, 2);
+        }
+        let Some(frame) = image::RgbaImage::from_raw(w, h, bgra) else {
+            continue;
+        };
+        shown.push(OverlayPicture {
+            at,
+            size: [
+                w.min(u32::from(u16::MAX)) as u16,
+                h.min(u32::from(u16::MAX)) as u16,
+            ],
+            image: Arc::new(RenderImage::new([crate::window::frame(frame)])),
+        });
+    }
+    for l in scene.overlays.iter().filter_map(|o| o.leader.as_ref()) {
+        shown.extend(
+            deep_canvas_scene3d::overlay::leader_picture(l).and_then(|p| {
+                let mut bgra = p.rgba;
+                for px in bgra.as_chunks_mut::<4>().0 {
+                    px.swap(0, 2);
+                }
+                let (w, h) = (u32::from(p.size[0]), u32::from(p.size[1]));
+                let image = image::RgbaImage::from_raw(w, h, bgra)?;
+                Some(OverlayPicture {
+                    at: p.at,
+                    size: p.size,
+                    image: Arc::new(RenderImage::new([crate::window::frame(image)])),
+                })
+            }),
+        );
+    }
+    Ok(shown)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,5 +335,28 @@ mod tests {
         let mut px = vec![128, 128, 128, 128, 10, 20, 30, 255, 7, 7, 7, 0];
         straight(&mut px);
         assert_eq!(px, vec![255, 255, 255, 128, 10, 20, 30, 255, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn inset_text_sets_a_glyph_its_face_lacks_in_the_look_s_fallback_font() {
+        let mut def: Value = serde_json::from_str(include_str!(
+            "../../deep-canvas-marks/looks/notebook_pencil.json"
+        ))
+        .expect("the shipped look reads");
+        def["fallback"] = serde_json::json!(["body"]);
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let ty = deep_canvas_marks::look::light_type(&def, &bundled).expect("the look's type");
+        let palette = deep_canvas_marks::look::light_roles(&def, &bundled).expect("its roles");
+        let pictures = Pictures::new(&BTreeMap::new(), (palette, ty), false);
+        let drawn = |text: &str| {
+            let doc = serde_json::json!({"format": 1, "profile": "figure", "size": [64, 64],
+                "layers": {"inset": {"writer": "inset", "title": "Inset", "order": "a0"}},
+                "items": {"t": {"id": "t", "kind": "text@1", "layer": "inset", "order": "a0",
+                "params": {"text": text, "font": "serif", "size": 48, "box": {"w": 60, "h": 60},
+                    "paint": {"fill": {"role": "ink"}}}}}});
+            let doc = doc.as_object().expect("an object");
+            pictures.draw(doc, [64, 64]).expect("the picture draws")
+        };
+        assert_ne!(drawn("\u{209a}"), drawn("\u{e000}"));
     }
 }

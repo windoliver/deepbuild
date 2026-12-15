@@ -6,11 +6,18 @@ use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
 
-fn file_of(root: &Path, sha: &str) -> PathBuf {
+pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
 }
 
 /// Keeps `bytes` by their SHA-256, written whole before it is named: a temporary file renamed.
+static OWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn own(name: &str) -> String {
+    let n = OWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{name}-{}-{n}", std::process::id())
+}
+
 pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     let sha = sha256_hex(bytes);
     let path = file_of(root, &sha);
@@ -19,7 +26,7 @@ pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     }
     let dir = path.parent().expect("a hash's file has a folder");
     fs::create_dir_all(dir)?;
-    let temp = dir.join(format!(".tmp-{}-{}", std::process::id(), &sha[..16]));
+    let temp = dir.join(format!(".tmp-{}-{}", own("put"), &sha[..16]));
     fs::write(&temp, bytes)?;
     fs::rename(&temp, &path)?;
     Ok(sha)
@@ -52,10 +59,24 @@ impl crate::hub::Hub<'_> {
     }
 
     pub(crate) fn stored(&self, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+        self.stored_or_installed(sha, || None)
+    }
+
+    pub(crate) fn stored_or_installed(
+        &self,
+        sha: &str,
+        installed: impl FnOnce() -> Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
         if self.planted_as(READ_REFUSES_EVERY_NAME) {
             return Err(deep_canvas::stored::Unread::Missing);
         }
-        checked(&self.scenario.evidence, sha)
+        deep_canvas::stored::read(sha, |name| {
+            match fs::read(file_of(&self.scenario.evidence, name)) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => installed(),
+                Err(_) => None,
+            }
+        })
     }
 
     pub(crate) fn tables_store(&self) -> Option<&Path> {

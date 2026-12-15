@@ -8,7 +8,9 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use deep_canvas_graph::labels::{self, Anchor, Avoid, Fold, Label, Placement, Spot, NODE_ANCHORS};
+use deep_canvas_graph::labels::{
+    self, Anchor, Avoid, BucketCache, Fold, Label, Placement, Spot, NODE_ANCHORS,
+};
 use deep_canvas_graph::route::{Obstacle, Point};
 use deep_canvas_graph::view::{self, Drawn, Router};
 use deep_canvas_marks::path::Verb;
@@ -483,7 +485,7 @@ fn text_anchor(
                 } if item == id => Some((spec, origin)),
                 _ => None,
             })?;
-    let shaped = deep_text_gpui::shape(&crate::status::label_of(spec)?);
+    let shaped = deep_shell::ui::label::shape(&crate::status::label_of(spec)?);
     let params = items.get(id)?.get("params")?.as_object()?;
     let b = deep_canvas_marks::lines::anchor_box(params, &shaped, part)?;
     Some([origin[0] + b[0], origin[1] + b[1], b[2], b[3]])
@@ -572,7 +574,7 @@ fn mark_boxes(frame: &Frame) -> (Vec<[f64; 4]>, BTreeMap<String, [f64; 4]>) {
 pub(crate) struct Board {
     labels: Vec<Read>,
     placed: Vec<Label>,
-    avoid: Avoid,
+    cache: BucketCache,
     frame: [f64; 4],
 }
 
@@ -639,11 +641,12 @@ pub(crate) fn board(
             ..r.label.clone()
         });
     }
+    let frame = frame_box(doc);
     Ok(Board {
         labels,
+        cache: BucketCache::new(placed.clone(), Avoid { boxes, status }, placement(frame)),
         placed,
-        avoid: Avoid { boxes, status },
-        frame: frame_box(doc),
+        frame,
     })
 }
 
@@ -656,8 +659,8 @@ pub(crate) enum Placer {
 }
 
 impl Board {
-    fn bucket(&self, bucket: i32, placer: Placer) -> BTreeMap<String, Spot> {
-        let mut spots = labels::place(&self.placed, &self.avoid, &placement(self.frame), bucket);
+    fn bucket(&mut self, bucket: i32, placer: Placer) -> BTreeMap<String, Spot> {
+        let mut spots = (*self.cache.bucket(bucket)).clone();
         if placer == Placer::FoldsEveryLabel {
             for l in &self.placed {
                 spots.insert(l.id.clone(), Spot::Folded(l.fold));
@@ -668,7 +671,7 @@ impl Board {
 
     /// One stop of a camera path at `zoom`: each label's state, its box in view px where it
     /// placed, and its opacity there, by zoom alone; and how many folded.
-    pub(crate) fn stop(&self, zoom: f64, placer: Placer) -> (i32, Value, usize) {
+    pub(crate) fn stop(&mut self, zoom: f64, placer: Placer) -> (i32, Value, usize) {
         let bucket = labels::bucket(zoom, 1.0);
         let here = self.bucket(bucket, placer);
         let next = self.bucket(bucket + 1, placer);
@@ -701,7 +704,7 @@ impl Board {
 
     /// The labels drawn at zoom 1 as marks2d's items: a text where each placed, and a line
     /// counting the folded ones at the frame's foot.
-    pub(crate) fn draw(&self, items: &mut Map<String, Value>, placer: Placer) {
+    pub(crate) fn draw(&mut self, items: &mut Map<String, Value>, placer: Placer) {
         let spots = self.bucket(0, placer);
         let mut folded = 0;
         for (r, l) in self.labels.iter().zip(&self.placed) {

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "cloaked-unit-revealed.png",
+    "bytes": 5044,
+    "sha256": "e985442b6a18a4edca8aaab81ee2b09006589e2f2c705599d0aae752f1654189",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fog-changing.apng",
+    "bytes": 128480,
+    "sha256": "6bb5e6640aae01ffbd34e4a1fa6de54e5214be170d86f980f361b44b31ffeb76",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "last-seen-ghost.png",
+    "bytes": 5001,
+    "sha256": "6a8b70c286db6651c47b8f9cc13c746edd67c099f71096eab5e9c7e781c9a2ce",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ridge-and-blips.png",
+    "bytes": 4914,
+    "sha256": "f635e6e9b8a12b6b2c951014a56e988d205f2b347d3e7fe4e9ccda814f5df77c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,161 @@
+#3626 acceptance suite, run once at the base f982cff48a (this worktree's branch reset to it), on a Mac17,10 with
+macOS 27.2, under one test grant:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/3626/source.test.mjs tests/acceptance/3626/window.test.mjs
+
+What fails, and why:
+- source.test.mjs, the source check (criterion 1): fails for the expected reason. Six queue.submit calls in
+  crates/deep-shell/src sit outside deep_shell::ui::gpu_ledger. Its right program (every submit moved into
+  ui/gpu_ledger.rs) and its planted twin (a submit added to ui/platform.rs is named) pass.
+- window.test.mjs, all four (criterion 1 live and its twin, criteria 2 and 3): fail BLOCKED for the expected reason.
+  acceptance_3626_window doesn't compile at the base, because deep_shell::ui::gpu_ledger has no submitted() and no
+  plant_main_only() (E0425). No window opened, so this run shows nothing of how the live runs behave on an
+  implementation.
+
+Earlier runs: a first window.test.mjs run at the base gave the same two E0425 errors, its BLOCKED message also
+carrying unrelated warning lines from vendored crates; its filter now keeps only the error lines. A first
+source.test.mjs run failed the same way and passed its twin; it came before the ledger-site pattern fix and the
+right-program test (README.md, criterion 1). Two later reruns got no test grant in 30 minutes and did not run.
+
+✖ #3626.7649bf51 every queue.submit in deep-shell's src outside #[cfg(test)] is made inside deep_shell::ui::gpu_ledger (386.999333ms)
+✔ #3626.7649bf51 right program: a tree whose every queue.submit is moved into ui/gpu_ledger.rs passes the source check (404.939083ms)
+✔ #3626.7649bf51 planted: a queue.submit added to platform.rs outside the ledger is named by the source check (280.461958ms)
+✖ #3626.7649bf51 live: a Metal window's frame, copy, present, present_again, read_back and offscreen_read submissions are each committed and completed in the ledger (2608.374833ms)
+✖ #3626.7649bf51 planted: under plant_main_only the live run fails naming copy, present, present_again, read_back and offscreen_read as uncounted (0.17625ms)
+✖ #3626.6bd590b4 a window that draws, copies and re-presents has its frame, copy and present_again submissions all counted, then commits nothing and spends no GPU time for 150 still vsyncs (0.097792ms)
+✖ #3626.0567c9d3 a planted main-only ledger fails the window test while it copies and re-presents, naming copy and present_again as uncounted (0.103917ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 2
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2832.091709
+
+✖ failing tests:
+
+test at tests/acceptance/3626/source.test.mjs:80:1
+✖ #3626.7649bf51 every queue.submit in deep-shell's src outside #[cfg(test)] is made inside deep_shell::ui::gpu_ledger (386.999333ms)
+  AssertionError [ERR_ASSERTION]: queue.submit calls that bypass deep_shell::ui::gpu_ledger: ui/platform.rs:263, ui/platform.rs:1184, ui/presentation.rs:125, ui/render.rs:619, ui/render.rs:856, ui/render.rs:1143
+  + actual - expected
+  
+  + [
+  +   'ui/platform.rs:263',
+  +   'ui/platform.rs:1184',
+  +   'ui/presentation.rs:125',
+  +   'ui/render.rs:619',
+  +   'ui/render.rs:856',
+  +   'ui/render.rs:1143'
+  + ]
+  - []
+  
+      at assertEverySubmitGoesThroughTheLedger (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/source.test.mjs:69:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/source.test.mjs:81:3)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'ui/platform.rs:263', 'ui/platform.rs:1184', 'ui/presentation.rs:125', 'ui/render.rs:619', 'ui/render.rs:856', 'ui/render.rs:1143' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3626/window.test.mjs:50:1
+✖ #3626.7649bf51 live: a Metal window's frame, copy, present, present_again, read_back and offscreen_read submissions are each committed and completed in the ledger (2608.374833ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: acceptance_3626_window does not build:
+  error[E0425]: cannot find function `submitted` in module `gpu_ledger`
+    --> crates/deep-shell/../../tests/acceptance/3626/window.rs:46:32
+  error[E0425]: cannot find function `plant_main_only` in module `gpu_ledger`
+     --> crates/deep-shell/../../tests/acceptance/3626/window.rs:307:21
+  error: could not compile `deep-shell` (test "acceptance_3626_window") due to 2 previous errors
+      at windowRun (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:32:29)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:51:15)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3626/window.test.mjs:55:1
+✖ #3626.7649bf51 planted: under plant_main_only the live run fails naming copy, present, present_again, read_back and offscreen_read as uncounted (0.17625ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: acceptance_3626_window does not build:
+  error[E0425]: cannot find function `submitted` in module `gpu_ledger`
+    --> crates/deep-shell/../../tests/acceptance/3626/window.rs:46:32
+  error[E0425]: cannot find function `plant_main_only` in module `gpu_ledger`
+     --> crates/deep-shell/../../tests/acceptance/3626/window.rs:307:21
+  error: could not compile `deep-shell` (test "acceptance_3626_window") due to 2 previous errors
+      at windowRun (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:32:29)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:56:15)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3626/window.test.mjs:59:1
+✖ #3626.6bd590b4 a window that draws, copies and re-presents has its frame, copy and present_again submissions all counted, then commits nothing and spends no GPU time for 150 still vsyncs (0.097792ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: acceptance_3626_window does not build:
+  error[E0425]: cannot find function `submitted` in module `gpu_ledger`
+    --> crates/deep-shell/../../tests/acceptance/3626/window.rs:46:32
+  error[E0425]: cannot find function `plant_main_only` in module `gpu_ledger`
+     --> crates/deep-shell/../../tests/acceptance/3626/window.rs:307:21
+  error: could not compile `deep-shell` (test "acceptance_3626_window") due to 2 previous errors
+      at windowRun (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:32:29)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:60:15)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3626/window.test.mjs:64:1
+✖ #3626.0567c9d3 a planted main-only ledger fails the window test while it copies and re-presents, naming copy and present_again as uncounted (0.103917ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: acceptance_3626_window does not build:
+  error[E0425]: cannot find function `submitted` in module `gpu_ledger`
+    --> crates/deep-shell/../../tests/acceptance/3626/window.rs:46:32
+  error[E0425]: cannot find function `plant_main_only` in module `gpu_ledger`
+     --> crates/deep-shell/../../tests/acceptance/3626/window.rs:307:21
+  error: could not compile `deep-shell` (test "acceptance_3626_window") due to 2 previous errors
+      at windowRun (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:32:29)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3626-301abb/agent-a89811a1771c45a00/tests/acceptance/3626/window.test.mjs:65:15)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+exit 1

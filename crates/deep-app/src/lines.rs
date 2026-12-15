@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::base::{ObservedElement, TextSelection};
-use gpui_kit::*;
+use deep_shell::ui::*;
+use deep_shell::ui::{ObservedElement, TextSelection};
 
 use crate::chrome::{sizes, Typed as _};
 use crate::select::Outlined;
@@ -36,17 +36,19 @@ fn content(
     color: Hsla,
 ) -> ObservedElement<Stateful<Div>> {
     let text = text.into();
-    let drawn = Outlined::new("text", text.clone(), color);
-    let mark = marked.map(|range| crate::find::mark(range, drawn.layout(), color));
-    observed(id)
+    let line = observed(id)
         .role(Role::Label)
-        .aria_label(text)
+        .aria_label(text.clone())
         .typed(sizes().body)
         .h_auto()
         .flex()
-        .items_center()
-        .child(drawn)
-        .children(mark)
+        .items_center();
+    if crate::plain::planted("failure-line-unselectable") {
+        return line.child(text);
+    }
+    let drawn = Outlined::new("text", text, color);
+    let mark = marked.map(|range| crate::find::mark(range, drawn.layout(), color));
+    line.child(drawn).children(mark)
 }
 
 fn line(lines: &[String], n: usize, marked: &Marked, color: Hsla) -> AnyElement {
@@ -57,6 +59,9 @@ fn line(lines: &[String], n: usize, marked: &Marked, color: Hsla) -> AnyElement 
 
 /// The page's lines, each in `color` where it's selected or ⌘F's match.
 pub(crate) fn drawn(lines: &Rc<Vec<String>>, color: Hsla) -> Vec<AnyElement> {
+    if crate::plain::planted("compiles-on-first-use") {
+        deep_shell::ui::frame_log::compile_on_next_frame();
+    }
     let mut marked = None;
     for (n, line) in lines.iter().enumerate() {
         // #1815's planted find searches the lines drawn alone.
@@ -98,13 +103,24 @@ impl Tops {
         }
         let body = sizes().body;
         let text = window.text_system();
-        let font = text.resolve_font(&style.font());
+        let measured = TextStyle {
+            font_size: Some(body.size.into()),
+            ..style.clone()
+        };
         let wide: Vec<Option<Pixels>> = (0..128u8)
             .map(|b| {
                 let c = char::from(b);
                 let shown = c.is_ascii_graphic() || c == ' ';
-                let advance = shown.then(|| text.advance(font, body.size, c).ok());
-                advance.flatten().map(|advance| advance.width)
+                shown.then(|| {
+                    let mut bytes = [0; 4];
+                    let run = TextBlock {
+                        text: c.encode_utf8(&mut bytes),
+                        style: &measured,
+                        width: None,
+                        rem: window.rem_size(),
+                    };
+                    px(text.shape(&run).width)
+                })
             })
             .collect();
         // A line whose characters fit with room to spare for kerning is one row; any other is wrapped as it will be.
@@ -124,12 +140,13 @@ impl Tops {
             let rows = if one_row(line) {
                 1
             } else {
-                let run = style.to_run(line.len());
-                let wrapped =
-                    text.shape_text(line.clone().into(), body.size, &[run], Some(width), None);
-                wrapped.map_or(1, |rows| {
-                    rows.iter().map(|row| row.wrap_boundaries.len() + 1).sum()
-                })
+                let run = TextBlock {
+                    text: line,
+                    style: &measured,
+                    width: Some(width),
+                    rem: window.rem_size(),
+                };
+                text.shape(&run).lines.max(1)
             };
             y += body.line * rows as f32;
             self.tops.push(y);
@@ -183,8 +200,8 @@ impl Element for Lines {
         // The page's text is the body role, as its lines' is.
         let text = window.text_style();
         let style = Style {
-            size: size(relative(1.).into(), Length::Auto),
-            flex_shrink: 0.,
+            size: size(Some(relative(1.).into()), Some(Length::Auto)),
+            flex_shrink: Some(0.),
             ..Style::default()
         };
         let (measured, lines) = (tops.clone(), self.lines.clone());

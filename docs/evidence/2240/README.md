@@ -42,7 +42,7 @@ which bakes each world itself and moves the drawn body by one `pose` output and 
 orthographic and square on. The teal disc rides at the point the body's weight acts at; the pale line hangs from where
 that point starts (the box) or from the hinge (the bar).
 
-![The box's four runs at 3 s; under them the two planted programs and the bar's two runs at 0 s](stills.png)
+![The box's four runs at 3 s; under them the two planted programs and the bar's two runs at 0 s](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2240/stills.png?raw=true)
 
 Top row, the box at 3 s: on 20° with no `centre_of_mass` it stands, on 33° it has fallen over, and on 33° and 45° with
 `centre_of_mass: (0, −0.75, 0)` it stands. Bottom row: the planted `centre_of_mass_ignored` on the 33° world with the
@@ -51,7 +51,7 @@ true place in stone; the bar at 0 s with its weight at its middle and 0.75 m fro
 
 | The box's four runs, 3 s at 30 fps | The bar's two runs released together, 4 s at 60 fps |
 |---|---|
-| ![The box's four runs](box.apng) | ![The bar's two runs](bar.apng) |
+| ![The box's four runs](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2240/box.apng?raw=true) | ![The bar's two runs](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2240/bar.apng?raw=true) |
 
 The script then reads the pixels of all 846 frames and holds them to `deep-physics`'s own bake of the same world at each
 frame's step: the sand body's outline as a rectangle (its middle, which is the body's origin, its long axis and its two

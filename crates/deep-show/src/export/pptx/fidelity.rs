@@ -26,7 +26,7 @@ impl Hub<'_> {
             .status
             .as_ref()
             .into_iter()
-            .flat_map(|s| s.colors.values().map(|c| hex(*c)))
+            .flat_map(|s| s.colors.values().chain(s.dark.values()).map(|c| hex(*c)))
             .collect();
         let mut issues = Vec::new();
         if deck.slides.len() != staged.len() {

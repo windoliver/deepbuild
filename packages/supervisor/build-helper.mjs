@@ -32,18 +32,16 @@ function findCargo() {
   return 'cargo';
 }
 
-if (process.platform === 'win32') {
-  mkdirSync(dist, { recursive: true });
-  execFileSync('rustc', ['--edition', '2021', '-O', '-D', 'warnings', '-C', 'target-feature=+crt-static', '-o', join(dist, 'helper.exe'), join(pkg, 'native', 'helper-windows.rs')], { stdio: 'inherit' });
-} else if (process.platform === 'darwin' || process.platform === 'linux') {
+if (['darwin', 'linux', 'win32'].includes(process.platform)) {
   mkdirSync(dist, { recursive: true });
   const cargo = findCargo();
   const cargoDir = dirname(cargo);
   const env = cargo.includes('/') ? { ...process.env, PATH: `${cargoDir}${delimiter}${process.env.PATH ?? ''}` } : process.env;
   execFileSync(cargo, ['build', '--release', '--locked', '-p', 'deep-supervisor'], { cwd: repo, env, stdio: 'inherit' });
   const targetDir = process.env.CARGO_TARGET_DIR ? resolve(repo, process.env.CARGO_TARGET_DIR) : join(repo, 'target');
-  const built = join(targetDir, 'release', 'deep-supervisor');
-  const out = join(dist, 'helper');
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const built = join(targetDir, 'release', `deep-supervisor${exe}`);
+  const out = join(dist, `helper${exe}`);
   const tmp = `${out}.${process.pid}.tmp`;
   copyFileSync(built, tmp);
   chmodSync(tmp, 0o755);

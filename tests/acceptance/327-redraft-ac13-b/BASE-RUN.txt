@@ -1,0 +1,22 @@
+Base f982cff48a, macOS, 2026-12-09T20:47Z, Node 24.22.0, cargo 1.99.1, the checkout's own CARGO_TARGET_DIR,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0.
+The [[test]] entry the README names was added to crates/deep-replica/Cargo.toml for this run only and reverted;
+it is not committed.
+
+Build (a build grant after about 31 min of wait, then 10 min of compiling):
+
+$ scripts/lease cargo test --locked -p deep-replica --test acceptance_327_redraft_ac13_b --no-run
+    Finished `test` profile [unoptimized] target(s) in 10m 06s
+  Executable ../../tests/acceptance/327-redraft-ac13-b/ac13.rs (target/debug/deps/acceptance_327_redraft_ac13_b-8022f5235eca3394)
+exit 0
+
+Run (no test grant in the wait, so nothing ran; it was never run bare):
+
+$ node scripts/throttle.mjs test --wait 20 -- cargo test --locked -p deep-replica --test acceptance_327_redraft_ac13_b
+INCONCLUSIVE no grant: no test grant came within 20 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Result: INCONCLUSIVE. The suite compiles at the base, but neither test ran there: no test grant came within 20 min
+on a loaded machine, and the hour for testing was spent. How the clean test and the planted twin come out at the
+base is unknown.

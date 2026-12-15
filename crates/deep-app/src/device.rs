@@ -13,7 +13,7 @@
 use std::io::Read as _;
 use std::path::PathBuf;
 
-use ed25519_dalek::{Signer as _, SigningKey};
+use ring::signature::{Ed25519KeyPair as SigningKey, KeyPair as _};
 use serde_json::{json, Map, Value};
 use sha2::{Digest as _, Sha256};
 
@@ -40,7 +40,7 @@ fn read(text: &str) -> Option<(String, SigningKey)> {
     let seed = decode(kept["seed"].as_str()?)?;
     Some((
         kept["device"].as_str()?.to_owned(),
-        SigningKey::from_bytes(&<[u8; KEY_BYTES]>::try_from(seed).ok()?),
+        SigningKey::from_seed_unchecked(&<[u8; KEY_BYTES]>::try_from(seed).ok()?).ok()?,
     ))
 }
 
@@ -84,8 +84,9 @@ impl Device {
     fn pair(client: &mut HubClient) -> Result<Device, HubError> {
         let mut seed = [0u8; KEY_BYTES];
         std::fs::File::open("/dev/urandom")?.read_exact(&mut seed)?;
-        let key = SigningKey::from_bytes(&seed);
-        let public_key = encode(key.verifying_key().as_bytes());
+        let key = SigningKey::from_seed_unchecked(&seed)
+            .map_err(|rejected| HubError::Protocol(format!("the new device key: {rejected}")))?;
+        let public_key = encode(key.public_key().as_ref());
         let reply = client.call(
             "device.pair",
             json!({ "name": NAME, "public_key": public_key }),
@@ -95,7 +96,6 @@ impl Device {
             .ok_or_else(|| HubError::Protocol(format!("no device in {reply}")))?
             .to_owned();
         crate::keystore::set(&json!({ "device": id, "seed": encode(&seed) }).to_string())?;
-        drop(key);
         Ok(Device { id })
     }
 
@@ -124,7 +124,7 @@ impl Device {
         let at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
-        // The key comes out of the store for this one signature and is dropped, zeroed, with it.
+        // The key comes out of the store for this one signature and is dropped with it.
         let (id, key) = crate::keystore::get()
             .as_deref()
             .and_then(read)
@@ -158,7 +158,7 @@ fn signed(
     });
     let mut bytes = String::new();
     canonical(&signed, &mut bytes);
-    let sig = encode(&key.sign(bytes.as_bytes()).to_bytes());
+    let sig = encode(key.sign(bytes.as_bytes()).as_ref());
     params.insert("signature".into(), json!({ "signed": signed, "sig": sig }));
     Value::Object(params)
 }
@@ -228,7 +228,7 @@ fn decode(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::{Signature, Verifier as _};
+    use ring::signature::{UnparsedPublicKey, ED25519};
 
     #[test]
     fn base64url_matches_the_hubs_reading_of_a_key() {
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_signature_covers_the_method_the_hub_the_time_the_once_and_the_params() {
-        let key = SigningKey::from_bytes(&[7; KEY_BYTES]);
+        let key = SigningKey::from_seed_unchecked(&[7; KEY_BYTES]).unwrap();
         let mut params = Map::new();
         params.insert("ask".into(), json!("ask:01A"));
         params.insert("option".into(), json!("yes"));
@@ -280,14 +280,14 @@ mod tests {
                     "once": "AAAAAAAAAAAAAAAAAAAAAA", "params": format!("{:x}", Sha256::digest(body.as_bytes())) })
         );
         let sig = decode(signature["sig"].as_str().unwrap()).unwrap();
-        let sig = Signature::from_slice(&sig).unwrap();
+        let public = UnparsedPublicKey::new(&ED25519, key.public_key().as_ref());
         let mut bytes = String::new();
         canonical(&signature["signed"], &mut bytes);
-        assert!(key.verifying_key().verify(bytes.as_bytes(), &sig).is_ok());
+        assert!(public.verify(bytes.as_bytes(), &sig).is_ok());
         let mut other = signature["signed"].clone();
         other["method"] = json!("ask.undo");
         let mut moved = String::new();
         canonical(&other, &mut moved);
-        assert!(key.verifying_key().verify(moved.as_bytes(), &sig).is_err());
+        assert!(public.verify(moved.as_bytes(), &sig).is_err());
     }
 }

@@ -14,14 +14,15 @@
 //! marks, one drawn glyph per state in a slot of their own (`crate::icons` draws both).
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::OnceLock;
 
 use deep_canvas_marks::look::{self, Look, Rgba as Rgba8};
-use gpui_kit::base::{TextStyleToken, Theme, ThemeAppearance};
-use gpui_kit::{
+use deep_shell::ui::{
     px, App, FontFeatures, FontWeight, Hsla, Pixels, Rgba, SharedString, Styled, Window,
     WindowAppearance,
 };
+use deep_shell::ui::{TextStyleToken, Theme, ThemeAppearance};
 
 /// One appearance's chrome roles.
 #[derive(Clone, Copy, Debug)]
@@ -41,6 +42,9 @@ pub struct Chrome {
     pub accent: Hsla,
     pub session_readout: Hsla,
     pub session_line: Hsla,
+    pub edge: Hsla,
+    pub ring: Pixels,
+    pub dark: bool,
 }
 
 impl Chrome {
@@ -80,6 +84,33 @@ fn color([r, g, b, a]: Rgba8) -> Hsla {
     .into()
 }
 
+static INCREASED: AtomicBool = AtomicBool::new(false);
+
+pub fn set_increased(on: bool, cx: &mut App) {
+    if INCREASED.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    if cx.has_global::<Theme>() {
+        let dark = matches!(Theme::global(cx).appearance, ThemeAppearance::Dark);
+        theme(dark, cx);
+        crate::hosted::refresh(cx);
+    }
+    cx.refresh_windows();
+}
+
+pub fn increased() -> bool {
+    INCREASED.load(Ordering::Relaxed)
+}
+
+fn drawn_as(name: &str, increased: bool) -> &str {
+    look()
+        .increased
+        .as_ref()
+        .filter(|_| increased)
+        .and_then(|i| i.roles.get(name))
+        .map_or(name, String::as_str)
+}
+
 /// A role of the look in light or dark; the clean look defines every chrome role in both.
 fn role(name: &str, dark: bool) -> Hsla {
     let look = look();
@@ -96,25 +127,50 @@ fn role(name: &str, dark: bool) -> Hsla {
         .unwrap_or_else(|| panic!("the clean look has no {name} role"))
 }
 
-/// The chrome in light (`dark: false`) or dark.
+/// The chrome in light (`dark: false`) or dark, as macOS's Increase Contrast has it now.
 pub fn chrome(dark: bool) -> &'static Chrome {
-    static LIGHT: OnceLock<Chrome> = OnceLock::new();
-    static DARK: OnceLock<Chrome> = OnceLock::new();
-    (if dark { &DARK } else { &LIGHT }).get_or_init(|| Chrome {
-        ground: role("ground", dark),
-        raised: role("raised", dark),
+    static CHROMES: [OnceLock<Chrome>; 4] = [const { OnceLock::new() }; 4];
+    let increased = increased();
+    CHROMES[usize::from(dark) * 2 + usize::from(increased)]
+        .get_or_init(|| chrome_in(dark, increased))
+}
+
+fn chrome_in(dark: bool, increased: bool) -> Chrome {
+    let drawn = |name: &str| role(drawn_as(name, increased), dark);
+    let under = look().increased.as_ref().filter(|_| increased);
+    let ring = under.map_or(sizes().ring, |i| px(i.ring as f32));
+    let edge = under.map_or("divider", |i| i.edge.as_str());
+    Chrome {
+        ground: drawn("ground"),
+        raised: drawn("raised"),
         divider: role("divider", dark),
-        ink_primary: role("ink_primary", dark),
-        ink_secondary: role("ink_secondary", dark),
-        ink_disabled: role("ink_disabled", dark),
-        muted: role("muted", dark),
-        hover: role("hover", dark),
-        selected: role("selected", dark),
-        focus: role("focus", dark),
-        accent: role("accent", dark),
-        session_readout: role("session_readout", dark),
-        session_line: role("session_line", dark),
-    })
+        ink_primary: drawn("ink_primary"),
+        ink_secondary: drawn("ink_secondary"),
+        ink_disabled: drawn("ink_disabled"),
+        muted: drawn("muted"),
+        hover: drawn("hover"),
+        selected: drawn("selected"),
+        focus: drawn("focus"),
+        accent: drawn("accent"),
+        session_readout: drawn("session_readout"),
+        session_line: drawn("session_line"),
+        edge: role(edge, dark),
+        ring,
+        dark,
+    }
+}
+
+pub fn status_color(entry: &str, dark: bool) -> Hsla {
+    let status = look()
+        .status
+        .as_ref()
+        .expect("the clean look has a status map");
+    let entry = look::STATES
+        .into_iter()
+        .find(|state| *state == entry)
+        .unwrap_or("idle");
+    let [r, g, b] = status.in_theme(if dark { "dark" } else { "light" })[entry];
+    color([r, g, b, 255])
 }
 
 /// One text role (#1458): its size, line height and weight.
@@ -179,10 +235,148 @@ impl Sizes {
     pub fn space(&self, step: usize) -> Pixels {
         self.space[step.min(self.space.len() - 1)]
     }
+
+    fn scaled(&self, percent: u16) -> Sizes {
+        let by = f32::from(percent) / f32::from(ACTUAL);
+        let text = |t: Text| Text {
+            size: t.size * by,
+            line: t.line * by,
+            ..t
+        };
+        Sizes {
+            title: text(self.title),
+            body: text(self.body),
+            small: text(self.small),
+            space: self.space.iter().map(|s| *s * by).collect(),
+            icon_row: self.icon_row * by,
+            icon_page: self.icon_page * by,
+            icon_stroke: self.icon_stroke * by,
+            mark: self.mark * by,
+            sidebar: self.sidebar * by,
+            list_min: self.list_min * by,
+            ..self.clone()
+        }
+    }
+}
+
+pub const ACTUAL: u16 = 100;
+
+pub fn steps() -> &'static [u16] {
+    if crate::plain::planted("scale-85-step") {
+        &[85, 100, 115, 130, 150]
+    } else {
+        &[100, 115, 130, 150]
+    }
+}
+
+static SCALE: AtomicU16 = AtomicU16::new(ACTUAL);
+
+pub fn scale() -> u16 {
+    SCALE.load(Ordering::Relaxed)
+}
+
+pub fn set_scale(percent: u16, cx: &mut App) -> bool {
+    if !steps().contains(&percent) || SCALE.swap(percent, Ordering::Relaxed) == percent {
+        return false;
+    }
+    if cx.has_global::<Theme>() {
+        let dark = matches!(Theme::global(cx).appearance, ThemeAppearance::Dark);
+        theme(dark, cx);
+        crate::hosted::refresh(cx);
+    }
+    cx.refresh_windows();
+    true
+}
+
+pub fn at_scale(width: Pixels) -> Pixels {
+    width * (f32::from(scale()) / f32::from(ACTUAL))
+}
+
+pub fn at_actual(width: Pixels) -> Pixels {
+    width * (f32::from(ACTUAL) / f32::from(scale()))
+}
+
+pub fn next_step(bigger: bool) -> u16 {
+    let steps = steps();
+    let at = steps.iter().position(|s| *s == scale()).unwrap_or_default();
+    let to = if bigger {
+        (at + 1).min(steps.len() - 1)
+    } else {
+        at.saturating_sub(1)
+    };
+    steps[to]
+}
+
+fn kept_scale_path() -> std::path::PathBuf {
+    crate::hub::root().join("app").join("scale.json")
+}
+
+pub fn kept_scale() -> Option<u16> {
+    std::fs::read_to_string(kept_scale_path())
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|kept| u16::try_from(kept["scale"].as_u64()?).ok())
+        .filter(|percent| steps().contains(percent))
+}
+
+#[cfg(target_os = "macos")]
+pub fn system_scale() -> u16 {
+    use objc2_foundation::{ns_string, NSString, NSUserDefaults};
+    let category = NSUserDefaults::initWithSuiteName(
+        <NSUserDefaults as objc2::AnyThread>::alloc(),
+        Some(ns_string!("com.apple.universalaccess")),
+    )
+    .and_then(|settings| settings.dictionaryForKey(ns_string!("FontSizeCategory")))
+    .and_then(|sizes| sizes.objectForKey(ns_string!("global")))
+    .and_then(|global| global.downcast::<NSString>().ok());
+    scale_for(&category.map(|c| c.to_string()).unwrap_or_default())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn system_scale() -> u16 {
+    ACTUAL
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn scale_for(category: &str) -> u16 {
+    match category.strip_prefix("UICTContentSizeCategory") {
+        Some("XL") => 115,
+        Some("XXL") => 130,
+        Some("XXXL") => 150,
+        Some(size) if size.starts_with("Accessibility") => 150,
+        _ => ACTUAL,
+    }
+}
+
+pub fn keep_scale(percent: u16, cx: &mut App) {
+    if !set_scale(percent, cx) {
+        return;
+    }
+    let file = kept_scale_path();
+    let write = || -> std::io::Result<()> {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&file, serde_json::json!({ "scale": percent }).to_string())
+    };
+    if let Err(error) = write() {
+        eprintln!(
+            "deep-app: couldn't keep the scale at {}: {error}",
+            file.display()
+        );
+    }
 }
 
 /// The chrome's sizes; the clean look gives every one.
 pub fn sizes() -> &'static Sizes {
+    const MOST: usize = 5;
+    static SIZES: [OnceLock<Sizes>; MOST] = [const { OnceLock::new() }; MOST];
+    let steps = steps();
+    let at = steps.iter().position(|s| *s == scale()).unwrap_or_default();
+    SIZES[at].get_or_init(|| look_sizes().scaled(steps[at]))
+}
+
+fn look_sizes() -> &'static Sizes {
     static SIZES: OnceLock<Sizes> = OnceLock::new();
     SIZES.get_or_init(|| {
         let given = look()
@@ -275,6 +469,14 @@ pub fn force_dark(dark: Option<bool>) {
     FORCED.with(|forced| forced.set(dark));
 }
 
+pub fn appearance(dark: bool) -> WindowAppearance {
+    if dark {
+        WindowAppearance::Dark
+    } else {
+        WindowAppearance::Light
+    }
+}
+
 /// Whether the window draws in dark: macOS's appearance for it, unless the replica set one.
 pub fn is_dark(window: &Window) -> bool {
     FORCED.with(Cell::get).unwrap_or(matches!(
@@ -304,10 +506,7 @@ fn theme(dark: bool, cx: &mut App) {
         let [r, g, b] = bytes(color, c.ground);
         self::color([r, g, b, 255])
     };
-    let fail = {
-        let v = crate::states::color("fail");
-        self::color([(v >> 16) as u8, (v >> 8) as u8, v as u8, 255])
-    };
+    let fail = status_color("fail", dark);
     let on = |fill: Hsla| {
         let fill = bytes(fill, c.ground);
         let better = look::contrast(bytes(c.ground, c.ground), fill)
@@ -396,4 +595,66 @@ pub fn follow(window: &Window, cx: &mut App) {
             window.refresh();
         })
         .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_icons_line_keeps_its_share_of_the_icon_at_every_step() {
+        let share = |sizes: &Sizes| sizes.icon_stroke / f32::from(sizes.icon_row);
+        for percent in steps() {
+            let grown = share(&look_sizes().scaled(*percent));
+            assert!((grown - share(look_sizes())).abs() < 1e-6, "{percent}%");
+        }
+    }
+
+    #[test]
+    fn each_system_text_size_over_the_default_starts_one_step_higher_and_no_other_moves_it() {
+        let name = |size: &str| format!("UICTContentSizeCategory{size}");
+        for (size, percent) in [("XL", 115), ("XXL", 130), ("XXXL", 150)] {
+            assert_eq!(scale_for(&name(size)), percent, "{size}");
+        }
+        for size in ["M", "L", "XL", "XXL", "XXXL"] {
+            assert_eq!(scale_for(&name(&format!("Accessibility{size}"))), 150);
+        }
+        for size in ["XS", "S", "M", "L"] {
+            assert_eq!(scale_for(&name(size)), ACTUAL, "{size}");
+        }
+        for unset in ["", "DEFAULT", "XL"] {
+            assert_eq!(scale_for(unset), ACTUAL, "{unset:?}");
+        }
+    }
+
+    #[test]
+    fn increase_contrast_draws_the_secondary_ink_and_the_lists_edge_in_the_primary_ink_and_a_3_pt_ring(
+    ) {
+        for dark in [false, true] {
+            let (plain, more) = (chrome_in(dark, false), chrome_in(dark, true));
+            assert_ne!(plain.ink_secondary, plain.ink_primary);
+            assert_eq!(plain.edge, plain.divider);
+            assert_eq!(more.ink_secondary, more.ink_primary);
+            assert_eq!(more.edge, more.ink_primary);
+            assert_eq!(f32::from(more.ring), 3.0);
+            assert_eq!(plain.ring, sizes().ring);
+            let rest = |c: &Chrome| {
+                [
+                    c.ground,
+                    c.raised,
+                    c.divider,
+                    c.ink_primary,
+                    c.ink_disabled,
+                    c.muted,
+                    c.hover,
+                    c.selected,
+                    c.focus,
+                    c.accent,
+                    c.session_readout,
+                    c.session_line,
+                ]
+            };
+            assert_eq!(rest(&plain), rest(&more), "nothing else changes");
+        }
+    }
 }

@@ -100,6 +100,10 @@ impl Vehicle {
         )
     }
 
+    pub fn wheelbase(&self) -> f64 {
+        self.geometry().0
+    }
+
     /// The largest steer angle, deg, that keeps the wheel inside the turn within `steer_max`.
     pub fn steer_limit(&self) -> f64 {
         let (l, _, half) = self.geometry();

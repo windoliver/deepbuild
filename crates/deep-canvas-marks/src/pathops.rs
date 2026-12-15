@@ -1021,11 +1021,6 @@ pub fn apply(ops: &[Op], verbs: &[Verb]) -> Vec<Copy> {
     apply_planted(ops, verbs, &[], None)
 }
 
-/// [`apply`] with a lagging repeater's earlier sources (see [`apply_planted`]).
-pub fn apply_lagged(ops: &[Op], verbs: &[Verb], lagged: &[Vec<Verb>]) -> Vec<Copy> {
-    apply_planted(ops, verbs, lagged, None)
-}
-
 /// A planted wrong program's shift of an op's output (#160 AC5's `moved:<op>`), in u along +x.
 pub const MOVED: f64 = 0.02;
 

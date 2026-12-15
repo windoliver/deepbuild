@@ -1,0 +1,18 @@
+{
+  "issue": 479,
+  "criterion": "#479.0c03f681",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Claude Opus 5.5), on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated, and the owner overrules by reopening); not the owner's own call",
+  "when": "2026-12-07T07:30:08Z",
+  "screenshots": {
+    "constant-grid.png": "26f491eb920fbe381f316464723aea9e09f9638ba43e922d10c2d453e45b3b41",
+    "two-cube-max.png": "96ade8358239bc14fa51ba3a16d3a40847d2a91f82cbc9f6894c94e73952ea0c"
+  },
+  "note": "Checked each against the issue. constant-grid.png: the 64³ grid of 51 through window [0, 102] seen three-quarter over the dark gray backdrop is a translucent gray-blue box, the OKLab midpoint of the cold blue and the warm yellow at w = 0.5, densest where the view crosses most of the box and fading toward its silhouette where the path is short, with the backdrop showing through everywhere as an opacity of 0.1 per unit should allow. two-cube-max.png: in maximum intensity every ray inside the box draws once at the ramp's opacity 1, so the zero voxels are the ramp's blue end over the black backdrop, and the two cubes, seen corner-on, are hexagons: the 200 cube a muted khaki (200 ÷ 255 of the way to the yellow in OKLab) and the 100 cube a gray-blue. Two small things that don't make them wrong: the cubes' edges are soft over about one voxel, from the trilinear read of an 8³ cube in a 64³ grid, and the constant box shows faint vertical striping from the fixed step count under the per-pixel offset.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { checkCharts } from './check/charts.mjs';
+import { held } from './check/shading.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -24,28 +25,36 @@ const FIXTURE_RECEIPT = JSON.stringify({
   resolution: 256, padding: 4, texel_density: 64, extent_px: 66,
 });
 
-interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]> } }
+interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]>; plant?: string } }
 const bytes = (v: unknown): Buffer => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
 
-export default async function (deep: any): Promise<void> {
-  await deep.registerCheck('unwrap.charts', async (spec: Spec) => {
-    let found: string[];
+type Judged = { found: string[]; readings?: Record<string, number> };
+function check(name: string, file: string, judge: (spec: Spec & { job: { params: Record<string, unknown> } }) => Judged) {
+  return async (spec: Spec) => {
+    let judged: Judged;
     try {
       if (!spec?.job?.params) throw Error('the job\'s params are missing');
-      found = checkCharts(spec.job.params, bytes(spec.job.inputs?.mesh), { mesh: bytes(spec.outputs?.mesh), receipt: bytes(spec.outputs?.receipt) });
+      judged = judge(spec as Spec & { job: { params: Record<string, unknown> } });
     } catch (e) {
-      found = [`unwrap.charts can't read the job: ${e instanceof Error ? e.message : String(e)}`];
+      judged = { found: [`${name} can't read the job: ${e instanceof Error ? e.message : String(e)}`] };
     }
     return {
-      outcome: found.length ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null,
-      failures: found.map((message) => ({ test: 'unwrap.charts', file: 'check/charts.mjs', line: 1, stack: null, assertion: true, message })),
+      outcome: judged.found.length ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null, ...(judged.readings && { readings: judged.readings }),
+      failures: judged.found.map((message) => ({ test: name, file, line: 1, stack: null, assertion: true, message })),
     };
-  });
+  };
+}
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerCheck('unwrap.shading', check('unwrap.shading', 'check/shading.mjs', (spec) => held('unwrap', [['mesh', bytes(spec.job.inputs?.mesh)]], [['mesh', bytes(spec.outputs?.mesh)]], spec.job.plant)));
+  await deep.registerCheck('unwrap.charts', check('unwrap.charts', 'check/charts.mjs', (spec) => ({
+    found: checkCharts(spec.job.params, bytes(spec.job.inputs?.mesh), { mesh: bytes(spec.outputs?.mesh), receipt: bytes(spec.outputs?.receipt) }),
+  })));
   await deep.registerJob('unwrap', {
     schema: { params: PARAMS, inputs: { mesh: MESH } },
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
-    output_checks: ['unwrap.charts'],
+    output_checks: ['unwrap.shading', 'unwrap.charts'],
     qualification: {
       fixtures: [{ name: 'unit-plane', params: FIXTURE_PARAMS, inputs: { mesh: FIXTURE_MESH }, expect: { receipt: `${FIXTURE_RECEIPT}\n` } }],
     },

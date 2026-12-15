@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub (AC1's twice), which runs deep-hook from its checkout's target/, and installs a channel plug-in in the platform sandbox" }

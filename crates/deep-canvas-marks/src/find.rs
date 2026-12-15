@@ -292,7 +292,7 @@ pub fn entry_at(doc: &Map<String, Value>, control: &str, t: i64) -> Option<Strin
     }
 }
 
-pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
+pub(crate) fn register(r: &mut deep_canvas::registry::Registrar, points: Value) {
     r.contribution(
         "data.match",
         "fields",
@@ -304,6 +304,21 @@ pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
     r.operator("match", "items", &["self", "refs", "t"], &["data.match"])
         .applies(|_, _, item| matches_of(item).next().is_some())
         .run(query_op);
+    fixture(r, points);
+}
+
+fn fixture(r: &mut deep_canvas::registry::Registrar, mut found: Value) {
+    found["title"] = json!("Found points");
+    found["requires"] = json!({"modules": {"input": "^1"}});
+    found["controls"] = json!({"find": {"kind": "text", "class": "document", "label": "Find a point",
+        "role": "textbox", "text": {"max_bytes": 64, "lines": "one"}}});
+    found["items"]["dots"]["params"]["transforms"] = json!([{"match": {"query": "find", "in": ["k"],
+        "mode": "contains", "fold": "fold@1", "empty": "all"}}]);
+    r.fixture("match", found, None).sidecar(json!({
+        "checks": [{"kind": "document.validate"}],
+        "oracles": ["analytic"],
+        "codes": ["unknown_kind"],
+    }));
 }
 
 fn query_op(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::schedule::OpError> {
@@ -327,7 +342,10 @@ fn query_op(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::
     let edit = Edit {
         add: false,
         path: vec!["params".into(), "transforms".into()],
-        value: Datum::Typed(Val::json(transforms)),
+        value: Datum::Typed(Val::json(
+            deep_canvas::canon::canonical_value(&transforms, &deep_canvas::canon::NoShape)
+                .unwrap_or(transforms),
+        )),
     };
     v.write("data.match", Val::typed(Edits(vec![edit])))
 }

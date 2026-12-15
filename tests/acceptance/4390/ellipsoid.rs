@@ -16,7 +16,7 @@ fn scaled_ball() -> Value {
 fn explicit_ellipsoid() -> Value {
     painted(json!({"kind": "surface@1", "params": {
         "fn": {"x": format!("{STRETCH} * sin(v) * cos(u)"), "y": "cos(v)", "z": "sin(v) * sin(u)"},
-        "u": [0, 6.283185307179586], "v": [0, 3.141592653589793], "max": [512, 256]
+        "u": [0, std::f64::consts::TAU], "v": [0, std::f64::consts::PI], "max": [512, 256]
     }, "at": {"pos": [0, 0, 0]}}))
 }
 

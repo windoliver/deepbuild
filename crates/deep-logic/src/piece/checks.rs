@@ -38,8 +38,10 @@ pub(super) struct Declared {
     separation: Option<Value>,
     /// `circuit`: its nodes and parts, built into a table at check (#1181).
     circuit: Option<Value>,
+    tiles: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
+    live: Option<Value>,
 }
 
 pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared, Refused> {
@@ -79,7 +81,10 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "process",
             "separation",
             "circuit",
+            "tiles",
+            "behave",
             "source",
+            "live",
         ]
         .contains(&k.as_str())
         {
@@ -375,7 +380,9 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         process,
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
+        tiles: params.get("tiles").cloned(),
         given: Value::Object(params.clone()).to_string(),
+        live: params.get("live").cloned(),
     })
 }
 
@@ -506,6 +513,7 @@ pub(super) fn region_map(
                     read.clone(),
                 ),
                 Read::Centre => (24, "vec3".to_string(), Read::Centre),
+                Read::Number => (8, "f64".to_string(), Read::Number),
                 Read::Rows => {
                     let size = 8 + super::PER_STEP * crate::track::ROW_BYTES;
                     (size as u32, "rows".to_string(), Read::Rows)
@@ -849,7 +857,12 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
         .flatten()
         .filter_map(Value::as_str)
     {
-        sources.insert(name.to_string(), Read::World);
+        let read = match name.rsplit('.').next() {
+            Some("pos") => Read::Centre,
+            Some("yaw" | "speed") => Read::Number,
+            _ => Read::World,
+        };
+        sources.insert(name.to_string(), read);
     }
     let published = [
         ("count_reads", Read::Count),
@@ -935,6 +948,7 @@ pub fn check_in(
     };
     let (controls, decls, machine) = declarations(piece)?;
     let mut items = Vec::new();
+    let (asks, mut templates) = (crate::pictures::Asks::default(), Vec::new());
     for (idx, (id, d)) in decls.iter().enumerate() {
         let missing = |what: &str, sha: &str| {
             logic_refused(
@@ -947,9 +961,7 @@ pub fn check_in(
             )
         };
         let given = asset(&d.program).ok_or_else(|| missing("program", &d.program))?;
-        let circuit2 = crate::interfaces::imported(&given)
-            .iter()
-            .any(|n| n == "circuit@2");
+        let imported = crate::interfaces::imported(&given);
         // The linker first, before the subset check and the rewrite (#190); an item without links
         // is never linked.
         let (mut given, mut libraries, mut functions, mut lib_data, mut link_ns) =
@@ -978,17 +990,18 @@ pub fn check_in(
             given = links::empty_linking(given);
         }
         let linked = !d.links.is_empty() || planted.linker_adds_linking_section;
-        let circuit_major = if circuit2
-            || libraries.iter().any(|l| {
-                l.implements.iter().any(|i| i == "circuit@2")
-                    || l.exports.iter().any(|e| {
-                        ["breaker", "rcd", "changeover", "transformer"].contains(&e.as_str())
-                    })
-            }) {
-            2
-        } else {
-            1
-        };
+        let exports_circuit2 = libraries.iter().any(|l| {
+            l.exports
+                .iter()
+                .any(|e| ["breaker", "rcd", "changeover", "transformer"].contains(&e.as_str()))
+        });
+        let circuit_major: u32 = imported
+            .iter()
+            .chain(libraries.iter().flat_map(|l| &l.implements))
+            .filter_map(|n| n.strip_prefix("circuit@")?.parse().ok())
+            .chain(exports_circuit2.then_some(2))
+            .max()
+            .unwrap_or(1);
         let lines = match &d.debug {
             None => None,
             Some(sha) => {
@@ -998,6 +1011,22 @@ pub fn check_in(
                 })?)
             }
         };
+        let checking = crate::pictures::Checking {
+            holds: &|sha| asset(sha).is_some(),
+            text: &|c| controls.get(c).is_some_and(|(_, ty)| *ty == "text"),
+            sources: &sources,
+            typed_unchecked: planted.typed_slot_unchecked,
+        };
+        let live = crate::pictures::templates(d.live.as_ref(), &checking)
+            .map_err(|r| logic_refused(id, r))?;
+        if let Some(r) = crate::pictures::refused_in(id, &live, d.seats, &d.services, planted) {
+            return Err(logic_refused(id, vec![r]));
+        }
+        let services =
+            &crate::pictures::bound(id, services, &d.services, &live, d.step, &asks, planted);
+        templates.extend(live);
+        let (synced, between, sync_refused) = crate::services::synced(&d.services, services);
+        let admitted: Vec<&str> = synced.iter().map(|s| s.service.name.as_str()).collect();
         // sandbox@1's check and rewrite in the role logic (#238): the only bytes that reach the engine.
         let budget = Budget {
             fuel: d.fuel,
@@ -1013,7 +1042,7 @@ pub fn check_in(
                     ..Default::default()
                 },
             };
-            match sandbox.rewrite(&given, "logic", &budget) {
+            match sandbox.rewrite_importing(&given, "logic", &budget, &admitted) {
                 Ok((out, _)) => (out.bytes, out.hash),
                 Err(Ok(r)) => {
                     return Err(Refused(
@@ -1104,12 +1133,19 @@ pub fn check_in(
             }
         }
         let services_at = global_at(&given, "services_at");
-        let asked =
-            crate::services::asked(&d.services, services, services_at, memory, &mut regions)
-                .unwrap_or_else(|r| {
-                    refused.extend(r);
-                    Vec::new()
-                });
+        let asked = crate::services::asked(&between, services, services_at, memory, &mut regions)
+            .unwrap_or_else(|r| {
+                refused.extend(r);
+                Vec::new()
+            });
+        refused.extend(sync_refused);
+        if !synced.is_empty() && d.parallel.is_some() {
+            refused.push(refusal(
+                "services",
+                "an item whose step runs in blocks can't call an in-step service: its blocks' instances import nothing".into(),
+                json!({"field": "parallel"}),
+            ));
+        }
         // The libraries' data, placed after the program's, must keep clear of its regions and its services' (#190).
         if let Some((start, end)) = lib_data {
             for (name, at, n) in &regions {
@@ -1174,6 +1210,14 @@ pub fn check_in(
                     .map_err(|r| logic_refused(id, r))?;
                 assets.push((rewrite::hash(&c.bytes), c.bytes.clone()));
                 Some(std::sync::Arc::new(c))
+            }
+        };
+        let tiles = match &d.tiles {
+            None => None,
+            Some(v) => {
+                let t = crate::tiles::build(v).map_err(|r| logic_refused(id, r))?;
+                assets.push((rewrite::hash(&t.bytes), t.bytes.clone()));
+                Some(std::sync::Arc::new(t))
             }
         };
         for sha in &d.assets {
@@ -1336,6 +1380,7 @@ pub fn check_in(
             fires: d.fires.clone(),
             fires_at: fires_at.unwrap_or(0),
             services: asked,
+            synced,
             services_at: services_at.unwrap_or(0),
             mirrors,
             preview,
@@ -1345,6 +1390,7 @@ pub fn check_in(
             process: d.process.clone(),
             separation,
             circuit,
+            tiles,
             cells: Vec::new(),
         });
     }
@@ -1385,6 +1431,7 @@ pub fn check_in(
         None | Some(Value::Null) => None,
         Some(r) => Some(rewind_of(r, &items)?),
     };
+    let pictures = crate::pictures::pictures(piece, &templates, &items, asks).map_err(Refused)?;
     Ok(Piece {
         seed,
         class,
@@ -1396,6 +1443,7 @@ pub fn check_in(
         machine,
         document: hash(piece.to_string().as_bytes()),
         rewind,
+        pictures,
     })
 }
 

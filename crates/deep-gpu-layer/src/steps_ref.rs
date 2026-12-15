@@ -18,6 +18,7 @@ use deep_canvas_effects::table::{Def, COMPUTE, MATERIAL, PASS, TABLE, VERSION};
 use deep_effects_render::compile::{compile_with, Compiled};
 use deep_effects_render::reference;
 use deep_effects_render::runner::{Frame, Runner};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{json, Map, Value};
 
@@ -557,7 +558,7 @@ fn fields(op: &str, t: &Ty) -> Map<String, Value> {
         "role" => {
             f.insert("name".into(), json!("accent"));
         }
-        "normal" => {
+        "normal" | "position" => {
             f.insert("space".into(), json!("world"));
         }
         "blend" => {
@@ -656,7 +657,7 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
         g.step("r", def.name, json!({"count": 8, "index": "k", "accumulate": {"s": {"type": t.wgsl(), "init": x}}, "body": body}));
         "r.s".to_string()
     } else {
-        for port in def.ports {
+        for port in def.ports.iter().filter(|p| **p != "layer") {
             let a = match *port {
                 "tex" => g.texture(plan.tex),
                 "buf" if plan.buf_out => "out".into(),
@@ -911,7 +912,7 @@ fn gpu(
 ) -> Result<(Vec<u8>, Vec<[f64; 4]>), String> {
     let d = &device.device;
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), TARGET);
+    let runner = Runner::new(&d.programs(), c.clone(), TARGET);
     let mut textures = Vec::new();
     for name in &c.checked.textures {
         let (kind, img) = data.textures.get(name).ok_or("no image")?;
@@ -919,7 +920,7 @@ fn gpu(
     }
     let views: Vec<wgpu::TextureView> = textures
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let view_refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let mut buffers = Vec::new();
@@ -976,7 +977,7 @@ fn gpu(
     } else {
         runner.encode(
             &mut enc,
-            &target.create_view(&Default::default()),
+            &target.counted_view(&Default::default()),
             &(g0, g1),
             None,
         );

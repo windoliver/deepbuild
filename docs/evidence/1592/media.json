@@ -1,0 +1,26 @@
+[
+  {
+    "name": "contact-sheet/contact-dark.png",
+    "bytes": 169874,
+    "sha256": "bf755bbd24a937861b6958be59d7b69227c15c5bf63c5cb9dd4b63b4199fe9bc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "contact-sheet/contact-light.png",
+    "bytes": 174470,
+    "sha256": "a333db21dc4df51a52ba50d226e2aeebf5b9d261c04bbf9810a3ad9307073fc0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "replica-needs-you-dark.png",
+    "bytes": 277007,
+    "sha256": "7de7e41be3a24f119e461e49455ed67205612ce2c50642ef0e1c5db213375ec5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "replica-needs-you-light.png",
+    "bytes": 274203,
+    "sha256": "02bb1e056ef1d737a47ac61bd832f6e127bce31d79b563db406b0c09e3dbd56b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

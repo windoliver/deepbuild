@@ -16,7 +16,7 @@ use std::{
 };
 
 use deep_app::views::{Kind, AGENTS, HOME, SESSION, WELCOME};
-use gpui_kit::ElementId;
+use deep_shell::ui::ElementId;
 use serde_json::{json, Value};
 
 use super::{

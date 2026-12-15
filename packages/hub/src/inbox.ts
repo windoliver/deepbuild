@@ -58,11 +58,14 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
       : saving ? await withPrompt(() => call(socket, token, 'offer.save', { offer: args[1] }, peer))
       : handing ? await withPrompt(() => call(socket, token, 'ask.hand_on', { ask: args[1], to: args[2], why: args[3] }, peer))
       : await call(socket, token, 'inbox.read', {});
-    // The settled asks come a page at a time, newest first (#1576): what was decided for you in the last day is read on
-    // while a page's oldest closed within it.
-    for (let page = reply; !answering && !undoing && !saving && !handing && 'result' in page && typeof page.result.next === 'string' && Number((page.result.asks as Row[]).at(-1)?.closed_at) > Date.now() - DAY_MS;) {
+    // The open asks a page had no room for come on the pages after it, then the settled ones, newest first (#1576):
+    // what was decided for you in the last day is read on while a page's oldest closed within it.
+    for (let page = reply; !answering && !undoing && !saving && !handing && 'result' in page && typeof page.result.next === 'string' && ((page.result.asks as Row[]).at(-1)?.closed_at === null || Number((page.result.asks as Row[]).at(-1)?.closed_at) > Date.now() - DAY_MS);) {
       page = await call(socket, token, 'inbox.read', { page: page.result.next });
-      if ('result' in page && 'result' in reply) (reply.result.asks as Row[]).push(...(page.result.asks as Row[]));
+      if ('result' in page && 'result' in reply) {
+        (reply.result.asks as Row[]).push(...(page.result.asks as Row[]));
+        (reply.result.rows as ListRow[]).push(...(page.result.rows as ListRow[]));
+      }
     }
   } catch (error) {
     // With the hub down the list reads its database, as deep does, and says so and since when (#2026).

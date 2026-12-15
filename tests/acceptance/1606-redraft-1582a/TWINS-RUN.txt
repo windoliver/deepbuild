@@ -1,0 +1,5 @@
+1606-redraft-1582a twin: logs-channel-header fails, naming the hub's log.
+
+The twin is a case of its own in channels.test.ts: "#1606.701685ed wrong program: a hub that logs the header (logs-channel-header) fails, naming where". It starts its hub with DEEP_HUB_PLANT=logs-channel-header, lets a card reach the fixture chat channel's provider, and runs the same leak scan as the AC4 case. The case passes only when the scan's findings include "the hub's log (deep hub run's standard error) holds the token". That is the planted hub failing the scan and naming the hub's log.
+
+This twin ran in the base run (BASE-RUN.txt, same log) at base f982cff48a, 2026-12-10T00:28Z, where 4 of 4 cases passed. The twin case passing means the plant was caught.

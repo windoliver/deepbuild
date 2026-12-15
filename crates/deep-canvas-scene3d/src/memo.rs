@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::gauge::{Gauge, Kept, Place};
+
 use crate::geom::V3;
 use crate::ies::Distribution;
 use crate::shore::Field;
@@ -10,11 +12,36 @@ type Creases = BTreeMap<[u8; 16], Arc<Vec<[V3; 2]>>>;
 type Tiles = Vec<((u64, usize, usize), Arc<Vec<Tile>>)>;
 type Suns = BTreeMap<(String, [u64; 2]), Option<(V3, V3)>>;
 
+// cache: entries 64, bytes 33_554_432
+static IES: Gauge = Gauge::new("Memo::ies", Place::Heap, 64, 64 * TABLE_BYTES);
+const TABLE_BYTES: u64 = (crate::ies::WIDTH * crate::ies::HEIGHT * 16) as u64;
+
 #[derive(Default)]
 pub struct Memo {
     pub(crate) creases: Mutex<Creases>,
-    pub(crate) ies: Mutex<BTreeMap<String, Arc<Distribution>>>,
+    // cache: entries 64, bytes 33_554_432
+    pub(crate) ies: Mutex<Option<Kept<String, Arc<Distribution>>>>,
     pub(crate) shore: Mutex<Vec<Arc<Field>>>,
     pub(crate) tiles: Mutex<Tiles>,
     pub(crate) suns: Mutex<Suns>,
+}
+
+impl Memo {
+    pub(crate) fn table(
+        &self,
+        sha: &str,
+        parse: impl FnOnce() -> Result<Distribution, &'static str>,
+    ) -> Result<Arc<Distribution>, &'static str> {
+        let mut seen = self.ies.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_with(|| Kept::new(&IES));
+        seen.turn();
+        let key = sha.to_string();
+        if let Some(t) = seen.get(&key) {
+            return Ok(t.clone());
+        }
+        let table = Arc::new(parse()?);
+        seen.insert(key, table.clone(), TABLE_BYTES);
+        seen.evict();
+        Ok(table)
+    }
 }

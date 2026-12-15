@@ -1,5 +1,5 @@
-//! The logic subset's check (canvas primitives: Logic: sandbox): WebAssembly 2.0 without vector
-//! instructions; one memory, maximum = minimum; fixed tables of at most 65,536 entries; branch
+//! The logic subset's check (canvas primitives: Logic: sandbox): WebAssembly 2.0 with its
+//! fixed-width vector instructions (`v128`) and without relaxed ones; one memory, maximum = minimum; fixed tables of at most 65,536 entries; branch
 //! tables of at most 65,520 targets; no passive segments, mutable reference globals or imports; at
 //! most 4 MiB. Refusals name the import, proposal, instruction, function, segment, global or limit.
 //!
@@ -24,8 +24,8 @@ pub const PAGE: u64 = 65_536;
 /// The export names the rewrite adds; a program may not take one.
 pub const RESERVED: &str = "sandbox.";
 
-/// Exactly WebAssembly 2.0 without vector instructions.
-pub const SUBSET: WasmFeatures = WasmFeatures::WASM2.difference(WasmFeatures::SIMD);
+/// Exactly WebAssembly 2.0, fixed-width vector instructions with it (#3977).
+pub const SUBSET: WasmFeatures = WasmFeatures::WASM2;
 
 /// The parser's default features: the planted check's, never the subset's (#238).
 pub fn parser_defaults() -> WasmFeatures {
@@ -154,7 +154,6 @@ fn feature(proposal: &str) -> WasmFeatures {
 /// The proposal's name in a refusal: a proposal's later parts under the proposal they extend.
 fn proposal_name(p: &'static str) -> &'static str {
     match p {
-        "relaxed_simd" => "simd",
         "shared_everything_threads" => "threads",
         "legacy_exceptions" => "exceptions",
         p => p,
@@ -264,6 +263,7 @@ fn invalid(e: &wasmparser::BinaryReaderError) -> Refusal {
 /// Collects what puts a program outside the subset.
 struct Walk<'l> {
     limits: &'l Limits,
+    admitted: &'l [&'l str],
     out: Vec<Refusal>,
 }
 
@@ -337,8 +337,17 @@ impl Walk<'_> {
 
 /// Checks a program against the subset; a refused program gets every reason, in the program's order.
 pub fn check(bytes: &[u8], limits: &Limits) -> Result<(), Vec<Refusal>> {
+    check_importing(bytes, limits, &[])
+}
+
+pub fn check_importing(
+    bytes: &[u8],
+    limits: &Limits,
+    admitted: &[&str],
+) -> Result<(), Vec<Refusal>> {
     let mut w = Walk {
         limits,
+        admitted,
         out: Vec::new(),
     };
     let size = bytes.len() as u64;
@@ -370,6 +379,7 @@ fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {
     let mut function = 0u32;
     let mut memories: Vec<bool> = Vec::new();
     let mut globals = 0u32;
+    let mut pairs: Vec<bool> = Vec::new();
     for payload in Parser::new(0).parse_all(bytes) {
         match payload? {
             Payload::Version {
@@ -396,6 +406,11 @@ fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {
                         continue;
                     }
                     for t in types {
+                        pairs.push(
+                            matches!(&t.composite_type.inner, CompositeInnerType::Func(ft)
+                            if ft.params() == [wasmparser::ValType::I32, wasmparser::ValType::I32]
+                                && ft.results().is_empty()),
+                        );
                         if let CompositeInnerType::Func(ft) = &t.composite_type.inner {
                             for v in ft.params().iter().chain(ft.results()) {
                                 w.value_type(*v, &format!("type {i}"));
@@ -408,8 +423,13 @@ fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {
                 for import in s.into_imports() {
                     let import = import?;
                     let kind = match import.ty {
-                        TypeRef::Func(_) => {
+                        TypeRef::Func(t) => {
                             imported_functions += 1;
+                            let pair = pairs.get(t as usize).copied().unwrap_or(false);
+                            if pair && import.name == "query" && w.admitted.contains(&import.module)
+                            {
+                                continue;
+                            }
                             "function"
                         }
                         TypeRef::Table(_) => "table",
@@ -675,7 +695,8 @@ fn code(
         }
         if !w.has(feature(p)) {
             let kind = match p {
-                "simd" | "relaxed_simd" => "a vector instruction",
+                "simd" => "a vector instruction",
+                "relaxed_simd" => "a relaxed vector instruction",
                 "threads" | "shared_everything_threads" => "an atomic instruction",
                 _ => "an instruction",
             };
@@ -683,7 +704,15 @@ fn code(
                 "{at} uses {kind}, {name}, from the {} proposal",
                 proposal_name(p)
             );
-            named(w, proposal(p, what));
+            let refusal = match p {
+                "relaxed_simd" => Refusal {
+                    rule: "sandbox.relaxed_simd",
+                    offset: Some(offset),
+                    ..proposal(p, what)
+                },
+                _ => proposal(p, what),
+            };
+            named(w, refusal);
             continue;
         }
         if REFUSED.contains(&name.as_str()) {

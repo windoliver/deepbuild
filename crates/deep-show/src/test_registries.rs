@@ -21,9 +21,59 @@ pub fn core() -> Vec<RegistryDef> {
     out
 }
 
+pub fn extend(out: &mut Vec<Module>) {
+    #[cfg(feature = "test-input-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "input" {
+            *m = deep_canvas_input::module::with_unused_kind();
+        }
+    }
+    #[cfg(feature = "test-data-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "data" {
+            m.register = |r| {
+                (deep_canvas_marks::modules::data().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "data",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-motion-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "motion" {
+            m.register = |r| {
+                (deep_canvas_motion::module::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "motion",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
+    out.extend(modules());
+}
+
 /// The test canvas modules this build holds.
 #[allow(clippy::vec_init_then_push)]
-pub fn modules() -> Vec<Module> {
+fn modules() -> Vec<Module> {
     #[allow(unused_mut)]
     let mut out: Vec<Module> = Vec::new();
     #[cfg(feature = "test-mark")]

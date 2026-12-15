@@ -10,6 +10,7 @@ use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::gauge::{Gauge, Place};
 use wgpu::util::DeviceExt as _;
 
 /// What a device created and uploaded since it opened.
@@ -24,6 +25,10 @@ pub struct Counts {
     index_buffers: AtomicU64,
     command_buffers: AtomicU64,
     compile_ns: AtomicU64,
+    textures: AtomicU64,
+    samplers: AtomicU64,
+    waits: AtomicU64,
+    ui_waits: AtomicU64,
     /// #231: each compile, in order: what was made, by its label, and the nanoseconds it took.
     compiles: Mutex<Vec<(String, u64)>>,
 }
@@ -47,6 +52,11 @@ pub struct Reading {
     /// #231: the nanoseconds making shader modules and pipelines took: the device's compiles. A
     /// kept one is made once, so a second document's compiles take none.
     pub compile_ns: u64,
+    pub textures: u64,
+    pub samplers: u64,
+    pub texture_views: u64,
+    pub waits: u64,
+    pub ui_waits: u64,
 }
 
 impl Reading {
@@ -61,6 +71,11 @@ impl Reading {
             index_buffers: self.index_buffers - earlier.index_buffers,
             command_buffers: self.command_buffers - earlier.command_buffers,
             compile_ns: self.compile_ns - earlier.compile_ns,
+            textures: self.textures - earlier.textures,
+            samplers: self.samplers - earlier.samplers,
+            texture_views: self.texture_views - earlier.texture_views,
+            waits: self.waits - earlier.waits,
+            ui_waits: self.ui_waits - earlier.ui_waits,
         }
     }
 }
@@ -77,6 +92,11 @@ impl Counts {
             index_buffers: self.index_buffers.load(Ordering::Relaxed),
             command_buffers: self.command_buffers.load(Ordering::Relaxed),
             compile_ns: self.compile_ns.load(Ordering::Relaxed),
+            textures: self.textures.load(Ordering::Relaxed),
+            samplers: self.samplers.load(Ordering::Relaxed),
+            texture_views: TEXTURE_VIEWS.load(Ordering::Relaxed),
+            waits: self.waits.load(Ordering::Relaxed),
+            ui_waits: self.ui_waits.load(Ordering::Relaxed),
         }
     }
 }
@@ -118,16 +138,122 @@ pub fn compute_passes() -> u64 {
     COMPUTE_PASSES.load(Ordering::Relaxed)
 }
 
+static TEXTURE_VIEWS: AtomicU64 = AtomicU64::new(0);
+
+pub trait CountedView {
+    fn counted_view(&self, desc: &wgpu::TextureViewDescriptor<'_>) -> wgpu::TextureView;
+}
+
+impl CountedView for wgpu::Texture {
+    fn counted_view(&self, desc: &wgpu::TextureViewDescriptor<'_>) -> wgpu::TextureView {
+        add(&TEXTURE_VIEWS, 1);
+        self.create_view(desc)
+    }
+}
+
+// cache: entries one per device alive when the last was made, bytes 16 each
+static DEVICES: Mutex<Vec<(u64, std::sync::Weak<Counts>)>> = Mutex::new(Vec::new());
+
+fn devices() -> std::sync::MutexGuard<'static, Vec<(u64, std::sync::Weak<Counts>)>> {
+    DEVICES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn count_wait(device: &wgpu::Device) {
+    let id = key(|h| device.hash(h));
+    let counts = devices()
+        .iter()
+        .find(|(d, _)| *d == id)
+        .and_then(|(_, c)| c.upgrade());
+    if let Some(counts) = counts {
+        add(&counts.waits, 1);
+        if std::thread::current().name() == Some("main") {
+            add(&counts.ui_waits, 1);
+        }
+    }
+}
+
+const PIPELINE_BYTES: u64 = 60_000;
+const LAYOUT_BYTES: u64 = 2_000;
+const MODULE_BYTES: u64 = 16_000;
+const MOST_RENDER: u64 = 1_024;
+const MOST_COMPUTE: u64 = 512;
+const MOST_PARTS: u64 = MOST_RENDER + MOST_COMPUTE;
+
+static MODULES: Gauge = Gauge::new("Kept::modules", Place::Heap, MOST_PARTS, 96_000_000);
+static GROUP_LAYOUTS: Gauge = Gauge::new(
+    "Kept::group_layouts",
+    Place::Heap,
+    MOST_PARTS,
+    MOST_PARTS * LAYOUT_BYTES,
+);
+static LAYOUTS: Gauge = Gauge::new(
+    "Kept::layouts",
+    Place::Heap,
+    MOST_PARTS,
+    MOST_PARTS * LAYOUT_BYTES,
+);
+static RENDER: Gauge = Gauge::new(
+    "Kept::render",
+    Place::Heap,
+    MOST_RENDER,
+    MOST_RENDER * PIPELINE_BYTES,
+);
+static COMPUTE: Gauge = Gauge::new(
+    "Kept::compute",
+    Place::Heap,
+    MOST_COMPUTE,
+    MOST_COMPUTE * PIPELINE_BYTES,
+);
+
 /// The device's kept shaders, layouts and pipelines, by what they are made from: a second document
 /// opened in the process makes none of them again (#1903's `first frame wait`).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Kept {
-    modules: HashMap<u64, wgpu::ShaderModule>,
-    group_layouts: HashMap<u64, wgpu::BindGroupLayout>,
-    layouts: HashMap<u64, wgpu::PipelineLayout>,
-    render: HashMap<u64, wgpu::RenderPipeline>,
-    compute: HashMap<u64, wgpu::ComputePipeline>,
+    modules: Tier<wgpu::ShaderModule>,
+    group_layouts: Tier<wgpu::BindGroupLayout>,
+    layouts: Tier<wgpu::PipelineLayout>,
+    render: Tier<wgpu::RenderPipeline>,
+    compute: Tier<wgpu::ComputePipeline>,
 }
+
+impl Default for Kept {
+    fn default() -> Kept {
+        Kept {
+            modules: Tier::new(&MODULES),
+            group_layouts: Tier::new(&GROUP_LAYOUTS),
+            layouts: Tier::new(&LAYOUTS),
+            render: Tier::new(&RENDER),
+            compute: Tier::new(&COMPUTE),
+        }
+    }
+}
+
+struct Tier<T> {
+    // fixed: the shipped shaders, layouts and pipelines, a set the renderers' code fixes
+    shipped: HashMap<u64, Slot<T>>,
+    // cache: entries MOST_PARTS or MOST_RENDER or MOST_COMPUTE by kind, bytes its gauge's bound
+    programs: deep_canvas::gauge::Kept<u64, Slot<T>>,
+}
+
+impl<T> Tier<T> {
+    fn new(gauge: &'static Gauge) -> Tier<T> {
+        Tier {
+            shipped: HashMap::new(),
+            programs: deep_canvas::gauge::Kept::new(gauge),
+        }
+    }
+}
+
+impl<T> std::fmt::Debug for Tier<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tier")
+            .field("shipped", &self.shipped.len())
+            .field("programs", &self.programs.len())
+            .finish()
+    }
+}
+
+type Slot<T> = Arc<Mutex<Option<T>>>;
 
 fn key(f: impl FnOnce(&mut DefaultHasher)) -> u64 {
     let mut h = DefaultHasher::new();
@@ -148,8 +274,10 @@ pub struct Wgpu {
     raw: wgpu::Device,
     counts: Arc<Counts>,
     kept: Arc<Mutex<Kept>>,
+    programs: bool,
     /// The test shim's delay, in ms, before the next pipeline the device makes (#1903).
     delay_ms: Arc<AtomicU64>,
+    made_twice: Arc<Mutex<Option<String>>>,
 }
 
 impl Deref for Wgpu {
@@ -174,17 +302,40 @@ fn scoped(_: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
 
 /// Whether the scope around a creation caught an error, the first creation then made again.
 fn popped(scope: Option<wgpu::ErrorScopeGuard>) -> bool {
-    scope.is_some_and(|s| pollster::block_on(s.pop()).is_some())
+    scope.is_some_and(|s| futures::executor::block_on(s.pop()).is_some())
 }
 
 impl Wgpu {
     pub fn new(raw: wgpu::Device, counts: Arc<Counts>) -> Wgpu {
+        let id = key(|h| raw.hash(h));
+        let mut held = devices();
+        held.retain(|(d, c)| *d != id && c.strong_count() > 0);
+        held.push((id, Arc::downgrade(&counts)));
+        drop(held);
         Wgpu {
             raw,
             counts,
             kept: Arc::default(),
+            programs: false,
             delay_ms: Arc::default(),
+            made_twice: Arc::default(),
         }
+    }
+
+    pub fn programs(&self) -> Wgpu {
+        Wgpu {
+            programs: true,
+            ..self.clone()
+        }
+    }
+
+    pub fn plant_made_twice(&self, label: &str) {
+        *self.made_twice.lock().unwrap_or_else(|e| e.into_inner()) = Some(label.to_string());
+    }
+
+    fn made_twice(&self, label: &str) -> bool {
+        let twice = self.made_twice.lock().unwrap_or_else(|e| e.into_inner());
+        twice.as_deref() == Some(label)
     }
 
     /// The test shim (#1903's first frame wait): the next pipeline the device makes is made
@@ -198,8 +349,9 @@ impl Wgpu {
     /// scope, so the caller's own scope or callback sees its error, and is never kept.
     fn kept<T: Clone>(
         &self,
-        slot: fn(&mut Kept) -> &mut HashMap<u64, T>,
+        slot: fn(&mut Kept) -> &mut Tier<T>,
         key: Option<u64>,
+        bytes: u64,
         made: Option<&AtomicU64>,
         compiles: Option<&str>,
         make: impl Fn() -> T,
@@ -221,9 +373,27 @@ impl Wgpu {
             }
             object
         };
-        let lock = || self.kept.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(found) = key.and_then(|k| slot(&mut lock()).get(&k).cloned()) {
-            return found;
+        let held = key.map(|k| {
+            let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+            let tier = slot(&mut kept);
+            if !self.programs {
+                return Arc::clone(tier.shipped.entry(k).or_default());
+            }
+            let held = &mut tier.programs;
+            held.turn();
+            if let Some(found) = held.get(&k) {
+                return found.clone();
+            }
+            let made = Slot::default();
+            held.insert(k, Arc::clone(&made), bytes);
+            drop(held.evict());
+            made
+        });
+        let mut held = held
+            .as_ref()
+            .map(|h| h.lock().unwrap_or_else(|e| e.into_inner()));
+        if let Some(found) = held.as_deref().and_then(Option::as_ref) {
+            return found.clone();
         }
         if made.is_some() {
             let ms = self.delay_ms.swap(0, Ordering::SeqCst);
@@ -238,8 +408,8 @@ impl Wgpu {
             made.inspect(|n| add(n, 1));
             return make();
         }
-        if let Some(k) = key {
-            slot(&mut lock()).insert(k, object.clone());
+        if let Some(h) = held.as_mut() {
+            **h = Some(object.clone());
         }
         object
     }
@@ -248,13 +418,17 @@ impl Wgpu {
         &self,
         desc: wgpu::ShaderModuleDescriptor<'_>,
     ) -> wgpu::ShaderModule {
-        let key = match &desc.source {
-            wgpu::ShaderSource::Wgsl(source) => Some(key(|h| (desc.label, source).hash(h))),
-            _ => None,
+        let (key, bytes) = match &desc.source {
+            wgpu::ShaderSource::Wgsl(source) => {
+                let bytes = MODULE_BYTES + source.len() as u64;
+                (Some(key(|h| (desc.label, source).hash(h))), bytes)
+            }
+            _ => (None, 0),
         };
         self.kept(
             |k| &mut k.modules,
             key,
+            bytes,
             None,
             Some(desc.label.unwrap_or("shader module")),
             || self.raw.create_shader_module(desc.clone()),
@@ -269,6 +443,7 @@ impl Wgpu {
         self.kept(
             |k| &mut k.group_layouts,
             Some(key),
+            LAYOUT_BYTES,
             None,
             None,
             || self.raw.create_bind_group_layout(desc),
@@ -283,6 +458,7 @@ impl Wgpu {
         self.kept(
             |k| &mut k.layouts,
             Some(key),
+            LAYOUT_BYTES,
             None,
             None,
             || self.raw.create_pipeline_layout(desc),
@@ -319,6 +495,7 @@ impl Wgpu {
         self.raw.create_buffer_init(desc)
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn create_texture_with_data(
         &self,
         queue: &wgpu::Queue,
@@ -326,8 +503,21 @@ impl Wgpu {
         order: wgpu::util::TextureDataOrder,
         data: &[u8],
     ) -> wgpu::Texture {
+        add(&self.counts.textures, 1);
         add(&self.counts.uploaded, data.len() as u64);
         self.raw.create_texture_with_data(queue, desc, order, data)
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn create_texture(&self, desc: &wgpu::TextureDescriptor<'_>) -> wgpu::Texture {
+        add(&self.counts.textures, 1);
+        self.raw.create_texture(desc)
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn create_sampler(&self, desc: &wgpu::SamplerDescriptor<'_>) -> wgpu::Sampler {
+        add(&self.counts.samplers, 1);
+        self.raw.create_sampler(desc)
     }
 
     pub fn create_render_pipeline(
@@ -349,13 +539,22 @@ impl Wgpu {
             (desc.multiview_mask, desc.cache.is_some()).hash(h);
         });
         let label = desc.label.unwrap_or("render pipeline");
-        let made = self.kept(
-            |k| &mut k.render,
-            Some(key),
-            Some(&self.counts.pipelines),
-            Some(label),
-            || self.raw.create_render_pipeline(desc),
-        );
+        let make = || self.raw.create_render_pipeline(desc);
+        let pipelines = Some(&self.counts.pipelines);
+        let kept = |key| {
+            self.kept(
+                |k| &mut k.render,
+                key,
+                PIPELINE_BYTES,
+                pipelines,
+                Some(label),
+                make,
+            )
+        };
+        let mut made = kept(Some(key));
+        if self.made_twice(label) {
+            made = kept(None);
+        }
         crate::degradations::name(&made, label);
         made
     }
@@ -370,13 +569,22 @@ impl Wgpu {
             desc.cache.is_some().hash(h);
         });
         let label = desc.label.unwrap_or("compute pipeline");
-        let made = self.kept(
-            |k| &mut k.compute,
-            Some(key),
-            Some(&self.counts.pipelines),
-            Some(label),
-            || self.raw.create_compute_pipeline(desc),
-        );
+        let make = || self.raw.create_compute_pipeline(desc);
+        let pipelines = Some(&self.counts.pipelines);
+        let kept = |key| {
+            self.kept(
+                |k| &mut k.compute,
+                key,
+                PIPELINE_BYTES,
+                pipelines,
+                Some(label),
+                make,
+            )
+        };
+        let mut made = kept(Some(key));
+        if self.made_twice(label) {
+            made = kept(None);
+        }
         crate::degradations::name(&made, label);
         made
     }
@@ -545,5 +753,129 @@ mod tests {
         assert_eq!(write(&data), (2, 8), "word 3 back, and the last word");
         let raised = device.take_raised();
         assert!(raised.is_empty(), "the device raised: {raised:?}");
+    }
+    fn texture(device: &Wgpu) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("test texture"),
+            size: wgpu::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    #[test]
+    fn a_texture_and_a_sampler_made_each_count_one() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let before = device.device.counts().read();
+        let _texture = texture(&device.device);
+        let _sampler = device
+            .device
+            .create_sampler(&wgpu::SamplerDescriptor::default());
+        let made = device.device.counts().read().since(before);
+        assert_eq!((made.textures, made.samplers), (1, 1));
+    }
+
+    #[test]
+    fn programs_made_past_the_bound_keep_the_device_within_it_and_drop_the_oldest() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let shipped = &gpu.device().device;
+        let programs = shipped.programs();
+        let pipeline = |device: &Wgpu, source: String| {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("test program"),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("test program"),
+                layout: None,
+                module: &module,
+                entry_point: Some("main"),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let program = |n: u32| format!("@compute @workgroup_size(1) fn main() {{ let n = {n}u; }}");
+        let made = |device: &Wgpu, source: String| {
+            let before = shipped.counts().read().pipelines;
+            drop(pipeline(device, source));
+            shipped.counts().read().pipelines - before
+        };
+        let first = "@compute @workgroup_size(1) fn main() {}".to_string();
+        assert_eq!(
+            made(shipped, first.clone()),
+            1,
+            "the shipped pipeline is made once"
+        );
+        let count = 3_000;
+        (0..count).for_each(|n| drop(pipeline(&programs, program(n))));
+        let gauges = deep_canvas::gauge::all();
+        let kept = shipped.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let held = [
+            ("Kept::modules", kept.modules.programs.len()),
+            ("Kept::compute", kept.compute.programs.len()),
+        ];
+        drop(kept);
+        for (holder, entries) in held {
+            let gauge = gauges.iter().find(|g| g.name == holder);
+            let gauge =
+                gauge.unwrap_or_else(|| panic!("{holder} keeps the device's programs unbounded"));
+            let bound = gauge.bound.entries;
+            assert!(
+                entries as u64 <= bound,
+                "{holder} holds {entries} entries, past its bound of {bound}"
+            );
+        }
+        assert_eq!(
+            made(&programs, program(count - 1)),
+            0,
+            "the program made last is kept"
+        );
+        assert_eq!(
+            made(&programs, program(0)),
+            1,
+            "the program used longest ago left first"
+        );
+        assert_eq!(
+            made(shipped, first),
+            0,
+            "the shipped pipeline stays past the programs"
+        );
+    }
+
+    #[test]
+    fn each_blocking_wait_counts_once_and_the_ui_threads_apart() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let waits = |f: &dyn Fn()| {
+            let before = device.device.counts().read();
+            f();
+            let made = device.device.counts().read().since(before);
+            (made.waits, made.ui_waits)
+        };
+        assert_eq!(waits(&|| {}), (0, 0), "a frame that waits on nothing");
+        let twice = || {
+            let sent = device.queue.submit([]);
+            let _ = crate::wait::poll(&device.device, "test");
+            let _ = crate::wait::poll_until(&device.device, sent, "test");
+        };
+        assert_eq!(waits(&twice), (2, 0), "poll and poll_until each count");
+        let on_ui = std::thread::scope(|s| {
+            std::thread::Builder::new()
+                .name("main".into())
+                .spawn_scoped(s, || waits(&twice))
+                .expect("a thread named as the UI thread")
+                .join()
+                .expect("the UI thread's waits")
+        });
+        assert_eq!(on_ui, (2, 2), "the UI thread's waits are counted apart");
     }
 }

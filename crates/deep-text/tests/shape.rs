@@ -15,12 +15,19 @@ fn bundled_families_only() {
         [
             "Caveat",
             "Inter",
-            "Inter Variable",
             "JetBrains Mono",
             "Noto Emoji",
             "Noto Sans Arabic",
+            "Noto Sans Bengali",
+            "Noto Sans Devanagari",
+            "Noto Sans Hebrew",
+            "Noto Sans KR",
             "Noto Sans SC",
-            "STIX Two Math"
+            "Noto Sans Tamil",
+            "Noto Sans Telugu",
+            "Noto Sans Thai",
+            "STIX Two Math",
+            "Source Serif 4"
         ]
     );
 }
@@ -206,4 +213,33 @@ fn raster_sizes_step_by_about_twelve_percent() {
             "{px} px rasterizes at {s}"
         );
     }
+}
+
+#[test]
+fn mono_at_weight_700_draws_in_the_bold_face_one_cell_wide() {
+    let mut shaper = Shaper::new();
+    let regular = Spec {
+        family: Role::Mono.family(),
+        fallback: &[],
+        lang: None,
+        ..Spec::label("B")
+    };
+    let bold = Spec {
+        weight: 700,
+        ..regular
+    };
+    let drawn = |spec: &Spec, shaper: &mut Shaper| {
+        let shaped = shaper.shape(spec);
+        let glyph = &shaped.glyphs[0];
+        (
+            deep_text::face_of(&glyph.font).map(|f| f.file),
+            glyph.advance,
+        )
+    };
+    let (regular_face, regular_advance) = drawn(&regular, &mut shaper);
+    let (bold_face, bold_advance) = drawn(&bold, &mut shaper);
+    assert_eq!(regular_face, Some("JetBrainsMono-Regular.ttf"));
+    assert_eq!(bold_face, Some("JetBrainsMono-Bold.ttf"));
+    assert_eq!(bold_advance, regular_advance);
+    assert_eq!(regular_advance, 0.6 * regular.size);
 }

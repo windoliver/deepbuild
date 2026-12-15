@@ -1,0 +1,38 @@
+[
+  {
+    "name": "mac-b11b599ee/e2e-launch1-after-resize.png",
+    "bytes": 394761,
+    "sha256": "0a81b1c67b12899db80cf01aa7ed7d0711fc792bd9c9c48886f2c5ff0330efe2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-b11b599ee/e2e-launch2-after-3s.png",
+    "bytes": 510515,
+    "sha256": "90a1abbeb43c8c0c1062c076d60c8172da4761281595523ce95bddc741b75778",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-b11b599ee/e2e-terminal.png",
+    "bytes": 665563,
+    "sha256": "ae6b400464807cb4b99906f4a57ad560284fbaf1e57484d376c24bca8f73bf2b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-df5bd5bf5/e2e-launch1-after-resize.png",
+    "bytes": 394761,
+    "sha256": "0a81b1c67b12899db80cf01aa7ed7d0711fc792bd9c9c48886f2c5ff0330efe2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-df5bd5bf5/e2e-launch2-after-3s.png",
+    "bytes": 510515,
+    "sha256": "90a1abbeb43c8c0c1062c076d60c8172da4761281595523ce95bddc741b75778",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-df5bd5bf5/e2e-terminal.png",
+    "bytes": 664863,
+    "sha256": "df8b18e7e39c1d28b6dd772315d8fd1c91bba9e0650afde8aba20ecd2211cb55",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/frames.rs": [
+    {
+      "find": [
+        "                                   \"frame_ms\": ms, \"settling\": pending.is_some(),"
+      ],
+      "wrong": [
+        "                                   \"frame_ms\": ms, \"settling\": false,"
+      ]
+    }
+  ]
+}

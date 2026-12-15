@@ -1,0 +1,14 @@
+[
+  {
+    "name": "terminal-after.png",
+    "bytes": 491955,
+    "sha256": "7bff58cd274138dbefbbace6749752116527d28b9d9a2064bd8c92a4a442223f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-before.png",
+    "bytes": 491018,
+    "sha256": "bcd54b61b9fb8f464db4c294e2bc191294321e90f7d83ed87e2d19dcd4bfc002",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

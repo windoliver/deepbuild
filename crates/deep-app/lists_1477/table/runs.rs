@@ -5,17 +5,18 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
-use gpui_kit::{Pixels, ShapedLine, SharedString, TextRun, Window};
+use deep_shell::ui::{Pixels, TextBlock, TextStyle, Window};
+use deep_text::Shaped;
 
 /// The cache's floor: 1,000 rows of 8 columns is 8,000 lines, so a scroll down 1,000 rows and back shapes none.
 pub const FLOOR: usize = 8_192;
 
 struct Line {
-    text: SharedString,
     role: u8,
     size: u32,
-    line: ShapedLine,
+    line: Arc<Shaped>,
     frame: u64,
 }
 
@@ -55,38 +56,38 @@ impl RunCache {
         text: &str,
         role: u8,
         size: Pixels,
-        run: &TextRun,
+        style: &TextStyle,
         window: &mut Window,
-    ) -> &ShapedLine {
+    ) -> &Arc<Shaped> {
         let size_bits = f32::from(size).to_bits();
         let key = hash(text, role, size_bits);
         let hit = self
             .lines
             .get(&key)
-            .is_some_and(|l| l.role == role && l.size == size_bits && l.text.as_ref() == text);
+            .is_some_and(|l| l.role == role && l.size == size_bits && l.line.shown == text);
         if !hit {
             if self.lines.len() >= self.bound {
                 self.evict();
             }
-            let text = SharedString::from(text.to_owned());
-            let mut run = run.clone();
-            run.len = text.len();
-            let line = window
-                .text_system()
-                .shape_line(text.clone(), size, &[run], None);
+            let rem = window.rem_size();
+            let line = window.text_system().shape(&TextBlock {
+                text,
+                style,
+                width: None,
+                rem,
+            });
             self.shaped += 1;
-            let bytes = Self::size_of(&text, &line);
+            let bytes = Self::size_of(&line);
             if let Some(old) = self.lines.insert(
                 key,
                 Line {
-                    text,
                     role,
                     size: size_bits,
                     line,
                     frame: self.frame,
                 },
             ) {
-                self.bytes -= Self::size_of(&old.text, &old.line);
+                self.bytes -= Self::size_of(&old.line);
             }
             self.bytes += bytes;
         }
@@ -95,9 +96,8 @@ impl RunCache {
         &entry.line
     }
 
-    fn size_of(text: &SharedString, line: &ShapedLine) -> usize {
-        let glyphs: usize = line.runs.iter().map(|r| r.glyphs.len()).sum();
-        std::mem::size_of::<Line>() + text.len() + glyphs * 32
+    fn size_of(line: &Shaped) -> usize {
+        std::mem::size_of::<Line>() + line.shown.len() + line.glyphs.len() * 32
     }
 
     /// Drops the lines no frame drew longest, down to 7/8 of the bound; this frame's lines stay.
@@ -115,7 +115,7 @@ impl RunCache {
             .take(self.lines.len().saturating_sub(target))
         {
             if let Some(old) = self.lines.remove(&key) {
-                self.bytes -= Self::size_of(&old.text, &old.line);
+                self.bytes -= Self::size_of(&old.line);
             }
         }
     }

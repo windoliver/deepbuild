@@ -5,10 +5,11 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::chrome;
 use crate::copy;
+use crate::hub::Older;
 use crate::opened;
 use crate::plain::planted;
 use crate::views::{control, observed, Control};
@@ -42,15 +43,21 @@ impl Failing {
 struct State {
     checked: Option<Instant>,
     running: bool,
+    updating: bool,
+    restarting: bool,
     first: Option<Failing>,
     note: Option<String>,
+    updated: Option<String>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     checked: None,
     running: false,
+    updating: false,
+    restarting: false,
     first: None,
     note: None,
+    updated: None,
 });
 
 fn sized(bytes: u64) -> String {
@@ -263,16 +270,79 @@ fn restart() {
     }
 }
 
+fn update() {
+    let note = match crate::setup::set_up() {
+        Ok(_) => copy::text("hub_down.updated").to_owned(),
+        Err(stopped) => copy::fill(
+            "hub_down.update_stopped",
+            &[&stopped
+                .line
+                .or_else(crate::setup::reason)
+                .unwrap_or_default()],
+        ),
+    };
+    if let Ok(mut state) = STATE.lock() {
+        state.updated = Some(note);
+        state.checked = None;
+    }
+}
+
+struct Ended(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        state.updating = false;
+        state.restarting = false;
+        drop(state);
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn drawn_again_after(work: fn(), cx: &mut App) {
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ended = Ended(done.clone());
+    std::thread::spawn(move || {
+        let _ended = ended;
+        work();
+    });
+    cx.spawn(async move |cx| {
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+        }
+        cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+    cx.refresh_windows();
+}
+
+fn press_update(cx: &mut App) {
+    let Ok(mut state) = STATE.lock() else { return };
+    if state.updating || state.restarting {
+        return;
+    }
+    state.updating = true;
+    state.updated = Some(copy::text("hub_down.updating").to_owned());
+    drop(state);
+    drawn_again_after(update, cx);
+}
+
 pub fn press(cx: &mut App) {
     let first = STATE.lock().ok().and_then(|s| s.first.clone());
     if first == Some(Failing::LoginItem) && !planted("hub-down-restart-only") {
         opened::settings(cx, "login_items");
         return;
     }
-    if let Ok(mut state) = STATE.lock() {
-        state.note = None;
+    let Ok(mut state) = STATE.lock() else { return };
+    if state.updating || state.restarting {
+        return;
     }
-    std::thread::spawn(restart);
+    state.restarting = true;
+    state.note = None;
+    drop(state);
+    drawn_again_after(restart, cx);
 }
 
 pub fn place(
@@ -281,17 +351,36 @@ pub fn place(
     empty: crate::empties::Empty,
     chrome: &chrome::Chrome,
 ) {
-    if matches!(empty, crate::empties::Empty::Unreachable { .. }) {
+    let before_setup = crate::setup::never_ran() && !planted("hub-notice-before-setup");
+    if matches!(empty, crate::empties::Empty::Unreachable { .. }) && !before_setup {
         let at = at.unwrap_or(drawn.len());
-        drawn.splice(at..at, section(chrome));
+        drawn.insert(at, section(chrome));
     }
 }
 
-fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
+fn section(chrome: &chrome::Chrome) -> AnyElement {
     refresh();
-    let (first, note) = STATE
+    let older = crate::record::older_side()
+        .filter(|side| {
+            !planted(match side {
+                Older::Hub => "older-hub-restart-only",
+                Older::App => "older-app-restart-hub",
+            })
+        })
+        .or_else(|| planted("stopped-hub-says-update").then_some(Older::Hub));
+    let (first, note, updated, busy) = STATE
         .lock()
-        .map(|s| (s.first.clone(), s.note.clone()))
+        .map(|mut s| {
+            if older != Some(Older::Hub) && !s.updating {
+                s.updated = None;
+            }
+            (
+                s.first.clone(),
+                s.note.clone(),
+                s.updated.clone(),
+                s.updating || s.restarting,
+            )
+        })
         .unwrap_or_default();
     let first = first.filter(|_| !planted("hub-down-restart-only"));
     let label = match first {
@@ -305,14 +394,136 @@ fn section(chrome: &chrome::Chrome) -> Vec<AnyElement> {
             .child(words)
             .into_any_element()
     };
-    first
-        .map(|f| line("hub-down-item", f.words()))
-        .into_iter()
-        .chain(note.map(|n| line("hub-down-note", n)))
-        .chain(std::iter::once(
-            control("hub-down-fix", Control::Main, label, chrome)
-                .on_click(|_, _, cx| press(cx))
-                .into_any_element(),
-        ))
-        .collect()
+    let s = crate::chrome::sizes();
+    let edge = planted("hub-notice-at-list-edge");
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .when(!edge, |notice| {
+            notice.gap(s.space(1)).pt(s.space(1)).px(s.space(1))
+        })
+        .children(first.map(|f| line("hub-down-item", f.words())))
+        .children(note.map(|n| line("hub-down-note", n)))
+        .children(older.map(|side| {
+            let steps = match side {
+                Older::Hub => "hub_down.hub_older_steps",
+                Older::App => "hub_down.app_older_steps",
+            };
+            line("hub-down-steps", copy::text(steps).to_owned())
+        }))
+        .children(updated.map(|u| line("hub-down-updated", u)))
+        .children((older == Some(Older::Hub) && !busy).then(|| {
+            control(
+                "hub-down-update",
+                Control::Main,
+                copy::text("hub_down.update"),
+                chrome,
+            )
+            .on_click(|_, _, cx| press_update(cx))
+        }))
+        .children((older != Some(Older::App) && !busy).then(|| {
+            control("hub-down-fix", Control::Main, label, chrome).on_click(|_, _, cx| press(cx))
+        }))
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use deep_shell::ui::{div, Context, IntoElement, Render, TestAppContext, Window};
+
+    use super::{drawn_again_after, STATE};
+
+    static LET_GO: AtomicBool = AtomicBool::new(false);
+    static BREAK_NOW: AtomicBool = AtomicBool::new(false);
+
+    struct Counted(Arc<AtomicUsize>);
+
+    impl Render for Counted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            div()
+        }
+    }
+
+    fn held() {
+        while !LET_GO.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn breaks() {
+        while !BREAK_NOW.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the restart broke");
+    }
+
+    fn counted(cx: &mut TestAppContext) -> Arc<AtomicUsize> {
+        let draws = Arc::new(AtomicUsize::new(0));
+        let counter = draws.clone();
+        cx.add_window(move |_, _| Counted(counter));
+        cx.run_until_parked();
+        draws
+    }
+
+    fn draws_past(cx: &mut TestAppContext, draws: &AtomicUsize, seen: usize) -> usize {
+        let by = Instant::now() + Duration::from_secs(10);
+        loop {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            cx.run_until_parked();
+            let now = draws.load(Ordering::SeqCst);
+            if now > seen || Instant::now() > by {
+                return now;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn the_window_is_drawn_again_when_the_update_or_restart_starts_and_when_it_ends() {
+        let cx = &mut TestAppContext::single();
+        let draws = counted(cx);
+        let shown = draws.load(Ordering::SeqCst);
+        cx.update(|cx| drawn_again_after(held, cx));
+        let started = draws_past(cx, &draws, shown);
+        assert!(
+            started > shown,
+            "pressing didn't draw the window again: {shown} draws before, {started} after"
+        );
+        LET_GO.store(true, Ordering::SeqCst);
+        let ended = draws_past(cx, &draws, started);
+        assert!(
+            ended > started,
+            "the work ended and the window wasn't drawn again: {started} draws before, {ended} after"
+        );
+    }
+
+    #[test]
+    fn a_restart_that_breaks_still_ends_and_gives_the_controls_back() {
+        let cx = &mut TestAppContext::single();
+        let draws = counted(cx);
+        STATE.lock().unwrap_or_else(|e| e.into_inner()).restarting = true;
+        let shown = draws.load(Ordering::SeqCst);
+        cx.update(|cx| drawn_again_after(breaks, cx));
+        let started = draws_past(cx, &draws, shown);
+        BREAK_NOW.store(true, Ordering::SeqCst);
+        let by = Instant::now() + Duration::from_secs(10);
+        let (mut ended, mut restarting) = (started, true);
+        while (ended == started || restarting) && Instant::now() < by {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            cx.run_until_parked();
+            ended = draws.load(Ordering::SeqCst);
+            restarting = STATE.lock().unwrap_or_else(|e| e.into_inner()).restarting;
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            started > shown && ended > started && !restarting,
+            "after the restart broke: {shown} draws before it, {started} when it started, {ended} after it broke; still restarting: {restarting}"
+        );
+    }
 }

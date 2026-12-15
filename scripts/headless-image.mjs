@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,7 @@ const PLATFORMS = {
   'linux/amd64': { arch: 'x86_64', triple: 'x86_64-unknown-linux-gnu', gnu: 'x86_64-linux-gnu', package: 'x86-64-linux-gnu', deb: 'amd64', node: 'x64' },
   'linux/arm64': { arch: 'aarch64', triple: 'aarch64-unknown-linux-gnu', gnu: 'aarch64-linux-gnu', package: 'aarch64-linux-gnu', deb: 'arm64', node: 'arm64' },
 };
-const WITHOUT = { adapter: [`${BIN}/${ADAPTER}`], 'aac-tool': [] };
+const WITHOUT = { adapter: [`${BIN}/${ADAPTER}`], 'aac-tool': [`${BIN}/ffmpeg-aac`] };
 const USAGE = `usage: node scripts/headless-image.mjs --platform <${Object.keys(PLATFORMS).join(' | ')}> [--features <set> | --without <${Object.keys(WITHOUT).join(' | ')}>]`;
 
 function run(command, argv, opts = {}) {
@@ -151,6 +151,23 @@ function programs(set, into, only) {
   });
   inBuilder(lines.join('\n'), [`${into}:/out`], cross());
 }
+function ffmpeg(into) {
+  const { version, sha256, common, tools, license } = pin.ffmpeg;
+  const cache = `/target/ffmpeg/${version}-${target.triple}-${short(JSON.stringify(pin.ffmpeg))}`;
+  const crossed = emulated ? ` --enable-cross-compile --cross-prefix=${target.gnu}- --arch=${target.arch} --target-os=linux` : '';
+  const strip = emulated ? `${target.gnu}-strip` : 'strip';
+  const builds = Object.entries(tools).map(([tool, flags]) => [
+    'rm -rf /tmp/ffmpeg/b && mkdir -p /tmp/ffmpeg/b && tar -xJf /tmp/ffmpeg/src.tar.xz -C /tmp/ffmpeg/b --strip-components=1',
+    `(cd /tmp/ffmpeg/b && ./configure ${[...common, ...flags].join(' ')}${crossed} && make -j"$(nproc)" ffmpeg && ${strip} -o ${cache}/${tool} ffmpeg)`,
+  ].join('\n'));
+  inBuilder([
+    `if [ ! -f ${cache}/done ]; then`, `mkdir -p ${cache} /tmp/ffmpeg`,
+    `curl -fsSLo /tmp/ffmpeg/src.tar.xz https://ffmpeg.org/releases/ffmpeg-${version}.tar.xz`,
+    `echo "${sha256}  /tmp/ffmpeg/src.tar.xz" | sha256sum -c -`, ...builds,
+    `cp /tmp/ffmpeg/b/${license} ${cache}/ffmpeg-${license}`, `touch ${cache}/done`, 'fi',
+    `cp ${Object.keys(tools).map((t) => `${cache}/${t}`).join(' ')} ${cache}/ffmpeg-${license} /out/`,
+  ].join('\n'), [`${into}:/out`]);
+}
 function javascript() {
   const archive = join(work, 'js', `${inputs.js}.tar`);
   if (existsSync(archive)) return archive;
@@ -177,6 +194,8 @@ function shippedImage() {
   rmSync(context, { recursive: true, force: true });
   mkdirSync(join(context, 'js'), { recursive: true });
   programs(FULL, join(context, 'bin'));
+  ffmpeg(join(context, 'bin'));
+  cpSync(join(root, 'crates', 'deep-text', 'fonts'), join(context, 'bin', 'fonts'), { recursive: true });
   const unpacked = run('tar', ['-xf', javascript(), '-C', join(context, 'js')]);
   if (unpacked.status !== 0) failed(platform, 'the built JavaScript could not be unpacked into the image context', unpacked.stderr);
   build(shipped, platform, 'runtime.Dockerfile', context, {

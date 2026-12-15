@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-marks/src/scene/tests.rs": [
+    {
+      "find": [
+        "#[test]",
+        "fn a_groups_blend_modes_are_the_cores_in_its_order() {"
+      ],
+      "wrong": [
+        "#[allow(dead_code)]",
+        "fn a_groups_blend_modes_are_the_cores_in_its_order() {"
+      ]
+    }
+  ]
+}

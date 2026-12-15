@@ -1,0 +1,1 @@
+{"issues":[],"orientation":"staggered","layers":{"ground":{"size":[4,3],"centers":{"(0, 0)":[0,0],"(0, 1)":[32,16],"(1, 1)":[96,16],"(0, 2)":[0,32]},"flipped":{"first":"ground (0, 1)","cells":3},"cells":4}},"tiles":1}

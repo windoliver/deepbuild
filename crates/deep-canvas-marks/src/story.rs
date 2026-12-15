@@ -150,6 +150,13 @@ pub fn number(v: f64, precision: Option<u32>) -> String {
     precision.map_or_else(|| format!("{v}"), |p| fixed(v, p))
 }
 
+pub fn number_to(v: f64, decimals: Option<u8>, precision: Option<u32>) -> String {
+    decimals.map_or_else(
+        || number(v, precision),
+        |d| deep_canvas::template::fixed(v, d),
+    )
+}
+
 /// The decimals a column's values carry: none for an integer type, else the most any value in
 /// its shortest form shows, or a table cell's raw text.
 pub fn precision_of(raw: &Value, values: &[f64]) -> u32 {
@@ -570,6 +577,7 @@ pub struct Compiled {
 }
 
 thread_local! {
+    // cache: entries 64 a thread, bytes 64 compiled sets of at most 1_000_000 rows
     static COMPILED: RefCell<BTreeMap<String, Rc<Compiled>>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -831,6 +839,38 @@ mod tests {
         assert_eq!(shown.unwrap().unwrap().text, "Year 2000");
         let (numbers, _) = crate::check::numbers(&doc);
         assert_eq!(numbers[0]["source"], json!({"column": "year"}));
+    }
+
+    #[test]
+    fn an_anchor_slot_that_names_its_decimals_never_shows_minus_zero_or_inf() {
+        let column = |v: &[f64]| {
+            let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+            json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
+        };
+        let shown = |by: f64, template: &str| {
+            let doc = json!({"items": {
+                "race": {"kind": "marks@1", "params": {
+                    "n": 1, "key": "k",
+                    "columns": {"year": column(&[by]), "v": column(&[1.0]),
+                                "k": {"dtype": "str", "len": 1, "data": ["a"]}},
+                    "transforms": [{"periods": {"by": "year", "at": 1e61}}]}},
+                "year": {"kind": "text@1", "params": {"template": template}}
+            }});
+            let doc = doc.as_object().unwrap().clone();
+            let text = crate::scene::bound_text(
+                &doc,
+                "year",
+                &doc["items"]["year"],
+                &Default::default(),
+                "en",
+            );
+            text.unwrap().unwrap().text
+        };
+        assert_eq!(shown(-0.04, "{items/race#period/by:.1}"), "0.0");
+        assert_eq!(
+            shown(1e60, "{items/race#period/by:.255}"),
+            format!("{:.255}", 1e60)
+        );
     }
 
     #[test]

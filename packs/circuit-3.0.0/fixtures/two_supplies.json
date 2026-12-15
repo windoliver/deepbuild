@@ -1,0 +1,212 @@
+{
+  "name": "two_supplies",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "a90f6dde37b7e9d73724bd6a88d24803331322ce4503aa9071589dc6fb9430e9",
+      "step_rate": 1000,
+      "writes": {
+        "v": {
+          "type": "f64",
+          "count": 4
+        },
+        "i_rms": {
+          "type": "f64",
+          "count": 4
+        },
+        "i": {
+          "type": "f64",
+          "count": 4
+        },
+        "p": {
+          "type": "f64",
+          "count": 4
+        },
+        "r": {
+          "type": "f64",
+          "count": 4
+        },
+        "on": {
+          "type": "i32",
+          "count": 4
+        },
+        "energy": {
+          "type": "f64",
+          "count": 4
+        },
+        "kwh": {
+          "type": "f64",
+          "count": 4
+        },
+        "drift": {
+          "type": "f64",
+          "count": 4
+        },
+        "drift_x": {
+          "type": "f64",
+          "count": 4
+        },
+        "heat": {
+          "type": "f64",
+          "count": 4
+        },
+        "residual": {
+          "type": "f64",
+          "count": 4
+        },
+        "i2_rms": {
+          "type": "f64",
+          "count": 4
+        },
+        "i2": {
+          "type": "f64",
+          "count": 4
+        },
+        "v_re": {
+          "type": "f64",
+          "count": 32
+        },
+        "v_im": {
+          "type": "f64",
+          "count": 32
+        }
+      },
+      "circuit": {
+        "nodes": [
+          "neutral",
+          "live",
+          "minus",
+          "plus"
+        ],
+        "parts": [
+          {
+            "id": "mains",
+            "kind": "source_ac",
+            "from": "neutral",
+            "to": "live",
+            "v_rms": 230,
+            "f": 50
+          },
+          {
+            "id": "lamp",
+            "kind": "load",
+            "from": "live",
+            "to": "neutral",
+            "p_rated": 60,
+            "v_rated": 230
+          },
+          {
+            "id": "cell",
+            "kind": "source_dc",
+            "from": "minus",
+            "to": "plus",
+            "v": 9
+          },
+          {
+            "id": "buzzer",
+            "kind": "resistor",
+            "from": "plus",
+            "to": "minus",
+            "r": 90
+          }
+        ]
+      },
+      "budget": {
+        "fuel": 10000000
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "v": [
+          0,
+          0,
+          0,
+          9
+        ],
+        "v_re": [
+          0,
+          0,
+          0,
+          9,
+          0,
+          230,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "v_im": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "i_rms": [
+          0.2608695652173913,
+          0.2608695652173913,
+          0.1,
+          0.1
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-12,
+      "rel": 1e-9
+    }
+  },
+  "answer": "Two networks share no node: the mains and a 60 W lamp, and a 9 V cell across a 90 Ω buzzer, which nothing joins to neutral, so its lowest node, minus, is held at 0 V and plus is at 9 V. The circuit holds a DC source, so group 0 is 0 Hz and group 1 is the mains' 50 Hz: element q × 4 + j is node j's phasor in group q, so plus's 9 V is element 3 and live's (230, 0) is element 4 + 1 = 5. The buzzer takes 9 ÷ 90 = 0.1 A and the lamp 0.26087 A; at t = 0 the sine is 0, so the instantaneous volts are 0 but plus's 9."
+}

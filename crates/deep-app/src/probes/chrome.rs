@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use deep_app::chrome_fixture::{Fixture, Live};
 use deep_app::init;
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 pub fn run(mut args: Vec<String>) {
     let usage = "usage: deep-app --chrome <fixture> [--reduce-motion] (--snapshot <png> | --idle <seconds> | --frames <n> | --after-first <s>)";
@@ -48,7 +48,6 @@ pub fn run(mut args: Vec<String>) {
         _ => panic!("{usage}"),
     };
     application().run(move |cx| {
-        gpui_kit::init(cx);
         init(cx);
         cx.set_reduce_motion(reduce_motion);
         deep_app::chrome_fixture::run(fixture, live, cx);

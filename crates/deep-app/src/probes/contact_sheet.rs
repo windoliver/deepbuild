@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 pub fn run(png: Option<String>) {
     // macOS has no outside switch for one process's appearance, so a check forces it here, as for the app's window.
@@ -14,7 +14,6 @@ pub fn run(png: Option<String>) {
         _ => {}
     }
     application().run(move |cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
         deep_app::contact_sheet::open(png.map(PathBuf::from), cx);
         cx.activate(true);

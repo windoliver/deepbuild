@@ -22,6 +22,8 @@ DeepBuild is an agent-native studio for everything visual. Describe a 2D motion 
 </p>
 <p align="center"><sub>Concept film with prototype footage of the app, October 2026. <a href="docs/images/deepbuild-hero.mp4">Watch the full film</a> with sound (76 s, 1080p, 60 fps).</sub></p>
 
+[Play Every Joule](demo/) · [Read the prompt](demo/prompt.txt) · [Watch the 28-second tour](https://github.com/windoliver/deepbuild/blob/ee11a3ec53dc7f7bd73b3959a0577dcde9efdb46/docs/evidence/687/Energy-Book-Motion.mp4?raw=true) · [Make your own app](demo/README.md#start-a-new-app)
+
 ## How it fits together
 
 - **Make.** Agents write documents, never code: shots, looks, motion and sound. The canvas draws them in 2D and 3D, and every frame is a pure function of time, so a scrub matches the export.
@@ -176,6 +178,8 @@ An agent's call that signs or pushes such a tag is refused by the `no-approval-t
 | Goal | Start here |
 | --- | --- |
 | See how it's built | [Technical design](docs/technical-design.md) |
+| Trace a session across packages | [Package connections and CPU measurements](reports/package-story-cpu-2026-12-11.md) · [Direct dependencies and callers](reports/package-map-2026-12-11.md) |
+| Follow a frame to the encoder | [GPU work by package and video conversion measurements](reports/package-story-gpu-2026-12-11.md) |
 | Build on the canvas | [Canvas primitives](docs/canvas-primitives.md), field by field |
 | Pick up a task | [Issues](https://github.com/windoliver/deepbuild/issues): each links the sections and fields it builds |
 | Work here with an agent | [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) |

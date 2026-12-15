@@ -338,6 +338,15 @@ fn dxc() -> Option<String> {
 pub const DXC: &str = "dxcompiler.dll";
 
 pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
+    static NOOP: std::sync::OnceLock<(wgpu::Instance, wgpu::InstanceFlags)> =
+        std::sync::OnceLock::new();
+    if backends == wgpu::Backends::NOOP {
+        return NOOP.get_or_init(|| new_instance(backends)).clone();
+    }
+    new_instance(backends)
+}
+
+fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = backends;
     #[cfg(windows)]
@@ -359,7 +368,8 @@ pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::Insta
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
-    let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
+    let platform =
+        futures::executor::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
     #[cfg(target_os = "linux")]
     let (instance, platform) =
         crate::software::unless_hardware_answers(instance, platform, instance_flags)?;

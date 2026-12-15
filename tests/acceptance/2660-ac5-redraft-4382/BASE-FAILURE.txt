@@ -1,0 +1,48 @@
+Fails to build at the base, as expected: deep_shell and deep_marks_render::mesh_path don't exist there, so all three node tests throw BLOCKED.
+Base: origin/main 66ea68178, run 2026-12-06T20:32:38Z, with crates/deep-marks-render/Cargo.toml's acceptance_2660_ac5_counts path pointed at this folder for the run and put back after.
+$ node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 --test-reporter=spec tests/acceptance/2660-ac5/counts.test.mjs tests/acceptance/2660-ac5-redraft-4382/counts.test.mjs
+(Each test's message holds the same cargo output; the first one's is kept, its Compiling lines and stack left out.)
+✖ #2660.d4682fc0 planted: a paint that copies the mesh's triangles before building its path fails the path judge, naming the allocations, counted (31580.599292ms)
+✖ #2660.d4682fc0 a warm shape of a text that fits builds its key once, counted (2289.560875ms)
+✖ #2660.d4682fc0 a painted 1,000-triangle mesh builds its path in no more allocations and bytes than a builder started empty takes, counted (2887.275709ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+
+✖ failing tests:
+
+test at tests/acceptance/2660-ac5-redraft-4382/counts.test.mjs:38:1
+✖ #2660.d4682fc0 planted: a paint that copies the mesh's triangles before building its path fails the path judge, naming the allocations, counted
+  Error: BLOCKED acceptance_2660_ac5_counts does not build:
+  error[E0433]: cannot find module or crate `deep_shell` in this scope
+   --> crates/deep-marks-render/../../tests/acceptance/2660-ac5-redraft-4382/counts.rs:8:5
+    |
+  8 | use deep_shell::ui::{point, px, FillOptions, FillRule, Path, PathBuilder, PathStyle, Pixels};
+    |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+    |
+    = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+  error[E0432]: unresolved import `deep_marks_render::mesh_path`
+   --> crates/deep-marks-render/../../tests/acceptance/2660-ac5-redraft-4382/counts.rs:7:5
+    |
+  7 | use deep_marks_render::mesh_path;
+    |     ^^^^^^^^^^^^^^^^^^^---------
+    |                        |
+    |                        no `mesh_path` in the root
+
+  Some errors have detailed explanations: E0432, E0433.
+  For more information about an error, try `rustc --explain E0432`.
+  error: could not compile `deep-marks-render` (test "acceptance_2660_ac5_counts") due to 2 previous errors
+
+test at tests/acceptance/2660-ac5/counts.test.mjs:38:1
+✖ #2660.d4682fc0 a warm shape of a text that fits builds its key once, counted
+  Error: BLOCKED acceptance_2660_ac5_counts does not build: (the same two errors)
+
+test at tests/acceptance/2660-ac5/counts.test.mjs:42:1
+✖ #2660.d4682fc0 a painted 1,000-triangle mesh builds its path in no more allocations and bytes than a builder started empty takes, counted
+  Error: BLOCKED acceptance_2660_ac5_counts does not build: (the same two errors)
+exit 1

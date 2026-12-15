@@ -17,11 +17,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -48,7 +48,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -87,12 +87,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -264,8 +320,7 @@
         }
       ],
       "limits": [
-        "Each block prints solid: a tone needs a block of its own, and a gradient reads as its mean",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Each block prints solid: a tone needs a block of its own, and a gradient reads as its mean"
       ],
       "cost": {
         "2d": 2.67,
@@ -290,11 +345,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -321,7 +376,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -360,12 +415,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -534,8 +645,7 @@
       ],
       "limits": [
         "A tone prints as a line screen only below full coverage: a solid shape prints as a flat tone, and in 3D every surface does",
-        "One ink: a color reads as a tone of it",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "One ink: a color reads as a tone of it"
       ],
       "cost": {
         "2d": 1.61,
@@ -560,11 +670,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -591,7 +701,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -630,12 +740,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -805,8 +971,7 @@
       ],
       "limits": [
         "The stone's grain shows through each ink in 2D; in 3D an ink lies flat on its surface",
-        "Tones are tint stones: three inks, no blend between them",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Tones are tint stones: three inks, no blend between them"
       ],
       "cost": {
         "2d": 2.39,
@@ -831,11 +996,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -862,7 +1027,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -901,12 +1066,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1055,8 +1276,7 @@
       ],
       "limits": [
         "Three inks and their overprints are every color it has",
-        "Flat by design: a gradient prints as one ink",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Flat by design: a gradient prints as one ink"
       ],
       "cost": {
         "2d": 1,
@@ -1081,11 +1301,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -1112,7 +1332,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -1151,12 +1371,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1336,8 +1612,7 @@
       ],
       "limits": [
         "Registration wanders twice a second, drawn from the time and the seed, so a still frame holds one offset",
-        "No black: the darkest ink is a blue, and overprints are the only other colors",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "No black: the darkest ink is a blue, and overprints are the only other colors"
       ],
       "cost": {
         "2d": 1.5,
@@ -1362,11 +1637,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -1393,7 +1668,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -1432,12 +1707,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1591,8 +1922,7 @@
       ],
       "limits": [
         "The impression is the paper's own tooth lit from one side, the same under every block",
-        "Two inks and a tint: a third color needs a block this look does not have",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Two inks and a tint: a third color needs a block this look does not have"
       ],
       "cost": {
         "2d": 2.51,
@@ -1617,11 +1947,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -1648,7 +1978,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -1687,12 +2017,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -1852,8 +2238,7 @@
       ],
       "limits": [
         "Each color is one block: no gradation within a shape",
-        "Blocks overprint by multiply, so a color under the key block disappears into it",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Blocks overprint by multiply, so a color under the key block disappears into it"
       ],
       "cost": {
         "2d": 1.57,
@@ -1878,11 +2263,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -1909,7 +2294,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -1948,12 +2333,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2121,8 +2562,7 @@
       ],
       "limits": [
         "Edges are cut clean: the soft overspray of a real can is not drawn",
-        "No bridges: a stencil's islands are drawn whole",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "No bridges: a stencil's islands are drawn whole"
       ],
       "cost": {
         "2d": 1.08,
@@ -2147,11 +2587,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -2178,7 +2618,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -2217,12 +2657,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2401,8 +2897,7 @@
       ],
       "limits": [
         "The weave is embossed on the whole card: it does not thin where the ink is heavy",
-        "The border is drawn over the picture's edge and hides what lies under it",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "The border is drawn over the picture's edge and hides what lies under it"
       ],
       "cost": {
         "2d": 2.03,
@@ -2427,11 +2922,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -2458,7 +2953,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -2497,12 +2992,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2677,8 +3228,7 @@
       ],
       "limits": [
         "One image color in three densities: a color reads as a brown of its role's lightness",
-        "Fading is a vignette toward one pale tone, the same whatever the picture",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Fading is a vignette toward one pale tone, the same whatever the picture"
       ],
       "cost": {
         "2d": 1.12,
@@ -2703,11 +3253,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -2734,7 +3284,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -2773,12 +3323,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -2949,8 +3555,7 @@
       ],
       "limits": [
         "The plate does not mirror: its sheen is a tone curve and never reflects the room",
-        "The tarnish is a vignette in one color and keeps its shape whatever the picture",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "The tarnish is a vignette in one color and keeps its shape whatever the picture"
       ],
       "cost": {
         "2d": 1.58,
@@ -2975,11 +3580,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -3006,7 +3611,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -3045,12 +3650,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -3210,8 +3871,7 @@
       ],
       "limits": [
         "Neutral by its roles: a color reads as a grey of its role's lightness",
-        "The grain is one still pattern over the print, not the film's frame by frame",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "The grain is one still pattern over the print, not the film's frame by frame"
       ],
       "cost": {
         "2d": 1,
@@ -3236,11 +3896,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -3267,7 +3927,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -3306,12 +3966,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -3474,8 +4190,7 @@
       ],
       "limits": [
         "The frame is even on all four sides, drawn over the picture's edge",
-        "Fading is a tone curve over the whole print: it does not age one dye faster than another",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Fading is a tone curve over the whole print: it does not age one dye faster than another"
       ],
       "cost": {
         "2d": 1.6,
@@ -3500,11 +4215,11 @@
         "pass": "#007429",
         "fail": "#bf232b",
         "invalid": "#8645b0",
-        "blocked": "#a44700",
-        "inconclusive": "#666600",
+        "blocked": "#802c01",
+        "inconclusive": "#635a01",
         "running": "#0063b8",
-        "needs_you": "#8a5900",
-        "stale": "#326c6f",
+        "needs_you": "#9b5005",
+        "stale": "#035d53",
         "idle": "#636464"
       },
       "status_treatment": {
@@ -3531,7 +4246,7 @@
       "fonts": {
         "body": {
           "family": "Inter",
-          "file": "Inter-Regular.ttf",
+          "file": "InterVariable.ttf",
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
@@ -3570,12 +4285,68 @@
           "license": "OFL-1.1",
           "embed": true,
           "single_line": false
+        },
+        "hangul": {
+          "family": "Noto Sans KR",
+          "file": "NotoSansKR-Regular.otf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "hebrew": {
+          "family": "Noto Sans Hebrew",
+          "file": "NotoSansHebrew-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "devanagari": {
+          "family": "Noto Sans Devanagari",
+          "file": "NotoSansDevanagari-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "bengali": {
+          "family": "Noto Sans Bengali",
+          "file": "NotoSansBengali-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "tamil": {
+          "family": "Noto Sans Tamil",
+          "file": "NotoSansTamil-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "telugu": {
+          "family": "Noto Sans Telugu",
+          "file": "NotoSansTelugu-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
+        },
+        "thai": {
+          "family": "Noto Sans Thai",
+          "file": "NotoSansThai-Regular.ttf",
+          "license": "OFL-1.1",
+          "embed": true,
+          "single_line": false
         }
       },
       "fallback": [
         "cjk",
         "arabic",
-        "emoji"
+        "emoji",
+        "hangul",
+        "hebrew",
+        "devanagari",
+        "bengali",
+        "tamil",
+        "telugu",
+        "thai"
       ],
       "time": {
         "state": {
@@ -3752,8 +4523,7 @@
       ],
       "limits": [
         "Wear is drawn from the frame index at 18 frames a second and the seed: it holds still under reduced motion",
-        "Flicker stays within 5% of linear luminance, the flicker check's bound, so it is gentler than a worn print's",
-        "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"
+        "Flicker stays within 5% of linear luminance, the flicker check's bound, so it is gentler than a worn print's"
       ],
       "cost": {
         "2d": 1.29,

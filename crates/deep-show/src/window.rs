@@ -10,12 +10,13 @@ use std::sync::Arc;
 
 use deep_canvas::show::Band;
 use deep_canvas_marks::scene::Rgb;
-use deep_text_gpui::Label;
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::*;
+use deep_shell::ui::label::Label;
+use deep_shell::ui::test::TestWindowExt;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::snapshot::Unfit;
 
 /// The card's own order key in the shell's band: what an order-key-only sort compares it by.
 const CARD_ORDER: &str = "a0";
@@ -150,13 +151,13 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                         BorderStyle::Solid,
                     ));
                     let label = Label::new(name.clone());
-                    let width = deep_text_gpui::measure(&label).width + px(12.);
+                    let width = deep_shell::ui::label::measure(&label).width + px(12.);
                     let tab = Bounds {
                         origin: panel.origin,
                         size: size(width, px(NAME_TAB)),
                     };
-                    w.paint_quad(gpui_kit::fill(tab, hsla(scene.muted)));
-                    deep_text_gpui::paint_label(
+                    w.paint_quad(deep_shell::ui::fill(tab, hsla(scene.muted)));
+                    deep_shell::ui::label::paint_label(
                         panel.origin + point(px(6.), px(1.)),
                         &label,
                         hsla(scene.ground),
@@ -191,7 +192,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                 width: Some(rect[2] as f32 - 32.),
                 ..Label::new(question.clone())
             };
-            deep_text_gpui::paint_label(
+            deep_shell::ui::label::paint_label(
                 card.origin + point(px(16.), px(16.)),
                 &q,
                 hsla(scene.ink),
@@ -200,7 +201,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             let mut x = 16.;
             for option in options {
                 let label = Label::new(option.clone());
-                let w = f32::from(deep_text_gpui::measure(&label).width) + 24.;
+                let w = f32::from(deep_shell::ui::label::measure(&label).width) + 24.;
                 let button = Bounds {
                     origin: card.origin + point(px(x), px(rect[3] as f32 - 48.)),
                     size: size(px(w), px(32.)),
@@ -213,7 +214,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                     hsla(scene.muted),
                     BorderStyle::Solid,
                 ));
-                deep_text_gpui::paint_label(
+                deep_shell::ui::label::paint_label(
                     button.origin + point(px(12.), px(8.)),
                     &label,
                     hsla(scene.ink),
@@ -229,7 +230,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
 /// card of its words above its button, both outlined in ink, the button's word centred in it.
 fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut Window) {
     let [words, word] = prompt_labels(text, word);
-    let height = f32::from(deep_text_gpui::measure(&words).height) + 32.;
+    let height = f32::from(deep_shell::ui::label::measure(&words).height) + 32.;
     let centre = (b[0] + b[2] / 2.) as f32;
     let card = Bounds {
         origin: point(
@@ -249,7 +250,7 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
             BorderStyle::Solid,
         ));
     }
-    deep_text_gpui::paint_label(
+    deep_shell::ui::label::paint_label(
         card.origin + point(px(16.), px(16.)),
         &words,
         hsla(scene.ink),
@@ -258,9 +259,9 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
     if word.text.is_empty() {
         return;
     }
-    let w = f32::from(deep_text_gpui::measure(&word).width);
+    let w = f32::from(deep_shell::ui::label::measure(&word).width);
     let at = point(px(centre - w / 2.), px(b[1] as f32 + 8.));
-    deep_text_gpui::paint_label(at, &word, hsla(scene.ink), window);
+    deep_shell::ui::label::paint_label(at, &word, hsla(scene.ink), window);
 }
 
 const OVERLAY_ROW: f32 = 20.;
@@ -278,7 +279,7 @@ fn overlay_card(
     let labels: Vec<Label> = lines.iter().cloned().map(Label::new).collect();
     let widths = labels
         .iter()
-        .map(|l| f32::from(deep_text_gpui::measure(l).width));
+        .map(|l| f32::from(deep_shell::ui::label::measure(l).width));
     let width = widths.fold(0., f32::max) + 24.;
     let card = Bounds {
         origin: panel.origin + point(panel.size.width - px(width + 12.), px(below + 12.)),
@@ -294,7 +295,7 @@ fn overlay_card(
     ));
     for (row, label) in labels.iter().enumerate() {
         let at = card.origin + point(px(12.), px(8. + OVERLAY_ROW * row as f32));
-        deep_text_gpui::paint_label(at, label, hsla(scene.ink), window);
+        deep_shell::ui::label::paint_label(at, label, hsla(scene.ink), window);
     }
 }
 
@@ -320,7 +321,7 @@ fn full_screen_button(scene: &Scene, b: Bounds<Pixels>, window: &mut Window) {
                 origin: c - point(px(sx * long), px(sy * thick)),
                 size: size(px(long), px(thick)),
             };
-            window.paint_quad(gpui_kit::fill(tick, hsla(scene.ink)));
+            window.paint_quad(deep_shell::ui::fill(tick, hsla(scene.ink)));
         }
     }
 }
@@ -334,7 +335,7 @@ impl Render for View {
             canvas(
                 move |_, window, _| {
                     for label in prepared.labels() {
-                        deep_text_gpui::prepare(&label, window.scale_factor());
+                        deep_shell::ui::label::prepare(&label, window.scale_factor());
                     }
                 },
                 move |_, _, window, _| {
@@ -354,7 +355,7 @@ pub(crate) fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderIma
         p.swap(0, 2);
     }
     let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
+    Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
 }
 
 pub(crate) fn refused(code: &str) -> Value {
@@ -371,6 +372,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     let record = hub.record();
     let mut keyed: Vec<(String, Entry)> = Vec::new();
     let mut items = Vec::new();
+    let mut placeholders = Vec::new();
     for row in hub.bands() {
         let Some(doc) = row.doc.as_ref() else {
             keyed.push((CARD_ORDER.into(), Entry::Card));
@@ -432,6 +434,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             Some((Value::Object(form), at)) => (form, at),
             _ => (stamped, t),
         };
+        let mut reason = None;
         let rgba = if deep_canvas_scene3d::scene::has_3d(&Value::Object(stamped.clone())) {
             // A 3D writer layer draws natively on the GPU (#378), its frame scaled to fit the
             // panel from the top left as a 2D layer's is.
@@ -452,35 +455,48 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
             hub.lens_into(&panel_id, &mut live, t);
-            let Ok(frame) = hub.evaluate3d(&live, t, drawn_size) else {
-                continue;
-            };
-            let Some(mut drawn) = hub.gpu3().and_then(|g| g.draw(&frame)) else {
-                continue;
-            };
-            let scene = frame.staged.scene;
-            for (id, b) in scene.boxes() {
-                let b = b.map(|v| v / scale);
-                let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
-                items.push(json!({"id": id, "layer": row.layer, "box": at}));
-            }
-            // Its 2D items over the 3D frame, as render-back draws them.
-            if let Some(d) = &session_drawn {
-                let over = hub.renderer.raster(d, drawn_size, None);
-                crate::snapshot::over(&mut drawn, &over);
-                // #903: then the tour's pointer.
-                if let Some(form) = hub.played_form(doc) {
-                    hub.pointer_over(&form, t, &mut drawn, drawn_size);
+            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|frame| {
+                let unsupported = || Unfit {
+                    code: "unsupported_platform",
+                    path: String::new(),
+                };
+                let gpu = hub.gpu3().ok_or_else(unsupported)?;
+                let _ = gpu.raised();
+                let drawn = gpu.draw(&frame).ok_or_else(unsupported)?;
+                gpu.raised()?;
+                Ok((frame, drawn))
+            });
+            match drawn {
+                Err(u) => {
+                    reason = Some(u);
+                    deep_gpu::meter::placeholder_picture(size.map(u32::from))
+                }
+                Ok((frame, mut drawn)) => {
+                    let scene = frame.staged.scene;
+                    for (id, b) in scene.boxes() {
+                        let b = b.map(|v| v / scale);
+                        let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                        items.push(json!({"id": id, "layer": row.layer, "box": at}));
+                    }
+                    // Its 2D items over the 3D frame, as render-back draws them.
+                    if let Some(d) = &session_drawn {
+                        let over = hub.renderer.raster(d, drawn_size, None);
+                        crate::snapshot::over(&mut drawn, &over);
+                        // #903: then the tour's pointer.
+                        if let Some(form) = hub.played_form(doc) {
+                            hub.pointer_over(&form, t, &mut drawn, drawn_size);
+                        }
+                    }
+                    // #1217: the panel's measure, the viewer's own, over its frame.
+                    hub.measure_over(&panel_id, &scene, &mut drawn, drawn_size);
+                    let (pw, dw) = (usize::from(size[0]) * 4, usize::from(drawn_size[0]) * 4);
+                    let mut rgba = vec![0u8; pw * usize::from(size[1])];
+                    for (y, line) in drawn.chunks_exact(dw).enumerate() {
+                        rgba[y * pw..y * pw + dw].copy_from_slice(line);
+                    }
+                    rgba
                 }
             }
-            // #1217: the panel's measure, the viewer's own, over its frame.
-            hub.measure_over(&panel_id, &scene, &mut drawn, drawn_size);
-            let (pw, dw) = (usize::from(size[0]) * 4, usize::from(drawn_size[0]) * 4);
-            let mut rgba = vec![0u8; pw * usize::from(size[1])];
-            for (y, line) in drawn.chunks_exact(dw).enumerate() {
-                rgba[y * pw..y * pw + dw].copy_from_slice(line);
-            }
-            rgba
         } else {
             // #903: a document its session draws shows its tour's pointer over its layers.
             let toured = session_drawn.as_ref().and_then(|_| hub.played_form(doc));
@@ -489,8 +505,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 None => match hub.renderer.prepare(
                     &stamped,
                     t,
-                    &palette,
-                    hub.look.status.as_ref(),
+                    &hub.look,
                     &record,
                     &hub.scenario.evidence,
                 ) {
@@ -512,6 +527,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             if let Some(form) = toured {
                 hub.pointer_over(&form, t, &mut rgba, size);
             }
+            hub.camera_over(&panel_id, doc, &mut rgba, size);
             rgba
         };
         let Some(picture) = picture(rgba, size) else {
@@ -539,7 +555,15 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
             (text, word, at)
         });
-        let overlay = hub.window_overlay(&panel_id);
+        let mut overlay = hub.window_overlay(&panel_id);
+        if let Some(u) = reason {
+            placeholders
+                .push(json!({"doc": doc, "layer": row.layer, "code": u.code, "path": u.path}));
+            overlay.push(match u.path.as_str() {
+                "" => u.code.to_string(),
+                path => format!("{} at {path}", u.code),
+            });
+        }
         keyed.push((
             key,
             Entry::Layer {
@@ -593,18 +617,25 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             return refused("no_frame");
         }
     }
-    let Ok(image) = cx.capture_screenshot(handle) else {
+    let Some(image) = cx.capture_screenshot(handle).ok().and_then(|shot| {
+        let (w, h) = shot.dimensions();
+        image::RgbaImage::from_raw(w, h, shot.into_raw())
+    }) else {
         return refused("no_capture");
     };
     let _ = cx.update_window(handle, |_, window, _| window.remove_window());
     if image.save(out).is_err() {
         return refused("not_written");
     }
-    json!({
+    let mut reply = json!({
         "ok": true,
         "width": image.width(),
         "height": image.height(),
         "replies": replies,
         "items": items,
-    })
+    });
+    if !placeholders.is_empty() {
+        reply["placeholders"] = json!(placeholders);
+    }
+    reply
 }

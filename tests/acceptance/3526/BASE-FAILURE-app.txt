@@ -1,0 +1,59 @@
+#3526's AC2 and AC6 acceptance tests (app-taste-cards.test.ts) at the base, f982cff48a0c1cdc98563f372df7d7b267f1085e (main), 2026-12-09 14:22 local.
+Machine: Mac17,10, Apple M5 Max, 64 GiB, 18 cores. One-minute load 28 to 42 through the runs.
+Run from the checkout with `node scripts/throttle.mjs test --wait 120 -- node_modules/.bin/vitest run
+tests/acceptance/3526/app-taste-cards.test.ts --testTimeout=600000`, after `npm ci --ignore-scripts`, `npm run build
+--workspaces` and `cargo build --locked -q -p deep-replica --bin deep-drive --features env-plants`, each under a build
+grant. Every home folder below is written as ~, every temp folder as <tmp>.
+
+Type-check: tsc over tests/acceptance/3526/app-*.ts with the repo's tsconfig reports nothing.
+
+## app-taste-cards.test.ts: 4 tests, 3 fail, 1 passes; each of 200 cards draws its own picture at the base
+
+ × AC2 #3526.3fc3c50f: 200 taste cards shown one after another, each with one picture of 1 MiB decoded, keep the app's DECODED gauge within its bound of 64 MiB or less, and each card shows its own picture 26244ms
+   AssertionError: expected [ Array(1) ] to deeply equal []
+   + "DECODED: the app's reading names no gauge DECODED after 200 of the 200 cards, and its heap grew 208.0 MiB from the first card to the last, each card one 1 MiB picture: DECODED holds all 200"
+
+ × AC2 #3526.3fc3c50f wrong program: a planted DECODED that gives a picture it no longer holds the pixels of the entry it evicted fails, naming a card that shows another card's picture 25974ms
+   AssertionError: the planted DECODED (decoded-gives-evicted) isn't caught: DECODED: the app's reading names no gauge DECODED after 200 of the 200 cards, and its heap grew 206.7 MiB from the first card to the last, each card one 1 MiB picture: DECODED holds all 200: expected 0 to be greater than 0
+
+ × AC6 #3526.7714021b: after 200 taste cards in one app run, unaccounted is within 10 MB of its value at the start 2ms
+   AssertionError: expected [ Array(1) ] to deeply equal []
+   + "unaccounted moved 421.7 MB, from 5.8 MB at the start to 427.5 MB after the 200 taste cards, past 10.0 MB"
+
+ ❯ tests/acceptance/3526/app-taste-cards.test.ts (4 tests | 3 failed) 75122ms
+      Tests  3 failed | 1 passed (4)
+   Duration  75.33s
+
+AC2 fails for the expected reason: the base keeps every decoded picture in DECODED (crates/deep-app/src/pictures.rs)
+with no gauge, and the failure names DECODED and the count, all 200. Every card drew its own picture (no
+"shows card N's picture" line), so the own-picture half holds at the base.
+
+AC2's planted twin, decoded-gives-evicted (selected by DEEP_HUB_PLANT), is a wrong program the change adds: a bounded
+DECODED that, asked for a picture it no longer holds, gives the pixels of the entry it evicted. The base has no such
+plant and no eviction, so the twin test fails here, not caught; it is proven only on the change.
+
+AC6 fails at the base: over the 200 cards `unaccounted` rises 421.7 MB, about 2.1 MB a 1 MiB picture, though
+Renderer::images, the shell's gauge of the images it keeps uploaded, rises by one entry and 1,048,576 B a card. Its
+planted twin uses deep-drive's existing env-plants `texture` call (#1431): a 32,000,000 B texture with no gauge made
+after card 100 and held to the end. It passes here only because the base already moves `unaccounted` far past the
+32 MB line (the passing test is this twin, "AC6 #3526.7714021b wrong program: a 32.0 MB texture held with no gauge
+from the middle of the run fails, naming how far unaccounted moved"); on the change it is what keeps the AC6 test from
+passing while an ungauged holder grows.
+
+## The own-picture check against an existing wrong program (a probe, not committed)
+
+A scratch test in this folder, deleted after the run, ran the same helpers on the first 4 cards, plain and under the
+base's planted card `quiet-card-no-evidence` (a card that draws no evidence). Plain: every card's screenshot of its
+`picture:<sha256>` node matched its own two tones exactly (card 1 rgb 24,24,24 over 120,76,24, as drawn). Planted:
+
+ card 1 (ask:01MCBRKFE092VMD6ZRHA3WNE7B) draws no picture:637fd54dca4a0c60003602015c2299ca158cf82c8946b4b30f3261d50c833775
+ card 2 (ask:01MCBRKY2R92VMD6ZRHA3WNE7C) draws no picture:fd8a090702bb80555a9f8e8dcc40f5e9c7fe32bdc030903108b06b48304bec75
+ card 3 (ask:01MCBRMCQG92VMD6ZRHA3WNE7D) draws no picture:bd600e9a68d6c72b879a1e939144f15ab2295dc8993dbda628bc4517eb2a7522
+ card 4 (ask:01MCBRMVC892VMD6ZRHA3WNE7E) draws no picture:96fdff9777101e0a0505e2c70d2479618472cb6242381d4ce20e50177da09bc2
+
+## Not covered here
+
+AC6 says "after all of the above in one app run". This suite's app run is the 200-card churn only: the other churns
+(64 dirt seeds, 10,000 labels, 200 photometric assets, transitions and played forms) are drawn by deep-show or need
+3D documents the replica's `show` call would carry, which this job didn't author. Whether those holders move
+`unaccounted` in the app is not measured here.

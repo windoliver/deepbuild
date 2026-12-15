@@ -102,8 +102,8 @@ pub(super) fn order(
             budget -= 1;
             last = release;
         }
-        next = match seeks.iter().position(|s| s.0 == last) {
-            Some(k) => (seeks.remove(k).1, Reach::Seek),
+        next = match seeks.first().filter(|s| s.0 == last) {
+            Some(_) => (seeks.remove(0).1, Reach::Seek),
             None => {
                 // The display frames n + k with 1000 k < ms × fps are missed.
                 let missed = inputs

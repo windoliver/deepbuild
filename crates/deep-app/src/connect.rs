@@ -3,7 +3,7 @@
 //! grant names, what goes out and what comes in, and whether its gear makes sound. Each Connect asks again.
 //! A plug-in never draws this card, and nothing but your click in the piece's panel opens the port.
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::chrome::{self, sizes};
 use crate::copy;

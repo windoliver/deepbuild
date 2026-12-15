@@ -1,0 +1,207 @@
+#1870's acceptance tests at the base, f982cff48a (Merge pull request #5180), on an Apple M5 Max (Metal 4),
+macOS 27.2, Node 26.14.0, vitest 5.0.5. Each file was run once in its committed form, under a test grant:
+
+  CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- <runner> <files>
+
+where <runner> first ran `npm run build -w <package>` for each workspace package with no dist/ (vitest.config.ts
+imports scripts/lanes.mjs, which needs @deepbuild/config-eval and @deepbuild/hub built), then
+`npx vitest run <files> --no-file-parallelism --testTimeout=600000`. No build grant came within 30 minutes for a
+separate `scripts/lease cargo build`, so each file's own beforeAll built deep-show inside the test grant.
+
+Runs: no-gpu, panel-placeholder and raised-validation from the run of the whole folder; coded-refusal and clean-hash
+from a second run after their last edits (coded-refusal's deep_show-with-pixels test was then removed, unchanged
+otherwise; clean-hash's hash pinned); timeout-twin from a third run after its edit. The first whole-folder run also
+measured clean-hash's hash: both its tests failed then only on the placeholder 'unmeasured', receiving
+f059033a28adfc1116a123b48018458ee610b8b2ee3880564585f2bd86d8412f for render_back and for deep_show with pixels.
+
+Summary at the base:
+- AC1 coded-refusal: FAIL. render_back answers code out_of_range at items/box/params/size, with no outcome; deep_show
+  had refused the document at check first. Not the issue's "reason timeout": the base names the code.
+- AC2 no-gpu: FAIL, bad_input: the base knows no plant gpu_absent.
+- AC3 panel-placeholder: FAIL at its first step: the check refuses the document (document.validate, out_of_range at
+  items/box/params/size), so it is never presented and never reaches the window. Not the criterion's "layer absent
+  with no issue".
+- AC4 raised-validation: FAIL, bad_input: the base knows no plant renderer_raises_validation_error.
+- AC5 clean-hash: PASS, by construction: the expected hash is the base's own.
+- AC6 timeout-twin: FAIL, bad_input: the base knows no plant draw3d_errors_as_timeout.
+
+==== AC1 coded-refusal.test.ts (run 4)
+ ❯ tests/acceptance/1870/coded-refusal.test.ts (1 test | 1 failed; its removed second test left out) 4392ms
+   ❯ AC1 #1870.2ee57c9d a lightless one-box document whose box size is "big" renders back not_presented, out_of_range at items/box/params/size (2)
+     × AC1 render_back of the revision answers not_presented with an out_of_range issue at items/box/params/size 2925ms
+ ❯ tests/acceptance/1870/coded-refusal.test.ts:11:127
+
+ FAIL  tests/acceptance/1870/coded-refusal.test.ts > AC1 #1870.2ee57c9d a lightless one-box document whose box size is "big" renders back not_presented, out_of_range at items/box/params/size > AC1 render_back of the revision answers not_presented with an out_of_range issue at items/box/params/size
+AssertionError: render_back of rev 1, after deep_show answered outcome refused: expected 'answers outcome undefined, reason und…' to be null
+
+- Expected:
+null
+
++ Received:
+"answers outcome undefined, reason undefined, code \"out_of_range\", snapshots [], with issue at items/box/params/size coded out_of_range: {\"code\":\"out_of_range\",\"path\":\"items/box/params/size\",\"issues\":[{\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"box\"],\"path\":\"items/box/params/size\",\"what\":\"the 3D frame can't be drawn\"}],\"core\":\"core@0.0.0\",\"set_digest\":\"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207\"}"
+
+ ❯ tests/acceptance/1870/coded-refusal.test.ts:11:127
+      9|     requireMac();
+     10|     const [shown, back] = runShow(bin(), scenario(dir(), [present(BIG_…
+     11|     expect(codedRefusalProblem(back!), `render_back of rev 1, after de…
+       |                                                                                                                               ^
+     12|   }, 30 * MIN);
+     13|
+
+
+
+==== AC2 no-gpu.test.ts (run 3)
+ ❯ tests/acceptance/1870/no-gpu.test.ts (2 tests | 2 failed) 3908ms
+   ❯ AC2 #1870.37f06768 with the GPU planted as absent a 3D render-back answers unsupported_platform, never timeout (2)
+     × AC2 render_back under gpu_absent answers unsupported_platform, not timeout 2475ms
+     × AC2 deep_show asking for pixels under gpu_absent answers not_presented, reason unsupported_platform, not timeout 153ms
+ ❯ tests/acceptance/1870/no-gpu.test.ts:9:22
+ ❯ tests/acceptance/1870/no-gpu.test.ts:14:21
+
+ FAIL  tests/acceptance/1870/no-gpu.test.ts > AC2 #1870.37f06768 with the GPU planted as absent a 3D render-back answers unsupported_platform, never timeout > AC2 render_back under gpu_absent answers unsupported_platform, not timeout
+AssertionError: deep-show run (render_back, planted gpu_absent): deep-show run answers the scenario ok with planted gpu_absent; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answerOf tests/acceptance/1870/helpers.ts:113:126
+    111|   expect(isObject(answer), `${label}: the answer is an object, got ${s…
+    112|   const planted = input['planted'] ? ` with planted ${String(input['pl…
+    113|   expect((answer as JsonObject)['ok'], `${label}: deep-show ${sub} ans…
+       |                                                                                                                              ^
+    114|   return answer as JsonObject;
+    115| }
+ ❯ runShow tests/acceptance/1870/helpers.ts:118:18
+ ❯ tests/acceptance/1870/no-gpu.test.ts:9:22
+
+
+ FAIL  tests/acceptance/1870/no-gpu.test.ts > AC2 #1870.37f06768 with the GPU planted as absent a 3D render-back answers unsupported_platform, never timeout > AC2 deep_show asking for pixels under gpu_absent answers not_presented, reason unsupported_platform, not timeout
+AssertionError: deep-show run (deep_show with pixels, planted gpu_absent): deep-show run answers the scenario ok with planted gpu_absent; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answerOf tests/acceptance/1870/helpers.ts:113:126
+    111|   expect(isObject(answer), `${label}: the answer is an object, got ${s…
+    112|   const planted = input['planted'] ? ` with planted ${String(input['pl…
+    113|   expect((answer as JsonObject)['ok'], `${label}: deep-show ${sub} ans…
+       |                                                                                                                              ^
+    114|   return answer as JsonObject;
+    115| }
+ ❯ runShow tests/acceptance/1870/helpers.ts:118:18
+ ❯ tests/acceptance/1870/no-gpu.test.ts:14:21
+
+
+
+==== AC3 panel-placeholder.test.ts (run 3)
+ ❯ tests/acceptance/1870/panel-placeholder.test.ts (1 test | 1 failed) 3516ms
+   ❯ AC3 #1870.9ed74ada the big-box document in the app's canvas panel draws the placeholder, its window reply naming out_of_range for its layer (1)
+     × AC3 deep-show screen's reply names out_of_range for the big-box document's writer layer 2275ms
+ ❯ tests/acceptance/1870/panel-placeholder.test.ts:14:141
+
+ FAIL  tests/acceptance/1870/panel-placeholder.test.ts > AC3 #1870.9ed74ada the big-box document in the app's canvas panel draws the placeholder, its window reply naming out_of_range for its layer > AC3 deep-show screen's reply names out_of_range for the big-box document's writer layer
+AssertionError: the lightless document passes its check and is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["box"],"path":"items/box/params/size","actual":"big","what":"size takes a number in m or 3 numbers; got the string \"big\"","fix":"Write size as m or [x, y, z]: a number in m or 3 numbers.","forms":["m","[x, y, z]"]}],"issues_evidence":"c77595eb1faf5835db9f3a216761a35395523ccdaa770172041d593c288c60b5","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"ff9a3fcb023e0694f96b6e7b959c6b02dece748c433f0a8adbb72d7694f0a207"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ tests/acceptance/1870/panel-placeholder.test.ts:14:141
+     12|     const replies = Array.isArray(answer['replies']) ? answer['replies…
+     13|     const [shownReply, bands] = replies;
+     14|     expect(isObject(shownReply) && shownReply['outcome'], `the lightle…
+       |                                                                                                                                             ^
+     15|     const layer = agentLayer(isObject(bands) ? bands : {});
+     16|     expect(layerProblem(answer, layer), `the window's reply for layer …
+
+
+
+==== AC4 raised-validation.test.ts (run 3)
+ ❯ tests/acceptance/1870/raised-validation.test.ts (2 tests | 2 failed) 4230ms
+   ❯ AC4 #1870.76a6bc30 a render-back whose renderer raised one validation error answers not_presented with an issue naming validation (2)
+     × AC4 render_back under renderer_raises_validation_error answers not_presented with an issue naming validation 2657ms
+     × AC4 deep_show asking for pixels under renderer_raises_validation_error answers not_presented with an issue naming validation 156ms
+ ❯ tests/acceptance/1870/raised-validation.test.ts:10:22
+ ❯ tests/acceptance/1870/raised-validation.test.ts:16:21
+
+ FAIL  tests/acceptance/1870/raised-validation.test.ts > AC4 #1870.76a6bc30 a render-back whose renderer raised one validation error answers not_presented with an issue naming validation > AC4 render_back under renderer_raises_validation_error answers not_presented with an issue naming validation
+AssertionError: deep-show run (render_back, planted renderer_raises_validation_error): deep-show run answers the scenario ok with planted renderer_raises_validation_error; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answerOf tests/acceptance/1870/helpers.ts:113:126
+    111|   expect(isObject(answer), `${label}: the answer is an object, got ${s…
+    112|   const planted = input['planted'] ? ` with planted ${String(input['pl…
+    113|   expect((answer as JsonObject)['ok'], `${label}: deep-show ${sub} ans…
+       |                                                                                                                              ^
+    114|   return answer as JsonObject;
+    115| }
+ ❯ runShow tests/acceptance/1870/helpers.ts:118:18
+ ❯ tests/acceptance/1870/raised-validation.test.ts:10:22
+
+
+ FAIL  tests/acceptance/1870/raised-validation.test.ts > AC4 #1870.76a6bc30 a render-back whose renderer raised one validation error answers not_presented with an issue naming validation > AC4 deep_show asking for pixels under renderer_raises_validation_error answers not_presented with an issue naming validation
+AssertionError: deep-show run (deep_show with pixels, planted renderer_raises_validation_error): deep-show run answers the scenario ok with planted renderer_raises_validation_error; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answerOf tests/acceptance/1870/helpers.ts:113:126
+    111|   expect(isObject(answer), `${label}: the answer is an object, got ${s…
+    112|   const planted = input['planted'] ? ` with planted ${String(input['pl…
+    113|   expect((answer as JsonObject)['ok'], `${label}: deep-show ${sub} ans…
+       |                                                                                                                              ^
+    114|   return answer as JsonObject;
+    115| }
+ ❯ runShow tests/acceptance/1870/helpers.ts:118:18
+ ❯ tests/acceptance/1870/raised-validation.test.ts:16:21
+
+
+
+==== AC5 clean-hash.test.ts (run 4)
+vitest lists no passing file by name; run 4 ran coded-refusal.test.ts (2 tests, both failed, above) and clean-hash.test.ts:
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 2 passed (4)
+
+so both clean-hash tests passed, each reading pixel hash f059033a28adfc1116a123b48018458ee610b8b2ee3880564585f2bd86d8412f.
+
+==== AC6 timeout-twin.test.ts (run 5)
+ ❯ tests/acceptance/1870/timeout-twin.test.ts (1 test | 1 failed) 4925ms
+   ❯ AC6 #1870.00ef632e a planted draw3d that maps every error to timeout fails the first criterion, naming the code (1)
+     × AC6 wrong program: under draw3d_errors_as_timeout the first criterion's judge fails the big box's render_back, naming timeout 3088ms
+ ❯ tests/acceptance/1870/timeout-twin.test.ts:10:22
+
+ FAIL  tests/acceptance/1870/timeout-twin.test.ts > AC6 #1870.00ef632e a planted draw3d that maps every error to timeout fails the first criterion, naming the code > AC6 wrong program: under draw3d_errors_as_timeout the first criterion's judge fails the big box's render_back, naming timeout
+AssertionError: deep-show run (big box, render_back, planted draw3d_errors_as_timeout): deep-show run answers the scenario ok with planted draw3d_errors_as_timeout; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ answerOf tests/acceptance/1870/helpers.ts:113:126
+    111|   expect(isObject(answer), `${label}: the answer is an object, got ${s…
+    112|   const planted = input['planted'] ? ` with planted ${String(input['pl…
+    113|   expect((answer as JsonObject)['ok'], `${label}: deep-show ${sub} ans…
+       |                                                                                                                              ^
+    114|   return answer as JsonObject;
+    115| }
+ ❯ runShow tests/acceptance/1870/helpers.ts:118:18
+ ❯ tests/acceptance/1870/timeout-twin.test.ts:10:22
+
+

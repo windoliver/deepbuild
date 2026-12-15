@@ -1,0 +1,506 @@
+{
+  "name": "behave",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "The behaviour kit (#1805): bt@1, a decision tree in the bt.tree@1 layout stepped once a logic step for each agent in agent ID order (behave.tree), with guards checked from the root every tick, cooldowns and waits counted in steps from seconds at the item's rate, and each agent's running node and timers in bt.state@1; perceive.lib@1, sight through physics.cast@1 with a lose radius, a cap shared in agent ID order, hearing and a memory per agent and target (behave.sense); behave.pick, a place chosen from a ring, a grid or the graph's nodes by reachability within a path cost over a nav.graph, rays and distances, split across steps; and behave.claim, slots with one holder each, granted lowest agent ID first. Fixtures are worked here from the rules; every planted library fails one. Written by scripts/behave-pack.mjs; the libraries are src/behave.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "bt@1": {
+      "exports": [
+        {
+          "name": "bt_init",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "bt_step",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "layout": "bt.tree@1",
+      "fixtures": [
+        "243c083ac995cf9d6ee27e94fac5b5e88ee702c67175d0c7e77d86a75323ec81",
+        "ace2a671626de0114dea155e8913b19017cf448b51532e383ac70a12c7e56f8f",
+        "ea4f662ca15eae323eb6013189a4dbce94d04bcf187de3c8f4d5273988ae4baf"
+      ],
+      "planted": [
+        "0950befc8f4f8f81fec852b4ac558da659f64c3234fd5d2e7bb57a6987a2a21a",
+        "9061b713880b9a9d905804a530cf0966cf6eaeb2d542592135e122ab31f48c68",
+        "8efd0ae5c7e9eab9ceb81882b765598ec928489dddfea65641ec444764b6968e"
+      ],
+      "plants": {
+        "bt_guards_on_leaf_end": "0950befc8f4f8f81fec852b4ac558da659f64c3234fd5d2e7bb57a6987a2a21a",
+        "bt_counts_frames": "9061b713880b9a9d905804a530cf0966cf6eaeb2d542592135e122ab31f48c68",
+        "bt_hash_order": "8efd0ae5c7e9eab9ceb81882b765598ec928489dddfea65641ec444764b6968e"
+      },
+      "digest": "18280c8da11695c11f176dcb2364df813986c327c6089038819afe21ce624279"
+    },
+    "perceive.lib@1": {
+      "exports": [
+        {
+          "name": "sense_init",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "sense_step",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "sense_seen",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "sense_memory",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "sense_heard",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "fixtures": [
+        "84899158bac99f6abf65d19a470fa9bda935b4d1e7c41d1922a72cae52561569",
+        "d4d58d900eac6b28cad3b3afa9aa82954fbd8f45289062fab0b008a37aeefa8e",
+        "287c8727e4b26cdc4f0dce1787928a0af80189e176ef296a1d83e91f4c7ca9c1"
+      ],
+      "planted": [
+        "b6a13d4e19d1563c88b85a8eb3a11d1f68256bedc970e9413e1e5e8e57fe5b13",
+        "c96c8e71e070c8e0a9fa9777e64b3645add84b0c18ef15b253c0c115e5ab6127"
+      ],
+      "plants": {
+        "sense_lose_is_radius": "b6a13d4e19d1563c88b85a8eb3a11d1f68256bedc970e9413e1e5e8e57fe5b13",
+        "sense_asks_all": "c96c8e71e070c8e0a9fa9777e64b3645add84b0c18ef15b253c0c115e5ab6127"
+      },
+      "digest": "d1c02caaabb9709dae0d4d05620c3218b6ad6fd3be6ca0a5fab29478b82849fe"
+    }
+  },
+  "libs": {
+    "behave.tree@1.0.0": {
+      "asset": "97109f29807696a518d7c03e5a89536bffb129290f0552b43242ff6b5b31ba36",
+      "exports": [
+        "bt_init",
+        "bt_step"
+      ],
+      "fixtures": [
+        "497cc9d8dd8d92cf8fd68b5f3b4d1af13122da5b69286b40c7ffe33f5c52f5da"
+      ],
+      "implements": [
+        "bt@1"
+      ]
+    },
+    "behave.sense@1.0.0": {
+      "asset": "252ca3a62848ba57bc742f970861b8625c9e54f385e85c2eaa4abcf23f9578c0",
+      "exports": [
+        "sense_init",
+        "sense_step",
+        "sense_seen",
+        "sense_memory",
+        "sense_heard"
+      ],
+      "fixtures": [
+        "caffe99a0aa6f8862350e4b630cbc93e99d2fb4a9501a71be84e8b9ce9bf449d"
+      ],
+      "implements": [
+        "perceive.lib@1"
+      ]
+    },
+    "behave.pick@1.0.0": {
+      "asset": "bc86183b9755bf4f3888388054a573f6df849bdeddb894e540f4786357d20b78",
+      "exports": [
+        "pick"
+      ],
+      "fixtures": [
+        "0f6a12d849de60b792a6befcbfa44ece0a170019ab948b4101006a778b26feab"
+      ]
+    },
+    "behave.claim@1.0.0": {
+      "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd",
+      "exports": [
+        "claim_init",
+        "claim_step"
+      ],
+      "fixtures": [
+        "bcbe81b7df89a05edb468bea0da7b120ed52c8df076d41a921876e7cf2862a30"
+      ]
+    },
+    "bt_guards_on_leaf_end@1.0.0": {
+      "asset": "0950befc8f4f8f81fec852b4ac558da659f64c3234fd5d2e7bb57a6987a2a21a",
+      "exports": [
+        "bt_init",
+        "bt_step"
+      ],
+      "fixtures": [
+        "7af3363acfe667785b0b90e59d2e1a93af9559bd99f3cd03313d12fdf85aa950"
+      ]
+    },
+    "bt_counts_frames@1.0.0": {
+      "asset": "9061b713880b9a9d905804a530cf0966cf6eaeb2d542592135e122ab31f48c68",
+      "exports": [
+        "bt_init",
+        "bt_step"
+      ],
+      "fixtures": [
+        "df820ac6475be19628256bce191e384108a723ccfeb3424950f756f0d0f55c3d"
+      ]
+    },
+    "bt_hash_order@1.0.0": {
+      "asset": "8efd0ae5c7e9eab9ceb81882b765598ec928489dddfea65641ec444764b6968e",
+      "exports": [
+        "bt_init",
+        "bt_step"
+      ],
+      "fixtures": [
+        "a5b03891f0553936290f6b0fe10f93acf695652a4a353f682ca7318be674dc13"
+      ]
+    },
+    "sense_lose_is_radius@1.0.0": {
+      "asset": "b6a13d4e19d1563c88b85a8eb3a11d1f68256bedc970e9413e1e5e8e57fe5b13",
+      "exports": [
+        "sense_init",
+        "sense_step",
+        "sense_seen",
+        "sense_memory",
+        "sense_heard"
+      ],
+      "fixtures": [
+        "a3913fd026309662de838a004a95a273d8c3bd21906ffd9aff305849d4d499f0"
+      ]
+    },
+    "sense_asks_all@1.0.0": {
+      "asset": "c96c8e71e070c8e0a9fa9777e64b3645add84b0c18ef15b253c0c115e5ab6127",
+      "exports": [
+        "sense_init",
+        "sense_step",
+        "sense_seen",
+        "sense_memory",
+        "sense_heard"
+      ],
+      "fixtures": [
+        "983254ed27d7e98a813f59ca22fe92e8820f8c659fdf1013b36531c6df31e4bc"
+      ]
+    },
+    "pick_skips_unseen@1.0.0": {
+      "asset": "2371b8f511c681a049caeec77cb3eb011e181e6ab4bc115ca7d42a686e8dd819",
+      "exports": [
+        "pick"
+      ],
+      "fixtures": [
+        "ee65a409824253005626023bebeda63f0a14e4cec0fbda191ceecae490541148"
+      ]
+    },
+    "claim_read_order@1.0.0": {
+      "asset": "e9f8c6a2a27248338578066fc3c265cc53213d4dc65049db06d230f4cbca247a",
+      "exports": [
+        "claim_init",
+        "claim_step"
+      ],
+      "fixtures": [
+        "dc04f2a263191d55e7e386bd6d6ff5a05890994474d85b88de09781144aeae52"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/behave_tree.wasm",
+      "sha256": "97109f29807696a518d7c03e5a89536bffb129290f0552b43242ff6b5b31ba36",
+      "size": 2222
+    },
+    {
+      "path": "objects/behave_sense.wasm",
+      "sha256": "252ca3a62848ba57bc742f970861b8625c9e54f385e85c2eaa4abcf23f9578c0",
+      "size": 3143
+    },
+    {
+      "path": "objects/behave_pick.wasm",
+      "sha256": "bc86183b9755bf4f3888388054a573f6df849bdeddb894e540f4786357d20b78",
+      "size": 8529
+    },
+    {
+      "path": "objects/behave_claim.wasm",
+      "sha256": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd",
+      "size": 1444
+    },
+    {
+      "path": "objects/bt_guards_on_leaf_end.wasm",
+      "sha256": "0950befc8f4f8f81fec852b4ac558da659f64c3234fd5d2e7bb57a6987a2a21a",
+      "size": 2239
+    },
+    {
+      "path": "objects/bt_counts_frames.wasm",
+      "sha256": "9061b713880b9a9d905804a530cf0966cf6eaeb2d542592135e122ab31f48c68",
+      "size": 2213
+    },
+    {
+      "path": "objects/bt_hash_order.wasm",
+      "sha256": "8efd0ae5c7e9eab9ceb81882b765598ec928489dddfea65641ec444764b6968e",
+      "size": 2358
+    },
+    {
+      "path": "objects/sense_lose_is_radius.wasm",
+      "sha256": "b6a13d4e19d1563c88b85a8eb3a11d1f68256bedc970e9413e1e5e8e57fe5b13",
+      "size": 3139
+    },
+    {
+      "path": "objects/sense_asks_all.wasm",
+      "sha256": "c96c8e71e070c8e0a9fa9777e64b3645add84b0c18ef15b253c0c115e5ab6127",
+      "size": 3173
+    },
+    {
+      "path": "objects/pick_skips_unseen.wasm",
+      "sha256": "2371b8f511c681a049caeec77cb3eb011e181e6ab4bc115ca7d42a686e8dd819",
+      "size": 7753
+    },
+    {
+      "path": "objects/claim_read_order.wasm",
+      "sha256": "e9f8c6a2a27248338578066fc3c265cc53213d4dc65049db06d230f4cbca247a",
+      "size": 1480
+    },
+    {
+      "path": "data/guard.btr",
+      "sha256": "122f2f7eda7121d5b6bde280ec37293bc3fa9c49fce19cee32a0d9d7ba35372a",
+      "size": 208
+    },
+    {
+      "path": "data/cooldown.btr",
+      "sha256": "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e",
+      "size": 80
+    },
+    {
+      "path": "objects/guard.wasm",
+      "sha256": "afed66ee655049673d85beccde107d5e5fcc381ec983727629ec536f6485fda1",
+      "size": 686
+    },
+    {
+      "path": "fixtures/guard.json",
+      "sha256": "243c083ac995cf9d6ee27e94fac5b5e88ee702c67175d0c7e77d86a75323ec81",
+      "size": 1387
+    },
+    {
+      "path": "objects/cooldown.wasm",
+      "sha256": "40bd18017c3820b2feb2d7fdf751cd487abaa22134bfadb4342d9d7371828102",
+      "size": 675
+    },
+    {
+      "path": "fixtures/cooldown.json",
+      "sha256": "ace2a671626de0114dea155e8913b19017cf448b51532e383ac70a12c7e56f8f",
+      "size": 1298
+    },
+    {
+      "path": "objects/order.wasm",
+      "sha256": "1ce90e1eba19bfee1f880aca5b6bafd48144969a557c6c03370504961e934641",
+      "size": 723
+    },
+    {
+      "path": "fixtures/order.json",
+      "sha256": "ea4f662ca15eae323eb6013189a4dbce94d04bcf187de3c8f4d5273988ae4baf",
+      "size": 1278
+    },
+    {
+      "path": "objects/pace.wasm",
+      "sha256": "16040ef4c8373ebb010ad7e7597361d9f0095b0b8411637496b63b2f5955ffa5",
+      "size": 69959
+    },
+    {
+      "path": "fixtures/pace.json",
+      "sha256": "84899158bac99f6abf65d19a470fa9bda935b4d1e7c41d1922a72cae52561569",
+      "size": 1195
+    },
+    {
+      "path": "objects/memory.wasm",
+      "sha256": "ea5eb9d72e388bc385fbaaa521a890a06ff51f83137c97d1568a9452d88e1528",
+      "size": 57071
+    },
+    {
+      "path": "fixtures/memory.json",
+      "sha256": "d4d58d900eac6b28cad3b3afa9aa82954fbd8f45289062fab0b008a37aeefa8e",
+      "size": 1534
+    },
+    {
+      "path": "objects/cap.wasm",
+      "sha256": "b36a782cb499043ec8ba01cceaeebcf1e54b881c36b4eb9706434a4199873502",
+      "size": 3935
+    },
+    {
+      "path": "fixtures/cap.json",
+      "sha256": "287c8727e4b26cdc4f0dce1787928a0af80189e176ef296a1d83e91f4c7ca9c1",
+      "size": 1436
+    },
+    {
+      "path": "data/pick.navg",
+      "sha256": "4192322396c78953c4e37a84ef1b132baa70e4ba6a2681e0c4fae6668d7f60ac",
+      "size": 15396
+    },
+    {
+      "path": "objects/behave_tree_own.wasm",
+      "sha256": "77e530df22c78b0e3e0f88ad84773d286d08fd6b6ddbfb0bc33a1f98e07570c2",
+      "size": 688
+    },
+    {
+      "path": "fixtures/behave_tree_own.json",
+      "sha256": "497cc9d8dd8d92cf8fd68b5f3b4d1af13122da5b69286b40c7ffe33f5c52f5da",
+      "size": 1139
+    },
+    {
+      "path": "objects/behave_sense_own.wasm",
+      "sha256": "a67fa85af0b3c2a814fed04c505fde03690a1a189a3a2768ebca7210e6c802cd",
+      "size": 22359
+    },
+    {
+      "path": "fixtures/behave_sense_own.json",
+      "sha256": "caffe99a0aa6f8862350e4b630cbc93e99d2fb4a9501a71be84e8b9ce9bf449d",
+      "size": 1241
+    },
+    {
+      "path": "objects/behave_claim_own.wasm",
+      "sha256": "b41d79fabd94bb15f47a24f58d9f3e5a1f8148d6a9ca7f58434f3ecd059f8a6b",
+      "size": 506
+    },
+    {
+      "path": "fixtures/behave_claim_own.json",
+      "sha256": "bcbe81b7df89a05edb468bea0da7b120ed52c8df076d41a921876e7cf2862a30",
+      "size": 1178
+    },
+    {
+      "path": "objects/behave_pick_own.wasm",
+      "sha256": "158a8875ce4b2f544b455cb0818d4f6ae5406599c266d44eeb8d7bf06d4d2af5",
+      "size": 730
+    },
+    {
+      "path": "fixtures/behave_pick_own.json",
+      "sha256": "0f6a12d849de60b792a6befcbfa44ece0a170019ab948b4101006a778b26feab",
+      "size": 1485
+    },
+    {
+      "path": "objects/bt_guards_on_leaf_end_own.wasm",
+      "sha256": "ee5ba68d9a339c68397f9a464ba6232a2947bf5a17363f1c57b6fea2f7d9b237",
+      "size": 708
+    },
+    {
+      "path": "fixtures/bt_guards_on_leaf_end_own.json",
+      "sha256": "7af3363acfe667785b0b90e59d2e1a93af9559bd99f3cd03313d12fdf85aa950",
+      "size": 1169
+    },
+    {
+      "path": "objects/bt_counts_frames_own.wasm",
+      "sha256": "60a2dac66e7db1a06958945c86c863dc4674f574e4cc65c629cbfabdf927c5cf",
+      "size": 698
+    },
+    {
+      "path": "fixtures/bt_counts_frames_own.json",
+      "sha256": "df820ac6475be19628256bce191e384108a723ccfeb3424950f756f0d0f55c3d",
+      "size": 1154
+    },
+    {
+      "path": "objects/bt_hash_order_own.wasm",
+      "sha256": "8d94c090793e48faa3481114c0b1d136984a23c744416c5a7a803b38e2d42d90",
+      "size": 692
+    },
+    {
+      "path": "fixtures/bt_hash_order_own.json",
+      "sha256": "a5b03891f0553936290f6b0fe10f93acf695652a4a353f682ca7318be674dc13",
+      "size": 1145
+    },
+    {
+      "path": "objects/sense_lose_is_radius_own.wasm",
+      "sha256": "e283f106c7437f6d28f625af4622f6335fc8d63e2b88831e1edfcd44e253a8d8",
+      "size": 22391
+    },
+    {
+      "path": "fixtures/sense_lose_is_radius_own.json",
+      "sha256": "a3913fd026309662de838a004a95a273d8c3bd21906ffd9aff305849d4d499f0",
+      "size": 1265
+    },
+    {
+      "path": "objects/sense_asks_all_own.wasm",
+      "sha256": "e76acc8bddd0c2438eb4200bb3f6cc66964fa502d5f5ae0d47db672ad6706f87",
+      "size": 22367
+    },
+    {
+      "path": "fixtures/sense_asks_all_own.json",
+      "sha256": "983254ed27d7e98a813f59ca22fe92e8820f8c659fdf1013b36531c6df31e4bc",
+      "size": 1247
+    },
+    {
+      "path": "objects/pick_skips_unseen_own.wasm",
+      "sha256": "80a77f235a19ac97356271e1889aa0417c80d0e4b5baa716fcdf63a214ee0305",
+      "size": 736
+    },
+    {
+      "path": "fixtures/pick_skips_unseen_own.json",
+      "sha256": "ee65a409824253005626023bebeda63f0a14e4cec0fbda191ceecae490541148",
+      "size": 1503
+    },
+    {
+      "path": "objects/claim_read_order_own.wasm",
+      "sha256": "ba03bf7a9ae09f28b8bf61b3acfd053b27b323eed5bd94835177523fc032e332",
+      "size": 514
+    },
+    {
+      "path": "fixtures/claim_read_order_own.json",
+      "sha256": "dc04f2a263191d55e7e386bd6d6ff5a05890994474d85b88de09781144aeae52",
+      "size": 1190
+    }
+  ]
+}

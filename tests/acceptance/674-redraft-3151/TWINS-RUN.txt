@@ -1,0 +1,105 @@
+The planted wrong program: base commit 14e7fcca3c7d1ea872df36117485e616da5a9923 with this temporary edit, so the
+CPU painter draws an image that names no `sampling` (linear by default) with the cubic sampler. deep-show was rebuilt
+with `scripts/lease cargo build -p deep-show --bin deep-show` (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0), the
+suite run, and the edit reverted.
+
+--- a/crates/deep-marks-raster/src/lib.rs
++++ b/crates/deep-marks-raster/src/lib.rs
+@@ -1153,5 +1153,8 @@ impl Renderer {
+                     let sampler = ImageSampler {
+                         alpha: *opacity as f32,
+-                        ..sampler(*sampling)
++                        ..sampler(match *sampling {
++                            scene::ImageSampling::Linear => scene::ImageSampling::Cubic,
++                            other => other,
++                        })
+                     };
+
+Both tests fail at the pixel comparison, image-without-sampling.test.mjs:36, naming the first pixel that differs:
+  pixel (6, 4) drew rgba 29,29,29,255 where the base commit drew 32,32,32,255, under checker_fill
+  pixel (15, 10) drew rgba 14,14,14,255 where the base commit drew 13,13,13,255, under checker_fill
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/674-redraft-3151/
+✖ render-back draws a board of images without sampling at 160 × 96 px byte for byte as the base commit does (3367.137792ms)
+✖ render-back draws a board of images without sampling at 400 × 240 px byte for byte as the base commit does (165.86475ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4694.81475
+
+✖ failing tests:
+
+test at tests/acceptance/674-redraft-3151/image-without-sampling.test.mjs:29:3
+✖ render-back draws a board of images without sampling at 160 × 96 px byte for byte as the base commit does (3367.137792ms)
+  AssertionError [ERR_ASSERTION]: pixel (6, 4) drew rgba 29,29,29,255 where the base commit drew 32,32,32,255, under checker_fill
+  + actual - expected
+  
+  + {
+  +   base: [
+  +     32,
+  +     32,
+  +     32,
+  +     255
+  +   ],
+  +   drawn: [
+  +     29,
+  +     29,
+  +     29,
+  +     255
+  +   ],
+  +   x: 6,
+  +   y: 4
+  + }
+  - null
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a45b27fcca9320ea6/tests/acceptance/674-redraft-3151/image-without-sampling.test.mjs:36:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { x: 6, y: 4, drawn: [ 29, 29, 29, 255 ], base: [ 32, 32, 32, 255 ] },
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/674-redraft-3151/image-without-sampling.test.mjs:29:3
+✖ render-back draws a board of images without sampling at 400 × 240 px byte for byte as the base commit does (165.86475ms)
+  AssertionError [ERR_ASSERTION]: pixel (15, 10) drew rgba 14,14,14,255 where the base commit drew 13,13,13,255, under checker_fill
+  + actual - expected
+  
+  + {
+  +   base: [
+  +     13,
+  +     13,
+  +     13,
+  +     255
+  +   ],
+  +   drawn: [
+  +     14,
+  +     14,
+  +     14,
+  +     255
+  +   ],
+  +   x: 15,
+  +   y: 10
+  + }
+  - null
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3151-eb0d8d/agent-a45b27fcca9320ea6/tests/acceptance/674-redraft-3151/image-without-sampling.test.mjs:36:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { x: 15, y: 10, drawn: [ 14, 14, 14, 255 ], base: [ 13, 13, 13, 255 ] },
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1

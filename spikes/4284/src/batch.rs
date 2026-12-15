@@ -63,11 +63,23 @@ fn body_hash(world: &PhysicsWorld) -> String {
     format!("{h:016x}")
 }
 
+fn world_of(state: &[u8]) -> PhysicsWorld {
+    let rest = state.strip_prefix(b"dpk1").expect("a dpk1 frame");
+    let (&how, rest) = rest.split_first().expect("its encoding");
+    let (len, rest) = rest.split_first_chunk::<4>().expect("its world's length");
+    let body = &rest[..u32::from_le_bytes(*len) as usize];
+    let plain = match how {
+        1 => miniz_oxide::inflate::decompress_to_vec(body).expect("its world inflates"),
+        _ => body.to_vec(),
+    };
+    postcard::from_bytes(&plain).expect("the built world loads")
+}
+
 fn direct(doc: &Value, steps: u64, out: &mut Copy) {
     let at = Instant::now();
     let (_, b) = checked(doc);
     let cp = b.checkpoint();
-    let mut world: PhysicsWorld = bincode::deserialize(&cp.state).expect("the built world loads");
+    let mut world = world_of(&cp.state);
     out.ns[6] += at.elapsed().as_nanos();
     for k in 1..=steps {
         let t = Instant::now();

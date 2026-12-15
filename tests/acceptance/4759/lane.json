@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: kept-slots.test.mjs builds tests/acceptance/4759/probe at release with cargo into target/acceptance-4759 against this checkout's scene3d; its readings are allocation counts, not times", "timed": [], "slow": ["kept-slots.test.mjs"] }

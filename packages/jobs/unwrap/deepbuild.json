@@ -1,8 +1,9 @@
 {
   "id": "deepbuild/unwrap",
   "version": "1.0.0",
-  "digest": "d1:ddb375887c016be0ea8b2e257a54fefc446ccd61d939c630dc73d2c89194081c",
+  "digest": "d1:dcdad06e5a6fe8d635cdcdcd2d6dc331ae6ea69d407893aad40f8bd3478675bb",
   "checks": [
+    "unwrap.shading",
     "unwrap.charts"
   ],
   "jobs": [

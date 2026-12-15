@@ -1,0 +1,20 @@
+[
+  {
+    "name": "1-check-before-after.png",
+    "bytes": 484769,
+    "sha256": "50d3b1273ad28c73577120b0c59e722ca9a584c143502f686f3e2c7148213a28",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "2-planted-wrong-programs.png",
+    "bytes": 360593,
+    "sha256": "65498e70a02065bd80531c96f89927108e4296572bf7cd252661763a0cd8e6b9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "3-count-lint.png",
+    "bytes": 81049,
+    "sha256": "e8a724e2fcc3689df119d3c9abace4eb0c25ae28409878bb0529de6f9459003a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

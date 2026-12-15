@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas_marks::scene::{Drawn, Scope};
+use deep_gpu::counted::CountedView as _;
 use deep_marks_vello::Canvas;
 use glifo::GlyphPrepCache;
 use serde_json::Value;
@@ -91,7 +92,7 @@ fn passes(record: &Value) -> bool {
 
 struct Gpu<'a> {
     rec: &'a mut Recorder,
-    device: &'a wgpu::Device,
+    device: &'a deep_gpu::counted::Wgpu,
     encoder: &'a mut wgpu::CommandEncoder,
     uploaded: &'a mut Vec<Uploaded>,
     uploads: &'a mut u64,
@@ -290,13 +291,13 @@ impl Gpu<'_> {
                 size,
             );
             *self.uploads += 1;
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.uploaded.push((p.clone(), texture, view, true));
         }
     }
 }
 
-fn device_texture(device: &wgpu::Device, size: wgpu::Extent3d) -> wgpu::Texture {
+fn device_texture(device: &deep_gpu::counted::Wgpu, size: wgpu::Extent3d) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("2d image"),
         size,
@@ -311,6 +312,28 @@ fn device_texture(device: &wgpu::Device, size: wgpu::Extent3d) -> wgpu::Texture 
 
 /// #2053: each lit image's normal page read from a store, as the GPU layer's light pass reads it.
 pub use crate::asset::{paged, pages};
+
+fn paint_knocking_out<'d>(
+    p: &mut Painter<'_, Gpu<'_>>,
+    marks: impl IntoIterator<Item = &'d Drawn>,
+    knocks: &dyn Fn(&str) -> bool,
+    each: bool,
+) -> Result<(), Value> {
+    let marks: Vec<&Drawn> = marks.into_iter().collect();
+    let mut under = false;
+    for run in marks.chunk_by(|a, b| !each && knocks(a.mark.item()) == knocks(b.mark.item())) {
+        if !knocks(run[0].mark.item()) {
+            p.marks(run.iter().copied())?;
+            under = true;
+        } else if under {
+            let out = BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestOut);
+            p.ctx.push_layer(None, Some(out), None, None);
+            p.marks(run.iter().copied())?;
+            p.ctx.pop_layer();
+        }
+    }
+    Ok(())
+}
 
 /// The first mark of `marks` Vello GPU can't draw yet, as the live view's refusal naming its
 /// item: one inside an alpha or luminance mask, until Vello GPU's mask layers draw.
@@ -349,6 +372,8 @@ pub fn live_refusal<'a>(marks: impl IntoIterator<Item = &'a Drawn> + Clone) -> O
 pub struct Options {
     /// Device px per u.
     pub zoom: f64,
+    pub at: [f64; 2],
+    pub margin: u32,
     /// #385 AC1's wrong program: every solid fill two codes redder.
     pub shifts_fill: bool,
     /// #458's wrong program: a group whose blend is multiply composites as screen.
@@ -362,12 +387,15 @@ pub struct Options {
     pub mask_skips_feather: bool,
     pub mask_luminance_as_alpha: bool,
     pub allocates_each_frame: bool,
+    pub knocks_out_each_mark: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Options {
             zoom: 1.0,
+            at: [0.0, 0.0],
+            margin: 0,
             shifts_fill: false,
             multiply_as_screen: false,
             plant: Plant::None,
@@ -376,6 +404,7 @@ impl Default for Options {
             mask_skips_feather: false,
             mask_luminance_as_alpha: false,
             allocates_each_frame: false,
+            knocks_out_each_mark: false,
         }
     }
 }
@@ -394,10 +423,13 @@ pub struct Vello2d {
     fills: u64,
     grids: crate::grid_gpu::Grids,
     grid_frame: crate::grid_gpu::GridFrame,
+    uploaded_bytes: u64,
+    cut: Option<u32>,
+    moving: Arc<crate::formulas::Moving>,
 }
 
 impl Vello2d {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &deep_gpu::counted::Wgpu, format: wgpu::TextureFormat) -> Self {
         Vello2d {
             rec: Recorder::new(),
             fine: Fine::new(device, format),
@@ -409,11 +441,57 @@ impl Vello2d {
             fills: 0,
             grids: Default::default(),
             grid_frame: Default::default(),
+            uploaded_bytes: 0,
+            cut: None,
+            moving: Arc::default(),
         }
+    }
+
+    pub fn uploaded_bytes(&self) -> u64 {
+        self.uploaded_bytes
+    }
+
+    pub fn shift(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        (view, size): (&wgpu::TextureView, [u32; 2]),
+        by: [i32; 2],
+    ) -> bool {
+        let Some(margin) = self.cut else {
+            return false;
+        };
+        let m = i64::from(margin);
+        if by.iter().any(|b| i64::from(*b).abs() > m) {
+            return false;
+        }
+        let shift = by.map(|b| b - margin as i32);
+        let (rec, uploaded, grids) = (&self.rec, &self.uploaded, &self.grids);
+        let sources = |s: Source| match s {
+            Source::None => None,
+            Source::Pixmap(i) => {
+                let p = &rec.pixmaps[i as usize];
+                uploaded
+                    .iter()
+                    .find(|u| Arc::ptr_eq(&u.0, p))
+                    .map(|u| u.2.clone())
+            }
+            Source::External(id) => grids.bindings.get(&id).cloned(),
+        };
+        let fine = &mut self.fine;
+        deep_gpu::alloc::outside(|| {
+            fine.paint(device, queue, encoder, rec, &sources, (view, size, shift))
+        });
+        true
     }
 
     pub fn set_store(&mut self, store: Option<PathBuf>) {
         self.store = store;
+    }
+
+    pub fn set_moving(&mut self, moving: Arc<crate::formulas::Moving>) {
+        self.moving = moving;
     }
 
     /// A frame is drawn: the images and pixmaps none of its drawings painted are let go.
@@ -444,7 +522,7 @@ impl Vello2d {
     }
 
     /// #269: times each grid image's uploads and pass in the drawings from now on, or stops.
-    pub fn time_grids(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, on: bool) {
+    pub fn time_grids(&mut self, device: &deep_gpu::counted::Wgpu, queue: &wgpu::Queue, on: bool) {
         self.grids.time(device, queue, on);
     }
 
@@ -461,7 +539,7 @@ impl Vello2d {
     #[allow(clippy::too_many_arguments)]
     pub fn draw<'d>(
         &mut self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         marks: impl IntoIterator<Item = &'d Drawn> + Clone,
@@ -469,12 +547,46 @@ impl Vello2d {
         view: &wgpu::TextureView,
         options: Options,
     ) -> Result<(), Value> {
+        self.draw_knocking(device, queue, encoder, marks, None, size, view, options)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn coverage<'d>(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        marks: impl IntoIterator<Item = &'d Drawn> + Clone,
+        knocks: &dyn Fn(&str) -> bool,
+        size: [u32; 2],
+        view: &wgpu::TextureView,
+        options: Options,
+    ) -> Result<(), Value> {
+        let knocks = Some(knocks);
+        self.draw_knocking(device, queue, encoder, marks, knocks, size, view, options)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_knocking<'d>(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        marks: impl IntoIterator<Item = &'d Drawn> + Clone,
+        knocks: Option<&dyn Fn(&str) -> bool>,
+        size: [u32; 2],
+        view: &wgpu::TextureView,
+        options: Options,
+    ) -> Result<(), Value> {
         if let Some(r) = refusal(marks.clone()) {
             return Err(r);
         }
-        let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
+        let margin = options.margin;
+        let canvas = size.map(|n| n + 2 * margin);
+        let (Ok(w), Ok(h)) = (u16::try_from(canvas[0]), u16::try_from(canvas[1])) else {
             return Err(refused("out_of_range", "size"));
         };
+        self.cut = None;
         self.kept.get_mut().plant = options.plant;
         self.grids.picks_first = options.grid_picks_first;
         self.grids.keeps_previous = options.grid_keeps_previous;
@@ -494,12 +606,19 @@ impl Vello2d {
         };
         let mut p = Painter::on(gpu);
         p.zoom = options.zoom;
+        p.moving = self.moving.clone();
         p.store = self.store.as_deref();
         p.kept = Some(&self.kept);
         p.scopes
             .plant_masks(options.mask_skips_feather, options.mask_luminance_as_alpha);
-        p.ctx.set_transform(Affine::scale(options.zoom));
-        let painted = p.marks(marks);
+        let m = f64::from(margin);
+        let origin = (options.at[0] + m, options.at[1] + m);
+        p.ctx
+            .set_transform(Affine::translate(origin) * Affine::scale(options.zoom));
+        let painted = match knocks {
+            Some(knocks) => paint_knocking_out(&mut p, marks, knocks, options.knocks_out_each_mark),
+            None => p.marks(marks),
+        };
         let mut gpu = p.ctx;
         if gpu.per_draw {
             gpu.uploaded.clear();
@@ -528,9 +647,13 @@ impl Vello2d {
                 Source::External(id) => grids.bindings.get(&id).cloned(),
             };
             let fine = &mut self.fine;
-            deep_gpu::alloc::outside(|| fine.render(device, queue, encoder, rec, &sources, view));
+            let shift = [-(margin as i32); 2];
+            self.uploaded_bytes += deep_gpu::alloc::outside(|| {
+                fine.render(device, queue, encoder, rec, &sources, (view, size, shift))
+            });
+            self.cut = Some(margin);
         }
-        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered(encoder));
+        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered());
         if options.plant == Plant::UploadsPerFrame {
             self.uploaded.clear();
         }
@@ -547,7 +670,7 @@ impl Vello2d {
     /// `marks` drawn by [`Vello2d::draw`] into a texture of its own, read back as straight RGBA.
     pub fn picture(
         &mut self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         queue: &wgpu::Queue,
         marks: &[&Drawn],
         size: [u32; 2],
@@ -568,7 +691,7 @@ impl Vello2d {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let mut encoder = device.create_command_encoder(&Default::default());
         self.draw(
             device,
@@ -585,7 +708,7 @@ impl Vello2d {
 
 /// `texture` read back as straight RGBA after `encoder`'s work.
 pub fn read_back(
-    device: &wgpu::Device,
+    device: &deep_gpu::counted::Wgpu,
     queue: &wgpu::Queue,
     mut encoder: wgpu::CommandEncoder,
     texture: &wgpu::Texture,

@@ -2,11 +2,12 @@
 //! the scroll anchor, the selection and the run cache; the element is one layout box that finds the visible range in
 //! prepaint and paints quads and shaped lines directly. Accessibility nodes are built only while assistive tech runs.
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::accesskit::{self, Role};
-use gpui_kit::*;
+use deep_shell::ui::accesskit::{self, Role};
+use deep_shell::ui::*;
 
 use super::layout::{Anchor, Heights};
 use super::runs::RunCache;
@@ -63,7 +64,10 @@ pub struct TableView {
     pub drawn: Vec<(usize, f64)>,
     /// The viewport's top in the window and its height, as last laid out.
     pub viewport_in_window: (f64, f64),
+    access: Rc<RefCell<Vec<AccessRow>>>,
 }
+
+type AccessRow = (usize, accesskit::Node, Vec<accesskit::Node>);
 
 impl TableView {
     pub fn new(rows: std::sync::Arc<dyn Rows>, widths: Vec<f32>, cx: &mut Context<Self>) -> Self {
@@ -84,6 +88,7 @@ impl TableView {
             counts: Counts::default(),
             drawn: Vec::new(),
             viewport_in_window: (0., 0.),
+            access: Rc::default(),
         }
     }
 
@@ -296,10 +301,17 @@ impl TableView {
 }
 
 impl Render for TableView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
+        let access = self.access.clone();
         div()
             .id("table")
+            .role(Role::Table)
+            .when(window.is_a11y_active(), |table| {
+                table.a11y_synthetic_children(move |builder| {
+                    access_rows(builder, &mut access.borrow_mut())
+                })
+            })
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
@@ -324,7 +336,6 @@ pub struct TableElement {
 }
 
 pub struct Prepainted {
-    rows: Vec<(usize, accesskit::Node, Vec<accesskit::Node>)>,
     #[cfg(feature = "plant-element-per-cell")]
     cells: Vec<AnyElement>,
 }
@@ -349,8 +360,8 @@ impl Element for TableElement {
         cx: &mut App,
     ) -> (LayoutId, ()) {
         let mut style = Style::default();
-        style.size.width = relative(1.).into();
-        style.size.height = relative(1.).into();
+        style.size.width = Some(relative(1.).into());
+        style.size.height = Some(relative(1.).into());
         (window.request_layout(style, None, cx), ())
     }
 
@@ -374,13 +385,15 @@ impl Element for TableElement {
                 v.drawn.push((i, v.row_top(i)));
             }
             let before = allocations();
-            let mut rows = Vec::new();
             if a11y {
+                let mut rows = v.access.borrow_mut();
+                rows.clear();
                 v.counts.assistive_frames += 1;
                 let mut buf = Buf::default();
                 for i in range {
                     let r = v.data_row(i);
                     let mut row = accesskit::Node::new(Role::Row);
+                    row.set_author_id(format!("long-table-row-{i}"));
                     row.set_row_index(i);
                     if v.selection().contains(&i) {
                         row.set_selected(true);
@@ -399,7 +412,6 @@ impl Element for TableElement {
             }
             v.counts.access_allocations += allocations() - before;
             Prepainted {
-                rows,
                 #[cfg(feature = "plant-element-per-cell")]
                 cells: Vec::new(),
             }
@@ -418,16 +430,10 @@ impl Element for TableElement {
     ) {
         let colors = *chrome::of(window);
         let scale = window.scale_factor();
-        let font = window.text_style().font();
         let s = chrome::sizes();
-        let run = TextRun {
-            len: 0,
-            font,
-            color: colors.ink_primary,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
+        let mut style = window.text_style();
+        style.line_height = Some(s.body.line.into());
+        style.font_size = Some(AbsoluteLength::Pixels(s.body.size));
         let _ = &prepainted;
         window.paint_quad(fill(bounds, colors.ground));
         let view = self.view.clone();
@@ -505,15 +511,8 @@ impl Element for TableElement {
                             {
                                 let t = text(&value, &mut buf);
                                 if !t.is_empty() {
-                                    let line = v.cache.line(t, 0, s.body.size, &run, window);
-                                    let _ = line.paint(
-                                        origin,
-                                        s.body.line,
-                                        TextAlign::Left,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
+                                    let line = v.cache.line(t, 0, s.body.size, &style, window);
+                                    window.paint_text(line, origin, colors.ink_primary);
                                 }
                             }
                         }
@@ -530,30 +529,21 @@ impl Element for TableElement {
             });
         });
     }
+}
 
-    fn a11y_role(&self) -> Option<Role> {
-        Some(Role::Table)
-    }
-
-    fn a11y_synthetic_children(
-        &mut self,
-        prepainted: &mut Prepainted,
-        builder: &mut A11ySubtreeBuilder,
-    ) {
-        let mut row_ids = Vec::new();
-        for (r, row, cells) in prepainted.rows.drain(..) {
-            let mut cell_ids = Vec::new();
-            for (c, cell) in cells.into_iter().enumerate() {
-                let id = builder.synthetic_node_id(("cell", r, c));
-                builder.push_child(id, cell);
-                cell_ids.push(id);
-            }
-            let mut row = row;
-            row.set_children(cell_ids);
-            let id = builder.synthetic_node_id(("row", r));
-            builder.push_child(id, row);
-            row_ids.push(id);
+fn access_rows(builder: &mut A11ySubtreeBuilder, rows: &mut Vec<AccessRow>) {
+    let mut row_ids = Vec::new();
+    for (r, mut row, cells) in rows.drain(..) {
+        let mut cell_ids = Vec::new();
+        for (c, cell) in cells.into_iter().enumerate() {
+            let id = builder.synthetic_node_id(("cell", r, c));
+            builder.push_child(id, cell);
+            cell_ids.push(id);
         }
-        builder.parent_node().set_children(row_ids);
+        row.set_children(cell_ids);
+        let id = builder.synthetic_node_id(("row", r));
+        builder.push_child(id, row);
+        row_ids.push(id);
     }
+    builder.parent_node().set_children(row_ids);
 }

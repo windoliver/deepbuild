@@ -1,0 +1,20 @@
+{
+  "issue": 435,
+  "criterion": "#435.b7c6da53",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-10T11:56:31Z",
+  "screenshots": {
+    "khronos-vertex-color.png": "aa3ed2c9eb833d36f2160cf6704cd1638621086e47fab94f9bba2e33e7ba010d",
+    "khronos-unlit.png": "372c808a7930d190b48ddf67df840345f61597377c16af493b49696c734bc9aa",
+    "khronos-iridescence-lamp.png": "1c55e599c4f3230d73ff371002bcf14dae99e0f93fbdef33a1afe50bcddb4741",
+    "instanced-trees.png": "0f5a0479b614f8dde957434ad970db5f931ca248c87761532874de5789a62ffe"
+  },
+  "note": "Checked each against the issue. khronos-vertex-color.png: the Test row's red, green and blue checks match the Sample row's, each in its own channel on a blue panel. khronos-unlit.png: UnlitTest's two bevelled boxes drawn flat at their base colors, orange and blue, with no shading across their faces. khronos-iridescence-lamp.png: the dark fabric shade over a clear glass base that shows the stem and the blue foot through it, with a faint thin-film tint at the glass's rim. instanced-trees.png: 1,000 trees in even rows receding to the horizon, evenly lit, none missing or doubled in the near rows. Weak points: the iridescent tint is faint against the light background, and the vertex-color frame crops the Sample label.",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  }
+}

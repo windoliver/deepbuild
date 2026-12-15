@@ -1,0 +1,7 @@
+{"issue": 456, "criterion": "#456.95e1edbb", "verdict": "looks_right",
+ "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated), for #3227's redraft",
+ "when": "2026-12-10T09:23:38Z",
+ "screenshots": {"snapshot.png": "dca5c68c3469c27aa5db54b093c8e1b56041305ae9033d5092dfc2d373b58465", "id-view.png": "dba1c9424327c4b5c684627843a6fc59ceb20ff2a7324d21abfbf7fe880f01ef"},
+ "note": "Re-recorded because main's renderer now draws the snapshot #456's call (041b5f3b, 2026-11-15) was made on with 18 px each one channel step apart, inside the items' shading; the ID view is the same bytes. Checked at full size: eleven visible items, four per row and the wall, each with its shading; the lantern behind the wall is listed as 7 with no mark; each ID view region matches its silhouette with its number on a black plate.",
+ "maker": {"agent":{"model":null,"session":null}}
+}

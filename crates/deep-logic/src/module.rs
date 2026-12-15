@@ -49,7 +49,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 32] = [
+const PARAMS: [(&str, &str); 36] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -98,6 +98,11 @@ const PARAMS: [(&str, &str); 32] = [
         "{reads?: [control ID | path], writes?: {name → {type, count?: u32}}}",
     ),
     ("services", "{service@major → {max_per_step: u16}}"),
+    (
+        "live",
+        "{name → {template: text, slots: {name → [text] | {min: number, max: number}}, per_minute: u16, size: [integer, integer], fallback: asset ID}}",
+    ),
+    ("images", "{name → {live: name, request: path}}"),
     ("mirrors", "[{array: path, at: name}]"),
     // #552: courtesy fog beyond rows (Net: this copy's player).
     (
@@ -117,6 +122,14 @@ const PARAMS: [(&str, &str); 32] = [
     ("process", "{kinds: [name]}"),
     // circuit@1's nodes and parts, which the check builds into its table and its kind rules read (#1181).
     ("circuit", "{nodes: [name], parts: [{id, kind, …}]}"),
+    (
+        "tiles",
+        "{grid: {shape: square | hex, size: [cols, rows], hex?}, rules: sides | corners | corners_and_sides | edges_6, precedence?: [name], seed, terrains: [name], tiles: [{tile: index, terrain: name, labels?: [name], edges?: [name]}]}",
+    ),
+    (
+        "behave",
+        "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
+    ),
     (
         "lanes",
         "{graph: {paths: [path ID], two_way?: [path ID], speed: {path ID → m/s}, bays: {name → [x, y]}, join?: m}, vehicle: {length, width, gap, speed, accel, decel, lift?: {max, speed}}}",
@@ -218,6 +231,7 @@ fn register(r: &mut Registrar) {
         Decl::new("params/reads", Holds::Control, refs::kind::CONTROL),
         Decl::new("params/preview/reads", Holds::Control, refs::kind::CONTROL),
     ]);
+    r.elements("logic", crate::wiring::elements);
     r.array(STATE, "logic.state", "document", "time", "simulate");
     r.carried("checkpoint", STATE, 4 << 20);
     r.operator("step", "simulate", &["refs"], &[STATE])
@@ -257,7 +271,7 @@ fn register(r: &mut Registrar) {
     // region is the step's seed, a hash and never zero, so the kit program's sum of it isn't.
     let (sha, bytes) = readers_program();
     let mut params = json!({"program": sha, "step_rate": 60,
-                            "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}});
+                            "writes": {"presses": {"type": "i32"}}});
     params["wasm"] = json!(B64.encode(&bytes));
     r.fixture("readers", json!({
         "format": 1, "profile": "board", "title": "Array readers",
@@ -277,7 +291,9 @@ fn register(r: &mut Registrar) {
                 "params": {"mark": "text", "n": 1, "key": "k",
                     "columns": {"k": {"array": "counter.presses", "as": "i32", "dtype": "i32", "len": 1, "data": "AAAAAA=="},
                                 "text": {"copy": "labels", "key": "k"}},
-                    "encode": {"x": 20, "y": 100, "text": {"column": "text"}, "size": 13}}}
+                    "encode": {"x": 20, "y": 100, "text": {"column": "text"}, "size": 13}}},
+            "tiles": {"id": "tiles", "kind": "grid_image@1", "name": "Tiles", "order": "a5", "at": {"pos": [200, 40, 0]},
+                "params": {"grid": "counter.presses", "size": [1, 1], "cell": [16, 16], "roles": ["accent", "ink"]}}
         }
     }), None).fixture_assets(vec![bytes]).sidecar(json!({
         "checks": [{"kind": "document.validate"}], "oracles": ["analytic"], "codes": ["unknown_kind"],
@@ -300,6 +316,13 @@ fn register(r: &mut Registrar) {
         issues(tuning(d, i))
     })
     .check_report(tuning);
+    for (kind, description) in [
+        ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
+        ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+        ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
+    ] {
+        r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
+    }
     r.check(provenance::KIND, "any", PROVENANCE_CODES, |d, i| {
         issues(provenance_report(d, i))
     })
@@ -394,6 +417,7 @@ fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
 fn needs_physics(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let logic: Vec<&String> = logic_items(doc).map(|(id, _)| id).collect();
     let missing = |path: String, what: String| Raised {
+        actual: None,
         code: "module_missing",
         severity: "error",
         path,
@@ -498,12 +522,14 @@ thread_local! {
     /// The world the last step on this thread left, with the token of the state it wrote and the
     /// track entries it steps on: a step from that state continues it rather than loading the
     /// state again (#3056), which seeking equals playing makes the same.
+    // cache: entries 1, bytes one world and the track entries it steps on
     static LAST: RefCell<Option<(u64, Vec<Value>, World)>> = const { RefCell::new(None) };
 }
 
 /// The between-step services `logic.step` hands a document's logic items (Logic: between-step
 /// services): the build that links the modules answering them binds them once; with none bound,
 /// an item asking one is refused at check, naming it.
+// fixed: the services binder the build binds, once at start
 static SERVICES: OnceLock<fn(&Value) -> Vec<Service>> = OnceLock::new();
 
 /// Binds the services a document's logic items may ask; only the first call counts.
@@ -513,6 +539,7 @@ pub fn bind_services(bind: fn(&Value) -> Vec<Service>) {
 
 thread_local! {
     /// Checked pieces by the hash of the logic they hold: what each step reads, checked once.
+    // cache: entries 8, bytes eight checked pieces and their keys
     static PIECES: RefCell<BTreeMap<String, Rc<Piece>>> = const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -562,12 +589,17 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     // The document's controls, so an item that reads one reads its input entries (#544's Fire).
     let controls = doc.get("controls").cloned().unwrap_or(json!({}));
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
+    crate::play::budget_class(doc, &mut piece);
+    crate::play::image_slots(&mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
     }
     // #860: its rewind, whose seen array a step puts back where the current branch carries it.
     if let Some(rewind) = doc.get("rewind") {
         piece["rewind"] = rewind.clone();
+    }
+    if let Some(sources) = doc.get("sources") {
+        piece["sources"] = sources.clone();
     }
     // #182: the worlds' character readings an item may read.
     let reads = crate::play::world_reads(doc);
@@ -868,6 +900,7 @@ fn provenance_report(doc: &Value, input: &Value) -> Report {
             _ => format!("{code}: {}", f["build_key"]),
         };
         let raised = Raised {
+            actual: None,
             code,
             severity: "error",
             path: format!("items/{item}"),
@@ -925,9 +958,10 @@ pub fn baked_with(
             )
         })
         .collect();
-    let line = json!({"seed": deep_canvas::document::seed(doc) as i64,
+    let mut line = json!({"seed": deep_canvas::document::seed(doc) as i64,
         "controls": doc.get("controls").cloned().unwrap_or(json!({})), "items": items,
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
+    crate::play::budget_class(doc, &mut line);
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;
     let entries: Vec<Entry> = doc
         .get("track")
@@ -967,6 +1001,7 @@ fn raised(kind: &'static str, failures: &[Value], piece: &Piece) -> Vec<(String,
                     .map_or_else(|| f.to_string(), Value::to_string)
             );
             let r = Raised {
+                actual: None,
                 code: kind,
                 severity: "error",
                 path: format!("items/{item}"),
@@ -1187,5 +1222,39 @@ mod tests {
             let (a, b) = (on.array(0, &w.name), restored.array(0, &w.name));
             assert!(a.is_some() && a == b, "{}: {a:?} against {b:?}", w.name);
         }
+    }
+
+    #[test]
+    fn logic_budget_holds_a_documents_steps_to_its_own_budget_classs_ceiling() {
+        use deep_canvas::budget::Class;
+        let [tight, loose] = [Class::DataView, Class::WorkProduct]
+            .map(|class| crate::budget::ceiling(class, STEP, "app"));
+        let turns = (tight + loose) / 2 / 8;
+        let program = wat::parse_str(format!(
+            r#"(module (memory (export "memory") 1 1) (global (export "reads_at") i32 (i32.const 0))
+            (global (export "writes_at") i32 (i32.const 1024)) (func (export "init") (param i64)) (func (export "step") (param i64)
+            (local $i i32) (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const {turns}))))))"#
+        ))
+        .expect("the loop assembles");
+        let sha = deep_canvas_sandbox::rewrite::hash(&program);
+        let judged = |class: Class| {
+            let doc = json!({"seed": 1, "transport": {"span": "0.1s", "frame_rate": [60, 1]}, "budget": {"class": class.name()},
+                "items": {"rules": {"kind": INTERFACE, "params": {"program": sha, "writes": {"n": {"type": "i32"}}, "budget": {"fuel": 10_000_000}}}}});
+            let input = json!({"assets": {(sha.as_str()): B64.encode(&program)}, "fuel_share": 1, "on": ["app"]});
+            let out = budget(&doc, &input);
+            assert!(out.blocked.is_empty(), "{:?}", out.blocked);
+            let fuel = out.results[0]["report"]["items"]["rules"]["fuel"].as_i64();
+            assert!(
+                fuel.is_some_and(|f| tight < f && f < loose),
+                "{fuel:?} between {tight} and {loose}"
+            );
+            let mut rules: Vec<String> = (out.raised.iter())
+                .map(|(_, _, f)| f["rule"].to_string())
+                .collect();
+            rules.dedup();
+            rules
+        };
+        assert_eq!(judged(Class::WorkProduct), [""; 0]);
+        assert!(judged(Class::DataView).contains(&json!("ceiling").to_string()));
     }
 }

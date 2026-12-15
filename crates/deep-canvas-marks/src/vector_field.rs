@@ -329,7 +329,7 @@ pub enum Length {
 #[derive(Clone, Debug)]
 pub enum ColorBy {
     Magnitude,
-    Expression(Comp3),
+    Expression(Box<Comp3>),
 }
 
 mod arrows;
@@ -371,6 +371,7 @@ fn key_of(field: &Field, s: &Streams) -> Vec<u8> {
 /// changes.
 const KEPT: usize = 16;
 type Kept = Mutex<Vec<(Vec<u8>, Arc<Vec<Vec<P3>>>, f64)>>;
+// cache: entries 16, bytes 16 integrations of at most 4_096 streams by 512 points
 static INTEGRATED: Mutex<Option<Arc<Kept>>> = Mutex::new(None);
 
 fn kept() -> Arc<Kept> {
@@ -1032,6 +1033,7 @@ fn span_of(doc: &Value) -> f64 {
 }
 
 type FollowKept = Mutex<Vec<(Vec<u8>, Arc<Follow>)>>;
+// cache: entries 16, bytes 16 follow tables
 static FOLLOWS: Mutex<Option<Arc<FollowKept>>> = Mutex::new(None);
 
 /// The table a follow reads, built once for its field, start, step and span, and kept.
@@ -1214,6 +1216,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         path,
         what,
         fix_ops: None,
+        actual: None,
     };
     let mut out = Vec::new();
     match read_item(id, item, &|_| Some(0.0), Method::Rk4) {
@@ -1297,7 +1300,7 @@ fn marks3d(
             sub: format!("s{i}"),
             kind: "mark.line@1",
             at: [0.0; 3],
-            params: serde_json::json!({"points": points, "width": 2.0, "role": "ink"}),
+            params: serde_json::json!({"points": points, "width": 2.0, "paint": {"stroke": {"role": "ink"}}}),
             opacity: 1.0,
         });
     }
@@ -1311,7 +1314,7 @@ fn marks3d(
                 params: serde_json::json!({
                     "points": [place(&a.tail), place(&a.tip)],
                     "width": [3.0, 0.0],
-                    "role": role,
+                    "paint": {"stroke": {"role": role}},
                 }),
                 opacity: 1.0,
             });

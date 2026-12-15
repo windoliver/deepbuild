@@ -245,12 +245,14 @@ mod input_bytes;
 pub use input_bytes::*;
 mod options;
 pub use options::Options;
+mod bindings;
 mod mat_outputs;
 mod procedural;
+use bindings::bindings;
+pub mod vertex;
 use mat_outputs::mat_output_ty;
 pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
 
-/// A uniform slot's value as its declared type.
 fn unslot(expr: &str, t: &Ty) -> String {
     match t {
         Ty::V(_, 1) => format!("{expr}.x"),
@@ -402,6 +404,27 @@ impl W<'_> {
 
     fn arg_ty(&self, s: &Step, port: &str) -> Ty {
         s.args.get(port).map(|a| self.arg(a).1).unwrap_or(Ty::F32)
+    }
+
+    fn input_of(&self, s: &Step, port: &str) -> Option<&crate::graph::Input> {
+        match s.args.get(port) {
+            Some(Arg::Ref(name, None)) => self.c.op.inputs.get(name),
+            _ => None,
+        }
+    }
+
+    fn layer(&self, s: &Step) -> String {
+        let Some(From::Layers(maps)) = self.input_of(s, "tex").map(|i| &i.from) else {
+            return String::new();
+        };
+        let last = maps.len().saturating_sub(1);
+        match self.arg_ty(s, "layer") {
+            Ty::V(Sc::U32, 1) => format!(", min({}, {last}u)", self.raw(s, "layer")),
+            _ => format!(
+                ", u32(clamp({}, 0i, {last}i))",
+                self.arg_as(s, "layer", &Ty::I32)
+            ),
+        }
     }
 
     fn step(&mut self, id: &str, s: &Step) {
@@ -868,14 +891,16 @@ impl W<'_> {
                 }
             }
             "sample_grad" if self.options.sample_grad_implicit => format!(
-                "textureSample({}, smp, {})",
-                self.raw(s, "tex"),
-                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2))
-            ),
-            "sample_grad" => format!(
-                "textureSampleGrad({}, smp, {}, {}, {})",
+                "textureSample({}, smp, {}{})",
                 self.raw(s, "tex"),
                 self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.layer(s)
+            ),
+            "sample_grad" => format!(
+                "textureSampleGrad({}, smp, {}{}, {}, {})",
+                self.raw(s, "tex"),
+                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.layer(s),
                 self.arg_as(s, "dx", &Ty::V(Sc::F32, 2)),
                 self.arg_as(s, "dy", &Ty::V(Sc::F32, 2))
             ),
@@ -920,21 +945,23 @@ impl W<'_> {
             "sample" => {
                 let tex = self.raw(s, "tex");
                 let uv = self.arg_as(s, "uv", &Ty::V(Sc::F32, 2));
+                let layer = self.layer(s);
                 match s.args.get("lod") {
                     Some(_) => format!(
-                        "textureSampleLevel({tex}, smp, {uv}, {})",
+                        "textureSampleLevel({tex}, smp, {uv}{layer}, {})",
                         self.arg_as(s, "lod", &Ty::F32)
                     ),
-                    None => format!("textureSample({tex}, smp, {uv})"),
+                    None => format!("textureSample({tex}, smp, {uv}{layer})"),
                 }
             }
             "load" => {
                 let tex = self.raw(s, "tex");
                 let ixy = self.arg_as(s, "ixy", &Ty::V(Sc::I32, 2));
                 let at = format!("clamp({ixy}, vec2<i32>(0), last_{tex})");
+                let layer = self.layer(s);
                 match self.arg_ty(s, "tex") {
-                    Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}, 0).x"),
-                    _ => format!("textureLoad({tex}, {at}, 0)"),
+                    Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}{layer}, 0).x"),
+                    _ => format!("textureLoad({tex}, {at}{layer}, 0)"),
                 }
             }
             "load3d" => {
@@ -987,7 +1014,12 @@ impl W<'_> {
                 } else {
                     format!("{buf}[min({i}, arrayLength(&{buf}) - 1u)]")
                 };
-                if let (Ty::V(_, l @ 2..), false) = (&out, self.options.attribute_stride_16) {
+                let stride_16 = self.options.attribute_stride_16
+                    && matches!(
+                        self.input_of(s, "buf").map(|i| &i.from),
+                        Some(From::Attribute { .. })
+                    );
+                if let (Ty::V(_, l @ 2..), false) = (&out, stride_16) {
                     // An attribute's element at its packed stride, by the core's own indexing.
                     let last = if n > 0 {
                         format!("{}u", n - 1)
@@ -1133,77 +1165,6 @@ fn crate_unify(a: &Ty, b: &Ty) -> Ty {
             Ty::V(sc, (*na).max(*nb))
         }
         (t, _) => t.clone(),
-    }
-}
-
-/// The inputs' uniform, the sampler and the texture and storage bindings, in binding order.
-fn bindings(c: &Checked, options: Options, m: &mut String) {
-    m.push_str(FRAME);
-    m.push_str(HASH);
-    if uses_noise(&c.op.steps) || c.responses.values().any(|r| uses_noise(&r.op.steps)) {
-        m.push_str(NOISE);
-    }
-    if c.op.steps.values().any(|s| s.op == "sample3d@1") {
-        m.push_str(SAMPLE3D);
-    }
-    m.push_str("struct Inputs {\n    unused: vec4<f32>,\n");
-    for (n, i) in &c.op.inputs {
-        if !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
-            && !matches!(i.from, From::Time | From::Seed)
-        {
-            let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
-        }
-    }
-    m.push_str("};\n@group(1) @binding(0) var<uniform> inputs: Inputs;\n");
-    m.push_str("@group(1) @binding(1) var smp: sampler;\n");
-    let mut b = 2;
-    for name in &c.textures {
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var {}: {};",
-            input_ident(name),
-            c.op.inputs[name].ty.wgsl()
-        );
-        b += 1;
-    }
-    for name in &c.storage_inputs {
-        let input = &c.op.inputs[name];
-        let ty = match (&input.from, &input.ty) {
-            (From::Attribute { lanes: l @ 2.., .. }, Ty::Storage(sc, _))
-                if options.attribute_stride_16 =>
-            {
-                format!("array<vec{l}<{}>>", sc.wgsl())
-            }
-            _ => input.ty.wgsl(),
-        };
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var<storage, read> {}: {ty};",
-            input_ident(name),
-        );
-        b += 1;
-    }
-    let atomic = atomic_bufs(&c.op.steps);
-    for (name, out) in &c.op.storage {
-        let ty = if atomic.contains(name) {
-            format!("array<atomic<{}>>", out.sc.wgsl())
-        } else {
-            Ty::Storage(out.sc, out.count).wgsl()
-        };
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var<storage, read_write> out_{name}: {ty};"
-        );
-        b += 1;
-    }
-    for (name, t) in &c.op.textures {
-        let dim = if t.dim3 { "3d" } else { "2d" };
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var out_{name}: texture_storage_{dim}<{}, write>;",
-            t.format
-        );
-        b += 1;
     }
 }
 

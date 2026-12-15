@@ -1,7 +1,7 @@
 //! What `deep-show live` reads of a still window (#1551; the #1551 acceptance README, "The surface
 //! under test"): the requests that wake it from idle (`wake`), whether the window was shown
 //! while it was watched, and what the process spent meanwhile. The frame clock itself is
-//! `watch.rs`'s; the display link that runs its callbacks is the vendored `gpui-pre-macos`'s.
+//! `watch.rs`'s; the display link that runs its callbacks is deep-shell's `frame_link`.
 
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};

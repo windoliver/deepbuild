@@ -354,7 +354,12 @@ export class TrustedActions {
       // Nothing loads before its conformance passes (#348): it runs now, and the package loads at once; its result,
       // kept for these bytes, lets each later start load it. One that fails stays installed, and the reason is shown.
       try {
-        const checked = await this.options.services.extensions.check(pkg);
+        let checked = await this.options.services.extensions.check(pkg);
+        const asked = checked.ungranted ?? [];
+        if (asked.length && !(await this.options.services.confirmer.you(`let ${pkg.id}@${pkg.version} reach ${asked.map((h) => h.host).join(', ')}, the hosts its sources name`, { handle: `grant:${pkg.id}`, revision: pkg.digest, process: context.peer }))) {
+          this.options.services.extensions.grantHosts(pkg, asked);
+          checked = await this.options.services.extensions.check(pkg);
+        }
         const load = checked.passed ? await this.options.services.extensions.load(pkg) : { status: 'refused' as const, reason: `it failed conformance: ${checked.reasons.join('; ')}` };
         plantedReload(this.options.settings.plant);
         const panels = load.status === 'refused' ? undefined : await this.panelKits(pkg.id);
@@ -492,9 +497,9 @@ export class TrustedActions {
    * deep_job (#1922): the job kinds and their qualified tools, or one run of a kind on a pinned tool, outside the hub's
    * process. It changes no document and needs no session; its result is a reading with a receipt, never a verdict.
    */
-  async job(args: Obj, caller: string | undefined): Promise<Obj> {
+  async job(args: Obj, caller: string | undefined, task?: string): Promise<Obj> {
     if (!this.options.services.jobKinds) throw refuse('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', 'deep_job', true);
-    return args.op === 'list' ? this.options.services.jobKinds.list() : this.options.services.jobKinds.run(args, caller);
+    return args.op === 'list' ? this.options.services.jobKinds.list() : this.options.services.jobKinds.run(args, caller, task);
   }
 
   /** A pack's network authority is yours, never an agent's, and matches only that pack and license list. */

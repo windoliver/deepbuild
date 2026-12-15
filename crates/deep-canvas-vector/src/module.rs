@@ -182,6 +182,7 @@ fn unevaluated_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         .iter()
         .filter(|(name, _)| item["params"].get(name).is_some_and(|v| !v.is_null()))
         .map(|(name, why)| Raised {
+            actual: None,
             code: "module_missing",
             severity: "error",
             path: format!("items/{id}/params/{name}"),

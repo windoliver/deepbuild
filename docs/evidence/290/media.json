@@ -1,0 +1,26 @@
+[
+  {
+    "name": "match-copy-1.png",
+    "bytes": 5367,
+    "sha256": "e15d9c02a3662e21069537a200030c24f7c5c24727b3289672f8518a2e37cf44",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "match-copy-2.png",
+    "bytes": 5369,
+    "sha256": "5a62be880a42eee9221e95900d8177252267b66c69388546755825446e79093a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "sphere-behind-wall.png",
+    "bytes": 31038,
+    "sha256": "3dcce6e24fa947c67e82735a077bddb6193c07ffe2d0aa69bdf87eeb6e58cf35",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "torus-behind-wall.png",
+    "bytes": 27809,
+    "sha256": "5ef13cd68e7e634a50fd35ef7ae9b3dd86b5e6df36d6e682e22c318db4e75e85",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

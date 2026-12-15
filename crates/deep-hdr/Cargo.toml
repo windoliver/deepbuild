@@ -1,0 +1,21 @@
+[package]
+name = "deep-hdr"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Issue #1635: the one decoder every HDR image is read through, by the decode worker's probe and by
+# the canvas's sky and the renderer's environment: Radiance, OpenEXR, gain-map JPEG and HDR KTX2 into scene-linear values,
+# a six-face cube into an equirectangular image, and the RGB9E5 store the decoded-image cap counts.
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+# #1635: OpenEXR's scanline and tiled chunks and their compressions, pure Rust, without its thread pool.
+exr = { version = "=1.74.3", default-features = false }
+half = "2.7"
+# #1635: an sRGB base image or face decoded through the core's sRGB curve on its pinned power.
+deep-canvas = { path = "../deep-canvas" }
+# #1635: a gain-map JPEG's base image and its map, decoded in integer math so the canvas reads the
+# same bytes on every machine.
+zune-jpeg = "0.5"
+zune-core = { version = "0.5", default-features = false }

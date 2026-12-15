@@ -1,5 +1,7 @@
 use super::*;
 
+mod layer_of;
+
 /// A follow channel's `follow` on held keys or a control's value (#489): its source, its model
 /// and its outputs. A `follow` naming `source.control` and its option `values` is #417's.
 pub(super) fn follow_spec_of(
@@ -327,7 +329,19 @@ pub(crate) fn channel_of(
     let glides = !in_clip && ty == ValueType::Enum && target.field == ["params", "layout"];
     let mut glide: Vec<Key> = Vec::new();
     let Some(Value::Object(map)) = c.get("keys") else {
-        return refuse("bad_doc", format!("{path}/keys"));
+        let given = match c.get("keys") {
+            None => "nothing",
+            Some(Value::Array(_)) => "array",
+            Some(_) => "not an object",
+        };
+        return Err(Refused {
+            code: "bad_doc",
+            path: format!("{path}/keys"),
+            detail: Some(Box::new(serde_json::json!({
+                "expected": {"<key id>": {"t": "<time>", "value": "<value>"}},
+                "given": given,
+            }))),
+        });
     };
     for (kid, key) in map {
         let kpath = format!("{path}/keys/{kid}");
@@ -822,6 +836,7 @@ pub fn read_with(
             doc.get("layers").and_then(Value::as_object),
         )?);
     }
+    raw.extend(layer_of::layers_of(doc, &mut clips, &ctx)?);
     let mut placements = resolve_series(raw, &clips, seed)?;
     let cuts = cuts_of(doc, &mut placements, &clips)?;
     let parents = parents_of(doc)?;

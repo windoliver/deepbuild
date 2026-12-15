@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: timing.test.ts reads the five-operator post chain's operator-pass GPU time, fused against unfused, over 23 one-frame view3d calls each at 1080p on the reference Mac's Metal device, judged with the run's load; it builds deep-gpu with cargo through scripts/lease", "timed": ["timing.test.ts"], "slow": [] }

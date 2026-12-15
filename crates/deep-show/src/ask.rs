@@ -428,13 +428,52 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         probes: &crate::probe::Probes,
     ) -> Value {
+        match self.back(session, doc, t, rev, size, probes) {
+            Ok(back) => self.drawing(&back),
+            Err(reply) => reply,
+        }
+    }
+
+    pub(crate) fn played_back(
+        &mut self,
+        session: &str,
+        doc: &str,
+        t: i64,
+        rev: u64,
+        size: Option<[u16; 2]>,
+        probes: &crate::probe::Probes,
+    ) -> crate::hub::Played {
+        match self.back(session, doc, t, rev, size, probes) {
+            Ok(back) => crate::hub::Played::Drawing(back),
+            Err(mut reply) => {
+                self.stamp(&mut reply);
+                crate::hub::Played::Answered(reply)
+            }
+        }
+    }
+
+    pub(crate) fn drawn_back(&mut self, back: &Back) -> Value {
+        let mut reply = self.drawing(back);
+        self.stamp(&mut reply);
+        reply
+    }
+
+    pub(crate) fn back(
+        &mut self,
+        session: &str,
+        doc: &str,
+        t: i64,
+        rev: u64,
+        size: Option<[u16; 2]>,
+        probes: &crate::probe::Probes,
+    ) -> Result<Back, Value> {
         if !self.scenario.sessions.contains_key(session) {
-            return refused("no_session");
+            return Err(refused("no_session"));
         }
         let Some(mut document) = self.revision(doc, rev) else {
-            return refused("unknown_revision");
+            return Err(refused("unknown_revision"));
         };
-        let three = crate::probe::draws_3d(&document);
+        let three = crate::probe::draws_3d(&document) || self.draws_3d(&document);
         if three && self.planted(Planted::RenderBack2dOnly) {
             // Planted (#1722): a 3D revision's 3D writer layers dropped, its 2D marks drawn alone.
             document = crate::over3d::only(&document, |_| true);
@@ -444,14 +483,39 @@ impl Hub<'_> {
             // deep_show draws it (#2293); an earlier one's worlds were baked into a form no longer
             // held.
             let current = self.rev_at(doc, i64::MAX) == Some(rev);
-            let document = if current && document.get("worlds").is_some() {
-                self.with_outputs(doc, &document)
-            } else {
-                document
-            };
-            return self.render_back_3d(session, rev, &document, t, size, probes);
+            if current {
+                document = self.with_outputs(doc, &document);
+            }
+            document = self.expanded3d(&document).unwrap_or(document);
+        } else {
+            document = self.drawing_form(&document).0;
         }
-        let shown = crate::shared::drawable(&document);
+        Ok(Back {
+            session: session.to_string(),
+            rev,
+            document,
+            three: three && !self.planted(Planted::RenderBack2dOnly),
+            t,
+            size,
+            probes: probes.clone(),
+        })
+    }
+
+    fn drawing(&mut self, back: &Back) -> Value {
+        let Back {
+            session,
+            rev,
+            document,
+            t,
+            size,
+            probes,
+            ..
+        } = back;
+        let (rev, t, size) = (*rev, *t, *size);
+        if back.three {
+            return self.render_back_3d(session, rev, document, t, size, probes);
+        }
+        let shown = crate::shared::drawable(document);
         // A camera and probes ask about a 3D frame; a 2D one has neither.
         for (asked, path) in [
             (probes.camera.is_some(), "camera"),
@@ -476,4 +540,14 @@ impl Hub<'_> {
         );
         reply
     }
+}
+
+pub struct Back {
+    session: String,
+    rev: u64,
+    document: Value,
+    three: bool,
+    t: i64,
+    size: Option<[u16; 2]>,
+    probes: crate::probe::Probes,
 }

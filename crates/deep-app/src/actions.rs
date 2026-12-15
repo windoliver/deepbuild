@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -28,6 +28,7 @@ pub struct Action {
 
 /// The table the app ships, in its order.
 pub fn table() -> &'static [Action] {
+    // fixed: the action table, read from actions.json on first use
     static TABLE: OnceLock<Vec<Action>> = OnceLock::new();
     TABLE.get_or_init(|| {
         #[derive(Deserialize)]
@@ -41,18 +42,20 @@ pub fn table() -> &'static [Action] {
 }
 
 /// Runs the table's action `name`: what its key, its menu item, ⌘K and a row's context menu send.
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
-#[action(namespace = deepbuild, no_json)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Run {
     pub name: SharedString,
 }
 
+deep_shell::impl_action!(deepbuild, Run);
+
 /// Opens a page by its address: the View menu's items.
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
-#[action(namespace = deepbuild, no_json)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Show {
     pub address: SharedString,
 }
+
+deep_shell::impl_action!(deepbuild, Show);
 
 /// Where each action's key binds: ⌘[ and ⌘] belong to a text field or a terminal while one has the keys (#1460).
 fn context(name: &str) -> Option<&'static str> {
@@ -62,25 +65,25 @@ fn context(name: &str) -> Option<&'static str> {
     }
 }
 
-pub fn host() -> gpui::OperatingSystem {
+pub fn host() -> deep_shell::ui::OperatingSystem {
     if cfg!(target_os = "macos") {
-        gpui::OperatingSystem::Mac
+        deep_shell::ui::OperatingSystem::Mac
     } else if cfg!(target_os = "windows") {
-        gpui::OperatingSystem::Windows
+        deep_shell::ui::OperatingSystem::Windows
     } else {
-        gpui::OperatingSystem::Linux
+        deep_shell::ui::OperatingSystem::Linux
     }
 }
 
 fn binding(
     key: &str,
-    action: Box<dyn gpui::Action>,
+    action: Box<dyn deep_shell::ui::Action>,
     context: Option<&str>,
     cx: &App,
 ) -> Option<KeyBinding> {
     let predicate = match context {
         Some(context) => Some(
-            gpui::KeyBindingContextPredicate::parse(context)
+            deep_shell::ui::KeyBindingContextPredicate::parse(context)
                 .ok()?
                 .into(),
         ),
@@ -114,8 +117,10 @@ fn read_keymap() -> (String, HashMap<String, String>) {
 type Keys = (String, HashMap<String, Option<String>>);
 
 thread_local! {
+    // cache: entries 1, bytes the keymap file's text and one key an action
     static KEYS: RefCell<Option<Keys>> = const { RefCell::new(None) };
     /// The pages the View menu lists, by name and address: the shipped pages and every page a view registers.
+    // cache: entries one per page the View menu lists, bytes those pages' names and addresses
     static PAGES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -127,6 +132,11 @@ pub fn key(name: &str) -> Option<String> {
             .and_then(|(_, keys)| keys.get(name).cloned())
     })
     .unwrap_or_else(|| table().iter().find(|a| a.name == name)?.key.clone())
+}
+
+fn with_unshifted_plus(key: &str) -> Vec<String> {
+    let unshifted = key.strip_suffix('+').map(|held| format!("{held}="));
+    std::iter::once(key.to_owned()).chain(unshifted).collect()
 }
 
 /// The keys from the table and the keymap: each action whose key moved gives up the old one.
@@ -152,18 +162,27 @@ fn bind(cx: &mut App) {
             continue;
         }
         if let Some(old) = before {
-            bindings.extend(binding(
-                &old,
-                Box::new(NoAction {}),
-                context(&action.name),
-                cx,
-            ));
+            for old in with_unshifted_plus(&old) {
+                bindings.extend(binding(
+                    &old,
+                    Box::new(NoAction {}),
+                    context(&action.name),
+                    cx,
+                ));
+            }
         }
         if let Some(key) = &key {
             let run = Run {
                 name: action.name.clone().into(),
             };
-            bindings.extend(binding(key, Box::new(run), context(&action.name), cx));
+            for key in with_unshifted_plus(key) {
+                bindings.extend(binding(
+                    &key,
+                    Box::new(run.clone()),
+                    context(&action.name),
+                    cx,
+                ));
+            }
         }
         now.insert(action.name.clone(), key);
     }
@@ -250,6 +269,9 @@ pub fn label(name: &str) -> &str {
         "Undo answer" => "actions.undo_answer",
         "Find" => "actions.find",
         "Commands" => "actions.commands",
+        "Bigger" => "actions.bigger",
+        "Smaller" => "actions.smaller",
+        "Actual Size" => "actions.actual_size",
         "Back" => "actions.back",
         "Forward" => "actions.forward",
         "Next ask" => "actions.next_ask",
@@ -310,7 +332,7 @@ fn layout() -> Vec<(&'static str, Vec<&'static str>)> {
         ("DeepBuild", deepbuild), // copy-exception: the product's name, the app menu's title
         ("File", vec!["Write in the box", "Close Window"]), // copy-exception: an action's identity; label() draws it
         ("Edit", vec!["Undo answer", "Find"]), // copy-exception: an action's identity; label() draws it
-        ("View", vec!["Commands"]), // copy-exception: an action's identity; label() draws it
+        ("View", vec!["Commands", "Bigger", "Smaller", "Actual Size"]), // copy-exception: an action's identity; label() draws it
         ("Go", vec!["Back", "Forward", "Next ask", "Next area"]), // copy-exception: an action's identity; label() draws it
         ("Session", session), // copy-exception: an action's identity; label() draws it
         ("Window", vec!["Minimize"]), // copy-exception: an action's identity; label() draws it
@@ -332,7 +354,7 @@ pub fn menus() -> Vec<Menu> {
             let mut items: Vec<MenuItem> = names.into_iter().map(item).collect();
             match name {
                 "Edit" => {
-                    use gpui_kit::base::input::{Copy, Cut, Paste, SelectAll};
+                    use deep_shell::ui::input::{Copy, Cut, Paste, SelectAll};
                     items.extend([
                         MenuItem::separator(),
                         MenuItem::os_action(copy::text("actions.cut"), Cut, OsAction::Cut),
@@ -386,7 +408,7 @@ pub fn set_menus(cx: &mut App) {
 
 /// The key a menu item shows for `action`, in the table's form, as the macOS menu bar picks it: the first binding
 /// that applies outside any text field, else the first.
-pub fn menu_key(action: &dyn gpui::Action, cx: &App) -> Option<String> {
+pub fn menu_key(action: &dyn deep_shell::ui::Action, cx: &App) -> Option<String> {
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
     let context = [KeyContext::new_with_defaults(cx.platform_info().os)];
@@ -530,6 +552,9 @@ pub fn run(name: &str, window: &mut Window, cx: &mut App) {
         "Write in the box" | "Write to it" => crate::words::focus(window, cx),
         "Undo answer" => crate::card::undo(window, cx),
         "Find" => crate::find::open(window, cx),
+        "Bigger" => crate::chrome::keep_scale(crate::chrome::next_step(true), cx),
+        "Smaller" => crate::chrome::keep_scale(crate::chrome::next_step(false), cx),
+        "Actual Size" => crate::chrome::keep_scale(crate::chrome::ACTUAL, cx),
         "Back" => crate::open::walk(true, window, cx),
         "Forward" => crate::open::walk(false, window, cx),
         "Next area" => crate::views::next_area(window, cx),
@@ -633,6 +658,33 @@ mod tests {
                 action.name
             );
         }
+    }
+
+    #[std::prelude::v1::test]
+    fn bigger_runs_on_plus_typed_with_or_without_shift_and_its_menu_shows_plus() {
+        let cx = &mut deep_shell::ui::TestAppContext::single();
+        cx.update(|cx| {
+            bind(cx);
+            let bigger = Run {
+                name: "Bigger".into(),
+            };
+            let keymap = cx.key_bindings();
+            let keymap = keymap.borrow();
+            let keys: Vec<String> = keymap
+                .bindings_for_action(&bigger)
+                .map(|b| b.keystrokes()[0].unparse(host()))
+                .collect();
+            let on_host = |key: &str| {
+                Keystroke::parse_with_os(key, host())
+                    .expect("the table's key parses")
+                    .unparse(host())
+            };
+            assert_eq!(keys, [on_host("cmd-+"), on_host("cmd-=")]);
+            assert_eq!(
+                menu_key(&bigger, cx).as_deref(),
+                Some(on_host("cmd-+").as_str())
+            );
+        });
     }
 
     #[std::prelude::v1::test]

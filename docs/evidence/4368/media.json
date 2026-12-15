@@ -1,0 +1,44 @@
+[
+  {
+    "name": "after-blend-color-dodge.png",
+    "bytes": 40578,
+    "sha256": "7a3d0d8b80b6cf4c2984a4927b0fa74ace466d837ce587007557b2d6d44fb26f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-mask-alpha.png",
+    "bytes": 21417,
+    "sha256": "c7aecb74b689cea993ae4d0112ad28741df66cbedad76ac8b313ef4f7b4d02b2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-mask-feather.png",
+    "bytes": 7580,
+    "sha256": "89b1bf023929109869184fd6b9991702d46ffbd90b52b5d4f55667c1f50e2b34",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-mask-luminance.png",
+    "bytes": 17292,
+    "sha256": "05b20e5138bde12e1302d7a9b76bd4bae1c7a7d26ea018ca20f4250270aa194b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-blend-color-dodge.png",
+    "bytes": 40539,
+    "sha256": "c4aeb5dcd5bf9042f54d8397157ed4ab0afaec2cf0ff9692f4e4ee65ae12c50d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "compare-blend.png",
+    "bytes": 41026,
+    "sha256": "d10b6387d01d12ea02fd3fc1dcaf3538a5b6b16c2e05aa7d1f4d3bd5524b6e8b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "compare-masks.png",
+    "bytes": 10986,
+    "sha256": "61a40770f954e434009eddaaf3b397548fefd89d8db1b6261ce5f295afe0c950",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

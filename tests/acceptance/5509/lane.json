@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the private runner on this Mac; where it is installed each test starts a real hub (through tests/acceptance/1990/helpers.ts), installs asset-tools and the private runner's plug-in, and runs the private runner on 127.0.0.1 behind a proxy", "timed": [], "slow": ["ac1-lifted-corner.test.ts", "ac2-changed-triangles-refused.test.ts"] }

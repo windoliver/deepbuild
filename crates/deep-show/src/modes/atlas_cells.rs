@@ -260,7 +260,7 @@ impl Hub<'_> {
             .ok_or_else(|| unfit("unsupported_platform", "snapshots"))?;
         let size = size.map(|side| side as u16);
         let (mut rgba, ..) = self
-            .canonical_rgba(&painted, Some(size), true)
+            .canonical_rgba(&painted, &view, Some(size), true)
             .map_err(|u| unfit(u.code, &u.path))?;
         atlas.draw_on(&mut rgba, &page, &placed);
         let sha = self
