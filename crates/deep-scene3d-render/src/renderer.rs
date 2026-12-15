@@ -399,6 +399,7 @@ pub(super) fn inside([a, b, c]: &[[f64; 2]; 3], q: [f64; 2]) -> bool {
     (x >= 0.0 && y >= 0.0 && z >= 0.0) || (x <= 0.0 && y <= 0.0 && z <= 0.0)
 }
 
+#[derive(Default)]
 pub(super) struct Cover {
     min: [f64; 2],
     max: [f64; 2],
@@ -410,6 +411,12 @@ pub(super) struct Cover {
 
 impl Cover {
     pub(super) fn of(flat: &[[[f64; 2]; 3]]) -> Cover {
+        let mut grid = Self::default();
+        grid.refit(flat);
+        grid
+    }
+
+    pub(super) fn refit(&mut self, flat: &[[[f64; 2]; 3]]) {
         let bounds = |t: &[[f64; 2]; 3]| {
             let lo = [0, 1].map(|k| t.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
             let hi = [0, 1].map(|k| t.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
@@ -430,29 +437,30 @@ impl Cover {
         } else {
             1.0
         };
-        let mut grid = Cover {
-            min,
-            max,
-            cell,
-            side,
-            cells: vec![Vec::new(); side * side],
-            everywhere: Vec::new(),
-        };
+        self.min = min;
+        self.max = max;
+        self.cell = cell;
+        self.side = side;
+        let count = side * side;
+        if self.cells.len() < count {
+            self.cells.resize_with(count, Vec::new);
+        }
+        self.cells[..count].iter_mut().for_each(Vec::clear);
+        self.everywhere.clear();
         for (i, t) in flat.iter().enumerate() {
             let b = bounds(t);
-            let (lo, hi) = (grid.at(b.0), grid.at(b.1));
+            let (lo, hi) = (self.at(b.0), self.at(b.1));
             let span = (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1);
             if !finite(&b) || span > side * side / 4 + 1 {
-                grid.everywhere.push(i as u32);
+                self.everywhere.push(i as u32);
                 continue;
             }
             for y in lo[1]..=hi[1] {
                 for x in lo[0]..=hi[0] {
-                    grid.cells[y * side + x].push(i as u32);
+                    self.cells[y * side + x].push(i as u32);
                 }
             }
         }
-        grid
     }
 
     fn at(&self, q: [f64; 2]) -> [usize; 2] {
@@ -472,6 +480,7 @@ impl Outlines {
     pub(super) fn trace(&mut self, scene: &Scene, planted: Planted) {
         let cam = &scene.camera;
         let mut slot = 0;
+        let mut grid = Cover::of(&[]);
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let Some(stroke) = s.stroke else { continue };
             let untested = stroke.exact && planted.status_without_depth;
@@ -493,7 +502,7 @@ impl Outlines {
                         self.contours[slot] = OutlineMesh::new(key, m, &s.model);
                     }
                     slot += 1;
-                    self.contours[slot - 1].edges(cam)
+                    self.contours[slot - 1].edges(cam, &mut grid)
                 }
                 None => silhouette(&s.model, cam),
             };
@@ -538,7 +547,7 @@ pub(super) fn contour(
         mesh,
         model,
     )
-    .edges(cam)
+    .edges(cam, &mut Cover::of(&[]))
 }
 
 impl OutlineMesh {
@@ -586,7 +595,11 @@ impl OutlineMesh {
         }
     }
 
-    fn edges(&self, cam: &deep_canvas_scene3d::scene::Camera) -> Vec<[[f64; 3]; 2]> {
+    fn edges(
+        &self,
+        cam: &deep_canvas_scene3d::scene::Camera,
+        grid: &mut Cover,
+    ) -> Vec<[[f64; 3]; 2]> {
         let world = &self.world;
         let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
         let fronts: Vec<_> = self
@@ -626,7 +639,7 @@ impl OutlineMesh {
             .iter()
             .map(|t| t.map(|i| points[i as usize]))
             .collect();
-        let grid = Cover::of(&flat);
+        grid.refit(&flat);
         let covered = |q: [f64; 2]| grid.near(q).any(|t| inside(&flat[t as usize], q));
         let outer = |[pa, pb]: [[f64; 2]; 2]| {
             let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);

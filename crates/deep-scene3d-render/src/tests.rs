@@ -889,3 +889,15 @@ fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again(
     assert!(renderer.compiled_names().contains(&"scene3d.cut"));
     assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
 }
+
+#[test]
+fn a_refitted_outline_cover_only_reports_triangles_of_the_current_solid() {
+    let face = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+    let mut cover = renderer::Cover::of(&[face; 9]);
+    for count in [1, 4, 9, 2] {
+        cover.refit(&vec![face; count]);
+        let mut found = cover.near([0.25, 0.25]).collect::<Vec<_>>();
+        found.sort_unstable();
+        assert_eq!(found, (0..count as u32).collect::<Vec<_>>());
+    }
+}
