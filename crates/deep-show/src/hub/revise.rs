@@ -24,6 +24,7 @@ impl Hub<'_> {
     ) -> Value {
         let drawn = crate::packs::drawn(doc, expansions);
         let mut form = crate::verdict::without(&drawn, skipped);
+        issues.extend(self.unresolved_look(doc));
         if let Err(r) = self.inline_tables(&mut form) {
             issues.push(unfit_issue(r.code, r.path));
         }

@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use deep_canvas::camera::Offsets;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
-use deep_canvas_marks::look::{self, Distance};
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
+use deep_canvas_scene3d::dress::{dress, Dressed};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
@@ -30,7 +30,7 @@ use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
 use deep_shell::ui::{px, size, App, AsyncWindowContext, Bounds, Pixels, Task, Window};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
 const FLICKS: u128 = 705_600_000;
@@ -442,11 +442,6 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
     [0, 1].map(|i| ((side(i) * scale).round() as u32).clamp(1, room[i]))
 }
 
-struct Dressed {
-    look: Look3,
-    json: Value,
-}
-
 fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
     let unfit = |code: &str| Reason::from(format!("{code}: {}", &ASSET[1..]));
     let named = doc.pointer(ASSET).and_then(Value::as_str);
@@ -462,23 +457,11 @@ fn dressed(doc: &Value, read: Assets<'_>) -> Result<Dressed, Reason> {
     let sha = doc.pointer(&format!("/assets/{id}/sha256"));
     let bytes =
         (sha.and_then(Value::as_str).and_then(read)).ok_or_else(|| unfit("asset_missing"))?;
-    let mut json: Value = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
+    let json: Value = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
+    #[cfg(feature = "canvas-fixture")]
+    let json = crate::canvas_fixture::drawn_look(json);
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let binds = doc["status_bindings"]
-        .as_object()
-        .is_some_and(|b| !b.is_empty());
-    let roles = match binds {
-        true => look::resolve_in(&json, &bundled, Distance::Everywhere).map(|l| l.light),
-        false => look::light_roles(&json, &bundled),
-    };
-    let roles = roles.map_err(|r| match r {
-        look::Refusal::Font(_) => unfit("font_unshippable"),
-        _ => unfit("bad_look"),
-    })?;
-    for (role, [r, g, b]) in &roles {
-        json["roles"][role] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
-    }
-    let look = Look3::read(&json).map_err(|_| unfit("bad_look"))?;
+    let Dressed { look, json } = dress(doc, json, &bundled, |sha| read(sha)).map_err(unfit)?;
     let finish = json["finish"].as_array().into_iter().flatten();
     let operator = finish
         .filter_map(deep_canvas_effects::look_finish::op_name)
@@ -624,7 +607,6 @@ fn render(
             let (frame_at, drawn, posed) = evaluated(held, t, px, &offsets, &mut labels, &read)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);
-            view.declare()?;
             *lock(&over) = drawn;
             if let Some(renderer) = lock(&shared).renderer.as_mut() {
                 renderer.core.want = frame_at.want;
@@ -942,6 +924,37 @@ mod tests {
             (added.reason, added.drawn),
             (None, 2),
             "the revision with an operator draws on the same view"
+        );
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_pass_listed_before_the_operator_it_reads_draws_what_it_draws_listed_after() {
+        let dir = std::env::temp_dir().join(format!("deep-5710-order-{}", std::process::id()));
+        let mut listed_after = json!({"format": 1, "size": [64, 64], "camera": "cam", "seed": 3,
+            "items": {"cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [0, 2, 7], "target": [0, 0, 0], "fov": 40}}},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
+        with_operators(&mut listed_after);
+        let mut listed_before = listed_after.clone();
+        let items = listed_before["items"].as_object_mut().expect("items");
+        let rows = items.remove("rows").expect("the compute operator");
+        items.insert("rows".into(), rows);
+        assert_eq!(items.keys().collect::<Vec<_>>(), ["cam", "lines", "rows"]);
+        let opened = |digit: &str, doc: &Value| {
+            let mut view = super::SceneView::new(dir.clone());
+            let told = drawn_after(&mut view, &dir, &digit.repeat(64), doc);
+            assert_eq!(told.reason, None);
+            view.read(told.drawn).expect("the frame is kept").0
+        };
+        let (after, before) = (opened("a", &listed_after), opened("b", &listed_before));
+        let _ = std::fs::remove_dir_all(&dir);
+        let row = |y: usize| &after[y * 64 * 4..][..4];
+        assert_ne!(row(4), row(12), "the pass draws its lines");
+        assert!(
+            after == before,
+            "the pass listed first draws before its rows are written"
         );
     }
 
