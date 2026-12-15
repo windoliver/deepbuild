@@ -1447,5 +1447,7 @@ redrafted['tests/acceptance/2332-redraft-4688/idle-memory.test.ts'] = 'tests/acc
 byHand.push('tests/acceptance/2332-redraft-4688/idle-memory.test.ts');
 redrafted['tests/acceptance/195/jobs/ac2-atlas.test.ts'] = 'tests/acceptance/195-redraft-2387-a/';
 byHand.push('tests/acceptance/195/jobs/ac2-atlas.test.ts');
+for (const folder of ['5666', '5666-redraft-c']) redrafted[`tests/acceptance/${folder}/arabic-run.test.ts`] = 'tests/acceptance/5666-redraft-b/';
+byHand.push('tests/acceptance/5666/arabic-run.test.ts', 'tests/acceptance/5666-redraft-c/arabic-run.test.ts');
 redrafted['tests/acceptance/2387/ac3-bytes.test.ts'] = 'tests/acceptance/2387-redraft-ac3/';
 byHand.push('tests/acceptance/2387/ac3-bytes.test.ts');
