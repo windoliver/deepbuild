@@ -1,0 +1,320 @@
+{
+  "issue": 5738,
+  "player": "Chrome with WebGPU, viewport 1440 x 1042, camera time 2.38 s",
+  "oldSource": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+  "oldFailures": [
+    [
+      "End",
+      "grav",
+      "mouse"
+    ],
+    [
+      "End",
+      "grav",
+      "touch"
+    ],
+    [
+      "End",
+      "kin",
+      "mouse"
+    ],
+    [
+      "End",
+      "kin",
+      "touch"
+    ],
+    [
+      "End",
+      "therm",
+      "mouse"
+    ],
+    [
+      "End",
+      "therm",
+      "touch"
+    ],
+    [
+      "End",
+      "elas",
+      "mouse"
+    ],
+    [
+      "End",
+      "elas",
+      "touch"
+    ],
+    [
+      "End",
+      "chem",
+      "mouse"
+    ],
+    [
+      "End",
+      "chem",
+      "touch"
+    ],
+    [
+      "End",
+      "magn",
+      "mouse"
+    ],
+    [
+      "End",
+      "magn",
+      "touch"
+    ],
+    [
+      "End",
+      "estat",
+      "mouse"
+    ],
+    [
+      "End",
+      "estat",
+      "touch"
+    ],
+    [
+      "End",
+      "nuc",
+      "mouse"
+    ],
+    [
+      "End",
+      "nuc",
+      "touch"
+    ],
+    [
+      "Home",
+      "grav",
+      "mouse"
+    ],
+    [
+      "Home",
+      "grav",
+      "touch"
+    ],
+    [
+      "Home",
+      "kin",
+      "mouse"
+    ],
+    [
+      "Home",
+      "kin",
+      "touch"
+    ],
+    [
+      "Home",
+      "therm",
+      "mouse"
+    ],
+    [
+      "Home",
+      "therm",
+      "touch"
+    ],
+    [
+      "Home",
+      "elas",
+      "mouse"
+    ],
+    [
+      "Home",
+      "elas",
+      "touch"
+    ],
+    [
+      "Home",
+      "chem",
+      "mouse"
+    ],
+    [
+      "Home",
+      "chem",
+      "touch"
+    ],
+    [
+      "Home",
+      "magn",
+      "mouse"
+    ],
+    [
+      "Home",
+      "magn",
+      "touch"
+    ],
+    [
+      "Home",
+      "estat",
+      "mouse"
+    ],
+    [
+      "Home",
+      "estat",
+      "touch"
+    ],
+    [
+      "Home",
+      "nuc",
+      "mouse"
+    ],
+    [
+      "Home",
+      "nuc",
+      "touch"
+    ]
+  ],
+  "oldNativeProbe": {
+    "size": [
+      960,
+      632
+    ],
+    "drop": 1,
+    "point": [
+      487,
+      171
+    ],
+    "hits": [
+      "rim_top_grav"
+    ]
+  },
+  "updatedGallery": "8353c9ccf12475b1fd218fd62d19a7428cbe967fc5039d58e70ae15ff016394f",
+  "downloadSha256": "73f539e683d1043aa42c972a1639f92fe27065b8efa6dc97e1c3ba0d6ed89e58",
+  "targets": [
+    {
+      "control": "t_grav",
+      "before": [
+        "fbook",
+        "jar_grav"
+      ],
+      "now": [
+        "fbook",
+        "jar_grav",
+        "rim_base_grav",
+        "rim_top_grav",
+        "liq_grav"
+      ]
+    },
+    {
+      "control": "t_kin",
+      "before": [
+        "bike_fork",
+        "bike_frame",
+        "bike_frame2",
+        "bike_seat",
+        "jar_kin",
+        "spokes_f",
+        "spokes_f2",
+        "spokes_r",
+        "spokes_r2",
+        "wheel_f",
+        "wheel_r"
+      ],
+      "now": [
+        "bike_frame",
+        "wheel_r",
+        "wheel_f",
+        "bike_frame2",
+        "bike_fork",
+        "bike_seat",
+        "spokes_r",
+        "spokes_r2",
+        "spokes_f",
+        "spokes_f2",
+        "jar_kin",
+        "rim_base_kin",
+        "rim_top_kin",
+        "liq_kin"
+      ]
+    },
+    {
+      "control": "t_therm",
+      "before": [
+        "coffee",
+        "handle",
+        "jar_therm",
+        "mug"
+      ],
+      "now": [
+        "mug",
+        "coffee",
+        "handle",
+        "jar_therm",
+        "rim_base_therm",
+        "rim_top_therm",
+        "liq_therm"
+      ]
+    },
+    {
+      "control": "t_elas",
+      "before": [
+        "jar_elas",
+        "spring"
+      ],
+      "now": [
+        "spring",
+        "jar_elas",
+        "rim_base_elas",
+        "rim_top_elas",
+        "liq_elas"
+      ]
+    },
+    {
+      "control": "t_chem",
+      "before": [
+        "battery",
+        "jar_chem"
+      ],
+      "now": [
+        "battery",
+        "jar_chem",
+        "rim_base_chem",
+        "rim_top_chem",
+        "liq_chem"
+      ]
+    },
+    {
+      "control": "t_magn",
+      "before": [
+        "jar_magn",
+        "magnet_a"
+      ],
+      "now": [
+        "magnet_a",
+        "jar_magn",
+        "rim_base_magn",
+        "rim_top_magn",
+        "liq_magn"
+      ]
+    },
+    {
+      "control": "t_estat",
+      "before": [
+        "balloon",
+        "jar_estat"
+      ],
+      "now": [
+        "balloon",
+        "jar_estat",
+        "rim_base_estat",
+        "rim_top_estat",
+        "liq_estat"
+      ]
+    },
+    {
+      "control": "t_nuc",
+      "before": [
+        "jar_nuc",
+        "sunball"
+      ],
+      "now": [
+        "sunball",
+        "jar_nuc",
+        "rim_base_nuc",
+        "rim_top_nuc",
+        "liq_nuc"
+      ]
+    }
+  ],
+  "afterBrowserStatus": "INCONCLUSIVE. No grant before the test limit. The listed bindings are the source change only."
+}
