@@ -1,0 +1,27 @@
+Base b140150ddc, with the first drafts on top (they change no program). One run, 2026-12-14, through
+`node scripts/throttle.mjs test --wait 60`. The test PASSES at the base, 1 of 1: the web half of criterion 3 already
+holds there, so this test is a guard and shows nothing new being built.
+
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3968-7bf1c5/agent-ab98be43a5b7be4cf/tests/acceptance/5685-redraft-a
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  03:22:44
+   Duration  8.20s (tests 80%, import 18%, transform 2%)
+
+Why it holds. Every web export also renders its fallback page (`web_fallback` in crates/deep-show/src/export/web.rs),
+whose frames the hub draws in the document's look. The hub admits the look's LUT through #3968's checked read
+(`color_transform` in crates/deep-show/src/scene3d/look.rs), so a LUT that can't be admitted stops the export before
+the bundle is written.
+
+That the test can fail. A throwaway probe, not kept, made the same calls of the same binary twice: as it ships, and under
+`planted: "render_back_drops_look"` (#1719), whose hub draws without reading the document's look. Under that plant both
+bad LUTs are exported with a page, which this test's assertions refuse. The test itself wasn't run under it.
+
+shipped | held | deep_show code=- issues=[] stills=1 | rev 1 current | export outcome=exported code=- path=- page=true
+shipped | a LUT missing from the store | deep_show code=- issues=[["asset_missing","look/asset"]] stills=0 | rev 1 current | export outcome=stopped code=asset_missing path=- page=false
+shipped | a LUT with a NaN in it | deep_show code=- issues=[["color.lut_invalid","look/asset"]] stills=0 | rev 1 current | export outcome=stopped code=color.lut_invalid path=- page=false
+render_back_drops_look | held | deep_show code=- issues=[] stills=1 | rev 1 current | export outcome=exported code=- path=- page=true
+render_back_drops_look | a LUT missing from the store | deep_show code=- issues=[] stills=1 | rev 1 current | export outcome=exported code=- path=- page=true
+render_back_drops_look | a LUT with a NaN in it | deep_show code=- issues=[] stills=1 | rev 1 current | export outcome=exported code=- path=- page=true

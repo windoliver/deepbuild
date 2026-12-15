@@ -261,6 +261,30 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/logic_20_guard.wasm"),
     ),
     (
+        "logic_21_volts.json",
+        include_bytes!("../../gallery/logic_21_volts.json"),
+    ),
+    (
+        "logic_21_volts.wat",
+        include_bytes!("../../gallery/logic_21_volts.wat"),
+    ),
+    (
+        "logic_21_volts.wasm",
+        include_bytes!("../../gallery/logic_21_volts.wasm"),
+    ),
+    (
+        "logic_22_dig.json",
+        include_bytes!("../../gallery/logic_22_dig.json"),
+    ),
+    (
+        "logic_22_dig.wat",
+        include_bytes!("../../gallery/logic_22_dig.wat"),
+    ),
+    (
+        "logic_22_dig.wasm",
+        include_bytes!("../../gallery/logic_22_dig.wasm"),
+    ),
+    (
         "marks2d_01_paddle.json",
         include_bytes!("../../gallery/marks2d_01_paddle.json"),
     ),

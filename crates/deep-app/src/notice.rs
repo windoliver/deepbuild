@@ -81,3 +81,33 @@ pub fn notices(window: &Window) -> impl IntoElement {
                 .on_click(move |_, _, cx| dismiss(id, cx))
         }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(notices(window))
+        }
+    }
+
+    #[std::prelude::v1::test]
+    fn a_click_takes_a_notice_off_the_window_it_is_drawn_in() {
+        let cx = &mut TestAppContext::single();
+        let window = cx.add_window(|_, _| Page);
+        cx.update(|cx| show("Pause didn't run".into(), cx));
+        let drawn = |cx: &mut TestAppContext| {
+            cx.update_window(window.into(), |_, window, _| {
+                window.debug_bounds("notice:1").map(|b| b.center())
+            })
+            .unwrap()
+        };
+        let at = drawn(cx).expect("the notice is drawn");
+        VisualTestContext::from_window(window.into(), cx).simulate_click(at, Modifiers::none());
+        assert!(shown().is_empty(), "the click dismissed the notice");
+        assert_eq!(drawn(cx), None, "the window still draws it");
+    }
+}

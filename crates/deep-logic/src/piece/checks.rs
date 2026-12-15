@@ -961,9 +961,7 @@ pub fn check_in(
             )
         };
         let given = asset(&d.program).ok_or_else(|| missing("program", &d.program))?;
-        let circuit2 = crate::interfaces::imported(&given)
-            .iter()
-            .any(|n| n == "circuit@2");
+        let imported = crate::interfaces::imported(&given);
         // The linker first, before the subset check and the rewrite (#190); an item without links
         // is never linked.
         let (mut given, mut libraries, mut functions, mut lib_data, mut link_ns) =
@@ -992,17 +990,18 @@ pub fn check_in(
             given = links::empty_linking(given);
         }
         let linked = !d.links.is_empty() || planted.linker_adds_linking_section;
-        let circuit_major = if circuit2
-            || libraries.iter().any(|l| {
-                l.implements.iter().any(|i| i == "circuit@2")
-                    || l.exports.iter().any(|e| {
-                        ["breaker", "rcd", "changeover", "transformer"].contains(&e.as_str())
-                    })
-            }) {
-            2
-        } else {
-            1
-        };
+        let exports_circuit2 = libraries.iter().any(|l| {
+            l.exports
+                .iter()
+                .any(|e| ["breaker", "rcd", "changeover", "transformer"].contains(&e.as_str()))
+        });
+        let circuit_major: u32 = imported
+            .iter()
+            .chain(libraries.iter().flat_map(|l| &l.implements))
+            .filter_map(|n| n.strip_prefix("circuit@")?.parse().ok())
+            .chain(exports_circuit2.then_some(2))
+            .max()
+            .unwrap_or(1);
         let lines = match &d.debug {
             None => None,
             Some(sha) => {

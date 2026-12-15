@@ -149,7 +149,8 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
         (palette, Some((look, call["look"].clone())))
     } else {
         let themed = crate::status::themed(&call["look"], "light");
-        let look = Look3::read(&themed).map_err(|e| bad(&format!("look: {e}")))?;
+        let assets = crate::color_transform::assets_of(call);
+        let look = crate::color_transform::look_of(&themed, &assets, "look", app.planted)?;
         (look.roles.clone(), Some((look, themed)))
     };
     let planted = match app.planted {

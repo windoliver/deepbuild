@@ -6,6 +6,8 @@ use std::collections::HashMap;
 
 use deep_canvas::registry::Sealed;
 use deep_canvas_marks::look::{self, Look};
+#[cfg(feature = "full")]
+use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -183,6 +185,8 @@ impl Player {
         let read = |sha: &str| files.get(sha).cloned();
         let played =
             Played::new(self.sealed, &doc, &track, &read, look_of(&doc, &read)).map_err(fail)?;
+        #[cfg(feature = "full")]
+        let look = look3_of(&doc, &played.look, &read).map_err(fail)?;
         for l in logic.as_array().into_iter().flatten() {
             let item = l["item"].as_str().unwrap_or_default();
             let recorded = l["sha256"].as_str().unwrap_or_default();
@@ -214,6 +218,12 @@ impl Player {
         self.stages = markers(&doc, Some("stage"));
         self.markers = markers(&doc, None);
         self.played = Some(played);
+        #[cfg(feature = "full")]
+        {
+            self.draw
+                .get_or_insert_with(|| crate::draw::Draw::new(self.store.clone()))
+                .look = look;
+        }
         Ok(())
     }
 
@@ -1008,12 +1018,9 @@ pub fn about() -> Result<String, JsValue> {
 /// The look the document names by asset, read from the bundle, else the shipped clean look:
 /// resolved as the app resolves a document's look.
 fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let bundled = bundled();
     let own = || -> Option<Look> {
-        let name = doc.pointer("/look/asset")?.as_str()?;
-        let id = name.split('@').next()?;
-        let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-        let def: Value = serde_json::from_slice(&read(sha)?).ok()?;
+        let def: Value = serde_json::from_slice(&read(look_asset(doc)?)?).ok()?;
         let binds = doc
             .get("status_bindings")
             .and_then(Value::as_object)
@@ -1029,6 +1036,36 @@ fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
         let def = look::shipped("clean").expect("the clean look ships");
         look::resolve(&def, &bundled).expect("the clean look resolves")
     })
+}
+
+fn bundled() -> Vec<&'static str> {
+    deep_text::FACES.iter().map(|f| f.file).collect()
+}
+
+fn look_asset(doc: &Value) -> Option<&str> {
+    let name = doc.pointer("/look/asset")?.as_str()?;
+    let id = name.split('@').next()?;
+    doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()
+}
+
+#[cfg(feature = "full")]
+fn look3_of(
+    doc: &Value,
+    flat: &Look,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Look3, String> {
+    let three = deep_canvas_scene3d::scene::has_3d(doc);
+    if !three || doc.pointer("/look/asset").is_none() {
+        return Ok(Look3::from_roles(flat.light.clone()));
+    }
+    let unfit = |code: &str| format!("{code}: look/asset");
+    let bytes = look_asset(doc)
+        .and_then(read)
+        .ok_or_else(|| unfit("asset_missing"))?;
+    let def = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
+    deep_canvas_scene3d::dress::dress(doc, def, &bundled(), read)
+        .map(|d| d.look)
+        .map_err(unfit)
 }
 
 /// The document's markers (of `kind` when given) in time order, each time read as the document's
