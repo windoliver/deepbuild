@@ -8,11 +8,11 @@
 // overhead, idle CPU); one that prints none is judged on its wall time's p50. With no --last-release the last release
 // is the release/<version> tag with the highest version; with none, nothing is measured and the run fails.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { measureOnce, prepareCopy } from './benchmark.mjs';
+import { fingerprint, measureOnce, prepareCopy } from './benchmark.mjs';
 import { budgetsText } from './budget-tasks.mjs';
 
 const flag = (name) => {
@@ -77,6 +77,7 @@ function readings(result) {
 const p50 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length / 2) - 1];
 
 let failed = false;
+const judged = [];
 try {
   const now = tree(candidate, 'candidate');
   const then = tree(last.sha, 'last-release');
@@ -109,9 +110,16 @@ try {
     });
     const over = worse.filter((w) => w.rose > margin);
     for (const w of over) console.log(`FAIL ${task.id}: p50 ${w.key} ${w.c.toFixed(2)} on ${candidate} rose ${(w.rose * 100).toFixed(1)}% over ${w.l.toFixed(2)} on ${last.sha}, beyond the release margin of ${(margin * 100).toFixed(0)}%`);
+    judged.push({ id: task.id, state: over.length ? 'FAIL' : worse.length && worse.every(({ l }) => l > 0) ? 'PASS' : 'INCONCLUSIVE', keys: worse.map(({ key, c, l }) => ({ key, candidate: c, last: l })) });
     if (over.length) failed = true;
     else console.log(`PASS ${task.id}: p50 within ${(margin * 100).toFixed(0)}% of the last release on ${worse.map((w) => w.key).join(', ')}, comparing ${names}`);
   }
+  const lanes = join(homedir(), '.deepbuild', 'lanes');
+  mkdirSync(lanes, { recursive: true, mode: 0o700 });
+  writeFileSync(join(lanes, `release-budgets-${candidate}.json`), `${JSON.stringify({
+    lane: 'release budgets', candidate, lastRelease: last, margin, date: new Date().toISOString(), machine: { ...fingerprint(), platform: `${process.platform}-${process.arch}` },
+    method: `release-budgets.mjs: ${rounds} rounds a side after one untimed, the two sides alternated, each number's p50 against the last release's`, tasks: judged,
+  }, null, 2)}\n`);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

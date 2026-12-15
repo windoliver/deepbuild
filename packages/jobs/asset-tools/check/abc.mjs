@@ -9,6 +9,8 @@ const DROPPED = {
   AbcGeom_NuPatch_v2: 'a NURBS patch, which a mesh sequence can\'t hold',
 };
 const POLYMESH = 'AbcGeom_PolyMesh_v1';
+const POSITIONS_AND_INDICES = ['P', '.faceIndices', '.faceCounts'];
+const PARAMS = ['.arbGeomParams', '.userProperties'];
 const XFORM = 'AbcGeom_Xform_v3';
 const TOLERANCE = 1e-5;
 
@@ -251,9 +253,21 @@ export function readAlembic(bytes) {
   return { archive, objects, meshes: objects.filter((o) => o.meta.schema === POLYMESH).map((o) => meshOf(archive, o)) };
 }
 
+function arrays(props) {
+  return Object.values(props).flatMap((p) => {
+    if (PARAMS.includes(p.name)) return arrays(p.props ?? {});
+    if (POSITIONS_AND_INDICES.includes(p.name)) return [];
+    return p.type === 'array' || p.props?.['.vals'] ? [p.name] : [];
+  });
+}
+
 export function alembicEntries(bytes) {
   const { objects } = readAlembic(bytes);
-  return objects.filter((o) => o.meta.schema === POLYMESH || DROPPED[o.meta.schema]).map((o) => ({ kind: 'object', path: o.path, ...(DROPPED[o.meta.schema] && { why: DROPPED[o.meta.schema] }) }));
+  return objects.flatMap((o) => {
+    if (DROPPED[o.meta.schema]) return [{ kind: 'object', path: o.path, why: DROPPED[o.meta.schema] }];
+    if (o.meta.schema !== POLYMESH) return [];
+    return [{ kind: 'object', path: o.path }, ...arrays(o.props['.geom']?.props ?? {}).map((name) => ({ kind: 'attribute', path: `${o.path}/${name}` }))];
+  });
 }
 
 const shown = (v) => String(Number(v.toPrecision(6)));
