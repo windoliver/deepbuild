@@ -1,0 +1,198 @@
+{
+  "issue": 5739,
+  "playerRevision": "e40f7f461121217aa112b99f3eb6e275f2b7429a",
+  "sourceRevision": "98280130b9b301a6950f5578fc9dc851d3689c6f",
+  "players": {
+    "figure": {
+      "commit": "d8fd51bcd7188999eac9af35c763114161aec1d0",
+      "sha256": "dcb6f29c8bad7bfb2eaf8268d25e88753c1a6be75f8683830acd10ff52d88245"
+    },
+    "game2d": {
+      "commit": "9ba7a8c94fe6b7eaf90de85bd06fbc1d269ed999",
+      "sha256": "60cf6f64e4a1a73e5878a1a6a6d466cae663ed1063c738d1def21e0b0fcffbf4"
+    },
+    "full": {
+      "commit": "f8c8e2791a90ce12efe7114ecf9e9563d311ab9c",
+      "sha256": "6d29207b8a0d1550ad7fdbc319c92d867a5607f5f5e863d53f389098012a23d5"
+    }
+  },
+  "testedSources": {
+    "outline": "f6268e8e56",
+    "shotPlayerAndScene": "366417683d",
+    "shadowFontsAndLesson": "98280130b9",
+    "rebuiltWeb": "e40f7f4611"
+  },
+  "review": {
+    "file": "docs/evidence/687/taste-call.json",
+    "verdict": "PASS",
+    "reads_as": "call",
+    "recommended": null,
+    "sent_back": null
+  },
+  "measuredBefore": {
+    "cpus": 18,
+    "load": [
+      24.10546875,
+      26.35205078125,
+      24.53662109375
+    ],
+    "frames": 123,
+    "moves": [
+      {
+        "from": 0.2,
+        "to": 2,
+        "observed": 23,
+        "changes": 22,
+        "seconds": 1.7258999998569489,
+        "fps": 12.746972595065454
+      },
+      {
+        "from": 2.42,
+        "to": 3.6,
+        "observed": 10,
+        "changes": 9,
+        "seconds": 1.0788999998569488,
+        "fps": 8.341829642407367
+      },
+      {
+        "from": 5.1,
+        "to": 6.17,
+        "observed": 10,
+        "changes": 9,
+        "seconds": 1.0437999999523162,
+        "fps": 8.622341445115104
+      },
+      {
+        "from": 8.05,
+        "to": 9.13,
+        "observed": 9,
+        "changes": 8,
+        "seconds": 1.0371999998092651,
+        "fps": 7.71307366127184
+      },
+      {
+        "from": 10.2,
+        "to": 11.17,
+        "observed": 6,
+        "changes": 5,
+        "seconds": 0.8101000001430512,
+        "fps": 6.172077520203774
+      }
+    ],
+    "fps": 9.304938640697618,
+    "rendering": {
+      "frames": 283,
+      "backend": "webgpu (wgpu 30.0.1)",
+      "apple": false,
+      "software": false
+    }
+  },
+  "cameraExperiment": {
+    "description": "Isolated shader investigation on the preceding Chrome export. Retain the stock tent filter and remove the inactive PCSS and wide branches from the cutaway pipeline in this document. Record queue completion time after each submit and hash the final screenshot. The shipping implementation selects the full shader whenever either soft filter is requested. This experiment does not measure live playback.",
+    "timesSeconds": [
+      2.41,
+      2.422,
+      2.442,
+      2.462,
+      2.482,
+      4.01,
+      4.03,
+      4.05,
+      4.07,
+      10.41,
+      10.43,
+      10.45,
+      10.47
+    ],
+    "units": "milliseconds",
+    "baseline": {
+      "times": [
+        599,
+        16.8,
+        21.9,
+        22.4,
+        18.5,
+        23,
+        18.2,
+        21.6,
+        19.7,
+        25.7,
+        25,
+        28.9,
+        22.9
+      ],
+      "diff": false,
+      "raised": 0,
+      "hash": "1b39ea78156f1c2e5b77891eb6f812e90b675aa110581c3f49bb41002eff19c7"
+    },
+    "standardFilter": {
+      "times": [
+        12.7,
+        11.7,
+        11.3,
+        11.2,
+        10.6,
+        13.8,
+        12.3,
+        13.7,
+        13.2,
+        18.3,
+        17.5,
+        16.8,
+        18.1
+      ],
+      "diff": true,
+      "raised": 0,
+      "hash": "1b39ea78156f1c2e5b77891eb6f812e90b675aa110581c3f49bb41002eff19c7"
+    }
+  },
+  "negatives": {
+    "shadowSwitch": "assertion failed: renderer.compiled_names().contains(&\"scene3d.cut\")",
+    "outlineMotion": "assertion failed: edges == fresh.outlines.strokes.records"
+  },
+  "passed": [
+    "test tests::a_point_the_cover_finds_covered_is_one_some_triangle_covers ... ok",
+    "test tests::a_fine_meshs_contour_takes_a_frames_share_of_time ... ok",
+    "test tests::an_outlined_mesh_follows_the_eye_the_solid_and_its_shape_on_seek ... ok",
+    "test tests::a_frame_that_writes_what_moved_leaves_the_records_a_whole_prepare_writes ... ok",
+    "test tests::a_frame_that_moves_neighbouring_records_writes_them_in_one_write ... ok",
+    "test tests::a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air ... ok",
+    "test draw::tests::a_bundle_with_a_heightmap_plate_plays_with_the_heights_its_store_holds ... ok",
+    "test draw::lesson_tests::a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back ... ok",
+    "test draw::lesson_tests::a_static_overlay_keeps_its_pixels_until_a_mark_moves_or_the_canvas_resizes ... ok",
+    "test draw::lesson_tests::a_shot_frames_the_printed_face_of_a_card ... ok",
+    "test play::tests::back_on_a_piece_that_declares_rewind_plays_on_as_the_current_branch ... ok",
+    "test scene::tests::a_printed_page_keeps_its_picture_while_only_a_jar_changes ... ok",
+    "test scene::tests::an_inset_whose_text_templates_a_keyed_data_value_draws_its_value_at_t ... ok",
+    "test scene::tests::a_mesh_asset_of_lines_alone_is_refused_under_mode_unread_naming_its_primitive ... ok",
+    "test scene::tests::an_inset_whose_text_templates_an_enum_data_value_draws_its_label_at_t ... ok",
+    "test scene::tests::a_bevel_or_a_shade_on_a_3d_item_is_refused ... ok",
+    "test scene::tests::a_3d_group_s_opacity_fades_each_child_through_every_group_above_it ... ok",
+    "test scene::tests::a_child_box_rides_its_parent_once ... ok",
+    "test scene::tests::a_ribbon_at_value_zero_draws_no_empty_mesh_and_leaves_its_anchors ... ok",
+    "test scene::tests::a_cutaway_on_a_collection_cuts_its_members_and_their_children_and_an_unknown_name_is_refused ... ok",
+    "test scene::tests::a_3d_line_s_adjust_opacity_fades_it_and_at_zero_it_draws_nothing ... ok",
+    "test still::tests::a_fading_sun_and_a_lamp_are_evaluated_again ... ok",
+    "test scene::tests::the_key_sun_is_the_brightest_sun_asking_for_a_shadow_in_either_item_order ... ok",
+    "test scene::tests::a_ribbon_its_group_hides_draws_nothing_and_casts_no_shadow ... ok",
+    "test scene::tests::a_built_slab_whose_material_inks_draws_its_outline_in_the_ink_role ... ok",
+    "test scene::tests::an_inset_on_the_front_face_of_a_slab_or_a_box_sits_on_that_face_facing_out ... ok",
+    "test still::tests::a_sliding_box_holds_the_sun_policy_at_every_frame ... ok",
+    "test scene::tests::a_host_that_keeps_a_memo_builds_a_tube_once_while_only_the_camera_moves_and_again_when_its_curve_does ... ok",
+    "test scene::tests::the_scattered_garden_rests_its_vase_and_prunes_its_shrubs ... ok",
+    "test tests::a_contact_shadows_frame_after_ao_turns_off_or_on_draws_as_a_fresh_renderers ... ok",
+    "test tests::a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air ... ok",
+    "test tests::a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again ... ok",
+    "test look::tests::a_font_that_can_t_ship_is_refused_naming_it ... ok",
+    "test look::tests::a_theme_that_changes_more_than_palette_roles_and_status_is_refused ... ok",
+    "test scene::tests::a_text_in_the_serif_or_hand_role_is_set_in_source_serif_4_or_caveat ... ok",
+    "test tests::a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face ... ok",
+    "test tests::the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face ... ok",
+    "✓ tests/acceptance/687/ac11-cutaway.test.ts > AC11 #687.c53e6024 the battery's close-up opens a document cutaway onto its cells > AC11 #687.c53e6024 the cutaway is a document-class cutaway@1 cutting the battery once its close-up settles, and the geometry audit reads the same with it and without it 55676ms",
+    "✓ tests/acceptance/687/ac11-cutaway.test.ts > AC11 #687.c53e6024 the battery's close-up opens a document cutaway onto its cells > AC11 #687.c53e6024 a tap on a battery cell in the open cutaway appends a tap on the battery by its stable ID 36863ms",
+    "✓ tests/acceptance/687/ac12-hatch.test.ts > AC12 #687.0f8f05bf the hatching never reseeds, and Night and back changes only the look > AC12 #687.0f8f05bf each stage's settled frame has the same pixel hash played or sought, in Paper and in Night, on the reference Mac 374363ms",
+    "✓ tests/acceptance/687/ac12-hatch.test.ts > AC12 #687.0f8f05bf the hatching never reseeds, and Night and back changes only the look > AC12 #687.0f8f05bf switching to Night and back keeps the evaluated data hash and every label and counter 8360ms",
+    "✓ tests/acceptance/687/ac12-hatch.test.ts > AC12 #687.0f8f05bf the hatching never reseeds, and Night and back changes only the look > AC12 #687.0f8f05bf a planted hatch seeded from playback fails, played against sought 172388ms",
+    "✓ tests/acceptance/687/ac09-thud.test.ts > AC9 #687.1169f47c the landing thud starts on the contact occurrence's own sample > AC9 #687.1169f47c the mix's thud starts on the sample of the book's contact with the page, played through and sought to, and again on a replay of the track 17498ms"
+  ]
+}
