@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the npm cache and CPU: release-record.test.mjs runs scripts/release-budgets.mjs twice on a throwaway repo, and each run exports two trees and runs npm ci and the warm steps (npm run build, cargo test and clippy) in each, with HOME set to a temp folder; nothing here is timed", "timed": [], "slow": ["release-record.test.mjs"] }
