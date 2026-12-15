@@ -1162,6 +1162,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::light::PLANTED_SUNS)
                         .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
+                        .chain(effects::PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)

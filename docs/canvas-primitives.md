@@ -3153,6 +3153,22 @@ For: the castle's lamps and windows at night, emissive parts in figures (an exha
 
 **Lands:** R6, as fields on R2's shipped glow
 
+#### Look `look@1`: ink edges
+
+For: a pop-up scene drawn like a book's illustration, an architect's model, a figure whose solids read as line drawings (#4867)
+
+**Fields**
+
+- `edges: {role: role = ink, width: px = 1, angle: deg = 30} | none = none` (width a whole number of px from 1 to 4; angle from 1 to 89 degrees)
+
+**Semantics:** One shipped pass, `ink.edges@1`, in the effects chain after the shadow and the strokes on surfaces and before particles and the selection outline. It declares the core's depth, normal and object-ID targets (Effect and GPU operator: target inputs), so a look with `edges` builds the normal target and a look without it builds none. Only an opaque solid's pixel draws a line: one the normal target covers, or a drawn pixel beside one that shows the same item, which keeps a silhouette whole where the geometry pass's samples cover a pixel the normal target's single sample misses. It compares itself with its two neighbours `width` px away on each axis and takes the role's color where a neighbour shows nothing, or where the neighbour is an opaque solid too and any of three signals fires: depth jumps (the neighbours' depths leave the straight line through the pixel's own depth, which a flat surface keeps under either projection, by more than four times the world size of `width` px at the pixel's depth), the surface turns (a neighbour's normal differs from the pixel's by more than `angle`), or the object ID changes (a neighbour shows another item). So a fold with continuous depth draws its line from the normals alone, two touching coplanar items with the same material from their IDs alone, and one item's parallel faces offset in depth from depth alone; a flat patch, tilted or not, draws none, and neither a pixel nothing covers nor a label, readout or see-through part draws a line or makes its neighbour draw one. Lines are a pure function of the frame's targets, never an earlier frame's, so seek and play draw them the same. Each look of a frame draws its own passes, so a look region whose look has no `edges` draws none on what its mask covers.
+
+**Cost:** One full-resolution pass: 5 depth, 5 normal and 5 ID loads a pixel, about 0.1 ms at 1080p (estimate), and the normal target's 8 B a pixel while a look has `edges`. Budget class: figure, work product, showpiece, export.
+
+**It can never:** Draw over a status color, particles or the selection outline; read an earlier frame's targets; draw a line on a pixel nothing covers, on text or on a see-through part; draw on an item a region masks into a look without `edges`.
+
+**Lands:** R6
+
 #### Look `look@1`: ao
 
 For: the house, the castle, the city, figures in the physical look

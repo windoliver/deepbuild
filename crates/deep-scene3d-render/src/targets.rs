@@ -114,14 +114,14 @@ fn made(
 impl Core {
     /// Makes the wanted targets at `size` and drops the others, so an unread target holds no
     /// memory.
-    pub fn ensure(&mut self, d: &deep_gpu::counted::Wgpu, size: [u32; 2]) {
+    pub fn ensure(&mut self, d: &deep_gpu::counted::Wgpu, size: [u32; 2], look_reads_normal: bool) {
         if size != self.size {
             self.velocity = None;
             self.emission = None;
             self.normal = None;
             self.size = size;
         }
-        if !self.want.normal {
+        if !self.want.normal && !look_reads_normal {
             self.normal = None;
         } else if self.normal.is_none() {
             self.normal = Some(deep_gpu::alloc::outside(|| {
@@ -151,6 +151,7 @@ impl Core {
         [
             ("velocity", self.velocity.as_ref(), 4),
             ("emission", self.emission.as_ref(), 8),
+            ("normal", self.normal.as_ref(), 8),
         ]
         .into_iter()
         .filter_map(|(name, t, b)| Some((name, t?, px * b)))

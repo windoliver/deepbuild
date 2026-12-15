@@ -17,7 +17,7 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
-use crate::reference::{target, upload, Camera};
+use crate::reference::{target, texture, upload, Camera};
 use crate::runner::{Groups, Runner, LINEAR};
 use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
@@ -49,6 +49,8 @@ pub struct Planted {
     /// operators), so they hold its displaced color.
     pub haze_feeds_check_readback: bool,
     pub kept_after_resize: bool,
+    pub edges_ignores: Option<&'static str>,
+    pub edges_previous_ids: bool,
 }
 
 /// A pass of the frame, for the view's reply: its name, the targets it reads and writes, and the
@@ -62,7 +64,7 @@ pub struct PassInfo {
 }
 
 pub use deep_canvas_effects::module::{
-    ARC, CHECKS, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
+    ARC, CHECKS, EDGES, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
 };
 
 pub(crate) struct SparkDraw {
@@ -107,6 +109,15 @@ pub fn stage(id: &str, karis: bool, options: Options) -> Compiled {
         .find(|o| o["id"] == id)
         .expect("a shipped stage");
     compile_with(&json, &BTreeMap::new(), options).expect("every shipped operator passes its check")
+}
+
+fn planted_edges(ignored: &str, options: Options) -> Compiled {
+    let kept: Vec<&str> = shipped::EDGE_SIGNALS
+        .into_iter()
+        .filter(|s| *s != ignored)
+        .collect();
+    compile_with(&shipped::edges_reading(&kept), &BTreeMap::new(), options)
+        .expect("every shipped operator passes its check")
 }
 
 /// #508: a film effect's emission pass's name in the frame.
@@ -184,6 +195,7 @@ impl Effects {
             sparked: Vec::new(),
             strokes: None,
             stroked: None,
+            previous_ids: None,
             upsampled: Vec::new(),
             checked: None,
             closed: None,
@@ -227,14 +239,15 @@ impl Effects {
             off_by_two: self.planted.off_by_two,
             ..Options::default()
         };
+        let ignored = self.planted.edges_ignores.filter(|_| id == "ink.edges@1");
         self.runners
             .entry(id.to_string())
             .or_insert_with(|| {
-                Arc::new(Runner::new(
-                    &device.device,
-                    stage(id, karis, options),
-                    LINEAR,
-                ))
+                let compiled = match ignored {
+                    Some(ignored) => planted_edges(ignored, options),
+                    None => stage(id, karis, options),
+                };
+                Arc::new(Runner::new(&device.device, compiled, LINEAR))
             })
             .clone()
     }
@@ -268,6 +281,13 @@ impl Effects {
                 SHADOW,
                 "shadow.resolve@1",
                 vec!["linear", "depth", "shadow"],
+            ));
+        }
+        if s.edges.is_some() {
+            out.push(chain(
+                EDGES,
+                "ink.edges@1",
+                vec!["linear", "depth", "normal", "ids"],
             ));
         }
         if !s.sparks.is_empty() {
@@ -1045,6 +1065,52 @@ impl Post for Effects {
             self.wrote
                 .push((crate::strokes::STROKES, cur.texture().clone()));
         }
+        let normal = frame.core.iter().find(|(n, _)| *n == "normal");
+        if let (Some(_), Some((_, normal))) = (&s.edges, normal) {
+            let out = self.target(device, next, size);
+            next += 1;
+            let ids = match (self.planted.edges_previous_ids, &self.previous_ids) {
+                (true, Some(p)) => p.counted_view(&Default::default()),
+                _ => frame.ids.clone(),
+            };
+            let tex = BTreeMap::from([
+                ("color", cur.clone()),
+                ("depth", frame.depth.clone()),
+                ("normal", (*normal).clone()),
+                ("ids", ids),
+            ]);
+            jobs.push((
+                EDGES.into(),
+                self.pass_job(
+                    device,
+                    EDGES,
+                    "ink.edges@1",
+                    &camera,
+                    Of::Edges,
+                    &tex,
+                    out.clone(),
+                    size,
+                ),
+            ));
+            cur = out;
+            self.wrote.push((EDGES, cur.texture().clone()));
+            if self.planted.edges_previous_ids {
+                let from = frame.ids.texture().clone();
+                let usage = wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING;
+                let to = texture(&device.device, "ids", size, from.format(), usage);
+                self.previous_ids = Some(to.clone());
+                jobs.push((
+                    EDGES.into(),
+                    Box::new(move |e: &mut wgpu::CommandEncoder| {
+                        e.copy_texture_to_texture(
+                            from.as_image_copy(),
+                            to.as_image_copy(),
+                            to.size(),
+                        )
+                    }),
+                ));
+            }
+        }
         if s.overdraw {
             jobs.push((SPARKS.into(), self.counts_job(device, size)));
         }
@@ -1321,6 +1387,13 @@ impl Post for Shared {
                 2,
                 vec!["linear", "depth"],
                 deep_canvas_effects::module::passes::STROKES_NS_PER_PX as f32,
+            ),
+            pass(
+                EDGES,
+                "effects",
+                2,
+                vec!["linear", "depth", "ids"],
+                deep_canvas_effects::module::passes::EDGES_NS_PER_PX as f32,
             ),
             pass(SPARKS, "effects", 3, vec!["linear", "depth"], 0.05),
             // #508: the film effects' emission, after the particles, and a plume's haze after the

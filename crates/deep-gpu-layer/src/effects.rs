@@ -40,6 +40,28 @@ pub(crate) fn seeding(p: Option<Planted>, frame: u64) -> Seeding {
     }
 }
 
+pub const INK_IGNORES: [(&str, &str); 3] = [
+    ("ink_ignores_depth", "depth"),
+    ("ink_ignores_normal", "normal"),
+    ("ink_ignores_ids", "object_id"),
+];
+pub const INK_READS_PREVIOUS_FRAME: &str = "ink_reads_previous_frame";
+pub const INK_OVER_REGIONS: &str = "ink_over_regions";
+pub const PLANTED: [&str; 5] = [
+    INK_IGNORES[0].0,
+    INK_IGNORES[1].0,
+    INK_IGNORES[2].0,
+    INK_READS_PREVIOUS_FRAME,
+    INK_OVER_REGIONS,
+];
+
+pub(crate) fn inked_over_regions(p: Option<Planted>, mut look: Look3, own: &Look3) -> Look3 {
+    if p == Some(Planted::Named(INK_OVER_REGIONS)) {
+        look.edges = look.edges.or_else(|| own.edges.clone());
+    }
+    look
+}
+
 /// The wrong programs the effects run under (frame::Planted).
 pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
     fx::Planted {
@@ -50,6 +72,11 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         block_copy: p == Some(Planted::PuffBlockCopy),
         haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
         kept_after_resize: false,
+        edges_ignores: INK_IGNORES
+            .into_iter()
+            .find(|(name, _)| p == Some(Planted::Named(name)))
+            .map(|(_, signal)| signal),
+        edges_previous_ids: p == Some(Planted::Named(INK_READS_PREVIOUS_FRAME)),
     }
 }
 
@@ -207,6 +234,9 @@ fn frame_inputs(
         .ok_or_else(|| refused("unsupported_platform", "no targets"))?;
     let d = reference::read(device, depth, wgpu::TextureAspect::DepthOnly, 4);
     images.insert("depth".to_string(), f32_image(&d, size, 1));
+    if let Some(n) = renderer.read_geometry_normal(device) {
+        images.insert("normal".to_string(), f32_image(&n, size, 4));
+    }
     if let Some(map) = shadow {
         let s = [map.width(), map.height()];
         let m = reference::read(device, map, wgpu::TextureAspect::DepthOnly, 4);
@@ -381,6 +411,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                                 params.insert("light.clip".into(), json!(l.to_vec()));
                             }
                         }
+                        "ink.edges@1" => params = s.edges.clone().unwrap_or_default(),
                         "outline.select@1" => {
                             let mut bits = vec![0u64; 16];
                             for id in &s.selection {

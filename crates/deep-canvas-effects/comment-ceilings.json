@@ -36,7 +36,7 @@
   "crates/deep-canvas-effects/src/particles/stepped/tests.rs": 15,
   "crates/deep-canvas-effects/src/particles/surface.rs": 39,
   "crates/deep-canvas-effects/src/particles/turbulence.rs": 19,
-  "crates/deep-canvas-effects/src/shipped.rs": 147,
+  "crates/deep-canvas-effects/src/shipped.rs": 141,
   "crates/deep-canvas-effects/src/shipped/grid.rs": 33,
   "crates/deep-canvas-effects/src/shipped/points.rs": 19,
   "crates/deep-canvas-effects/src/table.rs": 18,

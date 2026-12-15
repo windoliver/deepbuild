@@ -1186,13 +1186,10 @@ pub fn haze() -> Value {
     )
 }
 
-/// The glow's stages, in chain order: the first downsample (a Karis average unless `karis` is
-/// off), a downsample, an upsample and the mix.
 pub fn glow_stages(karis: bool) -> Vec<Value> {
     vec![down(karis), down(false), up(), mix()]
 }
 
-/// The shipped library, as the `operators` call lists it.
 pub fn library(karis: bool) -> Vec<Shipped> {
     vec![
         Shipped {
@@ -1224,13 +1221,19 @@ pub fn library(karis: bool) -> Vec<Shipped> {
             stages: vec![outline()],
         },
         Shipped {
+            name: "ink.edges@1",
+            effect: Some("edges"),
+            kind: Kind::Pass,
+            noise: false,
+            stages: vec![edges()],
+        },
+        Shipped {
             name: "particles.sparks@1",
             effect: Some("particles"),
             kind: Kind::Compute,
             noise: true,
             stages: vec![particles()],
         },
-        // #508: the film effects' passes.
         Shipped {
             name: "wave_field@1",
             effect: Some("wave_field"),
@@ -1252,7 +1255,6 @@ pub fn library(karis: bool) -> Vec<Shipped> {
             noise: true,
             stages: vec![haze()],
         },
-        // #503: a depth video's frame as a 3D point set's records.
         Shipped {
             name: "points.video@1",
             effect: None,
@@ -1270,7 +1272,6 @@ pub fn library(karis: bool) -> Vec<Shipped> {
     ]
 }
 
-/// Every shipped graph, each stage of a chain on its own.
 pub fn all() -> Vec<Value> {
     library(true).into_iter().flat_map(|s| s.stages).collect()
 }
@@ -1342,7 +1343,7 @@ mod tests {
 
     /// A pass graph run by the CPU reference at `t` with `seed`, over `size`, its params and
     /// textures given.
-    fn run(
+    pub(super) fn run(
         op: &Value,
         params: &BTreeMap<String, Value>,
         textures: &BTreeMap<String, &interp::Image>,
@@ -1358,6 +1359,7 @@ mod tests {
         let roles = BTreeMap::from([
             ("wave".to_string(), [1.0, 0.5, 0.25]),
             ("arc".to_string(), [0.25, 0.5, 1.0]),
+            ("edges".to_string(), [1.0, 0.0, 0.0]),
         ]);
         let env = Env {
             t,

@@ -3799,7 +3799,7 @@ impl Renderer {
                 self.motion
                     .prepare(device, scene, &self.meshes, &t.linear_view, r, t.size)
             });
-        self.prepare_core(device, scene);
+        self.prepare_core(device, scene, look.edges.is_some());
         // #465: the mirror's view at t, drawn whole each frame.
         self.mirroring = match &scene.mirror {
             Some(m) => {
@@ -3986,7 +3986,7 @@ impl Renderer {
         self.maps.set_views(pictures);
     }
 
-    fn prepare_core(&mut self, device: &Device, scene: &Scene) {
+    fn prepare_core(&mut self, device: &Device, scene: &Scene, edges: bool) {
         let Some((size, linear)) = self
             .targets
             .as_ref()
@@ -3994,7 +3994,7 @@ impl Renderer {
         else {
             return;
         };
-        self.core.ensure(&device.device, size);
+        self.core.ensure(&device.device, size, edges);
         let wanted = self.core.velocity.is_some();
         let skip_elements = self.planted.instanced_skips_velocity;
         self.velocity_frame =
@@ -4026,8 +4026,6 @@ impl Renderer {
             self.ao.shade().clone(),
         ];
         self.normal_frame = self.core.normal.is_some().then(|| {
-            // #458: each opaque solid's own record, so the target reads what the geometry drew;
-            // the planted path leaves out an instancer's elements, `<instancer>#<id>`.
             let skip = self.planted.instances_skip_normal;
             let winding = !self.planted.winding_ignores_determinant;
             let (mut records, mut draws) = (Vec::new(), Vec::new());
@@ -4221,6 +4219,7 @@ impl Renderer {
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),
             "emission" => self.core.emission.as_ref().map(|t| &t.view),
+            "normal" => self.core.normal.as_ref().map(|t| &t.view),
             _ => None,
         }
     }
@@ -7095,7 +7094,7 @@ impl Renderer {
                 near: self.camera.2,
                 light_clip: self.shadow.clip,
                 picks: &self.picks,
-                core: ["velocity", "emission"]
+                core: ["velocity", "emission", "normal"]
                     .into_iter()
                     .filter_map(|n| Some((n, self.core_target(n)?)))
                     .collect(),

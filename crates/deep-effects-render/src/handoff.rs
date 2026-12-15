@@ -43,6 +43,7 @@ pub struct Settings {
     pub sparks: Vec<Sparks>,
     pub selection: Vec<String>,
     pub outline_width: u32,
+    pub edges: Option<BTreeMap<String, Value>>,
     pub bloom: Option<BTreeMap<String, Value>>,
     pub dirt: Option<Arc<Image>>,
     pub roles: BTreeMap<String, [f64; 3]>,
@@ -106,6 +107,7 @@ pub struct Effects {
     pub(crate) counts: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
     pub(crate) built_on: Option<u64>,
     pub(crate) wrote: Vec<(&'static str, wgpu::Texture)>,
+    pub(crate) previous_ids: Option<wgpu::Texture>,
 }
 
 impl Effects {

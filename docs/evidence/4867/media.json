@@ -1,0 +1,14 @@
+[
+  {
+    "name": "cube-and-caption.png",
+    "bytes": 9489,
+    "sha256": "e596a2ec01c5308780da1a7c40767e529e43a074eea3349ec7768d1d41aebaaf",
+    "commit": "bc18086f7b3d8861c5b3118c44eed512776e3999"
+  },
+  {
+    "name": "lesson-contact-sheet.png",
+    "bytes": 1612139,
+    "sha256": "b889269d51df852b8aef921b133f410b002c8127d7c83bc512ed6861f6226e6c",
+    "commit": "bc18086f7b3d8861c5b3118c44eed512776e3999"
+  }
+]
