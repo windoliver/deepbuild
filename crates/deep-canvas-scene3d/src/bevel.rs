@@ -442,16 +442,13 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             meets[lo as usize] += 1;
             meets[hi as usize] += 1;
         }
-        for c in 0..corners {
+        for (c, &prior) in before.iter().enumerate() {
             let v = h.from[c];
             if !(bev_in(c) && bev_out(c)) || meets[v as usize] != 2 || h.first[c] as usize != c {
                 continue;
             }
             let f = h.face[c];
-            let turn = dot(
-                cross(dir(v, h.to[c]), dir(v, before[c])),
-                normal[f as usize],
-            );
+            let turn = dot(cross(dir(v, h.to[c]), dir(v, prior)), normal[f as usize]);
             let kind = match turn {
                 t if t > 1e-9 => b.miter[0],
                 t if t < -1e-9 => b.miter[1],
