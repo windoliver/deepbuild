@@ -1729,6 +1729,27 @@ impl Session {
     /// read set changed since they last ran. Once warm, a frame with nothing changed allocates
     /// nothing and runs no operator. Returns how many nodes ran.
     pub fn frame(&mut self, s: &mut Scheduler<'_>, t: i64, view: &[Value; 6]) -> usize {
+        self.frame_ops(s, t, view, None)
+    }
+
+    pub fn frame_reading(
+        &mut self,
+        s: &mut Scheduler<'_>,
+        t: i64,
+        view: &[Value; 6],
+        arrays: &[&str],
+    ) -> usize {
+        let needed = needed_ops(s, arrays);
+        self.frame_ops(s, t, view, Some(&needed))
+    }
+
+    fn frame_ops(
+        &mut self,
+        s: &mut Scheduler<'_>,
+        t: i64,
+        view: &[Value; 6],
+        needed: Option<&[bool]>,
+    ) -> usize {
         self.sync_hash(s);
         self.report.ran = 0;
         self.report.issues.clear();
@@ -1756,7 +1777,7 @@ impl Session {
                 self.view_at[k] = stamp;
             }
         }
-        self.run_frame(s);
+        self.run_frame(s, needed);
         self.report.ran
     }
 
@@ -1787,7 +1808,7 @@ impl Session {
         self.items_at = epoch;
     }
 
-    fn run_frame(&mut self, s: &mut Scheduler<'_>) {
+    fn run_frame(&mut self, s: &mut Scheduler<'_>, needed: Option<&[bool]>) {
         if let Some(hook) = s.look_hook {
             hook(&self.look);
         }
@@ -1811,7 +1832,10 @@ impl Session {
                     self.mode == Mode::Clean || self.group_dirty(l, group),
                 )
             };
-            if !dirty || is_check_phase(&s.sealed.ops[op].op.phase) {
+            if !dirty
+                || is_check_phase(&s.sealed.ops[op].op.phase)
+                || needed.is_some_and(|n| !n[op])
+            {
                 continue;
             }
             // An operator with no node in this revision has nothing to visit.
@@ -2840,6 +2864,24 @@ impl Session {
     pub fn hash(&self) -> HashVersion {
         self.hash
     }
+}
+
+fn needed_ops(s: &Scheduler<'_>, arrays: &[&str]) -> Vec<bool> {
+    let mut needed = vec![false; s.sealed.ops.len()];
+    let mut names: Vec<&str> = arrays.to_vec();
+    while let Some(name) = names.pop() {
+        let folded = s.sealed.contributions.get(name).into_iter().flatten();
+        for array in std::iter::once(name).chain(folded.map(String::as_str)) {
+            let Some(&op) = s.writer.get(array) else {
+                continue;
+            };
+            if !needed[op] {
+                needed[op] = true;
+                names.extend(s.sealed.ops[op].op.reads.iter().map(String::as_str));
+            }
+        }
+    }
+    needed
 }
 
 /// The threads a document's independent nodes run on: the options' count in place of its budget
