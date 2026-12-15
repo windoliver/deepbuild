@@ -2,11 +2,12 @@ import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { constants, existsSync, realpathSync } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
 
 import type { NumbersReads } from './numbers-port.js';
 
-import { isAbsolute } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 
 import { AskRefused, duration, HOLD_CHANGE, type Asks } from '@deepbuild/asks';
 
@@ -51,7 +52,7 @@ import { showCall } from './canvas.js';
 
 import { Replicas } from './drive.js';
 
-import { refuse, Refused, refusal, ulid, type CoreOptions, type Refusal } from './wire.js';
+import { MAX_LINE, refuse, Refused, refusal, ulid, type CoreOptions, type Refusal } from './wire.js';
 import type { CallContext, Stamp } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
 import { docCommand, docSpec } from './doc-checks.js';
@@ -233,7 +234,8 @@ export class McpOperations {
         case 'call_action': return await this.callPluginAction(session!, args);
         case 'deep_show': {
           const minted = args.doc === null ? ulid(this.options.services.now()) : undefined;
-          const call = showCall(minted ? { ...args, doc: minted } : args);
+          const given = typeof args.file === 'string' ? { ...args, document: await this.documentInFile(session, args) } : args;
+          const call = showCall(minted ? { ...given, doc: minted } : given);
           // Asked once: a draw or patch asked again would make a second revision, and even a read records the one it shows.
           const shown = asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
           return minted ? { doc: minted, ...shown } : shown;
@@ -383,6 +385,33 @@ export class McpOperations {
     }
     this.stamps.splice(this.stamps.indexOf(bound), 1);
     return bound.session;
+  }
+
+  private async documentInFile(session: string | undefined, args: Obj): Promise<unknown> {
+    const sent = String(args.file);
+    if ((args.document ?? args.patch ?? null) !== null) throw refuse('conflict', '/params/arguments/file', 'Give the whole revision in document or in file, never both, and no patch beside a file.', sent);
+    if (!session) throw refuse('unbound', '/params/arguments/file', 'This deep_show binds to no session, so there is no working folder to read file from.', sent);
+    const missing = () => refuse('not_found', '/params/arguments/file', `No regular file ${sent} in this session's working folder; name a file inside it.`, sent);
+    const cwd = this.options.state().sessions.get(session)?.cwd;
+    const folder = cwd ? await realpath(cwd).catch(() => '') : '';
+    if (!folder) throw missing();
+    const path = await realpath(resolve(folder, sent)).catch(() => '');
+    if (!path || !isUnder(path, folder)) throw missing();
+    let text: string;
+    try {
+      const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) throw missing();
+        if (stat.size > MAX_LINE) throw refuse('too_large', '/params/arguments/file', `${sent} holds ${stat.size} bytes; a revision takes at most ${MAX_LINE}.`, sent);
+        text = await handle.readFile('utf8');
+      } finally { await handle.close(); }
+    } catch (error) { throw error instanceof Refused ? error : missing(); }
+    const notObject = () => refuse('type', '/params/arguments/file', `${sent} holds no JSON object; name a file that holds one JSON object's text.`, sent);
+    let document: unknown;
+    try { document = JSON.parse(text); } catch { throw notObject(); }
+    if (!isObj(document)) throw notObject();
+    return document;
   }
 
   /** The connection a session's deep mcp writes through: writer mcp:<session>, from the binding, never the call. */
