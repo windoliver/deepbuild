@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": ["    const cached = this.saved.cache[key];"],
+      "wrong": ["    const cached = kind === 'atlas.pack' ? undefined : this.saved.cache[key];"]
+    }
+  ]
+}

@@ -510,6 +510,7 @@ struct Track {
     pulses: Vec<Value>,
     /// Each cue that keys it, with the span its keys cover.
     spans: Vec<(usize, String, i64, i64)>,
+    exits: Vec<(i64, i64, Value)>,
 }
 
 /// The channels the list writes, built cue by cue in start order.
@@ -612,10 +613,15 @@ impl<'a> Writer<'a> {
                     seed: self.seed,
                 };
                 let twin = self.twin.as_deref() == c.kind.as_deref();
-                let wrote = verb::apply(entry, &window, twin, &mut |p, t| self.from(p, t))
-                    .map_err(|what| {
-                        refused("out_of_range", format!("{path}/kind"), json!(c.kind), what)
-                    })?;
+                let class = entry.get("class").and_then(Value::as_str);
+                let wrote = if class == Some("enter") {
+                    verb::apply(entry, &window, twin, &mut |p, t| self.entering(p, t))
+                } else {
+                    verb::apply(entry, &window, twin, &mut |p, t| self.from(p, t))
+                }
+                .map_err(|what| {
+                    refused("out_of_range", format!("{path}/kind"), json!(c.kind), what)
+                })?;
                 for (id, value) in wrote.items {
                     derived.insert(id, value);
                 }
@@ -625,7 +631,19 @@ impl<'a> Writer<'a> {
                             path: full,
                             ty,
                             keys,
-                        } => self.key(c, &path, &full, ty, keys)?,
+                        } => {
+                            let first = keys.iter().min_by_key(|k| k.t);
+                            let last = keys.iter().map(|k| k.t).max();
+                            if let (Some("exit"), Some(first), Some(b)) = (class, first, last) {
+                                let exit = (first.t, b, first.value.clone());
+                                self.tracks
+                                    .entry(full.clone())
+                                    .or_default()
+                                    .exits
+                                    .push(exit);
+                            }
+                            self.key(c, &path, &full, ty, keys)?
+                        }
                         verb::Write::Pulse { path: full, pulse } => self.pulse(c, &full, pulse),
                     }
                 }
@@ -705,6 +723,18 @@ impl<'a> Writer<'a> {
         }
         let item = self.items.get(owner)?;
         authored(item, &field).or_else(|| default_of(&field))
+    }
+
+    fn entering(&mut self, full: &str, t: i64) -> Option<Value> {
+        let left = self.tracks.get(full).and_then(|track| {
+            let last = track.keys.iter().filter(|k| k.t <= t).map(|k| k.t).max()?;
+            track
+                .exits
+                .iter()
+                .find(|(a, b, _)| *a <= last && last <= *b)
+                .map(|(.., held)| held.clone())
+        });
+        left.or_else(|| self.from(full, t))
     }
 
     /// Whether anything but this list writes `full` or a path inside it.

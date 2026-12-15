@@ -38,6 +38,7 @@ pub fn modules() -> Vec<Module> {
         deep_canvas_scene3d::building::module(),
         deep_canvas_loop::module(),
         deep_canvas_media::module::module(),
+        deep_canvas_popup::module::module(),
     ]);
     // #549: the net module, on logic: a piece's match plays in the full player too.
     #[cfg(feature = "full")]

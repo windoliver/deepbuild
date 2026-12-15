@@ -1,0 +1,69 @@
+Base 82c5afe74073c49b1d6209f11f1383ca3193f9b6, JS built at that commit (scripts/lease npm run build --workspaces),
+target/debug/deep-show, deep-hook and deep-evidence linked from a build of a byte-identical tree of that commit.
+One run covered both redraft folders, this one and ../4791-redraft-5765/; the summary line counts both.
+Asked 2026-12-15 10:15:23, load averages 17.10 15.43 18.54; granted and started 10:27:39.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-export-redraft-5765/ tests/acceptance/4791-redraft-5765/
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5751-14b46d/<worktree>
+
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820 scope: a document names pack@version, so a re-export uses the same bytes > each pinned version exports its own bytes: the document naming v1 draws red, the one naming v2 draws blue 121541ms
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820 scope: a document names pack@version, so a re-export uses the same bytes > after v2 exists and the upstream changed and the network is gone, v1 re-exports the same bytes twice: no request, no ask 60815ms
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820 scope: a document names pack@version, so a re-export uses the same bytes > a document naming a pack version that is not installed is refused with no PNG, naming the pack, and no other version stands in 109ms
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820.09114f60 AC4: offline, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS > two exports are each BLOCKED with no PNG; together they raised exactly one unblock ask and no authority ask, and nothing was fetched 234ms
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 60364ms
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 60578ms
+
+ Test Files  2 passed (2)
+      Tests  6 passed (6)
+   Start at  10:27:39
+   Duration  313.89s (tests 100%)
+
+exit 0
+Tue Dec 15 10:32:53 PST 2026
+10:32  up 17 days, 11:28, 7 users, load averages: 9.70 16.71 20.31
+
+Every test passed, so the base hub and these tests agree.
+
+An earlier run of this folder, at 10:12:22 on the same base, failed the first two tests: the draft's document gave its
+image@1 item no layer, and the canvas core refused it ("bad_doc" at items/tile/layer). The test was wrong, not the hub;
+the document now declares a `main` layer and the item names it. That run's last two tests passed as above.
+
+== The doctor's asks in such a world
+A probe (not part of the suite, run once under the throttle at the base, asked 10:15:23 and started 10:32:54) opened
+this folder's world, listed the record's asks, closed the pack server and ran the AC4 test's two exports, waited 20 s
+and listed the asks again, marking each whose `proves` starts with "doctor ". In this reading the doctor had raised one
+unblock ask (codex.hooks) before the first step, so a count of the record's unblock asks would read 2 where the
+exports raised 1. Every count in the tests is taken from a mark set just before the step it judges and leaves out the
+doctor's asks, so it reads 1 whether the doctor raised its asks before the mark, as here, or during the step: the
+doctor's app.notifications item fails only while other asks are open (packages/hub/src/doctor-tasks.ts, `stops`), so
+a step that raises an ask can bring one more of the doctor's after the mark. No reading here caught that case.
+
+stdout | doctor.test.ts > probe: the record's asks around the AC4 exports, the doctor's marked
+after the world started (3433 ms): 3 asks, 1 the doctor's
+  ask:01M9XFN7XB09BXP256N1SVJXP9 kind=unblock proves="doctor codex.hooks" doctor=true question="DeepBuild can't check Codex's work: its entries there changed or can't run."
+  ask:01M9XFN9T12B46B82NHR41KMJS kind=authority proves=undefined doctor=false question="Fetch t/tile.png from pack:acme/paints@1.0.0 (https://127.0.0.1:<port>/acme/paints@1.0.0/t/"
+  ask:01M9XFNA7AC2NM77D0R3N660C4 kind=authority proves=undefined doctor=false question="Fetch t/tile.png from pack:acme/paints@2.0.0 (https://127.0.0.1:<port>/acme/paints@2.0.0/t/"
+
+stdout | doctor.test.ts > probe: the record's asks around the AC4 exports, the doctor's marked
+export 1: exit 3:  BLOCKED: deep export: {"status":"BLOCKED","cause":"pack:acme/inks@1.0.0 can't be reached","ask":"ask:01M9XFQ5HB1RDBHQ09FJ4FA0XN","outcome":"refused","code":"asset_blocked","issues":[{"severity":"error","code":"asset.blocked","ids":["i/unfetched.png"],"message":"BLOCKED: {\"status\":\"BLOCKED\",\"cause\":\"pack:acme/inks@1.0.0 can't be reached\",\"ask\":\"ask:01M9XFQ5HB1RDBHQ09FJ4FA0XN\"}"
+export 2: exit 3:  BLOCKED: deep export: {"status":"BLOCKED","cause":"pack:acme/inks@1.0.0 can't be reached","ask":"ask:01M9XFQ5HB1RDBHQ09FJ4FA0XN","outcome":"refused","code":"asset_blocked","issues":[{"severity":"error","code":"asset.blocked","ids":["i/unfetched.png"],"message":"BLOCKED: {\"status\":\"BLOCKED\",\"cause\":\"pack:acme/inks@1.0.0 can't be reached\",\"ask\":\"ask:01M9XFQ5HB1RDBHQ09FJ4FA0XN\"}"
+
+stdout | doctor.test.ts > probe: the record's asks around the AC4 exports, the doctor's marked
+20 s after the two exports: 4 asks in the record, 1 raised since the mark, 0 of them the doctor's
+  ask:01M9XFQ5HB1RDBHQ09FJ4FA0XN kind=unblock proves="pack:acme/inks@1.0.0 reachable" doctor=false question="pack:acme/inks@1.0.0 can't be reached, so i/unfetched.png can't be fetched. Connect this m"
+
+stdout | doctor.test.ts > probe: the record's asks around the AC4 exports, the doctor's marked
+asksSince (the doctor's left out): [{"kind":"unblock","text":"{\"kind\":\"unblock\",\"may_answer\":\"verified_channel\",\"question\":\"pack:acme/inks@1.0.0 can't be reached, so i/unfetched.png can't be fetched. Connect this machine to the network?\",\"options\":[{\"id\":\"done\",\"label\":\"I did it\",\"decision\":\"none\"},{\"id\":\"agent\",\"label\":\"The agent can do it\",\"decision\":\"none\"}"}]
+
+stdout | doctor.test.ts > probe: the record's asks around the AC4 exports, the doctor's marked
+stored i/unfetched.png: undefined
+
+ ✓ doctor.test.ts > probe: the record's asks around the AC4 exports, the doctor's marked 144106ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  10:32:54
+   Duration  144.54s (tests 100%)
+
+exit 0
+Tue Dec 15 10:35:18 PST 2026

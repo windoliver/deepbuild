@@ -54,22 +54,8 @@ const CODES: [&str; 13] = [
     "film.cue_missing",
 ];
 
-/// One text at one frame of a rendition.
-#[derive(Clone, Debug)]
-pub(crate) struct TextAt {
-    /// The item that draws it.
-    pub(crate) item: String,
-    pub(crate) text: String,
-    /// Each glyph's box in the frame's pixels, `[x0, y0, x1, y1]`, and its opacity.
-    pub(crate) boxes: Vec<[f64; 4]>,
-    pub(crate) opacity: Vec<f64>,
-    pub(crate) color: [u8; 3],
-    /// The color it sits on: the topmost solid fill drawn before it under its glyphs' centre,
-    /// else the frame's ground.
-    pub(crate) ground: [u8; 3],
-    /// Its size in the frame's pixels.
-    pub(crate) size: f64,
-}
+mod readouts;
+pub(crate) use readouts::TextAt;
 
 /// One frame of a rendition: its texts, and every item's extent in the frame's pixels.
 #[derive(Default)]
@@ -181,6 +167,7 @@ impl Hub<'_> {
             .filter(|(_, i)| i.pointer("/params/reveal").is_some_and(|r| !r.is_null()))
             .map(|(id, _)| id.clone())
             .collect();
+        let three_d = deep_canvas_scene3d::scene::has_3d(drawn);
         let mut session = self.evaluated(drawn, start);
         let mut view = deep_canvas::schedule::default_view(drawn);
         view[deep_canvas::schedule::REDUCED_MOTION] = Value::Bool(reduced);
@@ -188,8 +175,13 @@ impl Hub<'_> {
         let mut outlines = crate::film_layout::Outlines::new();
         let mut shaper: Option<deep_text::Shaper> = None;
         let mut frames = Vec::with_capacity(count);
+        let mut held = readouts::begin(session.document(), start, three_d && count > 1);
         for k in 0..count {
             let t = start + k as i64 * frame;
+            if let Some(at) = readouts::repeated(&mut held, session.document(), t) {
+                frames.push(self.disclosed_at(drawn, t, at));
+                continue;
+            }
             session.frame(&mut self.sched, t, &view);
             let camera = program.as_deref().and_then(|p| {
                 crate::film::sides(p, drawn, t, reduced).map(|s| {
@@ -233,11 +225,15 @@ impl Hub<'_> {
                 }
             }
             let painted = crate::frames::drawing_of(&self.sched, &session);
-            let at = painted
+            let mut at = painted
                 .as_ref()
                 .and_then(|p| p.drawing.clone())
                 .map(|d| frame_of(&d, view_of, share, &params, &mut outlines, &mut shaper))
                 .unwrap_or_default();
+            if let Some(doc) = session.document().filter(|_| three_d) {
+                let shown = crate::played::at(doc, t);
+                readouts::append(&mut held, &mut at, self.readouts_at(&shown, t));
+            }
             frames.push(self.disclosed_at(drawn, t, at));
         }
         Some(Played {
@@ -251,7 +247,7 @@ impl Hub<'_> {
 
     /// Each text's hold in each rendition, and the texts in a script with no stated rate, BLOCKED
     /// naming it.
-    fn holds(&mut self, drawn: &Value, input: &Value) -> (Vec<HoldOf>, Vec<Value>) {
+    fn holds(&mut self, drawn: &Value, input: &Value) -> (Vec<HoldOf>, Vec<Value>, Option<Played>) {
         let hold = Hold::from_input(input, HOLD_FLOOR);
         // The look's minimum size: its smallest text role, where it gives sizes.
         let look_min = self
@@ -264,6 +260,7 @@ impl Hub<'_> {
         let cards = title_cards(drawn);
         let mut out = Vec::new();
         let mut blocked: Vec<Value> = Vec::new();
+        let mut original = None;
         for (rendition, reduced) in RENDITIONS {
             let Some(played) = self.film_played(drawn, reduced) else {
                 continue;
@@ -301,8 +298,11 @@ impl Hub<'_> {
                     t: played.t(first),
                 });
             }
+            if !reduced {
+                original = Some(played);
+            }
         }
-        (out, blocked)
+        (out, blocked, original)
     }
 
     /// #507: how long a hold at clock `t` must last for the text shown there, by the hold rule
@@ -367,7 +367,7 @@ impl Hub<'_> {
     /// The film audit on one path of a document.
     fn film_audit_path(&mut self, drawn: &Value, input: &Value, brief: Option<&Value>) -> Audited {
         let mut a = Audited::default();
-        let (holds, blocked) = self.holds(drawn, input);
+        let (holds, blocked, played) = self.holds(drawn, input);
         a.blocked.extend(blocked);
         for h in holds.iter().filter(|h| h.held + 1e-9 < h.need) {
             let mut i = issue("film.hold_short", &[&h.item], h.t,
@@ -380,7 +380,6 @@ impl Hub<'_> {
             i["rendition"] = json!(h.rendition);
             a.issues.push(i);
         }
-        let played = self.film_played(drawn, false);
         if let Some(p) = &played {
             a.issues.extend(line_limits(drawn, p));
             a.issues.extend(self.boundaries(drawn, input, p));
@@ -604,7 +603,7 @@ impl Hub<'_> {
         let mut docs = Vec::new();
         for doc in &c.deliverables {
             if let Some(r) = self.query_revision(doc, None) {
-                let (holds, _) = self.holds(&r.drawn, &input);
+                let (holds, _, _) = self.holds(&r.drawn, &input);
                 let session = self.evaluated(&r.drawn, 0);
                 let windows: Vec<(i64, i64)> = crate::film::program_of(&self.sched, &session)
                     .as_deref()
