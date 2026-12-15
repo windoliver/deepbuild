@@ -102,6 +102,7 @@ redraft, never by editing a test):
 | Lock rows for the sample set *(mine)* | In `scripts/fetch-lock.json`, `path` `gltf-samples/<commit>/<path in the repo>`, `url` `https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/<commit>/<path in the repo>`, one for `Models/model-index.json` and one for each file every folder needs |
 | The folder list *(mine)* | `Models/model-index.json` at the pinned commit: each model's `name` × each key of its `variants`; the folder's file is `Models/<name>/<variant>/<variants[variant]>` |
 | Export `contents` row *(mine)* | On the export reply's `receipt`: `{path, kind, state, why}`, `kind` `item` (path the item ID), `clip` (path the clip name) or `attribute` (path `<item>/<attr>` for each key of an item's `params.attrs`); `state` `written` or `listed`, `listed` needs a `why` |
+| Items for kinds with no fixture item *(mine, Redraft)* | `instance@1`: the `swarm` instancer. `mark.bar@1`, `mesh.logic@1`, `mesh.ribbon@1`: the suite's own items, fed by one `logic@1` item `brain` (a 98-byte WebAssembly program the test writes, exporting `memory` of one page, `reads_at` 0, `writes_at` 4096, `init(i64)` and an empty `step(i64)`, stored in the evidence store and declared in `assets` as `brain_program`); a logic-fed instancer `units`; a box `post`. The document requires `logic ^1` and its transport gains `frame_rate: [60, 1]` and a `seed` |
 | The written tint *(mine)* | The instancing node's `EXT_mesh_gpu_instancing.attributes` holds a name matching `/TINT/i` (for example `_TINT`) |
 
 ## Criteria to tests
@@ -149,14 +150,31 @@ not required.
 
 - Kinds of import `contents` rows: the tests read path, state and why only.
 - Which code the 8-influence and KTX2 refusals use.
-- ac5 skips kinds whose `kinds` row has no scene fixture document; if one has a fixture but no item, the test reads
-  `BLOCKED:` naming the kind.
+- ac5 skips kinds whose `kinds` row has no scene fixture document. A kind whose fixture holds no item is placed by
+  this suite's own item for it (see Redraft); any other such kind reads `BLOCKED:` naming it.
 - ac4 checks a folder's main file only, with its external buffers and images read beside it through the validator.
 
 ## What the implementer adds outside this folder
 
 `scripts/gltf-samples.json` (the pinned commit and one row a folder) and the sample set's rows in
 `scripts/fetch-lock.json`, both in the shapes above. Nothing else: no manifest entry, feature, dependency or lane list.
+
+## Redraft
+
+The base run (fresh clone at `9f19506864`, base plus this suite, Linux arm64, Node 24.22.0) ran the other four files
+to failures at their assertions. `ac5-export.test.mjs` did not reach one: it read `BLOCKED: the document holds no
+item of mark.bar@1, mesh.logic@1, mesh.ribbon@1, whose fixtures name no item (instance@1, mark.bar@1, mesh.logic@1,
+mesh.ribbon@1)` at line 129. The `kinds` call gives those kinds an empty fixture: each needs other items (a logic
+item, a logic-fed instancer, two anchors), so none can stand alone.
+
+What changed, in `ac5-export.test.mjs` only: the document now places its own item for each of those kinds, built in
+the shapes the base's own suites and unit tests give them (`mark.bar@1` anchored on a logic-fed `instance@1` with its
+`fill` from a logic column; `mesh.logic@1` reading `positions`, `indices` and `counts` of a logic item with 1 chunk of
+64 vertices and 192 indices; `mesh.ribbon@1` from `mover` to a box `post`), all fed by one `logic@1` item whose
+program the test writes byte by byte (no assembler) and stores in the evidence store. `instance@1` is the `swarm`
+instancer it always had. A kind with neither a fixture item nor an item of this suite's still reads `BLOCKED:`,
+naming it. The criterion, the expected rows (now including `brain`, `units`, `post` and the three new items), the
+1,000-count check, the judges and the twins are unchanged. The other four files are unchanged.
 
 ## The base run
 

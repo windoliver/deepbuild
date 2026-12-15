@@ -41,14 +41,69 @@ function instancer() {
   };
 }
 
+const LOGIC = 'brain';
+const UNITS = 4;
+const MESH_CAPS = { chunks: 1, max_vertices: 64, max_indices: 192 };
+const WRITES = {
+  live: { type: 'bool', count: UNITS }, gen: { type: 'i32', count: UNITS }, pos: { type: 'vec3', count: UNITS }, hp: { type: 'f64', count: UNITS },
+  positions: { type: 'vec3', count: MESH_CAPS.max_vertices }, indices: { type: 'i32', count: MESH_CAPS.max_indices }, counts: { type: 'i32', count: 2 },
+};
+
+function wasmProgram() {
+  const leb = (n) => {
+    const out = [];
+    do {
+      let b = n & 0x7f;
+      n >>>= 7;
+      if (n) b |= 0x80;
+      out.push(b);
+    } while (n);
+    return out;
+  };
+  const name = (text) => [...leb(text.length), ...Buffer.from(text, 'utf8')];
+  const section = (id, body) => [id, ...leb(body.length), ...body];
+  const exports = [['memory', 2, 0], ['reads_at', 3, 0], ['writes_at', 3, 1], ['init', 0, 0], ['step', 0, 1]];
+  return Buffer.from([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    ...section(1, [1, 0x60, 1, 0x7e, 0]),
+    ...section(3, [2, 0, 0]),
+    ...section(5, [1, 1, 1, 1]),
+    ...section(6, [2, 0x7f, 0, 0x41, 0, 0x0b, 0x7f, 0, 0x41, 0x80, 0x20, 0x0b]),
+    ...section(7, [exports.length, ...exports.flatMap(([n, kind, index]) => [...name(n), kind, index])]),
+    ...section(10, [2, 2, 0, 0x0b, 2, 0, 0x0b]),
+  ]);
+}
+
+const fed = (array, as) => ({ array: `${LOGIC}.${array}`, as });
+
+function logicFed(program) {
+  return {
+    [LOGIC]: { kind: 'logic@1', params: { program, step_rate: 60, reads: [], writes: WRITES } },
+    units: { kind: 'instance@1', params: { of: ['seed'], live: fed('live', 'bool'), gen: fed('gen', 'u32'), pos: fed('pos', 'f32') } },
+    post: { kind: 'mark.box@1', params: { size: [0.3, 0.3, 0.3] }, at: { pos: [3, 0.15, 0] } },
+  };
+}
+
+const UNFIXTURED = {
+  'instance@1': () => ({ [SWARM]: null }),
+  'mark.bar@1': (k) => ({ [`k${k}`]: { kind: 'mark.bar@1', params: { anchor: 'units', fill: fed('hp', 'f64'), offset: 12, hide_at: 0.99, role: 'health' } } }),
+  'mesh.logic@1': (k) => ({ [`k${k}`]: { kind: 'mesh.logic@1', params: { logic: LOGIC, ...MESH_CAPS, positions: 'positions', indices: 'indices', counts: 'counts' } } }),
+  'mesh.ribbon@1': (k) => ({ [`k${k}`]: { kind: 'mesh.ribbon@1', params: { from: 'mover', to: 'post', value: 1, scale: 0.05 } } }),
+};
+
 function composed(kinds, hashes) {
-  const items = { cam: CAMERA, mover: { kind: 'mark.box@1', params: { size: [0.5, 0.5, 0.5] }, at: { pos: [0, 0.25, 0] } }, ...instancer() };
+  const items = { cam: CAMERA, mover: { kind: 'mark.box@1', params: { size: [0.5, 0.5, 0.5] }, at: { pos: [0, 0.25, 0] } }, ...instancer(), ...logicFed(hashes.program) };
   const unplaced = [];
   kinds.forEach((row, k) => {
     const fixture = row?.fixture;
     const held = fixture?.document?.items ?? {};
     if (!fixture?.item || !held[fixture.item]) {
-      unplaced.push(row?.kind);
+      const own = UNFIXTURED[row?.kind];
+      if (!own) {
+        unplaced.push(row?.kind);
+        return;
+      }
+      for (const [id, item] of Object.entries(own(k))) if (item) items[id] = item;
       return;
     }
     const ids = new Map(Object.keys(held).filter((id) => id !== 'cam').map((id) => [id, id === fixture.item ? `k${k}` : `k${k}${id.replace(/[^a-z0-9]/gi, '').toLowerCase()}`]));
@@ -63,9 +118,12 @@ function composed(kinds, hashes) {
   Object.entries(items).forEach(([id, item], order) => { withIds[id] = { id, name: id, order: `a${String(order).padStart(4, '0')}`, ...item }; });
   const document = {
     id: 'doc-1995', format: 1, profile: 'scene', title: 'Every kind', description: 'One item of every registered scene kind, a clip and an instancer of 1,000 tinted elements: a #1995 acceptance fixture.',
-    size: [960, 540], camera: 'cam', safe: 24, requires: { modules: { scene3d: '^1', building: '^1' } },
-    assets: { mesh: { sha256: hashes.mesh, kind: 'mesh', license: LICENSE }, picture: { sha256: hashes.image, kind: 'image', license: LICENSE } },
-    transport: { span: '2s' },
+    size: [960, 540], camera: 'cam', safe: 24, seed: 1995, requires: { modules: { scene3d: '^1', building: '^1', logic: '^1' } },
+    assets: {
+      mesh: { sha256: hashes.mesh, kind: 'mesh', license: LICENSE }, picture: { sha256: hashes.image, kind: 'image', license: LICENSE },
+      [`${LOGIC}_program`]: { sha256: hashes.program, license: LICENSE },
+    },
+    transport: { span: '2s', frame_rate: [60, 1] },
     channels: { [CLIP]: { target: 'items/mover/at/pos/0', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '2s', value: 4, interp: 'linear' } } } },
     items: withIds,
   };
@@ -119,14 +177,14 @@ test('AC5 #1995.9ac84644 a document with one item of every registered kind, one 
   judgeFails(instanceProblems(file(999)), '_TINT of node 0 has count 999, not 1000', 'a planted exporter that writes 999 tints');
 
   const evidence = folder();
-  const hashes = { mesh: EVIDENCE_LAYOUT(evidence, meshAsset()), image: EVIDENCE_LAYOUT(evidence, rgbaPng(8, [200, 120, 40, 255])) };
+  const hashes = { mesh: EVIDENCE_LAYOUT(evidence, meshAsset()), image: EVIDENCE_LAYOUT(evidence, rgbaPng(8, [200, 120, 40, 255])), program: EVIDENCE_LAYOUT(evidence, wasmProgram()) };
   const [listing] = showRun(evidence, [{ call: 'kinds' }]);
   const kinds = (Array.isArray(listing?.kinds) ? listing.kinds : []).filter((row) => row?.fixture?.document?.profile === 'scene');
   if (kinds.length < 10) blocked(`deep-show's kinds call lists ${kinds.length} scene kinds with a fixture, too few to hold every registered kind: ${brief(listing, 600)}`);
   const { document, unplaced } = composed(kinds, hashes);
   const placed = new Set(Object.values(document.items).map((item) => item.kind));
   const missing = kinds.map((row) => row.kind).filter((kind) => !placed.has(kind));
-  if (missing.length) blocked(`the document holds no item of ${missing.join(', ')}, whose fixtures name no item (${unplaced.join(', ')})`);
+  if (missing.length) blocked(`the document holds no item of ${missing.join(', ')}: the kinds call gives them no fixture item (${unplaced.join(', ')}) and this suite builds none for them (README: Redraft)`);
 
   const out = join(evidence, 'every-kind.glb');
   const [shown, exported] = showRun(evidence, [
