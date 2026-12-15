@@ -61,12 +61,13 @@ beforeAll(() => {
 const readOf = (rev: JsonValue | undefined, paths: string[], at: string[]): JsonObject =>
   ({ call: 'deep_query', session: ALPHA.id, doc: DOC, ...(typeof rev === 'number' ? { rev } : {}), paths, at, track: BIG.track as unknown as JsonValue });
 
-function readAll(reply: JsonObject, paths: string[], what: string): void {
+function readAll(reply: JsonObject, paths: string[], at: string[], what: string): void {
   const values = isObject(reply['values']) ? reply['values'] : {};
   const keys = isObject(reply['keys']) ? reply['keys'] : {};
-  const short = paths.filter((p) => !Array.isArray(values[p]) || (values[p] as JsonValue[]).length !== TIMES.length || !(values[p] as JsonValue[]).every((v) => typeof v === 'number'));
-  const keyless = paths.filter((p) => !Array.isArray(keys[p]) || (keys[p] as JsonValue[]).length === 0);
-  expect({ short: short.slice(0, 5), keyless: keyless.slice(0, 5) }, `${what}: the read returns a number at each of the ${TIMES.length} times and a content key for every one of the ${paths.length} fields: ${show(reply['code'] ?? reply['issues'] ?? null, 1500)}`).toEqual({ short: [], keyless: [] });
+  const eachTime = (list: JsonValue | undefined, kind: string): boolean => Array.isArray(list) && list.length === at.length && list.every((v) => typeof v === kind);
+  const short = paths.filter((p) => !eachTime(values[p], 'number'));
+  const keyless = paths.filter((p) => !eachTime(keys[p], 'string'));
+  expect({ short: short.slice(0, 5), keyless: keyless.slice(0, 5) }, `${what}: the read returns a number and a content key at each of its ${at.length} times for every one of the ${paths.length} fields: ${show({ code: reply['code'] ?? null, unresolved: reply['unresolved'] ?? null, first: short[0] ?? keyless[0] ?? null, value: values[short[0] ?? keyless[0] ?? ''] ?? null, key: keys[short[0] ?? keyless[0] ?? ''] ?? null }, 1500)}`).toEqual({ short: [], keyless: [] });
 }
 
 async function timedRead(bin: string, packDir: string, what: string): Promise<Reading> {
@@ -76,13 +77,13 @@ async function timedRead(bin: string, packDir: string, what: string): Promise<Re
     expect(shown['outcome'], `${what}: the 128-part board is presented: ${show(shown['issues'] ?? shown, 2000)}`).toBe('presented');
     const paths = Object.keys(diagramOf(shown, what).derived).filter((id) => STATE_OR_ARROW.test(id)).map((id) => `items/${id}/adjust/opacity`).sort();
     expect(paths.length, `${what}: the diagram derives state and arrow items`).toBeGreaterThan(0);
-    readAll(await core.call(readOf(shown['rev'], paths.slice(0, 1), TIMES.slice(0, 1))) as JsonObject, paths.slice(0, 1), `${what}, one field at step 0`);
+    readAll(await core.call(readOf(shown['rev'], paths.slice(0, 1), TIMES.slice(0, 1))) as JsonObject, paths.slice(0, 1), TIMES.slice(0, 1), `${what}, one field at step 0`);
     const start = load();
     const began = performance.now();
     const reply = await core.call(readOf(shown['rev'], paths, TIMES)) as JsonObject;
     const ms = performance.now() - began;
     const end = load();
-    readAll(reply, paths, `${what}, every field at its ${TIMES.length} times`);
+    readAll(reply, paths, TIMES, `${what}, every field at its ${TIMES.length} times`);
     return { ms, paths, load: { start, end } };
   } finally {
     core.close();
