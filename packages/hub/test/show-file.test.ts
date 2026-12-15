@@ -28,7 +28,7 @@ it('deep_show presents the revision a file in the session\'s working folder hold
   expect(edited.changed).toEqual(['bar']);
 }, 120_000);
 
-it('deep_show refuses a file missing, outside the working folder, linked out of it, not a regular file, too large or holding no JSON object, one sent beside a document or patch, and one no session binds', async () => {
+it('deep_show refuses a file missing, outside the working folder, linked out of it, not a regular file, too large or holding no JSON object, one sent with a document or patch, and one no session binds', async () => {
   const w = await agentWorld({ prompt: 'Show me a board.' });
   writeFileSync(join(w.tmp, 'outside.json'), board(60));
   symlinkSync(join(w.tmp, 'outside.json'), join(w.wt.path, 'linked.json'));
@@ -47,8 +47,8 @@ it('deep_show refuses a file missing, outside the working folder, linked out of 
   }
   for (const file of ['notes.json', 'null.json']) expect(await refused({ file }), file).toEqual(['type', '/params/arguments/file']);
   expect(await refused({ file: 'huge.json' })).toEqual(['too_large', '/params/arguments/file']);
-  expect(await refused({ file: 'piece.json', document: board(60) })).toEqual(['conflict', '/params/arguments/file']);
-  expect(await refused({ file: 'piece.json', patch: '{}' })).toEqual(['conflict', '/params/arguments/file']);
+  expect(await refused({ file: 'piece.json', document: board(60) })).toEqual(['unlisted_field', '/params/arguments/document']);
+  expect(await refused({ file: 'piece.json', patch: '{}' })).toEqual(['unlisted_field', '/params/arguments/patch']);
   const unbound = McpProcess.start(w.home, w.wt.path);
   await initialize(unbound);
   const loose = errorOf(await callTool(unbound, 'deep_show', { doc: null, file: 'piece.json', include: ['issues'] }, 60_000), 'deep_show of piece.json bound to no session');

@@ -1,7 +1,7 @@
 export const lessonTools = ['deep_show', 'deep_kinds', 'deep_claim', 'deep_run'];
 
 const outcomes = ['presented', 'applied', 'refused', 'passed', 'failed', 'running', 'ran_nothing', 'invalid', 'inconclusive', 'blocked'];
-const refusals = ['unavailable', 'not_found', 'unconfirmed', 'invalid_arguments', 'ref_unresolved', 'out_of_range', 'unknown_tool', 'too_large', 'timeout', 'unbound', 'conflict', 'type', 'no_session'];
+const refusals = ['unavailable', 'not_found', 'unconfirmed', 'invalid_arguments', 'ref_unresolved', 'out_of_range', 'unknown_tool', 'too_large', 'timeout', 'unbound', 'type', 'unlisted_field', 'no_session'];
 
 export function lessonCalls(entries, allowed) {
   const calls = new Map();
