@@ -5,6 +5,7 @@ use crate::gltf::skinned::{angle_between, trs_matrix, Borrowed, Local, Skeleton,
 
 pub const REST_METRES: f64 = 1e-4;
 pub const REST_DEGREES: f64 = 0.01;
+pub const REST_SCALE: f64 = 1e-4;
 
 fn matrix(l: &Local) -> M34 {
     match l {
@@ -19,7 +20,20 @@ fn rests_agree(a: &Local, b: &Local) -> bool {
         .map(|r| (a[r][3] - b[r][3]).powi(2))
         .sum::<f64>()
         .sqrt();
-    moved <= REST_METRES && angle_between(&a, &b) <= REST_DEGREES
+    let scale = |m: &M34, c: usize| (0..3).map(|r| m[r][c] * m[r][c]).sum::<f64>().sqrt();
+    let scaled = (0..3).all(|c| (scale(&a, c) - scale(&b, c)).abs() <= REST_SCALE);
+    moved <= REST_METRES && scaled && angle_between(&a, &b) <= REST_DEGREES
+}
+
+fn parent_joint(sk: &Skeleton, n: usize) -> Option<&str> {
+    let mut at = sk.parent[n];
+    while let Some(p) = at {
+        if sk.bones[p].joint {
+            return Some(sk.bones[p].id.as_str());
+        }
+        at = sk.parent[p];
+    }
+    None
 }
 
 fn joint_named(sk: &Skeleton, id: &str) -> Option<usize> {
@@ -33,7 +47,9 @@ fn first_differing(target: &Skeleton, source: &Skeleton) -> Option<String> {
             continue;
         }
         match joint_named(source, &bone.id) {
-            Some(m) if rests_agree(&target.rest[n], &source.rest[m]) => {}
+            Some(m)
+                if rests_agree(&target.rest[n], &source.rest[m])
+                    && parent_joint(target, n) == parent_joint(source, m) => {}
             Some(m) if planted("skeleton_mismatch_names_by_position") => {
                 return Some(target.bones.get(m).unwrap_or(bone).id.clone())
             }
@@ -65,3 +81,6 @@ pub fn borrowed(target: &Skeleton, source: Arc<Skeleton>) -> Result<Borrowed, St
         nodes,
     })
 }
+
+#[cfg(test)]
+mod tests;

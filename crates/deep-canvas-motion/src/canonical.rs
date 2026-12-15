@@ -278,7 +278,10 @@ impl deep_canvas::schedule::Canonical for Channel {
             ),
             out,
         );
-        deep_canvas::schedule::Canonical::encode(&(&self.follow, &self.range, &self.add), out);
+        deep_canvas::schedule::Canonical::encode(&(&self.follow, &self.range), out);
+        if !self.add {
+            self.add.encode(out);
+        }
         // #491's layout glide, only on a channel that has one.
         if let Some(glide) = &self.glide {
             glide.encode(out);

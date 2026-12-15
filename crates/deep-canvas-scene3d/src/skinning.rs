@@ -68,6 +68,13 @@ pub fn mapped_skeleton(
         let profile = read(map).ok_or_else(|| "asset_missing".to_string())?;
         let profile: Value = serde_json::from_slice(&profile)
             .map_err(|_| format!("params/sha256: bone_map {map} isn't JSON"))?;
+        if profile
+            .get("asset")
+            .and_then(Value::as_str)
+            .is_some_and(|a| a != sha)
+        {
+            return Err(format!("params/sha256: bone_map {map} maps another asset"));
+        }
         if !crate::gltf::planted("bone_map_ignored") {
             profiled(&mut sk, &profile);
         }
@@ -88,14 +95,24 @@ fn profiled(sk: &mut Skeleton, profile: &Value) {
         .filter_map(|(id, b)| Some((b.get("node")?.as_u64()? as usize, id.clone())))
         .filter(|(n, _)| *n < sk.bones.len())
         .collect();
-    let taken: Vec<&String> = named.iter().map(|(_, id)| id).collect();
-    for (n, bone) in sk.bones.iter_mut().enumerate() {
-        if taken.contains(&&bone.id) && !named.iter().any(|(m, _)| *m == n) {
-            bone.id = format!("{}_{n}", bone.id);
+    let mut ids: Vec<String> = sk.bones.iter().map(|b| b.id.clone()).collect();
+    for (n, id) in &named {
+        ids[*n] = id.clone();
+    }
+    for n in 0..ids.len() {
+        if named.iter().any(|(m, _)| *m == n) {
+            continue;
+        }
+        while ids
+            .iter()
+            .enumerate()
+            .any(|(k, id)| k != n && *id == ids[n])
+        {
+            ids[n] = format!("{}_{n}", ids[n]);
         }
     }
-    for (n, id) in named {
-        sk.bones[n].id = id;
+    for (bone, id) in sk.bones.iter_mut().zip(ids) {
+        bone.id = id;
     }
 }
 
@@ -166,6 +183,8 @@ pub fn posed(
     (program, t): (&Program, i64),
 ) -> Result<Option<Posed>, String> {
     let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
+    bone_channels::resolved(program, item, &skeleton)?;
+    sources_agree(read, program, item, (sha, assets, &skeleton))?;
     if skeleton.skinned.is_empty() && skeleton.clips.is_empty() {
         return Ok(None);
     }
@@ -180,7 +199,7 @@ pub fn posed(
         false => plays_of(read, (program, t), item, (sha, assets, &skeleton))?,
     };
     let mut locals = skeleton.locals(&plays);
-    bone_channels::apply(program, t, item, &skeleton, &mut locals)?;
+    bone_channels::apply(program, t, item, &skeleton, &mut locals);
     let moves = !plays.is_empty() || skeleton.locals(&[]) != locals;
     if skeleton.skinned.is_empty() && !moves {
         return Ok(None);
@@ -202,6 +221,24 @@ pub fn posed(
         moves,
         cpu_us,
     }))
+}
+
+fn sources_agree(
+    read: Assets<'_>,
+    program: &Program,
+    item: &str,
+    (sha, assets, skeleton): (&str, Option<&Value>, &Arc<Skeleton>),
+) -> Result<(), String> {
+    let motion = &program.motion;
+    let bound = (motion.placements.iter())
+        .filter(|p| p.bindings.iter().any(|b| b.item == item))
+        .filter_map(|p| motion.clip(&p.clip)?.sha.as_deref());
+    for other in bound.filter(|other| *other != sha) {
+        let source = mapped_skeleton(read, other, bone_map_of(assets, other))?;
+        borrowed::borrowed(skeleton, source)
+            .map_err(|bone| format!("skeleton_mismatch: {bone}"))?;
+    }
+    Ok(())
 }
 
 pub fn plays_of(
