@@ -396,15 +396,22 @@ fn run_check(
             "not a string",
         ));
     }
-    // A pack's name is a kind family of its own: one a canvas module registers, or a module's
-    // name, would capture that module's kinds.
-    if sealed.module(&id.name).is_some()
-        || sealed
-            .kinds_ref()
-            .entries()
-            .iter()
-            .any(|e| e.family == id.name)
-    {
+    // A pack's name is a kind family of its own: a module's name, or a recipe or kind of the pack
+    // naming a kind a canvas module registers in that family, would capture that module's kinds.
+    // A family a module shares stays open to a pack's other kinds, as `ui.radial@1` beside the
+    // input module's `ui.scroll@1` (#1471).
+    let registered: BTreeSet<&str> = (sealed.kinds_ref().entries().iter())
+        .filter(|e| e.family == id.name)
+        .map(|e| e.name)
+        .collect();
+    let family = format!("{}.", id.name);
+    let captures = ["recipes", "kinds"]
+        .iter()
+        .filter_map(|section| fields.get(*section).and_then(Value::as_object))
+        .flat_map(|section| section.keys())
+        .map(|key| key.split_once('@').map_or(key.as_str(), |(full, _)| full))
+        .any(|full| registered.contains(full.strip_prefix(&family).unwrap_or(full)));
+    if sealed.module(&id.name).is_some() || captures {
         issues.push(bad(
             "name",
             json!(id.name),
