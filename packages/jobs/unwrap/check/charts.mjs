@@ -16,12 +16,12 @@ function placedMesh(bytes, what) {
   return { glb, items };
 }
 
-function readInput(bytes) {
+export function readInput(bytes) {
   const { glb, items } = placedMesh(bytes, 'input mesh');
   return { ...flatten(primitivesOf(glb, items[0].mesh)), items };
 }
 
-function readOutput(bytes, input) {
+export function readOutput(bytes, input) {
   const { glb, items } = placedMesh(bytes, 'output mesh');
   const parts = [];
   const within = [];
@@ -45,7 +45,7 @@ function sameBits(a, b) {
   return a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => Object.is(x, b[i])));
 }
 
-function clip(subject, [a, b, c]) {
+export function clip(subject, [a, b, c]) {
   const turn = signed([a, b, c]) >= 0 ? 1 : -1;
   let poly = subject;
   for (const [p, q] of [[a, b], [b, c], [c, a]]) {
@@ -93,7 +93,7 @@ function inside(pt, tri) {
   return [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]].every(([a, b]) => s * signed([a, b, pt]) >= 0);
 }
 
-function triangleDistance(t1, t2) {
+export function triangleDistance(t1, t2) {
   if (t1.some((p) => inside(p, t2)) || t2.some((p) => inside(p, t1))) return 0;
   let best = Infinity;
   for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) best = Math.min(best, segmentDistance(t1[i], t1[(i + 1) % 3], t2[j], t2[(j + 1) % 3]));
@@ -138,7 +138,7 @@ function nearPairs(boxes, owner, gap) {
 }
 const near = (a, b, gap) => a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3];
 
-function chartsOf(faces, live) {
+export function chartsOf(faces, live) {
   const parent = faces.map((_, i) => i);
   const root = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   const owner = new Map();

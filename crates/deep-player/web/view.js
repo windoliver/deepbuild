@@ -1,15 +1,12 @@
-const STILL_MS = 500;
-
-const made = (tag, attrs = {}, text) => {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
-
-const wheeled = (e) => e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
-
-export function viewer({ host, canvas, player, draw, notice, box, free }) {
+function viewer({ host, canvas, player, draw, notice, box, free }) {
+  const STILL_MS = 500;
+  const made = (tag, attrs = {}, text) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const wheeled = (e) => e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
   let timer = null;
   let pressed = null;
   let frame = null;

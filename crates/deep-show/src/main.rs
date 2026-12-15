@@ -1034,7 +1034,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     Some(placement::Display {
                         uuid: d.get("uuid")?.as_str()?.to_string(),
                         bounds: rect(d.get("bounds"))?,
-                        // At least one flick per frame.
                         refresh_hz: d
                             .get("refresh_hz")?
                             .as_i64()
@@ -1237,6 +1236,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reply_without_digest" => Planted::ReplyWithoutDigest,
                 "reads_wasm_bytes" => Planted::ReadsWasmBytes,
                 "start_on_at_first_frame" => Planted::StartOnAtFirstFrame,
+                "prove_reads_current_choice" => Planted::ProveReadsCurrentChoice,
+                "hatch_seed_follows_playback" => Planted::HatchSeedFollowsPlayback,
                 "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
                 "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
                 "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
@@ -1869,7 +1870,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
         ]);
     }
     if set >= BuildSet::R2 {
-        // Issue #402: the cell grid, on the text module.
         out.push(deep_canvas_cells::module::module());
         // Issue #421: `test-scene3d-tie-by-order` holds the planted implementation in its place.
         #[cfg(feature = "test-scene3d-tie-by-order")]

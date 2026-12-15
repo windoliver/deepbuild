@@ -193,8 +193,11 @@ mod tests {
             &json!({"roles": {"ink": "#202020", "accent": "#1aa3c8", "ground": "#000000"}}),
         )
         .expect("a look");
-        let mut pictures =
-            crate::insets::Pictures::new(&Default::default(), look.roles.clone(), false);
+        let mut pictures = crate::insets::Pictures::new(
+            &Default::default(),
+            (look.roles.clone(), Default::default()),
+            false,
+        );
         let mut pages = Kept::new(&GAUGE);
         let mut page_of = |doc: &Value| {
             let mut scene = deep_canvas_scene3d::scene::evaluate(doc, 0, &look, &mut Labels::new())

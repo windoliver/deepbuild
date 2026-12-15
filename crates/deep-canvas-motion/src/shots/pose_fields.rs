@@ -1069,3 +1069,69 @@ impl Plan {
         best.1
     }
 }
+
+pub fn posed(doc: &Value, t: i64) -> Option<Value> {
+    posed_in(doc, t, t)
+}
+
+pub fn posed_in(doc: &Value, t: i64, at: i64) -> Option<Value> {
+    doc.get("shots")?.as_object()?;
+    let program = Program::compile(doc.as_object()?).ok()?;
+    let mut state = program.state();
+    program.evaluate(at, Validity::Full, &mut state);
+    posed_at(doc, t, &program, &state)
+}
+
+pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option<Value> {
+    let shots = doc.get("shots")?.as_object()?;
+    let staged = doc
+        .get("controls")
+        .and_then(Value::as_object)
+        .is_some_and(|c| {
+            c.values().any(|c| {
+                c.get("stages")
+                    .and_then(Value::as_object)
+                    .is_some_and(|s| s.values().any(|s| s.get("shot").is_some()))
+            })
+        });
+    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
+        return None;
+    }
+    let plan = program.shots.as_deref()?;
+    let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
+    let id = plan.cameras[cam].id.as_str();
+    let keyed = |c: usize| plan.keyed_pose(c, program, state);
+    let pose = plan
+        .sampled(
+            cam,
+            (t, state.t),
+            &At {
+                reduced: false,
+                planted: Planted::None,
+                indexed: None,
+                keyed: &keyed,
+            },
+        )
+        .pose;
+    let mut out = doc.clone();
+    out["camera"] = json!(id);
+    let params = out
+        .pointer_mut(&format!("/items/{id}/params"))?
+        .as_object_mut()?;
+    for k in ["orbit", "view_width", "kick"] {
+        params.remove(k);
+    }
+    if !pose.flat {
+        params.insert("position".into(), json!(pose.position));
+    }
+    params.insert("target".into(), json!(pose.target));
+    params.insert("roll".into(), json!(pose.roll));
+    if pose.perspective() {
+        if !params.contains_key("lens") {
+            params.insert("fov".into(), json!(pose.fov));
+        }
+    } else {
+        params.insert("view_width".into(), json!(pose.view_width));
+    }
+    Some(out)
+}

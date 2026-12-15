@@ -1,0 +1,50 @@
+[
+  {
+    "name": "motion_01_hop.mp4",
+    "bytes": 4697862,
+    "sha256": "86b5b1a8f7b603c4f64002902e5b5a133c87493b907ab7f30fcebe176d88fccd",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_01_hop.png",
+    "bytes": 11355,
+    "sha256": "666d43aa9184d54a0d0d737ce23d0ce481c72b4401e5e130a94481bd6dc11b15",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_02_lanterns.mp4",
+    "bytes": 4828794,
+    "sha256": "1e2d30b9280de0cd60f914c46a7976e694265f2130c73a1ad0c14cd40c04a8cd",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_02_lanterns.png",
+    "bytes": 16191,
+    "sha256": "6472c25c31e1eae1e629f952886dfe74ff1c3de13cf1cfb65d1ec6501bdfe5e3",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_03_crane.mp4",
+    "bytes": 4714783,
+    "sha256": "debd47ab1b5c14fee2c9a23d1aa2b215798de36465ba4d64d458603af4bbe638",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_03_crane.png",
+    "bytes": 7454,
+    "sha256": "672ca05e91891d7fc457ecfa1f06c259d512730f8c50fc11a82fdcdf97d95eb7",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_04_bloom.mp4",
+    "bytes": 4695431,
+    "sha256": "102d7c64dfad3e0cb40232477ee2236155ac7d449acafc8612163f99401f073b",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  },
+  {
+    "name": "motion_04_bloom.png",
+    "bytes": 11825,
+    "sha256": "418cbe95cba7ba03d1c9f02152afb7e1b6a51c60d4d0c6fca4fffbbc59bfca6e",
+    "commit": "a2deeecede2b42e1e4b173939ffb5303de85be25"
+  }
+]

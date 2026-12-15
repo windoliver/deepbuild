@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { checkCharts } from './check/charts.mjs';
+import { constraintErrors, refusals } from './check/constraints.mjs';
 import { held } from './check/shading.mjs';
 
 const PARAMS = {
@@ -11,6 +12,11 @@ const PARAMS = {
     resolution: { type: 'integer', minimum: 1, maximum: 65536 },
     rotate_charts: { type: 'boolean', default: true },
     by_material: { type: 'boolean', default: false },
+    pins: {
+      type: 'array', maxItems: 256,
+      items: { type: 'object', properties: { vertex: { type: 'integer', minimum: 0 }, uv: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 } }, required: ['vertex', 'uv'], additionalProperties: false },
+    },
+    lock: { type: 'array', items: { type: 'integer', minimum: 0 } },
   },
   required: ['uv', 'texel_density', 'resolution'],
   additionalProperties: false,
@@ -50,11 +56,15 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('unwrap.charts', check('unwrap.charts', 'check/charts.mjs', (spec) => ({
     found: checkCharts(spec.job.params, bytes(spec.job.inputs?.mesh), { mesh: bytes(spec.outputs?.mesh), receipt: bytes(spec.outputs?.receipt) }),
   })));
+  await deep.registerCheck('unwrap.refusals', check('unwrap.refusals', 'check/constraints.mjs', (spec) => ({ found: refusals(spec.job.params, bytes(spec.job.inputs?.mesh)) })));
+  await deep.registerCheck('unwrap.constraints', check('unwrap.constraints', 'check/constraints.mjs', (spec) => constraintErrors(spec.job.params, bytes(spec.job.inputs?.mesh), { mesh: bytes(spec.outputs?.mesh) })));
   await deep.registerJob('unwrap', {
     schema: { params: PARAMS, inputs: { mesh: MESH } },
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
-    output_checks: ['unwrap.shading', 'unwrap.charts'],
+    output_checks: ['unwrap.shading', 'unwrap.constraints', 'unwrap.charts'],
+    refusals: ['unwrap.refusals'],
+    honoured: ['pins', 'lock'],
     qualification: {
       fixtures: [{ name: 'unit-plane', params: FIXTURE_PARAMS, inputs: { mesh: FIXTURE_MESH }, expect: { receipt: `${FIXTURE_RECEIPT}\n` } }],
     },
@@ -63,6 +73,7 @@ export default async function (deep: any): Promise<void> {
     tool: 'planar-unwrap@1.0.0',
     params: PARAMS,
     run: { dir: 'tool', entry: 'unwrap.mjs' },
+    honours: ['pins', 'lock'],
     qualification: { same_bytes: true },
   });
   await deep.registerJobTool('unwrap', {

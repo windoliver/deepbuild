@@ -40,8 +40,12 @@ use super::gzip::{gunzip, gzip};
 use super::{temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
-const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
-const VIEW: &str = include_str!("../../../deep-player/web/view.js");
+const ELEMENT: &str = concat!(
+    include_str!("../../../deep-player/web/figure.js"),
+    include_str!("../../../deep-player/web/refusals.js"),
+    include_str!("../../../deep-player/web/view.js"),
+    include_str!("../../../deep-player/web/element.js")
+);
 const ADDS_FILE: &str =
     "    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);\n";
 
@@ -564,16 +568,13 @@ fn index_html(
     (title, card): (&str, Option<&share::Written>),
     manifest: &Value,
     glue: (&str, &[u8]),
-    view: (&str, &[u8]),
     element: (&str, &[u8]),
     stamp: Option<String>,
     relay: Option<&str>,
     sources: &[Value],
 ) -> String {
-    let map = json!({"imports": {"deep-player-glue": format!("./{}", glue.0),
-                                 "deep-player-view": format!("./{}", view.0)},
-                     "integrity": {format!("./{}", glue.0): integrity(glue.1),
-                                   format!("./{}", view.0): integrity(view.1)}})
+    let map = json!({"imports": {"deep-player-glue": format!("./{}", glue.0)},
+                     "integrity": {format!("./{}", glue.0): integrity(glue.1)}})
     .to_string();
     // #549: a piece whose net item declares a relay may reach that one host, and no other.
     let relay = relay
@@ -681,20 +682,14 @@ fn element(guard: Option<Guard>) -> String {
             "    this.querySelector('[data-deep-unstarted]')?.remove();\n",
             "",
         ),
-        _ => ELEMENT.to_string(),
-    }
-}
-
-fn view_script(guard: Option<Guard>) -> String {
-    match guard {
-        Some(Guard::WebViewPushesHistory) => VIEW
+        Some(Guard::WebViewPushesHistory) => ELEMENT
             .replace("    timer = setTimeout(write, STILL_MS);", "    write();")
             .replace("history.replaceState(", "history.pushState("),
-        Some(Guard::WebViewSetsControl) => VIEW.replace(
+        Some(Guard::WebViewSetsControl) => ELEMENT.replace(
             "      const clamps = JSON.parse(player.view_read(text));\n",
             "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
         ),
-        _ => VIEW.to_string(),
+        _ => ELEMENT.to_string(),
     }
 }
 
@@ -1030,8 +1025,6 @@ impl Hub<'_> {
             _ => super::web_sound::planted_element(element(guard), guard),
         };
         let (element_path, _) = files.put(element.clone().into_bytes(), Some("js"), Map::new());
-        let view = view_script(guard);
-        let (view_path, _) = files.put(view.clone().into_bytes(), Some("js"), Map::new());
         let heard = sound.map(|carried| carried.put(&mut files, guard));
         // The document as the app's frames draw it, and the recorded input track as the hub holds
         // it (#1164's `track` call), its bytes the ones its hash is of, so it is the app's by hash.
@@ -1142,7 +1135,6 @@ impl Hub<'_> {
         let kept = [
             glue_path.as_str(),
             element_path.as_str(),
-            view_path.as_str(),
             player_kept.as_str(),
             worklet,
         ];
@@ -1159,7 +1151,7 @@ impl Hub<'_> {
         let listed: Vec<Value> = files
             .by_path
             .iter()
-            .filter(|(p, _)| ![&element_path, &glue_path, &view_path].contains(p))
+            .filter(|(p, _)| **p != element_path && **p != glue_path)
             .map(|(p, (b, marks))| {
                 let mut f = json!({"path": p, "sha256": sha256_hex(b)});
                 if let Some(i) = marks.get("inflated") {
@@ -1210,7 +1202,6 @@ impl Hub<'_> {
             (title, shared.as_ref().map(|s| &s.written)),
             &manifest,
             (&glue_path, &glue),
-            (&view_path, view.as_bytes()),
             (&element_path, element.as_bytes()),
             stamp,
             deep_net::Config::of(doc)
@@ -1231,8 +1222,6 @@ impl Hub<'_> {
         );
         let glue_sha = sha256_hex(&files.by_path[&glue_path].0);
         name(&glue_path, &glue_sha, "the player's page glue".into());
-        let view_sha = sha256_hex(view.as_bytes());
-        name(&view_path, &view_sha, "the player's view controls".into());
         for f in &fonts {
             let (file, sha) = (f["file"].as_str(), f["sha256"].as_str().unwrap_or("-"));
             if let (Some(file), Some(path)) = (file, files.path_of(sha)) {

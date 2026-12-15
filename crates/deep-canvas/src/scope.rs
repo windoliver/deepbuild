@@ -388,6 +388,7 @@ pub struct Scope {
     text: Option<TextRange>,
     glide: glide::Glide,
     follow: Option<follow::Follow>,
+    size: Option<[f64; 2]>,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -547,6 +548,10 @@ impl Scope {
             text: None,
             glide: Default::default(),
             follow: None,
+            size: member(doc, "size")
+                .and_then(Value::as_array)
+                .and_then(|s| Some([s.first()?.as_f64()?, s.get(1)?.as_f64()?]))
+                .filter(|s| s[0] > 0.0 && s[1] > 0.0),
         })
     }
 
@@ -815,8 +820,27 @@ impl Scope {
         true
     }
 
+    fn fitted(&self, room: [f64; 2]) -> [f64; 2] {
+        let Some(size) = self.size else {
+            return room;
+        };
+        let k = (room[0] / size[0]).min(room[1] / size[1]);
+        [size[0] * k, size[1] * k]
+    }
+
     pub fn pose(&self) -> Pose {
         self.spec.pose(&self.rig, &self.offsets)
+    }
+
+    pub fn shot_camera(&mut self, posed: Option<&Map<String, Value>>) -> Result<(), Refused> {
+        let Some(params) = posed else {
+            return Ok(());
+        };
+        let path = "camera/params";
+        let spec = Spec::read(&with_defaults("camera@1", params), path)?;
+        self.rig = spec.rig(path)?;
+        self.spec = spec;
+        Ok(())
     }
 
     /// The panel moved to `panel` (window px) on a display of `display` px: a view popped out
@@ -978,7 +1002,8 @@ impl Scope {
                 .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)));
         }
         let r = self.rect();
-        let view = Projector::new(&self.pose(), [r[2], r[3]], [r[2], r[3]]);
+        let frame = self.fitted([r[2], r[3]]);
+        let view = Projector::new(&self.pose(), frame, frame);
         let at = [p[0] - r[0], p[1] - r[1]];
         let mut best: Option<(f64, &Target)> = None;
         for t in all.iter().rev() {

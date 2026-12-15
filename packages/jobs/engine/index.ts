@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { plain } from './check/decode.mjs';
 import { checkCompressed, checkFrames, checkLevels } from './check/mesh.mjs';
 import { held } from './check/shading.mjs';
+import { checkTangents } from './check/tangents.mjs';
 import { checkColor, checkDecode, checkGltf, checkPacked } from './check/textures.mjs';
 
 const MESH = { media: 'model/gltf-binary' };
@@ -92,6 +93,7 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'compress.shading', 'check/shading.mjs', async (_p, s) => held('compress', [['mesh', await plain(bytes(s.job?.inputs?.mesh))]], [['mesh', await plain(bytes(s.outputs?.mesh))]], s.job?.plant));
   await check(deep, 'simplify.levels', 'check/mesh.mjs', (p, s) => checkLevels(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
   await check(deep, 'tangents.frame', 'check/mesh.mjs', (p, s) => checkFrames(p, decoded(s.outputs)));
+  await check(deep, 'geometry.tangents', 'check/tangents.mjs', (p, s) => checkTangents(p, decoded(s.outputs)));
   await check(deep, 'pack.channels', 'check/textures.mjs', (p, s) => checkPacked(p, lists(s.job?.inputs), decoded(s.outputs)));
   await check(deep, 'texture.encode.color', 'check/textures.mjs', (p, s) => checkColor(p, lists(s.job?.inputs), decoded(s.outputs)));
   await check(deep, 'texture.encode.gltf', 'check/textures.mjs', (p, s) => checkGltf(p, lists(s.job?.inputs), decoded(s.outputs)));
@@ -101,7 +103,7 @@ export default async function (deep: any): Promise<void> {
   const kinds = [
     { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.0', dir: 'simplify' }],
       fixtures: [{ name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } }] },
-    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['tangents.frame'], delta: { mesh: 'tangent_angle' }, tools: [{ tool: 'mikktspace@1.0.0', dir: 'tangents' }],
+    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['geometry.tangents', 'tangents.frame'], delta: { mesh: 'tangent_angle' }, tools: [{ tool: 'mikktspace@1.0.0', dir: 'tangents' }],
       fixtures: [{ name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } }] },
     { kind: 'pack', params: PACK, inputs: Object.fromEntries(MAP_NAMES.map((m) => [m, PNG])), outputs: { orm: { media: 'image/png' }, mask_map: { media: 'image/png' }, receipt: JSON_OUT }, checks: ['pack.channels'], delta: { orm: 'texel_difference', mask_map: 'texel_difference' }, tools: [{ tool: 'deep-pack@1.0.0', dir: 'pack' }],
       fixtures: [{ name: 'grey', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { metallic: [fixture('grey.png')], roughness: [fixture('grey.png')] }, expect: { receipt: expected('pack.receipt.json') } }] },

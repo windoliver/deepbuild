@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/png.mjs": [
+    {
+      "find": ["  return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflated(raw)), chunk('IEND', Buffer.alloc(0))]);"],
+      "wrong": ["  return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflated(raw)), chunk('IEND', Buffer.alloc(0)), Buffer.alloc(process.platform === 'darwin' ? 1 : 0)]);"]
+    }
+  ]
+}
