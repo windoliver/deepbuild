@@ -278,11 +278,12 @@ impl Hub<'_> {
                 .filter(|issue| issue["code"] == "unintended_removal")
                 .flat_map(|issue| issue["ids"].as_array().into_iter().flatten())
                 .filter_map(|id| id.as_str().map(str::to_string))
+                .filter(|id| !removes.contains(id))
                 .collect();
-            if left_out.is_empty() || !removes.is_empty() {
+            if left_out.is_empty() {
                 break shown;
             }
-            removes = left_out;
+            removes.extend(left_out);
         };
         let form = self.forms.get(&doc).cloned();
         let Some(form) = form.filter(|_| shown["outcome"] == "presented") else {
