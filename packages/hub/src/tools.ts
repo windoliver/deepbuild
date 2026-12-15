@@ -89,7 +89,8 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
   deep_run: object({ check: str('A check the repo\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
   deep_show: object({
     doc: maybe(str('The document, by the doc ID the hub minted for your claim, ask or prompt, or one an earlier reply\'s doc gave; null to start a new document, whose ID the reply\'s doc gives.', '^[0-9A-Za-z]{26}$')),
-    document: maybe(str('A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back.')),
+    document: maybe(str('A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or file, or for a render-back.')),
+    file: maybe(str('A whole revision held in a file in your working folder, by its path there: the hub reads its JSON text as the file stands at this call, in place of document. null for none.')),
     patch: maybe(str('A patch to the document, as a JSON object or as one string holding its JSON text, instead of a whole revision; null for none.')),
     dry_run: maybe({ type: 'boolean', description: 'true to check document or patch without keeping it: the reply carries its issues and the current rev, and no revision is made. null for false.' }),
     removes: maybe({ type: 'array', items: str(), description: 'Each ID the whole revision leaves out on purpose; an ID left out and not named here is refused.' }),
