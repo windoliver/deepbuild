@@ -64,8 +64,6 @@ export function useDrive(): void {
   }, 60_000);
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 function envWithoutDeepSettings(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) if (!key.startsWith('DEEP_')) env[key] = value;
@@ -132,6 +130,7 @@ export class Replica {
   private next(ms: number): Promise<Json> {
     if (this.exited) return Promise.resolve({ exited: true });
     return new Promise((resolve) => {
+      // deadline: a replica that never answers fails the call as BLOCKED instead of hanging the file
       const timer = setTimeout(() => resolve({ timedOut: ms }), ms);
       this.waiting.push((line) => {
         clearTimeout(timer);
@@ -173,8 +172,16 @@ export class Replica {
     } catch {
       return;
     }
-    const deadline = Date.now() + 5_000;
-    while (!this.exited && Date.now() < deadline) await sleep(20);
+    if (!this.exited) {
+      await new Promise<void>((resolve) => {
+        // deadline: a replica that ignores its closed stdin is killed by its PID instead of hanging the file
+        const timer = setTimeout(resolve, 5_000);
+        this.child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
     if (!this.exited && this.child.pid) {
       try {
         process.kill(this.child.pid, 'SIGKILL');
