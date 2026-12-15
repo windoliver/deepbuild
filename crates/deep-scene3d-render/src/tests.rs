@@ -832,3 +832,60 @@ fn an_outlined_mesh_follows_the_eye_the_solid_and_its_shape_on_seek() {
     }
     assert!(outputs[0] == outputs[4]);
 }
+
+#[test]
+fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#186493","ground":"#000000"}})).unwrap();
+    let (camera, channels) = orbiting_camera();
+    let doc = stamped(
+        &[
+            ("cam", camera),
+            (
+                "sun",
+                json!({"kind":"light.sun@1","at":{"rot":[-40,30,0]},"params":{"angle":8,"shadow":true,"illuminance":3,"color":[1,1,1]}}),
+            ),
+            (
+                "clay",
+                json!({"kind":"material@1","params":{"base_color":[0.8,0.8,0.8,1],"roughness":0.8}}),
+            ),
+            (
+                "floor",
+                json!({"kind":"mark.box@1","params":{"size":[20,0.1,20]},"material":"clay"}),
+            ),
+            (
+                "block",
+                json!({"kind":"mark.box@1","at":{"pos":[0,1.6,0]},"params":{"size":3},"material":"clay"}),
+            ),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["block"],"cap":{"role":"accent"},"class":"document","planes":[{"normal":[0,0,1],"offset":0}]}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let scene = frames.scene();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
+    let tent = draw(&mut renderer, scene);
+    let mut wide = scene.clone();
+    wide.shadowing.soft = deep_canvas_scene3d::light::Shadowing::named().soft;
+    for pcss in [true, false] {
+        wide.shadowing.soft.as_mut().unwrap().pcss = pcss;
+        let filtered = draw(&mut renderer, &wide);
+        assert!(filtered != tent);
+        assert!(filtered == draw(&mut Renderer::new(&device, Planted::default()), &wide));
+        let built = renderer.pipelines();
+        assert!(tent == draw(&mut renderer, scene));
+        assert_eq!(renderer.pipelines(), built);
+    }
+    assert!(device.take_raised().is_empty());
+    assert!(renderer.compiled_names().contains(&"scene3d.cut"));
+    assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
+}
