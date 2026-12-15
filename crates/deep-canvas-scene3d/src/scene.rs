@@ -20,6 +20,7 @@ use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use deep_text::Role;
 use serde_json::{Map, Value};
 
+use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
@@ -1832,40 +1833,40 @@ fn evaluate_one(
                     || k == "fixture.skin@1" =>
                 {
                     let (mesh, shared) = match (k, assets) {
-                        ("mesh.asset@1", Some(read)) => asset_mesh(read, id, params, item)?,
+                        ("mesh.asset@1", Some(read)) => {
+                            let (mesh, key) = asset_mesh(read, id, params, item)?;
+                            (mesh.into(), key)
+                        }
                         // #419's stand-ins: a pre-skin per time, and a sequence's frame at t.
-                        ("fixture.skin@1", _) => (crate::fixtures::skin(params, &path)?, None),
-                        ("mesh.sequence@1", Some(read)) => {
-                            (crate::fixtures::sequence(params, t, &path, read)?, None)
+                        ("fixture.skin@1", _) => {
+                            (crate::fixtures::skin(params, &path)?.into(), None)
                         }
-                        _ => {
-                            let mesh = crate::contributed::built(
-                                &ask,
-                                (doc, id, item),
-                                seconds,
-                                outlines,
-                            )?;
-                            (mesh, None)
-                        }
+                        ("mesh.sequence@1", Some(read)) => (
+                            crate::fixtures::sequence(params, t, &path, read)?.into(),
+                            None,
+                        ),
+                        _ => (
+                            crate::contributed::built(&ask, (doc, id, item), seconds, outlines)?,
+                            None,
+                        ),
                     };
                     if mesh.triangles() == 0 {
                         continue;
                     }
                     // #224: a surface's per-vertex colors through the look.
-                    let mesh = match k {
-                        "surface@1" => crate::surface::tinted(mesh, params, look, &path)?,
-                        _ => mesh,
+                    let mesh = if k == "surface@1" {
+                        crate::surface::tinted(
+                            Arc::unwrap_or_clone(mesh.mesh),
+                            params,
+                            look,
+                            &path,
+                        )?
+                        .into()
+                    } else {
+                        mesh
                     };
                     let model = world(&items, id);
-                    let [lo, hi] = mesh.bounds();
-                    for c in 0..8 {
-                        let p = [
-                            if c & 1 == 0 { lo[0] } else { hi[0] },
-                            if c & 2 == 0 { lo[1] } else { hi[1] },
-                            if c & 4 == 0 { lo[2] } else { hi[2] },
-                        ];
-                        bounds.push(apply(&model, p));
-                    }
+                    bounds.extend(bounds_corners(&model, mesh.bounds()));
                     // Equal meshes, and items naming one asset and node, share one mesh.
                     let unswayed = ask.shape(id, k, &mesh, shared.as_deref());
                     // A swaying mesh moves per instance on the GPU (#2016).
@@ -1882,10 +1883,9 @@ fn evaluate_one(
                     // part's material, #1636), over `mesh` drawn as `hash`; none when it covers
                     // nothing.
                     let solid_of = |holder: &Value,
-                                    mesh: crate::geom::Mesh,
+                                    mesh: SharedMesh,
                                     hash: u64|
                      -> Result<Option<Solid>, Refused> {
-                        let mesh = Arc::new(mesh);
                         let mut material = light::material(holder, |m| items.get(m), look, id)?;
                         // #224: a surface is two-sided unless it says not.
                         if k == "surface@1" && params.get("two_sided") != Some(&Value::Bool(false))
@@ -1918,8 +1918,8 @@ fn evaluate_one(
                                 Shape::Built(hash),
                                 &path,
                             )?,
-                            lod: lod_of(item, &path, mesh.bounds(), Some((&mesh, hash)), map)?,
-                            mesh: Some(mesh),
+                            lod: lod_of(item, &path, mesh.bounds(), Some((&mesh.mesh, hash)), map)?,
+                            mesh: Some(mesh.mesh),
                             mask: None,
                             cast_only: false,
                             receiver_sets: 0,
@@ -1952,7 +1952,7 @@ fn evaluate_one(
                             for (holder, part, h) in
                                 by_material(&items, id, item, named, &mesh, unswayed)?
                             {
-                                let Some(s) = solid_of(&holder, part, swayed(h))? else {
+                                let Some(s) = solid_of(&holder, part.into(), swayed(h))? else {
                                     continue;
                                 };
                                 let mid = holder.get("material").and_then(Value::as_str);
@@ -1960,7 +1960,7 @@ fn evaluate_one(
                                     .insert((id.clone(), s.shape), mid.unwrap_or("").to_string());
                                 layer.solids.push(s);
                             }
-                            Some(Arc::new(mesh))
+                            Some(mesh.mesh)
                         }
                     };
                     if layer.solids.len() == before {

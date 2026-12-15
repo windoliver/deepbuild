@@ -656,17 +656,14 @@ pub(crate) fn corners_of(s: &Solid) -> Vec<Vec3> {
     let Some(mesh) = &s.mesh else {
         return Vec::new();
     };
-    let [lo, hi] = mesh.bounds();
-    (0..8)
-        .map(|c| {
-            let p = [
-                if c & 1 == 0 { lo[0] } else { hi[0] },
-                if c & 2 == 0 { lo[1] } else { hi[1] },
-                if c & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            apply(&s.model, p)
-        })
-        .collect()
+    bounds_corners(&s.model, mesh.bounds()).into()
+}
+
+pub(super) fn bounds_corners(model: &Affine3, bounds: [Vec3; 2]) -> [Vec3; 8] {
+    std::array::from_fn(|c| {
+        let point = std::array::from_fn(|axis| bounds[(c >> axis) & 1][axis]);
+        apply(model, point)
+    })
 }
 
 /// Object: `materials` (#1636): an item's mesh split by material, each part `named` drawn in its
