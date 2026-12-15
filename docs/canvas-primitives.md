@@ -3526,6 +3526,8 @@ For: the house's interiors in hero films and stills, where bounce light should h
 
 **Semantics:** A set of figure parts that move together: items join by naming the assembly as their parent, and its transform composes before theirs. `value` moves it along its motion, and a take-apart moves each assembly by `apart` in `order`, timed by the follow's stagger. A repeat copies its members as derived items `<id>.<index>`, and drivers read the index as `i`.
 
+**As built (#5604):** `assemblies/<id>/value` reads the same in the app's `eval` `paths` and in the web player's `probe().values`, through the one reader both share (`deep_play::read`): the value the frame at its time moves the assembly by, its driver's or channel's, else its authored one, held to its range, as its parts ride it. The probe lists the path when a driver or a world's output writes it. A path naming no assembly reads null, as an item path that reads nothing does, so a missing assembly never reads as a real 0.
+
 **Cost:** O(members) when value changes: each member's 64 B instance record re-uploads, never a mesh
 
 **It can never:** Have two parents or a cycle; move except through value, apart or a constraint; nest more than 4 deep
@@ -6504,6 +6506,8 @@ For: one-shot composition: furniture on floors, props on tables, trees and rocks
 
 **Semantics:** The value is the last input-track entry at or before t (with smoothing, a closed-form follow), and one gesture is one entry carrying its polyline. The core resolves that value from the input track, which is the core's, so motion's `start_on`, `switch` and waiting markers and every `vars: control` field read a control's value without depending on the input module, which owns the control kinds, their hit tests and their gestures. A stage jumps to its own shot and highlight and sets its values, while view and viewer controls change session state only. A stage's shot starts at the stage's entry and, unless it says `join: cut`, glides there over 0.8 s from the pose shown, so a hotspot or a step flies the camera. Readouts are announced when they change, after a quiet interval. A click or tap on a target, or Enter while it has focus, picks that option or stage, as one entry when the control's class is document, and never selects the item or opens its panel. Targets join the Tab order after the control's own UI, in reading order, each announced as a button named by its option's label. A choice with a `variant` set applies the option picked: in class view as the viewer's session choice, which never edits the document, and in class document from the input track, so a film can show each option in turn. In an expression, a choice reads as the index of its option in `options`, from 0: its default's before any entry, or −1 with no default, so a driver can check an answer and count a score. A pick on mark-set rows writes the row's key, and no control hits, focuses, picks or announces a row or element that doesn't draw.
 
+**As built (#5604):** A driver var on a toggle with no `range` reads it as 0 off and 1 on, as a follow of it does: its default before any entry, then each entry's `true` or `false` (or 1 or 0). A toggle with a `range`, like any control with one, is read through its range as before.
+
 **Cost:** O(log N) per lookup
 
 **It can never:** Act without your gesture, except a device control taking a bridge's entries, stamped as its extension (Control: device bridges); answer an ask; be moved by an agent except through the parameter tool, stamped as that writer
@@ -6686,6 +6690,24 @@ A tabs shows `tabs[clamp(active, 0, n − 1)]` first, then keeps that pane by ID
 **It can never:** Draw or hit-test the rows outside its viewport; let a scroll's offset pass `[0, max]`; let a scrolled-out row or an inactive pane take a press, a pick or focus; show no pane while a tab names an item; write its state to the document or the input track
 
 **Lands:** R6, with the input module
+
+`nine_patch@1` draws a 9-slice image frame with independent margins driving Taffy minimum size `(left + right, top + bottom)`, optional center skip and per-axis stretch or tile.
+
+#### Control: nine-patch frames
+
+For: a game's panels, buttons and dialog frames drawn from one small picture at any size, its corners never stretched
+
+**Fields**
+
+- `nine_patch@1 {asset: sha256, box: [x, y, w, h], u, region?: [x, y, w, h], image px = the whole image, margins: {left, top, right, bottom: u16 = 0}, draw_center: bool = true, axis_h: stretch | tile | tile_fit = stretch, axis_v: stretch | tile | tile_fit = stretch}`
+
+**Semantics:** A marks2d kind beside Image `image@1`. The region is cut by the four margins into nine parts. The corners draw at one image px per u; the top and bottom edges fill the run between them along x by `axis_h`, the left and right edges along y by `axis_v`, and the centre both ways: `stretch` scales the part over its run, `tile` repeats it at one image px per u from the run's start with the last copy cut at the run's end, and `tile_fit` repeats it round(run ÷ part) times, at least once, each copy scaled to fit. Pixels are sampled nearest, so Vello CPU and the GPU draw the same bytes. With `draw_center: false` nothing draws inside the centre. Under Auto layout its Taffy minimum size is `(left + right, top + bottom)`, or a larger `min`, so a frame never lays it out smaller than its corners. Margins with `left + right` past the region's width or `top + bottom` past its height are refused at check with `ui.nine_patch_margins`, naming the item's margins; without a region, they are held to the stored image's own size. A region that leaves the stored image is refused as `out_of_range`, naming the item's region. Where a cut falls between two device pixels, the parts on both sides of it meet on one whole device pixel, and in a frame turned off the axes they overlap by under a pixel, so no background shows between them.
+
+**Cost:** As Image `image@1`: one decode and upload per picture; per frame at most nine quads, a tiled run one quad with a repeating paint
+
+**It can never:** Stretch a corner past one source px per u; draw centre pixels with `draw_center: false`; report a Taffy minimum size smaller than `(left + right, top + bottom)`
+
+**Lands:** R6, with marks2d
 
 #### Control: device
 

@@ -593,7 +593,7 @@ pub fn own_box(kind: &str, params: &Map<String, Value>) -> Option<Box4> {
         Some([num(c.first())?, num(c.get(1))?])
     };
     match kind {
-        "rect@1" | "image@1" | "frame@1" => four(params.get("box")),
+        "rect@1" | "image@1" | "frame@1" | "nine_patch@1" => four(params.get("box")),
         "circle@1" => {
             let [x, y] = crate::scene::circle_center(params.get("center"))?;
             let r = num(params.get("r")).unwrap_or(0.0);

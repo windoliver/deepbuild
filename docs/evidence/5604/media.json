@@ -1,0 +1,14 @@
+[
+  {
+    "name": "5604-head-flap-closed-no-input.png",
+    "bytes": 20490,
+    "sha256": "20f9fdb4601e07c4b37c6b440007d6775a18e5bc6ffa90418d32174f5e0da784",
+    "commit": "fb4f10916bee269850d7682b32669a2472b55386"
+  },
+  {
+    "name": "5604-head-flap-open-toggled.png",
+    "bytes": 17802,
+    "sha256": "eaf2048cd3ad29783cb1a8eeaea5d32c1a40ae9ef5fa54b795473cf472f3cd04",
+    "commit": "fb4f10916bee269850d7682b32669a2472b55386"
+  }
+]

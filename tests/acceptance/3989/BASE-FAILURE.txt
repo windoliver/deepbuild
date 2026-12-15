@@ -1,0 +1,18 @@
+#3989 acceptance suite at its base commit ae97037c24 (the suite's own files on top, no implementation)
+Run: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3989 --testTimeout=600000 --hookTimeout=3600000 --no-file-parallelism
+Machine: an Apple silicon MacBook on AC power, load about 42 to 53, shared with other sessions. The test grant came after about 29 minutes; the run, builds included, took 619 s.
+
+Test Files  4 failed (4)
+Tests  4 failed (4)
+
+Passed at the base: none.
+
+Failed at the base, each at its first assertion:
+- ac1-minimum-size.test.ts > AC1 #3989.87f39e2a margins {left: 10, top: 20, right: 30, bottom: 40} lay out at exactly 40 × 60 and at 10 × 60 once right is 0, the hugging frame at that plus its padding, and a larger box keeps its size
+    AssertionError: the plate with box [0, 0, 0, 0] and margins {10, 20, 30, 40} in a column frame of padding 8 lays out at its minimum (40, 60): expected [ 8, 8, +0, +0 ] to deeply equal [ 8, 8, 40, 60 ]
+- ac2-corners-centre-bytes.test.ts > AC2 #3989.64356ff3 each corner rect holds its source corner's pixels 1:1, every centre pixel reads alpha 0 with draw_center false, and the two PNGs are the same bytes
+    AssertionError: the plate at 320 × 180: the layers call is answered, not refused: {"code":"module_missing","reason":"items/plate/kind: nine_patch@1"}: expected 'module_missing' to be undefined
+- ac3-margins-refused.test.ts > AC3 #3989.72f7887e left + right past the 64 px image with no region, and top + bottom past region.h, are refused with ui.nine_patch_margins, while margins equal to the region pass
+    AssertionError: margins left 40 + right 30 = 70 over the 64 × 64 image, no region is refused at check with ui.nine_patch_margins; check answered ok false with module_missing [plate] items/plate/kind: nine_patch@1: {"ok":false,"issues":[{"check":"document.validate","code":"module_missing","severity":"error","ids":["plate"],"path":"items/plate/kind: nine_patch@1","actual":null,"what":"marks2d refuses it","fix":"Change the item so the 2D marks module can draw it."}],"numbers":[],"notices":[{"code":"unknown_kind","severity":"notice","ids":["plate"],"path":"items/plate/kind","actual":"nine_patch@1","what":"kind `nine_patch@1` is not registered in this build; the item is skipped"}], … : expected undefined to be defined
+- ac4-planted-stretch.test.ts > AC4 #3989.6d343f8b under deep-gpu run --planted nine_patch_stretches_whole a drawn corner pixel differs from its source corner pixel
+    AssertionError: deep-gpu run --planted nine_patch_stretches_whole answers the scenario ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality

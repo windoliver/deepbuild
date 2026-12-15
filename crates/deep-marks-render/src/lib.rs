@@ -456,6 +456,10 @@ fn check(
     ));
     // #2053: a normal page the size of its image, read from the store.
     issues.extend(asset::page_issues(doc, store));
+    issues.extend(deep_canvas_marks::nine_patch::check(
+        doc.get("items").and_then(Value::as_object),
+        |sha| asset::size(store, sha),
+    ));
     // #406: a quote's raw bytes against its source's, and a formula's numbers.
     issues.extend(deep_canvas_marks::check::quotes(doc, |sha| {
         asset::bytes(store, sha)

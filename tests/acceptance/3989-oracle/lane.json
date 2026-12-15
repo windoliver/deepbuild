@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu, deep-layout or deep-canvas-render under scripts/lease, and five files draw on the Metal device through deep-gpu run" }

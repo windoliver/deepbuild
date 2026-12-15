@@ -50,6 +50,7 @@ pub mod light;
 pub mod lines;
 pub mod look;
 pub mod modules;
+pub mod nine_patch;
 pub mod noise_fill;
 pub mod outline;
 pub mod outline_sources;
