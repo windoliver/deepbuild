@@ -1,0 +1,13 @@
+{
+  "issue": 5371,
+  "criterion": "AC4",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), the session that built #5371, by the owner's delegation of taste criteria (AGENTS.md, Delivery); not the owner's own call",
+  "when": "2026-12-14T19:40:01Z",
+  "files": {
+    "run.json": "b0d3415dcf8b3f68efd37acaff11c41b5feedee25ae28955bdde6978079c1a44",
+    "terminal-tab-dark.png": "45f4c3094e634a97b5aeb9f3b0fbd5ec5d8b24c8706e10f5df6808e9a28b11c5",
+    "terminal-tab-light.png": "3195175a25b41fb76ca4c470082e1b46d9fdf0d5767c76e898a4bd2217a35ecd"
+  },
+  "note": "mac5371e's pictures at 37383ac8ae on Mac18,1: in light and dark the bold runs (bold text, BOLD 0123, ABC abc) read clearly heavier than plain, as JetBrains Mono Bold; every glyph keeps its cell (the plain/bold row and the closing $ line up on the grid); plain text reads as Regular."
+}

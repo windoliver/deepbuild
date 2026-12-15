@@ -84,3 +84,24 @@ path = "../../tests/acceptance/1414/helper_reply.rs"
 [[test]]
 name = "acceptance_1414_helper_waits"
 path = "../../tests/acceptance/1414/helper_waits.rs"
+
+# Issue #2663: a proxy holds one picture at a time and a decode hands its picture over, written blind in tests/acceptance/2663.
+[[test]]
+name = "acceptance_2663_proxy_peak"
+path = "../../tests/acceptance/2663/proxy_peak.rs"
+
+[[test]]
+name = "acceptance_2663_proxy_bytes"
+path = "../../tests/acceptance/2663/proxy_bytes.rs"
+
+[[test]]
+name = "acceptance_2663_decode_allocs"
+path = "../../tests/acceptance/2663/decode_allocs.rs"
+
+[[test]]
+name = "acceptance_2663_redraft_ac2b_proxy_bytes"
+path = "../../tests/acceptance/2663-redraft-ac2b/proxy_bytes.rs"
+
+[[test]]
+name = "acceptance_2663_redraft_ac2a_proxy_bytes"
+path = "../../tests/acceptance/2663-redraft-ac2a/proxy_bytes.rs"

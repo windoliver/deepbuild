@@ -52,7 +52,7 @@ mod render;
 mod requests;
 mod scene;
 pub mod snapshots;
-pub use path::{EmptyPath, FillOptions, FillRule, Path, PathBuilder, PathStyle};
+pub use path::{Corner, EmptyPath, FillOptions, FillRule, Path, PathBuilder, PathStyle};
 mod style;
 mod styled_text;
 mod svg;

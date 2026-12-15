@@ -1,0 +1,51 @@
+#1651's acceptance suite at its base, ae97037c24 (main), on this Mac (macOS, Apple silicon). Home paths are shown
+as ~, temp folders as <tmp>. Times are local (PST).
+
+Commands (README, How to run), each under `node scripts/throttle.mjs test --wait 60 --`:
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1651 --no-file-parallelism --testTimeout=600000 --reporter=verbose sizes overlap keys canvas floor
+    2026-12-13 19:02, load average 60 to 95: 5 files, 5 tests, 5 failed, 0 passed (120 s).
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1651 --no-file-parallelism --testTimeout=600000 --reporter=verbose shown
+    2026-12-13 19:32: 1 file, 1 test, 1 failed (BLOCKED, 24 s; the screen locked).
+    2026-12-14 01:18, as first committed (73128f4260), the screen unlocked: 1 file, 1 test, 1 failed (1490 s, most of it
+      compiling), for a reason of the test's own.
+    2026-12-14 03:01, as corrected here: 1 file, 1 test, 1 failed (BLOCKED, 2 s; the screen had locked again and stayed
+      locked to 03:22).
+
+Summary, by criterion:
+  AC1  FAIL  at the base ⌘= is bound to nothing, so after "150%" every string keeps its 100% size and every row its
+             height: 269 findings across the five pages and the card, each naming its view, e.g.
+             deepbuild/sidebar: "Needs you" draws at 13 pt, not 19.5 pt, 1.5× its body role's 13 pt
+             deepbuild/sidebar: the row row:ask:01QAASK0000000000000000006 is 64 px high, not 96 px, 1.5× its 64 px
+             deepbuild/session: "Header layout" draws at 15 pt, not 22.5 pt, 1.5× its title role's 15 pt
+             The planted half reads caught at the base only because no row grows anywhere; the clean half fails first.
+  AC2  FAIL  no page reaches 150%: each of the 12 renders (5 pages and the card, light and dark) fails the precondition,
+             e.g. deepbuild/needs-you at 1512×982, light isn't at 150%: "Needs you" draws at 13 pt, not 16.5, 19.5,
+             22.5 pt (29 of 29 strings). No sibling overlap and no text outside its parent was found at those 100%
+             renders. The fixed-width-label plant isn't caught (the base ignores it): only the precondition fails.
+  AC3  FAIL  the action table has no action named "Bigger", "Smaller" or "Actual Size"; View holds Commands, Home,
+             Needs you, Agents, Rules and Decided; after ⌘+ pressed once from 100% the page reads 1×, not 1.15×.
+  AC4  FAIL  the chrome around the canvas never reaches 150% ("Header layout" stays 15 pt); the shown figure's items
+             cropped at 100% and after ⌘+ ×3 are byte-equal at the base, as nothing scales; the
+             canvas-zooms-with-scale plant isn't caught (pixels unchanged).
+  AC5  FAIL  the clean half holds at the base (it has one step, 100%, and nothing under 11 pt); the scale-85-step plant
+             isn't caught: no string draws under 10 pt.
+  AC6  BLOCKED  the corrected test hasn't run past the screen check at the base. It is expected to take the four 100%
+             pictures and fail twice, light and dark, with "Header layout"'s row at 32 pt, not 48 pt, after ⌘+ three times.
+             What did run on the base's real window:
+             As first committed the test stopped too early, for a reason of its own:
+               light, 100%: no "Needs you" heading with the row ask:01M9SYXDTCRQSFCV9FPRJAZGHN
+               dark, 100%: no "Needs you" heading with the row ask:01M9SYXDTCRQSFCV9FPRJAZGHN
+             The window shows both. Its tree holds the heading as
+               ["AXStaticText", title null, description null, value "Needs you", "heading:needs-you", [8,95,243,32]]
+             and the test read only the title and the description. It now reads the value too.
+             A scratch copy with that lookup, and 1× in place of 1.5× so that the base could pass the steps after ⌘+, went
+             the whole way (02:36, 44 s): both launches in one home, light and dark; the row 32 pt before ⌘+ and 32 pt
+             after it three times; the press on the row and its address session/<id>; eight pictures, 3024×1964 px; and
+             run.json. It ended "INCONCLUSIVE: AC6: no taste call is recorded for these screenshots".
+             On that kept folder, with the screen check left out, a looks_right call on its nine files passed, a
+             looks_wrong one failed quoting its note and one naming no one read INCONCLUSIVE; no picture was retaken.
+             Not run on a real window: the corrected test itself, its new check that ⌘0 put the row back to its 100%
+             height, and ⌘⇧= reaching a Bigger keyed cmd-+ (AppKit alone matches that event to such a menu item).
+
+AC1 to AC5 fail for the expected reason: the base has no app scale, no Bigger/Smaller/Actual Size and no plants.
+AC6 is BLOCKED, not proven to fail: one run of shown.test.ts at the base with the screen unlocked is still owed.

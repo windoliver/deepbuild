@@ -213,3 +213,32 @@ fn raster_sizes_step_by_about_twelve_percent() {
         );
     }
 }
+
+#[test]
+fn mono_at_weight_700_draws_in_the_bold_face_one_cell_wide() {
+    let mut shaper = Shaper::new();
+    let regular = Spec {
+        family: Role::Mono.family(),
+        fallback: &[],
+        lang: None,
+        ..Spec::label("B")
+    };
+    let bold = Spec {
+        weight: 700,
+        ..regular
+    };
+    let drawn = |spec: &Spec, shaper: &mut Shaper| {
+        let shaped = shaper.shape(spec);
+        let glyph = &shaped.glyphs[0];
+        (
+            deep_text::face_of(&glyph.font).map(|f| f.file),
+            glyph.advance,
+        )
+    };
+    let (regular_face, regular_advance) = drawn(&regular, &mut shaper);
+    let (bold_face, bold_advance) = drawn(&bold, &mut shaper);
+    assert_eq!(regular_face, Some("JetBrainsMono-Regular.ttf"));
+    assert_eq!(bold_face, Some("JetBrainsMono-Bold.ttf"));
+    assert_eq!(bold_advance, regular_advance);
+    assert_eq!(regular_advance, 0.6 * regular.size);
+}

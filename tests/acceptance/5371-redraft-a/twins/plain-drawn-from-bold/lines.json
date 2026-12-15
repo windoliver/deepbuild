@@ -1,0 +1,18 @@
+{
+  "crates/deep-text/src/fonts.rs": [
+    {
+      "find": [
+        "        file: \"JetBrainsMono-Regular.ttf\",",
+        "        license: \"OFL-1.1\",",
+        "        license_file: \"LICENSE-JetBrainsMono.txt\",",
+        "        sha256: \"a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f\","
+      ],
+      "wrong": [
+        "        file: \"JetBrainsMono-Bold.ttf\",",
+        "        license: \"OFL-1.1\",",
+        "        license_file: \"LICENSE-JetBrainsMono.txt\",",
+        "        sha256: \"5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb\","
+      ]
+    }
+  ]
+}

@@ -128,6 +128,17 @@ impl Runner {
         compiled: Compiled,
         format: wgpu::TextureFormat,
     ) -> Runner {
+        let (label, source) = (compiled.checked.op.id.clone(), compiled.wgsl.clone());
+        Runner::labeled(device, compiled, format, &label, source)
+    }
+
+    pub fn labeled(
+        device: &deep_gpu::counted::Wgpu,
+        compiled: Compiled,
+        format: wgpu::TextureFormat,
+        label: &str,
+        source: String,
+    ) -> Runner {
         let programs = device.programs();
         let device = &programs;
         let c = &compiled.checked;
@@ -136,8 +147,8 @@ impl Runner {
             _ => wgpu::ShaderStages::FRAGMENT,
         };
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(&c.op.id),
-            source: wgpu::ShaderSource::Wgsl(compiled.wgsl.clone().into()),
+            label: Some(label),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("operator frame"),
@@ -207,7 +218,7 @@ impl Runner {
             entries: &entries,
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some(&c.op.id),
+            label: Some(label),
             bind_group_layouts: &[Some(&frame_layout), Some(&input_layout)],
             immediate_size: 0,
         });
@@ -216,7 +227,7 @@ impl Runner {
         let pipeline = match compiled.kind() {
             Kind::Compute => Pipeline::Compute(device.create_compute_pipeline(
                 &wgpu::ComputePipelineDescriptor {
-                    label: Some(&c.op.id),
+                    label: Some(label),
                     layout: Some(&layout),
                     module: &module,
                     entry_point: Some("cs"),
@@ -226,7 +237,7 @@ impl Runner {
             )),
             _ => Pipeline::Render(
                 device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(&c.op.id),
+                    label: Some(label),
                     layout: Some(&layout),
                     vertex: wgpu::VertexState {
                         module: &module,
