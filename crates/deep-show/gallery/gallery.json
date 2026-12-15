@@ -1556,6 +1556,47 @@
       }
     },
     {
+      "file": "marks2d_07_panel.json",
+      "hash": "1e712516537f3992bb422ef49b4d5f70fbe603002c36d4b94876e906118fc513",
+      "title": "Panel: snap when the frame fills its mark",
+      "steps": 720,
+      "words": [
+        "panel",
+        "frame",
+        "nine",
+        "patch",
+        "stretch",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_07_panel.wat",
+      "name": "marks2d_07_panel",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "3b24d684c53fc27f"
+        },
+        "frame": "94eed326c72757010b0a4dd8f3d7444b22f1136f2840df37b357acd57088ddc1",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "snap": [
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "input_01_greenhouse.json",
       "hash": "d069176d4b0963ef7cbf9e6b7fa8bfff36400da958ce305213859a5c35e305d4",
       "title": "Greenhouse: grow the vine along the trellis",
