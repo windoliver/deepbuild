@@ -1,0 +1,960 @@
+{
+  "issue": 5739,
+  "illustratedDemo": "Every Joule",
+  "viewport": [
+    1440,
+    1042
+  ],
+  "motion": "Play in headless Chrome with WebGPU for 13.5 seconds. Count adjacent changed canvas hashes from a 60 Hz stream read at 144 by 95, divided by total observed wall time inside the five camera moves.",
+  "seeks": "Separate paused run profiled using Chrome DevTools. After a screenshot at 2.38s, set currentTime 40 times from 2.4s advancing 1/60 each animation frame. Synchronous time excludes GPU presentation. CPU sample counts cover each subtree beneath #draw.",
+  "unchangedSource": true,
+  "sameScreenshot": false,
+  "before": {
+    "document": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+    "files": 43,
+    "player": "6ddacf653301fc2da45b0a2b0ab515b4a5703d0015305fe485d845a7fcfda991",
+    "zip": "Energy-Book-687.zip",
+    "zipSha256": "e3b674d32455f7aa941c37709c62fef9e24ac820a09b415f71bed091b5439002",
+    "pic": "live-book-before.png",
+    "screenshotSha256": "eb22f43e960a159a2ad3316ff000da9a995a505a780b4e67e2386eaa0b0b97f9",
+    "realTime": {
+      "cpus": 18,
+      "load": [
+        24.9970703125,
+        20.95068359375,
+        25.20458984375
+      ],
+      "frames": 52,
+      "moves": [
+        {
+          "from": 0.2,
+          "to": 2,
+          "observed": 7,
+          "changes": 6,
+          "seconds": 1.2632999999523162,
+          "fps": 4.749465685289696
+        },
+        {
+          "from": 2.42,
+          "to": 3.6,
+          "observed": 6,
+          "changes": 5,
+          "seconds": 1.0472999999523163,
+          "fps": 4.774181228136781
+        },
+        {
+          "from": 5.1,
+          "to": 6.17,
+          "observed": 5,
+          "changes": 4,
+          "seconds": 0.932,
+          "fps": 4.291845493562231
+        },
+        {
+          "from": 8.05,
+          "to": 9.13,
+          "observed": 4,
+          "changes": 3,
+          "seconds": 0.9565,
+          "fps": 3.1364349189754313
+        },
+        {
+          "from": 10.2,
+          "to": 11.17,
+          "observed": 3,
+          "changes": 2,
+          "seconds": 0.4462999999523163,
+          "fps": 4.48129061217496
+        }
+      ],
+      "fps": 4.305334309341689
+    },
+    "pausedSeeks": {
+      "load": [
+        34.4423828125,
+        26.76123046875,
+        22.771484375
+      ],
+      "medianMs": 127.5,
+      "p90Ms": 136.70000004768372,
+      "samplesMs": [
+        139.80000019073486,
+        108.09999990463257,
+        109.10000014305115,
+        110.29999995231628,
+        107.60000014305115,
+        107.59999990463257,
+        109.40000009536743,
+        111.60000014305115,
+        109.5,
+        107.79999995231628,
+        108,
+        108.89999985694885,
+        115,
+        117.59999990463257,
+        117.79999995231628,
+        116.70000004768372,
+        117.20000004768372,
+        117.29999995231628,
+        119.10000014305115,
+        119.20000004768372,
+        127.5,
+        130.69999980926514,
+        130.90000009536743,
+        130.80000019073486,
+        133.20000004768372,
+        132.40000009536743,
+        131.20000004768372,
+        130.79999995231628,
+        131,
+        134.20000004768372,
+        137.19999980926514,
+        138.30000019073486,
+        135.20000004768372,
+        136.70000004768372,
+        134.5,
+        134.39999985694885,
+        133,
+        130.39999985694885,
+        128.29999995231628,
+        116.5
+      ],
+      "profilerSamples": 2402,
+      "frameSamples": 829,
+      "drawSamples": 1308
+    },
+    "build": "528819969e"
+  },
+  "after": {
+    "document": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff",
+    "files": 43,
+    "player": "f5a9b44ab9a87c85b2ff80edb335f72c9cca3f7ba5f3e8235b231060fb30196c",
+    "zip": "Energy-Book-Live.zip",
+    "zipSha256": "cb1b3d8d5449523c72d288e4c4343f0614f283d9ca3de025ba0aa84e6888df17",
+    "pic": "live-book-after.png",
+    "screenshotSha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "realTime": {
+      "cpus": 18,
+      "load": [
+        16.8173828125,
+        13.39208984375,
+        16.8603515625
+      ],
+      "frames": 73,
+      "moves": [
+        {
+          "from": 0.2,
+          "to": 2,
+          "observed": 11,
+          "changes": 10,
+          "seconds": 1.387,
+          "fps": 7.209805335255948
+        },
+        {
+          "from": 2.42,
+          "to": 3.6,
+          "observed": 7,
+          "changes": 6,
+          "seconds": 1.0037999999523164,
+          "fps": 5.977286312298285
+        },
+        {
+          "from": 5.1,
+          "to": 6.17,
+          "observed": 5,
+          "changes": 4,
+          "seconds": 0.7254000000953674,
+          "fps": 5.5141990618612144
+        },
+        {
+          "from": 8.05,
+          "to": 9.13,
+          "observed": 5,
+          "changes": 4,
+          "seconds": 0.8807000000476837,
+          "fps": 4.541841716570261
+        },
+        {
+          "from": 10.2,
+          "to": 11.17,
+          "observed": 4,
+          "changes": 3,
+          "seconds": 0.6357999999523163,
+          "fps": 4.718464926431258
+        }
+      ],
+      "fps": 5.828134780953244
+    },
+    "pausedSeeks": {
+      "load": [
+        16.61962890625,
+        13.5224609375,
+        16.8232421875
+      ],
+      "medianMs": 49.799999952316284,
+      "p90Ms": 51.700000047683716,
+      "samplesMs": [
+        47,
+        51.700000047683716,
+        49.39999985694885,
+        48.89999985694885,
+        50,
+        50.09999990463257,
+        50.89999985694885,
+        51.200000047683716,
+        48.80000019073486,
+        51.39999985694885,
+        49.799999952316284,
+        48.60000014305115,
+        51.700000047683716,
+        51.700000047683716,
+        48.39999985694885,
+        46.700000047683716,
+        48.5,
+        50.40000009536743,
+        47.09999990463257,
+        51.799999952316284,
+        51.09999990463257,
+        50.09999990463257,
+        48,
+        50.89999985694885,
+        48.799999952316284,
+        47.90000009536743,
+        49.89999985694885,
+        47,
+        48.799999952316284,
+        49.69999980926514,
+        47.40000009536743,
+        49.59999990463257,
+        49.09999990463257,
+        51.19999980926514,
+        50.799999952316284,
+        50,
+        48.89999985694885,
+        51.299999952316284,
+        50.700000047683716,
+        48.59999990463257
+      ],
+      "profilerSamples": 1211,
+      "frameSamples": 353,
+      "drawSamples": 705
+    },
+    "build": "7d37b9eda7"
+  },
+  "live60": false,
+  "withinFrameBudget": false,
+  "browserInputs": {
+    "stage": "answer",
+    "taps": [
+      {
+        "id": "grav",
+        "added": 1,
+        "control": "t_grav",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "therm",
+        "added": 1,
+        "control": "t_therm",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "chem",
+        "added": 1,
+        "control": "t_chem",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "kin",
+        "added": 1,
+        "control": "t_kin",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "elas",
+        "added": 1,
+        "control": "t_elas",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "magn",
+        "added": 1,
+        "control": "t_magn",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "estat",
+        "added": 1,
+        "control": "t_estat",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "nuc",
+        "added": 1,
+        "control": "t_nuc",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "flap",
+        "added": 1,
+        "control": "t_flap",
+        "value": true,
+        "healthy": true
+      },
+      {
+        "id": "empty shelf",
+        "added": 0,
+        "control": "drop",
+        "value": 1,
+        "healthy": true
+      },
+      {
+        "id": "book on page",
+        "added": 1,
+        "control": "t_grav",
+        "value": false,
+        "healthy": true
+      }
+    ],
+    "seen": [
+      {
+        "label": "Drop only",
+        "series": [
+          {
+            "gravitational": 14.7,
+            "kinetic": 0,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.688657407407408,
+            "kinetic": 0.011342592592590961,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.654629629629628,
+            "kinetic": 0.04537037037037095,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.597916666666666,
+            "kinetic": 0.10208333333333286,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.518518518518517,
+            "kinetic": 0.18148148148148202,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.416435185185184,
+            "kinetic": 0.2835648148148149,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.291666666666666,
+            "kinetic": 0.4083333333333332,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 14.144212962962962,
+            "kinetic": 0.555787037037037,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 13.974074074074073,
+            "kinetic": 0.7259259259259263,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 13.78125,
+            "kinetic": 0.9187499999999993,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 13.56574074074074,
+            "kinetic": 1.1342592592592595,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 13.327546296296296,
+            "kinetic": 1.3724537037037035,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 13.066666666666665,
+            "kinetic": 1.6333333333333346,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 12.78310185185185,
+            "kinetic": 1.9168981481481495,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 12.476851851851851,
+            "kinetic": 2.223148148148148,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 12.147916666666665,
+            "kinetic": 2.552083333333334,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 11.796296296296296,
+            "kinetic": 2.9037037037037035,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 11.421990740740739,
+            "kinetic": 3.2780092592592602,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 11.024999999999999,
+            "kinetic": 3.6750000000000007,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 10.605324074074073,
+            "kinetic": 4.094675925925927,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 10.162962962962961,
+            "kinetic": 4.537037037037038,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 9.697916666666668,
+            "kinetic": 5.002083333333331,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 9.210185185185185,
+            "kinetic": 5.489814814814814,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 8.699768518518518,
+            "kinetic": 6.000231481481482,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 8.166666666666666,
+            "kinetic": 6.533333333333333,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 7.610879629629628,
+            "kinetic": 7.089120370370371,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 7.032407407407406,
+            "kinetic": 7.667592592592594,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 6.431249999999998,
+            "kinetic": 8.26875,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 5.807407407407405,
+            "kinetic": 8.892592592592594,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 5.160879629629631,
+            "kinetic": 9.53912037037037,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 4.491666666666667,
+            "kinetic": 10.208333333333332,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 3.7997685185185164,
+            "kinetic": 10.900231481481484,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 3.085185185185184,
+            "kinetic": 11.614814814814816,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 2.3479166666666647,
+            "kinetic": 12.352083333333335,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 1.5879629629629601,
+            "kinetic": 13.11203703703704,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 0.8053240740740751,
+            "kinetic": 13.894675925925924,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 14.7,
+            "thermal": 0,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 13.649999999999999,
+            "thermal": 1.0500000000000007,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 12.599999999999998,
+            "thermal": 2.1000000000000014,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 11.549999999999997,
+            "thermal": 3.1500000000000026,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 10.499999999999996,
+            "thermal": 4.200000000000003,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 9.450000000000001,
+            "thermal": 5.249999999999998,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 8.4,
+            "thermal": 6.299999999999999,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 7.35,
+            "thermal": 7.35,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6.299999999999999,
+            "thermal": 8.4,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 5.249999999999998,
+            "thermal": 9.450000000000001,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 4.1999999999999975,
+            "thermal": 10.500000000000002,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 3.150000000000002,
+            "thermal": 11.549999999999997,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 2.1000000000000014,
+            "thermal": 12.599999999999998,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 1.0500000000000007,
+            "thermal": 13.649999999999999,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 0,
+            "thermal": 14.7,
+            "clear": true
+          }
+        ]
+      },
+      {
+        "label": "Drop with bicycle and mug on",
+        "series": [
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          },
+          {
+            "gravitational": 0,
+            "kinetic": 6,
+            "thermal": 134.7,
+            "clear": true
+          }
+        ]
+      }
+    ],
+    "errors": [],
+    "notes": [
+      "Chrome with the local WebGPU export. Keyboard chapters, thermal prediction and drop positions. Mouse selection for eight objects, flap, vacated shelf and book on the page. No off-site requests observed.",
+      "Two preliminary expectations failed. The three jars do not sum to 14.7 J with other stores on, and the drop slider cannot rewind the book when the book switch is on. The document sets progress to the largest of the book switch, tour fall and slider.",
+      "With the book switch off, all 51 positions conserve 14.7 J. With the book, mug and bicycle switched on, all 51 positions show 0 J gravitational, 6 J kinetic and 134.7 J thermal. Tapping the fallen book turns its switch off. The separate empty-jar issue #5738 remains open."
+    ]
+  },
+  "screenshotPSNRdB": 86.521842,
+  "frameBudgetMs": 16.666666666666668
+}

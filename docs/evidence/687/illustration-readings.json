@@ -1,0 +1,137 @@
+{
+  "issue": 687,
+  "source": "ff6959c36807e0860aead5c847ae897531547f2d4d9c5c591625723e8dd01376",
+  "sheet": "e818e1e4a547c38451fcfba7529406774c8279263d07b5a556f84853cda98987",
+  "videoSha256": "c2dd67d6dc54ac69e48e8016a22aef041f0d970052bb03c2a8d13eea9c2a6b81",
+  "frames": [
+    {
+      "second": 0,
+      "frame": "ef88a6da1e2305ad791973684fb684727d025ab1f489b6ead1f42b7ef4cf3899"
+    },
+    {
+      "second": 1.68,
+      "frame": "18410758351d1d8077279402941348c244fde7c9b5cc7167f8bce31214650741"
+    },
+    {
+      "second": 5,
+      "frame": "75bf72850a4ea3ec5d8fde870c798cfeb6bed24f3f177009e23d89f93b17ef30"
+    },
+    {
+      "second": 10,
+      "frame": "f1b786a0dd69d774abfa4d5965265b6dacdb1c4bbc53cd58121c73c7a7e62f9b"
+    },
+    {
+      "second": 12.98,
+      "frame": "9f4daccead9ff464c68c8520ea8a35cd97ca958f96140e93c50396177cdaddf7"
+    },
+    {
+      "second": 14.5,
+      "frame": "a20938b654a1804cd98d7cbacebbcbc8d35823347d56f6022df7bff454c2a8eb"
+    },
+    {
+      "second": 19,
+      "frame": "2f0d48e03a7334bd2d8e5ffbd14987d24c72960e597f40cc6cab8004bf944da5"
+    },
+    {
+      "second": 27,
+      "frame": "e1c270f2a7b762a9480c28b3f6dca553fab3e6557a37f12284ed5e67f547d90a"
+    },
+    {
+      "second": 30,
+      "frame": "7fdee538e5c4b6d15a23c1c543ed2e055295bf0f5c23856013b6fec418c33d06"
+    },
+    {
+      "second": 33,
+      "frame": "fed2593c01080c8ad330feeea636c2e40b0272aacb6841d90d71dd7e5f2731f8"
+    },
+    {
+      "second": 36,
+      "frame": "59e7c5eb22d30fcf6ba1eeb87d752fdce2a9fcd19aa8f0cc1dcd81ecaa53696c"
+    },
+    {
+      "second": 39,
+      "frame": "e54ad45a002659766f862e45283780542e399f0ed3ef5a0a9e6b1d3c368aec14"
+    },
+    {
+      "second": 42,
+      "frame": "b2b20f516c6a01b776d84d274279a24cdce1e339927d54f9653ca1d1b8491dd6"
+    },
+    {
+      "second": 45,
+      "frame": "f03b55fb76b5ca5bb2ee248b5e924f0b77ba6ddfed40ec88578c7b7864a7cdfa"
+    },
+    {
+      "second": 48,
+      "frame": "360906d8a79b394f8cc284fef32505e10a51a0f902a443fb7542faad2ea37945"
+    },
+    {
+      "second": 51,
+      "frame": "a2692be097b3be40d35717a7d403f27a96c49f2a74fac1ca69f828e243915c70"
+    }
+  ],
+  "video": [
+    {
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "r_frame_rate": "60/1",
+      "duration": "27.000000",
+      "nb_frames": "1620"
+    },
+    {
+      "codec_name": "aac",
+      "r_frame_rate": "0/0",
+      "duration": "27.000000",
+      "nb_frames": "1267"
+    }
+  ],
+  "clips": [
+    {
+      "name": "unfolding.mp4",
+      "from": 93,
+      "to": 201,
+      "distinct": 73
+    },
+    {
+      "name": "impact.mp4",
+      "from": 546,
+      "to": 600,
+      "distinct": 52
+    },
+    {
+      "name": "landing.mp4",
+      "from": 600,
+      "to": 654,
+      "distinct": 45
+    },
+    {
+      "name": "glide.mp4",
+      "from": 1011,
+      "to": 1068,
+      "distinct": 50
+    }
+  ],
+  "checks": "Every-Joule-Lesson.mp4 1280 720 1620 consecutive frame timestamps\n105 178 distinct decoded frames 73 of 73 luma mean abs delta min / median / max 1.1162 2.5555 12.3138 transitions < 0.02 0\n549 642 distinct decoded frames 93 of 93 luma mean abs delta min / median / max 0.0001 0.0267 0.4888 transitions < 0.02 21\n1014 1062 distinct decoded frames 48 of 48 luma mean abs delta min / median / max 0.0242 2.1158 6.1069 transitions < 0.02 0\n",
+  "soundPeak": 10235,
+  "atSeconds": 10.401604166666667,
+  "overlayDarkPixels": {
+    "initial": 429,
+    "fixed": 0
+  },
+  "recap": {
+    "second": 60,
+    "frame": "f6303047dd02e40d0cace45b6897b681a7cadac0c0cf437cc6639c8f52e1785c",
+    "image": "97f2507ed7a77c04963994b4b03728882d6f3ee8e72d352a8204e3e4073e2d69"
+  },
+  "edit": "The stills use the final solid sun rays. Moving shots are from the native export before the ray geometry correction. The mug-to-battery move was rendered after the prediction overlay change. Still frames between movements provide reading time. The contact sound was raised 16 dB.",
+  "review": {
+    "criterion": "#687.b78765b2",
+    "reviewer": "Codex on the owner’s delegation",
+    "when": "2026-12-15T02:45:18.739Z",
+    "sheet": "every-joule-final.png",
+    "recap": "lesson-recap.png",
+    "verdict": "looks_right",
+    "observations": "The cover, inked hatching, glass necks and printed miniature book read as an illustrated science book. The shelf has a post and the book lands clear of the rack. I can follow height to motion to heat, compare the prediction to all three measurements and read the eight close-ups without a stale answer. The opening prompt briefly crosses the moving page and the jar labels are small in wide shots.",
+    "scope": "New sheet and closing recap only. This is an agent review. The protected AC16 fixture records looks_wrong on a different sheet. This does not change that decision or certify the renderer feature in #4867."
+  }
+}
