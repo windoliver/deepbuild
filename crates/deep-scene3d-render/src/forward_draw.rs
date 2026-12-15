@@ -77,6 +77,7 @@ pub(crate) fn shaded(
 
 fn clear_cutaway(scene: &Scene) -> bool {
     scene.water.is_none()
+        && scene.shadowing.soft.is_none()
         && scene.sky.as_ref().is_none_or(|sky| {
             sky.atmosphere.is_none()
                 && sky.froxels.is_none()

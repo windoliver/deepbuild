@@ -1597,14 +1597,14 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
-    if lights.soft.x > 1.5 {
+    if !CLEAR_CUT && lights.soft.x > 1.5 {
         return cascade_pcss(i, p, n, t, size, px, curved);
     }
     if !curved {
-        return receiver_plane_filter(i, t, n, size, lights.soft.x > 0.5);
+        return receiver_plane_filter(i, t, n, size, !CLEAR_CUT && lights.soft.x > 0.5);
     }
     let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
-    if lights.soft.x > 0.5 {
+    if !CLEAR_CUT && lights.soft.x > 0.5 {
         return castano(shadow_map, t.uv, z, i32(i), size);
     }
     // Four bilinear comparisons half a texel apart: a 3 × 3 texel tent.
