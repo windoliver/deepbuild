@@ -1,0 +1,22 @@
+{
+  "issue": 687,
+  "criterion": "#687.b78765b2",
+  "maker": {
+    "agent": {
+      "model": "Codex",
+      "session": null,
+      "inputs": [
+        "8563b5245f0f10ddfa73944bdd1d61474f3adbeefb3ebc77c3759fa7e01c9239",
+        "1154dbb7d9c2ef67575c374c8d7fd359b49c3bf44e6d40344d57fec57ad9327a",
+        "7d17720dc1be55d252e2ceaedbbac53d930b56bab786db6b95ec47f3d2c0623d"
+      ]
+    }
+  },
+  "when": "2026-12-15T05:26:37.724Z",
+  "verdict": "looks_right",
+  "screenshots": {
+    "unfolding-lesson.png": "7d17720dc1be55d252e2ceaedbbac53d930b56bab786db6b95ec47f3d2c0623d"
+  },
+  "evidence": "https://github.com/windoliver/deepbuild/blob/76f6555dc359460f222e41a4d803df8d6943cddc/docs/evidence/687/unfolding-lesson.png?raw=true",
+  "note": "I reviewed the current 0.8 kg lesson for the owner. The shelf has a visible post, the objects travel with the turning page and the book lands clear of the rack. Ink lines, hatching and the illustrated cover make it read as a book. The prediction, drop and comparison explain why the energy ends up as heat. The wide view still has small labels. This reading applies to the current pictures only."
+}
