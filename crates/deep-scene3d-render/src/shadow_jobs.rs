@@ -1,3 +1,5 @@
+use deep_canvas_scene3d::light::{self, LightKind};
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::encode::Job;
 
 use crate::{colored, cull, local, Renderer, CASCADE_PASS};
@@ -10,6 +12,34 @@ pub(crate) const CASCADE_PASSES: [&str; 4] = [
 ];
 
 impl Renderer {
+    pub(crate) fn select_shadows(
+        &self,
+        scene: &Scene,
+        policy: &light::Policy,
+        scores: &[f64],
+    ) -> light::Shadowed {
+        let key = if self.planted.local.binds_first_sun {
+            light::key_sun(&scene.lights).map(|i| scene.lights[i].id.as_str())
+        } else {
+            scene.sun.as_ref().map(|s| s.id.as_str())
+        };
+        let mut shadowed =
+            light::shadowed(&scene.lights, policy, &self.shadowing(scene), scores, key);
+        if let (true, Some(key)) = (self.planted.local.swaps_shadow_ids, key) {
+            for id in &mut shadowed.dropped {
+                if scene
+                    .lights
+                    .iter()
+                    .any(|l| *l.id == **id && l.kind == LightKind::Sun)
+                {
+                    *id = key.to_string();
+                }
+            }
+        }
+        shadowed.dropped.sort();
+        shadowed
+    }
+
     pub(crate) fn cascade_jobs(&mut self) -> Vec<(String, Job)> {
         let mut jobs: Vec<(String, Job)> = Vec::new();
         if let Some(copy) = self.colored.copy_job(self.env.air.texture()) {

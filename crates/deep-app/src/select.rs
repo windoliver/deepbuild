@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 /// A surface whose selection the core holds: a session page's documents, or its terminal grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
-    Page(String),
+    Page(String, Option<String>),
     Grid(String),
 }
 
@@ -77,8 +77,8 @@ pub fn input(on: &Surface, event: Value) -> Option<Value> {
 fn call(on: Option<&Surface>, event: Value, hid: bool) -> Option<Value> {
     let mut call = json!({"call": "input", "event": event, "hid": hid});
     match on {
-        Some(Surface::Page(session)) => {
-            call["panel"] = json!(crate::views::SESSION_PAGE);
+        Some(Surface::Page(session, panel)) => {
+            call["panel"] = json!(panel.as_deref().unwrap_or(crate::views::SESSION_PAGE));
             call["session"] = json!(session);
         }
         Some(Surface::Grid(session)) => {

@@ -6,6 +6,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use deep_canvas::contributed::{self as filled, Fill, Request};
 use deep_canvas::outline::Refusal;
@@ -30,13 +31,50 @@ pub struct Fills<'a> {
     pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct SharedMesh {
+    pub(crate) mesh: Arc<Mesh>,
+    bounds: Option<[V3; 2]>,
+}
+
+impl From<Mesh> for SharedMesh {
+    fn from(mesh: Mesh) -> Self {
+        Self {
+            bounds: Some(mesh.bounds()),
+            mesh: Arc::new(mesh),
+        }
+    }
+}
+
+impl SharedMesh {
+    pub(crate) fn bounds(&self) -> [V3; 2] {
+        self.bounds.unwrap_or_else(|| self.mesh.bounds())
+    }
+}
+
+impl std::ops::Deref for SharedMesh {
+    type Target = Mesh;
+
+    fn deref(&self) -> &Mesh {
+        &self.mesh
+    }
+}
+
+impl std::ops::DerefMut for SharedMesh {
+    fn deref_mut(&mut self) -> &mut Mesh {
+        self.bounds = None;
+        Arc::make_mut(&mut self.mesh)
+    }
+}
+
 /// What a host keeps between the frames of one run (#226): each item a module's deform moved,
 /// its points or mesh by the key of what that read, so a frame in which neither the item nor what
 /// its deform reads changed maps nothing; and the items mapped this frame, for the host's counts.
 #[derive(Debug, Default)]
 pub struct Memo {
     points: BTreeMap<String, (String, Vec<V3>)>,
-    meshes: BTreeMap<String, (String, Mesh)>,
+    pub(crate) meshes: BTreeMap<String, (String, SharedMesh)>,
+    shapes: BTreeMap<String, u64>,
     mapped: Vec<String>,
     /// Each item's box and mesh deforms' binds (#1929), by modifier, as its last build left
     /// them: a frame whose mesh and box or control mesh are unchanged reads its weights here.
@@ -55,6 +93,11 @@ pub struct Memo {
 }
 
 impl Memo {
+    fn store_mesh(&mut self, id: &str, key: String, mesh: &SharedMesh) {
+        self.shapes.remove(id);
+        self.meshes.insert(id.to_string(), (key, mesh.clone()));
+    }
+
     /// The issue the last refused evaluation left, once.
     pub fn take_refused(&mut self) -> Option<Value> {
         self.refused.take()
@@ -103,6 +146,31 @@ pub(crate) struct Ask<'a> {
 }
 
 impl Ask<'_> {
+    pub(crate) fn shape(&self, id: &str, kind: &str, mesh: &Mesh, shared: Option<&str>) -> u64 {
+        let hash = || {
+            crate::scene::mesh_hash(|h| match shared {
+                Some(name) => {
+                    h.text(name);
+                }
+                None => {
+                    h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(mesh));
+                }
+            })
+        };
+        let Some(memo) = self.memo.filter(|_| {
+            shared.is_none() && kind != "surface@1" && crate::builders::KINDS.contains(&kind)
+        }) else {
+            return hash();
+        };
+        let mut memo = memo.borrow_mut();
+        if let Some(value) = memo.shapes.get(id) {
+            return *value;
+        }
+        let value = hash();
+        memo.shapes.insert(id.to_string(), value);
+        value
+    }
+
     /// The key of what item `id`'s module deforms read now, beside `own` (what of its own they
     /// map); a planted build keys the items they read whole, place and all.
     fn key(&self, item: &Value, own: &Value) -> String {
@@ -351,7 +419,8 @@ pub(crate) fn pictures(
         if let Some(p) = item.get_mut("params").and_then(Value::as_object_mut) {
             p.insert("size".into(), serde_json::json!(size));
         }
-        let document = crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]));
+        let document =
+            crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]), &Value::Null);
         let key = crate::inset::picture_key(&id, &document);
         image.asset.clone_from(&key);
         out.push(crate::inset::Picture {
@@ -508,40 +577,81 @@ fn names(v: &Value) -> Vec<&str> {
     }
 }
 
-/// #1381: a terrain plate's mesh, its horizon table's bake among it, kept by the plate's own
-/// content (its place aside, its time where its stack reads time) between a run's frames, so a
-/// frame that changed nothing it reads, such as one where only the sun moved, builds nothing.
-/// Every other item is built afresh.
+/// #1381: a builder's mesh, a terrain plate's horizon bake among it, kept between a run's frames
+/// by what it reads (its place aside), so a frame that changed nothing it reads, such as one where
+/// only the camera or a parent moved, builds nothing. A building kind is built afresh.
 fn plate(
     ask: &Ask<'_>,
     (doc, id, item): (&Value, &str, &Value),
     seconds: f64,
     fills: Fills<'_>,
-) -> Result<Mesh, Refused> {
-    let terrain = item.get("kind").and_then(Value::as_str) == Some("plate@1")
-        && item
-            .get("params")
-            .and_then(crate::terrain::of_params)
-            .is_some();
-    let Some(memo) = ask.memo.filter(|_| terrain) else {
-        return crate::scene::mesh_of(doc, id, item, seconds, fills);
+) -> Result<SharedMesh, Refused> {
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let Some(memo) = ask.memo.filter(|_| crate::builders::KINDS.contains(&kind)) else {
+        return crate::scene::mesh_of(doc, id, item, seconds, fills).map(SharedMesh::from);
     };
-    let mut own = item.clone();
-    if let Some(o) = own.as_object_mut() {
-        o.remove("at");
-    }
-    if crate::stack::reads_time_by_kind(item) {
-        own["\u{0}t"] = Value::from(seconds);
-    }
-    let key = serde_json::json!({"plate": own, "planted": fills.planted}).to_string();
+    let key = mesh_key((doc, item), seconds, fills.planted);
     if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
         return Ok(m.clone());
     }
-    let mesh = crate::scene::mesh_of(doc, id, item, seconds, fills)?;
-    memo.borrow_mut()
-        .meshes
-        .insert(id.to_string(), (key, mesh.clone()));
+    let mesh = SharedMesh::from(crate::scene::mesh_of(doc, id, item, seconds, fills)?);
+    memo.borrow_mut().store_mesh(id, key, &mesh);
     Ok(mesh)
+}
+
+fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) -> String {
+    let placeless = |i: &Value| {
+        let mut own = i.clone();
+        if let Some(o) = own.as_object_mut() {
+            o.remove("at");
+        }
+        own
+    };
+    let names = |i: &Value| {
+        let mut out = crate::build::refs(i, planted);
+        out.extend(
+            i.pointer("/params/along/path")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        );
+        out
+    };
+    let items = doc.get("items");
+    let mut read = Map::new();
+    let mut named = names(item);
+    for _ in 0..2 {
+        let mut next = Vec::new();
+        for rid in named {
+            if let Some(i) = items
+                .and_then(|m| m.get(&rid))
+                .filter(|_| !read.contains_key(&rid))
+            {
+                next.extend(names(i));
+                read.insert(rid, placeless(i));
+            }
+        }
+        named = next;
+    }
+    let vars = crate::vars::reads(item)
+        || read.keys().any(|id| {
+            items
+                .and_then(|m| m.get(id))
+                .is_some_and(crate::vars::reads)
+        });
+    let copy = item
+        .pointer("/params/outline/text")
+        .filter(|v| v.is_object())
+        .and_then(|_| doc.get("copy"));
+    let time = (vars || crate::stack::reads_time_by_kind(item)).then_some(seconds);
+    serde_json::to_string(&(
+        placeless(item),
+        read,
+        planted,
+        copy,
+        vars.then_some(doc),
+        time,
+    ))
+    .expect("mesh inputs are JSON")
 }
 
 /// A builder's mesh after its stack (#226), where it carries a module's deform: built from the
@@ -552,7 +662,7 @@ pub(crate) fn built(
     (doc, id, item): (&Value, &str, &Value),
     seconds: f64,
     fills: Fills<'_>,
-) -> Result<Mesh, Refused> {
+) -> Result<SharedMesh, Refused> {
     if carried(item).is_empty() {
         return plate(ask, (doc, id, item), seconds, fills);
     }
@@ -582,10 +692,10 @@ pub(crate) fn built(
             *slot = v.clone();
         }
     }
-    let mesh = crate::scene::mesh_of(&at_t, id, item, seconds, fills)?;
+    let mesh = SharedMesh::from(crate::scene::mesh_of(&at_t, id, item, seconds, fills)?);
     if let Some(memo) = ask.memo {
         let mut memo = memo.borrow_mut();
-        memo.meshes.insert(id.to_string(), (key, mesh.clone()));
+        memo.store_mesh(id, key, &mesh);
         memo.mapped.push(id.to_string());
     }
     Ok(mesh)
