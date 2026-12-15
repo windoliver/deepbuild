@@ -133,13 +133,14 @@ fn judged(app: &mut App, out: &str, name: &str, text: &str) -> (&'static str, Op
     }
     for (sha, asset) in fixture["assets"].as_object().into_iter().flatten() {
         let text = asset.as_str().unwrap_or_default();
-        let Some(bytes) = text.strip_prefix("data:image/png;base64,").map_or_else(
-            || Some(text.as_bytes().to_vec()),
-            deep_canvas::base64::decode,
-        ) else {
-            return blocked(format!("an image of {name} isn't base64"));
+        let (file, bytes) = match text.strip_prefix("data:image/png;base64,") {
+            Some(png) => match deep_canvas::base64::decode(png) {
+                Some(bytes) => (format!("{sha}.png"), bytes),
+                None => return blocked(format!("an image of {name} isn't base64")),
+            },
+            None => (format!("{sha}.gltf"), text.as_bytes().to_vec()),
         };
-        match written(format!("{sha}.gltf"), &bytes) {
+        match written(file, &bytes) {
             Ok(path) => call["assets"][sha] = json!(path),
             Err(e) => return blocked(e),
         }
