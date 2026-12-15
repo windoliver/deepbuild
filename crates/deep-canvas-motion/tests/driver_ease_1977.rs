@@ -1,6 +1,3 @@
-//! #1977: a driver that calls `ease(name, x)`, on the closed function list drivers share, reads
-//! its first argument as the ease's name, not as a var it must declare.
-
 use deep_canvas_motion::eval::{items, Validity};
 use deep_canvas_motion::program::Program;
 use serde_json::json;
@@ -23,7 +20,6 @@ fn a_driver_eases_its_var_through_the_named_ease() {
         let out = items(map, &program, &state);
         x.push(out["dot"]["at"]["pos"][0].as_f64().expect("a number"));
     }
-    // in_out_cubic is 4u³ below a half and 1 − (−2u + 2)³ ÷ 2 above.
     let want = [100.0 * 4.0 * 0.25f64.powi(3), 50.0, 100.0];
     for (got, want) in x.iter().zip(want) {
         assert!((got - want).abs() < 1e-9, "x {x:?}, want {want}");

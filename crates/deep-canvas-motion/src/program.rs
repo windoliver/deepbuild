@@ -804,6 +804,22 @@ impl Program {
                         let width = channel.curve.keys.first().map_or(1, |k| k.value.len());
                         let slot = program.slot(items_json, &binding.item, &channel.target, width);
                         program.mark_type(slot, channel.ty);
+                        if let (Some(p), Some(f)) = (
+                            &channel.path,
+                            program.fields.iter_mut().find(|f| f.slot == slot),
+                        ) {
+                            if f.shape.as_ref().is_some_and(|s| *s != p.structure) {
+                                return Err(Refused {
+                                    code: "bad_type",
+                                    path: format!(
+                                        "clips/{}/channels/{}/keys",
+                                        placement.clip, channel.id
+                                    ),
+                                    detail: None,
+                                });
+                            }
+                            f.shape = Some(p.structure.clone());
+                        }
                         program.mark_written(slot);
                         let mut reference = [0.0; 4];
                         let run = &mut reference[..width.min(4)];
