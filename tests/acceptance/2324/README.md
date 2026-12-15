@@ -8,7 +8,7 @@ issue's Scope names (its own commit, `Blind redraft of #238's engine version lin
 
 | AC | ID | File (tests) |
 |---|---|---|
-| AC1 | `#2324.e835c82a` | `ac1-lock.test.ts` (2): the lock; the planted lock at 49.0.4 |
+| AC1 | `#2324.2b407c16` | `ac1-lock.test.ts` (2): the lock; the planted lock at 49.0.4 |
 | AC2 | `#2324.2b0e7ae9` | `ac2-kit.test.ts` (1): the kit on three hosts against #238's recording |
 | AC3 | `#2324.c7dad014` | `ac3-fixtures.test.ts` (1): #531's fixtures on two machines against the old engine |
 | AC4 | `#2324.adfd1cb3` | `ac4-seal.test.ts` (2): the runtime digest and the save; the planted engine build |
