@@ -153,17 +153,17 @@ async function scenario(plant: string | undefined, seen: Seen): Promise<void> {
   must(sentBackB1.length === 0 && !blocked(b1), `${nameB1}: a passing claim must not be sent back on an "error" status: ${shown(b1)}; ${listed(sentBackB1)}`);
 }
 
-describe('#82.b6297cd7 OSC 7501 program status is one more signal, never a claim or a verdict on its own', () => {
+describe('#82.d9567c35 OSC 7501 program status is one more signal, never a claim or a verdict on its own', () => {
   afterEach(cleanup);
 
-  it('#82.b6297cd7 a "done" report makes no claim on an answer, and neither "done" nor "error" changes a verdict its checks make', async () => {
+  it('#82.d9567c35 a "done" report makes no claim on an answer, and neither "done" nor "error" changes a verdict its checks make', async () => {
     built();
     await judged(async () => {
       await scenario(undefined, {});
     });
   }, 360_000);
 
-  it(`#82.b6297cd7 planted ${PLANT_CLAIMS}: a hub that takes a "done" report for a claim fails on the answer's stop`, async () => {
+  it(`#82.d9567c35 planted ${PLANT_CLAIMS}: a hub that takes a "done" report for a claim fails on the answer's stop`, async () => {
     built();
     await judged(async () => {
       const seen: Seen = {};
@@ -174,7 +174,7 @@ describe('#82.b6297cd7 OSC 7501 program status is one more signal, never a claim
     });
   }, 360_000);
 
-  it(`#82.b6297cd7 planted ${PLANT_VERDICTS}: a hub that takes a report's state for the verdict fails on the failing claim's stop`, async () => {
+  it(`#82.d9567c35 planted ${PLANT_VERDICTS}: a hub that takes a report's state for the verdict fails on the failing claim's stop`, async () => {
     built();
     await judged(async () => {
       const seen: Seen = {};
