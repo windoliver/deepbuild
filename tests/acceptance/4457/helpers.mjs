@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { idleMark, idleSince, judgeMachine, measureOnce } from '../../../scripts/benchmark.mjs';
 
@@ -31,7 +32,21 @@ export function exportCommit(sha) {
   mkdirSync(tree);
   execFileSync('tar', ['-xf', archive, '-C', tree]);
   rmSync(archive);
+  layPlayerSets(tree);
   return { folder, tree };
+}
+
+function layPlayerSets(tree) {
+  const { sets } = JSON.parse(readFileSync(join(tree, 'crates/deep-player/web/dist/sets.json'), 'utf8'));
+  for (const [set, entry] of Object.entries(sets)) {
+    for (const { path, sha256, commit } of [entry.wasm, entry.glue]) {
+      const bytes = execFileSync('git', ['cat-file', 'blob', `${commit}:${path}`], { cwd: root, env: withoutGitEnv(), maxBuffer: 1024 ** 3 });
+      const found = createHash('sha256').update(bytes).digest('hex');
+      if (found !== sha256) throw Error(`BLOCKED: player set ${set}: ${commit}:${path} holds sha256 ${found}, and sets.json names ${sha256}`);
+      mkdirSync(dirname(join(tree, path)), { recursive: true });
+      writeFileSync(join(tree, path), bytes);
+    }
+  }
 }
 
 export function fetchCrates(tree) {

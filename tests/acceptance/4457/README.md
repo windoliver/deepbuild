@@ -13,7 +13,9 @@ Run: `node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/4
   #4456 closed with no PR.
 - Head: the commit HEAD names when the suite runs. Uncommitted edits are not measured.
 
-Each side is a `git archive` export with `cargo fetch --locked` run once, untimed. Each timed run is
+Each side is a `git archive` export. The web player's six files its `crates/deep-player/web/dist/sets.json` names, which
+live on `refs/player/<set>` and not in the tree, are laid from the named commits and checked against their sha256, so
+`deep-show`'s `build.rs` reads them and runs no git; then `cargo fetch --locked` runs once. Both steps are untimed. Each timed run is
 `cargo build --release --locked -p deep-app -p deep-show` in a new empty `CARGO_TARGET_DIR`, with `RUSTC_WRAPPER` empty
 so no compile cache reaches it, timed by `scripts/benchmark.mjs`'s `measureOnce`. Five rounds, one build a side each,
 the side that goes first swapping every round, the head first in round one.
