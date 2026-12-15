@@ -28,6 +28,26 @@ pub fn extend(out: &mut Vec<Module>) {
             *m = deep_canvas_input::module::with_unused_kind();
         }
     }
+    #[cfg(feature = "test-data-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "data" {
+            m.register = |r| {
+                (deep_canvas_marks::modules::data().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "data",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
     out.extend(modules());
 }
 
