@@ -5959,140 +5959,195 @@
     "ray-1": {
       "id": "ray-1",
       "name": "Sun ray 1",
-      "kind": "tube@1",
+      "kind": "mark.box@1",
       "order": "c60",
       "material": "sun-paint",
       "parent": "sun",
       "params": {
-        "path": [
-          [
-            0,
-            0.05,
-            0
-          ],
-          [
-            0,
-            0.068,
-            0
-          ]
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
         ],
-        "radius": 0.00185
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
       },
       "relations": {
         "fixed_to": [
           "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          0,
+          0.059,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
         ]
       }
     },
     "ray-2": {
       "id": "ray-2",
       "name": "Sun ray 2",
-      "kind": "tube@1",
+      "kind": "mark.box@1",
       "order": "c61",
       "material": "sun-paint",
       "parent": "sun",
       "params": {
-        "path": [
-          [
-            0.035355,
-            0.035355,
-            0
-          ],
-          [
-            0.048083,
-            0.048083,
-            0
-          ]
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
         ],
-        "radius": 0.00185
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
       },
       "relations": {
         "fixed_to": [
           "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          0.0417193,
+          0.0417193,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -45
         ]
       }
     },
     "ray-3": {
       "id": "ray-3",
       "name": "Sun ray 3",
-      "kind": "tube@1",
+      "kind": "mark.box@1",
       "order": "c62",
       "material": "sun-paint",
       "parent": "sun",
       "params": {
-        "path": [
-          [
-            -0.035355,
-            0.035355,
-            0
-          ],
-          [
-            -0.048083,
-            0.048083,
-            0
-          ]
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
         ],
-        "radius": 0.00185
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
       },
       "relations": {
         "fixed_to": [
           "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          -0.0417193,
+          0.0417193,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          45
         ]
       }
     },
     "ray-4": {
       "id": "ray-4",
       "name": "Sun ray 4",
-      "kind": "tube@1",
+      "kind": "mark.box@1",
       "order": "c63",
       "material": "sun-paint",
       "parent": "sun",
       "params": {
-        "path": [
-          [
-            0.05,
-            0,
-            0
-          ],
-          [
-            0.068,
-            0,
-            0
-          ]
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
         ],
-        "radius": 0.00185
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
       },
       "relations": {
         "fixed_to": [
           "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          0.059,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          -90
         ]
       }
     },
     "ray-5": {
       "id": "ray-5",
       "name": "Sun ray 5",
-      "kind": "tube@1",
+      "kind": "mark.box@1",
       "order": "c64",
       "material": "sun-paint",
       "parent": "sun",
       "params": {
-        "path": [
-          [
-            -0.05,
-            0,
-            0
-          ],
-          [
-            -0.068,
-            0,
-            0
-          ]
+        "size": [
+          0.0037,
+          0.018,
+          0.0037
         ],
-        "radius": 0.00185
+        "size_space": "world",
+        "paint": {
+          "stroke": {
+            "role": "ink",
+            "width": 1.1
+          }
+        }
       },
       "relations": {
         "fixed_to": [
           "sun"
+        ]
+      },
+      "at": {
+        "pos": [
+          -0.059,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          90
         ]
       }
     },
