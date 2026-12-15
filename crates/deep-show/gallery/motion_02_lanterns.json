@@ -54,11 +54,11 @@
     "glow": {"slots": {"h": {"type": "circle@1", "required": true}}, "span": "0.9s", "channels": {"sx": {"target": "slot:h/at/scale/0", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.4, "interp": {"ease": {"name": "out_cubic"}}}, "k1": {"t": "0.9s", "value": 1.3}}}, "sy": {"target": "slot:h/at/scale/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.4, "interp": {"ease": {"name": "out_cubic"}}}, "k1": {"t": "0.9s", "value": 1.3}}}, "o": {"target": "slot:h/adjust/opacity", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.7, "interp": "linear"}, "k1": {"t": "0.9s", "value": 0}}}}}
   },
   "placements": {
-    "sway1": {"clip": "sway", "slots": {"l": "l1"}, "start": "2.8s", "repeat": {"count": 40, "mode": "ping_pong"}},
-    "sway2": {"clip": "sway", "slots": {"l": "l2"}, "start": "3.1s", "repeat": {"count": 40, "mode": "ping_pong"}},
-    "sway3": {"clip": "sway", "slots": {"l": "l3"}, "start": "3.4s", "repeat": {"count": 40, "mode": "ping_pong"}},
-    "sway4": {"clip": "sway", "slots": {"l": "l4"}, "start": "3.7s", "repeat": {"count": 40, "mode": "ping_pong"}},
-    "sway5": {"clip": "sway", "slots": {"l": "l5"}, "start": "4.0s", "repeat": {"count": 40, "mode": "ping_pong"}},
+    "sway1": {"clip": "sway", "slots": {"l": "l1"}, "start": "2.8s", "repeat": {"count": 6, "mode": "ping_pong"}},
+    "sway2": {"clip": "sway", "slots": {"l": "l2"}, "start": "3.1s", "repeat": {"count": 6, "mode": "ping_pong"}},
+    "sway3": {"clip": "sway", "slots": {"l": "l3"}, "start": "3.4s", "repeat": {"count": 6, "mode": "ping_pong"}},
+    "sway4": {"clip": "sway", "slots": {"l": "l4"}, "start": "3.7s", "repeat": {"count": 6, "mode": "ping_pong"}},
+    "sway5": {"clip": "sway", "slots": {"l": "l5"}, "start": "4.0s", "repeat": {"count": 6, "mode": "ping_pong"}},
     "bloom": {"clip": "glow", "slots": {"h": "halo"}, "start_on": {"on": {"list": "game.occurrences", "kinds": ["lit"]}, "policy": "restart"}}
   },
   "assets": {"game_program": {"sha256": "5bc2785f24e01e79bc5e8ae0f4919ac3aa42a4d64a36bb2d56c590490711a72a", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
