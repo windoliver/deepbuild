@@ -414,7 +414,7 @@ export type Plant =
   | 'reduce_each_frame_alone'
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
   | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
-  | 'program-status-claims' | 'program-status-verdicts' | 'status-done-claims' | 'status-done-passes';
+  | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -591,7 +591,7 @@ const PLANTS: readonly string[] = [
   'reduce_each_frame_alone',
   'snap_each_frame_alone', 'hold_while_second_nearest', 'hold_starts_cold',
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
-  'program-status-claims', 'program-status-verdicts', 'status-done-claims', 'status-done-passes',
+  'program-status-claims', 'program-status-verdicts', 'program-status-passes', 'status-done-claims', 'status-done-passes',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
@@ -603,7 +603,7 @@ const plantedStatuses = (text: string | undefined): string[] => [...(text ?? '')
 export const plantedStatusClaim = <C extends { changed?: boolean }>(plant: string | undefined, said: string | undefined, count: C): C =>
   (plant === 'program-status-claims' || plant === 'status-done-claims') && plantedStatuses(said).includes('done') ? { ...count, changed: true } : count;
 export const plantedStatusVerdict = <V extends { outcome: string }>(v: V, plant: string | undefined, said: string | undefined): V => {
-  const status = plant === 'program-status-verdicts' || (plant === 'status-done-passes' && plantedStatuses(said).includes('done')) ? plantedStatuses(said).at(-1) : undefined;
+  const status = plant === 'program-status-verdicts' || ((plant === 'status-done-passes' || plant === 'program-status-passes') && plantedStatuses(said).includes('done')) ? plantedStatuses(said).at(-1) : undefined;
   return status === 'done' || status === 'error' ? { ...v, outcome: status === 'done' ? 'PASS' : 'FAIL' } : v;
 };
 
