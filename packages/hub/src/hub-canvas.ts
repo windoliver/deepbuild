@@ -145,10 +145,10 @@ export class HubCanvas {
    * reads nothing a pack fills (Registry: entries resolve per document through the pinned pack), so it answers the
    * same with or without them.
    */
-  private packsNeeded = false;
+  private packsNeeded: boolean | 'pinned' = false;
 
   private async canvasWorld(): Promise<() => Promise<CanvasWorld>> {
-    await (this.packsNeeded ? this.options.libraries()?.packs : undefined)?.shipped(this.canvas());
+    if (this.packsNeeded === true) await this.options.libraries()?.packs.shipped(this.canvas());
     return () => this.worldNow();
   }
 
@@ -291,7 +291,8 @@ export class HubCanvas {
   async show(as: { session: string | null } | { you: true }, call: Obj): Promise<Obj> {
     const arrived = this.canvas().arrival();
     if (typeof call.doc === 'string') this.shownDocs.add(call.doc);
-    if (pinsPacks(call.document) || (call.patch !== undefined && JSON.stringify(call.patch).includes('packs'))) this.packsNeeded = true;
+    if (pinsPacks(call.document) && !this.packsNeeded) this.packsNeeded = 'pinned';
+    if (call.patch !== undefined && JSON.stringify(call.patch).includes('packs')) this.packsNeeded = true;
     // The planted hub stamps the writer the payload claims (#806's wrong program): a session whose thread it names.
     if (this.options.plant === 'deep-show-writer-from-payload' && 'session' in as && isObj(call.document) && typeof call.document.writer === 'string') {
       const claimed = [...this.options.sessions().values()].find((s) => `agent:${s.thread}` === (call.document as Obj).writer);
@@ -319,7 +320,7 @@ export class HubCanvas {
       return { outcome: 'refused', code: 'no_session', mode: call.mode, issues: [], snapshots: [], drawn: [] };
     }
     if (isObj(call.document)) {
-      const held = await this.preparePackAssets(call.document);
+      const held = await this.preparePackAssets(call.document, Array.isArray(call.document.packs) ? call.document.packs : undefined);
       if (held) return held;
     }
     // An asset.game@1 item naming an asset by hash (#1066's from: {asset}, #1731) takes the license kept with it.
@@ -528,11 +529,11 @@ export class HubCanvas {
   }
 
   /** The same first-use gate for a shown document and its exports, for every asset-reading kind. */
-  private async preparePackAssets(document: Obj): Promise<Obj | undefined> {
+  private async preparePackAssets(document: Obj, pins?: readonly unknown[]): Promise<Obj | undefined> {
     const libraries = this.options.libraries();
     if (!libraries) return { status: 'BLOCKED', outcome: 'refused', cause: 'The asset host is not ready.', snapshots: [] };
     // #1958: a pack version the store lacks doesn't refuse the document; the canvas core opens it, its instances kept and skipped.
-    if (pinsPacks(document)) await libraries.packs.shipped(this.canvas());
+    if (pinsPacks(document)) await libraries.packs.shipped(this.canvas(), pins);
     for (const { pack, asset } of libraries.packs.used(document)) {
       const fetched = await libraries.fetchPack(pack, asset.path);
       if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] };
