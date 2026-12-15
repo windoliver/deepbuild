@@ -4,7 +4,7 @@
       "id": "tests/acceptance/3976/ac3-overhead.test.ts › AC3 #3976.788f04e9 rewrite-checked valid stores cost at most 15% over unchecked stores on the 8,000-agent fixture › AC3 #3976.788f04e9 --planted rewrite_skips_block_bounds runs the rewrite without block bounds checks: block 3's store past out[3] no longer traps at its own first out-of-slice byte, and the fixture's bits are the checked rewrite's",
       "note": "",
       "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
-      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "approval": "the owner's word \"you do them\", typed in coord-test-runs' session about 2026-12-15T20:25Z answering its waiting item on retiring these tests to 3976-redraft-5723; coord-test-runs' call under that delegation is OWNER-DECISION 5782 2026-12-15T20:25:21Z (PR 5782 approved to land, Part of #3976)",
       "redraft": "tests/acceptance/3976-redraft-5723/store-check-overhead.test.ts",
       "retired": true
     },
@@ -12,7 +12,7 @@
       "id": "tests/acceptance/3976/ac3-overhead.test.ts › AC3 #3976.788f04e9 rewrite-checked valid stores cost at most 15% over unchecked stores on the 8,000-agent fixture › AC3 #3976.788f04e9 the fixture's step wall time at p50 with checked stores is at most 1.15x the unchecked rewrite's, under worker_buffers on 4 threads and one_instance; judged on a reference Mac at rest, a reading under load",
       "note": "",
       "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
-      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "approval": "the owner's word \"you do them\", typed in coord-test-runs' session about 2026-12-15T20:25Z answering its waiting item on retiring these tests to 3976-redraft-5723; coord-test-runs' call under that delegation is OWNER-DECISION 5782 2026-12-15T20:25:21Z (PR 5782 approved to land, Part of #3976)",
       "redraft": "tests/acceptance/3976-redraft-5723/store-check-overhead.test.ts",
       "retired": true
     },
@@ -20,7 +20,7 @@
       "id": "tests/acceptance/3976-redraft-4688/stores-overhead.test.ts › #3976.788f04e9 on the 8,000-agent fixture, rewrite-checked valid stores take at most 1.15x the step time of the same stores unchecked, five runs judged by judgeLimit on each run's idle cores with the one-minute load pinned above the cores",
       "note": "",
       "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
-      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "approval": "the owner's word \"you do them\", typed in coord-test-runs' session about 2026-12-15T20:25Z answering its waiting item on retiring these tests to 3976-redraft-5723; coord-test-runs' call under that delegation is OWNER-DECISION 5782 2026-12-15T20:25:21Z (PR 5782 approved to land, Part of #3976)",
       "redraft": "tests/acceptance/3976-redraft-5723/store-check-overhead.test.ts",
       "retired": true
     }
