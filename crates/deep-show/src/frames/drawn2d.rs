@@ -162,7 +162,7 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
         inks: &[BTreeSet<String>],
-    ) -> Option<Result<(Vec<u8>, Vec<Vec<u8>>), Unfit>> {
+    ) -> Option<Result<frame2::Printed, Unfit>> {
         let unfit = |(code, path): (&'static str, String)| Unfit { code, path };
         let map = doc.as_object().filter(|_| def["basis"] == "drawing")?;
         let frame = [doc["size"][0].as_f64()?, doc["size"][1].as_f64()?];

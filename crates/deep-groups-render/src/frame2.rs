@@ -123,6 +123,8 @@ pub fn drawn_by(look: &Look, page: &Page, doc: &Map<String, Value>) -> bool {
     look.light.is_some() || page.textured() || items.is_some_and(|i| i.values().any(names))
 }
 
+pub type Printed = (Vec<u8>, Vec<Vec<u8>>);
+
 /// A host's 2D frames drawn off any window, on its own device: Vello GPU and the compositor,
 /// kept from frame to frame.
 pub struct Frames2 {
@@ -179,7 +181,7 @@ impl Frames2 {
         t: i64,
         size: [u32; 2],
         inks: &[BTreeSet<String>],
-    ) -> Result<(Vec<u8>, Vec<Vec<u8>>), (&'static str, String)> {
+    ) -> Result<Printed, (&'static str, String)> {
         let (frame, page) = marked(doc, items, look, page, t)?;
         let inked: BTreeSet<&str> = inks.iter().flatten().map(String::as_str).collect();
         let knocks = |item: &str| !inked.contains(item);
