@@ -6702,6 +6702,24 @@ A tabs shows `tabs[clamp(active, 0, n − 1)]` first, then keeps that pane by ID
 
 **Lands:** R6, with the input module
 
+`nine_patch@1` draws a 9-slice image frame with independent margins driving Taffy minimum size `(left + right, top + bottom)`, optional center skip and per-axis stretch or tile.
+
+#### Control: nine-patch frames
+
+For: a game's panels, buttons and dialog frames drawn from one small picture at any size, its corners never stretched
+
+**Fields**
+
+- `nine_patch@1 {asset: sha256, box: [x, y, w, h], u, region?: [x, y, w, h], image px = the whole image, margins: {left, top, right, bottom: u16 = 0}, draw_center: bool = true, axis_h: stretch | tile | tile_fit = stretch, axis_v: stretch | tile | tile_fit = stretch}`
+
+**Semantics:** A marks2d kind beside Image `image@1`. The region is cut by the four margins into nine parts. The corners draw at one image px per u; the top and bottom edges fill the run between them along x by `axis_h`, the left and right edges along y by `axis_v`, and the centre both ways: `stretch` scales the part over its run, `tile` repeats it at one image px per u from the run's start with the last copy cut at the run's end, and `tile_fit` repeats it round(run ÷ part) times, at least once, each copy scaled to fit. Pixels are sampled nearest, so Vello CPU and the GPU draw the same bytes. With `draw_center: false` nothing draws inside the centre. Under Auto layout its Taffy minimum size is `(left + right, top + bottom)`, or a larger `min`, so a frame never lays it out smaller than its corners. Margins with `left + right` past the region's width or `top + bottom` past its height are refused at check with `ui.nine_patch_margins`, naming the item's margins; without a region, they are held to the stored image's own size. A region that leaves the stored image is refused as `out_of_range`, naming the item's region. Where a cut falls between two device pixels, the parts on both sides of it meet on one whole device pixel, and in a frame turned off the axes they overlap by under a pixel, so no background shows between them.
+
+**Cost:** As Image `image@1`: one decode and upload per picture; per frame at most nine quads, a tiled run one quad with a repeating paint
+
+**It can never:** Stretch a corner past one source px per u; draw centre pixels with `draw_center: false`; report a Taffy minimum size smaller than `(left + right, top + bottom)`
+
+**Lands:** R6, with marks2d
+
 #### Control: device
 
 For: a piece played with a device keys and the pointer don't cover: a pen's pressure in a drawing toy, two-finger turns on a tablet, a pad's tilt, notes from a MIDI keyboard

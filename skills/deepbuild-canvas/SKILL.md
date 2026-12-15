@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 987b92e0523528ee3eec3b9f9259390d80543d11b679719fce01c7e44e81850b; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set e1aa3220f201f39a3345ff17dded336d674141e017acd6250d1ab41f93b5bc61; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 987b92e0523528ee3eec3b9f9259390d80543d11b679719fce01c7e44e81850b)
+## Kinds (module set e1aa3220f201f39a3345ff17dded336d674141e017acd6250d1ab41f93b5bc61)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -245,6 +245,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - star@1: a star or a regular polygon about a center, its points rounded or sharp
 - frame@1: a box with a background, border and padding that lays out and clips its children
 - matte@1: clips its children by another item's rendered alpha or luma, frame by frame
+- nine_patch@1: a picture cut in nine by four margins: its corners at their own size, its edges and centre stretched or tiled over a box
 
 ### data
 

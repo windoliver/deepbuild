@@ -44,8 +44,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match call["on"].as_str() {
         None | Some("gpu") => {}
         Some("cpu") => {
-            let output =
-                crate::color_transform::on_cpu(map, &grade, transform.as_deref(), &input);
+            let output = crate::color_transform::on_cpu(map, &grade, transform.as_deref(), &input);
             return match write_named(out, &output, "f32") {
                 Ok(name) => json!({"output": name}),
                 Err(e) => e,

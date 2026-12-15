@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo into this checkout's target/, and ac2 draws the bundle in a headless Chrome of its own with WebGPU" }

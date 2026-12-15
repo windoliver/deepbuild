@@ -57,8 +57,13 @@ pub(crate) fn over(
     size: [u32; 2],
 ) -> Result<image::RgbaImage, Refusal> {
     let mut acc: Vec<[f64; 4]> = base.pixels().map(lin).collect();
-    let picture =
-        |run: Vec<Drawn>| layer::vello(&run.into_iter().map(Arc::new).collect::<Vec<_>>(), size);
+    let picture = |run: Vec<Drawn>| {
+        layer::vello(
+            &run.into_iter().map(Arc::new).collect::<Vec<_>>(),
+            size,
+            None,
+        )
+    };
     let mut i = 0;
     while i < marks.len() {
         let found = marks[i..].iter().enumerate().find_map(|(k, d)| {
