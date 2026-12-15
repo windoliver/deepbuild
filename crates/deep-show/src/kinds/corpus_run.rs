@@ -107,15 +107,44 @@ fn seeks_of(name: &str, logic: &Value) -> Seeks {
 }
 
 /// The document less every item of the kind a 2D draw refused as `module_missing`, such as a
-/// scene's `mark.box@1`, and what hangs from them (#1977): the object-ID frame holds what the 2D
-/// renderer draws. None when the refusal names no item of the document.
+/// scene's `mark.box@1`, what hangs from them, and every driver, channel, placement, constraint
+/// and item that names one of them (#1977): the object-ID frame holds what the 2D renderer
+/// draws. None when the refusal names no item of the document.
 fn without_kind(doc: &Value, why: &Value) -> Option<Value> {
     let path = why["path"].as_str()?.strip_prefix("items/")?;
     let id = path.split('/').next()?;
     let kind = doc["items"].get(id)?["kind"].clone();
-    let mut out = doc.clone();
-    out["items"].as_object_mut()?.retain(|_, item| item["kind"] != kind);
-    Some(crate::shared::drawable(&out))
+    let mut out = crate::shared::drawable(&{
+        let mut out = doc.clone();
+        out["items"]
+            .as_object_mut()?
+            .retain(|_, item| item["kind"] != kind);
+        out
+    });
+    let kept = out["items"].as_object()?.clone();
+    let gone: Vec<&String> = doc["items"]
+        .as_object()?
+        .keys()
+        .filter(|k| !kept.contains_key(*k))
+        .collect();
+    for section in ["items", "drivers", "channels", "placements", "constraints"] {
+        if let Some(entries) = out.get_mut(section).and_then(Value::as_object_mut) {
+            entries.retain(|_, entry| !gone.iter().any(|g| names(entry, g)));
+        }
+    }
+    Some(out)
+}
+
+/// Whether `v` holds the item ID `id`, alone or as the head of a path under `items/`.
+fn names(v: &Value, id: &str) -> bool {
+    match v {
+        Value::String(s) => {
+            s == id || s.strip_prefix("items/").and_then(|r| r.split('/').next()) == Some(id)
+        }
+        Value::Array(a) => a.iter().any(|x| names(x, id)),
+        Value::Object(o) => o.values().any(|x| names(x, id)),
+        _ => false,
+    }
 }
 
 impl Hub<'_> {
