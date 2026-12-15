@@ -35,7 +35,7 @@ Set up the [checkout](../README.md#run-the-checkout) with the pinned Rust toolch
 ```sh
 git fetch origin refs/player/figure refs/player/game2d refs/player/full
 scripts/lease npm run build --workspaces
-scripts/lease cargo build --locked --bin deep-hook --bin deep-show
+scripts/lease cargo build --locked --bin deep-hook --bin deep-show --bin deep-evidence --bin deep-js-list
 ```
 
 ### With Codex
@@ -71,6 +71,18 @@ Each successful run saves its own prompt, document, session summary, web files a
 3. Keep the doc ID and use ordinary patches. A new document returns `presented`. An edit returns `applied` and a new revision number. Preview it with `doc`, `rev`, `t` and `include: ["pixels"]`, leaving out the document and patch. Ask for pixels at `2.38s`, `12.2s` and `22.5s` to inspect the open book, fall and answer. A large example can also be read in pages with `deep_kinds` using the next byte offset it returns.
 
 When a single printed underside belongs to an unrotated slab on a closed Z hinge, the demo turns the slab around Y for export. Explicit rotations take precedence. The export receipt lists these adjustments under `oriented`.
+
+## Verify the scripted lesson
+
+The separate `energy-lesson` scenario starts from the 0.8 kg acceptance document. It tests presentation and checks on a recorded revision. The prompt-to-app example above starts with a reader’s request.
+
+Build the helpers listed above before starting a paid session. Without `deep-evidence`, the hub can accept a presentation and claim but refuse to start the checks. The hub uses the newest local `deep-show` build. For large lessons, build the optimized core last so the presentation can finish within the Claude MCP call deadline.
+
+```sh
+scripts/lease cargo build --release --locked --bin deep-show --no-default-features --features full
+```
+
+The scenario enables DeepBuild’s tools explicitly. When the agent submits `@piece.json` as the document to `deep_show`, a session hook sends the complete current file. The run’s `lessonTools` field lists enabled tools, calls, reply outcomes and sizes. A call without a reply stays `unanswered`. Verify the actual results in the hub record. Keep the raw session and OAuth credential private.
 
 ## Verify locally
 
