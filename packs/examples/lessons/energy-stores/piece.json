@@ -573,12 +573,33 @@
     },
     "spread": {
       "camera": "cam",
-      "start": "1s",
+      "start": "1.76s",
       "end": "26s",
       "move": "hold",
       "join": {
         "glide": {
-          "span": "1.2s"
+          "span": "0.55s"
+        }
+      }
+    },
+    "unfold": {
+      "camera": "cam",
+      "start": "1s",
+      "end": "1.76s",
+      "move": "hold",
+      "target": [
+        0.05,
+        0.81,
+        0.11
+      ],
+      "orbit": {
+        "azimuth": 1,
+        "elevation": 24,
+        "distance": 5.78
+      },
+      "join": {
+        "glide": {
+          "span": "0.76s"
         }
       }
     }
@@ -855,7 +876,7 @@
           "interp": "hold"
         },
         "k2": {
-          "t": "3s",
+          "t": "1s",
           "value": false,
           "interp": "hold"
         }
@@ -1613,139 +1634,139 @@
     },
     "rise-jar-kinetic": {
       "target": "items/jar-kinetic/at/pos/1",
-      "expr": "0.36 + (180 - a) * 0.011111111111111112",
+      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.36
+      "fallback": 0.375
     },
     "rise-jar-gravitational": {
       "target": "items/jar-gravitational/at/pos/1",
-      "expr": "0.36 + (180 - a) * 0.011111111111111112",
+      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.36
+      "fallback": 0.375
     },
     "rise-jar-elastic": {
       "target": "items/jar-elastic/at/pos/1",
-      "expr": "0.36 + (180 - a) * 0.011111111111111112",
+      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.36
+      "fallback": 0.375
     },
     "rise-jar-thermal": {
       "target": "items/jar-thermal/at/pos/1",
-      "expr": "0.36 + (180 - a) * 0.011111111111111112",
+      "expr": "0.36 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.36
+      "fallback": 0.375
     },
     "rise-jar-chemical": {
       "target": "items/jar-chemical/at/pos/1",
-      "expr": "0 + (180 - a) * 0.011111111111111112",
+      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2
+      "fallback": 0.015
     },
     "rise-jar-magnetic": {
       "target": "items/jar-magnetic/at/pos/1",
-      "expr": "0 + (180 - a) * 0.011111111111111112",
+      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2
+      "fallback": 0.015
     },
     "rise-jar-electrostatic": {
       "target": "items/jar-electrostatic/at/pos/1",
-      "expr": "0 + (180 - a) * 0.011111111111111112",
+      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2
+      "fallback": 0.015
     },
     "rise-jar-nuclear": {
       "target": "items/jar-nuclear/at/pos/1",
-      "expr": "0 + (180 - a) * 0.011111111111111112",
+      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2
+      "fallback": 0.015
     },
     "rise-bicycle": {
       "target": "items/bicycle/at/pos/1",
-      "expr": "0.04 + (180 - a) * 0.011111111111111112",
+      "expr": "0.04 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.04
+      "fallback": 0.055
     },
     "rise-mug": {
       "target": "items/mug/at/pos/1",
-      "expr": "0 + (180 - a) * 0.011111111111111112",
+      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2
+      "fallback": 0.015
     },
     "rise-battery": {
       "target": "items/battery/at/pos/1",
-      "expr": "0.06 + (180 - a) * 0.011111111111111112",
+      "expr": "0.06 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.06
+      "fallback": 0.075
     },
     "rise-spring": {
       "target": "items/spring/at/pos/1",
-      "expr": "0.003 + (180 - a) * 0.011111111111111112",
+      "expr": "0.003 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.003
+      "fallback": 0.018
     },
     "rise-magnets": {
       "target": "items/magnets/at/pos/1",
-      "expr": "0.02 + (180 - a) * 0.011111111111111112",
+      "expr": "0.02 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.02
+      "fallback": 0.035
     },
     "rise-balloon": {
       "target": "items/balloon/at/pos/1",
-      "expr": "0.045 + (180 - a) * 0.011111111111111112",
+      "expr": "0.045 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.045
+      "fallback": 0.06
     },
     "rise-sun": {
       "target": "items/sun/at/pos/1",
-      "expr": "0.05 + (180 - a) * 0.011111111111111112",
+      "expr": "0.05 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.05
+      "fallback": 0.065
     },
     "rise-shelf": {
       "target": "items/shelf/at/pos/1",
-      "expr": "1.45 + (180 - a) * 0.011111111111111112",
+      "expr": "1.45 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 3.45
+      "fallback": 1.4649999999999999
     },
     "rise-battery-cell-1": {
       "target": "items/battery-cell-1/at/pos/1",
-      "expr": "0.06 + (180 - a) * 0.011111111111111112",
+      "expr": "0.06 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.06
+      "fallback": 0.075
     },
     "kinetic-shown": {
       "target": "data/kinetic-shown",
@@ -2084,42 +2105,42 @@
     },
     "rise-shelf-post": {
       "target": "items/shelf-post/at/pos/1",
-      "expr": "0.7 + (180 - a) * 0.011111111111111112",
+      "expr": "0.7 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.7
+      "fallback": 0.715
     },
     "rise-rack": {
       "target": "items/rack/at/pos/1",
-      "expr": "0.346 + (180 - a) * 0.011111111111111112",
+      "expr": "0.346 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.346
+      "fallback": 0.361
     },
     "rise-rack-left": {
       "target": "items/rack-left/at/pos/1",
-      "expr": "0.166 + (180 - a) * 0.011111111111111112",
+      "expr": "0.166 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.166
+      "fallback": 0.181
     },
     "rise-rack-right": {
       "target": "items/rack-right/at/pos/1",
-      "expr": "0.166 + (180 - a) * 0.011111111111111112",
+      "expr": "0.166 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.166
+      "fallback": 0.181
     },
     "reveal": {
       "target": "items/scene/params/opacity",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "expr": "min(1,max(0,(a-160)/20))",
+      "expr": "clamp((a - 100) / 14, 0, 1)",
       "fallback": 0,
       "range": [
         0,
@@ -2164,19 +2185,19 @@
     },
     "rise-book-lift": {
       "target": "items/book-lift/at/pos/1",
-      "expr": "0 + (180 - a) * 0.011111111111111112",
+      "expr": "0 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2
+      "fallback": 0.015
     },
     "rise-battery-cell-2": {
       "target": "items/battery-cell-2/at/pos/1",
-      "expr": "0.06 + (180 - a) * 0.011111111111111112",
+      "expr": "0.06 + 0.015 * clamp((110 - a) / 90, 0, 1)",
       "vars": {
         "a": "items/cover/params/angle"
       },
-      "fallback": 2.06
+      "fallback": 0.075
     },
     "steam-1": {
       "target": "items/steam-1/params/density",
@@ -2249,6 +2270,30 @@
         0,
         0.175
       ]
+    },
+    "page-hinge": {
+      "target": "items/page-hinge/at/rot/2",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "90-a * 0.5",
+      "range": [
+        -90,
+        90
+      ],
+      "fallback": 90
+    },
+    "open-scene": {
+      "target": "items/scene/at/pos/0",
+      "vars": {
+        "a": "items/cover/params/angle"
+      },
+      "expr": "1.26 * clamp((100 - a) / 15, 0, 1)",
+      "range": [
+        0,
+        1.26
+      ],
+      "fallback": 1.26
     }
   },
   "items": {
@@ -3948,7 +3993,7 @@
       "kind": "overlay.text@1",
       "params": {
         "role": "readout",
-        "template": "Tap the book. Which jar fills as the book speeds up?",
+        "template": "Which jar fills as the book speeds up?",
         "anchor": "s",
         "margin": 21,
         "max_width": 1400,
@@ -4807,6 +4852,14 @@
       "order": "af",
       "params": {
         "opacity": 1
+      },
+      "parent": "page-hinge",
+      "at": {
+        "pos": [
+          1.26,
+          0,
+          0
+        ]
       }
     },
     "sage": {
@@ -6311,6 +6364,20 @@
           0
         ]
       }
+    },
+    "page-hinge": {
+      "id": "page-hinge",
+      "kind": "group@1",
+      "order": "aN",
+      "name": "Right page",
+      "at": {
+        "rot": [
+          0,
+          0,
+          90
+        ]
+      },
+      "params": {}
     }
   }
 }
