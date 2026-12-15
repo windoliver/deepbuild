@@ -17,7 +17,9 @@ Written blind, before any implementation, by a job that saw only the issue, the 
   own for a claim or a verdict").
 - `tests/acceptance/82/README.md` and `tests/acceptance/82/helpers.ts`, whose world, hub, sessions and record readers
   this test imports unchanged. No other file of that folder or of any other `82-` folder was opened.
-- `packages/hub/src/plant.ts` (the plants listed on the base) and the fixtures of `verdict.made@3` and
+- `packages/hub/src/plant.ts` (the plants listed on the base), `packages/hub/src/approved-spec.ts`, `box.ts` (`stop
+  checking <check> in <repo>`) and `server.ts`'s `holdFor` (a Stop is held only for a session in an approved repo), and
+  `tests/acceptance/55-redraft-gate-b/helpers.ts` (how a suite approves a spec), and the fixtures of `verdict.made@3` and
   `claim.sent_back@1` (the fields read: `outcome`, `claim`).
 
 ## What the base already does
@@ -47,10 +49,24 @@ the real `~/.deepbuild` or `~/.claude`.
 Only what `tests/acceptance/82/README.md` names: `target/debug/deep-hook claude-code <event>` run as a child of the
 session's own process, `deep hub run` with `DEEP_HUB_TEST_CONFIRM`, `DEEP_HUB_TEST_DRAFTS`, `DEEP_HUB_TEST_WORK`,
 `DEEP_HUB_TEST_STOP_HOLD_MS` and `DEEP_HUB_PLANT`, and `events.read` on the hub's socket (`claim.made`,
-`claim.sent_back`, `verdict.made`, `agent.stop`, `task.closed`).
+`claim.sent_back`, `verdict.made`, `agent.stop`, `task.closed`, `decision.created`); and, to approve the spec, `box.say`
+on the socket and `deep inbox answer`.
 
-"A repo whose checks you approved": the world's repository is trusted in `~/.claude.json` and every handed definition
-is confirmed through `DEEP_HUB_TEST_CONFIRM`, so its checks run.
+"A repo whose checks you approved": trusting the project is not enough. The design's spec-draft row (First-party
+extensions: "You approve the draft once, in the inbox or with `deep spec` … verdicts there are watch-only until
+approved"; and the done gate "only watches until you approve it") makes approval a decision of yours, and the base
+holds a stop for the gate only in a session whose repo's spec has a kept approved revision (a core `decision.created`
+"approved in …"). On the base the one route a person has to approve a spec is the box (#1998, #3466): words that change
+it, answered in the inbox. So the world's repository is trusted in `~/.claude.json`, its definitions confirmed through
+`DEEP_HUB_TEST_CONFIRM`, and its spec starts as a draft with a second check, `lint`; before any session the test says
+`stop checking lint in repo` through `box.say` (the cli role, with the repo named), answers the ask with
+`deep inbox answer <ask> apply`, waits for the core's `decision.created` "approved in …" and the approved
+`.deepbuild/done.yaml` written, and commits it, as `tests/acceptance/55-redraft-gate-b/helpers.ts` approves its shop's
+spec. Any of these not happening is `BLOCKED:`.
+
+The first draft (commit bea65bc320) left this out: its repo was only trusted, so the hub let every stop through at once
+as watch-only (its run on the implementation: "the working stop … was let through: exit 0 after 6 ms"), which is a
+repo whose checks you haven't approved, not the criterion's world.
 
 The program-status records, in the Program status subsection's bytes:
 

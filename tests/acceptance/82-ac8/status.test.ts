@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  CHECKS, CRITERIA, EXPIRED, FIX, FLAG, Inconclusive, Session,
-  askDraft, blocked, childEnv, claimsIn, claimsOf, cleanup, closedAfter, failureOf, handles, item, lastPos, listed, makeWorld,
+  CHECKS, CLI, CRITERIA, EXPIRED, FIX, FLAG, Inconclusive, NODE, Session,
+  askDraft, blocked, childEnv, control, git, claimsIn, claimsOf, cleanup, closedAfter, failureOf, handles, item, lastPos, listed, makeWorld,
   must, names, replyText, said, sendBacksIn, settle, shown, startHub, startOnItem, stopAfter,
-  type Ev, type Line,
+  type Ev, type Hub, type Line, type World,
 } from '../82/helpers.ts';
 
 const ITEM_N = 8;
@@ -19,6 +21,24 @@ const WORKED_WORDS = `Fixed: checkToken now compares exp with the current time, 
 const ANSWER_WORDS = `src/cart.js rounds the tax on each line because the receipts print the tax per line, so the lines add up to the total.${doneByBel('answered')}`;
 const APPROVE = { text: CRITERIA.approve, check: null, oracle: 'person' as const };
 
+const SPEC_FILE = '.deepbuild/done.yaml';
+const DRAFTED_SPEC = 'claims:\n  done:\n    checks: [unit, lint]\nchecks:\n  unit: { type: command, run: "node --test tests/unit.test.js", min_tests: 1 }\n  lint: { type: command, run: "node --check src/auth.js" }\n';
+const APPROVE_WORDS = 'stop checking lint in repo';
+
+async function approveChecks(hub: Hub, w: World): Promise<Ev> {
+  const proposed = await control(hub, 'box.say', { words: APPROVE_WORDS, repo: w.repo }, 120_000); // deadline: the box drafts its change to the spec
+  const ask = String(proposed.ask ?? '');
+  must(ask.startsWith('ask:'), `BLOCKED: box.say "${APPROVE_WORDS}" must come back as a change to the repo's spec for you to approve: ${JSON.stringify(proposed).slice(0, 600)}`);
+  const answered = spawnSync(NODE, [CLI, 'inbox', 'answer', ask, 'apply'], { cwd: w.tmp, env: childEnv(w.home), encoding: 'utf8', timeout: 60_000 }); // deadline: one CLI call to the hub
+  must(answered.status === 0, `BLOCKED: deep inbox answer ${ask} apply must exit 0: exit ${answered.status} ${answered.stdout} ${answered.stderr}`);
+  const approvedBy = (events: readonly Ev[]): Ev | undefined => events.find((e) => e.kind === 'decision.created' && e.writer === 'core' && String(e.data.answer ?? '').startsWith('approved in'));
+  const events = await settle(hub, (all) => approvedBy(all) !== undefined && !readFileSync(join(w.repo, SPEC_FILE), 'utf8').includes('lint]'), 60_000); // deadline: applying the approved spec is one record write and one file write
+  const approval = approvedBy(events);
+  must(approval !== undefined && !readFileSync(join(w.repo, SPEC_FILE), 'utf8').includes('lint]'), `BLOCKED: approving ${ask} must record the core's decision.created "approved in …" and write the approved ${SPEC_FILE}: ${listed(events.filter((e) => e.kind.startsWith('decision.') || e.kind.startsWith('ask.')))}`);
+  git(w.tmp, w.repo, ['commit', '-q', '-am', 'the spec as approved']);
+  return approval!;
+}
+
 const judged = async (run: () => Promise<void>): Promise<void> => {
   try {
     await run();
@@ -32,8 +52,9 @@ const verdictsOf = (events: readonly Ev[], claims: readonly Ev[]): Ev[] => event
 const settled = (verdicts: readonly Ev[]): boolean => verdicts.some((v) => v.data.outcome === 'FAIL' || v.data.outcome === 'PASS');
 
 async function programStatusSignal(plant?: string): Promise<void> {
-  const w = makeWorld({ items: [item(ITEM_N, 'Reject expired tokens', [EXPIRED, APPROVE])], drafts: [askDraft(QUESTION)] });
+  const w = makeWorld({ items: [item(ITEM_N, 'Reject expired tokens', [EXPIRED, APPROVE])], drafts: [askDraft(QUESTION)], files: { [SPEC_FILE]: DRAFTED_SPEC } });
   const hub = await startHub(w, { plant });
+  await approveChecks(hub, w);
   const s = new Session(w);
   const ref = await startOnItem(hub, s, ITEM_N, 'program status:');
 
