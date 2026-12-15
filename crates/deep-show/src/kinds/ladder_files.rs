@@ -5,6 +5,10 @@ use serde_json::Value;
 
 const FILES: &[(&str, &[u8])] = &[
     (
+        "energy_book.look.json",
+        include_bytes!("../../gallery/energy_book.look.json"),
+    ),
+    (
         "logic_01_counter.json",
         include_bytes!("../../gallery/logic_01_counter.json"),
     ),

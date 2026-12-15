@@ -685,14 +685,17 @@
   },
   {
    "name": "deep_query",
-   "description": "Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; or what costs most, its items and assets ranked by the meter's own terms. It reads only what your session may read. A reading does not prove your work is right: it is never evidence for a claim, only check results are, and an absence concluded from a cut answer is refused. Canvas, never: Drawn outside its panel or over the question card.",
+   "description": "Read a revision of a document as evaluated data by stable ID instead of as a picture: its rows and the values at items/<id>/<field> at the times you name, each answer with a coverage block that names what it cut; its summary, with counts by kind, writer layer and canvas module; the why behind one value, naming the canvas module, operator and document paths that made it; every row that names an item, a table row, a pack entry or an asset, before you remove or rename it; what costs most, its items and assets ranked by the meter's own terms; or one frame of a pixel asset as rows of palette keys, the same rows sprite.rows writes, with its color counts and, against another frame, the pixels that changed. It reads only what your session may read. A reading does not prove your work is right: it is never evidence for a claim, only check results are, and an absence concluded from a cut answer is refused. Canvas, never: Drawn outside its panel or over the question card.",
    "inputSchema": {
     "type": "object",
     "properties": {
      "doc": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "pattern": "^[0-9A-Za-z]{26}$",
-      "description": "The document, by its doc ID."
+      "description": "The document, by its doc ID; null for pixels."
      },
      "what": {
       "type": [
@@ -705,9 +708,10 @@
        "why",
        "refs_to",
        "cost",
+       "pixels",
        null
       ],
-      "description": "rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field's path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter's CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total. null for rows."
+      "description": "rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field's path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter's CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total; pixels for one frame of a pixel asset as rows of palette keys, in a legend fixed by the palette, with readings beside them. null for rows."
      },
      "rev": {
       "type": [
@@ -819,6 +823,35 @@
        null
       ],
       "description": "cost: the column the rows are ranked by, the costliest first. null for gpu_ms."
+     },
+     "of": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "pixels: the pixel asset, by its SHA-256 in the evidence store."
+     },
+     "frame": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "pixels: the frame, from 0: a square of a strip whose width is a whole multiple of its height, else the whole picture. null for 0."
+     },
+     "palette": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "pixels: the palette the rows name, a pixel@1 palette's name or a palette asset's SHA-256."
+     },
+     "against": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "pixels: another frame of the same asset; the reply's changed counts the pixels that differ and the box that holds them. null for none."
      }
     },
     "required": [
@@ -834,7 +867,11 @@
      "path",
      "t",
      "target",
-     "by"
+     "by",
+     "of",
+     "frame",
+     "palette",
+     "against"
     ],
     "additionalProperties": false
    },

@@ -30,6 +30,52 @@ pub(super) fn check_constraints(doc: &Value, sealed: &Sealed, issues: &mut Vec<I
     }
 }
 
+const CONTROL_FIELDS: &[&str] = &[
+    "kind",
+    "class",
+    "label",
+    "role",
+    "binds",
+    "range",
+    "default",
+    "increment",
+    "options",
+    "keys",
+    "handle",
+    "verb",
+    "targets",
+    "variant",
+    "enabled",
+    "smoothing",
+    "value_text",
+    "announce",
+    "gate",
+    "stages",
+    "rows",
+    "focus",
+    "on",
+    "buttons",
+    "drag",
+    "spacing",
+    "margin",
+    "actions",
+    "contexts",
+    "context",
+    "sticks",
+    "look",
+    "triggers",
+    "bindings",
+    "text",
+    "scroll",
+    "device",
+    "fallback",
+    "zones",
+    "edge_clear",
+    "orientation",
+    "goto",
+    "follow",
+];
+
 /// Every control carries a role, so a screen reader can say what it is (Rules every primitive
 /// follows: Accessible; Control: `role`, an ARIA role). A control without one is refused, naming
 /// the control and the field; the section and its keys are [`check_id_maps`]'s.
@@ -50,6 +96,25 @@ pub(super) fn check_controls(doc: &Value, sealed: &Sealed, issues: &mut Vec<Issu
             ));
             continue;
         };
+        for (field, v) in fields {
+            if CONTROL_FIELDS.contains(&field.as_str()) {
+                continue;
+            }
+            let path = format!("controls/{key}/{field}");
+            let mut issue = Issue::error(
+                "unknown_field",
+                key,
+                path,
+                v.clone(),
+                "not a field of a control",
+            );
+            issue.close =
+                crate::document::close::close_names(field, CONTROL_FIELDS.iter().copied())
+                    .into_iter()
+                    .map(|n| json!({"name": n}))
+                    .collect();
+            issues.push(issue);
+        }
         if let Some(kind) = fields.get("kind").and_then(Value::as_str) {
             if sealed.lacks("input") {
                 issues.push(Issue::error(
