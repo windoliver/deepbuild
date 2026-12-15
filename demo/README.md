@@ -6,11 +6,13 @@ The [example request](prompt.txt) is all the reader has to write. The authoring 
 
 ## Play the Codex result
 
-[Download the app](https://github.com/windoliver/deepbuild/blob/fd62214b2d475f76a4dc2296264c22d72ef4e72f/docs/evidence/687/Energy-Book-Live.zip?raw=true), [watch the 28-second tour](https://github.com/windoliver/deepbuild/blob/9c510bf2f11c1a7183f355546a2712a1a89f0b41/docs/evidence/687/Codex-Energy-Book-Full.mp4?raw=true) or [review the frames](https://github.com/windoliver/deepbuild/blob/2978211fb1fedd9f835d2e8c88ae8e050a3b20a8/docs/evidence/687/codex-book-frames.png?raw=true). The silent 60 fps tour shows the same Codex document on an earlier player build. In a [headless Chrome run](https://github.com/windoliver/deepbuild/blob/fd62214b2d475f76a4dc2296264c22d72ef4e72f/docs/evidence/687/lesson-playback.json?raw=true), the rebuilt app delivered 5.83 changed pictures per second during five camera moves. Unzip the app and open its `demo/Play.command` on a Mac with Node 24.22 or newer. On other platforms, run `node demo/play.mjs` in the extracted folder and open the printed address in Chrome with WebGPU.
+[Download the Codex app](https://github.com/windoliver/deepbuild/blob/793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a/docs/evidence/687/Energy-Book-Main.zip?raw=true), [watch the 28-second tour](https://github.com/windoliver/deepbuild/blob/9c510bf2f11c1a7183f355546a2712a1a89f0b41/docs/evidence/687/Codex-Energy-Book-Full.mp4?raw=true) or [review the frames](https://github.com/windoliver/deepbuild/blob/2978211fb1fedd9f835d2e8c88ae8e050a3b20a8/docs/evidence/687/codex-book-frames.png?raw=true). The silent 60 fps tour shows the same Codex document on an earlier player build. The merged player delivered 5.35 changed pictures per second during five camera moves in [headless Chrome](https://github.com/windoliver/deepbuild/blob/793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a/docs/evidence/687/overlay-playback.json?raw=true). Unzip the app and open its `demo/Play.command` on a Mac with Node 24.22 or newer. On other platforms, run `node demo/play.mjs` in the extracted folder and open the printed address in Chrome with WebGPU.
 
 In one live session, Codex 0.160.0 chose the illustrated gallery book, revised the introduction, prediction and explanation, and viewed five previews. This download contains the exact saved document re-exported with the rebuilt 3D player and chapters in timeline order. The [session summary and browser readings](https://github.com/windoliver/deepbuild/blob/2978211fb1fedd9f835d2e8c88ae8e050a3b20a8/docs/evidence/687/codex-session.json?raw=true) include the document hash, tool calls, 51 slider positions and nine tap targets.
 
 ## Play the illustrated edition
+
+[Download the illustrated edition](https://github.com/windoliver/deepbuild/blob/704a2d915b6786e7d20fdc5f4b445859de1e4b0f/docs/evidence/687/Explore-Every-Joule.zip?raw=true). The shallower shelf exposes the lower jar rims. Mouse and touch both reach all eight jars at either slider limit. The Codex download preserves the earlier controls, which miss jar taps.
 
 Open `demo/Play.command` on a Mac or run this from the project root with Node 24.22 or newer.
 
@@ -22,7 +24,7 @@ Open the local address in Chrome with WebGPU enabled. Press **Play** for the tou
 
 The book uses the illustrated *Every Joule* artwork from the earlier film. The camera moves, text, materials, jars and interactions are native DeepBuild document items. A 1 kg book raised 1.5 m stores 14.7 J in this model. The three readings in the player follow that book. Other objects have their own energy.
 
-The [physics acceptance lesson](../packs/examples/lessons/energy-stores) measures a separate 0.8 kg drop. [Watch the 27-second lesson](https://github.com/windoliver/deepbuild/blob/fd62214b2d475f76a4dc2296264c22d72ef4e72f/docs/evidence/687/Every-Joule-Lesson.mp4?raw=true), [see the eight object close-ups](https://github.com/windoliver/deepbuild/blob/fd62214b2d475f76a4dc2296264c22d72ef4e72f/docs/evidence/687/every-joule-final.png?raw=true) or [read the closing comparison](https://github.com/windoliver/deepbuild/blob/fd62214b2d475f76a4dc2296264c22d72ef4e72f/docs/evidence/687/lesson-recap.png?raw=true). The edit combines native 60 fps motion with stills for reading. The final stills show solid sun rays. The motion clips predate that small geometry change.
+The [physics acceptance lesson](../packs/examples/lessons/energy-stores) measures a separate 0.8 kg drop. [Watch the 50.7-second lesson](https://github.com/windoliver/deepbuild/blob/76f6555dc359460f222e41a4d803df8d6943cddc/docs/evidence/687/Every-Joule-Pop-Up.mp4?raw=true), [see the close-ups](https://github.com/windoliver/deepbuild/blob/76f6555dc359460f222e41a4d803df8d6943cddc/docs/evidence/687/unfolding-lesson.png?raw=true) or [inspect the recording](https://github.com/windoliver/deepbuild/blob/76f6555dc359460f222e41a4d803df8d6943cddc/docs/evidence/687/unfolding-checks.json?raw=true). The shelf turns with the right page as the book opens. The edit holds stills between native 60 fps motion clips so the captions stay on screen for reading.
 
 For the [previous from-scratch document](piece.json), run `node demo/play.mjs demo`. Playback of a built web export is local. Control-C stops the server.
 
@@ -78,6 +80,8 @@ With Chrome installed, run the browser checks after the first export.
 node scripts/throttle.mjs test --wait 58 -- node demo/check-book.mjs
 node scripts/throttle.mjs test --wait 58 -- node demo/check.mjs
 ```
+
+To check the jar rims with mouse and touch, keep the gallery app running and pass the address printed by `node demo/play.mjs` to `node scripts/throttle.mjs test --wait 58 -- node demo/check-jars.mjs <address>`.
 
 The book check currently stops at the first chapter change in the rebuilt Codex app. Playwright’s `selectOption` dispatches a synthetic change and the menu accepts trusted input. In Chrome, focus **Chapter**, press **Home**, then **Arrow Down** to open **Explore**.
 

@@ -216,6 +216,12 @@
     "commit": "0d9dd3a5156f63e7f35ce6354ddeb3bbbaa7966e"
   },
   {
+    "name": "Explore-Every-Joule.zip",
+    "bytes": 13263999,
+    "sha256": "a46c4ca0d5f8e9600c91b29076cd062d2f27ef81e556b2444fd6eda3bc3800b0",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
     "name": "illustrated-book-comparison.png",
     "bytes": 403298,
     "sha256": "942b8945b32f8e7e981a25b6a027c69c7c087a251cb600e127cac910114adc61",
@@ -568,6 +574,24 @@
     "bytes": 922854,
     "sha256": "67875bb828488ab1765220982995c11b2e97b84a06f26752437d383b9c97ef49",
     "commit": "92cdedfc4faa9fd54f5bf04aa1b2e0b0fc9c6a41"
+  },
+  {
+    "name": "shelf-after.png",
+    "bytes": 491777,
+    "sha256": "c5dc3e235f64dc9e54e04e6cb206a261910cdc710bf8ef52c356cd5822385725",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
+    "name": "shelf-before.png",
+    "bytes": 492472,
+    "sha256": "0fe53735a87163a2a5b2b14e1cd77763f4521a36f3f7addeb2f9027e0467a9dd",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
+  },
+  {
+    "name": "shelf-picking.json",
+    "bytes": 4591,
+    "sha256": "38505c5336835ed42eae92597cef09dc36bea0834bdfefccbfef4c8ee45b0864",
+    "commit": "704a2d915b6786e7d20fdc5f4b445859de1e4b0f"
   },
   {
     "name": "terms-before.png",
