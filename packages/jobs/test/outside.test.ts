@@ -113,6 +113,49 @@ function baked(base: number[], uv0 = true): Buffer {
     buffers: [{ byteLength: at }],
   }, Buffer.concat(parts));
 }
+type OgawaProp = { name: string; type: 'compound' | 'scalar' | 'array'; meta?: string; props?: OgawaProp[] };
+function ogawaMesh(path: string[], geom: OgawaProp[]): Buffer {
+  const parts: Buffer[] = [Buffer.alloc(16)];
+  let size = 16;
+  const put = (b: Buffer) => { const at = size; parts.push(b); size += b.length; return at; };
+  const u64 = (n: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(n); return b; };
+  type Child = { data: boolean; at: number };
+  const data = (b: Buffer): Child => ({ data: true, at: put(Buffer.concat([u64(BigInt(b.length)), b])) });
+  const group = (kids: Child[]): Child => ({ data: false, at: put(Buffer.concat([u64(BigInt(kids.length)), ...kids.map((k) => u64(BigInt(k.at) | (k.data ? 1n << 63n : 0n)))])) });
+  const header = (p: OgawaProp) => {
+    const meta = Buffer.from(p.meta ?? '');
+    const kind = { compound: 0, scalar: 1, array: 2 }[p.type];
+    const info = Buffer.alloc(4);
+    info.writeUInt32LE((kind | (10 << 4) | (kind ? 0x800 : 0) | (0xff << 24)) >>> 0);
+    return Buffer.concat([info, Buffer.from(kind ? [1] : []), Buffer.from([p.name.length]), Buffer.from(p.name), Buffer.from([meta.length]), meta]);
+  };
+  const compound = (props: OgawaProp[]): Child => group([...props.map((p) => (p.type === 'compound' ? compound(p.props ?? []) : group([]))), data(Buffer.concat(props.map(header)))]);
+  const object = (names: string[]): Child => {
+    if (!names.length) return group([compound([{ name: '.geom', type: 'compound', props: geom }])]);
+    const meta = Buffer.from(names.length === 1 ? 'schema=AbcGeom_PolyMesh_v1' : 'schema=AbcGeom_Xform_v3');
+    const n = Buffer.alloc(4);
+    n.writeUInt32LE(names[0]!.length);
+    const m = Buffer.alloc(4);
+    m.writeUInt32LE(meta.length);
+    return group([compound([]), object(names.slice(1)), data(Buffer.concat([n, Buffer.from(names[0]!), Buffer.from([0xff]), m, meta, Buffer.alloc(32)]))]);
+  };
+  const top = object(path);
+  const sampling = Buffer.alloc(24);
+  sampling.writeDoubleLE(1 / 24, 4);
+  sampling.writeUInt32LE(1, 12);
+  const root = group([data(Buffer.alloc(4)), data(Buffer.alloc(4)), top, data(Buffer.alloc(0)), data(sampling), data(Buffer.alloc(0))]);
+  const out = Buffer.concat(parts);
+  out.write('Ogawa', 0, 'latin1');
+  out.writeBigUInt64LE(BigInt(root.at), 8);
+  return out;
+}
+const CLOTH_GEOM: OgawaProp[] = [
+  { name: '.selfBnds', type: 'scalar' }, { name: 'P', type: 'array' }, { name: '.faceIndices', type: 'array' }, { name: '.faceCounts', type: 'array' }, { name: 'uv', type: 'array' },
+];
+const WET_CLOTH_GEOM: OgawaProp[] = [
+  ...CLOTH_GEOM, { name: '.velocities', type: 'array' },
+  { name: '.arbGeomParams', type: 'compound', props: [{ name: 'Cd', type: 'array', meta: 'interpretation=rgb' }, { name: 'wetness', type: 'array' }] },
+];
 const MTLX_PARAMS = { from: 'mtlx', to: 'glb', material: 'M_red', onto: 'a'.repeat(64) };
 const DROPPED = json({ dropped: [{ name: 'subsurface', why: 'no glTF input' }] });
 
@@ -255,6 +298,27 @@ describe('the outside jobs\' output checks read the files themselves', () => {
       'the source\'s material Paint has no row in the receipt\'s contents',
     ]);
     expect(contentsHold(params, { file: json(doc), side: [] }, { mesh: out, receipt: json({}) })[0]).toMatch(/^the receipt holds no contents/);
+  });
+  it('convert.glb from Alembic lists each array a mesh carries beside positions and indices, naming one with no row and a kept one the output lacks', () => {
+    const params = { from: 'abc', to: 'glb' };
+    const shape = '/cloth/clothShape';
+    const out = glbOf({ asset: { version: '2.0' }, nodes: [{ name: shape, mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 } }] }] }, Buffer.alloc(0));
+    const receipt = (rows: unknown[]) => json({ contents: rows });
+    const row = (kind: string, path: string, state = 'dropped') => ({ path, kind, state, why: state === 'kept' ? '' : 'a mesh sequence doesn\'t hold it' });
+    const wet = ogawaMesh(['cloth', 'clothShape'], WET_CLOTH_GEOM);
+    const rows = [row('object', shape, 'kept'), row('attribute', `${shape}/uv`, 'kept'), row('attribute', `${shape}/.velocities`), row('attribute', `${shape}/Cd`), row('attribute', `${shape}/wetness`)];
+    expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows) })).toEqual([]);
+    expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows.filter((r) => !r.path.endsWith('.velocities'))) })).toEqual([
+      'the source\'s attribute /cloth/clothShape/.velocities has no row in the receipt\'s contents',
+    ]);
+    expect(contentsHold(params, { file: wet, side: [] }, { mesh: out, receipt: receipt(rows.map((r) => (r.path.endsWith('/Cd') ? row('attribute', r.path, 'kept') : r))) })).toEqual([
+      'the attribute /cloth/clothShape/Cd is kept in the receipt\'s contents, and the probe finds no attribute by that name in the mesh output',
+    ]);
+    const plain = ogawaMesh(['cloth', 'clothShape'], CLOTH_GEOM);
+    expect(contentsHold(params, { file: plain, side: [] }, { mesh: out, receipt: receipt(rows.slice(0, 2)) })).toEqual([]);
+    expect(contentsHold(params, { file: plain, side: [] }, { mesh: out, receipt: receipt(rows.slice(0, 1)) })).toEqual([
+      'the source\'s attribute /cloth/clothShape/uv has no row in the receipt\'s contents',
+    ]);
   });
   it('preview.video reads the video track\'s size, and bake.occlusion.map refuses a colour tag', () => {
     expect(videoHolds({ size: [640, 360] }, mp4(640, 360))).toEqual([]);
