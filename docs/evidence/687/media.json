@@ -132,6 +132,12 @@
     "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
   },
   {
+    "name": "Energy-Book-Main.zip",
+    "bytes": 13265360,
+    "sha256": "91eeaec0d9dba7c191b7e7c71ea2791b193f6db4984e39fb8efcb6b91704d689",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
     "name": "Energy-Book-Merged.zip",
     "bytes": 13149246,
     "sha256": "4603b3b0801d1d7204dcb2ac39569be7610b2f2086b58437198a74b462cef6b9",
@@ -196,6 +202,12 @@
     "bytes": 3188901,
     "sha256": "c2dd67d6dc54ac69e48e8016a22aef041f0d970052bb03c2a8d13eea9c2a6b81",
     "commit": "fd62214b2d475f76a4dc2296264c22d72ef4e72f"
+  },
+  {
+    "name": "Every-Joule-Pop-Up.mp4",
+    "bytes": 9145704,
+    "sha256": "8058fa0b77ea394c702813998cebc8a9d2a9b431a10b12184597c3fcd82ba03f",
+    "commit": "76f6555dc359460f222e41a4d803df8d6943cddc"
   },
   {
     "name": "Every-Joule.mp4",
@@ -474,6 +486,24 @@
     "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
   },
   {
+    "name": "overlay-after.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "overlay-before.png",
+    "bytes": 473694,
+    "sha256": "828ec9910e96b40d6f84fa7dd4188e762cc185755b3d851d91621b1b7ff9ad14",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
+    "name": "overlay-playback.json",
+    "bytes": 10623,
+    "sha256": "615a93482e3de860fe18fb6c1ef200663cb2d710c098b4990621e7bbea6e4c9c",
+    "commit": "793cb73b6ca4e07986c0c27c93bd1e9f5d3a628a"
+  },
+  {
     "name": "physics-before.png",
     "bytes": 401415,
     "sha256": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387",
@@ -550,5 +580,17 @@
     "bytes": 441382,
     "sha256": "fde6f915aa39e9f848a67ce4a2b7e9b8f0c57b27c42ad1d0a04a16ddc81bfeaa",
     "commit": "f5bad5c16a1cda97dd492ca49eae5990b7d98ff2"
+  },
+  {
+    "name": "unfolding-checks.json",
+    "bytes": 5769,
+    "sha256": "28b0d5738830a332061e8db502540aabb7aaaf58f6a00a70e1b1ede7a43f0beb",
+    "commit": "76f6555dc359460f222e41a4d803df8d6943cddc"
+  },
+  {
+    "name": "unfolding-lesson.png",
+    "bytes": 617419,
+    "sha256": "7d17720dc1be55d252e2ceaedbbac53d930b56bab786db6b95ec47f3d2c0623d",
+    "commit": "76f6555dc359460f222e41a4d803df8d6943cddc"
   }
 ]
