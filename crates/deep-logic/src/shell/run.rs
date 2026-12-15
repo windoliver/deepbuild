@@ -1051,7 +1051,7 @@ impl<'a> Run<'a> {
     /// the first half and the one it enters coming in over the second.
     fn keep_frame(&mut self) {
         let doc = match (self.shown(), self.level.as_ref()) {
-            (Some(s), _) => self.prompted(s),
+            (Some(s), _) => self.pictured(s),
             (None, Some(l)) => self.shell.levels[l.index].doc.clone(),
             _ => return,
         };
@@ -1084,6 +1084,38 @@ impl<'a> Run<'a> {
         for p in &screen.prompts {
             if let Some(params) = doc.pointer_mut(&format!("/items/{}/params", p.item)) {
                 params["text"] = json!(self.glyph(&p.action));
+            }
+        }
+        doc
+    }
+
+    pub fn pictured(&self, s: usize) -> Value {
+        let mut doc = self.prompted(s);
+        let shown = self.shown() == Some(s);
+        let controls = &self.shell.screens[s].controls;
+        let focused = self
+            .focus
+            .filter(|_| shown && self.escaped.is_none())
+            .and_then(|f| Some((controls[f].item.as_str(), controls[f].row?)));
+        let mut lists: Vec<&str> = controls
+            .iter()
+            .filter(|c| c.row.is_some())
+            .map(|c| c.item.as_str())
+            .collect();
+        lists.dedup();
+        for (n, item) in lists.into_iter().enumerate() {
+            let Some(list) = self.list(s, item) else {
+                continue;
+            };
+            let o = if shown {
+                self.offset(self.state.depth(), item)
+            } else {
+                [0.0, 0.0]
+            };
+            let focus = focused.filter(|(i, _)| *i == item).map(|(_, r)| r);
+            let tiers = [0, 1, 2, 3].map(|tier| format!("zy{n:04}{tier}"));
+            if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
+                items.extend(list.drawing(o, focus, item, &tiers));
             }
         }
         doc
