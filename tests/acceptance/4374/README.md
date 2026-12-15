@@ -51,6 +51,7 @@ A test against a plant passes when the plant is caught.
 
 ```sh
 npm ci
+npm run build --workspaces
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4374 --no-file-parallelism --testTimeout=600000
 node node_modules/typescript/bin/tsc -p tests/acceptance/4374/tsconfig.json
 ```
@@ -61,6 +62,8 @@ runs on 127.0.0.1 at a port it picks and is stopped by its PID; nothing reaches 
 ## At the base
 
 `BASE-FAILURE.txt` holds the run at `80408a1fe0`. There, `ac1-lockfile`'s first test fails (the lockfile still holds
-`tungstenite` and its four, 698 packages) and its twin passes; the shipped relay's unmasking and oversize tests pass,
+`tungstenite` and its four, 698 packages) and its twin passes; `ac2-309-unchanged` passes, as tungstenite's relay does
+the whole #309 suite (it needs `packages/contracts/dist`, which `npm run build --workspaces` makes, for the relay
+kit); the shipped relay's unmasking and oversize tests pass,
 since tungstenite already does both and the criterion keeps that; the two framer twins fail, as `deep-relay` refuses
 `--planted skips_unmasking` and `--planted accepts_oversized_frames`, which don't exist there.
