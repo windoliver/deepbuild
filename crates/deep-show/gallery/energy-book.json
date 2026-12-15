@@ -239,14 +239,14 @@
     "popup": {"parent":null,"at":{"pos":[0,0,0]},"motion":{"kind":"slide","axis":[0,1,0],"range":[-0.17,0]},"order":2,"value":0}
   },
   "controls": {
-    "t_grav": {"kind":"toggle","class":"document","label":"Tap the book on the shelf","role":"switch","default":false,"targets":{"fbook":"fbook","jar_grav":"jar_grav"}},
-    "t_kin": {"kind":"toggle","class":"document","label":"Tap the bicycle","role":"switch","default":false,"targets":{"bike_frame":"bike_frame","wheel_r":"wheel_r","wheel_f":"wheel_f","bike_frame2":"bike_frame2","bike_fork":"bike_fork","bike_seat":"bike_seat","spokes_r":"spokes_r","spokes_r2":"spokes_r2","spokes_f":"spokes_f","spokes_f2":"spokes_f2","jar_kin":"jar_kin"}},
-    "t_therm": {"kind":"toggle","class":"document","label":"Tap the mug","role":"switch","default":false,"targets":{"mug":"mug","coffee":"coffee","handle":"handle","jar_therm":"jar_therm"}},
-    "t_elas": {"kind":"toggle","class":"document","label":"Tap the spring","role":"switch","default":false,"targets":{"spring":"spring","jar_elas":"jar_elas"}},
-    "t_chem": {"kind":"toggle","class":"document","label":"Tap the battery","role":"switch","default":false,"targets":{"battery":"battery","jar_chem":"jar_chem"}},
-    "t_magn": {"kind":"toggle","class":"document","label":"Tap the magnets","role":"switch","default":false,"targets":{"magnet_a":"magnet_a","jar_magn":"jar_magn"}},
-    "t_estat": {"kind":"toggle","class":"document","label":"Tap the balloon","role":"switch","default":false,"targets":{"balloon":"balloon","jar_estat":"jar_estat"}},
-    "t_nuc": {"kind":"toggle","class":"document","label":"Tap the sun lamp","role":"switch","default":false,"targets":{"sunball":"sunball","jar_nuc":"jar_nuc"}},
+    "t_grav": {"kind":"toggle","class":"document","label":"Tap the book on the shelf","role":"switch","default":false,"targets":{"fbook":"fbook","jar_grav":"jar_grav","rim_base_grav":"rim_base_grav","rim_top_grav":"rim_top_grav","liq_grav":"liq_grav"}},
+    "t_kin": {"kind":"toggle","class":"document","label":"Tap the bicycle","role":"switch","default":false,"targets":{"bike_frame":"bike_frame","wheel_r":"wheel_r","wheel_f":"wheel_f","bike_frame2":"bike_frame2","bike_fork":"bike_fork","bike_seat":"bike_seat","spokes_r":"spokes_r","spokes_r2":"spokes_r2","spokes_f":"spokes_f","spokes_f2":"spokes_f2","jar_kin":"jar_kin","rim_base_kin":"rim_base_kin","rim_top_kin":"rim_top_kin","liq_kin":"liq_kin"}},
+    "t_therm": {"kind":"toggle","class":"document","label":"Tap the mug","role":"switch","default":false,"targets":{"mug":"mug","coffee":"coffee","handle":"handle","jar_therm":"jar_therm","rim_base_therm":"rim_base_therm","rim_top_therm":"rim_top_therm","liq_therm":"liq_therm"}},
+    "t_elas": {"kind":"toggle","class":"document","label":"Tap the spring","role":"switch","default":false,"targets":{"spring":"spring","jar_elas":"jar_elas","rim_base_elas":"rim_base_elas","rim_top_elas":"rim_top_elas","liq_elas":"liq_elas"}},
+    "t_chem": {"kind":"toggle","class":"document","label":"Tap the battery","role":"switch","default":false,"targets":{"battery":"battery","jar_chem":"jar_chem","rim_base_chem":"rim_base_chem","rim_top_chem":"rim_top_chem","liq_chem":"liq_chem"}},
+    "t_magn": {"kind":"toggle","class":"document","label":"Tap the magnets","role":"switch","default":false,"targets":{"magnet_a":"magnet_a","jar_magn":"jar_magn","rim_base_magn":"rim_base_magn","rim_top_magn":"rim_top_magn","liq_magn":"liq_magn"}},
+    "t_estat": {"kind":"toggle","class":"document","label":"Tap the balloon","role":"switch","default":false,"targets":{"balloon":"balloon","jar_estat":"jar_estat","rim_base_estat":"rim_base_estat","rim_top_estat":"rim_top_estat","liq_estat":"liq_estat"}},
+    "t_nuc": {"kind":"toggle","class":"document","label":"Tap the sun lamp","role":"switch","default":false,"targets":{"sunball":"sunball","jar_nuc":"jar_nuc","rim_base_nuc":"rim_base_nuc","rim_top_nuc":"rim_top_nuc","liq_nuc":"liq_nuc"}},
     "t_flap": {"kind":"toggle","class":"document","label":"Lift the flap","role":"switch","default":false,"targets":{"flap_hinge_card":"flap_hinge_card","flap_face":"flap_face","flap_back":"flap_back"}},
     "drop": {"kind":"slider","class":"document","label":"Drop the book","role":"slider","range":[0,1],"default":0,"increment":0.02},
     "predict": {"kind":"choice","class":"document","role":"radiogroup","label":"Where does the energy go?","options":["gone","thermal","height"],"variant":"predict"}

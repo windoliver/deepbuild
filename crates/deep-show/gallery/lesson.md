@@ -31,6 +31,7 @@ Before detailing the props, send the cover, both pages, the tallest prop and one
 ## Props
 
 - Build each prop from a builder, never from boxes standing in for it: `lathe@1` for a jar, mug, battery or balloon (an `outline` of `[radius, height]` points), `tube@1` for a frame, a handle or a string (`path`, `radius`), `coil@1` for a spring, `slab@1` for a shelf, a page or a card, `extrude@1` for a profile.
+- For a tappable glass jar, include the solid rims and liquid in the same control’s `targets` as the glass. A transparent wall can leave the pixel assigned to a part behind it. Probe the top rim and tap once with the jar empty and once full.
 - For soft steam, place overlapping `puff@1` items just above the drink. Start with a radius of 0.003 m for a 0.034 m mug, widen them and lower their `density` as they rise. Check the overview as well as the close-up. A 0.0016 m radius tube all but disappears at desk scale.
 - A part you cut open with `cutaway@1` shows its `cap` role only where it cuts solid material: model it as a closed outline, not a thin hollow shell. `applies_to` names an item, a collection or a parent; a glass part under the cut keeps its own shading.
 - `material@1 pattern: "wood"` rings run around the part's own height (Y), about 11 cm apart times `pattern_scale`: lay a plank's height along its length, or raise `pattern_scale`.
