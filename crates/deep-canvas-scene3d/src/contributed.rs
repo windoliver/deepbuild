@@ -37,6 +37,7 @@ pub struct Fills<'a> {
 pub struct Memo {
     points: BTreeMap<String, (String, Vec<V3>)>,
     pub(crate) meshes: BTreeMap<String, (String, Mesh)>,
+    shapes: BTreeMap<String, u64>,
     mapped: Vec<String>,
     /// Each item's box and mesh deforms' binds (#1929), by modifier, as its last build left
     /// them: a frame whose mesh and box or control mesh are unchanged reads its weights here.
@@ -55,6 +56,11 @@ pub struct Memo {
 }
 
 impl Memo {
+    fn store_mesh(&mut self, id: &str, key: String, mesh: &Mesh) {
+        self.shapes.remove(id);
+        self.meshes.insert(id.to_string(), (key, mesh.clone()));
+    }
+
     /// The issue the last refused evaluation left, once.
     pub fn take_refused(&mut self) -> Option<Value> {
         self.refused.take()
@@ -103,6 +109,32 @@ pub(crate) struct Ask<'a> {
 }
 
 impl Ask<'_> {
+    pub(crate) fn shape(&self, id: &str, kind: &str, mesh: &Mesh, shared: Option<&str>) -> u64 {
+        let hash = || {
+            let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+            match shared {
+                Some(name) => h.text(name),
+                None => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(mesh)),
+            };
+            let key = h.finish().0;
+            u64::from_le_bytes([
+                key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
+            ])
+        };
+        let Some(memo) = self.memo.filter(|_| {
+            shared.is_none() && kind != "surface@1" && crate::builders::KINDS.contains(&kind)
+        }) else {
+            return hash();
+        };
+        let mut memo = memo.borrow_mut();
+        if let Some(value) = memo.shapes.get(id) {
+            return *value;
+        }
+        let value = hash();
+        memo.shapes.insert(id.to_string(), value);
+        value
+    }
+
     /// The key of what item `id`'s module deforms read now, beside `own` (what of its own they
     /// map); a planted build keys the items they read whole, place and all.
     fn key(&self, item: &Value, own: &Value) -> String {
@@ -523,9 +555,7 @@ fn plate(
         return Ok(m.clone());
     }
     let mesh = crate::scene::mesh_of(doc, id, item, seconds, fills)?;
-    memo.borrow_mut()
-        .meshes
-        .insert(id.to_string(), (key, mesh.clone()));
+    memo.borrow_mut().store_mesh(id, key, &mesh);
     Ok(mesh)
 }
 
@@ -622,7 +652,7 @@ pub(crate) fn built(
     let mesh = crate::scene::mesh_of(&at_t, id, item, seconds, fills)?;
     if let Some(memo) = ask.memo {
         let mut memo = memo.borrow_mut();
-        memo.meshes.insert(id.to_string(), (key, mesh.clone()));
+        memo.store_mesh(id, key, &mesh);
         memo.mapped.push(id.to_string());
     }
     Ok(mesh)

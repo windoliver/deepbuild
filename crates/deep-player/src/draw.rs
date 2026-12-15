@@ -48,7 +48,9 @@ pub struct Draw {
     #[cfg(feature = "full")]
     pictures: Maps,
     #[cfg(feature = "full")]
-    pub look: Look3,
+    memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
+    #[cfg(feature = "full")]
+    pub look: Option<Look3>,
 }
 
 impl Draw {
@@ -61,7 +63,9 @@ impl Draw {
             #[cfg(feature = "full")]
             pictures: Maps::new(),
             #[cfg(feature = "full")]
-            look: Look3::from_roles(Default::default()),
+            memo: Default::default(),
+            #[cfg(feature = "full")]
+            look: None,
         }
     }
 
@@ -108,24 +112,24 @@ impl Draw {
         let store = self.store.clone();
         let read = move |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();
         let fills = Fills {
-            outlines: &p.sealed.outlines,
-            module: &p.sealed.fills,
-            planted: None,
-            memo: None,
-            clock_ms: None,
-            logic: None,
+            memo: Some(&self.memo),
+            ..Fills::of(p.sealed, None)
         };
         let stood = deep_play::popup::lowered(doc, p.t());
-        deep_play::scene::evaluate_in(
+        let result = deep_play::scene::evaluate_in(
             stood.as_ref().unwrap_or(doc),
             p.t(),
-            self.look.clone(),
+            self.look
+                .clone()
+                .unwrap_or_else(|| Look3::from_roles(p.look.light.clone())),
             px,
             &mut self.labels,
             &read,
             fills,
         )
-        .ok()
+        .ok();
+        self.memo.get_mut().take_mapped();
+        result
     }
 
     #[cfg(feature = "full")]

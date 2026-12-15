@@ -274,11 +274,20 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         .collect();
     let doc = v.document()?;
     let look = crate::look::Look3::from_roles(roles);
+    type Kept = (
+        deep_canvas::schedule::Key,
+        std::cell::RefCell<crate::contributed::Memo>,
+    );
+    let memo = v
+        .retained::<Option<Kept>>()
+        .filter(|(key, _)| *key == held.0)
+        .map(|(_, memo)| memo)
+        .unwrap_or_default();
     let fills = crate::contributed::Fills {
         outlines: v.outlines(),
         module: v.fills(),
         planted: v.planted(),
-        memo: None,
+        memo: Some(&memo),
         clock_ms: None,
         logic: None,
     };
@@ -287,6 +296,8 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
     let program = crate::scene::program_any(doc).map_err(refused)?;
     let scene = crate::scene::evaluate_compiled(doc, &program, t, &look, labels, None, fills)
         .map_err(refused)?;
+    memo.borrow_mut().take_mapped();
+    v.retain(Some((held.0, memo)));
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);
     let still = Still::of(doc, held, program, t, &scene.lights).map(Arc::new);
     v.write(

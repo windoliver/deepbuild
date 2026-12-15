@@ -1867,20 +1867,12 @@ fn evaluate_one(
                         bounds.push(apply(&model, p));
                     }
                     // Equal meshes, and items naming one asset and node, share one mesh.
-                    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-                    match &shared {
-                        Some(name) => h.text(name),
-                        None => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                    };
+                    let unswayed = ask.shape(id, k, &mesh, shared.as_deref());
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
                         t: seconds,
                         seed: deep_canvas::document::seed(map),
                     });
-                    let key = h.finish().0;
-                    let unswayed = u64::from_le_bytes([
-                        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-                    ]);
                     let swayed = |h: u64| match sway {
                         Some(_) => swaying_shape(h, id),
                         None => h,

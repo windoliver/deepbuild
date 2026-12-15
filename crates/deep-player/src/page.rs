@@ -235,9 +235,9 @@ impl Player {
         self.played = Some(played);
         #[cfg(feature = "full")]
         {
-            self.draw
-                .get_or_insert_with(|| crate::draw::Draw::new(self.store.clone()))
-                .look = look;
+            let mut draw = crate::draw::Draw::new(self.store.clone());
+            draw.look = Some(look);
+            self.draw = Some(draw);
         }
         Ok(())
     }
