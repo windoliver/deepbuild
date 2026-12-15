@@ -139,8 +139,6 @@ impl Runner {
         label: &str,
         source: String,
     ) -> Runner {
-        let programs = device.programs();
-        let device = &programs;
         let c = &compiled.checked;
         let stage = match compiled.kind() {
             Kind::Compute => wgpu::ShaderStages::COMPUTE,
