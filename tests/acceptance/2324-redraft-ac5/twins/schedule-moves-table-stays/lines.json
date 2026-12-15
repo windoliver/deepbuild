@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-sandbox/src/rewrite.rs": [
+    {
+      "find": ["    if classify(op).0 != \"simd\" {", "        return 1;"],
+      "wrong": ["    if classify(op).0 != \"simd\" {", "        return 2;"]
+    }
+  ]
+}

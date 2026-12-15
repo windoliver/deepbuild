@@ -1,0 +1,14 @@
+{
+  "scripts/repo-rules.json": [
+    {
+      "find": [
+        "          \"spec\": \"=49.0.5\",",
+        "          \"why\": \"Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only.\""
+      ],
+      "wrong": [
+        "          \"spec\": \"=49.0.2\",",
+        "          \"why\": \"Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only.\""
+      ]
+    }
+  ]
+}

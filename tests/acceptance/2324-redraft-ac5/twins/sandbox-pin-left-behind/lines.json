@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-sandbox/src/module.rs": [
+    {
+      "find": ["pub const WASMTIME: &str = \"=49.0.5\";"],
+      "wrong": ["pub const WASMTIME: &str = \"=49.0.2\";"]
+    }
+  ]
+}

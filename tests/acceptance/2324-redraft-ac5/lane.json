@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: fuel.test.ts builds this checkout's release deep-logic under its target/ and asks it for the fuel its metering fixture programs are charged per step", "slow": ["fuel.test.ts"] }
