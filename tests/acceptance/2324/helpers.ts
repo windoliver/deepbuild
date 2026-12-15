@@ -22,7 +22,7 @@ export const REPO = S.REPO;
 /** Every test passes this timeout: deep-show builds, and the Linux build under emulation, take many minutes. */
 export const TIMEOUT = 5_400_000;
 /** Each criterion's ID (scripts/proof-change.mjs, `criterionId`, over the text this job was given, starting `AC1:`). */
-export const AC = { 1: '#2324.2b407c16', 2: '#2324.2b0e7ae9', 3: '#2324.c7dad014', 4: '#2324.adfd1cb3', 5: '#2324.ceee5c0f' } as const;
+export const AC = { 1: '#2324.2b407c16', 2: '#2324.316a7039', 3: '#2324.fb886380', 4: '#2324.5808f32d', 5: '#2324.ceee5c0f' } as const;
 export const OLD = '49.0.2';
 
 const fixture = <T>(name: string): T => JSON.parse(readFileSync(join(HERE, 'fixtures', name), 'utf8')) as T;
