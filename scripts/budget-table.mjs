@@ -120,7 +120,7 @@ function newest(all, id) {
   return null;
 }
 
-const machineName = (machine) => (typeof machine === 'string' ? machine : machine?.model ?? '');
+const machineName = (machine) => (typeof machine === 'string' ? machine : machine?.model ?? machine?.platform ?? '');
 const described = ({ date, machine, method }) => Boolean(typeof date === 'string' && date && machineName(machine) && typeof method === 'string' && method);
 const rose = ({ candidate, last }) => (last > 0 ? candidate / last - 1 : 0);
 const within = (margin, keys) => Number.isFinite(margin) && Array.isArray(keys) && keys.length > 0 && keys.every((key) => Number.isFinite(key?.candidate) && Number.isFinite(key?.last) && rose(key) <= margin);

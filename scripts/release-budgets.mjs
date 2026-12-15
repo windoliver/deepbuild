@@ -117,7 +117,7 @@ try {
   const lanes = join(homedir(), '.deepbuild', 'lanes');
   mkdirSync(lanes, { recursive: true, mode: 0o700 });
   writeFileSync(join(lanes, `release-budgets-${candidate}.json`), `${JSON.stringify({
-    lane: 'release budgets', candidate, lastRelease: last, margin, date: new Date().toISOString(), machine: fingerprint(),
+    lane: 'release budgets', candidate, lastRelease: last, margin, date: new Date().toISOString(), machine: { ...fingerprint(), platform: `${process.platform}-${process.arch}` },
     method: `release-budgets.mjs: ${rounds} rounds a side after one untimed, the two sides alternated, each number's p50 against the last release's`, tasks: judged,
   }, null, 2)}\n`);
 } finally {
