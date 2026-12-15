@@ -54,9 +54,9 @@ If your installed Codex is [covered by the adapter](../adapters/codex.facts.json
 scripts/lease node demo/create.mjs "$(cat demo/prompt.txt)"
 ```
 
-Claude Code uses the signed-in account with a $9 CLI usage estimate limit. Actual billing depends on the account.
+Run `claude auth status` in the same terminal first. If signed out, use `claude auth login`. The authoring command starts the installed CLI with your existing account and gives DeepBuild a private hub. This follows the local account model in [Orca](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/claude-code.mdx) and [T3 Code](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md). Keep `HOME` unchanged. For a separate Claude profile, set `CLAUDE_CONFIG_DIR` for both login and authoring. Check [credential precedence](https://code.claude.com/docs/en/authentication#authentication-precedence) if an exported key or token overrides your account. The CLI usage estimate limit is $9. Actual billing depends on the account.
 
-The [scripted lesson check for #687](../tests/acceptance/687/README.md#run-them) starts Claude in a clean home and presents the shipped physics lesson. It requires `DEEP_HARNESS_LIVE=1` and a separate `CLAUDE_CODE_OAUTH_TOKEN`. If that check reports an authentication failure, use [`claude setup-token`](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token) and supply the entire value through the runner's private environment. Include every wrapped line, removing the line breaks. Keep the token out of prompts, shell history and run records.
+The [scripted lesson check for #687](../tests/acceptance/687/README.md#run-them) runs in a clean home with `DEEP_HARNESS_LIVE=1` and a separate `CLAUDE_CODE_OAUTH_TOKEN`. Use [Claude’s setup-token command](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token) for that test only. Complete the browser handoff while the requesting process is still open. If Claude displays a confirmation code, enter it only at its local prompt. Keep credentials out of chat, shell history and evidence. The [live test results](../docs/evidence/687/claude-session.json) cover the shipped lesson and the never-presented control.
 
 ### Open the result
 
