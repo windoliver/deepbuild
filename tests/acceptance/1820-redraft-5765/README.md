@@ -61,7 +61,7 @@ reaches.
 | `rule-covers-every-pack` | a pack with no standing rule of its own takes the first rule the hub holds | the standing-rule test fails, naming `acme/drums` fetched under `acme/bells`'s rule |
 | `keeps-mismatch` | the download throws on a sha256 mismatch without removing its file, and the hub doesn't remove it | `mismatch.test.ts` fails on the served bytes of `takes/bad-take.wav` kept in a download file |
 | `restart-from-zero` | a cut download empties its file and asks from offset 0 again | the cut-midway test fails on the offsets asked, `[0,0]` |
-| `keeps-resumed-prefix` | a resumed file whose whole doesn't match is cut back to the bytes before the resume and kept, and the hub doesn't remove it | not run: no test grant within the job's time; it should fail the spliced-rest test on the honest prefix kept |
+| `keeps-resumed-prefix` | a resumed file whose whole doesn't match is cut back to the bytes before the resume and kept, and the hub doesn't remove it | the spliced-rest test fails on the honest prefix of `reels/spliced.bin` kept in a download file; the cut-midway test still passes |
 
 ## How to run
 

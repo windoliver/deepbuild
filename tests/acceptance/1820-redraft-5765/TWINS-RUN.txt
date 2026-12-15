@@ -94,20 +94,19 @@ cut-midway tests serve every byte as listed.
    Duration  21.38s (tests 100%)
 exit 1
 
-== keeps-resumed-prefix (#1820 supplement, the whole-file check): INCONCLUSIVE, not run
-Not run, by the brief's time budget: testing had passed AGENTS.md's hour (base run asked 09:42:42) and the job's two
-hours, after three test grants that each came 30 to 34 minutes after they were asked. Its build was still waiting for
-a grant at 11:32; the patch was reverted before that build started, so the build restored the base. The patch it would
-have run:
+== keeps-resumed-prefix (#1820 supplement, the whole-file check): FAILS for its reason, the honest prefix kept in a download file
+Run later, on request, in the same worktree at the same base, past the first budgets: built 11:45:45 to 12:11:19, then
+reverted with git checkout -- packages and rebuilt.
 --- a/packages/extension-host/src/sources.ts
 +++ b/packages/extension-host/src/sources.ts
+@@ -9,7 +9,7 @@
 -import { appendFile, mkdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
 +import { appendFile, mkdir, rm, stat, statfs, truncate, writeFile } from 'node:fs/promises';
-@@ -955,6 +955,7 @@
+@@ -955,6 +955,7 @@ export class Sources {
      if (!offset) await writeFile(spec.file, new Uint8Array());
 +    let cutAt = 0;
      while (offset < spec.size) {
-@@ -967,12 +968,15 @@
+@@ -967,12 +968,15 @@ export class Sources {
        await appendFile(spec.file, bytes);
        offset += bytes.length;
 +      if (answer.partial) cutAt = offset;
@@ -118,7 +117,29 @@ have run:
 +    if (whole !== spec.sha256) return invalid(`bytes do not match listed sha256 ${spec.sha256}; removed`);
 --- a/packages/hub/src/libraries.ts
 +++ b/packages/hub/src/libraries.ts
+@@ -417,7 +417,6 @@ export class Libraries {
+       if (typeof until === 'number') return { status: 'pending', cause: `${library}: ${e instanceof Error ? e.message : String(e)}`, until };
 -      for (const file of staged) await rm(file, { force: true });
-What it should show when it runs: resume.test.ts's "a resumed download whose rest does not match is refused as a
-whole, naming the asset, and kept nowhere" fails on its last expect, prefix [~/.deepbuild/downloads/<hash>.part], since
-the download file keeps the 81,920 honest bytes before the resume.
+       const reason = `${id} from ${library}: ${e instanceof Error ? e.message : String(e)}`;
+
+Asked 2026-12-15 12:11:37, load averages 40.43 43.64 43.05; granted and started 12:48:19.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 90 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-redraft-5765/resume.test.ts
+
+ ✓ resume.test.ts > #1820 (supplement) resume and the whole-file check > a download cut midway resumes from the offset, lands by its sha256, and one ask covers it 727ms
+ × resume.test.ts > #1820 (supplement) resume and the whole-file check > a resumed download whose rest does not match is refused as a whole, naming the asset, and kept nowhere 742ms
+   → reels/spliced.bin's first 81920 bytes or its spliced rest are kept after its refusal: expected { …(3) } to deeply equal { prefix: [], rest: [], stored: false }
+   - "prefix": [],
+   + "prefix": [
+   +   "~/.deepbuild/downloads/642dcba5a5bc84586b7ae00ef12efb6cc1ef4df8a84f4bdc11ab2e3481c3bd35.part",
+   + ],
+     "rest": [],
+     "stored": false,
+   ❯ resume.test.ts:53:87
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:48:19
+   Duration  8.01s (tests 99%)
+exit 1
+
+The cut-midway test passes under this twin, as it should: its rest matches, so the plant never runs there.
