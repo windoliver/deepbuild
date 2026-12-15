@@ -2770,9 +2770,9 @@
           "spec": "^1",
           "why": "Issue #309: reading the relay's certificate and key and a copy's trusted authorities from PEM; already in the lockfile."
         },
-        "tungstenite": {
-          "spec": "^0.29",
-          "why": "Issue #309: the WebSocket relay@1 rides on over https, so a browser's web player can speak it too; already in the lockfile."
+        "ring": {
+          "spec": "^0.17",
+          "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
         }
       }
     },
