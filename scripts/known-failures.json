@@ -684,6 +684,38 @@
       "reason": "retired by #5593's two blind redrafts of AC5: this first-draft test finds its fixture row's title \"Quarterly forecast\" by the drawn string, and the 260 pt list cuts a title to fit its slot (#1808), so since rows gained slots after #1498 it draws \"Quarterly forec…\" and the probe answers locate.none before any assertion, on base 2f4303fcdd and at every head. tests/acceptance/1498-redraft-5593a/ (4 of 4, its two twins failing) and tests/acceptance/1498-redraft-5593b/ (1 of 1, failing on each of its twins rows-select and failure-line-unselectable at the step it names) pass on #5593's change with titles that fit. The suite's other ten tests, AC8 among them, pass on the change. It still runs and reads as LISTED.",
       "approval": "#5593, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/1498-redraft-5593a/"
+    },
+    {
+      "id": "tests/acceptance/412/tools.test.ts › AC2 every new tool says what its result does not prove, its errors share one shape, and its schemas pass the strict validators › AC2 every tool the merge base didn't list, deep_kinds among them, says what its result does not prove",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC2 (#412.75a98e00), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/412/tools.test.ts › AC3 no tool runs an agent's code outside the sandbox, drives a live editor or your app, or can answer, decide or overrule › AC3 checked against the tool list: deep_kinds beside the others, and none of them runs code, drives a live editor or app, answers, decides or overrules",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC3 (#412.252096c0), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/412-redraft-5544/tools.test.ts › AC2 every new tool says what its result does not prove, its errors share one shape, and its schemas pass the strict validators › #412.75a98e00 AC2 every tool the merge base didn't list, deep_kinds among them, says what its result does not prove",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC2 (#412.75a98e00), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/412-redraft-5544/tools.test.ts › AC3 no tool runs an agent's code outside the sandbox, drives a live editor or your app, or can answer, decide or overrule › #412.252096c0 AC3 checked against the tool list: deep_kinds beside the others, and none of them runs code, drives a live editor or app, answers, decides or overrules",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC3 (#412.252096c0), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
     }
   ]
 }
