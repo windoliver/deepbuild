@@ -158,7 +158,7 @@
   "crates/deep-show/src/sandbox/mesh.rs": 3,
   "crates/deep-show/src/sandbox/providers.rs": 46,
   "crates/deep-show/src/scene3d.rs": 78,
-  "crates/deep-show/src/scene3d/look.rs": 23,
+  "crates/deep-show/src/scene3d/look.rs": 20,
   "crates/deep-show/src/score_plan.rs": 19,
   "crates/deep-show/src/seams.rs": 36,
   "crates/deep-show/src/serve.rs": 154,
