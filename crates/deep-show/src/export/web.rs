@@ -40,7 +40,11 @@ use super::gzip::{gunzip, gzip};
 use super::{temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
-const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
+const ELEMENT: &str = concat!(
+    include_str!("../../../deep-player/web/figure.js"),
+    include_str!("../../../deep-player/web/refusals.js"),
+    include_str!("../../../deep-player/web/element.js")
+);
 const ADDS_FILE: &str =
     "    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);\n";
 

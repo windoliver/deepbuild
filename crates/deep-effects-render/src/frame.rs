@@ -62,7 +62,7 @@ pub struct PassInfo {
 }
 
 pub use deep_canvas_effects::module::{
-    ARC, CHECKS, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
+    ARC, CHECKS, EDGES, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
 };
 
 pub(crate) struct SparkDraw {
@@ -269,6 +269,9 @@ impl Effects {
                 "shadow.resolve@1",
                 vec!["linear", "depth", "shadow"],
             ));
+        }
+        if s.edges.is_some() {
+            out.push(chain(EDGES, "ink.edges@1", vec!["linear", "depth", "ids"]));
         }
         if !s.sparks.is_empty() {
             out.push(chain(SPARKS, "particles.sparks@1", vec!["linear", "depth"]));
@@ -1045,6 +1048,29 @@ impl Post for Effects {
             self.wrote
                 .push((crate::strokes::STROKES, cur.texture().clone()));
         }
+        if s.edges.is_some() {
+            let out = self.target(device, next, size);
+            next += 1;
+            let tex = BTreeMap::from([
+                ("color", cur.clone()),
+                ("depth", frame.depth.clone()),
+                ("ids", frame.ids.clone()),
+            ]);
+            jobs.push((
+                EDGES.into(),
+                self.pass_job(
+                    device,
+                    EDGES,
+                    "ink.edges@1",
+                    &camera,
+                    Of::Edges,
+                    &tex,
+                    out.clone(),
+                    size,
+                ),
+            ));
+            cur = out;
+        }
         if s.overdraw {
             jobs.push((SPARKS.into(), self.counts_job(device, size)));
         }
@@ -1321,6 +1347,13 @@ impl Post for Shared {
                 2,
                 vec!["linear", "depth"],
                 deep_canvas_effects::module::passes::STROKES_NS_PER_PX as f32,
+            ),
+            pass(
+                EDGES,
+                "effects",
+                2,
+                vec!["linear", "depth", "ids"],
+                deep_canvas_effects::module::passes::EDGES_NS_PER_PX as f32,
             ),
             pass(SPARKS, "effects", 3, vec!["linear", "depth"], 0.05),
             // #508: the film effects' emission, after the particles, and a plume's haze after the

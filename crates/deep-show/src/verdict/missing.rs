@@ -3,7 +3,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 pub(super) fn missing_packs(notices: &[Notice]) -> impl Iterator<Item = &Notice> {
-    notices.iter().filter(|n| n.code == "pack_missing")
+    notices
+        .iter()
+        .filter(|n| n.code == "pack_missing" && !n.ids.is_empty())
 }
 
 pub(super) fn missing_rows(notices: &[Notice]) -> Vec<Value> {
