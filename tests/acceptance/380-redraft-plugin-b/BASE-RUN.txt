@@ -1,0 +1,54 @@
+Probes of the base binary, 2026-12-14, base commit 7ad09163a64d90e3558b127e459dc37e302cd9a1
+macOS 27.2, Apple M5 Max, other sessions on the machine (load average 10)
+
+This job was handed a debug deep-gpu built from the base commit and probed it directly, as `deep-gpu run` and
+`deep-gpu run --planted host_unclipped`. This is not a vitest run of the file: no cargo build and no vitest ran here.
+The file's own whole run, its build included, is the coordinator's to make and record.
+
+1. The four test bodies of plugin-scene.test.ts, unchanged, run by plain node through a small stand-in for vitest's
+   `expect`, `it` and hooks, with a `cargo` that does nothing so `useBin` copies the base binary:
+
+ok   2165 ms  the panel shows the described box on the ground grid, with its glow around it and its shadow beside it
+ok   2258 ms  a fresh run matches the golden your decision blessed, through the perceptual oracle, and the scene without its glow, its shadow or its grid does not
+ok   462 ms  the bar running past the panel's edge is clipped there, and the plug-in's call to open a GPU device is refused, naming the call
+ok   470 ms  a planted host that lets the scene draw past the panel's bounds fails, naming the panel
+
+2. The plug-in's reply, shipped host (the planted host's is the same but for the window's hash):
+
+   panel     id test.box-grid, loaded, rect [60, 40, 480, 294], canvas [60, 64, 480, 270]
+             text "device-call:navigator.gpu.requestAdapter:failed:cannot read property 'gp probe:done"
+   documents one, presented, no issues
+   requests  gpu.request_device refused, no_device, "gpu.request_device: a plug-in gets no GPU device; it describes
+             what to draw and the canvas draws it"
+   gpu       1 device
+
+3. Luma at the five points of the scene, in the panel's 480 x 270 canvas view, and which of the first test's four
+   comparisons each picture fails:
+
+   pixels: floor (32, 197), lid (240, 80), line (135, 167), shadow (309, 176), halo (167, 134)
+   the scene floor 0.404  lid 0.870  line 0.557  shadow 0.287  halo 0.441 | fails: none
+   no glow   floor 0.404  lid 0.901  line 0.592  shadow 0.259  halo 0.404 | fails: glow
+   no shadow floor 0.404  lid 0.870  line 0.557  shadow 0.413  halo 0.443 | fails: shadow
+   no grid   floor 0.404  lid 0.870  line 0.411  shadow 0.287  halo 0.439 | fails: grid
+
+4. The golden, through the `golden` call (limits: mean 0.01, worst window 0.05):
+
+   before a blessing            BLOCKED no_golden
+   decide via agent             refused not_your_decision
+   decide via you               decided
+   a fresh process's picture    PASS  mean 0       worst window 0       (0 pixels differ from the blessed picture)
+   without the glow             FAIL  mean 0.0850  worst window 0.2600
+   without the shadow           FAIL  mean 0.0310  worst window 0.4597
+   without the grid             FAIL  mean 0.1000  worst window 0.3555
+
+5. The clip, in the 760 x 440 window over the page (40, 90, 60):
+
+   the bar, projected           from (401, 118) to (1136, 255) in the canvas view, crossing its last column at row 132
+   shipped host                 window (539, 196) is (193, 42, 42); (540, 196) is the page; 0 pixels past the panel
+                                differ from the page
+   --planted host_unclipped     100,800 pixels past the panel differ from the page, from (540, 64) to (699, 423)
+
+6. Types: `tsc -p` on this folder's tsconfig.json exits 0, run on a scratch copy with another checkout's install of the
+   lockfile's typescript 5.9.3 and vitest 5.0.5. `npm ci` here got no throttle grant while the job ran.
+
+The base passes all four tests' bodies.

@@ -1300,7 +1300,7 @@ fn marks3d(
             sub: format!("s{i}"),
             kind: "mark.line@1",
             at: [0.0; 3],
-            params: serde_json::json!({"points": points, "width": 2.0, "role": "ink"}),
+            params: serde_json::json!({"points": points, "width": 2.0, "paint": {"stroke": {"role": "ink"}}}),
             opacity: 1.0,
         });
     }
@@ -1314,7 +1314,7 @@ fn marks3d(
                 params: serde_json::json!({
                     "points": [place(&a.tail), place(&a.tip)],
                     "width": [3.0, 0.0],
-                    "role": role,
+                    "paint": {"stroke": {"role": role}},
                 }),
                 opacity: 1.0,
             });

@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-marks/src/pathops.rs": [
+    {
+      "find": [
+        "        let table = self.sub.segs[i].lengths();",
+        "        t_at(&table, s / l * table[table.len() - 1])"
+      ],
+      "wrong": [
+        "        (s / l).clamp(0.0, 1.0)"
+      ]
+    }
+  ]
+}

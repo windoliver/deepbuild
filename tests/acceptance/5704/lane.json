@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo through scripts/lease into this tree's target, then runs its decode worker and encode tool on small clips through deep-show run and decode-worker; nothing is timed" }

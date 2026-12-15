@@ -1,0 +1,9 @@
+{
+  "base": "5e1a085e7e9cc727fb4d20115304826e98bb4072",
+  "job": { "op": "proxy", "gop": 10, "scale": 0.5 },
+  "reads": "process.platform: each clip in crates/deep-codecs/src, by its repo path, to the SHA-256 of the raw proxy file the merge base's decode worker writes, or null where it writes none",
+  "darwin": {
+    "crates/deep-codecs/src/hevc12_fixture.mp4": "8796d6e849eb064082b314516151313b28ceb4e16d6e2be1b7f27fed687ef75d",
+    "crates/deep-codecs/src/vp9_10_fixture.mp4": "a28b46b918a672f1b7d61bce618aedbe1f7580b2fa53500504bb6e0bd70a5ec5"
+  }
+}
