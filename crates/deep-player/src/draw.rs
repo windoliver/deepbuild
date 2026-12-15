@@ -65,6 +65,13 @@ pub struct Draw {
 
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
+        #[cfg(feature = "full")]
+        {
+            let held = store.clone();
+            deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
+                held.read(&deep_images::hash_of(sha)?).ok()
+            }));
+        }
         Draw {
             renderer: Renderer::new(),
             store,
@@ -285,7 +292,7 @@ impl Draw {
 
 #[cfg(test)]
 #[cfg(feature = "full")]
-mod tests {
+mod lesson_tests {
     use super::*;
     use serde_json::json;
 
@@ -402,3 +409,5 @@ mod tests {
         );
     }
 }
+#[cfg(all(test, feature = "full"))]
+mod tests;
