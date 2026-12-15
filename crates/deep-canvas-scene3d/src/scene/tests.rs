@@ -599,6 +599,17 @@ fn kept_tube(
 }
 
 #[test]
+fn a_camera_move_shares_the_tubes_vertices_until_its_curve_changes() {
+    let memo = std::cell::RefCell::new(crate::contributed::Memo::default());
+    let start = kept_tube(&memo, 0.0, 0.5);
+    let moved = kept_tube(&memo, 2.0, 0.5);
+    assert!(Arc::ptr_eq(&start, &moved));
+    let bent = kept_tube(&memo, 2.0, 1.5);
+    assert_ne!(start.positions, bent.positions);
+    assert_eq!(start.positions, kept_tube(&memo, 0.0, 0.5).positions);
+}
+
+#[test]
 fn a_host_that_keeps_a_memo_builds_a_tube_once_while_only_the_camera_moves_and_again_when_its_curve_does(
 ) {
     let memo = std::cell::RefCell::new(crate::contributed::Memo::default());
