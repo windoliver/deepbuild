@@ -756,26 +756,6 @@ enum Reach<'a> {
     /// Passes over every item.
     Scan,
     Index(&'a Referrers),
-    /// The planted recheck: none.
-    ChangedOnly,
-}
-
-/// [`recheck`]'s planted wrong program (the conformance kit's fifth law): the items the patch
-/// changed are checked again, and those that hang from them or name them are not.
-pub fn recheck_skipping_referrers(
-    doc: &mut Value,
-    prev_issues: &[Issue],
-    changed: &BTreeSet<String>,
-    sealed: &Sealed,
-) -> Option<Vec<Issue>> {
-    recheck_by(
-        doc,
-        prev_issues,
-        changed,
-        sealed,
-        Reach::ChangedOnly,
-        &Packs::default(),
-    )
 }
 
 fn recheck_by(
@@ -800,7 +780,7 @@ fn recheck_by(
         .is_some_and(|p| !p.is_empty());
     let index = match reach {
         Reach::Index(refs) => Some(refs),
-        _ => None,
+        Reach::Scan => None,
     };
     let costless = index.is_some_and(|refs| refs.costless);
     let whole =
@@ -810,8 +790,7 @@ fn recheck_by(
     }
     let items = member(doc, "items")?.as_object()?;
     // The items to check again: those changed, those whose params name one, and below them, in
-    // passes over the items until a pass adds none. The planted wrong program checks the changed
-    // items alone.
+    // passes over the items until a pass adds none.
     let mut affected: BTreeSet<String> = changed.clone();
     if let Reach::Index(refs) = reach {
         affected.extend(
@@ -829,7 +808,7 @@ fn recheck_by(
                 }
             }
         }
-    } else if let Reach::Scan = reach {
+    } else {
         affected.extend(
             items
                 .iter()
