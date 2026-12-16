@@ -44,11 +44,6 @@ fn entry(dir: &Path, planted: Option<(&str, &str)>) -> Result<PathBuf, String> {
     Ok(to)
 }
 
-/// The canvas modules a host's revision is checked in: the module catalog's gpu-layer set.
-pub(crate) fn shipped_modules() -> Vec<Module> {
-    catalog("gpu-layer")
-}
-
 pub(crate) fn catalog(set: &str) -> Vec<Module> {
     deep_module_catalog::modules(set).expect("the GPU layer's sets are in the catalog")
 }
@@ -57,7 +52,7 @@ pub(crate) fn catalog(set: &str) -> Vec<Module> {
 /// a host checks a revision in the same set (#382).
 pub(crate) fn shipped() -> Option<Sealed> {
     lent(
-        shipped_modules()
+        catalog("gpu-layer")
             .into_iter()
             .fold(Registry::new(BuildSet::Full), Registry::with),
     )

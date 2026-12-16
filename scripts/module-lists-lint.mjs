@@ -28,15 +28,29 @@ const closing = (code, open) => {
   return code.length;
 };
 
+const bodyOpen = (code, from) => {
+  let depth = 0;
+  for (let i = from; i < code.length; i++) {
+    if ('([<'.includes(code[i])) depth++;
+    else if (')]>'.includes(code[i]) && code[i - 1] !== '-') depth--;
+    else if (depth === 0 && code[i] === ';') return -1;
+    else if (depth === 0 && code[i] === '{') return i;
+  }
+  return -1;
+};
+
 const functionBodies = (code) => [...code.matchAll(/\bfn\s+\w+/g)].flatMap((found) => {
-  const open = code.indexOf('{', found.index);
-  const semicolon = code.indexOf(';', found.index);
-  return open === -1 || (semicolon !== -1 && semicolon < open) ? [] : [{ name: found[0].split(/\s+/)[1], start: open, end: closing(code, open) }];
+  const open = bodyOpen(code, found.index);
+  return open === -1 ? [] : [{ name: found[0].split(/\s+/)[1], start: open, end: closing(code, open) }];
 });
 
 const lineAt = (code, index) => code.slice(0, index).split('\n').length;
 
 const shipped = constructors();
+if (!shipped.length) {
+  console.log(`BLOCKED module lists: ${CATALOG} builds no module this lint can read in its fn module\n  Fix: keep each arm of deep_module_catalog::module as "<name>" => <crate path>(...)`);
+  process.exit(2);
+}
 const calls = shipped.map(({ name, callee }) => ({ name, call: new RegExp(`(?<![\\w:])${callee.replaceAll(':', '\\:')}\\s*\\(`, 'g') }));
 const findings = [];
 for (const crate of readdirSync(join(root, 'crates'))) {

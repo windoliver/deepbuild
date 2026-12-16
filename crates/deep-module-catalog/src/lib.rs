@@ -1,13 +1,13 @@
 use deep_canvas::registry::Module;
 
-pub struct Set {
-    pub name: &'static str,
-    pub on: Option<&'static str>,
-    pub adds: &'static [&'static str],
-    pub why: &'static str,
+struct Set {
+    name: &'static str,
+    on: Option<&'static str>,
+    adds: &'static [&'static str],
+    why: &'static str,
 }
 
-pub const SETS: &[Set] = &[
+const SETS: &[Set] = &[
     Set {
         name: "core",
         on: None,
@@ -82,11 +82,11 @@ pub const SETS: &[Set] = &[
     },
 ];
 
-pub fn set(name: &str) -> Option<&'static Set> {
+fn set(name: &str) -> Option<&'static Set> {
     SETS.iter().find(|s| s.name == name)
 }
 
-pub fn names(set_name: &str) -> Result<Vec<&'static str>, String> {
+fn names(set_name: &str) -> Result<Vec<&'static str>, String> {
     let s = set(set_name).ok_or_else(|| format!("the module catalog names no set {set_name}"))?;
     let mut out = match s.on {
         Some(on) => names(on)?,
@@ -101,7 +101,8 @@ pub fn modules(set_name: &str) -> Result<Vec<Module>, String> {
         .into_iter()
         .map(|name| {
             module(name).ok_or_else(|| {
-                format!("set {set_name} holds {name}, which this build doesn't link: enable the catalog's {set_name} feature")
+                let feature = set_name.replace('.', "-");
+                format!("set {set_name} holds {name}, which this build doesn't link: enable the catalog's {feature} feature")
             })
         })
         .collect()

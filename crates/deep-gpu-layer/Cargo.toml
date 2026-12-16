@@ -49,10 +49,7 @@ deep-canvas-vector = { path = "../deep-canvas-vector" }
 # headless Vello CPU (deep-marks-render's `layer`), and name the seams' backends that fed a record.
 deep-marks-render = { path = "../deep-marks-render" }
 deep-canvas-seams = { path = "../deep-canvas-seams" }
-# Issue #137: R1's graph, record and sheet modules, in the shipped set a host and the live view
-# check in.
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
-# The controls a live document plays through (#432): the input module's control@1 kinds.
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules", optional = true }
 deep-scene3d-render = { path = "../deep-scene3d-render" }
 # Issue #423: the run's decode worker, which makes a material's maps ready for the GPU.

@@ -7,7 +7,7 @@ The one catalog of shipped canvas modules (#1895; design: The canvas core). `SET
 ## Where new code goes
 
 - A module joins a set by its name in that set's `adds` in `src/lib.rs`, its constructor in `module`, and its feature in `Cargo.toml` under the sets that hold it. No host changes.
-- A new set is a new `Set` and a feature of the same name, which its host turns on.
+- A new set is a new `Set` and a feature named as the set with `-` for `.`, which its host turns on. `core` needs none.
 
 ## What it may import
 
