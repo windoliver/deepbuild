@@ -1,0 +1,26 @@
+The suite's output on the base with the suite (commit 48c2664bfb = dd5bb7de3a + this folder), the folder run once through
+the throttle on the Mac (Mac18,1, mac5838b, 2026-12-16) on the base's own deep-show, built by the files' useBins. 5 tests:
+5 fail. The three criterion tests fail at their assertions; the two twin tests fail because the base answers the planted
+names bad_input. Per file: each test, the first lines of each assertion that failed, vitest's count and its exit status.
+
+## badge-clear.test.ts
+     × #5838.5290154e at scale 1 the window of the launch lab 7.45 s after the fire reports the readout's box and the name badge's box apart, with the readout drawn inside its box 3222ms
+     × #5838.5290154e at scale 2 the window of the launch lab 7.45 s after the fire reports the readout's box and the name badge's box apart, with the readout drawn inside its box 908ms
+     × #5838.5290154e a planted window that lays the readout where the base does, under the badge (window_badge_over_readout), fails at scales 1 and 2, naming the intersecting boxes 116ms
+  AssertionError: the readout and the badge at scale 1:
+    the window at scale 1, 7.4500 s reports no box for the readout landed in its items (it lists ground, ball, launcher)
+    the window at scale 1, 7.4500 s reports 0 name badges, not the one on the lab's panel: expected [ …(2) ] to deeply equal []
+  AssertionError: the readout and the badge at scale 2:
+    the window at scale 2, 7.4500 s reports no box for the readout landed in its items (it lists ground, ball, launcher)
+    the window at scale 2, 7.4500 s reports 0 name badges, not the one on the lab's panel
+    the window at scale 2, 7.4500 s draws no readout: it is the same with and without it: expected [ …(3) ] to deeply equal []
+  AssertionError: deep-show screen at scale 1 (planted window_badge_over_readout) draws the window: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+## chart-point.test.ts
+     × #5838.fb2866b3 deep-show screen of the launch lab 7.45 s after a 45°, 10 m/s fire draws the chart's point from the landings list within 1 px of where render_back draws it for revision 1 at 7.45 s 2657ms
+     × #5838.fb2866b3 a planted window that draws a 3D panel's 2D items from the session's own drawing (window_draws_session_items) fails, naming the chart's point at 7.45 s 113ms
+  AssertionError: the window draws the chart's point where render_back does:
+    the window at 7.4500 s draws no chart's point: it is the same with and without the chart, where render_back draws the point in [7.00, 42.00, 7.00, 6.00]: expected [ Array(1) ] to deeply equal []
+  AssertionError: deep-show screen at scale 1 (planted window_draws_session_items) draws the window: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  5 failed (5)
+exit 1

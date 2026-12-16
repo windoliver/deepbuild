@@ -182,9 +182,9 @@ impl Hub<'_> {
                 path: issue["path"].as_str().unwrap_or("items").to_string(),
             });
         }
-        let posed = crate::film::posed(doc, t);
+        let (posed, held) = self.posed3d(doc, t, size);
         let doc = posed.as_ref().unwrap_or(doc);
-        let frame = self.evaluate3d(doc, t, size)?;
+        let frame = self.evaluate3d_held(doc, t, size, held)?;
         let rgba = self
             .gpu3()
             .and_then(|g| g.draw(&frame))
@@ -384,11 +384,16 @@ impl Hub<'_> {
     /// its 3D frame, prepared from the revision itself in the look it names (a sole writer's
     /// presenting draws its session's drawing of the same items); `None` when it has none.
     pub(crate) fn items2d(&mut self, doc: &Value, t: i64) -> Result<Option<Drawn>, Unfit> {
-        let flat = only(&crate::shared::drawable(doc), |_| true);
-        let items = flat.get("items").and_then(Value::as_object);
-        if items.is_none_or(Map::is_empty) {
+        let drawn: BTreeSet<String> = crate::shared::draws(doc).into_iter().collect();
+        let own = doc.get("items").and_then(Value::as_object);
+        let has_2d = own.into_iter().flatten().any(|(id, item)| {
+            let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+            drawn.contains(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
+        });
+        if !has_2d {
             return Ok(None);
         }
+        let flat = only(&crate::shared::drawable(doc), |_| true);
         let record = self.record();
         let named = self.look_of(doc);
         let look = named.as_ref().unwrap_or(&self.look);
@@ -518,14 +523,15 @@ impl Hub<'_> {
         rgba: &mut [u8],
         look: &deep_canvas_marks::look::Look,
     ) -> Result<(), Unfit> {
-        let shown = crate::shared::drawable(doc);
+        let mut shown = None;
         let record = self.record();
         for f in deep_canvas_scene3d::views::framed(doc) {
             let origin = scene.overlays.iter().find(|o| o.id == f.overlay);
             let Some(origin) = origin.and_then(|o| o.origin) else {
                 continue;
             };
-            let part = only(&shown, |i| f.items.contains(i));
+            let shown = shown.get_or_insert_with(|| crate::shared::drawable(doc));
+            let part = only(shown, |i| f.items.contains(i));
             let part = part.as_object().expect("a document is an object");
             let evidence = &self.scenario.evidence;
             let mut drawn = self.renderer.prepare(part, t, look, &record, evidence)?;

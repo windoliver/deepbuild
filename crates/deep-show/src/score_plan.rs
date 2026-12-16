@@ -134,7 +134,7 @@ impl Hub<'_> {
             .and_then(|d| self.current(d))
             .map(|r| r.doc.clone());
         let (Some(doc), Some(item)) = (
-            shown.as_ref().or(c.get("doc").filter(|d| d.is_object())),
+            shown.as_deref().or(c.get("doc").filter(|d| d.is_object())),
             c.get("item").and_then(Value::as_str),
         ) else {
             return json!({"code": "bad_call", "what": "score_plan takes {doc, item}: doc a shown document's ID or a document"});

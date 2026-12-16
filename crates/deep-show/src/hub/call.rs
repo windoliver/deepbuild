@@ -3,6 +3,9 @@ use super::*;
 pub(crate) fn count(name: &str) -> u64 {
     match name {
         "compiles" => deep_sandbox_wasmtime::compiles(),
+        "heap_asked" => crate::counting::heap_asked(),
+        "motion_compiles" => deep_canvas_motion::program::compiled(),
+        "font_collections" => deep_text::shape::font_collections(),
         _ => deep_logic::piece::piece_checks(),
     }
 }
