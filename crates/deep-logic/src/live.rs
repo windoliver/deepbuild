@@ -518,7 +518,7 @@ fn front(
             .iter()
             .zip(shown)
             .map(|(item, (last, prev, _))| {
-                if !prev.is_empty() && *last >= 0 && t < (last + 1) * item.step {
+                if !prev.is_empty() && *last > 0 && t < (last + 1) * item.step {
                     t + 1
                 } else {
                     (last + 1) * item.step

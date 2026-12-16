@@ -9,9 +9,9 @@ use serde_json::{json, Value};
 
 /// Cost units an element of a sort, a scan or a compaction costs, from the micro-benchmarks on
 /// the reference Mac (`deep-gpu`'s structural timings; units of [`crate::check::NS_PER_UNIT`]).
-pub const SORT_WEIGHT: f64 = 7500.0;
-pub const SCAN_WEIGHT: f64 = 1500.0;
-pub const COMPACT_WEIGHT: f64 = 1500.0;
+pub const SORT_WEIGHT: f64 = 750_000.0;
+pub const SCAN_WEIGHT: f64 = 150_000.0;
+pub const COMPACT_WEIGHT: f64 = 150_000.0;
 
 const fn s(
     name: &'static str,

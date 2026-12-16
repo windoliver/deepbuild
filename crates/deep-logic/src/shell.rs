@@ -34,6 +34,11 @@ pub const GAME_OVER: i32 = 4;
 pub const CREDITS: i32 = 5;
 /// `opened_by`'s depth, and the marker a level leaves on it while paused.
 pub const DEPTH: usize = 8;
+pub const LAYERS: usize = 8;
+const CONTROLS: usize = 32;
+const LISTED: usize = 10_000;
+pub const LIST: &str = "ui.scroll@1";
+const TREE: &str = "ui.tree@1";
 pub const IN_LEVEL: i32 = -2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +73,7 @@ pub struct Control {
     pub range: [f64; 2],
     pub increment: f64,
     pub options: Vec<Value>,
+    pub row: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +98,7 @@ pub struct Screen {
     pub prompts: Vec<Prompt>,
     pub back: Back,
     pub ends: Option<i64>,
+    pub modal: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -380,13 +387,27 @@ impl Shell {
                 }
                 controls.push(control);
             }
-            if controls.len() > 32 {
+            let cap = if mounts(&sdoc, &[LIST, TREE]) {
+                LISTED
+            } else {
+                CONTROLS
+            };
+            if controls.len() > cap {
                 return Err(refused(
                     "shell.control",
                     format!(
-                        "the {name} screen lists {} controls, past 32",
+                        "the {name} screen lists {} controls, past {cap}",
                         controls.len()
                     ),
+                    json!({"screen": name}),
+                ));
+            }
+            let modal = s.get("modal").and_then(Value::as_bool).unwrap_or(false);
+            let focusable = controls.iter().any(|c| c.enabled.as_deref() != Some("0"));
+            if modal && back == Back::Nothing && !focusable {
+                return Err(refused(
+                    "ui.focus_trap",
+                    format!("the {name} screen is modal, has no control that can take focus and its back is none, so nothing leaves it"),
                     json!({"screen": name}),
                 ));
             }
@@ -450,6 +471,7 @@ impl Shell {
                 prompts,
                 back,
                 ends: s.get("ends").and_then(Value::as_i64),
+                modal,
             });
         }
         for (i, l) in shell.levels.iter().enumerate() {
@@ -620,7 +642,22 @@ fn control_of(
         .filter(|a| a.len() == 2)
         .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
         .unwrap_or([0.0, 1.0]);
+    let row = match c.get("row") {
+        None | Some(Value::Null) => None,
+        Some(r) => {
+            let list = doc.pointer(&format!("/items/{item}"));
+            let rows = list
+                .filter(|l| l.get("kind").and_then(Value::as_str) == Some(LIST))
+                .and_then(|l| l.pointer("/params/rows/count"))
+                .and_then(Value::as_u64);
+            match (r.as_u64(), rows) {
+                (Some(r), Some(n)) if r < n => Some(r as u32),
+                _ => return Err(bad(format!("the {screen} screen's control {id} is row {r} of {item}, which isn't a ui.scroll@1 item of its document with that row"))),
+            }
+        }
+    };
     Ok(Control {
+        row,
         id: id.to_string(),
         kind,
         item: item.to_string(),
@@ -788,6 +825,18 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             })
             .unwrap_or_default(),
     })
+}
+
+fn mounts(doc: &Value, kinds: &[&str]) -> bool {
+    doc.get("items")
+        .and_then(Value::as_object)
+        .is_some_and(|items| {
+            items.values().any(|i| {
+                i.get("kind")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| kinds.contains(&k))
+            })
+        })
 }
 
 /// The documents a call gives by hash: `documents: {sha256 → document}`.

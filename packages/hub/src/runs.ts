@@ -429,7 +429,7 @@ export class Runs {
           const hosts = [...(run.grant.hosts ?? []), ...(serving?.hosts ?? [])];
           let record: CommandRun;
           try {
-            record = await this.o.command({ host: this.o.host(), run: run.run, spec, checkout: run.cwd, deadline, env: { ...env, ...serving?.env }, ...(hosts.length ? { hosts } : {}), ...(run.stand_ins ? { standIns: run.stand_ins } : {}), stop: controller.signal, ...exitOnly, ...(run.outside ? { outside: true } : {}) });
+            record = await this.o.command({ host: this.o.host(), run: run.run, spec, checkout: run.cwd, deadline, env: { ...env, ...serving?.env }, ...(hosts.length ? { hosts } : {}), ...(run.stand_ins ? { standIns: run.stand_ins } : {}), stop: controller.signal, ...exitOnly, ...(run.outside ? { outside: true } : {}), ...(run.memory?.declared ? { memory_mb: run.memory.declared } : {}) });
           } catch (error) {
             await this.o.stacks.finish(run.run);
             throw error;
@@ -517,15 +517,27 @@ export class Runs {
           const put = await sink.close();
           if (put.status === 'stored') evidence.push((await this.o.stored(put, `${run.run}'s readout`)).sha256);
         }
-        if (record.reading?.text) {
-          const sink = writer.text({ kind: held ? HELD_OUT : 'run.reading', ...label, ...(held ? { sealed: true as const } : {}) });
-          await sink.write(record.reading.text);
+        const keep = async (kind: string, text: string, what: string): Promise<string | undefined> => {
+          const sink = writer.text({ kind: held ? HELD_OUT : kind, ...label, ...(held ? { sealed: true as const } : {}) });
+          await sink.write(text);
           const put = await sink.close();
-          const sha = put.status === 'stored' ? (await this.o.stored(put, `${run.run}'s reading`)).sha256 : undefined;
+          const sha = put.status === 'stored' ? (await this.o.stored(put, `${run.run}'s ${what}`)).sha256 : undefined;
+          if (sha !== undefined) evidence.push(sha);
+          return sha;
+        };
+        if (record.reading?.text) {
+          const sha = await keep('run.reading', record.reading.text, 'reading');
           if (sha !== undefined) {
-            evidence.push(sha);
             const was = `reading ${record.reading.sha256}`;
             record = { ...record, reading: { ...record.reading, sha256: sha }, evidence: record.evidence.map((e) => (e === was ? `reading ${sha}` : e)) };
+          }
+        }
+        const crashed = record.cause?.cause === 'signal' ? record.cause : undefined;
+        if (crashed?.report) {
+          const sha = await keep('run.crash_report', crashed.report.text, 'crash report');
+          if (sha !== undefined) {
+            const handle = (text: string): string => text.replaceAll(`ev:${crashed.report!.sha256}`, `ev:${sha}`);
+            record = { ...record, cause: { ...crashed, report: { ...crashed.report, sha256: sha } }, evidence: record.evidence.map(handle), failures: record.failures.map((f) => ({ ...f, message: handle(f.message) })) };
           }
         }
         record = this.o.recorded(run.run, record);

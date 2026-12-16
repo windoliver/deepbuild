@@ -33,18 +33,16 @@ pub fn extend(out: &mut Vec<Module>) {
         if m.manifest.name == "data" {
             m.register = |r| {
                 (deep_canvas_marks::modules::data().register)(r);
-                let version = deep_canvas::kinds::Version {
-                    major: 1,
-                    minor: 0,
-                    params: Vec::new(),
-                };
-                let entry = deep_canvas::kinds::Entry {
-                    family: "data",
-                    name: "unused",
-                    versions: vec![version],
-                    migrations: Vec::new(),
-                };
-                r.kind(entry, &[], "");
+                r.kind(unused_kind("data"), &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-cells-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "cells" {
+            m.register = |r| {
+                (deep_canvas_cells::module::module().register)(r);
+                r.kind(unused_kind("cells"), &[], "");
             };
         }
     }
@@ -69,6 +67,21 @@ pub fn extend(out: &mut Vec<Module>) {
         }
     }
     out.extend(modules());
+}
+
+#[cfg(any(feature = "test-data-ladder-kind", feature = "test-cells-ladder-kind"))]
+fn unused_kind(family: &'static str) -> deep_canvas::kinds::Entry {
+    let version = deep_canvas::kinds::Version {
+        major: 1,
+        minor: 0,
+        params: Vec::new(),
+    };
+    deep_canvas::kinds::Entry {
+        family,
+        name: "unused",
+        versions: vec![version],
+        migrations: Vec::new(),
+    }
 }
 
 /// The test canvas modules this build holds.

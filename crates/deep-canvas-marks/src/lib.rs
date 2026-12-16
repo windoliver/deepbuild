@@ -20,6 +20,7 @@ pub mod arrays;
 pub mod atlas;
 pub mod atlas_index;
 pub mod axes3d;
+mod board;
 pub mod boil;
 pub mod build;
 pub mod check;
@@ -39,6 +40,7 @@ pub mod follow;
 pub mod function;
 pub mod functions;
 pub mod fx;
+pub mod in_place;
 // Issue #269: a 2D image drawn from a logic grid.
 pub mod grid_image;
 mod grid_rules;
