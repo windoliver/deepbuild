@@ -8,10 +8,9 @@
 //! the start to the copies (`knock`) and seats it once one says the lobby is open (`admit`), and
 //! after a copy says the match `finished` starts the next on the same connections.
 
-use std::cell::Cell;
 use std::collections::btree_map::Entry;
-use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{ErrorKind, IoSlice, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,12 +18,9 @@ use std::time::{Duration, Instant};
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{json, Value};
-use tungstenite::handshake::server::{Callback, ErrorResponse, Request, Response, ServerHandshake};
-use tungstenite::handshake::{HandshakeError, MidHandshake};
-use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{Bytes, Message, WebSocket};
 
 use crate::wire::{self, Limits, MatchId};
+use crate::ws::{self, Fault, Got};
 
 /// A wrong relay reachable only through `deep-relay --planted <name>`, which also prints each
 /// message it receives.
@@ -44,6 +40,8 @@ pub enum Planted {
     JoinsAfterStartBeforeFrame,
     UnboundedOutbox,
     BusyPoll,
+    SkipsUnmasking,
+    AcceptsOversizedFrames,
 }
 
 impl Planted {
@@ -60,6 +58,8 @@ impl Planted {
             "joins_after_start_before_frame" => Planted::JoinsAfterStartBeforeFrame,
             "unbounded_outbox" => Planted::UnboundedOutbox,
             "busy_poll" => Planted::BusyPoll,
+            "skips_unmasking" => Planted::SkipsUnmasking,
+            "accepts_oversized_frames" => Planted::AcceptsOversizedFrames,
             _ => return None,
         })
     }
@@ -93,7 +93,7 @@ impl Held {
 
     fn tell(&self, out: &mut Outbox, message: &Value) {
         for to in self.seats.iter().flatten() {
-            out.push((*to, Message::text(message.to_string())));
+            out.push((*to, Message::Text(message.to_string())));
         }
     }
 
@@ -110,6 +110,11 @@ impl Held {
 }
 
 type Outbox = Vec<(u64, Message)>;
+
+enum Message {
+    Text(String),
+    Binary(Rc<Vec<u8>>),
+}
 
 struct State {
     matches: BTreeMap<MatchId, Held>,
@@ -136,7 +141,6 @@ impl Default for Settings {
 const CONNECTIONS: usize = 1024;
 const JOIN_WITHIN: Duration = Duration::from_secs(10);
 const OUTBOX_BYTES: usize = 1 << 20;
-const READ_BUFFER_BYTES: usize = 4096;
 const MESSAGES_A_TURN: usize = 64;
 const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
 const BUSY_POLL: Duration = Duration::from_millis(2);
@@ -200,71 +204,171 @@ fn wait_for(fds: &mut [PollFd], wait: Option<Duration>) {
 
 type Tls = StreamOwned<ServerConnection, TcpStream>;
 
-enum Link {
-    Shaking(MidHandshake<ServerHandshake<Tls, Asked>>),
-    Open(WebSocket<Tls>),
+enum Body {
+    Bytes(Vec<u8>),
+    Shared(Rc<Vec<u8>>),
+}
+
+struct Chunk {
+    head: [u8; ws::FRAME_HEAD_BYTES],
+    head_len: usize,
+    body: Body,
+}
+
+impl Chunk {
+    fn of(opcode: Option<u8>, body: Body) -> Chunk {
+        let mut chunk = Chunk {
+            head: [0; ws::FRAME_HEAD_BYTES],
+            head_len: 0,
+            body,
+        };
+        if let Some(opcode) = opcode {
+            (chunk.head, chunk.head_len) = ws::head(opcode, chunk.parts().1.len(), None);
+        }
+        chunk
+    }
+
+    fn parts(&self) -> (&[u8], &[u8]) {
+        let body = match &self.body {
+            Body::Bytes(bytes) => bytes.as_slice(),
+            Body::Shared(bytes) => bytes.as_slice(),
+        };
+        (&self.head[..self.head_len], body)
+    }
+
+    fn len(&self) -> usize {
+        self.head_len + self.parts().1.len()
+    }
 }
 
 struct Conn {
     fd: Socket,
-    link: Option<Link>,
-    two: Rc<Cell<bool>>,
+    tls: Tls,
+    request: Option<Vec<u8>>,
+    reader: ws::Reader,
+    out: VecDeque<Chunk>,
+    out_at: usize,
+    out_bytes: usize,
+    outbox: usize,
+    two: bool,
     seat: Option<(MatchId, u8)>,
     knocked: Option<MatchId>,
     rate: Rate,
     opened: Instant,
-    unsent: bool,
     unread: bool,
     gone: Option<&'static str>,
 }
 
 const UNJOINED: &str = "unjoined";
+const REQUEST_READ_BYTES: usize = 1024;
 
 impl Conn {
-    fn shaken(
-        &mut self,
-        shaken: Result<WebSocket<Tls>, HandshakeError<ServerHandshake<Tls, Asked>>>,
-        state: &State,
-    ) {
-        let hello = hello(state, self.two.get());
-        match shaken {
-            Ok(ws) => {
-                self.link = Some(Link::Open(ws));
-                self.send(Message::text(hello.to_string()));
+    fn shake(&mut self, state: &State) {
+        let Some(request) = self.request.as_mut() else {
+            return;
+        };
+        let mut chunk = [0; REQUEST_READ_BYTES];
+        let end = loop {
+            if let Some(end) = ws::head_end(request) {
+                break end;
             }
-            Err(HandshakeError::Interrupted(mid)) => self.link = Some(Link::Shaking(mid)),
-            Err(HandshakeError::Failure(_)) => self.gone = Some("left"),
-        }
+            if request.len() > ws::HEAD_BYTES {
+                self.gone = Some("left");
+                return;
+            }
+            match self.tls.read(&mut chunk) {
+                Ok(0) => {
+                    self.gone = Some("left");
+                    return;
+                }
+                Ok(n) => request.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return,
+                Err(_) => {
+                    self.gone = Some("left");
+                    return;
+                }
+            }
+        };
+        let asked = std::str::from_utf8(&request[..end]).ok();
+        let answer = asked.filter(|_| end == request.len());
+        let Some((response, two)) = answer.and_then(|r| ws::upgrade(r, wire::SUBPROTOCOL2)) else {
+            self.gone = Some("left");
+            return;
+        };
+        self.request = None;
+        self.two = two;
+        self.queue(Chunk::of(None, Body::Bytes(response.into_bytes())));
+        self.send(Message::Text(hello(state, two).to_string()));
     }
 
     fn wants_out(&self) -> bool {
-        match &self.link {
-            Some(Link::Shaking(mid)) => mid.get_ref().get_ref().conn.wants_write(),
-            _ => self.unsent,
-        }
+        !self.out.is_empty() || self.tls.conn.wants_write()
     }
 
-    fn sent(&mut self, sent: Result<(), tungstenite::Error>) {
-        match sent {
-            Ok(()) => self.unsent = false,
-            Err(tungstenite::Error::Io(e)) if e.kind() == ErrorKind::WouldBlock => {
-                self.unsent = true
-            }
-            Err(_) => self.gone = Some("left"),
-        }
+    fn queue(&mut self, chunk: Chunk) {
+        self.out_bytes += chunk.len();
+        self.out.push_back(chunk);
+    }
+
+    fn push(&mut self, opcode: u8, body: Body) {
+        self.queue(Chunk::of(Some(opcode), body));
     }
 
     fn send(&mut self, message: Message) {
-        if let (Some(Link::Open(ws)), None) = (self.link.as_mut(), self.gone) {
-            let sent = ws.write(message).and_then(|()| ws.flush());
-            self.sent(sent);
+        if self.gone.is_some() || self.request.is_some() {
+            return;
         }
+        let (opcode, body) = match message {
+            Message::Text(text) => (ws::TEXT, Body::Bytes(text.into_bytes())),
+            Message::Binary(frame) => (ws::BINARY, Body::Shared(frame)),
+        };
+        let chunk = Chunk::of(Some(opcode), body);
+        if self.out_bytes + chunk.len() > self.outbox {
+            self.gone = Some("left");
+            return;
+        }
+        self.queue(chunk);
+        self.flush();
     }
 
     fn flush(&mut self) {
-        if let (Some(Link::Open(ws)), None) = (self.link.as_mut(), self.gone) {
-            let sent = ws.flush();
-            self.sent(sent);
+        if self.gone.is_none() && self.write_out().is_err() {
+            self.gone = Some("left");
+        }
+    }
+
+    fn write_out(&mut self) -> Result<(), ()> {
+        loop {
+            while let Some(chunk) = self.out.front() {
+                let ((head, body), at) = (chunk.parts(), self.out_at);
+                let whole = head.len() + body.len();
+                let mut writer = self.tls.conn.writer();
+                let written = match at < head.len() {
+                    true => writer.write_vectored(&[IoSlice::new(&head[at..]), IoSlice::new(body)]),
+                    false => writer.write(&body[at - head.len()..]),
+                };
+                let n = written.map_err(|_| ())?;
+                if n == 0 {
+                    break;
+                }
+                self.out_bytes -= n;
+                self.out_at += n;
+                if self.out_at == whole {
+                    self.out.pop_front();
+                    self.out_at = 0;
+                }
+            }
+            if !self.tls.conn.wants_write() {
+                return Ok(());
+            }
+            match self.tls.conn.write_tls(&mut self.tls.sock) {
+                Ok(0) => return Err(()),
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
+                Err(_) => return Err(()),
+            }
         }
     }
 
@@ -273,11 +377,11 @@ impl Conn {
     }
 
     fn end(mut self, reason: &str) {
-        if let Some(Link::Open(ws)) = self.link.as_mut() {
+        if self.request.is_none() {
             if reason != "left" {
-                let _ = ws.close(None);
+                self.push(ws::CLOSE, Body::Bytes(Vec::new()));
             }
-            let _ = ws.flush();
+            let _ = self.write_out();
         }
     }
 }
@@ -315,34 +419,32 @@ impl Relay {
             return;
         };
         let largest = match self.state.planted {
-            Some(Planted::NoLimits) => None,
-            _ => Some(self.state.limits.frame_bytes as usize),
+            Some(Planted::NoLimits | Planted::AcceptsOversizedFrames) => usize::MAX,
+            _ => self.state.limits.frame_bytes as usize,
         };
         let outbox = match self.state.planted {
             Some(Planted::UnboundedOutbox) => usize::MAX,
             _ => OUTBOX_BYTES.max(2 * self.state.limits.frame_bytes as usize),
         };
-        let config = WebSocketConfig::default()
-            .read_buffer_size(READ_BUFFER_BYTES)
-            .write_buffer_size(0)
-            .max_write_buffer_size(outbox)
-            .max_message_size(largest)
-            .max_frame_size(largest);
-        let two = Rc::new(Cell::new(false));
         let mut conn = Conn {
             fd: socket_of(&stream),
-            link: None,
-            two: two.clone(),
+            tls: StreamOwned::new(tls, stream),
+            request: Some(Vec::new()),
+            reader: ws::Reader::new(true, largest, largest),
+            out: VecDeque::new(),
+            out_at: 0,
+            out_bytes: 0,
+            outbox,
+            two: false,
             seat: None,
             knocked: None,
             rate: Rate::default(),
             opened: Instant::now(),
-            unsent: false,
             unread: false,
             gone: None,
         };
-        let shake = ServerHandshake::start(StreamOwned::new(tls, stream), Asked(two), Some(config));
-        conn.shaken(shake.handshake(), &self.state);
+        conn.reader.unmasks = self.state.planted != Some(Planted::SkipsUnmasking);
+        conn.shake(&self.state);
         self.conns.insert(n, conn);
     }
 
@@ -367,43 +469,43 @@ impl Relay {
         if conn.gone.is_some() || !(ready || conn.unread) {
             return;
         }
-        if let Some(Link::Shaking(mid)) = conn.link.take_if(|l| matches!(l, Link::Shaking(_))) {
-            conn.shaken(mid.handshake(), state);
-        }
-        if conn.unsent {
+        conn.shake(state);
+        if conn.wants_out() {
             conn.flush();
         }
         conn.unread = false;
         for turn in 1..=MESSAGES_A_TURN {
-            let Some(Link::Open(ws)) = conn.link.as_mut().filter(|_| conn.gone.is_none()) else {
+            if conn.gone.is_some() || conn.request.is_some() {
                 return;
-            };
-            match ws.read() {
-                Ok(Message::Text(text)) => {
+            }
+            match conn.reader.read(&mut conn.tls) {
+                Ok(Got::Text(text)) => {
                     log(state, n, &text, text.as_bytes());
                     if conn.rate.passed(state) {
                         conn.gone = Some("rate");
                     } else if let Ok(message) = serde_json::from_str::<Value>(&text) {
-                        let two = conn.two.get();
+                        let two = conn.two;
                         control(state, &message, n, &mut conn.seat, &mut conn.knocked, two);
                     }
                 }
-                Ok(Message::Binary(frame)) => {
+                Ok(Got::Binary(frame)) => {
                     log(state, n, r#"{"forward":0}"#, &frame);
                     if conn.rate.passed(state) {
                         conn.gone = Some("rate");
                     } else if let Some((game, player)) = conn.seat {
-                        forward(state, game, player, &frame, conn.two.get());
+                        forward(state, game, player, &Rc::new(frame), conn.two);
                     }
                 }
-                Ok(Message::Close(_)) => conn.gone = Some("left"),
-                Ok(_) => {}
-                Err(tungstenite::Error::Io(e))
-                    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
-                {
-                    return
+                Ok(Got::Ping(payload)) => {
+                    conn.push(ws::PONG, Body::Bytes(payload));
+                    conn.flush();
                 }
-                Err(tungstenite::Error::Capacity(_)) => conn.gone = Some("size"),
+                Ok(Got::Close(payload)) => {
+                    conn.push(ws::CLOSE, Body::Bytes(payload));
+                    conn.gone = Some("left");
+                }
+                Err(fault) if fault.waits() => return,
+                Err(Fault::Size) => conn.gone = Some("size"),
                 Err(_) => conn.gone = Some("left"),
             }
             conn.unread = turn == MESSAGES_A_TURN;
@@ -540,27 +642,6 @@ impl Rate {
     }
 }
 
-/// #277: the handshake's answer to a copy that offers relay@2's WebSocket subprotocol: the
-/// subprotocol, and `true` in the flag it holds.
-struct Asked(Rc<Cell<bool>>);
-
-impl Callback for Asked {
-    fn on_request(self, req: &Request, mut res: Response) -> Result<Response, ErrorResponse> {
-        let offered = req.headers().get_all("Sec-WebSocket-Protocol");
-        let offers = offered.iter().filter_map(|v| v.to_str().ok());
-        if offers
-            .flat_map(|v| v.split(','))
-            .any(|p| p.trim() == wire::SUBPROTOCOL2)
-        {
-            if let Ok(v) = wire::SUBPROTOCOL2.parse() {
-                res.headers_mut().insert("Sec-WebSocket-Protocol", v);
-                self.0.set(true);
-            }
-        }
-        Ok(res)
-    }
-}
-
 /// #278: the relay's answer to a knock, as it goes out: `joined` seats the connection, `refused`
 /// ends the knock.
 fn answered(message: &Message, seat: &mut Option<(MatchId, u8)>, knocked: &mut Option<MatchId>) {
@@ -607,7 +688,7 @@ fn control(
         planted,
         ..
     } = state;
-    let text = |v: Value| Message::text(v.to_string());
+    let text = |v: Value| Message::Text(v.to_string());
     if let Some(join) = message.get("join") {
         let game = join["match"].as_str().and_then(wire::match_id);
         let players = join["players"].as_u64().filter(|p| (2..=8).contains(p));
@@ -751,7 +832,7 @@ fn control(
         if let Some(held) = matches.get(&game) {
             for (player, to) in held.seats.iter().enumerate() {
                 if let (Some(to), true) = (to, player != from as usize) {
-                    out.push((*to, Message::text(text.clone())));
+                    out.push((*to, Message::Text(text.clone())));
                 }
             }
         }
@@ -769,7 +850,7 @@ fn control(
 }
 
 /// A frame goes to the sender's match's other copies alone; on relay@1, only if it names its seat.
-fn forward(state: &mut State, game: MatchId, from: u8, frame: &Bytes, two: bool) {
+fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two: bool) {
     let seat_checked = state.planted != Some(Planted::SkipsSeatCheck);
     if frame.len() < wire::HEADER || !(two || frame[16] == from || !seat_checked) {
         return;

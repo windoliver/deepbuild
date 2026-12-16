@@ -208,6 +208,7 @@ class DeepPlayer extends HTMLElement {
   #unadjusted = false;
   #sound = null;
   #heard = null;
+  #view = null;
 
   connectedCallback() {
     // #2856: the index page's line saying the player hasn't started goes first, so only a page whose script never ran
@@ -1126,6 +1127,8 @@ class DeepPlayer extends HTMLElement {
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
     if (player.takes_keys()) this.#canvas.tabIndex = 0;
+    this.#view = viewer({ host: this, canvas: this.#canvas, player, draw: () => this.#redraw(), notice: (text, kind) => this.#notice(text, kind),
+      box: () => this.#frameBox(), free: () => !this.measure && !player.look_control() });
     this.#ready = true;
     this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), this.#stages, (id, value) => {
       if (this.#stopped) return;
@@ -1218,6 +1221,7 @@ class DeepPlayer extends HTMLElement {
     // A match's link names no place in the piece: its fragment is the Join's.
     if (!fragment || fragment.startsWith('match=')) return;
     const [key, value] = [fragment.slice(0, fragment.indexOf('=')), fragment.slice(fragment.indexOf('=') + 1)];
+    if (key === 'view') return this.#view.read(value);
     const t = key === 't' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : null;
     const at = t !== null && t <= this.#duration ? t
       : key === 'marker' ? this.#markers.find((m) => m.id === value)?.t

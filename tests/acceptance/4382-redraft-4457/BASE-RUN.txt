@@ -1,0 +1,47 @@
+Base run of tests/acceptance/4382-redraft-4457 at 73e882a7917178a3ee0021aa1e373d9456aac299 (main's head; the root Cargo.toml declares no [profile.dist] there)
+
+Command (from the worktree root, <checkout> below):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/4382-redraft-4457/
+
+Machine: Mac17,10. Load averages at the start: 25.70 33.32 34.89.
+start 2026-12-15T23:12:49Z (the command queued for its test grant for about 31 minutes)
+end   2026-12-15T23:43:41Z (the suite itself took 955 ms once the grant came)
+
+What it did:
+- The size test reads BLOCKED: cargo refuses `--profile dist` at the base ("profile `dist` is not defined", exit 101), so no deep-app was built or measured. Nothing missing passes.
+- The planted twin passes: the C program carrying 27 MiB of constant bytes is 28,549,568 B once stripped, and the size judgment fails it as over 25 MB (26,214,400 B).
+
+--- output ---
+✖ #4382 AC2 the deep-app built with the dist profile is at most 25 MB once stripped (561.622625ms)
+✔ #4382 AC2 planted: a program carrying 27 MiB of constant bytes is over 25 MB once stripped and fails the size judgment (274.723292ms)
+ℹ stripped, carries-bytes is 28549568 B (27.23 MiB), over 25 MB (26214400 B)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 954.703917
+
+✖ failing tests:
+
+test at tests/acceptance/4382-redraft-4457/stripped-size.test.mjs:63:1
+✖ #4382 AC2 the deep-app built with the dist profile is at most 25 MB once stripped (561.622625ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --profile dist --locked -p deep-app --bin deep-app exited 101: scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --profile dist --locked -p deep-app --bin deep-app` runs under the throttle's grant with no lease
+  error: profile `dist` is not defined
+      at blocked (file://<checkout>/tests/acceptance/4382-redraft-4457/stripped-size.test.mjs:17:33)
+      at leasedDistDeepApp (file://<checkout>/tests/acceptance/4382-redraft-4457/stripped-size.test.mjs:29:38)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4382-redraft-4457/stripped-size.test.mjs:64:18)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+exit 1

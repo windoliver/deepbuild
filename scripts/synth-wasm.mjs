@@ -1,6 +1,6 @@
 // The score and foley tools' synth node code built to WebAssembly (issues #204 and #155; canvas primitives: Synth
 // `synth@1`, As built; Foley `foley.render@1`): deep-synth-job's library, the media module's own preset and voice
-// code, for wasm32-unknown-unknown in release, with the checkout's lockfile and flags (the caller's *RUSTFLAGS
+// code, for wasm32-unknown-unknown in the dist profile, with the checkout's lockfile and flags (the caller's *RUSTFLAGS
 // cleared), copied into the score and foley plug-ins' tool folders, where each tool/synth.mjs loads it. One module is
 // one build, so it gives the same bytes on every target triple; rebuild it when the media module's synth code
 // changes, and both plug-ins' digests change with it.
@@ -17,7 +17,7 @@ const target = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TA
 const env = { ...process.env, CARGO_INCREMENTAL: '0' };
 for (const k of Object.keys(env)) if (/^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_\w+_RUSTFLAGS)$/.test(k)) delete env[k];
 
-const build = spawnSync('cargo', ['rustc', '--locked', '--release', '-p', 'deep-synth-job', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
+const build = spawnSync('cargo', ['rustc', '--locked', '--profile', 'dist', '-p', 'deep-synth-job', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
   cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
 });
 if (build.status !== 0) {
@@ -26,6 +26,6 @@ if (build.status !== 0) {
 }
 for (const job of ['score', 'foley']) {
   const out = join(root, `packages/jobs/${job}/tool/synth.wasm`);
-  copyFileSync(join(target, TARGET, 'release', 'deep_synth_job.wasm'), out);
+  copyFileSync(join(target, TARGET, 'dist', 'deep_synth_job.wasm'), out);
   console.log(`${out} ${statSync(out).size} bytes`);
 }

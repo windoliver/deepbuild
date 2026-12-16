@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/common.mjs": [
+    {
+      "find": ["    answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, Buffer.from(b).toString('base64')])) };"],
+      "wrong": ["    answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, Buffer.from(kind === 'atlas.pack' && n === 'atlas' ? Buffer.concat([Buffer.from(b), Buffer.alloc(1)]) : b).toString('base64')])) };"]
+    }
+  ]
+}
