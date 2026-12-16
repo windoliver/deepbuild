@@ -1,0 +1,12 @@
+{
+  "packages/record/src/learned.ts": [
+    {
+      "find": [
+        "  const rows = q(db, `SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND ((layer = 'base' AND target LIKE 'rule:%') OR (layer = 'learned' AND target LIKE 'slice:%')) ORDER BY log_pos`).all() as FoldRow[];"
+      ],
+      "wrong": [
+        "  const rows = q(db, `SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND ((layer = 'base' AND target LIKE 'rule:%') OR (layer = 'learned' AND (target LIKE 'slice:%' OR target LIKE 'wiki:repos/%'))) ORDER BY log_pos`).all() as FoldRow[];"
+      ]
+    }
+  ]
+}
