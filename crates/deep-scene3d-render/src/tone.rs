@@ -78,6 +78,7 @@ pub fn tone(
     let pinned = lut::fields(transform);
     let table = lut::Lut::new(d, transform);
     let uniform = ToneUniform {
+        place: [0; 4],
         exposure: 1.0,
         map: code,
         white: white as f32,
