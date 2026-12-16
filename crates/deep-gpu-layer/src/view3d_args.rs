@@ -376,6 +376,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "reflection"
                 | "foam"
                 | "normal"
+                | "reflection_hit"
                 | "coc"
                 | "checks"
                 | "surface"
@@ -386,7 +387,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow, shafts and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     let export = match call["class"].as_str() {

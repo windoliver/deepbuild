@@ -905,6 +905,9 @@ pub(crate) fn captured(
     if let (Some(n), true) = (&drawn.normal, args.targets.contains("normal")) {
         frame.insert("normal".into(), json!(write_named(out, n, "f32")?));
     }
+    if let (Some(h), true) = (&drawn.reflection_hit, args.targets.contains("reflection_hit")) {
+        frame.insert("reflection_hit".into(), json!(write_named(out, h, "f32")?));
+    }
     if let (Some(v), true) = (&drawn.velocity, args.targets.contains("velocity")) {
         frame.insert("velocity".into(), json!(write_named(out, v, "f32")?));
     }

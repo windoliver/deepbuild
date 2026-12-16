@@ -92,6 +92,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
                 Some(Planted::WaterBelowIorOne | Planted::WaterBelowSkyAtEveryAngle)
             ),
             tint_by_depth: p == Some(Planted::WaterBelowTintByDepth),
+            planar_mirror: p == Some(Planted::WaterPlanarMirror),
         },
         flare: deep_scene3d_render::flare::Planted {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
@@ -805,6 +806,7 @@ pub struct Drawn {
     pub foam: Option<Vec<u8>>,
     /// #968: the water's shaded normal, f32 x, y, z a pixel.
     pub normal: Option<Vec<u8>>,
+    pub reflection_hit: Option<Vec<u8>>,
     /// #468: the depth of field's signed circle of confusion in px, f32 a pixel.
     pub coc: Option<Vec<u8>>,
     /// #458: the core's velocity target while the frame builds it, f32 x, y a pixel.
@@ -936,6 +938,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         reflection: None,
         foam: None,
         normal: None,
+        reflection_hit: None,
         coc: None,
         velocity: None,
         geometry_normal: None,
@@ -1087,6 +1090,11 @@ pub fn draw_on(
                 },
                 normal: if read_targets && !noop {
                     r.read_normal(&device)
+                } else {
+                    None
+                },
+                reflection_hit: if read_targets && !noop {
+                    r.read_reflection_hit(&device)
                 } else {
                     None
                 },

@@ -211,6 +211,7 @@ pub(crate) fn play(
         "reflection",
         "foam",
         "normal",
+        "reflection_hit",
         "coc",
         "checks",
         "velocity",
@@ -564,6 +565,7 @@ pub(crate) fn play(
             scene.read_foam = args.targets.contains("foam");
             // #968: the water's shaded normal, read back as the `normal` target.
             scene.read_normal = args.targets.contains("normal");
+            scene.read_reflection_hit = args.targets.contains("reflection_hit");
             let shore = (args.shore)
                 .then(|| {
                     let w = scene.water.as_ref()?;

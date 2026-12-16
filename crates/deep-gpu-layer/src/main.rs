@@ -324,6 +324,7 @@ pub enum Planted {
     WaterBelowTintByDepth,
     /// #3034: the water's surface from below showing what is above it at every angle.
     WaterBelowSkyAtEveryAngle,
+    WaterPlanarMirror,
     /// #290's wrong hidden views (tests/acceptance/290/README.md: Planted programs).
     HiddenViewDrawsWhereVisible,
     HiddenViewWithoutOwnDepth,
@@ -867,6 +868,7 @@ impl Planted {
             "water_below_ior_one" => Planted::WaterBelowIorOne,
             "water_below_tint_by_depth" => Planted::WaterBelowTintByDepth,
             "water_below_sky_at_every_angle" => Planted::WaterBelowSkyAtEveryAngle,
+            "water_planar_mirror" => Planted::WaterPlanarMirror,
             "hidden_view_draws_where_visible" => Planted::HiddenViewDrawsWhereVisible,
             "hidden_view_without_own_depth" => Planted::HiddenViewWithoutOwnDepth,
             "hidden_view_writes_ids" => Planted::HiddenViewWritesIds,
