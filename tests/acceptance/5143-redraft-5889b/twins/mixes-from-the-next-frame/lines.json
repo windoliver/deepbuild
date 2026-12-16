@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/fixtures.rs": [
+    {
+      "find": [
+        "                *p = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * frac);"
+      ],
+      "wrong": [
+        "                *p = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * (1.0 - frac));"
+      ]
+    }
+  ]
+}
