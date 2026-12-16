@@ -19,6 +19,8 @@ pub struct Planted {
     /// #2516: the main loop, uniform directions, or endpoints alone instead of visibility.
     pub ao: ao::Planted,
     pub clears_whole_target: bool,
+    pub guard_passes_local_tone: bool,
+    pub guard_refuses_dof: bool,
     pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,

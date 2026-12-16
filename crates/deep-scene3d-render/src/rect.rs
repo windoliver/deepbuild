@@ -1,4 +1,8 @@
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::module::{
+    DATA_VOLUME_PASS, DOF_PASS, FLARE_PASS, INSET_UNLIT_PASS, LOCAL_TONE_PASS, MIRROR_PASS,
+    OUTPUT_PASS, SHAFTS_PASS, VOLUME_PASS, WATER_PASS,
+};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
@@ -249,6 +253,69 @@ impl crate::targets::Core {
 }
 
 impl crate::Renderer {
+    fn unplaced(&self, after: bool) -> Option<&'static str> {
+        let glass = self.glass.is_some()
+            && (!self.clear_kind_draws(crate::GLASS).is_empty()
+                || self.late_draws().iter().any(|(_, reads)| *reads));
+        let hidden = self.hidden.is_some() && self.batches.values().any(|b| !b.hidden.is_empty());
+        [
+            (
+                self.oit.active,
+                crate::CLEAR_NAMES[usize::from(crate::PER_PIXEL)],
+            ),
+            (self.subsurface.is_some(), crate::sss::SPREAD_PASS),
+            (glass, crate::glass::PASS),
+            (hidden, crate::hidden::PASS),
+            (self.mirroring && self.mirrorer.is_some(), MIRROR_PASS),
+            (self.watering && self.waterer.is_some(), WATER_PASS),
+            (self.shafting && self.shafter.is_some(), SHAFTS_PASS),
+            (
+                self.volumer.is_some() && self.counts.volumes.on,
+                VOLUME_PASS,
+            ),
+            (
+                self.data_volumer.as_ref().is_some_and(|v| v.drawn()),
+                DATA_VOLUME_PASS,
+            ),
+            (
+                self.planted.guard_refuses_dof && self.dofing && self.doffer.is_some(),
+                DOF_PASS,
+            ),
+            (self.flaring && self.flarer.is_some(), FLARE_PASS),
+            (
+                self.toning && self.toner.is_some() && !self.planted.guard_passes_local_tone,
+                LOCAL_TONE_PASS,
+            ),
+            (self.crop.is_some(), OUTPUT_PASS),
+            (
+                self.print.is_some() && !self.planted.draws_black,
+                crate::print::PRINT_PASS,
+            ),
+            (
+                self.frame_history.jobs.is_some(),
+                crate::history::RESOLVE_PASS,
+            ),
+            (
+                self.upscale.is_some() && self.internal() != self.size,
+                crate::surface::UPSCALE_PASS,
+            ),
+            (self.insets.unlit && self.unlit.is_some(), INSET_UNLIT_PASS),
+            (
+                self.outline_draw(false).is_some(),
+                crate::surface::OUTLINE_PASS,
+            ),
+            (self.label_draw().is_some(), crate::surface::LABEL_PASS),
+            (after, crate::status::GUARD_PASS),
+            (self.hdr.is_some(), crate::hdr::HDR_PASS),
+            (
+                self.core.lens.open.is_some(),
+                crate::targets::lens::LENS_PASS,
+            ),
+        ]
+        .into_iter()
+        .find_map(|(on, pass)| on.then_some(pass))
+    }
+
     pub fn draw_into(&mut self, rect: Option<Rect>) {
         self.rect = rect;
     }
@@ -303,7 +370,7 @@ pub fn draw(
     rect: Rect,
     seed: u32,
     seeded: impl FnOnce(&Renderer),
-) -> Option<()> {
+) -> Option<Result<(), &'static str>> {
     let Shared {
         renderer,
         post,
@@ -322,6 +389,9 @@ pub fn draw(
     renderer.prepare(device, scene, look);
     renderer.stage_window(device, scene);
     renderer.core.lens.open.clone_from(&look.lens);
+    if let Some(pass) = renderer.unplaced(after.is_some()) {
+        return Some(Err(pass));
+    }
     renderer.seed(device, seed);
     seed_texture(device, slot, seed, 6);
     seeded(renderer);
@@ -340,5 +410,5 @@ pub fn draw(
     }
     device.queue.submit([encoder.finish()]);
     let _ = deep_gpu::wait::poll(&device.device, "deep-scene3d-render::rect::draw");
-    Some(())
+    Some(Ok(()))
 }

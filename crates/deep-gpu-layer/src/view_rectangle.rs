@@ -11,17 +11,19 @@ use crate::session3::{lock, Drawn, On};
 use crate::view3d_reply::{png, write_final, write_named};
 use crate::{refused, view3d_args, App};
 
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 5] = [
     "bloom_clamps_to_target",
     "ao_scales_by_target",
     "clears_whole_target",
+    "unplaced_guard_passes_local_tone",
+    "unplaced_guard_refuses_dof",
 ];
 
 pub struct Rectangle {
     rect: Rect,
     seed: u32,
     from: u64,
-    drawn: Option<[Targets; 3]>,
+    drawn: Option<Result<[Targets; 3], &'static str>>,
 }
 
 struct Targets {
@@ -65,20 +67,36 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         from,
         drawn: None,
     });
-    let reply = view3d_args::call(app, out, &view);
+    let alone =
+        std::env::temp_dir().join(format!("deep-gpu-view-rectangle-{}", std::process::id()));
+    std::fs::create_dir_all(&alone)
+        .map_err(|e| refused("not_written", &format!("the view alone's folder: {e}")))?;
+    let reply = view3d_args::call(app, &alone.to_string_lossy(), &view);
+    let _ = std::fs::remove_dir_all(&alone);
     app.relation_reads.clear();
     let asked = app.rectangle.take();
     if reply.get("code").is_some() {
         return Err(reply);
     }
-    let Some([alone, seeded, rectangle]) = asked.and_then(|a| a.drawn) else {
-        return Err(refused("render_failed", "the frame drew no rectangle"));
+    let [alone, seeded, rectangle] = match asked.and_then(|a| a.drawn) {
+        Some(Ok(drawn)) => drawn,
+        Some(Err(pass)) => return Err(unplaced(pass)),
+        None => return Err(refused("render_failed", "the frame drew no rectangle")),
     };
     Ok(json!({
         "alone": files(out, &alone, size)?,
         "seeded": files(out, &seeded, target)?,
         "rectangle": files(out, &rectangle, target)?,
     }))
+}
+
+fn unplaced(pass: &str) -> Value {
+    let mut reply = refused(
+        "unplaced_pass",
+        &format!("the view's {pass} pass draws at the whole target, not at the view's offset"),
+    );
+    reply["pass"] = json!(pass);
+    reply
 }
 
 fn files(out: &str, t: &Targets, size: [u32; 2]) -> Result<Value, Value> {
@@ -131,9 +149,8 @@ pub(crate) fn drawn(
         .bytes
         .clone()
         .ok_or_else(|| failed("the frame read no pixels"))?;
-    let drew = On::of(app)
-        .worker
-        .run(move |state| -> Result<[Targets; 3], String> {
+    let drew = On::of(app).worker.run(
+        move |state| -> Result<Result<[Targets; 3], &'static str>, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             let mut shared = lock(&s.shared);
@@ -142,7 +159,7 @@ pub(crate) fn drawn(
                 .ok_or("the view alone read no targets")?;
             let slot = rect::slot(&device, rect.target);
             let mut seeded = None;
-            rect::draw(
+            let placed = rect::draw(
                 &mut shared,
                 &device,
                 (&scene, &look),
@@ -155,11 +172,22 @@ pub(crate) fn drawn(
             )
             .ok_or("no renderer")?;
             let r = shared.renderer.as_mut().ok_or("no renderer")?;
-            let drawn = rect::read_slot(&device, &slot).and_then(|c| read(r, &device, c));
+            let drawn = match placed {
+                Ok(()) => rect::read_slot(&device, &slot).and_then(|c| read(r, &device, c)),
+                Err(pass) => {
+                    r.draw_into(None);
+                    return Ok(Err(pass));
+                }
+            };
             r.draw_into(None);
             let seeded = seeded.ok_or("the seeded targets read nothing")?;
-            Ok([alone, seeded, drawn.ok_or("the rectangle read nothing")?])
-        });
+            Ok(Ok([
+                alone,
+                seeded,
+                drawn.ok_or("the rectangle read nothing")?,
+            ]))
+        },
+    );
     let drew = drew.map_err(|e| failed(&e))?;
     if let Some(r) = app.rectangle.as_mut() {
         r.drawn = Some(drew);

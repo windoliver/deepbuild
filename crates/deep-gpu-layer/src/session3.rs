@@ -61,6 +61,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             _ => deep_scene3d_render::ao::Planted::None,
         },
         clears_whole_target: p == Some(Planted::Named(crate::view_rectangle::PLANTED[2])),
+        guard_passes_local_tone: p == Some(Planted::Named(crate::view_rectangle::PLANTED[3])),
+        guard_refuses_dof: p == Some(Planted::Named(crate::view_rectangle::PLANTED[4])),
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
