@@ -4,7 +4,7 @@ Written from the issue, its design sections and the base commit `dd5bb7de3a` alo
 
 | Criterion | Test | Planted twin |
 | --- | --- | --- |
-| `#1995.2ab6313b` A skinned fixture with 8 influences a vertex (`JOINTS_1` and `WEIGHTS_1`) is refused by the probe, naming the attribute and the count 8 | `eight-influences.test.mjs`: probes `eight-influences.glb` through `deep-gpu run --backend noop` with one `probe` call and requires a refusal code, an error, `JOINTS_1` or `WEIGHTS_1` and the number 8 in its path, `what` or errors | `twins/joints0-only`: the probe in `crates/deep-canvas-scene3d/src/gltf/probe.rs` counts `WEIGHTS_0` alone and never refuses a set past the first, so it reads `JOINTS_0` alone, admits the file and the test fails on its first assertion |
+| `#1995.2ab6313b` A skinned fixture with 8 influences a vertex (`JOINTS_1` and `WEIGHTS_1`) is refused by the probe, naming the attribute and the count 8 | `eight-influences.test.mjs`: probes `eight-influences.glb` through `deep-gpu run --backend noop` with one `probe` call and requires a refusal code, an error, `JOINTS_1` or `WEIGHTS_1` and the number 8 in its path, `what` or errors | `twins/joints0-only`: the probe in `crates/deep-canvas-scene3d/src/gltf/probe.rs` passes over every weight set past `WEIGHTS_0` when it looks for influences it cannot hold, so it reads `JOINTS_0` alone, admits the file and the test fails on its first assertion |
 
 ## The fixture
 
