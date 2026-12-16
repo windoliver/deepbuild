@@ -12,7 +12,7 @@ pub fn request(c: &Map<String, Value>) -> Option<Value> {
         _ => return None,
     };
     let at = match c.get("at") {
-        None => "step",
+        None | Some(Value::Number(_)) => "step",
         Some(Value::Array(a)) if a.len() == 1 => frame_unit(&a[0])?,
         Some(a) => frame_unit(a)?,
     };
