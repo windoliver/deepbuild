@@ -540,6 +540,54 @@ const FILES: &[(&str, &[u8])] = &[
         "motion_04_bloom.wasm",
         include_bytes!("../../gallery/motion_04_bloom.wasm"),
     ),
+    (
+        "physics_01_ferry.json",
+        include_bytes!("../../gallery/physics_01_ferry.json"),
+    ),
+    (
+        "physics_01_ferry.wat",
+        include_bytes!("../../gallery/physics_01_ferry.wat"),
+    ),
+    (
+        "physics_01_ferry.wasm",
+        include_bytes!("../../gallery/physics_01_ferry.wasm"),
+    ),
+    (
+        "physics_02_gap.json",
+        include_bytes!("../../gallery/physics_02_gap.json"),
+    ),
+    (
+        "physics_02_gap.wat",
+        include_bytes!("../../gallery/physics_02_gap.wat"),
+    ),
+    (
+        "physics_02_gap.wasm",
+        include_bytes!("../../gallery/physics_02_gap.wasm"),
+    ),
+    (
+        "physics_03_park.json",
+        include_bytes!("../../gallery/physics_03_park.json"),
+    ),
+    (
+        "physics_03_park.wat",
+        include_bytes!("../../gallery/physics_03_park.wat"),
+    ),
+    (
+        "physics_03_park.wasm",
+        include_bytes!("../../gallery/physics_03_park.wasm"),
+    ),
+    (
+        "physics_04_breakout.json",
+        include_bytes!("../../gallery/physics_04_breakout.json"),
+    ),
+    (
+        "physics_04_breakout.wat",
+        include_bytes!("../../gallery/physics_04_breakout.wat"),
+    ),
+    (
+        "physics_04_breakout.wasm",
+        include_bytes!("../../gallery/physics_04_breakout.wasm"),
+    ),
 ];
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
