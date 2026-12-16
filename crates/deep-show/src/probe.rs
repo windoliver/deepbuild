@@ -174,13 +174,9 @@ impl Hub<'_> {
             Some(Ok(f)) => Some(f),
             None => None,
         };
-        let mut unpinned = doc.clone();
-        let framed = deep_canvas_scene3d::views::framed(&doc);
-        if let Some(items) = unpinned.get_mut("items").and_then(Value::as_object_mut) {
-            items.retain(|id, _| framed.iter().all(|f| !f.items.contains(id)));
-        }
-        match self.items2d(&unpinned, t) {
-            Ok(Some(d)) => {
+        match self.items2d(&doc, t) {
+            Ok(Some(mut d)) => {
+                crate::over3d::unpin(Some(&mut d), &doc);
                 let over = self.renderer.raster(&d, size, None);
                 crate::snapshot::over(&mut rgba, &over);
                 shown.over(d.boxes(), d.scale(size), size);

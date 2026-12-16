@@ -32,6 +32,7 @@ use serde_json::{json, Map, Value};
 
 use crate::evidence;
 use crate::frames::{op_issue, overflows, unfit_issue};
+use crate::over3d::Over;
 use crate::placement::{self, Placement};
 use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
@@ -855,8 +856,8 @@ pub struct Hub<'a> {
 /// A document's item count, and its mode visible table as first seen at that count.
 pub type ModeIds = (usize, Vec<(String, [f64; 4])>);
 
-/// A 3D snapshot's straight RGBA, its size and its visible table (#3017).
-pub type Raster = (Vec<u8>, [u16; 2], crate::scene3d::Shown);
+/// A 3D snapshot's straight RGBA, its size, its visible table (#3017) and its overlays (#3807).
+pub type Raster = (Vec<u8>, [u16; 2], crate::scene3d::Shown, Option<Over>);
 
 /// Which half of a press, or a key repeat (#327).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1115,7 +1116,10 @@ impl<'a> Hub<'a> {
         // #3017: its visible table from the object-ID pass it drew.
         self.begin_render();
         let drawn = self.shown3d(doc, t, size);
-        drawn.map(|(rgba, shown, _)| (rgba, size, self.listed(shown)))
+        drawn.map(|(rgba, shown, scene)| {
+            let over = crate::over3d::kept(doc, scene);
+            (rgba, size, self.listed(shown), over)
+        })
     }
 
     /// Whether a panel is on screen: as the scenario set it, or as a `panel` call left it.
@@ -1933,7 +1937,7 @@ impl<'a> Hub<'a> {
         let three = visible && wants_pixels && self.draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
-        let drawn = if visible && wants_pixels {
+        let mut drawn = if visible && wants_pixels {
             self.live_drawn(&show.doc, show.t)
         } else {
             None
@@ -1941,6 +1945,7 @@ impl<'a> Hub<'a> {
         if three {
             let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
             let placed = self.arranged(&show.doc, &shown);
+            crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
             self.pending_light = self.light3d(&placed, show.t);
         }
@@ -2094,24 +2099,7 @@ impl<'a> Hub<'a> {
                     // #1729: a frame that can't be drawn as its document says (an asset that
                     // isn't in the store) is answered at what it names, never presented.
                     let drawn3d = match drawn3d {
-                        Some(Err(u)) => {
-                            if u.code != "unsupported_platform" {
-                                let issue = snapshot::issue(&u);
-                                match reply.get_mut("issues").and_then(Value::as_array_mut) {
-                                    Some(list) => list.push(issue),
-                                    None => {
-                                        reply.insert("issues".into(), json!([issue]));
-                                    }
-                                }
-                            }
-                            reply.insert("outcome".into(), json!("not_presented"));
-                            reply.insert("reason".into(), json!(u.code));
-                            reply.insert("snapshots".into(), json!([]));
-                            if show.check {
-                                reply.insert("result".into(), json!(self.verdict(show, false)));
-                            }
-                            return Value::Object(reply);
-                        }
+                        Some(Err(u)) => return self.unfit_frame(u, show, reply),
                         Some(Ok(raster)) => Some(raster),
                         None => None,
                     };
@@ -2119,7 +2107,7 @@ impl<'a> Hub<'a> {
                         return self.refused_frame(issue, show, reply);
                     }
                     let (mut rgba, size, shown) = match drawn3d {
-                        Some((mut rgba, size, mut shown)) => {
+                        Some((mut rgba, size, mut shown, overlays)) => {
                             // The 2D items over the 3D frame, with no ground of their own.
                             if let Some(d) = drawn {
                                 let (over, drew) =
@@ -2127,6 +2115,10 @@ impl<'a> Hub<'a> {
                                 batches = drew;
                                 snapshot::over(&mut rgba, &over);
                                 shown.over(d.boxes(), d.scale(size), size);
+                            }
+                            let laid = self.overlaid(overlays.as_ref(), show.t, size, &mut rgba);
+                            if let Err(u) = laid {
+                                return self.unfit_frame(u, show, reply);
                             }
                             (rgba, size, shown)
                         }

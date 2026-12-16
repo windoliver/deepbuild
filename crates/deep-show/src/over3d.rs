@@ -54,6 +54,34 @@ pub(crate) fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Value {
     out
 }
 
+pub(crate) type Over = (Value, Scene);
+
+fn viewed(doc: &Value) -> bool {
+    let mut items = doc["items"].as_object().into_iter().flatten();
+    items.any(|(_, item)| item["kind"] == deep_canvas_scene3d::views::KIND)
+}
+
+pub(crate) fn kept(doc: &Value, scene: Scene) -> Option<Over> {
+    let framed = !deep_canvas_scene3d::views::framed(doc).is_empty();
+    (framed || viewed(doc)).then(|| (doc.clone(), scene))
+}
+
+pub(crate) fn unpin(drawn: Option<&mut Drawn>, doc: &Value) {
+    let framed = deep_canvas_scene3d::views::framed(doc);
+    let pinned = |item: &str| {
+        let id = item.split('#').next().unwrap_or(item);
+        framed.iter().any(|f| f.items.contains(id))
+    };
+    for l in drawn.into_iter().flat_map(|d| &mut d.frame.layers) {
+        l.marks = l
+            .marks
+            .iter()
+            .filter(|m| !pinned(m.mark.item()))
+            .cloned()
+            .collect();
+    }
+}
+
 /// #298: `doc` with the view values its drivers read at t bound on it for a frame of `size`
 /// (Overlay: clamped to the edge), as `view3d` binds them, so the 3D frame and the 2D raster of
 /// an overlay's own items read one `edge` and `edge_angle`; none where no driver reads one.
@@ -405,17 +433,7 @@ impl Hub<'_> {
         let mut base = match drawing {
             Some(d) => {
                 let mut drawn = self.renderer.prepare_drawing(d, &self.scenario.evidence)?;
-                for l in &mut drawn.frame.layers {
-                    l.marks = l
-                        .marks
-                        .iter()
-                        .filter(|m| {
-                            let item = m.mark.item();
-                            !inside.contains(item.split('#').next().unwrap_or(item))
-                        })
-                        .cloned()
-                        .collect();
-                }
+                unpin(Some(&mut drawn), doc);
                 drawn
             }
             None => {
@@ -438,6 +456,44 @@ impl Hub<'_> {
         let look = self.look.clone();
         self.overlaid3d(doc, t, size, &scene, &mut rgba, &look)?;
         Ok(rgba)
+    }
+
+    pub(crate) fn overlaid(
+        &mut self,
+        over: Option<&Over>,
+        t: i64,
+        size: [u16; 2],
+        rgba: &mut [u8],
+    ) -> Result<(), Unfit> {
+        let Some((doc, scene)) = over else {
+            return Ok(());
+        };
+        let look = self.look_of(doc).unwrap_or_else(|| self.look.clone());
+        self.overlaid3d(doc, t, size, scene, rgba, &look)
+    }
+
+    pub(crate) fn unfit_frame(
+        &mut self,
+        u: Unfit,
+        show: &crate::hub::Show,
+        mut reply: Map<String, Value>,
+    ) -> Value {
+        if u.code != "unsupported_platform" {
+            let issue = snapshot::issue(&u);
+            match reply.get_mut("issues").and_then(Value::as_array_mut) {
+                Some(list) => list.push(issue),
+                None => {
+                    reply.insert("issues".into(), json!([issue]));
+                }
+            }
+        }
+        reply.insert("outcome".into(), json!("not_presented"));
+        reply.insert("reason".into(), json!(u.code));
+        reply.insert("snapshots".into(), json!([]));
+        if show.check {
+            reply.insert("result".into(), json!(self.verdict(show, false)));
+        }
+        Value::Object(reply)
     }
 
     pub(crate) fn overlaid3d(
@@ -464,8 +520,7 @@ impl Hub<'_> {
             drawn.view = Some(Affine::scale(1.0 / drawn.scale(size)) * shift);
             snapshot::over(rgba, &self.renderer.raster(&drawn, size, None));
         }
-        let mut kinds = doc["items"].as_object().into_iter().flatten();
-        if !kinds.any(|(_, item)| item["kind"] == deep_canvas_scene3d::views::KIND) {
+        if !viewed(doc) {
             return Ok(());
         }
         let look = self.look3(doc)?.look;
