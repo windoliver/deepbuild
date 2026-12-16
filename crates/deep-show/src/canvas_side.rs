@@ -578,14 +578,13 @@ impl CanvasSide {
             true => "arrives",
             false => "at",
         };
-        let next = self.clock + CANVAS_SPACING;
         let framed = ["input", "scope"].contains(&name);
         self.clock = match call.get("at").and_then(Value::as_i64).filter(|_| framed) {
             Some(own) => {
-                self.lag = self.lag.max(next - own);
+                self.lag = self.lag.max(self.clock + 1 - own);
                 own + self.lag
             }
-            None => next,
+            None => self.clock + CANVAS_SPACING,
         };
         call.insert(key.into(), json!(self.clock));
     }
