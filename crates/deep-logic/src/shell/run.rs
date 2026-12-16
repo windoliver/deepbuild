@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use deep_canvas_input::ui::rect;
 use deep_canvas_input::ui::scroll::Scroll;
 use deep_canvas_marks::scene::Rgb;
 use serde_json::{json, Map, Value};
@@ -23,8 +24,8 @@ use crate::Planted;
 pub trait Screens {
     /// Each item's evaluated box on the document shown at `size`, letterboxed, in the view's pixels.
     fn boxes(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, Box4>, Value>;
-    /// The document drawn at `size` under a veil of the look's ground (0 to 1), kept as evidence: its sha256.
-    fn frame(&mut self, doc: &Value, size: [f64; 2], veil: f64) -> Option<String>;
+    /// The document drawn at `size` over the documents `under` it, bottom first, each veiled by every one drawn over it, all under a veil of the look's ground (0 to 1), kept as evidence: its sha256.
+    fn frame(&mut self, under: &[Value], doc: &Value, size: [f64; 2], veil: f64) -> Option<String>;
     /// Frames kept by `frame`, as one recording: its sha256.
     fn recording(&mut self, frames: &[String]) -> Option<String>;
     fn texts(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, String>, Value>;
@@ -173,7 +174,7 @@ pub struct Run<'a> {
     pub keep_frames: bool,
     pub frames: Vec<String>,
     /// The document the last frame outside a transition drew, which a fade draws out of.
-    drawn: Option<Value>,
+    drawn: Option<(Vec<Value>, Value)>,
     pub keeper: super::profile::Keeper,
     pub tracks: Vec<Value>,
     pub completions: Vec<Value>,
@@ -1050,23 +1051,23 @@ impl<'a> Run<'a> {
     /// This step's frame: what's shown, or during a fade the screen it leaves going out under the look's ground in
     /// the first half and the one it enters coming in over the second.
     fn keep_frame(&mut self) {
-        let doc = match (self.shown(), self.level.as_ref()) {
-            (Some(s), _) => self.pictured(s),
-            (None, Some(l)) => self.shell.levels[l.index].doc.clone(),
+        let shown = match (self.shown(), self.level.as_ref()) {
+            (Some(s), _) => self.stacked(s),
+            (None, Some(l)) => (Vec::new(), self.shell.levels[l.index].doc.clone()),
             _ => return,
         };
         let total = self.shell.transition as f64;
-        let (doc, veil) = if self.shell.fade && self.transition > 0 && total > 0.0 {
+        let ((under, doc), veil) = if self.shell.fade && self.transition > 0 && total > 0.0 {
             let p = 1.0 - self.transition as f64 / total;
             match self.drawn.clone().filter(|_| p < 0.5) {
                 Some(leaving) => (leaving, p * 2.0),
-                None => (doc, ((1.0 - p) * 2.0).min(1.0)),
+                None => (shown, ((1.0 - p) * 2.0).min(1.0)),
             }
         } else {
-            self.drawn = Some(doc.clone());
-            (doc, 0.0)
+            self.drawn = Some(shown.clone());
+            (shown, 0.0)
         };
-        if let Some(sha) = self.screens.frame(&doc, self.size, veil) {
+        if let Some(sha) = self.screens.frame(&under, &doc, self.size, veil) {
             self.frames.push(sha);
         }
     }
@@ -1089,14 +1090,35 @@ impl<'a> Run<'a> {
         doc
     }
 
-    pub fn pictured(&self, s: usize) -> Value {
+    pub fn stacked(&mut self, s: usize) -> (Vec<Value>, Value) {
+        if self.shown() != Some(s) {
+            return (Vec::new(), self.pictured(s, None));
+        }
+        let layers = self.state.layers();
+        let top = layers.len() - 1;
+        let under = layers[..top]
+            .iter()
+            .enumerate()
+            .map(|(d, &l)| self.pictured(l as usize, Some(d)))
+            .collect();
+        (under, self.pictured(s, Some(top)))
+    }
+
+    fn pictured(&mut self, s: usize, depth: Option<usize>) -> Value {
         let mut doc = self.prompted(s);
-        let shown = self.shown() == Some(s);
-        let controls = &self.shell.screens[s].controls;
-        let focused = self
-            .focus
-            .filter(|_| shown && self.escaped.is_none())
-            .and_then(|f| Some((controls[f].item.as_str(), controls[f].row?)));
+        let top = self.state.depth();
+        let focused = match (depth, self.escaped) {
+            (Some(d), Some((b, i))) if d + 1 == top && b == s => Some(i),
+            (Some(d), None) if d == top => self.focus,
+            _ => None,
+        };
+        let shell = self.shell;
+        let controls = &shell.screens[s].controls;
+        let row = focused.and_then(|f| Some((controls[f].item.as_str(), controls[f].row?)));
+        let mut drawing = Vec::new();
+        if let Some(f) = focused.filter(|f| controls[*f].row.is_none()) {
+            drawing.extend(self.ring(s, f));
+        }
         let mut lists: Vec<&str> = controls
             .iter()
             .filter(|c| c.row.is_some())
@@ -1107,18 +1129,40 @@ impl<'a> Run<'a> {
             let Some(list) = self.list(s, item) else {
                 continue;
             };
-            let o = if shown {
-                self.offset(self.state.depth(), item)
-            } else {
-                [0.0, 0.0]
-            };
-            let focus = focused.filter(|(i, _)| *i == item).map(|(_, r)| r);
+            let o = depth.map_or([0.0, 0.0], |d| self.offset(d, item));
+            let focus = row.filter(|(i, _)| *i == item).map(|(_, r)| r);
             let tiers = [0, 1, 2, 3].map(|tier| format!("zy{n:04}{tier}"));
-            if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
-                items.extend(list.drawing(o, focus, item, &tiers));
-            }
+            drawing.extend(list.drawing(o, focus, item, &tiers));
+        }
+        if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
+            items.extend(drawing);
         }
         doc
+    }
+
+    fn ring(&mut self, s: usize, f: usize) -> Option<(String, Value)> {
+        let shell = self.shell;
+        let item = &shell.screens[s].controls[f].item;
+        let b = *self.items(s).ok()?.get(item)?;
+        let size = shell.screens[s].doc.get("size")?.as_array()?;
+        let (w, h) = (size.first()?.as_f64()?, size.get(1)?.as_f64()?);
+        let k = (self.size[0] / w).min(self.size[1] / h);
+        let o = [(self.size[0] - w * k) / 2.0, (self.size[1] - h * k) / 2.0];
+        let at = [
+            (b[0] - o[0]) / k - RING,
+            (b[1] - o[1]) / k - RING,
+            b[2] / k + 2.0 * RING,
+            b[3] / k + 2.0 * RING,
+        ];
+        let mut ring = rect(format!("{item}-focus"), "zz", at, "focus", true);
+        if let Some(r) = shell.screens[s]
+            .doc
+            .pointer(&format!("/items/{item}/params/radius"))
+            .and_then(Value::as_f64)
+        {
+            ring.1["params"]["radius"] = json!(r + RING);
+        }
+        Some(ring)
     }
 }
 
@@ -1190,6 +1234,8 @@ fn scale(frame: [f64; 4], at: &Box4) -> (f64, f64) {
     let ky = if frame[3] > 0.0 { at[3] / frame[3] } else { kx };
     (kx, ky)
 }
+
+const RING: f64 = 4.0;
 
 fn row_box(list: &Scroll, at: &Box4, o: [f64; 2], row: u32) -> Option<Box4> {
     let f = list.frame;

@@ -567,7 +567,7 @@ fn frames(
     let mut canvas = Canvas::in_look(out, evidence, look.clone());
     let mut shots = Vec::new();
     let mut keep = |what: String, d: Value| {
-        if let Some(sha) = canvas.frame(&d, FRAME, 0.0) {
+        if let Some(sha) = canvas.frame(&[], &d, FRAME, 0.0) {
             shots.push(json!({"what": what, "sha256": sha}));
         }
     };

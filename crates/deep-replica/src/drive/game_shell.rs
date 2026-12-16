@@ -130,6 +130,17 @@ impl Canvas {
     }
 }
 
+const UNDER_VEIL: f64 = 0.85;
+
+fn veiled(rgba: &mut [u8], ground: Rgb, veil: f64) {
+    let a = veil.clamp(0.0, 1.0);
+    for p in rgba.as_chunks_mut::<4>().0 {
+        for c in 0..3 {
+            p[c] = (f64::from(p[c]) * (1.0 - a) + f64::from(ground[c]) * a).round() as u8;
+        }
+    }
+}
+
 impl Screens for Canvas {
     fn boxes(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, [f64; 4]>, Value> {
         let (drawn, s, o) = self.drawn(doc, size)?;
@@ -157,25 +168,30 @@ impl Screens for Canvas {
             .collect())
     }
 
-    fn frame(&mut self, doc: &Value, size: [f64; 2], veil: f64) -> Option<String> {
-        let (drawn, s, o) = self.drawn(doc, size).ok()?;
+    fn frame(&mut self, under: &[Value], doc: &Value, size: [f64; 2], veil: f64) -> Option<String> {
         let px = [
             size[0].round().max(1.0) as u16,
             size[1].round().max(1.0) as u16,
         ];
-        let k = s / drawn.scale(px);
-        let view = Affine::translate((o[0] / s * k, o[1] / s * k)) * Affine::scale(k);
-        let ground = drawn.frame.ground;
-        let mut rgba = self
-            .renderer
-            .raster(&drawn.part(Some(view), true, false), px, Some(ground));
-        if veil > 0.0 {
-            let a = veil.clamp(0.0, 1.0);
-            for p in rgba.as_chunks_mut::<4>().0 {
-                for c in 0..3 {
-                    p[c] = (f64::from(p[c]) * (1.0 - a) + f64::from(ground[c]) * a).round() as u8;
+        let mut picture: Option<(Vec<u8>, Rgb)> = None;
+        for d in under.iter().chain([doc]) {
+            let (drawn, s, o) = self.drawn(d, size).ok()?;
+            let k = s / drawn.scale(px);
+            let view = Affine::translate((o[0] / s * k, o[1] / s * k)) * Affine::scale(k);
+            let ground = drawn.frame.ground;
+            let part = drawn.part(Some(view), true, false);
+            picture = Some(match picture {
+                None => (self.renderer.raster(&part, px, Some(ground)), ground),
+                Some((mut base, _)) => {
+                    veiled(&mut base, ground, UNDER_VEIL);
+                    deep_marks_raster::over(&mut base, &self.renderer.raster(&part, px, None));
+                    (base, ground)
                 }
-            }
+            });
+        }
+        let (mut rgba, ground) = picture?;
+        if veil > 0.0 {
+            veiled(&mut rgba, ground, veil);
         }
         let image = image::RgbaImage::from_raw(u32::from(px[0]), u32::from(px[1]), rgba)?;
         let mut png = Vec::new();

@@ -616,8 +616,8 @@ pub fn play(
                                       "contrast": contrast(c)}))
             })
             .collect();
-        let pictured = run.pictured(s);
-        let frame = run.screens.frame(&pictured, size, 0.0);
+        let (under, pictured) = run.stacked(s);
+        let frame = run.screens.frame(&under, &pictured, size, 0.0);
         let doc = run.prompted(s);
         let texts = run.screens.texts(&doc, size).unwrap_or_default();
         let mut v = json!({"controls": controls, "frame": frame, "size": size, "texts": texts,
