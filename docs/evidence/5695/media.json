@@ -1,0 +1,14 @@
+[
+  {
+    "name": "alone-final.png",
+    "bytes": 174868,
+    "sha256": "6a1bdd71aa15f8c21aa1daca8bb049d8881a81b18b9b03c8579291efa998370b",
+    "commit": "c71751cca89a288b0bde71b4f76d61c387d346d2"
+  },
+  {
+    "name": "rectangle-final.png",
+    "bytes": 1728243,
+    "sha256": "2884103f6aaa85ed179b6e173f5bb6969c5d12f0872477decafa8e0f8ba15084",
+    "commit": "c71751cca89a288b0bde71b4f76d61c387d346d2"
+  }
+]
