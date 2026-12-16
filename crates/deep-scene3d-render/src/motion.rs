@@ -76,6 +76,7 @@ struct Uniform {
     sky_c: [[f32; 4]; 4],
     size: [f32; 4],
     tile: [u32; 4],
+    origin: [u32; 4],
 }
 }
 
@@ -141,6 +142,7 @@ pub struct Frame {
     resolved: wgpu::Texture,
     tiles: [u32; 2],
     size: [u32; 2],
+    origin: [u32; 2],
 }
 
 /// The pass's targets at one size, kept from frame to frame.
@@ -382,6 +384,7 @@ fn uniform_of(
     size: [u32; 2],
     tile: u32,
     tiles: [u32; 2],
+    origin: [u32; 2],
 ) -> Uniform {
     let cam = &scene.camera;
     let back = inverse(&clip_rows(cam, scene.jitter, size));
@@ -404,6 +407,7 @@ fn uniform_of(
             motion.max_px.min(HALF_MAX) as f32,
         ],
         tile: [tile, tiles[0], tiles[1], 0],
+        origin: [origin[0], origin[1], 0, 0],
     }
 }
 
@@ -600,7 +604,7 @@ impl MotionPass {
         }
         let pipe = self.target.clone().expect("built above");
         let (draws, instances) = draw_list(device, scene, motion, meshes, skip_elements);
-        let uniform = uniform_of(scene, motion, size, 1, size);
+        let uniform = uniform_of(scene, motion, size, 1, size, [0, 0]);
         let (held, bind) = self.travel.get_or_insert_with(|| {
             let held = Held::new(d, "scene3d.velocity uniform");
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -632,6 +636,7 @@ impl MotionPass {
         linear: &wgpu::TextureView,
         resolved: &(wgpu::Texture, wgpu::TextureView),
         size: [u32; 2],
+        origin: [u32; 2],
     ) -> Option<Frame> {
         // A frame that doesn't blur lets go of the blur's buffers and of the targets its bind
         // groups hold, and compiles nothing.
@@ -649,7 +654,7 @@ impl MotionPass {
         let (draws, instances) = draw_list(device, scene, motion, meshes, false);
         let tile = motion.tile_px.max(1);
         let tiles = [size[0].div_ceil(tile), size[1].div_ceil(tile)];
-        let uniform = uniform_of(scene, motion, size, tile, tiles);
+        let uniform = uniform_of(scene, motion, size, tile, tiles, origin);
         let held = self
             .blur
             .get_or_insert_with(|| Held::new(d, "scene3d.motion uniform"));
@@ -771,6 +776,7 @@ impl MotionPass {
             resolved: resolved.0.clone(),
             tiles,
             size,
+            origin,
         })
     }
 }
@@ -782,6 +788,7 @@ impl TargetFrame {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         depth: &wgpu::TextureView,
+        rect: Option<[u32; 4]>,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d.velocity"),
@@ -790,7 +797,7 @@ impl TargetFrame {
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    load: crate::rect::cleared(rect),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -804,6 +811,7 @@ impl TargetFrame {
             }),
             ..Default::default()
         });
+        crate::rect::place(&mut pass, rect);
         pass.uses(&self.pipe);
         pass.set_bind_group(0, &self.bind, &[]);
         pass.set_vertex_buffer(3, self.instances.slice(..));
@@ -901,7 +909,14 @@ impl Frame {
         end(encoder, q);
         encoder.copy_texture_to_texture(
             self.resolved.as_image_copy(),
-            linear.as_image_copy(),
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d {
+                    x: self.origin[0],
+                    y: self.origin[1],
+                    z: 0,
+                },
+                ..linear.as_image_copy()
+            },
             wgpu::Extent3d {
                 width: self.size[0],
                 height: self.size[1],

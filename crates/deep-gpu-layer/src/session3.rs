@@ -55,8 +55,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         },
         ao: match p {
             Some(Planted::Ao(a)) => a,
+            Some(Planted::Named(n)) if n == crate::view_rectangle::PLANTED[1] => {
+                deep_scene3d_render::ao::Planted::ScalesByTarget([0, 0])
+            }
             _ => deep_scene3d_render::ao::Planted::None,
         },
+        clears_whole_target: p == Some(Planted::Named(crate::view_rectangle::PLANTED[2])),
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
@@ -828,7 +832,11 @@ pub fn draw(
     read_targets: bool,
     read_moved: bool,
 ) -> Result<Drawn, Value> {
-    draw_on(
+    let again = app
+        .rectangle
+        .is_some()
+        .then(|| (scene.clone(), look.clone()));
+    let drawn = draw_on(
         &On::of(app),
         opened,
         scene,
@@ -837,7 +845,11 @@ pub fn draw(
         delay,
         read_targets,
         read_moved,
-    )
+    )?;
+    if let Some(again) = again {
+        crate::view_rectangle::drawn(app, &drawn, again, n)?;
+    }
+    Ok(drawn)
 }
 
 /// #463: the view depth of the frame the session drew last, read back alone: what a look region's

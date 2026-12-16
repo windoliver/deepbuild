@@ -50,6 +50,7 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         block_copy: p == Some(Planted::PuffBlockCopy),
         haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
         kept_after_resize: false,
+        bloom_clamps_to_target: p == Some(Planted::Named(crate::view_rectangle::PLANTED[0])),
     }
 }
 

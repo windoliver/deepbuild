@@ -115,6 +115,7 @@ fn frame<'a>(
         picks,
         core: Vec::new(),
         crop: None,
+        rect: None,
     }
 }
 

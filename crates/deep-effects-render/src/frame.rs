@@ -18,7 +18,7 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
 use crate::reference::{target, upload, Camera};
-use crate::runner::{Groups, Runner, LINEAR};
+use crate::runner::{Frame, Groups, Runner, Window, LINEAR};
 use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
 
@@ -49,6 +49,7 @@ pub struct Planted {
     /// operators), so they hold its displaced color.
     pub haze_feeds_check_readback: bool,
     pub kept_after_resize: bool,
+    pub bloom_clamps_to_target: bool,
 }
 
 /// A pass of the frame, for the view's reply: its name, the targets it reads and writes, and the
@@ -176,6 +177,7 @@ impl Effects {
             targets: Vec::new(),
             used: 0,
             crop: None,
+            window: None,
             bound: Vec::new(),
             passes: 0,
             uniforms: Default::default(),
@@ -222,13 +224,18 @@ impl Effects {
     }
 
     pub(crate) fn runner(&mut self, device: &Device, id: &str) -> Arc<Runner> {
+        self.runner_with(device, id, false)
+    }
+
+    fn runner_with(&mut self, device: &Device, id: &str, windowed: bool) -> Arc<Runner> {
         let karis = !self.planted.without_karis;
         let options = Options {
             off_by_two: self.planted.off_by_two,
+            windowed,
             ..Options::default()
         };
         self.runners
-            .entry(id.to_string())
+            .entry(stage_key(id, windowed))
             .or_insert_with(|| {
                 Arc::new(Runner::new(
                     &device.device,
@@ -331,7 +338,8 @@ impl Effects {
         size: [u32; 2],
     ) -> Job {
         let label = label.into();
-        let runner = self.runner(device, id);
+        let windowed = self.window.is_some();
+        let runner = self.runner_with(device, id, windowed);
         let views: Vec<wgpu::TextureView> = runner
             .compiled
             .checked
@@ -345,6 +353,23 @@ impl Effects {
             })
             .collect();
         let refs: Vec<&wgpu::TextureView> = views.iter().collect();
+        let window = self.window.as_ref().map(|(rect, size, framed)| {
+            let inputs = (views.iter().enumerate())
+                .filter(|(_, v)| framed.contains(v))
+                .fold(0, |mask, (i, _)| mask | 1 << i);
+            let ([x, y], [w, h]) = (rect.at.map(|n| n as f32), size.map(|n| n as f32));
+            let target = rect.target.map(|n| n as f32);
+            let keep = match self.planted.bloom_clamps_to_target && &*label == GLOW {
+                true => [0.5, 0.5, target[0] - 0.5, target[1] - 0.5],
+                false => [x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5],
+            };
+            Window {
+                at: [x, y, w, h],
+                keep,
+                size: target,
+                inputs,
+            }
+        });
         let values = self.uniforms.values(&runner, of, &self.settings);
         // The run at this place in the frame binds what it bound last frame, while its stage is
         // the same.
@@ -353,11 +378,16 @@ impl Effects {
         if self.bound.len() <= place {
             self.bound.resize_with(place + 1, || None);
         }
+        let key = stage_key(id, windowed);
         let (stage, held) = match self.bound[place].take() {
-            Some((stage, bound)) if stage == id => (stage, Some(bound)),
-            _ => (id.to_string(), None),
+            Some((stage, bound)) if stage == key => (stage, Some(bound)),
+            _ => (key, None),
         };
-        let bound = runner.rebind(device, held, &camera.frame(), size, values, &refs, &[], &[]);
+        let frame = Frame {
+            window,
+            ..camera.frame()
+        };
+        let bound = runner.rebind(device, held, &frame, size, values, &refs, &[], &[]);
         let groups = bound.groups.clone();
         self.bound[place] = Some((stage, bound));
         let (profiler, crop) = (self.profiler.clone(), self.crop);
@@ -972,6 +1002,8 @@ impl Post for Effects {
         let mut next = 1usize;
         self.used = 0;
         self.crop = frame.crop;
+        let framed = [frame.linear, frame.depth, frame.ids].map(Clone::clone);
+        self.window = frame.rect.map(|r| (r, size, framed.to_vec()));
         self.passes = 0;
         self.uniforms.begin();
         self.wrote.clear();
@@ -1264,6 +1296,13 @@ impl Post for Effects {
         }
         self.uniforms.end(s);
         (jobs, Some(cur))
+    }
+}
+
+fn stage_key(id: &str, windowed: bool) -> String {
+    match windowed {
+        true => format!("{id}#windowed"),
+        false => id.to_string(),
     }
 }
 

@@ -105,7 +105,8 @@ fn made(
         format,
         wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST,
     );
     let view = texture.counted_view(&Default::default());
     Target { texture, view }
@@ -283,6 +284,7 @@ impl NormalFrame {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         depth: &wgpu::TextureView,
+        rect: Option<[u32; 4]>,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d.normal"),
@@ -291,7 +293,7 @@ impl NormalFrame {
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    load: crate::rect::cleared(rect),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -305,6 +307,7 @@ impl NormalFrame {
             }),
             ..Default::default()
         });
+        crate::rect::place(&mut pass, rect);
         pass.uses(&self.pipe);
         for (i, b) in self.binds.iter().enumerate() {
             pass.set_bind_group(i as u32, b, &[]);
@@ -325,13 +328,14 @@ impl EmissionFrame {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         depth: &wgpu::TextureView,
+        rect: Option<[u32; 4]>,
     ) {
         let color = wgpu::RenderPassColorAttachment {
             view,
             resolve_target: None,
             depth_slice: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                load: crate::rect::cleared(rect),
                 store: wgpu::StoreOp::Store,
             },
         };
@@ -342,6 +346,7 @@ impl EmissionFrame {
                     color_attachments: &[Some(color)],
                     ..Default::default()
                 });
+                crate::rect::place(&mut pass, rect);
                 pass.uses(pipe);
                 pass.set_bind_group(0, bind, &[]);
                 pass.draw(0..3, 0..1);
@@ -360,6 +365,7 @@ impl EmissionFrame {
                     }),
                     ..Default::default()
                 });
+                crate::rect::place(&mut pass, rect);
                 pass.uses(pipe);
                 for (i, b) in binds.iter().enumerate() {
                     pass.set_bind_group(i as u32, b, &[]);

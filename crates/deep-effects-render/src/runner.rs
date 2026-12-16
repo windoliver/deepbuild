@@ -34,6 +34,15 @@ pub struct Frame {
     pub eye: [f32; 4],
     pub t: f32,
     pub seed: u32,
+    pub window: Option<Window>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Window {
+    pub at: [f32; 4],
+    pub keep: [f32; 4],
+    pub size: [f32; 2],
+    pub inputs: u32,
 }
 
 impl Frame {
@@ -48,6 +57,15 @@ impl Frame {
         }
         for v in [self.seed, 0, 0, 0] {
             b.extend_from_slice(&v.to_le_bytes());
+        }
+        if let Some(w) = &self.window {
+            let [sw, sh] = w.size;
+            for v in w.at.iter().chain(&w.keep).chain(&[sw, sh, 0.0, 0.0]) {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+            for v in [w.inputs, 0, 0, 0] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
         }
         b
     }

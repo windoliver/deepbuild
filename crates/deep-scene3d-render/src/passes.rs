@@ -85,17 +85,14 @@ pub(super) fn resolve_ids(
             resolve_target: None,
             depth_slice: None,
             ops: wgpu::Operations {
-                load: match rect {
-                    Some(_) => wgpu::LoadOp::Load,
-                    None => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                },
+                load: crate::rect::cleared(rect.or(drawn.at)),
                 store: wgpu::StoreOp::Store,
             },
         })],
         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
             view: &drawn.depth,
             depth_ops: Some(wgpu::Operations {
-                load: match rect {
+                load: match rect.or(drawn.at) {
                     Some(_) => wgpu::LoadOp::Load,
                     None => wgpu::LoadOp::Clear(clear_depth as f32),
                 },
@@ -106,6 +103,7 @@ pub(super) fn resolve_ids(
         timestamp_writes: timestamps,
         ..Default::default()
     });
+    crate::rect::place(&mut pass, drawn.at);
     // Again inside a rectangle (#166's water): what lies outside it is as the first resolve left
     // it.
     if let Some([x, y, w, h]) = rect {
@@ -193,12 +191,13 @@ pub(super) fn geometry_pass<'a>(
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: crate::rect::cleared(drawn.at),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
                 ..Default::default()
             });
+            crate::rect::place(&mut pass, drawn.at);
             pass.uses(pipeline);
             pass.set_bind_group(0, bind, &[]);
             pass.draw(0..3, 0..1);
