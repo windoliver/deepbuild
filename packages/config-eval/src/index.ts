@@ -16,7 +16,7 @@ import type { EvalOptions, Grade, JudgeRequest, Launcher, ReplayTask } from './r
 
 export { archivedTasks } from './archive.js';
 export { runToolCases } from './cases.js';
-export { removalPlan } from './removal.js';
+export { additionPlan, removalPlan } from './removal.js';
 export type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made, RecordedCall, ReplayTask } from './replay-types.js';
 
 /** One outside call a replayed agent made, as the replay recorded it: `answered` false got the not-in-the-recording error. */
