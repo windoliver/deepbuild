@@ -192,7 +192,10 @@ fn files(folder: &Path, into: &mut Vec<PathBuf>) {
 fn documents(folder: &Path, into: &mut Vec<PathBuf>) {
     let mut held = Vec::new();
     files(folder, &mut held);
-    into.extend(held.into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")));
+    into.extend(
+        held.into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "json")),
+    );
 }
 
 #[cfg(target_os = "macos")]

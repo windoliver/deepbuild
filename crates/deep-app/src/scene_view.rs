@@ -20,9 +20,8 @@ use deep_canvas_marks::scene::Record;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
 use deep_canvas_scene3d::contributed::Fills;
-use deep_canvas_scene3d::dress::{dress, Dressed};
+use deep_canvas_scene3d::dress::Dressed;
 use deep_canvas_scene3d::light::Texels;
-use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Assets, Labels, Scene};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
@@ -300,7 +299,10 @@ impl SceneView {
             }
         }
         let gone = std::mem::replace(&mut self.items, painted);
-        for gone in gone.into_iter().filter(|g| self.items.iter().all(|i| i.id != g.id)) {
+        for gone in gone
+            .into_iter()
+            .filter(|g| self.items.iter().all(|i| i.id != g.id))
+        {
             let _ = window.drop_image(gone);
         }
         #[cfg(feature = "canvas-fixture")]
@@ -491,47 +493,6 @@ fn fitted(doc: &Value, room: [u32; 2]) -> [u32; 2] {
     [0, 1].map(|i| ((side(i) * scale).round() as u32).clamp(1, room[i]))
 }
 
-fn dressed(doc: &Value, read: Assets<'_>) -> Result<(Dressed, Dirt), Reason> {
-    let unfit = |code: &str| Reason::from(format!("{code}: {}", &ASSET[1..]));
-    let named = doc.pointer(ASSET).and_then(Value::as_str);
-    #[cfg(feature = "canvas-fixture")]
-    let named = named.filter(|_| !crate::canvas_fixture::draws_default_look());
-    let Some(name) = named else {
-        let clean = deep_canvas_marks::modules::clean();
-        let dressed = Dressed {
-            look: Look3::from_roles(clean.light),
-            json: Value::Null,
-            ty: clean.light_type,
-            status: clean.status,
-        };
-        return Ok((dressed, None));
-    };
-    let id = name.split('@').next().unwrap_or(name);
-    let sha = doc.pointer(&format!("/assets/{id}/sha256"));
-    let bytes =
-        (sha.and_then(Value::as_str).and_then(read)).ok_or_else(|| unfit("asset_missing"))?;
-    let json: Value = serde_json::from_slice(&bytes).map_err(|_| unfit("bad_look"))?;
-    #[cfg(feature = "canvas-fixture")]
-    let json = crate::canvas_fixture::drawn_look(json);
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let dressed = dress(doc, json, &bundled, |sha| read(sha)).map_err(unfit)?;
-    let json = &dressed.json;
-    let finish = json["finish"].as_array().into_iter().flatten();
-    let operator = finish
-        .filter_map(deep_canvas_effects::look_finish::op_name)
-        .next();
-    if operator.is_some() {
-        return Err(absent("look/finish"));
-    }
-    let dirt = json["bloom"]["dirt"]["texture"]
-        .as_str()
-        .filter(|t| *t != "seeded");
-    let dirt = dirt.map(|sha| maps::dirt(sha, read).map_err(unfit)).transpose()?;
-    Ok((dressed, dirt))
-}
-
-type Dirt = Option<Arc<deep_canvas_effects::interp::Image>>;
-
 struct Held {
     doc: Value,
     program: Program,
@@ -641,9 +602,11 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     drawn.err().or_else(|| hosted::refused(&held, size, read))
 }
 
+mod dressed;
 mod hosted;
 mod maps;
 mod painter;
+use dressed::{dressed, Dirt};
 use painter::{assemblies_read, flat, Painter};
 
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
@@ -708,7 +671,10 @@ fn render(
             let placed = hosted::placed(held, size)?;
             let at = (t, size);
             #[cfg(feature = "canvas-fixture")]
-            let at = (at.0 * i64::from(!crate::canvas_fixture::draws_items_at_zero()), size);
+            let at = (
+                at.0 * i64::from(!crate::canvas_fixture::draws_items_at_zero()),
+                size,
+            );
             let items = painter.paint(held, &mut frame_at.scene, &state, at, &placed, &evidence)?;
             let moves = posed || frame_at.moves();
             lock(&fx).stage(&frame_at);

@@ -341,7 +341,9 @@ fn draw_items(
             .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))
     };
     let drawn = flat.as_ref().map(&mut prepare).transpose()?;
-    let visible = laid.iter().filter_map(|(shift, part)| Some(((*shift)?, part)));
+    let visible = laid
+        .iter()
+        .filter_map(|(shift, part)| Some(((*shift)?, part)));
     let parts = visible.map(|(shift, part)| Ok((shift, prepare(part)?)));
     let parts = parts.collect::<Result<Vec<_>, Reason>>()?;
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
@@ -351,7 +353,10 @@ fn draw_items(
         None => vec![0; (size[0] as usize) * (size[1] as usize) * 4],
     };
     for (shift, mut part) in parts {
-        let at = part.view.unwrap_or_default().then_translate((shift[0], shift[1]).into());
+        let at = part
+            .view
+            .unwrap_or_default()
+            .then_translate((shift[0], shift[1]).into());
         part.view = Some(at.then_scale(1.0 / part.scale(px)));
         let top = page.raster(renderer, &part, px);
         over(&mut bgra, &top);
@@ -406,8 +411,8 @@ impl Painter {
             return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
-            let drawn = threads
-                .spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
+            let drawn =
+                threads.spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
             let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
             let drawn = drawn
                 .join()

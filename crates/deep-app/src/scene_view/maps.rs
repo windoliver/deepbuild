@@ -7,7 +7,7 @@ use deep_canvas_scene3d::scene::{Assets, Scene};
 use deep_codecs::{Caps, Helper, DECODE_WORKER};
 use serde_json::{json, Value};
 
-use super::Reason;
+use super::{refused, Reason};
 
 pub(super) type Made = BTreeMap<String, Arc<Texels>>;
 
@@ -32,17 +32,19 @@ impl Worker {
 
     fn ready(&mut self, doc: &Value, of: &MapUse) -> Result<Option<Texels>, Reason> {
         let (sha, role) = (of.sha.as_str(), of.role());
-        let path = (sha.get(..2).zip(sha.get(2..))).map(|(dir, file)| self.store.join(dir).join(file));
+        let path =
+            (sha.get(..2).zip(sha.get(2..))).map(|(dir, file)| self.store.join(dir).join(file));
         let field = map_field(doc, sha);
         let Some(path) = path.filter(|p| p.is_file()) else {
             return match field {
-                Some(f) => Err(format!("asset_missing: {f}").into()),
+                Some(f) => Err(refused("views.asset_missing", &f)),
                 None => Ok(None),
             };
         };
         let at = field.unwrap_or_else(|| "maps".into());
-        let unreadable = || Reason::from(format!("unreadable_image: {at}"));
-        let out = std::env::temp_dir().join(format!("deep-app-map-{}-{sha}-{role}", std::process::id()));
+        let unreadable = || refused("views.unreadable_image", &at);
+        let out =
+            std::env::temp_dir().join(format!("deep-app-map-{}-{sha}-{role}", std::process::id()));
         let job = json!({"op": "transcode", "path": path, "role": role, "alpha_cutoff": of.cutoff,
                          "bc": cfg!(target_os = "macos") && of.block_format(), "out": out});
         let worker = match &mut self.worker {
@@ -116,7 +118,7 @@ impl MapSource for Stored<'_> {
         for (_, of) in map_uses(scene) {
             if (self.0)(&of.sha).is_none() {
                 if let Some(f) = map_field(doc, &of.sha) {
-                    return Err(format!("asset_missing: {f}").into());
+                    return Err(refused("views.asset_missing", &f));
                 }
             }
         }
@@ -124,7 +126,10 @@ impl MapSource for Stored<'_> {
     }
 }
 
-pub(super) fn dirt(sha: &str, read: Assets<'_>) -> Result<Arc<deep_canvas_effects::interp::Image>, &'static str> {
+pub(super) fn dirt(
+    sha: &str,
+    read: Assets<'_>,
+) -> Result<Arc<deep_canvas_effects::interp::Image>, &'static str> {
     let bytes = read(sha).ok_or("asset_missing")?;
     let img = image::load_from_memory(&bytes).map_err(|_| "unreadable_image")?;
     let img = img.to_rgba8();

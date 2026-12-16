@@ -21,7 +21,8 @@ pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
         .collect();
     let mut all = Arranged::default();
     for id in &sets {
-        let solved = solve_doc(&doc, id, None).map_err(|(code, path, _)| format!("{code}: {path}"))?;
+        let solved =
+            solve_doc(&doc, id, None).map_err(|(code, path, _)| format!("{code}: {path}"))?;
         all.0.extend(solved.0);
     }
     all.apply(&mut doc);
@@ -48,7 +49,16 @@ pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<R
         let sub = viewed(&held.doc, p, read)?;
         let mut stored = maps::Stored(read);
         let none = Offsets::default();
-        evaluated(&sub, 0, drawn_px(p), &none, &mut Labels::new(), read, &mut stored).map(|_| ())
+        evaluated(
+            &sub,
+            0,
+            drawn_px(p),
+            &none,
+            &mut Labels::new(),
+            read,
+            &mut stored,
+        )
+        .map(|_| ())
     };
     let placed = placed(held, size).and_then(|p| p.iter().try_for_each(drawn));
     placed.err()
@@ -79,7 +89,12 @@ pub(super) struct Views {
 impl Views {
     pub(super) fn new(gpu: Option<Arc<Gpu>>, evidence: PathBuf) -> Views {
         let open = Default::default();
-        Views { gpu, evidence, doc: Value::Null, open }
+        Views {
+            gpu,
+            evidence,
+            doc: Value::Null,
+            open,
+        }
     }
 
     pub(super) fn hold(&mut self, doc: &Value) {
@@ -94,7 +109,10 @@ impl Views {
         frame: u64,
         read: Assets<'_>,
     ) -> Result<Vec<Laid>, Reason> {
-        let gone = self.open.keys().filter(|id| placed.iter().all(|p| p.id != **id));
+        let gone = self
+            .open
+            .keys()
+            .filter(|id| placed.iter().all(|p| p.id != **id));
         let gone: Vec<String> = gone.cloned().collect();
         for sub in gone.iter().filter_map(|id| self.open.remove(id)) {
             crate::gpu_view::unwatch(&sub.opened.0.ui());
@@ -127,7 +145,14 @@ impl Views {
             let (mut staged, over, _, state) =
                 evaluated(held, t, drawn_px(p), &none, labels, read, maps)?;
             let size = [p.rect[2], p.rect[3]];
-            let items = (sub.painter).paint(held, &mut staged.scene, &state, (t, size), &[], &self.evidence)?;
+            let items = (sub.painter).paint(
+                held,
+                &mut staged.scene,
+                &state,
+                (t, size),
+                &[],
+                &self.evidence,
+            )?;
             let (view, shared, fx, drawn) = &mut sub.opened;
             view.resize(size);
             lock(fx).stage(&staged);
@@ -139,18 +164,27 @@ impl Views {
             if let Some(d) = view.render(frame)? {
                 view.wait_done(d.slot);
             }
-            laid.push(Laid { ui: view.ui(), rect: p.rect, items });
+            laid.push(Laid {
+                ui: view.ui(),
+                rect: p.rect,
+                items,
+            });
         }
         Ok(laid)
     }
 
     pub(super) fn close(&self) {
-        self.open.values().for_each(|sub| crate::gpu_view::unwatch(&sub.opened.0.ui()));
+        self.open
+            .values()
+            .for_each(|sub| crate::gpu_view::unwatch(&sub.opened.0.ui()));
     }
 }
 
 pub(super) fn bounds(fitted: Bounds<Pixels>, rect: [u32; 4], scale: f32) -> Bounds<Pixels> {
     let at = |v: u32| px(v as f32 / scale);
     let origin = fitted.origin + point(at(rect[0]), at(rect[1]));
-    Bounds { origin, size: size(at(rect[2]), at(rect[3])) }
+    Bounds {
+        origin,
+        size: size(at(rect[2]), at(rect[3])),
+    }
 }
