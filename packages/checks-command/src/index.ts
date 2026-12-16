@@ -518,7 +518,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       if (cause === 'stop' || cause === 'limit') return done('stopped', rest, ran);
       if (memory && pressure !== null) {
         const why = `killed under machine pressure (${pressure}) at ${memory.peak_mb} MiB${limit === null ? '' : `, under its limit of ${limit} MiB`}`;
-        return done('uncounted', { ...rest, mask: why, evidence: [...ended.evidence, why] }, ran);
+        return done('stopped', { ...rest, mask: why, evidence: [...ended.evidence, why] }, ran);
       }
       if (plant === 'missing-report-passes' && crash && !report) return done('passed', { ...rest, testsRun: 1 }, ran);
       if (plant === 'exit-code-only') return done(code === 0 ? 'passed' : 'failed', { ...rest, mask }, ran);
