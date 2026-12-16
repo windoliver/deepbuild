@@ -915,6 +915,7 @@ impl Frame {
 mod tests {
     use serde_json::json;
 
+    use super::still_motion;
     use crate::tests::{orbiting_camera, played, stamped};
 
     /// Motion blur by velocity (#419) and the core's velocity target (#431) bind what the first
