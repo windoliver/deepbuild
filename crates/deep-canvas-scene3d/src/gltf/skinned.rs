@@ -533,8 +533,9 @@ fn clip(
                 _ => 1,
             };
             Ok(accessor_in(doc, bin, ext, i as usize, width)?
-                .into_iter()
+                .iter()
                 .flatten()
+                .copied()
                 .collect())
         };
         let interpolation = match s.get("interpolation").and_then(Value::as_str) {
