@@ -189,8 +189,9 @@ impl Hub<'_> {
                     };
                     evidence::put(&self.scenario.evidence, &bytes).ok()
                 });
-                let over = (three.filter(|_| first))
-                    .map(|r| crate::over3d::only(&shared::drawable(&r.doc), |_| true));
+                let over = (three.filter(|_| first)).map(|r| {
+                    deep_canvas_marks::scene::items_2d(&shared::drawable(&r.doc), |_| true)
+                });
                 let flat = match (&over, three) {
                     (Some(flat), _) => Some(flat),
                     (None, Some(_)) => None,
