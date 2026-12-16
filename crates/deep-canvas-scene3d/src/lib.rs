@@ -108,7 +108,7 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 89] = [
+pub const PLANTED: [&str; 97] = [
     logic_mesh::REGISTERS_COLLIDER,
     logic_mesh::PLANTED[0],
     logic_mesh::PLANTED[1],
@@ -221,4 +221,12 @@ pub const PLANTED: [&str; 89] = [
     building::timber::PLANTED[3],
     building::rules::PLANTED[0],
     building::rules::PLANTED[1],
+    bevel::params::PLANTS[0],
+    bevel::params::PLANTS[1],
+    bevel::params::PLANTS[2],
+    bevel::params::PLANTS[3],
+    bevel::params::PLANTS[4],
+    bevel::params::PLANTS[5],
+    bevel::params::PLANTS[6],
+    bevel::params::PLANTS[7],
 ];

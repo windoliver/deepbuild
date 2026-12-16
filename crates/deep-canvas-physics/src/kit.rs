@@ -33,6 +33,7 @@ mod sensors;
 mod small;
 mod soft;
 mod speeds;
+mod stalls;
 mod still;
 mod tilted;
 mod turns;

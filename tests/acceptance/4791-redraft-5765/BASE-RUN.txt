@@ -1,0 +1,25 @@
+Base 82c5afe74073c49b1d6209f11f1383ca3193f9b6, JS built at that commit (scripts/lease npm run build --workspaces),
+target/debug/deep-show, deep-hook and deep-evidence linked from a build of a byte-identical tree of that commit.
+One run covered both redraft folders, this one and ../1820-export-redraft-5765/; the summary line counts both.
+Asked 2026-12-15 10:15:23, load averages 17.10 15.43 18.54; granted and started 10:27:39.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-export-redraft-5765/ tests/acceptance/4791-redraft-5765/
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5751-14b46d/<worktree>
+
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820 scope: a document names pack@version, so a re-export uses the same bytes > each pinned version exports its own bytes: the document naming v1 draws red, the one naming v2 draws blue 121541ms
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820 scope: a document names pack@version, so a re-export uses the same bytes > after v2 exists and the upstream changed and the network is gone, v1 re-exports the same bytes twice: no request, no ask 60815ms
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820 scope: a document names pack@version, so a re-export uses the same bytes > a document naming a pack version that is not installed is refused with no PNG, naming the pack, and no other version stands in 109ms
+ ✓ tests/acceptance/1820-export-redraft-5765/export.test.ts > #1820.09114f60 AC4: offline, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS > two exports are each BLOCKED with no PNG; together they raised exactly one unblock ask and no authority ask, and nothing was fetched 234ms
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 60364ms
+ ✓ tests/acceptance/4791-redraft-5765/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 60578ms
+
+ Test Files  2 passed (2)
+      Tests  6 passed (6)
+   Start at  10:27:39
+   Duration  313.89s (tests 100%)
+
+exit 0
+Tue Dec 15 10:32:53 PST 2026
+10:32  up 17 days, 11:28, 7 users, load averages: 9.70 16.71 20.31
+
+Both of this folder's tests passed (the last two lines of the list), so the base hub and these tests agree.

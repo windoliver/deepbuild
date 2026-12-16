@@ -654,8 +654,28 @@ impl Renderer {
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
         let theme = deep_canvas_marks::look::document_theme(doc);
-        let palette = look.palette(theme);
-        let status = look.status.as_ref();
+        let palette = &look.palette(theme);
+        let ty = look.type_of(theme);
+        self.prepare_typed(
+            doc,
+            t,
+            (palette, ty),
+            look.status.as_ref(),
+            record,
+            evidence,
+        )
+    }
+
+    pub fn prepare_typed(
+        &mut self,
+        doc: &Map<String, Value>,
+        t: i64,
+        (palette, ty): (&scene::Palette, &scene::Type),
+        status: Option<&deep_canvas_marks::look::Status>,
+        record: &Record,
+        evidence: &(impl Source + ?Sized),
+    ) -> Result<Drawn, Unfit> {
+        let theme = deep_canvas_marks::look::document_theme(doc);
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
@@ -663,16 +683,10 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
-        let ty = look.type_of(theme);
-        let ty = scene::Type {
-            fonts: ty.fonts.clone(),
-            fallback: ty.fallback.clone(),
-            ..scene::Type::default()
-        };
         let frame = scene::frame_planted(
             doc,
             &items,
-            (palette, &ty),
+            (palette, ty),
             record,
             1.0,
             scene::Planted::None,
