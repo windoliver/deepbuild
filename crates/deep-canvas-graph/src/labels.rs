@@ -9,6 +9,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+pub mod along;
+
+pub use along::{Along, Reason};
+
 /// The anchors a node label may take, in the order they are tried.
 pub const NODE_ANCHORS: [Anchor; 9] = [
     Anchor::N,
@@ -115,6 +119,7 @@ pub struct Label {
     pub fold: Fold,
     /// The zoom range it shows in, `[min, max]`.
     pub zoom: [f64; 2],
+    pub along: Option<Along>,
 }
 
 /// What placement avoids, in document u: marks, routes (as their segments' boxes), frame titles and
@@ -132,14 +137,23 @@ pub struct Placement {
     pub base: f64,
     /// The frame labels stay inside, `[x, y, w, h]` in document u.
     pub frame: [f64; 4],
+    pub plant: along::Plant,
 }
 
 /// A label's outcome in one bucket: placed at a spot (top-left, screen px from the frame's
 /// origin), or folded.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Spot {
-    At { anchor: Anchor, x: f64, y: f64 },
-    Folded(Fold),
+    At {
+        anchor: Anchor,
+        x: f64,
+        y: f64,
+    },
+    Along {
+        fraction: Option<along::Fraction>,
+        runs: Arc<[along::Run]>,
+    },
+    Folded(Fold, Option<Reason>),
 }
 
 /// A label's top-left at `anchor` of a target box, `offset` px off it.
@@ -267,7 +281,25 @@ fn place_at(
     for i in ordered(labels) {
         let l = &labels[i];
         if zoom < l.zoom[0] || zoom > l.zoom[1] {
-            out.insert(l.id.clone(), Spot::Folded(Fold::Hide));
+            out.insert(l.id.clone(), Spot::Folded(Fold::Hide, None));
+            continue;
+        }
+        if let Some(a) = &l.along {
+            let space = along::Space {
+                zoom,
+                origin: [p.frame[0], p.frame[1]],
+                size: [frame[2], frame[3]],
+                padding: l.padding,
+                plant: p.plant,
+            };
+            let spot = match a.place(&space, &mut bitmap) {
+                Ok((fraction, runs)) => Spot::Along {
+                    fraction,
+                    runs: runs.into(),
+                },
+                Err(reason) => Spot::Folded(l.fold, Some(reason)),
+            };
+            out.insert(l.id.clone(), spot);
             continue;
         }
         let target = scale(l.target);
@@ -276,7 +308,7 @@ fn place_at(
             _ => None,
         });
         let tries = kept.into_iter().chain(l.anchors.iter().copied());
-        let mut spot = Spot::Folded(l.fold);
+        let mut spot = Spot::Folded(l.fold, Some(Reason::OutsideFrame));
         for anchor in tries {
             let (x, y) = anchor.place(target, l.w, l.h, l.offset);
             let body = [x, y, l.w, l.h];
@@ -290,11 +322,15 @@ fn place_at(
                 && body[1] >= 0.0
                 && body[0] + body[2] <= frame[2]
                 && body[1] + body[3] <= frame[3];
-            if inside && !bitmap.any(padded) {
+            if !inside {
+                continue;
+            }
+            if !bitmap.any(padded) {
                 bitmap.set(padded);
                 spot = Spot::At { anchor, x, y };
                 break;
             }
+            spot = Spot::Folded(l.fold, Some(Reason::Collision));
         }
         out.insert(l.id.clone(), spot);
     }
@@ -403,6 +439,17 @@ impl BucketCache {
         }
     }
 
+    pub fn planted(&self, plant: along::Plant) -> BucketCache {
+        BucketCache::new(
+            self.labels.clone(),
+            self.avoid.clone(),
+            Placement {
+                plant,
+                ..self.placement
+            },
+        )
+    }
+
     pub fn chains(&self) -> u64 {
         self.chains
     }
@@ -441,7 +488,7 @@ impl BucketCache {
         self.grid
             .within(window, &self.labels)
             .into_iter()
-            .map(|i| (i, spots[&self.labels[i].id]))
+            .map(|i| (i, spots[&self.labels[i].id].clone()))
             .collect()
     }
 }
@@ -452,7 +499,7 @@ pub const FADE_MARGIN: f64 = 0.125;
 /// A label's opacity at a zoom: 1 inside its bucket, easing toward the next bucket's state over
 /// the bucket's last [`FADE_MARGIN`] of log-zoom. It reads the zoom only, never the time.
 pub fn opacity(here: &Spot, next: &Spot, zoom: f64, base: f64) -> f64 {
-    let visible = |s: &Spot| f64::from(u8::from(matches!(s, Spot::At { .. })));
+    let visible = |s: &Spot| f64::from(u8::from(matches!(s, Spot::At { .. } | Spot::Along { .. })));
     let pos = deep_canvas::ops::log2(zoom / base) * 2.0;
     let into = pos - pos.floor();
     let (a, b) = (visible(here), visible(next));

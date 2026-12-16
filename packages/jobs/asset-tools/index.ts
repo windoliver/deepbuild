@@ -13,7 +13,7 @@ import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { descends, grounded } from './check/hydro.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
 import { plausibleHolds } from './check/material.mjs';
-import { atlasTiles, coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds, seamsHold, type Seams, type Tile } from './check/pixel.mjs';
+import { atlasTiles, castHolds, coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds, seamsHold, type Seams, type Tile } from './check/pixel.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -524,12 +524,30 @@ function seamsCheck(deep: any) {
   };
 }
 
+interface Cast { sprites?: Record<string, string>; reference?: string; heights?: Record<string, number | [number, number]>; tolerance?: number; images?: Record<string, string> }
+function castCheck(deep: any) {
+  return async (spec: Cast) => {
+    let held: ReturnType<typeof castHolds>;
+    try {
+      const sprites = Object.fromEntries(Object.entries(spec?.sprites ?? {}).map(([n, sha]) => [n, Buffer.from(String(spec.images?.[sha] ?? ''), 'base64')]));
+      held = castHolds(sprites, { reference: String(spec.reference), heights: spec.heights ?? {}, tolerance: spec.tolerance ?? 0.02 });
+    } catch (e) {
+      held = { failures: [`sprite.cast_height: the check can't read its input: ${e instanceof Error ? e.message : String(e)}`], cast: {} };
+    }
+    const readings = Object.fromEntries(Object.entries(held.cast).flatMap(([n, c]) => [[`${n}.height`, c.height], [`${n}.feet.x0`, c.feet[0]], [`${n}.feet.x1`, c.feet[1]], [`${n}.anchor.x`, c.anchor[0]], [`${n}.anchor.y`, c.anchor[1]]]));
+    const pictures = held.picture ? { [createHash('sha256').update(held.picture).digest('hex')]: Buffer.from(held.picture) } : {};
+    await stored(deep, pictures);
+    return { ...verdict('sprite.cast', held.failures, readings), evidence: Object.keys(pictures) };
+  };
+}
+
 async function pixelJobs(deep: any): Promise<void> {
   await deep.registerCheck('pixel.grid', meshCheck('pixel.grid', (p, s) => {
     const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
     return gridHolds(pixelAssets(s), grid.palette, grid.cell, all(s.job?.inputs?.palette ?? []));
   }));
   await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []), ground: s.outputs?.clip ? jsonOf(s.outputs.clip).ground : undefined, blink_max: 1 })));
+  await deep.registerCheck('sprite.cast', castCheck(deep));
   await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
   await deep.registerCheck('tiles.seams', seamsCheck(deep));
   await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {

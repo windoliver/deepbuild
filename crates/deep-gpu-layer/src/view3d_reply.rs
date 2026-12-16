@@ -12,6 +12,7 @@ use deep_canvas_scene3d::shore::Field;
 use deep_canvas_scene3d::spans::{Kept, Span};
 use deep_canvas_scene3d::strokes::Dab;
 use deep_effects_render::frame::Effects;
+use deep_effects_render::reference::{f16_to_f32, f32_to_f16};
 use deep_scene3d_render::status::{COLORS_PASS, GUARD_PASS};
 use deep_scene3d_render::surface::{OUTLINE_PASS, SHARPEN_PASS, UPSCALE_PASS};
 use deep_scene3d_render::{Counts, SHADOW_PASS};
@@ -926,13 +927,21 @@ pub(crate) fn captured(
         } else {
             scene.exposure.unwrap_or(args.look.exposure)
         };
+        let half = app.planted == Some(Planted::ExposedHalfBeforeExposure);
         let exposed: Vec<u8> = pre
             .as_chunks::<16>()
             .0
             .iter()
             .flat_map(|p| {
                 let c = |k: usize| f32::from_le_bytes([p[k], p[k + 1], p[k + 2], p[k + 3]]);
-                let e = |k: usize| ((f64::from(c(k)) * scale) as f32).to_le_bytes();
+                let held = |k: usize| {
+                    if half {
+                        f16_to_f32(f32_to_f16(c(k)))
+                    } else {
+                        c(k)
+                    }
+                };
+                let e = |k: usize| ((f64::from(held(k)) * scale) as f32).to_le_bytes();
                 [e(0), e(4), e(8), c(12).to_le_bytes()].concat()
             })
             .collect();

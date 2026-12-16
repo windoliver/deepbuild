@@ -177,8 +177,6 @@
     {"name":"parity/oracle/instanced-override.scene","lanes":["oracle"],"backends":[],"owner":"you","document":"parity/oracle/instanced-override.json","tools":["outside-1"],"settings":{"samples":512,"resolution":[512,512]},"comparisons":[{"name":"base-color","pass":"base_color","max":0.02},{"name":"depth","pass":"depth","max":0.01},{"name":"override-colour","pass":"base_color","item":"units","max":0.02}],"perceptual":{"pooling":"p95"},"twins":[{"name":"override-dropped","path":"/items/units/params/proto","value":[0,0,0,0,0,0,0,0,0]}]},
     {"name":"parity/oracle/large-scene.scene","lanes":["oracle"],"backends":[],"owner":"you","document":"parity/oracle/large-scene.json","tools":["outside-1"],"settings":{"samples":512,"resolution":[512,512]},"comparisons":[{"name":"base-color","pass":"base_color","max":0.02},{"name":"depth","pass":"depth","max":0.01}],"perceptual":{"pooling":"p95"},"twins":[{"name":"grid-shifted","path":"/items/grid/params/from/distribute/margin","value":0.5}]}
   ],
-  "waivers": [
-    {"fixture":"parity/relation/light-level.scene","reason":"the renderer's 16-bit float linear target holds a pixel to about 1e-3 relative and the relation asks 1e-4; the planted cut is caught, the rule itself waits for a wider linear chain"}
-  ],
+  "waivers": [],
   "expected_failures": []
 }
