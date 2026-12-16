@@ -637,7 +637,11 @@ impl Hub<'_> {
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
-                .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some("press"))
+                .filter(|(_, c)| match c.get("kind").and_then(Value::as_str) {
+                    Some("press") => true,
+                    Some("choice") => !g.action.up,
+                    _ => false,
+                })
                 .filter_map(|(c, spec)| {
                     Some((c.clone(), spec.get("keys")?.get(key.as_str())?.clone()))
                 })

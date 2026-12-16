@@ -663,6 +663,7 @@ mod flicks;
 mod job;
 mod machine;
 mod pack_order;
+mod peer;
 mod planted;
 pub(crate) mod presented;
 mod record_object;
@@ -1195,44 +1196,6 @@ impl<'a> Hub<'a> {
             }
         }
         record
-    }
-
-    /// The peer check: the agent whose process tree the peer runs in, matched by PID and start
-    /// time, never by PID alone; outside every agent's tree, you.
-    fn peer_writer(&self, pid: u64, start: i64) -> (Writer, Option<&'a str>) {
-        let s = self.scenario;
-        let mut at = s
-            .processes
-            .iter()
-            .find(|p| p.pid == pid && p.start == start);
-        let mut steps = 0;
-        while let Some(p) = at {
-            if let Some(session) = s.sessions.values().find(|x| x.process == (p.pid, p.start)) {
-                return (
-                    Writer {
-                        kind: WriterKind::Agent,
-                        id: session.thread.clone(),
-                    },
-                    Some(session.name.as_str()),
-                );
-            }
-            // A parent started before its child; a later start is another process on a reused PID.
-            at = s
-                .processes
-                .iter()
-                .find(|q| q.pid == p.ppid && q.start <= p.start && q.pid != p.pid);
-            steps += 1;
-            if steps > s.processes.len() {
-                break;
-            }
-        }
-        (
-            Writer {
-                kind: WriterKind::You,
-                id: "you".into(),
-            },
-            None,
-        )
     }
 
     /// Who a call writes as, with the name an agent's outline shows; `None` for a call bound to

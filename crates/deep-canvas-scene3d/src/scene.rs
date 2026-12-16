@@ -1302,7 +1302,9 @@ pub use scattered::*;
 mod air;
 mod cascades;
 mod chunked;
+mod holds_3d;
 mod probes;
+pub use holds_3d::has_3d;
 mod puff;
 use cascades::cascades;
 use chunked::encode8;
@@ -2984,30 +2986,6 @@ impl Scene {
         }
         out
     }
-}
-
-/// Whether `doc` holds any of scene3d's marks: a document a 2D renderer can't draw alone.
-/// A scene3d kind, or one a module draws through its fills (#226).
-fn is_3d_or_contributed(kind: &str) -> bool {
-    // A mesh read from the store draws in 3D too, so a scene of glTF models alone is one (#1729).
-    is_3d(kind)
-        || crate::contributed::draws(kind)
-        || matches!(
-            kind,
-            "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1" | "mesh.ribbon@1"
-        )
-}
-
-pub fn has_3d(doc: &Value) -> bool {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .is_some_and(|items| {
-            items.values().any(|i| {
-                i.get("kind")
-                    .and_then(Value::as_str)
-                    .is_some_and(is_3d_or_contributed)
-            })
-        })
 }
 
 #[cfg(test)]

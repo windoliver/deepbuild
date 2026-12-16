@@ -10,6 +10,7 @@
 mod access;
 mod ask;
 mod audio;
+mod backends;
 mod bake;
 mod base64;
 mod call_fields;
@@ -152,6 +153,7 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use backends::seam_backends;
 use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
@@ -2159,35 +2161,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_motion::module::renumbered();
         }
     }
-    out
-}
-
-/// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
-/// interface the seal holds beside the build set's canvas modules (#185), and under
-/// `test-gpu-second-backend` a second GPU backend beside the first, which the seal refuses.
-fn seam_backends() -> Vec<Module> {
-    use deep_canvas_seams::module;
-    #[allow(unused_mut)]
-    let mut out = vec![
-        module("fonts", "seam.fonts", deep_text::FONTS),
-        module(
-            "cpu",
-            "seam.cpu",
-            deep_canvas_seams::cpu(std::env::consts::ARCH),
-        ),
-        module("headless", "seam.headless", deep_canvas_seams::HEADLESS),
-        module("gpu", "seam.gpu", deep_gpu::seam::BACKEND),
-        module("network", "seam.network", deep_relay::macos::BACKEND),
-    ];
-    #[cfg(feature = "test-gpu-second-backend")]
-    out.push(module(
-        "gpu",
-        "seam.gpu.second",
-        deep_canvas_seams::Backend {
-            name: "wgpu-metal-second",
-            version: deep_gpu::seam::BACKEND.version,
-        },
-    ));
     out
 }
 
