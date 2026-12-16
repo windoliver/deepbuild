@@ -628,6 +628,7 @@ impl MotionPass {
 
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
     /// from `meshes`; `None` when the scene doesn't blur by velocity.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         device: &Device,
