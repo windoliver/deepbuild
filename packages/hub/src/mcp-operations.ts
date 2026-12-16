@@ -66,7 +66,7 @@ import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
 const NOT_READY_RETRY_MS = 250;
-const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))(?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md$/;
+const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
@@ -809,9 +809,10 @@ export class McpOperations {
     if (HOLD_CHANGE.test(`${target}\n${change}`)) return this.refuseHoldChange(session, target, change);
     if (WIKI_CLAIM.test(target) || this.options.settings.plant === 'learns-rules-unasked') return this.proposeToWiki(session, target, change, cited);
     const raised = await this.raiseProposal(session, cwd, target, change, cited);
-    if (INSTRUCTION_FILE.test(target) && cwd && isAbsolute(cwd)) {
+    const file = INSTRUCTION_FILE.exec(target)?.[1];
+    if (file && cwd && isAbsolute(cwd)) {
       const started = Date.parse(this.options.state().sessions.get(session)?.start ?? '');
-      void this.options.memory().replayAddition(String(raised.proposal), cwd, target, change, Number.isFinite(started) ? started : this.options.services.now())
+      void this.options.memory().replayAddition(String(raised.proposal), cwd, file, change, Number.isFinite(started) ? started : this.options.services.now())
         .catch((error: unknown) => process.stderr.write(`deep hub: ${String(raised.proposal)} was not replayed: ${error instanceof Error ? error.message : String(error)}\n`));
     }
     return raised;
