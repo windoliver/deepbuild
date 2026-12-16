@@ -1,0 +1,9 @@
+{
+  "issue": 3499,
+  "criterion": "#3499.80a200f6",
+  "verdict": null,
+  "who": null,
+  "when": null,
+  "files": {},
+  "note": "No call recorded yet. Filled in once, on what one run of card.test.ts wrote to $DA3499_SHOWN: verdict reads_right or reads_wrong, who, when, maker, and files with the SHA-256 of before.txt and of after.txt as that run printed them."
+}
