@@ -3,8 +3,9 @@
 Release builds on a Mac17,10 (M5 Max), macOS 27.2, at rest by the run's own measure: 8.8 to 14.7 cores idle and
 `gpu_others` at most 0.001 over each run. `readings.json` holds five calibration runs: each graph's charged 95th
 percentile in ns a pixel (the largest of its five runs), its estimate at the base, under the additive table this
-branch first fitted, under the first roofline table (a526d5886c) and under the roofline it ships (2e408e437f), and
-the blind suite's reading at a526d5886c.
+branch first fitted, under the first roofline table (a526d5886c) and under the roofline it ships (2e408e437f, as
+the shipped build's calibrate reply gives them, with noise whole and halved), the blind suite's reading at
+a526d5886c and the final run's at 6ade133c99.
 
 | Reading | Protocol |
 |---|---|
@@ -56,7 +57,7 @@ The worst row's distance from the 25% bound over the five readings, by what the 
 | Roofline | AC1 | 1.7% inside |
 | Roofline, first | AC1, AC2 | 1.5% past |
 | Roofline | AC1, AC2, #466's AC1 | 6.7% past |
-| Roofline, shipped | AC1, #466's AC1, AC2 on the fbm graphs | 0.3% inside |
+| Roofline, shipped | AC1, #466's AC1, AC2 on the four fbm fixtures | 0.3% inside |
 
 The three bounds conflict at the pass floor:
 
@@ -68,49 +69,53 @@ The three bounds conflict at the pass floor:
   moves an honest estimate about a tenth, not a quarter. The first roofline met AC2 by putting the floor at 0.0086,
   under what an empty pass reads, which took #466's mosaic to 0.0086 (42% under 0.015) and failed #466's AC1.
 
-The shipped table puts the floor at an empty pass's reading, 0.0118, and holds AC2 on the graphs where noise is most
-of the work. Fitted with a period factor, it fits to 1.0, so `WRAPPED_NOISE_FACTOR` goes. Tried and not kept: fetch
+The shipped table puts the floor at an empty pass's reading, 0.0118, and holds AC2 on the graphs with two or more
+noise octaves. The owner amended AC2 to those six on 2026-12-15 (`#5196.c6bbcf65`, was `#5196.89a03c6e`; the issue's
+Amendments section). Fitted with a period factor, it fits to 1.0, so `WRAPPED_NOISE_FACTOR` goes. Tried and not kept: fetch
 cost split by filter (0.04% better), compute work at its own rate (no better once the outlier was out), rand@1 costed
 apart from hash@1 (no better).
 
 ## Shipped and fixture graphs
 
-Every graph is within 25% of every reading at rest under the shipped table. The rows at the edge are glow@1,
-particles.sparks@1 and arc@1 over, and shadow.resolve@1, pixel_hash@1, `fixture.math@1`, `fixture.fbm2@1` and
-`fixture.fbm8@1` under, each 24.6 to 24.7% off on some reading: a fresh reading at rest can put one of them
-outside. The blind column is the suite's reading at a526d5886c on a loaded machine, set against the shipped estimate.
+With the shipped build's estimates, every graph is within 25% of every reading at rest (worst `fixture.math@1`,
+24.7%). The rows at the edge are glow@1 and arc@1 over, and shadow.resolve@1, pixel_hash@1, `fixture.math@1` and
+`fixture.fbm2@1` under, each 24.5 to 24.7% off on some reading: a fresh reading at rest can put one of them outside.
+The last column is the final run at 6ade133c99 on a loaded machine (0.86 cores idle), set against the estimate: it
+read every graph 1.02 to 4.1 times its largest quiet reading, and every graph outside the bound over its estimate.
 
-| Graph | Costed by | Base | Additive | First roofline | Roofline | Readings at rest | Roofline vs readings | Blind run, loaded |
+| Graph | Costed by | Base | Additive | First roofline | Roofline | Readings at rest | Roofline vs readings | Final run, loaded |
 |---|---|---|---|---|---|---|---|---|
-| glow@1 | estimate | 0.3344 | 0.1222 | 0.1280 | 0.1261 | 0.1011–0.1095 | +15% to +25% | 0.1192 (+6%) |
-| grid.ground@1 | estimate | 0.0946 | 0.0197 | 0.0318 | 0.0352 | 0.0286–0.0309 | +14% to +23% | 0.0332 (+6%) |
-| shadow.resolve@1 | estimate | 0.0816 | 0.0292 | 0.0300 | 0.0282 | 0.0348–0.0375 | −25% to −19% | 0.0440 (−36%) |
-| outline.select@1 | estimate | 0.0564 | 0.0277 | 0.0258 | 0.0238 | 0.0206–0.0216 | +10% to +15% | 0.0217 (+10%) |
-| particles.sparks@1 | estimate | 0.1254 | 0.0174 | 0.0159 | 0.0156 | 0.0126–0.0130 | +20% to +25% | 0.0155 (+1%) |
-| wave_field@1 | measurement | 0.0384 | 0.0130 | 0.0110 | 0.0119 | 0.0127–0.0149 | −20% to −7% | 0.0252 (−53%) |
-| arc@1 | measurement | 0.0598 | 0.0145 | 0.0163 | 0.0182 | 0.0146–0.0162 | +12% to +25% | 0.0165 (+10%) |
-| plume.haze@1 | measurement | 0.0880 | 0.0192 | 0.0252 | 0.0279 | 0.0282–0.0301 | −7% to −1% | 0.0302 (−8%) |
-| points.video@1 | estimate | 0.0222 | 0.0134 | 0.0139 | 0.0143 | 0.0124–0.0128 | +11% to +15% | 0.0339 (−58%) |
-| pixel_hash@1 | estimate | 0.0046 | 0.0122 | 0.0139 | 0.0143 | 0.0155–0.0190 | −25% to −8% | 0.0224 (−36%) |
-| fixture.math@1 | estimate | 0.0404 | 0.0154 | 0.0179 | 0.0181 | 0.0219–0.0241 | −25% to −17% | 0.0241 (−25%) |
-| fixture.taps@1 | estimate | 0.0804 | 0.0413 | 0.0411 | 0.0379 | 0.0367–0.0393 | −3% to +3% | 0.0423 (−10%) |
-| fixture.hash@1 | estimate | 0.0038 | 0.0087 | 0.0086 | 0.0119 | 0.0106–0.0113 | +5% to +12% | 0.0116 (+2%) |
-| fixture.noise@1 | estimate | 0.0368 | 0.0126 | 0.0104 | 0.0119 | 0.0126–0.0142 | −16% to −6% | 0.0170 (−30%) |
-| fixture.noise_period@1 | estimate | 0.0368 | 0.0126 | 0.0114 | 0.0119 | 0.0149–0.0156 | −24% to −21% | 0.0164 (−28%) |
-| fixture.fbm2@1 | estimate | 0.0728 | 0.0156 | 0.0179 | 0.0183 | 0.0227–0.0244 | −25% to −19% | 0.0280 (−35%) |
-| fixture.fbm4@1 | estimate | 0.1448 | 0.1156 | 0.1290 | 0.1309 | 0.1419–0.1581 | −17% to −8% | 0.1764 (−26%) |
-| fixture.fbm8@1 | estimate | 0.2888 | 0.2226 | 0.2581 | 0.2617 | 0.2797–0.3477 | −25% to −6% | 0.3800 (−31%) |
-| fixture.fbm_elements@1 | estimate | 0.2174 | 0.1708 | 0.1935 | 0.1963 | 0.2061–0.2370 | −17% to −5% | 0.2565 (−23%) |
-| blur.x@1 | measurement | 0.3044 | 0.0868 | 0.1187 | 0.1133 | 0.1117–0.1283 | −12% to +1% | 0.1387 (−18%) |
-| blur.y@1 | measurement | 0.3044 | 0.0868 | 0.1187 | 0.1133 | 0.1114–0.1377 | −18% to +2% | 0.1383 (−18%) |
+| glow@1 | estimate | 0.3344 | 0.1222 | 0.1280 | 0.1260 | 0.1011–0.1095 | +15% to +25% | 0.1410 (−11%) |
+| grid.ground@1 | estimate | 0.0946 | 0.0197 | 0.0318 | 0.0352 | 0.0286–0.0309 | +14% to +23% | 0.0489 (−28%) |
+| shadow.resolve@1 | estimate | 0.0816 | 0.0292 | 0.0300 | 0.0282 | 0.0348–0.0375 | −25% to −19% | 0.0448 (−37%) |
+| outline.select@1 | estimate | 0.0564 | 0.0277 | 0.0258 | 0.0238 | 0.0206–0.0216 | +10% to +15% | 0.0755 (−69%) |
+| particles.sparks@1 | estimate | 0.1254 | 0.0174 | 0.0159 | 0.0156 | 0.0126–0.0130 | +20% to +24% | 0.0353 (−56%) |
+| wave_field@1 | measurement | 0.0384 | 0.0130 | 0.0110 | 0.0119 | 0.0127–0.0149 | −20% to −7% | 0.0406 (−71%) |
+| arc@1 | measurement | 0.0598 | 0.0145 | 0.0163 | 0.0182 | 0.0146–0.0162 | +12% to +25% | 0.0661 (−73%) |
+| plume.haze@1 | measurement | 0.0880 | 0.0192 | 0.0252 | 0.0279 | 0.0282–0.0301 | −7% to −1% | 0.0372 (−25%) |
+| points.video@1 | estimate | 0.0222 | 0.0134 | 0.0139 | 0.0143 | 0.0124–0.0128 | +12% to +16% | 0.0345 (−58%) |
+| pixel_hash@1 | estimate | 0.0046 | 0.0122 | 0.0139 | 0.0143 | 0.0155–0.0190 | −25% to −8% | 0.0462 (−69%) |
+| fixture.math@1 | estimate | 0.0404 | 0.0154 | 0.0179 | 0.0181 | 0.0219–0.0241 | −25% to −17% | 0.0246 (−26%) |
+| fixture.taps@1 | estimate | 0.0804 | 0.0413 | 0.0411 | 0.0379 | 0.0367–0.0393 | −3% to +3% | 0.0548 (−31%) |
+| fixture.hash@1 | estimate | 0.0038 | 0.0087 | 0.0086 | 0.0118 | 0.0106–0.0113 | +5% to +11% | 0.0283 (−58%) |
+| fixture.noise@1 | estimate | 0.0368 | 0.0126 | 0.0104 | 0.0118 | 0.0126–0.0142 | −16% to −6% | 0.0367 (−68%) |
+| fixture.noise_period@1 | estimate | 0.0368 | 0.0126 | 0.0114 | 0.0118 | 0.0149–0.0156 | −24% to −21% | 0.0392 (−70%) |
+| fixture.fbm2@1 | estimate | 0.0728 | 0.0156 | 0.0179 | 0.0184 | 0.0227–0.0244 | −25% to −19% | 0.0312 (−41%) |
+| fixture.fbm4@1 | estimate | 0.1448 | 0.1156 | 0.1290 | 0.1322 | 0.1419–0.1581 | −16% to −7% | 0.2732 (−52%) |
+| fixture.fbm8@1 | estimate | 0.2888 | 0.2226 | 0.2581 | 0.2644 | 0.2797–0.3477 | −24% to −5% | 0.5509 (−52%) |
+| fixture.fbm_elements@1 | estimate | 0.2174 | 0.1708 | 0.1935 | 0.1983 | 0.2061–0.2370 | −16% to −4% | 0.3409 (−42%) |
+| blur.x@1 | measurement | 0.3044 | 0.0868 | 0.1187 | 0.1133 | 0.1117–0.1283 | −12% to +1% | 0.1927 (−41%) |
+| blur.y@1 | measurement | 0.3044 | 0.0868 | 0.1187 | 0.1133 | 0.1114–0.1377 | −18% to +2% | 0.1782 (−36%) |
 
 ## Noise halved
 
-With the noise@1 and fbm@1 weights halved, the shipped table names six of the ten noise graphs on every reading at
-rest: the four fbm fixtures (48 to 62% under), plume.haze@1 (43 to 46%) and `fx.turbulent_displace@1` (40 to 50%).
-It leaves four unnamed: arc@1 (15 to 24% under), `fixture.noise@1` (6 to 16%), `fixture.noise_period@1` (21 to 24%;
-those two stay at the floor, so halving moves them not at all) and `fx.roughen_edges@1` (12 to 42%). AC2 as written
-names every graph that uses noise, so it fails under this table.
+With the noise@1 and fbm@1 weights halved, the shipped build names the six graphs with two or more noise octaves on
+every reading at rest: the four fbm fixtures (48 to 62% under), plume.haze@1 (43 to 46%) and
+`fx.turbulent_displace@1` (40 to 50%). With the weight whole, none of the six is outside on any of them (worst
+`fixture.fbm2@1`, 24.6% under). It leaves the four one-octave graphs unnamed: arc@1 (15 to 24% under),
+`fixture.noise@1` (6 to 16%), `fixture.noise_period@1` (21 to 24%; those two stay at the floor, so halving moves them
+not at all) and `fx.roughen_edges@1` (12 to 42%). That is what the amended AC2 asks; AC2 as first written named every
+graph that uses noise.
 
 ## Declared costs
 
@@ -129,11 +134,25 @@ than 25% over.
 
 ## Runs
 
-- At 2e408e437f, the shipped table: unit tests, clippy, the blind suite and #466, #205 and #161's neighbours were
-  asked for in one throttle grant with a 60-minute wait, and no grant came (11 test jobs queued). **Not run.** The
-  release build compiles and `cargo fmt --check` is clean. With the build, `check_operator` estimates
-  `mosaic.dissolve@1` at 0.01184, 21% under its declared 0.015 (it was 0.00864 at a526d5886c), and accepts all 76 art
-  and fx operators.
+- At 6ade133c99, once under one throttle grant (load average 20 to 31; `blind-run-6ade133c99.txt`):
+  `tests/acceptance/5196`, its AC2 redraft `tests/acceptance/5196-redraft-c6bbcf65`, #466's `ac1-mosaic`, #205's
+  `ac08-reweighed` and #161's `ac3-pack-check` and `ac4-cost`. 12 passed, 4 failed.
+  - The redraft's AC2 test passes on a halved run at rest by its reading (6.12 cores idle, `gpu_others` 0.024): `FAIL`,
+    `held`, and all six named.
+  - #466, #205 and #161's tests pass, #466's mosaic among them. AC1's twin passes.
+  - AC1 fails on a run not at rest (0.86 cores idle over both runs, `gpu_others` 0.043): `FAIL`, `held`, 20 of the 21
+    outside, every one reading over its estimate (25 to 73% under), at 1.02 to 4.1 times the quiet readings.
+  - The redraft's wrong-program test fails on its unplanted run, which came after its halved one and read the six 1.17
+    to 1.55 times their largest quiet readings, so all six were outside with the weight whole. On the five quiet readings none
+    of them is.
+  - The first draft's two AC2 rows fail: its AC2 reads `INCONCLUSIVE`, not at rest, and its twin fails because the
+    loaded unplanted run names every noise graph too. They judge AC2 as first worded and are retired to the redraft
+    in `scripts/known-failures.json`, so they read as `LISTED`.
+- At 497e564023, the shipped table: `cargo clippy -D warnings` on deep-canvas, deep-canvas-effects and deep-gpu-layer
+  is clean; `cargo test -p deep-canvas -p deep-canvas-effects` passes 417 and 61, and the calibrate test in `deep-gpu`
+  passes. An earlier request at 2e408e437f got no throttle grant in 60 minutes. `check_operator` estimates
+  `mosaic.dissolve@1` at 0.01184, 21% under its declared 0.015 (0.00864 at a526d5886c), and accepts all 76 art and fx
+  operators.
 - At a526d5886c, the first roofline, `tests/acceptance/5196` once under the throttle and the GPU lease
   (`blind-run-a526d5886c.txt`), on a loaded machine: 1.26 cores idle over both runs (load average about 29 from other
   sessions' builds), `gpu_others` 0.000. The suite counts that as at rest (at least one idle core). AC1's twin, AC2
