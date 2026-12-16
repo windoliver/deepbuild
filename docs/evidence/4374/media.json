@@ -1,0 +1,38 @@
+[
+  {
+    "name": "join-refused-after.png",
+    "bytes": 158837,
+    "sha256": "55200d0bfab6ee8abebfb624a87283579c3c460a7bc05d571738b5ccaf583b93",
+    "commit": "63c5fa5ebe4df4bfe0a2b5589784ebef3e47dbda"
+  },
+  {
+    "name": "join-refused-before.png",
+    "bytes": 159869,
+    "sha256": "27b8f651c423e87013fe3f31965e2311acceec514d382a87e5336b89bae9323f",
+    "commit": "63c5fa5ebe4df4bfe0a2b5589784ebef3e47dbda"
+  },
+  {
+    "name": "join-refused-only-difference.png",
+    "bytes": 35236,
+    "sha256": "661700ab776e92f91cc6a74f41c44f2d660302ebf0ed979794abf7bc6c0a624b",
+    "commit": "63c5fa5ebe4df4bfe0a2b5589784ebef3e47dbda"
+  },
+  {
+    "name": "live-match-after.png",
+    "bytes": 196039,
+    "sha256": "2d004c4ff4a860b35b47542d70ad40b92befc5afefa425d4e316e0476153a677",
+    "commit": "63c5fa5ebe4df4bfe0a2b5589784ebef3e47dbda"
+  },
+  {
+    "name": "live-match-before.png",
+    "bytes": 195905,
+    "sha256": "41296bfe8a048392aa89ed986b3d8eb17ac223fae68f3d4fc33b382e4009fdfb",
+    "commit": "63c5fa5ebe4df4bfe0a2b5589784ebef3e47dbda"
+  },
+  {
+    "name": "live-match-only-difference.png",
+    "bytes": 72435,
+    "sha256": "4c01444e52a37b7f813fc89da9dd54ec9c0bf808636ff7fae70e86d2d62852dc",
+    "commit": "63c5fa5ebe4df4bfe0a2b5589784ebef3e47dbda"
+  }
+]

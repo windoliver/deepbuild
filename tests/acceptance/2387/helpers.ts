@@ -7,7 +7,7 @@ import { CELL, KIND, NAMES, P, cellAt, packJob, type Job } from './fixtures.ts';
 export const AC = {
   1: 'AC1 #2387.902f651c',
   2: 'AC2 #2387.1e15ce77',
-  3: 'AC3 #2387.45835d77',
+  3: 'AC3 #2387.39df8a17',
   4: 'AC4 #2387.26aeb2d0',
   5: 'AC5 #2387.72708545',
   6: 'AC6 #2387.6d481b87',

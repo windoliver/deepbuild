@@ -16,13 +16,14 @@ Its runner's settings (#281): `--frames-per-s` (240) and `--frame-bytes` (65,536
 
 - `src/wire.rs`: relay@1's committed digest, limits, hello check, the count of a connection's messages by whole seconds (`Rate`, which the shipped relay and the net module's test relay both close by) and frame layout; the one module a wasm32 build links, for the web player (#549). The shape itself is `packages/contracts/slots/relay@1.json`, frozen in `packages/contracts/digests.json`; a new shape is `relay@2` there, never an edit.
 - `src/relay.rs`: the shipped relay, one thread that waits on every socket (docs/adr/0040). `src/suite.rs`: the relay suite and its frame reader. Both speak relay@2 (#277, `packages/contracts/slots/relay@2.json`) beside relay@1: a copy asks for it by the WebSocket subprotocol `relay.2`, and the relay hands its `holds`, `seat` and `catch_up` to the match's other copies, naming the sender. A room (#278) is a relay@2 match whose opening join names `min`: the relay tells its copies who is seated (`seated`), starts it on the first player's `begin` with whoever is there, hands a join made after the start to the copies (`knock`) and seats it once one says the lobby is open (`admit`), and after every copy says the match `finished` starts the next on the same connections; the suite's `relay@2` check plays each.
+- `src/ws.rs`: the WebSocket under both ends (#4374): RFC 6455's upgrade, asked and answered, and its frames, read a piece at a time so the relay's one thread never waits on a slow sender. A copy's frames are masked and the relay's aren't; a relay refuses an unmasked frame and closes one past `frame_bytes` for its size.
 - `src/macos.rs`: the macOS backend: its https connection and joining, and its session (relay@1's repeat rule) that the network seam's suite plays. A Join's connection trusts the platform's own authorities beside the ones its caller hands it (#549).
 - `src/direct.rs`: the direct path between two copies in the app (#549): the lower-numbered copy listens where it reaches the relay from and says where through the relay's `signal`, with an offer drawn for that match.
 - `src/bin/`: the two binaries. Proofs: unit tests beside the code, and `tests/acceptance/309`. `scripts/relay-kit.mjs` (the lane `relay`) runs the relay suite on the shipped relay and the interop run against every relay implementation.
 
 ## What it may import
 
-deep-canvas-seams (the network seam's interface), rustls with ring, rustls-pki-types, rustls-native-certs, tungstenite and serde_json; off wasm32, serde_json and deep-canvas-seams alone. Not named deep-canvas*: it holds threads, sockets and clocks, which the canvas lint keeps out of the canvas crates.
+deep-canvas-seams (the network seam's interface), rustls with ring (also for the WebSocket handshake's SHA-1 and a client's masks; the RFC 6455 handshake and framer are the crate's own, in `src/ws.rs`), rustls-pki-types, rustls-native-certs and serde_json; off wasm32, serde_json and deep-canvas-seams alone. Not named deep-canvas*: it holds threads, sockets and clocks, which the canvas lint keeps out of the canvas crates.
 
 ## Deviations
 

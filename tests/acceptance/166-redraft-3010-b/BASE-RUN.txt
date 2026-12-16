@@ -1,0 +1,30 @@
+The suite at the base commit 3568465da1 ("Design: a logic-moved source is read from the logic bake, only a live drag
+is refused, and the oldest-step rule (#3010)"), deep-gpu built with `cargo build --locked --bin deep-gpu` (default
+features) into the shared CARGO_TARGET_DIR, then:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/166-redraft-3010-b --testTimeout=600000
+
+Both tests pass:
+  #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake
+  #166.59c5001c a wake behind a boat a live drag moves is refused at check, naming the boat
+
+--- output ---
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3010-4e44f2/agent-a84a3ce3565b13fcb/tests/acceptance/166-redraft-3010-b
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  12:26:44
+   Duration  112.63s (tests 100%)
+
+exit 0
+
+An earlier run at the base, before the naming check read the refusal's `reason` field, passed the first test and
+failed the second only because the base names the item in `reason` (the check then read `path`, `ids` and issues):
+
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+  the wake of material harbour-water behind boat, which the control tow drags live, was refused at check without naming the item boat: {"code":"out_of_range","reason":"items/boat"}: expected [ Array(1) ] to deeply equal []
+  +   "the wake of material harbour-water behind boat, which the control tow drags live, was refused at check without naming the item boat: {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
+  Test Files  1 failed (1)
+  Tests  1 failed | 1 passed (2)

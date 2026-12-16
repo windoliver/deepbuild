@@ -851,6 +851,20 @@
       "approval": "the owner, 2026-12-15, \"Approve (b)\" (relayed verbatim by the parent session), to: \"For #5408's Mac18,1 reading: (a) land now, (b) fix the two tests first and then land, or (c) don't land?\", with (b) described as retiring tests/acceptance/3530/ac4-metering.test.ts to 3530-redraft-4688 and redrafting #2324 AC5 before the reading lands",
       "redraft": "tests/acceptance/3530-redraft-4688/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/5196/release.test.ts › #5196 the release calibration on the charged reading, with the op table re-weighted › AC2 #5196.89a03c6e the planted op table with the noise octave weight halved (--planted noise_weight_halved) still fails the release calibration, holds composed graphs and names each graph that uses noise",
+      "note": "",
+      "reason": "retired by #5196's amended AC2 (#5196.c6bbcf65, was #5196.89a03c6e): this first draft holds every graph that uses noise, one-octave graphs included, outside the bound with noise halved. An empty pass reads 0.0106 to 0.0113 ns a pixel and #466's AC1 holds its near-empty mosaic.dissolve@1 within 25% of 0.015, so no pass may be estimated under about 0.0113; one noise octave reads only about 0.0025 ns more, so halving it can't take arc@1, fixture.noise@1, fixture.noise_period@1 or fx.roughen_edges@1 a quarter under its reading. The owner amended AC2 on 2026-12-15 to the six graphs with two or more noise octaves. tests/acceptance/5196-redraft-c6bbcf65/ is the amended criterion's blind test. It still runs and reads as LISTED.",
+      "approval": "#5196, the owner's choice on a question card in the #5196 session on 2026-12-15 (\"Narrow AC2\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/5196-redraft-c6bbcf65/"
+    },
+    {
+      "id": "tests/acceptance/5196/release.test.ts › #5196 the release calibration on the charged reading, with the op table re-weighted › AC2 #5196.89a03c6e twin: a plant that leaves the noise octave weight whole, which runs as the unplanted calibration does, does not pass the halved-noise check",
+      "note": "",
+      "reason": "retired by #5196's amended AC2 (#5196.c6bbcf65, was #5196.89a03c6e): this twin judges the first draft's check, which names every graph that uses noise. An empty pass reads 0.0106 to 0.0113 ns a pixel and #466's AC1 holds its near-empty mosaic.dissolve@1 within 25% of 0.015, so no pass may be estimated under about 0.0113; one noise octave reads only about 0.0025 ns more, so halving it can't take arc@1, fixture.noise@1, fixture.noise_period@1 or fx.roughen_edges@1 a quarter under its reading. The owner amended AC2 on 2026-12-15 to the six graphs with two or more noise octaves. tests/acceptance/5196-redraft-c6bbcf65/ is the amended criterion's blind test. It still runs and reads as LISTED.",
+      "approval": "#5196, the owner's choice on a question card in the #5196 session on 2026-12-15 (\"Narrow AC2\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/5196-redraft-c6bbcf65/"
     }
   ]
 }

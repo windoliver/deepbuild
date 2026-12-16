@@ -343,6 +343,8 @@ export class Jobs {
     } catch (e) {
       return refused(`${kind}'s params: ${message(e)}`);
     }
+    const unstated = (held.descriptor.honoured ?? []).find((f) => [params[f]].flat().some((v) => v !== undefined && v !== null) && !(pinned.descriptor.honours ?? []).includes(f));
+    if (unstated) return refused(`${tool} doesn't state that it honours ${unstated}, which this job of ${kind} sets; it never runs with ${unstated} dropped, and nothing ran`);
     const declared = Object.keys(held.descriptor.schema.inputs);
     // An input declared `many` (#154) takes its name once per file, in order, and none at all for an empty list.
     const many = (name: string): boolean => held.descriptor.schema.inputs[name]?.many === true;
@@ -385,6 +387,11 @@ export class Jobs {
     }
     const missing = declared.filter((n) => !bytes[n]);
     if (missing.length) return refused(`${kind} takes the inputs ${declared.join(', ')}; give ${missing.join(', ')}`);
+    for (const check of held.descriptor.refusals ?? []) {
+      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: {}, job: { params, inputs: base64Of(bytes), ...(this.d.plant && { plant: this.d.plant }) } } as CheckSpec;
+      const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
+      if (ran.outcome !== 'passed') return refused(`${kind} refuses the job (${check}, ${ran.outcome}: ${ran.failures.map((f) => f.message).join('; ') || 'no reason given'}); ${tool} didn't run`);
+    }
     const tables = held.descriptor.schema.tables;
     if (tables !== undefined) {
       const named = params[tables];

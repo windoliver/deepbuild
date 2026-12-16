@@ -14,7 +14,8 @@ profile=${DEEP_APP_PROFILE:-debug}
 case "$profile" in
   debug) cargo build --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app ;;
   release) cargo build --release --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app ;;
-  *) echo "app-bundle: DEEP_APP_PROFILE is debug or release, not $profile" >&2; exit 1 ;;
+  dist) cargo build --profile dist --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app ;;
+  *) echo "app-bundle: DEEP_APP_PROFILE is debug, release or dist, not $profile" >&2; exit 1 ;;
 esac
 sign=${DEEP_APP_SIGN:--}
 if [ "$sign" = - ]; then hardened="--timestamp=none"; else hardened="--options runtime --timestamp"; fi

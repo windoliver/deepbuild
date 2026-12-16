@@ -30,7 +30,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-pki-types = { version = "1", features = ["std"] }
 # Issue #549: the platform's own authorities, which a Join's connection trusts; in the lockfile.
 rustls-native-certs = "0.8"
-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+ring = "0.17"
 
 # Issue #2663: the relay shares a frame between its recipients, written blind in tests/acceptance/2663.
 [[test]]
