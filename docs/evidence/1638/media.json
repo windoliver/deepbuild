@@ -12,6 +12,12 @@
     "commit": "12ee3421aa20edb31f15cc7b68f8f8953ed5e7ce"
   },
   {
+    "name": "axis-widget-wide-panel.png",
+    "bytes": 55621,
+    "sha256": "5c76ba87dbd6349b6b48780160e58d4f7b32cdc3f2b41700512bbc1b290709e0",
+    "commit": "4c7aee72931dec40c25f10b73eda03d84fcd9756"
+  },
+  {
     "name": "nav-1-fling.mp4",
     "bytes": 10504,
     "sha256": "ecbedf768fd6a47a0bdf310fb942eca29aadb2c88ce568556ea71de5543fae62",
