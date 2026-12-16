@@ -12,6 +12,7 @@
       "kind": "stages",
       "class": "document",
       "label": "View",
+      "role": "tablist",
       "default": "close",
       "stages": {
         "all": { "label": "All" },

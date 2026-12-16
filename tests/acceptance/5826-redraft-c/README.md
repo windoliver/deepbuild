@@ -25,8 +25,17 @@ redraft. The test file carries no comments; what it would say is here.
   the report's `slots` and `reasons`), `crates/deep-canvas-motion/src/doc.rs` (`controls_of`, `shot_of`, `cameras_of`),
   `shots/pose_fields.rs` (`posed_at`, the timeline's camera lookup), `crates/deep-canvas-scene3d/src/scene.rs` (the
   `camera` check), `crates/deep-play/src/access.rs` (`draws`, `knows`), `deep-canvas-marks`' `KINDS`, the lesson's
-  `piece.json` (its `controls.tap` stages, its `shots`, its groups and overlay items) and
-  `tests/acceptance/417/fixtures/knob.json` (a stages control with no `role`).
+  `piece.json` (its `controls.tap` stages, its `shots`, its groups and overlay items), and, after the base run
+  refused the first draft (below), the document check's `check_controls` (`crates/deep-canvas/src/document/check/
+  check_assemblies.rs`: every control needs a non-empty `role`, and its fields must be among `CONTROL_FIELDS`) and
+  the input module's kit (`crates/deep-canvas-input/src/kit.rs`, `role`: a stages control is a `tablist`).
+
+## The base run that sent this draft back
+
+The coordinator's Mac run at the base refused the first draft's fixture in `deep show`, before the app ran: `document.validate`,
+`out_of_range` at `controls/view/role`, "required, and absent". The draft read `tests/acceptance/417/fixtures/knob.json`'s
+stages control, which has no `role`, as a sign that none was needed; the document check needs one. The fixture's
+`view` control now has `role: "tablist"`. Nothing else changed.
 
 ## What the base does
 
@@ -77,7 +86,7 @@ layer hold `ref_unresolved` and the finding names shot `close-slab`, taken from 
 
 `fixtures/staged-shot.json`, a writer's payload for `deep show` (no `id`, no `layers`, no item `layer`), 320 × 240,
 4 s, requiring `scene3d` and `motion` (both held). `camera: cam`, a perspective `camera@1` at (0, 0, 30); a stages
-control `view` whose default stage `close` names shot `close-slab` (`camera: cam`, `move: hold`, target the origin,
+control `view` (`role: tablist`) whose default stage `close` names shot `close-slab` (`camera: cam`, `move: hold`, target the origin,
 orbit azimuth 35°, elevation 25°, distance 22) and whose stage `all` names none; a blue `sky@1`; an unlit red slab
 (`mark.box@1`, 8 × 2 × 4) whose parent is the `group@1` `stand`; and a `text@1` word at (40, 600), below the frame.
 The shot has no `start`, like the lesson's `close-balloon`, so only the stage names it.
