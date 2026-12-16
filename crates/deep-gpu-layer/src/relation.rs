@@ -53,6 +53,14 @@ struct Break {
     light: Option<String>,
 }
 
+pub fn linear(app: &App) -> wgpu::TextureFormat {
+    if app.relation_reads.contains("exposed") {
+        deep_scene3d_render::LINEAR_EXACT
+    } else {
+        deep_scene3d_render::LINEAR
+    }
+}
+
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     match run(app, out, call) {
         Ok(v) | Err(v) => v,
@@ -191,10 +199,17 @@ fn draw(
     if !call["assets"].is_null() {
         view["assets"] = call["assets"].clone();
     }
+    let raised = deep_gpu::device::raised_total();
     let reply = view3d_args::call(app, out, &view);
     app.relation_reads.clear();
     if reply.get("code").is_some() {
         return Err(reply);
+    }
+    if deep_gpu::device::raised_total() != raised {
+        return Err(refused(
+            "render_failed",
+            "the device raised an error drawing the side".to_string(),
+        ));
     }
     let shot = &reply["frames"][0];
     let mut side = Side {

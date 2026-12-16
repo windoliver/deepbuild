@@ -331,12 +331,20 @@ pub fn open_doc(
     let hooks = effects::operator_hooks(app.planted);
     let sky = holds_sky(doc);
     let doc = doc.clone();
+    let linear = crate::relation::linear(app);
     let on = On::of(app);
-    let opened = open_with(&on, size, timings, with_stage, samples, move |fx| {
-        fx.op_doc = Some((doc, options, planted));
-        fx.op_hooks = hooks;
-        fx.op_images = images;
-    })?;
+    let opened = open_with(
+        &on,
+        size,
+        timings,
+        with_stage,
+        (samples, linear),
+        move |fx| {
+            fx.op_doc = Some((doc, options, planted));
+            fx.op_hooks = hooks;
+            fx.op_images = images;
+        },
+    )?;
     if sky {
         compile_sky(app)?;
     }
@@ -371,7 +379,14 @@ impl On<'_> {
 
 /// [`open`] on `on`.
 pub fn open_on(on: &On, size: [u32; 2], timings: bool, with_stage: bool) -> Result<Opened, Value> {
-    open_with(on, size, timings, with_stage, None, |_| {})
+    open_with(
+        on,
+        size,
+        timings,
+        with_stage,
+        (None, deep_scene3d_render::LINEAR),
+        |_| {},
+    )
 }
 
 fn open_with(
@@ -379,7 +394,7 @@ fn open_with(
     size: [u32; 2],
     timings: bool,
     with_stage: bool,
-    samples: Option<u32>,
+    (samples, linear): (Option<u32>, wgpu::TextureFormat),
     setup: impl FnOnce(&mut Effects) + Send + 'static,
 ) -> Result<Opened, Value> {
     let planted = planted3(on.planted);
@@ -392,6 +407,7 @@ fn open_with(
     on.worker
         .run(move |state| -> Result<Opened, String> {
             let (module, shared) = Module3::new(planted);
+            lock(&shared).linear = linear;
             if let Some(n) = samples {
                 lock(&shared).samples = n;
             }

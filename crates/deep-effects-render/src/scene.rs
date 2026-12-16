@@ -492,9 +492,15 @@ pub fn settings(
         ])
     });
     let bloom = look_json["bloom"].as_object().map(|b| {
-        b.iter()
+        let mut bloom = b
+            .iter()
             .map(|(k, v)| (format!("bloom.{k}"), v.clone()))
-            .collect::<BTreeMap<_, _>>()
+            .collect::<BTreeMap<_, _>>();
+        bloom.insert(
+            "bloom.exposure".into(),
+            json!(scene.exposure.unwrap_or(look.exposure)),
+        );
+        bloom
     });
     let dirt = bloom
         .as_ref()

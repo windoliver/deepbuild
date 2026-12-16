@@ -193,7 +193,7 @@ fn prefilter(g: &mut G, rgb: &str) -> String {
 }
 
 /// A 13-tap downsample of `src` to half its size; `karis` weights each group by 1 ÷ (1 + its
-/// luminance) and renormalizes, the Karis average for the chain's first step.
+/// exposed luminance) and renormalizes, the Karis average for the chain's first step.
 pub fn down(karis: bool) -> Value {
     let mut g = G::new();
     let uv = g.s("screen_uv@1", json!({}));
@@ -207,18 +207,19 @@ pub fn down(karis: bool) -> Value {
             g.sample("src", &at)
         })
         .collect();
-    // With the Karis average each tap is weighted by 1 ÷ (1 + its luminance) within its group, so
-    // a firefly's share of a group tends to a third of it however bright it is.
+    // With the Karis average each tap is weighted by 1 ÷ (1 + its exposed luminance) within its
+    // group, so a firefly's share of a group tends to a third of it however bright it is.
+    let one = karis.then(|| g.c(json!(1.0)));
     let weights: Vec<Option<String>> = taps
         .iter()
         .map(|t| {
-            karis.then(|| {
+            one.as_ref().map(|one| {
                 let rgb = g.split(t, "rgb");
                 let l = g.s("luminance@1", json!({"rgb": rgb}));
-                let one = g.c(json!(1.0));
-                let d = g.add(&one, &l);
+                let l = g.mul(&l, "exposure");
+                let d = g.add(one, &l);
                 let d = g.s("max@1", json!({"a": d, "b": one}));
-                g.div(&one, &d)
+                g.div(one, &d)
             })
         })
         .collect();
@@ -291,7 +292,7 @@ pub fn down(karis: bool) -> Value {
     let rgb = if karis { prefilter(&mut g, &rgb) } else { rgb };
     let out = g.s("compose@1", json!({"x": rgb, "y": held}));
     let (id, about) = if karis {
-        ("glow.down_karis@1", "Glow's first downsample: 13 bilinear taps in five boxes, each tap weighted within its box by 1 ÷ (1 + its luminance) (the Karis average), to half size.")
+        ("glow.down_karis@1", "Glow's first downsample: 13 bilinear taps in five boxes, each tap weighted within its box by 1 ÷ (1 + its exposed luminance) (the Karis average), to half size.")
     } else {
         ("glow.down@1", "Glow's downsample: 13 bilinear taps in five boxes, the centre box half the weight, to half size.")
     };
@@ -299,6 +300,7 @@ pub fn down(karis: bool) -> Value {
         json!({
             "src": texture("core", "color", "texture"),
             "cut": param("bloom.cut", "f32", json!(0.0), [0.0, 1e9]),
+            "exposure": param("bloom.exposure", "f32", json!(1.0), [0.0, 1e9]),
         })
     } else {
         json!({"src": texture("core", "color", "texture")})

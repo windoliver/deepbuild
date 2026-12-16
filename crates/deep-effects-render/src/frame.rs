@@ -162,8 +162,8 @@ fn upsample_group(
     })
 }
 
-fn make(device: &Device, size: [u32; 2]) -> wgpu::TextureView {
-    target(device, "effects chain", size).counted_view(&Default::default())
+fn make(device: &Device, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::TextureView {
+    target(device, "effects chain", size, format).counted_view(&Default::default())
 }
 
 impl Effects {
@@ -174,6 +174,7 @@ impl Effects {
             profiler: None,
             runners: BTreeMap::new(),
             targets: Vec::new(),
+            linear: LINEAR,
             used: 0,
             crop: None,
             bound: Vec::new(),
@@ -227,13 +228,14 @@ impl Effects {
             off_by_two: self.planted.off_by_two,
             ..Options::default()
         };
+        let linear = self.linear;
         self.runners
             .entry(id.to_string())
             .or_insert_with(|| {
                 Arc::new(Runner::new(
                     &device.device,
                     stage(id, karis, options),
-                    LINEAR,
+                    linear,
                 ))
             })
             .clone()
@@ -242,10 +244,11 @@ impl Effects {
     fn target(&mut self, device: &Device, i: usize, size: [u32; 2]) -> wgpu::TextureView {
         self.used = self.used.max(i + 1);
         while self.targets.len() <= i {
-            self.targets.push(([0, 0], make(device, [1, 1])));
+            self.targets
+                .push(([0, 0], make(device, [1, 1], self.linear)));
         }
         if self.targets[i].0 != size {
-            self.targets[i] = (size, make(device, size));
+            self.targets[i] = (size, make(device, size, self.linear));
         }
         self.targets[i].1.clone()
     }
@@ -469,7 +472,7 @@ impl Effects {
         // A half-resolution puff draws into a half-size target, filtered up into `target` (#1173).
         let small = (s.half && !self.planted.block_copy && counting.is_none()).then(|| {
             if self.half.as_ref().is_none_or(|(k, _)| *k != size) {
-                self.half = Some((size, make(device, size.map(|n| n.div_ceil(2)))));
+                self.half = Some((size, make(device, size.map(|n| n.div_ceil(2)), LINEAR)));
             }
             self.half.as_ref().expect("made above").1.clone()
         });
@@ -891,7 +894,7 @@ impl Effects {
     /// upsample's add over a cleared target samples each texel at its centre).
     fn checks_job(&mut self, device: &Device, cur: &wgpu::TextureView, size: [u32; 2]) -> Job {
         if self.checks.as_ref().is_none_or(|c| c.0 != size) {
-            let tex = target(device, "effects checks", size);
+            let tex = target(device, "effects checks", size, LINEAR);
             let view = tex.counted_view(&Default::default());
             self.checks = Some((size, tex, view));
         }
@@ -969,6 +972,7 @@ impl Post for Effects {
         };
         let mut jobs: Vec<(String, Job)> = Vec::new();
         let mut cur = frame.linear.clone();
+        self.linear = cur.texture().format();
         let mut next = 1usize;
         self.used = 0;
         self.crop = frame.crop;
