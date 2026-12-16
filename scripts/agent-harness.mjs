@@ -287,9 +287,9 @@ async function run(options, scenario, agent = options.agent) {
     // A command run through a pipe exits as the pipe's last command, so a failing test run would read as passing.
     if (wiki) {
       const servers = (() => { try { return JSON.parse(readFileSync(join(env.HOME ?? homedir(), '.claude.json'), 'utf8')).mcpServers; } catch { return undefined; } })();
-      if (!servers?.deep) return finish({ reason: 'BLOCKED: no deep MCP server in ~/.claude.json; run deep setup first', workdir: realpathSync(work) });
+      if (!servers?.deepbuild) return finish({ reason: 'BLOCKED: no deepbuild MCP server in ~/.claude.json; run deep setup first', workdir: realpathSync(work) });
       const mcp = join(dir, 'mcp.json');
-      writeFileSync(mcp, JSON.stringify({ mcpServers: { deep: servers.deep } }));
+      writeFileSync(mcp, JSON.stringify({ mcpServers: { deep: servers.deepbuild } }));
       const tools = 'Bash,Read,Edit,Write,mcp__deep__deep_search,mcp__deep__deep_propose';
       env.ENABLE_TOOL_SEARCH = 'false';
       args.push('--mcp-config', mcp, '--tools', tools, '--allowedTools', tools, '--append-system-prompt', SCRIPTED);
