@@ -102,9 +102,7 @@ impl Draw {
         p: &Played,
         size: [u32; 2],
         #[cfg_attr(not(feature = "full"), allow(unused_variables))] maps: &Maps,
-        #[cfg_attr(not(feature = "full"), allow(unused_variables))] viewed: Option<
-            &deep_canvas::camera::Pose,
-        >,
+        viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Frame {
         let px = size.map(|v| v.clamp(1, 8192) as u16);
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
@@ -116,14 +114,29 @@ impl Draw {
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
         }
         Frame::Pixels(
-            self.layers(p, px, Some(p.ground))
+            self.layers(p, px, Some(p.ground), viewed)
                 .unwrap_or_else(|| fill([r, g, b, 255])),
         )
     }
 
     /// The session's 2D writer layers at `px`, over `ground` when given.
-    fn layers(&mut self, p: &Played, px: [u16; 2], ground: Option<[u8; 3]>) -> Option<Vec<u8>> {
-        let painted = p.painted()?;
+    fn layers(
+        &mut self,
+        p: &Played,
+        px: [u16; 2],
+        ground: Option<[u8; 3]>,
+        viewed: Option<&deep_canvas::camera::Pose>,
+    ) -> Option<Vec<u8>> {
+        let mut painted = p.painted()?;
+        let own = painted.camera.is_some() || p.document().get("camera").is_none();
+        if let Some(pose) = viewed.filter(|_| own) {
+            let [w, h] = painted.size;
+            painted.camera = Some(deep_canvas_marks::drawn::View {
+                target: [pose.target[0], pose.target[1]],
+                k: w / pose.view_width,
+                center: [w / 2.0, h / 2.0],
+            });
+        }
         let drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
         Some(self.renderer.raster(&drawn, px, ground))
     }

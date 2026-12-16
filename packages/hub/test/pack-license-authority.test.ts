@@ -14,7 +14,7 @@ beforeAll(async () => {
 }, 600_000);
 it('#1820 CC-BY license terms cannot be stored as a manifest claim of CC0 with no attribution', async () => {
   const args = { op: 'fetch', pack: 'fixture/attributed@1.0.0', asset: a.path };
-  const before = (await asks(w)).length;
+  const before = (await asks(w, 'authority')).length;
   let got = await job(w, args);
   if (got.value.status === 'held') {
     const raised = await newAsks(w, before, 'authority');

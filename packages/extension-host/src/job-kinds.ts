@@ -18,6 +18,8 @@ export interface JobKind {
   output_checks: string[];
   checks_when?: Record<string, string>;
   input_checks?: string[];
+  refusals?: string[];
+  honoured?: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
   runner?: boolean;
@@ -44,6 +46,7 @@ export interface JobTool {
   license?: { name: string; allows: ('export' | 'report' | 'post')[] };
   timeout_s?: number;
   decodes?: boolean;
+  honours?: string[];
 }
 export interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
 /**
@@ -168,6 +171,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const checksWhen = k.checks_when;
   if (checksWhen !== undefined && !(isPlain(checksWhen) && Object.entries(checksWhen).every(([c, w]) => k.output_checks!.includes(c) && typeof w === 'string' && ['boolean', 'object'].includes(String(flags[w]?.type))))) throw Error(`the job kind ${kind}'s checks_when is {check: param}: an output check of the kind that runs only when that boolean of its params is true or that object of them is given`);
   if (k.input_checks !== undefined && !(Array.isArray(k.input_checks) && k.input_checks.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists its input checks by check kind`);
+  if (k.refusals !== undefined && !(Array.isArray(k.refusals) && k.refusals.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists the checks that refuse a job by check kind`);
+  if (k.honoured !== undefined && !(Array.isArray(k.honoured) && k.honoured.every((f) => typeof f === 'string' && Object.hasOwn(flags, f)))) throw Error(`the job kind ${kind}'s honoured names fields of its params a tool must state it honours`);
   const core = isPlain(k.qualification) ? k.qualification.core : undefined;
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
@@ -223,6 +228,7 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   if (t.license !== undefined && !(isPlain(t.license) && typeof t.license.name === 'string' && !!t.license.name && Array.isArray(t.license.allows) && t.license.allows.every((a) => a === 'export' || a === 'report' || a === 'post'))) throw Error(`${t.tool}'s license is {name, allows}: the licence its provider gives what it makes, as an SPDX ID or LicenseRef, and what it allows of export, report and post`);
   if (t.decodes !== undefined && !(t.decodes === true && run.dir !== undefined)) throw Error(`${t.tool}'s decodes is true for a tool of its package's own files, which may ask the hub's decode worker for the frames of a file it wrote`);
   if (t.timeout_s !== undefined && !(typeof t.timeout_s === 'number' && t.timeout_s > 0 && t.timeout_s <= 3600)) throw Error(`${t.tool}'s timeout_s is how long one run may take, in seconds, up to an hour`);
+  if (t.honours !== undefined && !(Array.isArray(t.honours) && t.honours.every((f) => typeof f === 'string' && !!f))) throw Error(`${t.tool}'s honours names the fields of ${kind}'s params it honours`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
   if (t.may_write !== undefined && !(Array.isArray(t.may_write) && t.may_write.length && t.may_write.every((o) => typeof o === 'string' && !!o && !(t.outputs as unknown[] | undefined)?.includes(o)))) throw Error(`${t.tool}'s may_write names the outputs of ${kind} it writes only when its input holds them, at least one, none of them in its outputs`);
   return plain(t) as unknown as JobTool;
