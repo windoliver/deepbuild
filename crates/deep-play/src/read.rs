@@ -46,7 +46,10 @@ pub fn item_value(
             }
             at_field(&at, rest)?.clone()
         }
-        _ => at_field(&val.as_typed::<Fields>()?.to_json(), rest)?.clone(),
+        _ => {
+            let fields = val.as_typed::<Fields>()?;
+            at_field(&fields.to_json_of(rest.split('/').next()?), rest)?.clone()
+        }
     };
     Some((value, keys))
 }
