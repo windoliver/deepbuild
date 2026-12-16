@@ -109,6 +109,7 @@ impl Shipped {
 }
 
 thread_local! {
+    // cache: entries one per row of the terminal screen last drawn, bytes each row's text
     static DRAWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
