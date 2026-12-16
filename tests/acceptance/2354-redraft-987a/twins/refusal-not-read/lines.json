@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/card.rs": [
+    {
+      "find": [
+        "                for event in since {"
+      ],
+      "wrong": [
+        "                for event in since.into_iter().take(0) {"
+      ]
+    }
+  ]
+}

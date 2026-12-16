@@ -7,12 +7,12 @@ const FOUND = 0.9;
 const WIDE = 0.5;
 const SCALES = [0, -1, 1, -2, 2, -3, 3];
 const TIE = 1e-12;
-const CLEAR = -1;
+export const CLEAR = -1;
 
-const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+export const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hexOf = (r, g, b) => `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 
-function frameOf(png, frame = 0) {
+export function frameOf(png, frame = 0) {
   const image = decodePng(png);
   const count = image.width % image.height === 0 ? image.width / image.height : 1;
   if (frame >= count) throw new Error(`edit.frame ${frame} isn't a frame of the source, which holds ${count}`);
@@ -22,7 +22,7 @@ function frameOf(png, frame = 0) {
   return { width, height: image.height, data };
 }
 
-function keyOf({ data }) {
+export function keyOf({ data }) {
   const held = new Set();
   for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 128) held.add(hexOf(data[i], data[i + 1], data[i + 2]));
   const named = KEYS.find((k) => !held.has(k));
@@ -30,7 +30,7 @@ function keyOf({ data }) {
   for (let c = 0; ; c++) if (!held.has(hexOf(c >> 16, (c >> 8) & 255, c & 255))) return hexOf(c >> 16, (c >> 8) & 255, c & 255);
 }
 
-const canvasOf = (src, [left, top, right, bottom]) => ({ cols: left + src.width + right, rows: top + src.height + bottom, left, top });
+export const canvasOf = (src, [left, top, right, bottom]) => ({ cols: left + src.width + right, rows: top + src.height + bottom, left, top });
 
 export function requestOf(source, { frame = 0, room = [0, 0, 0, 0], plant } = {}) {
   const src = frameOf(source, frame);
@@ -54,7 +54,7 @@ export function requestOf(source, { frame = 0, room = [0, 0, 0, 0], plant } = {}
   return { bytes: pinnedRgba(width, height, rgba), k, key, cols, rows };
 }
 
-function stepOf(palette, key) {
+export function stepOf(palette, key) {
   const labs = [rgbOf(key), ...palette.map(rgbOf)].map(([r, g, b]) => oklab(r, g, b));
   const seen = new Map();
   return (r, g, b, a) => {
@@ -75,7 +75,7 @@ function stepOf(palette, key) {
   };
 }
 
-function indexed(image, step) {
+export function indexed(image, step) {
   const out = new Int16Array(image.width * image.height);
   for (let p = 0, at = 0; p < out.length; p++, at += 4) out[p] = step(image.data[at], image.data[at + 1], image.data[at + 2], image.data[at + 3]);
   return out;
@@ -87,7 +87,7 @@ function centres(cells, side, scale) {
   return out;
 }
 
-function readingOf(result, src, own, canvas) {
+export function readingOf(result, src, own, canvas) {
   const { cols, rows, left, top } = canvas;
   let best = { equal: -1 };
   for (const scale of SCALES) {
@@ -106,7 +106,7 @@ function readingOf(result, src, own, canvas) {
           if (read === own[y * src.width + x]) equal++;
         }
       }
-      if (equal > best.equal) best = { equal, xs, ys, ox, oy };
+      if (equal > best.equal) best = { equal, xs, ys, ox, oy, scale };
     }
   }
   const read = new Int16Array(cols * rows);
@@ -116,7 +116,7 @@ function readingOf(result, src, own, canvas) {
       read[cy * cols + cx] = px < 0 || py < 0 || px >= result.width || py >= result.height ? CLEAR : result.index[py * result.width + px];
     }
   }
-  return { found: best.equal / (src.width * src.height), read };
+  return { found: best.equal / (src.width * src.height), read, scale: best.scale, place: [best.ox, best.oy] };
 }
 
 function takenOf(read, own, src, canvas, region, plant) {

@@ -589,6 +589,54 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/motion_04_bloom.wasm"),
     ),
     (
+        "physics_01_ferry.json",
+        include_bytes!("../../gallery/physics_01_ferry.json"),
+    ),
+    (
+        "physics_01_ferry.wat",
+        include_bytes!("../../gallery/physics_01_ferry.wat"),
+    ),
+    (
+        "physics_01_ferry.wasm",
+        include_bytes!("../../gallery/physics_01_ferry.wasm"),
+    ),
+    (
+        "physics_02_gap.json",
+        include_bytes!("../../gallery/physics_02_gap.json"),
+    ),
+    (
+        "physics_02_gap.wat",
+        include_bytes!("../../gallery/physics_02_gap.wat"),
+    ),
+    (
+        "physics_02_gap.wasm",
+        include_bytes!("../../gallery/physics_02_gap.wasm"),
+    ),
+    (
+        "physics_03_park.json",
+        include_bytes!("../../gallery/physics_03_park.json"),
+    ),
+    (
+        "physics_03_park.wat",
+        include_bytes!("../../gallery/physics_03_park.wat"),
+    ),
+    (
+        "physics_03_park.wasm",
+        include_bytes!("../../gallery/physics_03_park.wasm"),
+    ),
+    (
+        "physics_04_breakout.json",
+        include_bytes!("../../gallery/physics_04_breakout.json"),
+    ),
+    (
+        "physics_04_breakout.wat",
+        include_bytes!("../../gallery/physics_04_breakout.wat"),
+    ),
+    (
+        "physics_04_breakout.wasm",
+        include_bytes!("../../gallery/physics_04_breakout.wasm"),
+    ),
+    (
         "effects_01_forge.json",
         include_bytes!("../../gallery/effects_01_forge.json"),
     ),
@@ -637,52 +685,52 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/effects_04_aurora.wasm"),
     ),
     (
-        "physics_01_ferry.json",
-        include_bytes!("../../gallery/physics_01_ferry.json"),
+        "net_01_tug.json",
+        include_bytes!("../../gallery/net_01_tug.json"),
     ),
     (
-        "physics_01_ferry.wat",
-        include_bytes!("../../gallery/physics_01_ferry.wat"),
+        "net_01_tug.wat",
+        include_bytes!("../../gallery/net_01_tug.wat"),
     ),
     (
-        "physics_01_ferry.wasm",
-        include_bytes!("../../gallery/physics_01_ferry.wasm"),
+        "net_01_tug.wasm",
+        include_bytes!("../../gallery/net_01_tug.wasm"),
     ),
     (
-        "physics_02_gap.json",
-        include_bytes!("../../gallery/physics_02_gap.json"),
+        "net_02_sprint.json",
+        include_bytes!("../../gallery/net_02_sprint.json"),
     ),
     (
-        "physics_02_gap.wat",
-        include_bytes!("../../gallery/physics_02_gap.wat"),
+        "net_02_sprint.wat",
+        include_bytes!("../../gallery/net_02_sprint.wat"),
     ),
     (
-        "physics_02_gap.wasm",
-        include_bytes!("../../gallery/physics_02_gap.wasm"),
+        "net_02_sprint.wasm",
+        include_bytes!("../../gallery/net_02_sprint.wasm"),
     ),
     (
-        "physics_03_park.json",
-        include_bytes!("../../gallery/physics_03_park.json"),
+        "net_03_buzz.json",
+        include_bytes!("../../gallery/net_03_buzz.json"),
     ),
     (
-        "physics_03_park.wat",
-        include_bytes!("../../gallery/physics_03_park.wat"),
+        "net_03_buzz.wat",
+        include_bytes!("../../gallery/net_03_buzz.wat"),
     ),
     (
-        "physics_03_park.wasm",
-        include_bytes!("../../gallery/physics_03_park.wasm"),
+        "net_03_buzz.wasm",
+        include_bytes!("../../gallery/net_03_buzz.wasm"),
     ),
     (
-        "physics_04_breakout.json",
-        include_bytes!("../../gallery/physics_04_breakout.json"),
+        "net_04_vault.json",
+        include_bytes!("../../gallery/net_04_vault.json"),
     ),
     (
-        "physics_04_breakout.wat",
-        include_bytes!("../../gallery/physics_04_breakout.wat"),
+        "net_04_vault.wat",
+        include_bytes!("../../gallery/net_04_vault.wat"),
     ),
     (
-        "physics_04_breakout.wasm",
-        include_bytes!("../../gallery/physics_04_breakout.wasm"),
+        "net_04_vault.wasm",
+        include_bytes!("../../gallery/net_04_vault.wasm"),
     ),
 ];
 
