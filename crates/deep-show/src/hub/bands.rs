@@ -40,7 +40,7 @@ impl Hub<'_> {
             }
             let shown = match self.shown(doc) {
                 Some(k) => Some(self.shared[doc].at(k).0),
-                None => self.current(doc).map(|r| Cow::Borrowed(&r.doc)),
+                None => self.current(doc).map(|r| Cow::Borrowed(&*r.doc)),
             };
             let layers = shown.as_ref().and_then(|d| d["layers"].as_object());
             for (layer, entry) in layers.into_iter().flatten() {

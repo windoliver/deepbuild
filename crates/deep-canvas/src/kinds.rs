@@ -376,7 +376,7 @@ fn camera() -> Entry {
                 json_param("shift", "[x, y] (fractions of the view)", json!([0, 0])),
                 json_param(
                     "user",
-                    "{turn | tilt | zoom_rate: f32, pitch | yaw: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds | margin | edge}, zoom_at?: pointer | center}",
+                    "{turn | tilt | zoom_rate: f32, pitch | yaw: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye | orbit | free, pan?: {bounds | margin | edge, on?: view | ground}, zoom_at?: pointer | center, drag?: turn | pan, fling?: {decay: s}, idle_turn?: {after: s, rate: deg/s}, move?: orbit | walk {eye | radius: m, speed: m/s} | fly {speed: m/s, roll?: bool}}",
                     json!({}),
                 ),
                 json_param(

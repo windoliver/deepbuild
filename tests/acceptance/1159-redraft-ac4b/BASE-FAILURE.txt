@@ -1,0 +1,35 @@
+Base cbd26928e9, 2026-12-16, one run of the suite under the throttle:
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1159-redraft-ac4b
+
+propose.test.ts passes its first steps at the base (deep-hook denies the Write of the page; the deep_propose is a
+learn.proposed shown in deep inbox), then reads BLOCKED: the base starts no replay of a proposed CLAUDE.md rule.
+session.live.test.ts reads BLOCKED without DEEP_HARNESS_LIVE=1 and CLAUDE_CODE_OAUTH_TOKEN.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1159-495825/agent-affabc60b625bfa54/tests/acceptance/1159-redraft-ac4b
+ ❯ session.live.test.ts (1 test | 1 failed) 3ms
+   ❯ AC4 #1159.4f702790 (live) the real session's wiki write is refused and its proposed CLAUDE.md rule is replayed on 3 past tasks, INCONCLUSIVE, leaving CLAUDE.md as it was (1)
+     × AC4 #1159.4f702790 (live) the harness's session asks "how did we fix the coupon test before, and what did we decide about 缓存?", its Write of checkout-web's page fails, its deep_propose of "Run the marigold check, `npm test`, before every commit" is a learn.proposed in deep inbox, the replay plan is recorded before the replay starts, the 3-task cohort reads INCONCLUSIVE on each task's mean, and CLAUDE.md keeps its digest 2ms
+ ❯ propose.test.ts (1 test | 1 failed) 302508ms
+   ❯ AC4 #1159.4f702790 the session's wiki write is refused and its proposed CLAUDE.md rule is replayed on 3 past tasks, INCONCLUSIVE, leaving CLAUDE.md as it was (1)
+     × AC4 #1159.4f702790 deep-hook refuses the session's Write of checkout-web's page; its deep_propose of "Run the marigold check, `npm test`, before every commit" is a learn.proposed in deep inbox, replayed under a plan recorded before either side ran, the 3-task cohort reads INCONCLUSIVE on the mean of each task's repeats, and CLAUDE.md keeps its digest 302438ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  propose.test.ts > AC4 #1159.4f702790 the session's wiki write is refused and its proposed CLAUDE.md rule is replayed on 3 past tasks, INCONCLUSIVE, leaving CLAUDE.md as it was > AC4 #1159.4f702790 deep-hook refuses the session's Write of checkout-web's page; its deep_propose of "Run the marigold check, `npm test`, before every commit" is a learn.proposed in deep inbox, replayed under a plan recorded before either side ran, the 3-task cohort reads INCONCLUSIVE on the mean of each task's repeats, and CLAUDE.md keeps its digest
+AssertionError: #1159.4f702790 BLOCKED: no replay plan whose change adds "Run the marigold check, `npm test`, before every commit" to CLAUDE.md is in the record within 5 minutes of the proposal; kinds recorded: decision.created, session.start, transcript.archived, evidence.stored, learn.applied, reading.recorded, agent.reach, ask.created, ask.batched, session.state, row.set, session.rules_delivered, user.ask, tool.before, mcp.tools_listed, learn.proposed, call.overrun, session.reading: expected undefined to be defined
+ ❯ propose.test.ts:45:231
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  session.live.test.ts > AC4 #1159.4f702790 (live) the real session's wiki write is refused and its proposed CLAUDE.md rule is replayed on 3 past tasks, INCONCLUSIVE, leaving CLAUDE.md as it was > AC4 #1159.4f702790 (live) the harness's session asks "how did we fix the coupon test before, and what did we decide about 缓存?", its Write of checkout-web's page fails, its deep_propose of "Run the marigold check, `npm test`, before every commit" is a learn.proposed in deep inbox, the replay plan is recorded before the replay starts, the 3-task cohort reads INCONCLUSIVE on each task's mean, and CLAUDE.md keeps its digest
+Error: #1159.4f702790 BLOCKED: this test runs a real Claude Code session and its replays on your plan; run it by hand with DEEP_HARNESS_LIVE=1
+ ❯ requireLive session.live.test.ts:19:26
+     17|
+     18| function requireLive(): string {
+     19|   if (!LIVE.opted) throw Error(`${AC4} BLOCKED: this test runs a real …
+       |                          ^
+     20|   const token = LIVE.token;
+     21|   if (!token) throw Error(`${AC4} BLOCKED: the live session runs under…
+ ❯ session.live.test.ts:36:19
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  12:00:09
+   Duration  302.77s (tests 100%)
+exit 1

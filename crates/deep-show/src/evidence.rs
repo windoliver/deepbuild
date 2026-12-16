@@ -32,6 +32,36 @@ pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     Ok(sha)
 }
 
+pub fn keep_pictures(root: &Path, kind: &str, rows: &mut [serde_json::Value]) {
+    use deep_canvas_scene3d::building::plan;
+    let names: &[&str] = if kind == plan::KIND {
+        &plan::PICTURES
+    } else {
+        &[]
+    };
+    for row in rows {
+        for name in names {
+            let png = row
+                .get(*name)
+                .and_then(serde_json::Value::as_str)
+                .and_then(deep_canvas::base64::decode)
+                .and_then(|png| image::load_from_memory(&png).ok())
+                .map(|png| png.to_rgb8());
+            if let Some(png) = png {
+                let mut bytes = Vec::new();
+                let written = png.write_to(
+                    &mut std::io::Cursor::new(&mut bytes),
+                    image::ImageFormat::Png,
+                );
+                row[*name] = match written {
+                    Ok(()) => put(root, &bytes).map_or(serde_json::Value::Null, |sha| sha.into()),
+                    Err(_) => serde_json::Value::Null,
+                };
+            }
+        }
+    }
+}
+
 /// Whether bytes are kept under `sha` (#1172), unread.
 pub fn has(root: &Path, sha: &str) -> bool {
     deep_canvas::stored::is_name(sha) && file_of(root, sha).exists()

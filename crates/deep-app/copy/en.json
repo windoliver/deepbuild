@@ -534,6 +534,7 @@
     "other": "{0} asks need you"
   },
   "views.asks_with_a_deadline": "Asks with a deadline",
+  "views.asset_missing": "asset_missing: {0}",
   "views.bad_look": "bad_look: {0}",
   "views.by_handle": " · {0} by handle",
   "views.call_unseen": "“{0}” answered unseen",
@@ -593,6 +594,7 @@
   "views.terminal": "Terminal",
   "views.tokens": "{0} tokens",
   "views.tokens_head": "Tokens",
+  "views.unreadable_image": "unreadable_image: {0}",
   "views.untitled_task": "Untitled task",
   "views.waiting_for_you": "Waiting for you",
   "views.waits_first_session": "Waits for its first session",

@@ -1,0 +1,10 @@
+{
+  "crates/deep-show/src/window.rs": [
+    {
+      "find": [
+        "                    hub.axes_onto(&panel_id, &mut drawn, drawn_size);"
+      ],
+      "wrong": []
+    }
+  ]
+}

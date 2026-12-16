@@ -13,6 +13,8 @@ const EASE: f64 = 0.4;
 pub(crate) struct Viewer {
     held: BTreeMap<String, Value>,
     pub(super) followed: i64,
+    settled: i64,
+    solids: Option<String>,
 }
 
 struct Jump {
@@ -98,6 +100,7 @@ impl Hub<'_> {
 
     pub(crate) fn settle_camera(&mut self, panel: &str, at: i64) {
         self.follow_until(panel, at);
+        self.keys_left(panel, at);
         let gliding = self
             .scopes
             .get(panel)
@@ -105,10 +108,91 @@ impl Hub<'_> {
         let Some((doc, _)) = self.panel_document(panel).filter(|_| gliding) else {
             return;
         };
+        let since = self.scopes.get(panel).map_or(at, |s| s.camera.settled);
+        if let Some((grid, lead)) = self.latches(panel) {
+            let mut vsync = grid.vsync_from(since + lead + 1);
+            while vsync - lead < at {
+                if let Some(scope) = self.scopes.get_mut(panel) {
+                    scope.scope.settle(&doc, vsync - lead);
+                }
+                self.camera_seen(panel, vsync - lead);
+                vsync += grid.period;
+            }
+        }
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.scope.settle(&doc, at);
+            scope.camera.settled = at;
         }
         self.camera_seen(panel, at);
+    }
+
+    fn keys_here(&self, panel: &str) -> bool {
+        self.ring_focus().is_none_or(|focus| focus == panel)
+    }
+
+    fn keys_left(&mut self, panel: &str, at: i64) {
+        if self.placement.holds_key(panel) && self.keys_here(panel) {
+            return;
+        }
+        let held = self
+            .scopes
+            .get(panel)
+            .is_some_and(|s| s.scope.walking_keys());
+        let (Some((doc, _)), true) = (self.panel_document(panel), held) else {
+            return;
+        };
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.scope.nav_blur(&doc, at);
+        }
+        self.camera_seen(panel, at);
+    }
+
+    pub(crate) fn walk_key(
+        &mut self,
+        panel: &str,
+        doc: &Value,
+        g: &crate::points::Gesture,
+        serial: u64,
+    ) -> Option<Value> {
+        let code = g.action.code.clone()?;
+        let now = self.now;
+        if !self.scopes.get(panel)?.scope.walks_or_flies() || !self.keys_here(panel) {
+            return None;
+        }
+        self.walk_solids(panel, now);
+        let scope = self.scopes.get_mut(panel)?;
+        if !scope.scope.nav_key(doc, now, &code, !g.action.up) {
+            return None;
+        }
+        scope.camera.settled = scope.camera.settled.max(now);
+        self.camera_seen(panel, now);
+        Some(
+            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
+        )
+    }
+
+    fn walk_solids(&mut self, panel: &str, t: i64) {
+        let Some(doc) = self.panel_doc(panel) else {
+            return;
+        };
+        let rev = self.current(&doc).map(|r| format!("{doc}@{}", r.rev));
+        if rev.is_none()
+            || self
+                .scopes
+                .get(panel)
+                .is_none_or(|s| s.camera.solids == rev)
+        {
+            return;
+        }
+        let Ok(Some((scene, _))) = self.scene_at(panel, &doc, t) else {
+            return;
+        };
+        let meshes = deep_canvas_scene3d::follow::meshes(&scene);
+        let boxes = meshes.into_iter().map(|(_, b)| b).collect();
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.scope.solids(boxes);
+            scope.camera.solids = rev;
+        }
     }
 
     pub(crate) fn advance_cameras(&mut self, at: i64) {

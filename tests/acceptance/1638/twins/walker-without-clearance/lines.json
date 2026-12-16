@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/scope/nav.rs": [
+    {
+      "find": [
+        "                let at = crate::nav::walk(&self.nav.solids, pose.position, reach, eye, radius);"
+      ],
+      "wrong": [
+        "                let at = crate::nav::walk(&[], pose.position, reach, eye, radius);"
+      ]
+    }
+  ]
+}

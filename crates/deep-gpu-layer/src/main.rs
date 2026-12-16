@@ -175,6 +175,7 @@ pub enum Planted {
     /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
     LightSumClamped,
     ExposureAfterToneMap,
+    ExposedHalfBeforeExposure,
     OrthoCameraSnapsToGrid,
     ShadesByLocalTangent,
     ShadowBrightens,
@@ -324,6 +325,7 @@ pub enum Planted {
     WaterBelowTintByDepth,
     /// #3034: the water's surface from below showing what is above it at every angle.
     WaterBelowSkyAtEveryAngle,
+    WaterPlanarMirror,
     /// #290's wrong hidden views (tests/acceptance/290/README.md: Planted programs).
     HiddenViewDrawsWhereVisible,
     HiddenViewWithoutOwnDepth,
@@ -742,6 +744,7 @@ impl Planted {
             "allocates_each_frame" => Planted::AllocatesEachFrame,
             "light_sum_clamped" => Planted::LightSumClamped,
             "exposure_after_tone_map" => Planted::ExposureAfterToneMap,
+            "exposed_half_before_exposure" => Planted::ExposedHalfBeforeExposure,
             "ortho_camera_snaps_to_grid" => Planted::OrthoCameraSnapsToGrid,
             "shades_by_local_tangent" => Planted::ShadesByLocalTangent,
             "shadow_brightens" => Planted::ShadowBrightens,
@@ -867,6 +870,7 @@ impl Planted {
             "water_below_ior_one" => Planted::WaterBelowIorOne,
             "water_below_tint_by_depth" => Planted::WaterBelowTintByDepth,
             "water_below_sky_at_every_angle" => Planted::WaterBelowSkyAtEveryAngle,
+            "water_planar_mirror" => Planted::WaterPlanarMirror,
             "hidden_view_draws_where_visible" => Planted::HiddenViewDrawsWhereVisible,
             "hidden_view_without_own_depth" => Planted::HiddenViewWithoutOwnDepth,
             "hidden_view_writes_ids" => Planted::HiddenViewWritesIds,

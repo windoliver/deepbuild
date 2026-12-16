@@ -4485,7 +4485,7 @@ mod kinds;
 mod placed;
 mod scopes;
 mod text_reads;
-pub use kinds::{module_of, DATA_KINDS, KINDS};
+pub use kinds::{items_2d, module_of, DATA_KINDS, KINDS};
 use placed::*;
 use scopes::{ancestor_scope, clip_of, is_under, scopes_of};
 use text_reads::flow_of;

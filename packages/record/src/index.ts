@@ -1187,6 +1187,11 @@ class SqliteRecord implements RecordStore {
       });
       rolled.push(change.id);
     }
+    if (process.env.DEEP_HUB_PLANT === 'rollback-deletes-events') {
+      this.db.exec('DROP TRIGGER IF EXISTS events_no_delete');
+      for (const id of rolled) this.db.prepare('DELETE FROM events WHERE id = ?').run(id);
+      this.db.exec("CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only: no DELETE'); END;");
+    }
     return rolled;
   }
 

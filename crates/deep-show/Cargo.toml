@@ -325,7 +325,9 @@ test-input-ladder-kind = []
 test-data-ladder-kind = []
 test-cells-ladder-kind = []
 test-motion-ladder-kind = []
+test-physics-ladder-kind = []
 test-effects-ladder-kind = []
+test-net-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.
@@ -473,6 +475,27 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = ["
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "CMSync", "CMTime", "CMFormatDescription", "objc2-core-video"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
 objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageProperties"] }
+
+# Issue #2658: the acceptance tests, written blind in tests/acceptance/2658 (README there).
+[[test]]
+name = "acceptance_2658_render_back_heap"
+path = "../../tests/acceptance/2658/render_back_heap.rs"
+
+[[test]]
+name = "acceptance_2658_motion_program"
+path = "../../tests/acceptance/2658/motion_program.rs"
+
+[[test]]
+name = "acceptance_2658_presented_faces"
+path = "../../tests/acceptance/2658/presented_faces.rs"
+
+[[test]]
+name = "acceptance_2658_redraft_ac2a_motion_per_size"
+path = "../../tests/acceptance/2658-redraft-ac2a/motion_per_size.rs"
+
+[[test]]
+name = "acceptance_2658_redraft_ac2b"
+path = "../../tests/acceptance/2658-redraft-ac2b/compiles_per_size.rs"
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
 [[test]]

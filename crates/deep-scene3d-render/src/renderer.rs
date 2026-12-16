@@ -224,6 +224,7 @@ pub struct Renderer {
     pub(super) foam: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
     /// #968: view3d's `normal` target while a frame asks for it: the water's shaded normal.
     pub(super) normal: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
+    pub(super) reflection_hit: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
     /// The pass resolving the geometry pass's object IDs and depth (#1173), and the planted
     /// resolve_accumulates_frames' blend of the previous frame.
     pub(super) resolve: wgpu::RenderPipeline,

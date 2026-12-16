@@ -68,6 +68,14 @@ pub fn ease_in_out_cubic(s: f64) -> f64 {
 pub enum Pivot {
     Target,
     Eye,
+    Free,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Move {
+    Orbit,
+    Walk { eye: f64, radius: f64, speed: f64 },
+    Fly { speed: f64, roll: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +134,12 @@ pub struct User {
     /// a wheel up (negative) zooms in.
     pub zoom_rate: f64,
     pub pan_edge: Option<Edge>,
+    pub fling: Option<f64>,
+    pub idle_turn: Option<[f64; 2]>,
+    pub moves: Move,
+    pub pan_ground: bool,
+    pub drag_pan: bool,
+    pub written: bool,
 }
 
 /// A `camera@1` item's fields as read from its params.
@@ -166,7 +180,10 @@ pub struct Offsets {
     /// A pan of the target: in u on the page of a flat document (its z unused), in m in the
     /// view plane of a 3D one.
     pub pan: Vec3,
+    pub turn: [f64; 4],
 }
+
+pub const NO_TURN: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
 
 impl Default for Offsets {
     fn default() -> Self {
@@ -175,6 +192,7 @@ impl Default for Offsets {
             elevation: 0.0,
             zoom: 1.0,
             pan: [0.0, 0.0, 0.0],
+            turn: NO_TURN,
         }
     }
 }
@@ -194,9 +212,29 @@ pub struct Pose {
     pub roll: f64,
     pub flat: bool,
     pub shift: [f64; 2],
+    pub up: Option<Vec3>,
 }
 
 impl Pose {
+    pub fn basis(&self) -> (Vec3, Vec3, Vec3) {
+        if self.flat {
+            return ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]);
+        }
+        self.basis_in_3d()
+    }
+
+    pub fn basis_in_3d(&self) -> (Vec3, Vec3, Vec3) {
+        let forward = normalize(sub(self.target, self.position));
+        let (right, up) = match self.up {
+            Some(up) => {
+                let right = normalize(cross(forward, up));
+                (right, cross(right, forward))
+            }
+            None => screen_basis(forward),
+        };
+        (right, up, forward)
+    }
+
     pub fn to_json(&self) -> Value {
         json!({
             "position": self.position,
@@ -207,6 +245,7 @@ impl Pose {
             "fov": self.fov,
             "view_width": self.view_width,
             "zoom": self.zoom,
+            "up": self.basis().1,
         })
     }
 }
@@ -523,11 +562,15 @@ impl Spec {
                 "yaw",
                 "pan",
                 "zoom_at",
+                "fling",
+                "idle_turn",
+                "move",
+                "drag",
             ],
         )?;
         let pan_path = format!("{user_path}/pan");
         let pan = object(u.get("pan"), &pan_path)?;
-        closed(&pan, &pan_path, &["bounds", "margin", "edge"])?;
+        closed(&pan, &pan_path, &["bounds", "margin", "edge", "on"])?;
         let edge_path = format!("{pan_path}/edge");
         let pan_edge = match pan.get("edge") {
             None | Some(Value::Null) => None,
@@ -552,6 +595,7 @@ impl Spec {
             }
         };
         let user = User {
+            written: !u.is_empty(),
             turn: number_or(u.get("turn"), &format!("{user_path}/turn"), 0.25)?,
             tilt: number_or(u.get("tilt"), &format!("{user_path}/tilt"), 0.25)?,
             pitch: range(u.get("pitch"), &format!("{user_path}/pitch"), [-89.0, 89.0])?,
@@ -559,10 +603,11 @@ impl Spec {
             pivot: match choice(
                 u.get("pivot"),
                 &format!("{user_path}/pivot"),
-                &["target", "eye"],
+                &["target", "eye", "orbit", "free"],
                 "target",
             )? {
                 "eye" => Pivot::Eye,
+                "free" => Pivot::Free,
                 _ => Pivot::Target,
             },
             yaw: range(u.get("yaw"), &format!("{user_path}/yaw"), [-180.0, 180.0])?,
@@ -584,7 +629,32 @@ impl Spec {
             },
             zoom_rate: number_or(u.get("zoom_rate"), &format!("{user_path}/zoom_rate"), 0.005)?,
             pan_edge,
+            fling: crate::nav::fling(u.get("fling"), &format!("{user_path}/fling"))?,
+            idle_turn: crate::nav::idle_turn(
+                u.get("idle_turn"),
+                &format!("{user_path}/idle_turn"),
+            )?,
+            moves: crate::nav::moves(u.get("move"), &format!("{user_path}/move"))?,
+            pan_ground: choice(
+                pan.get("on"),
+                &format!("{pan_path}/on"),
+                &["view", "ground"],
+                "view",
+            )? == "ground",
+            drag_pan: choice(
+                u.get("drag"),
+                &format!("{user_path}/drag"),
+                &["turn", "pan"],
+                "turn",
+            )? == "pan",
         };
+        if user.pivot == Pivot::Free && user.moves != Move::Orbit {
+            return Err(Refused::new(
+                "out_of_range",
+                format!("{user_path}/pivot"),
+                "a free turn is about the target; walk and fly turn about the eye",
+            ));
+        }
         if user.zoom[0] <= 0.0 {
             return Err(Refused::new(
                 "out_of_range",
@@ -906,20 +976,36 @@ impl Spec {
                 roll: self.roll,
                 flat: true,
                 shift: self.shift,
+                up: None,
             };
         }
-        let azimuth = rig.azimuth + offsets.azimuth;
-        let elevation = rig.elevation + offsets.elevation;
-        let direction = orbit_direction(azimuth, elevation);
-        let (position, target, distance, fov) = match self.user.pivot {
+        let mut azimuth = rig.azimuth + offsets.azimuth;
+        let mut elevation = rig.elevation + offsets.elevation;
+        let mut direction = orbit_direction(azimuth, elevation);
+        let mut up = None;
+        if self.user.pivot == Pivot::Free || matches!(self.user.moves, Move::Fly { .. }) {
+            let level = screen_basis(scale(direction, -1.0)).1;
+            direction = crate::nav::rotate(offsets.turn, direction);
+            up = Some(crate::nav::rotate(offsets.turn, level));
+            azimuth = deg(atan2(direction[0], direction[2]));
+            elevation = deg(asin(direction[1].clamp(-1.0, 1.0)));
+        }
+        let pivot = match self.user.moves {
+            Move::Orbit => self.user.pivot,
+            _ => Pivot::Eye,
+        };
+        let (position, target, distance, fov) = match pivot {
             Pivot::Eye => {
                 // The authored eye, written or from the orbit: the same bits on every call.
-                let position = self.position.unwrap_or_else(|| {
+                let mut position = self.position.unwrap_or_else(|| {
                     add(
                         self.target,
                         scale(orbit_direction(rig.azimuth, rig.elevation), rig.distance),
                     )
                 });
+                if self.user.moves != Move::Orbit {
+                    position = add(position, offsets.pan);
+                }
                 let target = sub(position, scale(direction, rig.distance));
                 let fov = if self.perspective() {
                     deg(2.0 * atan(tan(rad(self.fov) / 2.0) / offsets.zoom))
@@ -928,7 +1014,7 @@ impl Spec {
                 };
                 (position, target, rig.distance, fov)
             }
-            Pivot::Target => {
+            Pivot::Target | Pivot::Free => {
                 let distance = rig.distance / offsets.zoom;
                 let target = add(self.target, offsets.pan);
                 let position = add(target, scale(direction, distance));
@@ -953,6 +1039,7 @@ impl Spec {
             roll: self.roll,
             flat: false,
             shift: self.shift,
+            up,
         }
     }
 }
@@ -1055,13 +1142,7 @@ impl Projector {
         } else {
             frame[0] / pose.view_width
         };
-        let (right, up, forward) = if pose.flat {
-            ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0])
-        } else {
-            let forward = normalize(sub(pose.target, pose.position));
-            let (right, up) = screen_basis(forward);
-            (right, up, forward)
-        };
+        let (right, up, forward) = pose.basis();
         let centre = [
             panel[0] / 2.0 + pose.shift[0] * frame[0],
             panel[1] / 2.0 + pose.shift[1] * frame[1],

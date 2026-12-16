@@ -320,12 +320,12 @@ fn parent_of_ribbon(item: &Value) -> Option<&str> {
         .flatten()
 }
 
-fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> Option<V3> {
+fn point(doc: &Value, program: &Program, handle: &str, t: i64) -> Option<V3> {
     let (id, anchor) = match handle.split_once('#') {
         Some((id, a)) => (id, Some(a)),
         None => (handle, None),
     };
-    let item = map.get("items")?.get(id)?;
+    let item = doc.get("items")?.get(id)?;
     let local = match anchor {
         Some(a) => {
             let pos = item.pointer(&format!("/anchors/{a}/pos"))?.as_array()?;
@@ -335,7 +335,7 @@ fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> O
         None => [0.0; 3],
     };
     Some(crate::scene::apply(
-        &crate::scene::world_at(map, program, id, t),
+        &crate::scene::world_at(doc, program, id, t),
         local,
     ))
 }
@@ -356,8 +356,8 @@ fn ribbon(v: &mut View<'_>) -> Result<(), OpError> {
     };
     let value = value_at(&program, derived, t).unwrap_or(p.value);
     let (Some(start), Some(end)) = (
-        point(map, &program, &p.from, t),
-        point(map, &program, &p.to, t),
+        point(doc, &program, &p.from, t),
+        point(doc, &program, &p.to, t),
     ) else {
         return Ok(());
     };

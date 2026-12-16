@@ -1,0 +1,10 @@
+{
+  "#1783.430b3c2a": ["matte_from_id_layer"],
+  "#1783.c1f4f89d": ["matte_ignores_front"],
+  "#1783.ecbe8fe6": ["matte_at_shutter_centre"],
+  "#1783.98bef0f0": ["matte_srgb_curve"],
+  "#1783.a5c29861": ["manifest_by_document_order", "manifest_lacks_value"],
+  "#1783.f7cd5558": ["exr_drops_window_offset"],
+  "#1783.3f5bd301": ["exr_data_window_as_image"],
+  "#1783.c85347d2": []
+}

@@ -220,6 +220,8 @@ export const timed = [
 alone.push('tests/acceptance/33/');
 alone.push('tests/acceptance/1427/');
 byHand.push('tests/acceptance/1427/ac8-budget.live.test.ts');
+byHand.push('tests/acceptance/1159/session.live.test.ts', 'tests/acceptance/1159-redraft-ac2a/slice.live.test.ts', 'tests/acceptance/1159-redraft-ac2b/slice.test.ts',
+  'tests/acceptance/1159-redraft-ac4a/session.live.test.ts', 'tests/acceptance/1159-redraft-ac4b/session.live.test.ts');
 timed.push('tests/acceptance/1427/ac8-budget.live.test.ts');
 alone.push('tests/acceptance/1861/');
 alone.push('tests/acceptance/1550/');
@@ -677,6 +679,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4440/menubar.test.ts', 'tests/acceptance/4440/redraft-ac3-menubar/'],
   ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
   ['tests/acceptance/5130/ac1-lwo-winding.test.ts', 'tests/acceptance/5130-redraft-a/'],
+  ['tests/acceptance/1385/ac7-taste.test.ts', 'tests/acceptance/1385-redraft-ac7/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -812,6 +815,7 @@ redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 redrafted['tests/acceptance/4388/thin.rs'] = 'tests/acceptance/4388-redraft-1927/';
 redrafted['tests/acceptance/4402/ac1-heavy-load.test.mjs'] = 'tests/acceptance/4402-redraft-overhead/';
+redrafted['tests/acceptance/3807/ac6-view-count.test.ts'] = 'tests/acceptance/3807-redraft-ac6/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
 alone.push('tests/acceptance/981/');

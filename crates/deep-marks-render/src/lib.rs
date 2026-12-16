@@ -965,11 +965,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     };
     // #399: the view's label placement at each stop of a camera path, and a series' crosshair.
     if command == "labels" {
-        let placer = match input.get("planted") {
-            None => graphs::Placer::Honest,
-            Some(v) if v == "folds_every_label" => graphs::Placer::FoldsEveryLabel,
-            Some(_) => return None,
-        };
+        let placer = graphs::Placer::named(input.get("planted"))?;
         let stops = input
             .get("path")?
             .as_array()?
@@ -1072,7 +1068,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "font_skips_digest"
                     || p == "font_system_fallback"
                     || p == "applies_image_gamma"
-                    || p == "skips_linear_light" =>
+                    || p == "skips_linear_light"
+                    || p == "spaced_by_centers" =>
             {
                 (Planted::None, false, false)
             }
@@ -1130,6 +1127,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             look,
             config,
             blend_inputs,
+            labels: graphs::Placer::named(input.get("planted")).unwrap_or_default(),
             text_plant: match input.get("planted").and_then(Value::as_str) {
                 Some("triangle_peaks_at_start") => {
                     deep_canvas_marks::animator::Plant::TrianglePeaksAtStart
