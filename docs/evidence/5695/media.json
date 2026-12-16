@@ -12,6 +12,12 @@
     "commit": "c71751cca89a288b0bde71b4f76d61c387d346d2"
   },
   {
+    "name": "validate-ink-edges.png",
+    "bytes": 2269470,
+    "sha256": "3907e821a1d406d68ba34fc0538e7e917ddc2d0527a1d3fb5608ce90877bd4a0",
+    "commit": "308682b424a5e04822f81597e95eb87080f5e345"
+  },
+  {
     "name": "validate-planted.png",
     "bytes": 1465004,
     "sha256": "f151a4f4639cfd2525979be3db7591ca56fe923a65dccbd54cf007f6c59b12e1",
