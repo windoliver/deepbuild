@@ -70,7 +70,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let alone =
         std::env::temp_dir().join(format!("deep-gpu-view-rectangle-{}", std::process::id()));
     std::fs::create_dir_all(&alone)
-        .map_err(|e| refused("not_written", &format!("the view alone's folder: {e}")))?;
+        .map_err(|e| refused("not_written", format!("the view alone's folder: {e}")))?;
     let reply = view3d_args::call(app, &alone.to_string_lossy(), &view);
     let _ = std::fs::remove_dir_all(&alone);
     app.relation_reads.clear();
@@ -93,7 +93,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
 fn unplaced(pass: &str) -> Value {
     let mut reply = refused(
         "unplaced_pass",
-        &format!("the view's {pass} pass draws at the whole target, not at the view's offset"),
+        format!("the view's {pass} pass draws at the whole target, not at the view's offset"),
     );
     reply["pass"] = json!(pass);
     reply
