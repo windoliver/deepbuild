@@ -83,7 +83,7 @@ mod shader_layout;
 pub mod shadow;
 mod shadow_jobs;
 pub mod shafts;
-mod solid_record;
+mod solid;
 pub mod sss;
 pub mod status;
 pub mod surface;
@@ -97,7 +97,7 @@ pub mod water;
 use atlas::AtlasTexture;
 use band_masks::mask_dump_source;
 use mask_code::mask_code;
-use solid_record::solid_record;
+use solid::solid_record;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
