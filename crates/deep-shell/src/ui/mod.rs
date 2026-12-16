@@ -115,7 +115,10 @@ pub use events::{
 pub use executor::{BackgroundExecutor, Dispatcher, ForegroundExecutor, Task};
 pub use geometry::*;
 pub use global_state::GlobalState;
-pub use headless::{HeadlessAppContext, PlatformTextSystem, Screenshot, ScreenshotPixel};
+pub use headless::{
+    headless_context, headless_context_with, HeadlessAppContext, PlatformTextSystem, Screenshot,
+    ScreenshotPixel,
+};
 pub use img::{img, ImageCache, ImageCacheError, ImageSource, Img, Resource};
 pub use keys::{
     Action, KeyBinding, KeyBindingContextPredicate, KeyContext, Keymap, Keystroke, Modifiers,

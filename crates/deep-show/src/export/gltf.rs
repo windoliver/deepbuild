@@ -1,3 +1,4 @@
+mod attrs;
 mod material;
 mod plan;
 mod roundtrip;
@@ -219,6 +220,15 @@ impl Hub<'_> {
         .map_err(|u| json!({"code": u.code, "path": u.path}))
     }
 
+    fn with_baked_arrays(&self, id: &str, doc: &Value) -> Value {
+        let mut fed = doc.clone();
+        let baked = self.forms.get(id).and_then(|f| f.get("arrays"));
+        if let (Some(arrays), Some(o)) = (baked, fed.as_object_mut()) {
+            o.entry("arrays").or_insert_with(|| arrays.clone());
+        }
+        fed
+    }
+
     fn with_skipped(&self, id: &str, form: &Value) -> Value {
         let mut whole = form.clone();
         let Some(presented) = self.current(id).map(|r| &r.doc) else {
@@ -326,6 +336,8 @@ impl Hub<'_> {
     }
 
     pub(super) fn export_gltf(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
+        let fed = self.with_baked_arrays(&job.doc, doc);
+        let doc = &fed;
         let entry = self
             .startup
             .sealed
@@ -391,6 +403,7 @@ impl Hub<'_> {
             spans.insert(ask.name.clone(), json!(ask.to - ask.from));
             plan.clips.push(clip);
         }
+        let contents = contents(doc, &plan, &asked, &spans);
         let writing = write::Writing {
             quaternion_wxyz: self.gltf_planted("quaternion_wxyz"),
             alternates_sign: self.gltf_planted("alternates_sign"),
@@ -495,10 +508,43 @@ impl Hub<'_> {
             "triangles": [counts.triangles], "vertices": counts.vertices, "uv_sets": counts.uv_sets,
             "joints": plan.skins.iter().map(|k| k.joints.len()).sum::<usize>(),
             "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
+            "contents": contents,
             "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
             "outputs": outputs}),
         )
     }
+}
+
+fn contents(doc: &Value, plan: &Plan, asked: &Asked, spans: &Map<String, Value>) -> Vec<Value> {
+    let mut rows = plan.contents.clone();
+    for ask in &asked.clips {
+        rows.push(match spans.contains_key(&ask.name) {
+            true => json!({"path": ask.name, "kind": "clip", "state": "written", "why": ""}),
+            false => json!({"path": ask.name, "kind": "clip", "state": "listed", "why": "nothing moves in its span, so no channel is written"}),
+        });
+    }
+    let items = doc
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    for (id, item) in items {
+        let attrs = item
+            .pointer("/params/attrs")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten();
+        for (name, _) in attrs {
+            let path = format!("{id}/{name}");
+            let written = plan.attrs_written.contains(&(id.clone(), name.clone()));
+            rows.push(match written {
+                true => json!({"path": path, "kind": "attribute", "state": "written", "why": ""}),
+                false => json!({"path": path, "kind": "attribute", "state": "listed",
+                    "why": "not written: an element attribute is written as an EXT_mesh_gpu_instancing attribute of an instancer whose every element holds a number or up to 4"}),
+            });
+        }
+    }
+    rows
 }
 
 fn turned(mut d: decoded::Decoded) -> decoded::Decoded {

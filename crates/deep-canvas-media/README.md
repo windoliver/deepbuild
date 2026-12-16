@@ -17,7 +17,7 @@ The media module, `media@1` (#499; design: The media module): sound and video on
 
 ## What it may import
 
-A canvas module crate. It reaches the core through `deep-canvas` and the 3D module's bell emitter, a fixture of its kit, through `deep-canvas-scene3d`, by crate name only, plus `serde_json` and `sha2`. Its name puts it under `scripts/canvas-lint.mjs`: every transcendental goes through deep-canvas's `ops` module on pinned libm. No GPU crate, no codec, no app.
+A canvas module crate. It reaches the core through `deep-canvas`, by crate name only, plus `serde_json` and `sha2`, and links no other canvas module crate: its manifest names motion and scene3d as optional, for its kit's fixtures, such as the bell emitter, that need them in the build. Its name puts it under `scripts/canvas-lint.mjs`: every transcendental goes through deep-canvas's `ops` module on pinned libm. No GPU crate, no codec, no app.
 
 ## Deviations
 

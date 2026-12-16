@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bones, coverage, hulls } from './check/mesh.mjs';
+import { inventory } from './check/inventory.mjs';
 import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
@@ -361,6 +362,7 @@ async function outsideJobs(deep: any): Promise<void> {
   await deep.registerCheck('convert.units', meshCheck('convert.units', (p, s) => unitsHold(p, outputs(s))));
   await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
   await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
+  await deep.registerCheck('asset.inventory', meshCheck('asset.inventory', (_p, s) => inventory(bytes(s.job?.inputs?.file), bytes(s.outputs?.report))));
   await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {
     let found: string[];
     try { found = imports(spec); } catch (e) { found = [`asset.import: the check can't read the import: ${e instanceof Error ? e.message : String(e)}`]; }

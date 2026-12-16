@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:42f1791f52005b2a0e6f519d7a1bde79d82aa69e16091b332aa4c79f499aa007",
+  "digest": "d1:0486349adf49d362a6e97a46ec5d2a14232d7be4a7d2632e33580589ba86f3f2",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -23,6 +23,7 @@
     "preview.video",
     "bake.occlusion.map",
     "asset.import",
+    "asset.inventory",
     "erode.volume",
     "erode.drainage",
     "hydro.descent",
