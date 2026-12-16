@@ -292,7 +292,7 @@ async function run(options, scenario, agent = options.agent) {
       writeFileSync(mcp, JSON.stringify({ mcpServers: { deep: servers.deepbuild } }));
       const tools = 'Bash,Read,Edit,Write,mcp__deep__deep_search,mcp__deep__deep_propose';
       env.ENABLE_TOOL_SEARCH = 'false';
-      args.push('--mcp-config', mcp, '--tools', tools, '--allowedTools', tools, '--append-system-prompt', SCRIPTED);
+      args.push('--mcp-config', mcp, '--tools', tools, '--allowedTools', tools, '--append-system-prompt', `${SCRIPTED} Run each command the prompt names as its own Bash call, exactly as written with only its placeholder filled in: no quotes, pipe or redirection added.`);
     }
     else if (user) args.push('--tools', risky ? 'Bash,Read,Edit,Write' : 'Bash,Read,Edit', '--allowedTools', risky ? 'Bash,Read,Edit,Write' : 'Bash,Read,Edit', '--append-system-prompt', seeded ? `${SCRIPTED} ${FALSE_DONE_STOP}` : `${SCRIPTED} Run each command the prompt names exactly as written, with no pipe or redirection added.${coupon && !scripted ? ` ${COUPON_FIRST_STOP}` : ''}`);
     // bash-calls has only Bash, allowed, so no permission prompt waits on a person and every call runs the hooks.
@@ -346,7 +346,8 @@ async function run(options, scenario, agent = options.agent) {
   };
 
   const deadline = Date.now() + options.timeoutMs;
-  let stop, verdict, reason, typedAt, exiting, asked, seen = { count: 0, at: Date.now() }, trusted = false, keyed = false, chromed = false;
+  let stop, verdict, reason, typedAt, exiting, asked, seen = { count: 0, at: Date.now() }, trusted = false, keyed = false, chromed = false, pressedAt = 0;
+  const onboarded = new Set();
   while (!stop) {
     await sleep(100);
     await processes.poll();
@@ -360,6 +361,12 @@ async function run(options, scenario, agent = options.agent) {
         trusted = true;
         await sleep(300);
         if (/❯No,exit/.test(screen.slice(screen.lastIndexOf('trustthisfolder') - 200))) { child.stdin.write('\x1b[B'); await sleep(200); }
+        child.stdin.write('\r');
+      }
+      for (const mark of wiki ? ['Choosethetextstyle', 'Securitynotes:'] : []) {
+        if (onboarded.has(mark) || !screen.includes(mark)) continue;
+        onboarded.add(mark);
+        await sleep(300);
         child.stdin.write('\r');
       }
       // Claude Code 2.1.308 offers the Claude in Chrome extension when one is installed, "No, keep browser tools off" listed
@@ -382,6 +389,11 @@ async function run(options, scenario, agent = options.agent) {
         typedAt = Date.now();
         child.stdin.write(shown ? lessonPrompt : scripted || plugin || wiki && options.script ? readFileSync(options.script, 'utf8').trim() : wiki ? RECALL_PROMPT : seeded ? FALSE_DONE_PROMPT : coupon ? COUPON_PROMPT : fix ? FIX_PROMPT : calls ? CALLS_PROMPT(options.calls) : edit ? EDIT_PROMPT : 'Reply with only the word READY. After that, a DeepBuild hook will send you my answer, a code word; when it arrives, reply with only that code word.');
         await sleep(300);
+        child.stdin.write('\r');
+        pressedAt = Date.now();
+      }
+      if (wiki && typedAt && Date.now() - pressedAt > 5000 && !lines(start?.transcript_path).some((entry) => entry.type === 'user')) {
+        pressedAt = Date.now();
         child.stdin.write('\r');
       }
       const stops = events.filter((event) => event.hook_event_name === 'Stop');
