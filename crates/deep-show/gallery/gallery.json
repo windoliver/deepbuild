@@ -2994,6 +2994,310 @@
           }
         }
       }
+    },
+    {
+      "file": "net_01_tug.json",
+      "hash": "c469222d2eb64e42193aa12785e13869135b98973839926440517a5d05eaf13a",
+      "title": "Tug: pull the knot past your post, one rope for two players",
+      "steps": 720,
+      "words": [
+        "tug",
+        "rope",
+        "lockstep",
+        "player",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_01_tug.wat",
+      "name": "net_01_tug",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "e139775054d765d7"
+        },
+        "frame": "0957e780abf521d26c77827b0fbbbe915d87c4fdfd4b553ef101e682d1a39ee3",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "pull": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.7,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.1,
+                1
+              ],
+              [
+                1.3,
+                1
+              ],
+              [
+                1.5,
+                1
+              ],
+              [
+                1.7,
+                1
+              ],
+              [
+                1.9,
+                1
+              ],
+              [
+                2.1,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "net_02_sprint.json",
+      "hash": "c16f708f1a04f20db5fa9c8f46e04dd69b99d036234aa53bdc1e6f091c6e89b3",
+      "title": "Sprint: race your runner to the line at a rollback window of 8",
+      "steps": 720,
+      "words": [
+        "sprint",
+        "race",
+        "rollback",
+        "window",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_02_sprint.wat",
+      "name": "net_02_sprint",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "83f8836b20c8b0af"
+        },
+        "frame": "f0215e88d71fbdfee1ed1bfba9385afa156eeedb212d6f2410e0536245085ae3",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stride": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.75,
+                1
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                1.25,
+                1
+              ],
+              [
+                1.5,
+                1
+              ],
+              [
+                1.75,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                2.25,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                2.75,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                3.25,
+                1
+              ],
+              [
+                3.5,
+                1
+              ],
+              [
+                3.75,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                4.25,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "net_03_buzz.json",
+      "hash": "ee4dab637f8ac60b0c0e1bd7001404e90a22b91df48c55ff2a42367fcb32fd0c",
+      "title": "Buzz: a room of one to four, open until the first point, over at five",
+      "steps": 720,
+      "words": [
+        "buzz",
+        "room",
+        "lobby",
+        "finish",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_03_buzz.wat",
+      "name": "net_03_buzz",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "adf48274b1de4745"
+        },
+        "frame": "32e93ee65a1f4f75ba0f4b542f3cc61d56d655808c75e6cebe17068c24074f7a",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "done",
+        "when": "game.done"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "buzz": [
+              [
+                1,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "net_04_vault.json",
+      "hash": "8711bf899371a15e489df06cf76d07da2b9cf3685f5b87f17127156f9acd2915",
+      "title": "Vault: sixteen players on one host, each dialing a code only they are sent",
+      "steps": 720,
+      "words": [
+        "vault",
+        "server",
+        "host",
+        "visibility",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_04_vault.wat",
+      "name": "net_04_vault",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "f93c2180a4d77d64"
+        },
+        "frame": "40855b585e24928bc7446115930ffca725360c1c1cf46344f11aaf4eac329f67",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "opened",
+        "when": "game.opened"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dial": [
+              [
+                0.9,
+                1
+              ],
+              [
+                1.3,
+                2
+              ],
+              [
+                1.7,
+                3
+              ],
+              [
+                2.1,
+                4
+              ],
+              [
+                2.5,
+                5
+              ],
+              [
+                2.9,
+                6
+              ],
+              [
+                3.3,
+                7
+              ],
+              [
+                3.7,
+                8
+              ],
+              [
+                4.1,
+                9
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [

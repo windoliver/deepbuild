@@ -250,7 +250,7 @@ impl Replica {
         event.insert("log_pos".into(), json!(log_pos));
         event.insert("ts".into(), json!(ts));
         let event = Value::Object(event);
-        if feed["to"] == "hub" {
+        if feed["to"] == "hub" || feed["held"] == true {
             self.events.push(event.clone());
             self.hub_copy.ahead(event);
             return Ok(json!({"log_pos": log_pos, "ts": ts}));

@@ -175,6 +175,7 @@ pub enum Planted {
     /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
     LightSumClamped,
     ExposureAfterToneMap,
+    ExposedHalfBeforeExposure,
     OrthoCameraSnapsToGrid,
     ShadesByLocalTangent,
     ShadowBrightens,
@@ -742,6 +743,7 @@ impl Planted {
             "allocates_each_frame" => Planted::AllocatesEachFrame,
             "light_sum_clamped" => Planted::LightSumClamped,
             "exposure_after_tone_map" => Planted::ExposureAfterToneMap,
+            "exposed_half_before_exposure" => Planted::ExposedHalfBeforeExposure,
             "ortho_camera_snaps_to_grid" => Planted::OrthoCameraSnapsToGrid,
             "shades_by_local_tangent" => Planted::ShadesByLocalTangent,
             "shadow_brightens" => Planted::ShadowBrightens,

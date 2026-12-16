@@ -227,6 +227,7 @@ pub struct Shared {
     pub clouds: clouds::Clouds,
     /// Samples a pixel its renderer's geometry pass draws (#173: one under temporal upscaling).
     pub samples: u32,
+    pub linear: wgpu::TextureFormat,
     /// The next frame's HDR surface, when the view presents one (#177).
     pub hdr: Option<HdrFrame>,
     setup: Vec<Setup>,
@@ -275,6 +276,7 @@ impl Module3 {
             after: None,
             clouds: Default::default(),
             samples: if planted.single_sample { 1 } else { MSAA },
+            linear: crate::LINEAR,
             hdr: None,
             setup: Vec::new(),
         }));
@@ -413,7 +415,7 @@ impl RenderModule for Module3 {
         let mut s = lock(&self.shared);
         let planted = s.planted;
         if !planted.builds_on_first_frame {
-            s.renderer = Some(Renderer::sampled(device, planted, s.samples));
+            s.renderer = Some(Renderer::sampled(device, planted, s.samples, s.linear));
         }
         Ok(())
     }
@@ -429,7 +431,7 @@ impl RenderModule for Module3 {
         };
         // The planted renderer compiles everything it draws with here, in the frame.
         if s.renderer.is_none() && s.planted.builds_on_first_frame {
-            let mut built = Renderer::sampled(device, s.planted, s.samples);
+            let mut built = Renderer::sampled(device, s.planted, s.samples, s.linear);
             for f in std::mem::take(&mut s.setup) {
                 f(&mut built, device);
             }

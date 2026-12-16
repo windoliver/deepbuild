@@ -1,0 +1,324 @@
+#1374 acceptance suite on the base, 725132a9021ba4aa9079eb5002d49f31d5cb3101 (origin/main, "Merge pull request #5867 …"),
+before any implementation.
+
+Machine: this Mac (darwin). Built first, under the lease, into a target folder of this job's own (<tmp>/target):
+  CARGO_TARGET_DIR=<tmp>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH scripts/lease cargo build --locked --bin deep-canvas-render
+  (exit 0, "Finished `dev` profile [unoptimized] target(s) in 3m 03s")
+Dependencies: npm ci --ignore-scripts. Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1374/tsconfig.json (exit 0).
+Run, through the throttle (each file's beforeAll found the build up to date in the same target folder):
+  NO_COLOR=1 CARGO_TARGET_DIR=<tmp>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/1374 --no-file-parallelism --testTimeout=600000
+Result: 6 files, 12 tests, 12 failed, exit 1.
+
+Every test fails on an AssertionError raised by an expect in this suite's own files, for the expected reason: none fails
+on loading, a build or a type error.
+- The nine tests that send a label along a line with no planted name (AC1–AC6's honest tests and AC7's drawing) are
+  refused, by `labels` or by `raster`, with {"ok":false,"code":"bad_doc","path":"items/<label>/params/target"}: the base
+  reads every label@1 by its `target` and knows no `along`.
+- The three planted tests are answered {"ok":false,"code":"bad_input"}: the base's `labels` knows none of
+  flips_each_glyph and run_box_occupancy, and its `raster` doesn't know spaced_by_centers.
+- AC7 (taste.test.ts) fails before it reads any record, since the base can't draw the valley map; with a drawing and no
+  TASTE.json it would fail as INCONCLUSIVE, never pass.
+
+A reading on the base, by hand, chose AC6's size: `raster` of a text@1 "Silver River" in the body face, read by the
+same ink rule as ink.test.ts over the rows the text alone inks, gives 11 ink runs at 12, 14, 16, 20 and 24 px, and at
+24 px, over twelve sub-pixel placements (x + 0, 0.25, 0.5, 0.75; y + 0, 0.3, 0.6, set slightly turned so its baseline isn't snapped),
+always 11 runs with the word gap 8 or 9 px and the largest letter gap 3 or 4 px (ratio 2.25 to 3.00); at 16 px the
+ratio fell to 2.00 at some placements, so the suite sets 24.
+
+The vitest output follows, the checkout's path written as ~/<worktree>.
+
+
+ RUN  v5.0.5 ~/<worktree>/tests/acceptance/1374
+
+ ❯ stretches.test.ts (3 tests | 3 failed) 1241ms
+   ❯ AC2 #1374.6a9d8441 a name takes a stretch whose glyphs turn at most max_bend, and folds with bend when none fits (2)
+     × AC2 #1374.6a9d8441 on a 300 px path with a 120° corner at its middle, a 110 px label takes the 1/4 or 3/4 stretch with every adjacent-glyph turn at or under 30° 495ms
+     × AC2 #1374.6a9d8441 on a path whose every stretch crosses a 90° switchback, the label folds with reason bend 16ms
+   ❯ AC3 #1374.e26e1f86 a name wider than 0.9 of its path folds with too_long (1)
+     × AC3 #1374.e26e1f86 a 110 px label folds with reason too_long on a 120 px path and places on a 124 px one 17ms
+ ❯ taste.test.ts (1 test | 1 failed) 807ms
+   ❯ AC7 #1374.26e22626 names along rivers and ridges on a map, and the one taste call on them (1)
+     × AC7 #1374.26e22626 the run draws the valley map, and the owner's call recorded on exactly that picture says it looks right; with none the run is INCONCLUSIVE, never PASS 428ms
+ ❯ repeat.test.ts (2 tests | 2 failed) 853ms
+   ❯ AC5 #1374.afb27354 repeat names a long line every so often, and a collision removes only the copy it hits (2)
+     × AC5 #1374.afb27354 repeat every 400 px on a 2,000 px line places 5 copies 400 px apart within 1 px 422ms
+     × AC5 #1374.afb27354 a mark over the middle copy removes that copy only, and the other four keep their places 16ms
+ ❯ occupancy.test.ts (2 tests | 2 failed) 858ms
+   ❯ AC4 #1374.b22dd4e8 occupancy marks each glyph's box, so curved names whose run boxes overlap both place (2)
+     × AC4 #1374.b22dd4e8 two curved labels whose run boxes overlap and whose glyph boxes don't are both placed 479ms
+     × AC4 #1374.b22dd4e8 a planted run-box occupancy drops one of the two and fails, naming it 11ms
+ ❯ upright.test.ts (2 tests | 2 failed) 899ms
+   ❯ AC1 #1374.81addda7 a name along a right-to-left line reads left to right, upright (2)
+     × AC1 #1374.81addda7 on a polyline drawn right to left, "Silver River" places with its first grapheme leftmost and every glyph within ±90° 447ms
+     × AC1 #1374.81addda7 a planted per-glyph flip turns each glyph upright in the line's order and fails, naming the first glyph 12ms
+ ❯ ink.test.ts (2 tests | 2 failed) 895ms
+   ❯ AC6 #1374.e879dc34 a name along a straight line is set by its advances, so its letters and words read apart (2)
+     × AC6 #1374.e879dc34 on a straight path "Silver River" draws 11 ink runs, and its word gap is at least 2 × its largest letter gap 451ms
+     × AC6 #1374.e879dc34 a planted layout spaced by glyph centers fails the same measure 13ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ink.test.ts > AC6 #1374.e879dc34 a name along a straight line is set by its advances, so its letters and words read apart > AC6 #1374.e879dc34 on a straight path "Silver River" draws 11 ink runs, and its word gap is at least 2 × its largest letter gap
+AssertionError: raster of the straight river is accepted, got {"ok":false,"code":"bad_doc","path":"items/river-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ spacingFailures ink.test.ts:17:3
+ ❯ ink.test.ts:28:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  ink.test.ts > AC6 #1374.e879dc34 a name along a straight line is set by its advances, so its letters and words read apart > AC6 #1374.e879dc34 a planted layout spaced by glyph centers fails the same measure
+AssertionError: raster of the straight river with planted spaced_by_centers is accepted, got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ spacingFailures ink.test.ts:17:3
+ ❯ ink.test.ts:32:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  occupancy.test.ts > AC4 #1374.b22dd4e8 occupancy marks each glyph's box, so curved names whose run boxes overlap both place > AC4 #1374.b22dd4e8 two curved labels whose run boxes overlap and whose glyph boxes don't are both placed
+AssertionError: labels on nested-ridges is accepted, got {"ok":false,"code":"bad_doc","path":"items/inner-ridge-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ occupancy.test.ts:27:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  occupancy.test.ts > AC4 #1374.b22dd4e8 occupancy marks each glyph's box, so curved names whose run boxes overlap both place > AC4 #1374.b22dd4e8 a planted run-box occupancy drops one of the two and fails, naming it
+AssertionError: labels with planted run_box_occupancy on nested-ridges is accepted, got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ occupancy.test.ts:37:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  repeat.test.ts > AC5 #1374.afb27354 repeat names a long line every so often, and a collision removes only the copy it hits > AC5 #1374.afb27354 repeat every 400 px on a 2,000 px line places 5 copies 400 px apart within 1 px
+AssertionError: labels on river-road is accepted, got {"ok":false,"code":"bad_doc","path":"items/road-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ copiesAlong repeat.test.ts:21:21
+ ❯ repeat.test.ts:29:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  repeat.test.ts > AC5 #1374.afb27354 repeat names a long line every so often, and a collision removes only the copy it hits > AC5 #1374.afb27354 a mark over the middle copy removes that copy only, and the other four keep their places
+AssertionError: labels on river-road is accepted, got {"ok":false,"code":"bad_doc","path":"items/road-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ copiesAlong repeat.test.ts:21:21
+ ❯ repeat.test.ts:36:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  stretches.test.ts > AC2 #1374.6a9d8441 a name takes a stretch whose glyphs turn at most max_bend, and folds with bend when none fits > AC2 #1374.6a9d8441 on a 300 px path with a 120° corner at its middle, a 110 px label takes the 1/4 or 3/4 stretch with every adjacent-glyph turn at or under 30°
+AssertionError: labels on ridge-corner is accepted, got {"ok":false,"code":"bad_doc","path":"items/trail-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ stretches.test.ts:22:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  stretches.test.ts > AC2 #1374.6a9d8441 a name takes a stretch whose glyphs turn at most max_bend, and folds with bend when none fits > AC2 #1374.6a9d8441 on a path whose every stretch crosses a 90° switchback, the label folds with reason bend
+AssertionError: labels on ridge-switchbacks is accepted, got {"ok":false,"code":"bad_doc","path":"items/trail-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ stretches.test.ts:33:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  stretches.test.ts > AC3 #1374.e26e1f86 a name wider than 0.9 of its path folds with too_long > AC3 #1374.e26e1f86 a 110 px label folds with reason too_long on a 120 px path and places on a 124 px one
+AssertionError: labels on ridge-124 is accepted, got {"ok":false,"code":"bad_doc","path":"items/trail-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ stretches.test.ts:40:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  taste.test.ts > AC7 #1374.26e22626 names along rivers and ridges on a map, and the one taste call on them > AC7 #1374.26e22626 the run draws the valley map, and the owner's call recorded on exactly that picture says it looks right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: raster of the valley map is accepted, got {"ok":false,"code":"bad_doc","path":"items/river-road-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ drawnMap taste.test.ts:20:3
+ ❯ taste.test.ts:31:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  upright.test.ts > AC1 #1374.81addda7 a name along a right-to-left line reads left to right, upright > AC1 #1374.81addda7 on a polyline drawn right to left, "Silver River" places with its first grapheme leftmost and every glyph within ±90°
+AssertionError: labels on silver-river-westward is accepted, got {"ok":false,"code":"bad_doc","path":"items/river-name/params/target"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ upright.test.ts:29:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  upright.test.ts > AC1 #1374.81addda7 a name along a right-to-left line reads left to right, upright > AC1 #1374.81addda7 a planted per-glyph flip turns each glyph upright in the line's order and fails, naming the first glyph
+AssertionError: labels with planted flips_each_glyph on silver-river-westward is accepted, got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ placements helpers.ts:159:3
+ ❯ upright.test.ts:37:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  12 failed (12)
+   Start at  08:14:02
+   Duration  6.54s (tests 98%, import 1%, transform 1%)
+
+    Isolate  6 workers spawned · ~138ms startup each (spawn + environment, per file)
+             at least ~688ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit 1

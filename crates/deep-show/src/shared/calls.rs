@@ -1135,6 +1135,7 @@ impl Hub<'_> {
                 Ok(d) => drawn = d,
                 Err(Unfit { code, path }) => issues.push(unfit_issue(code, path)),
             }
+            crate::over3d::unpin(drawn.as_mut(), &doc);
         } else if fit {
             // Each recipe instance's derived items draw in its place (#306).
             let shown = drawable(&crate::packs::drawn(&doc, &result.expansions));

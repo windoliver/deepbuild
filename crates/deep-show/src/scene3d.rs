@@ -280,6 +280,7 @@ pub struct Layers {
     pub depth: Vec<u8>,
     pub normal: Vec<u8>,
     pub ids: Vec<u8>,
+    pub exposure: f64,
 }
 
 pub struct Gpu3 {
@@ -288,6 +289,7 @@ pub struct Gpu3 {
     records: bool,
     device: Arc<Device>,
     renderer: Renderer,
+    coverage: Option<Renderer>,
     /// The post stage's passes, built on first use and kept, with what each frame sets in them.
     post: Post3,
     fx: Arc<Mutex<Effects>>,
@@ -346,6 +348,7 @@ impl Gpu3 {
             records: planted.as_deref() != Some(degradations::NEVER_RECORDED),
             device,
             renderer,
+            coverage: None,
             post,
             fx,
             drawn,
@@ -561,6 +564,8 @@ impl Gpu3 {
 
     pub fn draw_layers(&mut self, mut frame: Frame3d) -> Option<Layers> {
         frame.staged.want.normal = true;
+        let Staged { scene, look, .. } = &frame.staged;
+        let exposure = scene.exposure.unwrap_or(look.exposure);
         let toned = self.draw(&frame)?;
         let (r, d) = (&self.renderer, &self.device);
         let normal = r.read_geometry_normal(d)?;
@@ -573,7 +578,21 @@ impl Gpu3 {
                 .flat_map(|p| p[..12].to_vec())
                 .collect(),
             ids: r.read_ids(d)?,
+            exposure,
         })
+    }
+
+    pub fn draw_coverage(&mut self, scene: &Scene, look: &Look3) -> Option<Vec<u8>> {
+        self.touch();
+        let device = self.device.clone();
+        let one_sample = Planted {
+            single_sample: true,
+            ..Planted::default()
+        };
+        let r = (self.coverage).get_or_insert_with(|| Renderer::new(&device, one_sample));
+        r.core.want = Want::default();
+        deep_scene3d_render::draw_offscreen_texture(&device, r, scene, look, None);
+        r.read_pre_tone(&device)
     }
 
     /// The targets `scene`'s geometry leaves, drawn for them alone: its IDs, never its picture.

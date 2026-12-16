@@ -1,14 +1,13 @@
 use deep_canvas_scene3d::sky::Curve;
 use deep_gpu::device::Device;
 
-use crate::{
-    clear, mesh_buffers, specialized, target, LightKind, Renderer, Scene, DEPTH, IDS_MS, LINEAR,
-};
+use crate::{clear, mesh_buffers, specialized, target, LightKind, Renderer, Scene, DEPTH, IDS_MS};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_pipeline(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -20,6 +19,7 @@ pub(crate) fn draw_pipeline(
     shaded(
         d,
         samples,
+        linear,
         module,
         layout,
         forward_z,
@@ -36,6 +36,7 @@ pub(crate) fn draw_pipeline(
 pub(crate) fn shaded(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -58,7 +59,7 @@ pub(crate) fn shaded(
         bias: Default::default(),
     };
     let targets = [
-        target(LINEAR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
+        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
         target(IDS_MS, None),
     ];
     specialized(
@@ -117,6 +118,7 @@ impl Renderer {
             *slot = Some(shaded(
                 &device.device,
                 self.families.samples,
+                self.families.linear,
                 &self.scene_module,
                 &self.solid_layout,
                 self.planted.forward_z,
