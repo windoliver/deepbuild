@@ -16,7 +16,8 @@ use super::patch_schema::{self, ENVELOPE};
 use super::requires::write_required_kinds;
 use super::shape::DocShape;
 use super::{
-    kind_text, member, rows, transform, Issue, ADJUST_FIELDS, AT_VECTORS, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS,
+    kind_text, member, rows, transform, Issue, ADJUST_FIELDS, AT_VECTORS, ITEM_OPTIONAL_FIELDS,
+    ITEM_OWN_FIELDS,
 };
 use crate::canon::{revision_hash, sha256_hex};
 use crate::grammar::{HandleId, Id, Path, Section};

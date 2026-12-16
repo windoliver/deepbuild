@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5626/ac01-third.test.ts › AC1 #5626.81b8ea4a the read's time › AC1 #5626.81b8ea4a a deep_query read of every state and arrow field of the 128-part board at its 101 times takes under a third of main's time, in one reading with its load",
+      "note": "",
+      "reason": "retired by #5626: its figure is the difference of two wall times, (board shown and read) minus (board shown), and main is timed on its first launch with nothing warmed while the build under test is warmed first, so one reading swings with the machine (main read negative on the Mac in mac5626b, and 0.055 in a whole-suite run where it reads 0.53 alone on the Spark); tests/acceptance/5626-redraft-ac1a/, written blind from the issue and the design, times one read on a warmed core of each build and is its test: it passes with #5626's change (mac5626e, 0.238) and fails on main (mac5626h, 0.999). It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, asked in the parent session (local_90a4c169) \"May #5626's first-draft speed test (ac01-third) be retired to redraft A alone?\", answered \"ok\"; relayed by the merger in NOTE 5795 2026-12-16T01:22:06Z",
+      "redraft": "tests/acceptance/5626-redraft-ac1a/ac01-read-times.test.ts",
+      "retired": true
+    }
+  ]
+}
