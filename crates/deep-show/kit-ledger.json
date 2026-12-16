@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "e1aa3220f201f39a3345ff17dded336d674141e017acd6250d1ab41f93b5bc61",
+    "digest": "dacc1a8eef0642b684ed96e0c90c4ca9e5c3972f0b65fa86a6a5adaca9951632",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -18,10 +18,10 @@
   },
   "building": {
     "version": "1.0.0",
-    "digest": "cf100caa6e0fffdafeb2554deab3ec4b432cac76a7fd24283f73799f2d80bfdc",
-    "verdict": "PASS",
+    "digest": "ca9da49e2eacf3851c74a7f6177ede7bb89ac2b7e059f4720540e6936f111483",
+    "verdict": "FAIL",
     "parts": {
-      "fixtures": "PASS",
+      "fixtures": "FAIL",
       "clean_rebuild": "PASS",
       "patch_fuzz": "PASS",
       "read_set": "PASS",
@@ -30,7 +30,7 @@
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS",
-      "references": "PASS"
+      "references": "FAIL"
     }
   },
   "cells": {
@@ -277,11 +277,11 @@
   "popup": {
     "version": "1.0.0",
     "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
-    "verdict": "PASS",
+    "verdict": "FAIL",
     "parts": {
       "fixtures": "PASS",
       "clean_rebuild": "PASS",
-      "patch_fuzz": "PASS",
+      "patch_fuzz": "FAIL",
       "read_set": "PASS",
       "order": "PASS",
       "schedule": "PASS",
