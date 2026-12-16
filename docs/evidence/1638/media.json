@@ -10,5 +10,95 @@
     "bytes": 100389,
     "sha256": "7ce5f6d42dace141ca171a43593e392aac31e61546ded3020e8a6fc6ae19efb7",
     "commit": "12ee3421aa20edb31f15cc7b68f8f8953ed5e7ce"
+  },
+  {
+    "name": "nav-1-fling.mp4",
+    "bytes": 10504,
+    "sha256": "ecbedf768fd6a47a0bdf310fb942eca29aadb2c88ce568556ea71de5543fae62",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-2-idle-turn.mp4",
+    "bytes": 48419,
+    "sha256": "b5f30d8ae9af2a56c11fd8fb452a049f34b13adf853d93e12af91e51b019e5a5",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-3-walk.mp4",
+    "bytes": 68412,
+    "sha256": "563ab739b05a3d72dd12b61755f0c8b00a8e08e4625a59a61e782bd665012fba",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-4-fly.mp4",
+    "bytes": 25600,
+    "sha256": "78ec7c57673d9207e24e36bcf5c866b5021c33e3933e8a162886a844534a849d",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-5-free-pivot.mp4",
+    "bytes": 25475,
+    "sha256": "6fefe913465257664d92e61e7df2e1f04bc0e03cb93b50cacf680f51ffd69aa7",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-6-ground-pan.mp4",
+    "bytes": 31332,
+    "sha256": "a3a6efd4dfbab7c8ebc07ecda02016bfc2735ff73bc205f7f7643f72c0606fc0",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-7-axis-widget.mp4",
+    "bytes": 17259,
+    "sha256": "6935d81b5b44ffe34bdf84d9345b1a9d36235d348c2771ac1581a62f605551a4",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-8-marquee-box.png",
+    "bytes": 148036,
+    "sha256": "f0b9b2dfd5e6ea508e6d3732a68243fc7ca136872cb075a1033a3d3367531127",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-1-fling.png",
+    "bytes": 56353,
+    "sha256": "013b3f08c456fc0b54003542447028ac8b4be77e5d321da3ffedfe7bf6f548e4",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-2-idle-turn.png",
+    "bytes": 83476,
+    "sha256": "68d7ae71ea95d5373804bacb2ba5b9222941af08c103a217fa70237bd5198509",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-3-walk.png",
+    "bytes": 75513,
+    "sha256": "10610030ae986cf86c0738d51075b3f1a4a1dd0975cb7cfa8df655cdb5175f5d",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-4-fly.png",
+    "bytes": 34496,
+    "sha256": "5c6362b469bc3a7b4e1ad04bdc6d17611ede77afb33439225db9e359959cf32f",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-5-free-pivot.png",
+    "bytes": 73346,
+    "sha256": "11f4e82397c888970423efa13e4a32925732ef3f4fbe575c79f6c67cf3bdf645",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-6-ground-pan.png",
+    "bytes": 84487,
+    "sha256": "c184e274d50dbf04792117b725e8e2e1f91b641515ee408126a8caa61d7006f7",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
+  },
+  {
+    "name": "nav-sheet-7-axis-widget.png",
+    "bytes": 51519,
+    "sha256": "ea691ece17fcf5d092202d9f980bad9fdb0f7faec9364607ba61c64233668434",
+    "commit": "51dc5d23838315bac85ee4dbf97b05b3c9c097d9"
   }
 ]
