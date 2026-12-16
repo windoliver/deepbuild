@@ -29,6 +29,7 @@
     "net.desync",
     "net.feel",
     "net.rollback",
+    "plan.overlay",
     "render.contrast",
     "render.exposure",
     "render.noise",
@@ -41,6 +42,11 @@
     "building/house",
     "building/opening-crosses-junction",
     "building/opening-near-end",
+    "building/plan-brief-loosened",
+    "building/plan-ceiling-documented",
+    "building/plan-on-hatch",
+    "building/plan-share-low",
+    "building/plan-wall-off-ink",
     "building/stair-riser-too-tall",
     "building/zone-open",
     "cells/grid",
@@ -1252,6 +1258,28 @@
       "registry": "kind@1",
       "module": "scene3d",
       "section": "Mesh sequence `mesh.sequence@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "plan.sheet@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
       "paths": {
         "rays": {
           "answer": "refused",
