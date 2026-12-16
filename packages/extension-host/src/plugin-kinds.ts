@@ -3,6 +3,7 @@ export const PLUGIN_KINDS: Readonly<Record<string, string>> = {
   'lipsync.video': 'deepbuild/lipsync',
   'circuit.drawn': 'deepbuild/circuit',
   'asset.import': 'deepbuild/asset-tools',
+  'asset.inventory': 'deepbuild/asset-tools',
   'material.plausible': 'deepbuild/asset-tools',
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };

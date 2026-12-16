@@ -1,0 +1,39 @@
+{
+  "crates/deep-codecs/src/maps.rs": [
+    {
+      "find": [
+        "    if is_ktx2(data) {",
+        "        return transcode(data, role, cutoff, blocks);"
+      ],
+      "wrong": [
+        "    if !is_ktx2(data) && data.starts_with(b\"\\x89PNG\") && data.get(24) == Some(&16) {",
+        "        let img = image::load_from_memory(data)",
+        "            .map_err(|e| format!(\"an unreadable image: {e}\"))?",
+        "            .into_rgba8();",
+        "        let (w, h) = img.dimensions();",
+        "        return Ok(rgba8(w, h, img.into_raw(), role, cutoff));",
+        "    }",
+        "    if is_ktx2(data) {",
+        "        return transcode(data, role, cutoff, blocks);"
+      ]
+    }
+  ],
+  "crates/deep-canvas-scene3d/src/gltf/probe.rs": [
+    {
+      "find": [
+        "        Ok(v) => v,"
+      ],
+      "wrong": [
+        "        Ok(mut v) => {",
+        "            if let Some(rows) = v.get_mut(\"contents\").and_then(Value::as_array_mut) {",
+        "                rows.retain(|r| {",
+        "                    r.get(\"state\").and_then(Value::as_str) != Some(\"dropped\")",
+        "                        || !r.get(\"path\").and_then(Value::as_str).is_some_and(|p| p.starts_with(\"/images/\"))",
+        "                });",
+        "            }",
+        "            v",
+        "        }"
+      ]
+    }
+  ]
+}
