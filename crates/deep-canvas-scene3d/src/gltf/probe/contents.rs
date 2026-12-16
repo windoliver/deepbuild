@@ -250,7 +250,7 @@ fn state_of(
             "dropped",
             "a camera from a file isn't imported; the document's camera@1 frames the scene".into(),
         ),
-        "texture" => match doc.pointer(path).is_some_and(|t| texture_used(t)) {
+        "texture" => match doc.pointer(path).is_some_and(texture_used) {
             true => kept(),
             false => (
                 "dropped",
