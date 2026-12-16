@@ -32,7 +32,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "data" {
             m.register = |r| {
-                (deep_canvas_marks::modules::data().register)(r);
+                (crate::shipped("data").register)(r);
                 r.kind(unused_kind("data"), &[], "");
             };
         }
@@ -41,7 +41,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "cells" {
             m.register = |r| {
-                (deep_canvas_cells::module::module().register)(r);
+                (crate::shipped("cells").register)(r);
                 r.kind(unused_kind("cells"), &[], "");
             };
         }
@@ -50,7 +50,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "motion" {
             m.register = |r| {
-                (deep_canvas_motion::module::module().register)(r);
+                (crate::shipped("motion").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,
@@ -70,7 +70,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "effects" {
             m.register = |r| {
-                (deep_canvas_effects::module::module().register)(r);
+                (crate::shipped("effects").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,

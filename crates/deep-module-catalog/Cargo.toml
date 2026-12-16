@@ -1,0 +1,58 @@
+[package]
+name = "deep-module-catalog"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+deep-canvas = { path = "../deep-canvas" }
+deep-canvas-marks = { path = "../deep-canvas-marks" }
+deep-canvas-graph = { path = "../deep-canvas-graph", optional = true }
+deep-canvas-record = { path = "../deep-canvas-record", optional = true }
+deep-canvas-sheet = { path = "../deep-canvas-sheet", optional = true }
+deep-canvas-motion = { path = "../deep-canvas-motion", optional = true }
+deep-canvas-cells = { path = "../deep-canvas-cells", optional = true }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d", optional = true }
+deep-canvas-effects = { path = "../deep-canvas-effects", optional = true }
+deep-canvas-vector = { path = "../deep-canvas-vector", optional = true }
+deep-canvas-loop = { path = "../deep-canvas-loop", optional = true }
+deep-canvas-media = { path = "../deep-canvas-media", optional = true }
+deep-canvas-input = { path = "../deep-canvas-input", optional = true }
+deep-canvas-export = { path = "../deep-canvas-export", optional = true }
+deep-canvas-physics = { path = "../deep-canvas-physics", optional = true }
+deep-physics-rapier = { path = "../deep-physics-rapier", optional = true }
+deep-net = { path = "../deep-net", optional = true }
+deep-canvas-popup = { path = "../deep-canvas-popup", optional = true }
+deep-canvas-sandbox = { path = "../deep-canvas-sandbox", optional = true }
+deep-logic = { path = "../deep-logic", optional = true }
+
+[features]
+default = ["full"]
+graph = ["dep:deep-canvas-graph"]
+record = ["dep:deep-canvas-record"]
+sheet = ["dep:deep-canvas-sheet"]
+motion = ["dep:deep-canvas-motion"]
+cells = ["dep:deep-canvas-cells"]
+scene3d = ["dep:deep-canvas-scene3d"]
+effects = ["dep:deep-canvas-effects"]
+vector = ["dep:deep-canvas-vector"]
+loop = ["dep:deep-canvas-loop"]
+media = ["dep:deep-canvas-media"]
+input = ["dep:deep-canvas-input"]
+export = ["dep:deep-canvas-export"]
+physics = ["dep:deep-canvas-physics", "dep:deep-physics-rapier"]
+net = ["dep:deep-net"]
+popup = ["dep:deep-canvas-popup"]
+sandbox = ["dep:deep-canvas-sandbox"]
+logic = ["dep:deep-logic"]
+r1 = ["graph", "record", "sheet", "motion"]
+r2 = ["r1", "cells", "scene3d", "effects", "vector"]
+full = ["r2", "loop", "media", "input", "export", "physics", "net", "popup", "sandbox", "logic"]
+gpu-layer = ["r1", "media", "scene3d", "effects", "physics"]
+gpu-layer-live = ["gpu-layer", "input"]
+gpu-layer-pack = ["gpu-layer", "vector"]
+app-scene-view = ["motion", "input", "vector", "scene3d", "effects"]
+player-figure = ["motion", "input"]
+player-game2d = ["player-figure", "physics", "sandbox", "logic"]
+player-full = ["player-game2d", "graph", "record", "sheet", "cells", "scene3d", "effects", "vector", "loop", "media", "popup", "net"]

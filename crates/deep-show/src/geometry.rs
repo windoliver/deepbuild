@@ -118,16 +118,6 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
     })
 }
 
-pub(crate) fn with_popup(
-    first: impl IntoIterator<Item = deep_canvas::registry::Module>,
-    then: impl IntoIterator<Item = deep_canvas::registry::Module>,
-) -> impl Iterator<Item = deep_canvas::registry::Module> {
-    first
-        .into_iter()
-        .chain(then)
-        .chain([deep_canvas_popup::module::module()])
-}
-
 const BUILD_OPS: [&str; 3] = ["scene3d.build", "scene3d.rebuild", "building.build"];
 
 /// How many binds a played call's frames computed (#1929), by item and modifier.

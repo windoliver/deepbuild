@@ -60,7 +60,7 @@ fn kept_fields(reply: &Value) -> Value {
 /// `test-leave-out-physics` seals none. The shipped module also carries its stepper and kit
 /// fixture (#522, physics/kit.rs); `test-physics-needs-logic` seals one whose manifest declares
 /// logic among its required dependencies, which a build without logic refuses at its seal.
-pub(crate) fn module() -> Option<Module> {
+pub(crate) fn module(shipped: Module) -> Option<Module> {
     let mut build = deep_physics_rapier::build();
     if cfg!(feature = "test-physics-rapier-patch") {
         build.backend.version = "0.36.2".into();
@@ -70,7 +70,11 @@ pub(crate) fn module() -> Option<Module> {
     } else if cfg!(feature = "test-physics-hands-no-changes") {
         Some(deep_canvas_physics::module::hands_no_changes(&build))
     } else {
-        let mut m = deep_canvas_physics::module::module(&build);
+        let mut m = if cfg!(feature = "test-physics-rapier-patch") {
+            deep_canvas_physics::module::module(&build)
+        } else {
+            shipped
+        };
         m.register = |r| {
             (deep_canvas_physics::module::module(&deep_physics_rapier::build()).register)(r);
             kit::register(r);
@@ -93,8 +97,7 @@ pub(crate) fn module() -> Option<Module> {
 /// module with one more operator that reads the physics module's occurrence list by its array
 /// name instead of by its form through the column view. Motion declares no dependency on physics,
 /// so the seal refuses the read, naming both modules and the array.
-pub(crate) fn motion() -> Module {
-    let mut m = deep_canvas_motion::module::module();
+pub(crate) fn motion(mut m: Module) -> Module {
     if cfg!(feature = "test-motion-reads-physics-array") {
         m.register = |r| {
             (deep_canvas_motion::module::module().register)(r);

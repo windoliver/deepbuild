@@ -255,16 +255,10 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
         std::sync::OnceLock::new();
     SEALED
         .get_or_init(|| {
-            let registry = crate::plugin::shipped_modules()
-                .into_iter()
-                .chain([
-                    deep_canvas_scene3d::building::module(),
-                    deep_canvas_vector::module::module(),
-                ])
-                .fold(
-                    deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
-                    deep_canvas::registry::Registry::with,
-                );
+            let registry = crate::plugin::catalog("gpu-layer.pack").into_iter().fold(
+                deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
+                deep_canvas::registry::Registry::with,
+            );
             crate::plugin::lent(registry)
         })
         .as_ref()
