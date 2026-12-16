@@ -5,13 +5,16 @@
 //! playing; narrowing, hiding and `column.out_of_range` are the view's one rule. Only the records
 //! a step changed upload, by the renderer's own comparison of each record with its last.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use deep_canvas::columns::baked::{Arrays, Steps};
 use deep_canvas::columns::{self, Mapped, Read};
 use deep_canvas::document::Issue;
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
-use crate::scene::Refused;
+use crate::scene::{OpArray, Refused};
 
 /// A column of a scene3d item that reads an array.
 pub(crate) struct Reader {
@@ -95,6 +98,78 @@ pub(crate) fn at_onto(
     match logic.and_then(|l| l.get(r.form())) {
         Some(array) => onto(array),
         None => onto(baked(map, r).ok_or_else(|| refused("ref_unresolved"))?),
+    }
+}
+
+pub(crate) fn operator_inputs(
+    map: &Map<String, Value>,
+    logic: Option<&Arrays>,
+    t: i64,
+) -> BTreeMap<String, OpArray> {
+    let mut out = BTreeMap::new();
+    let operators = map
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    for (id, item) in operators.filter(|(_, i)| i["kind"] == "gpu.material@1") {
+        for (name, input) in item["params"]["inputs"].as_object().into_iter().flatten() {
+            let from = &input["from"]["array"];
+            let form = from["source"].as_str().unwrap_or_default();
+            let array: &dyn Steps = match (logic.and_then(|l| l.get(form)), map.get("arrays")) {
+                (Some(a), _) => a,
+                (None, Some(baked)) if baked.get(form).is_some() => &baked[form],
+                _ => continue,
+            };
+            let Some((ty, count, ..)) = array.shape() else {
+                continue;
+            };
+            let as_ = from["as"].as_str().unwrap_or_default();
+            let Some((read, lanes, word)) = operator_read(as_, ty) else {
+                continue;
+            };
+            let Some(m) = columns::mapped(&read, array, t, None) else {
+                continue;
+            };
+            let fallback: Vec<f64> = match &input["default"] {
+                Value::Array(l) => l.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect(),
+                v => vec![v.as_f64().or(v.as_bool().map(f64::from)).unwrap_or(0.0)],
+            };
+            let words: Vec<u32> = (0..count)
+                .flat_map(|row| {
+                    let v = if m.hidden[row] {
+                        &fallback[..]
+                    } else {
+                        &m.values[row * m.per..(row + 1) * m.per]
+                    };
+                    (0..lanes).map(move |k| word(v.get(k).copied().unwrap_or(0.0)))
+                })
+                .collect();
+            let ranges = vec![[0, words.len() as u32]];
+            out.insert(
+                format!("{id}/{name}"),
+                OpArray {
+                    words: Arc::new(words),
+                    ranges,
+                },
+            );
+        }
+    }
+    out
+}
+
+fn operator_read(as_: &str, ty: &str) -> Option<(Read, usize, fn(f64) -> u32)> {
+    let of = |a: &str| Read::of(&json!({ "as": a }), ty);
+    let whole = || Read::whole(&json!({"as": "f32"}), ty);
+    let f32_bits: fn(f64) -> u32 = |v| (v as f32).to_bits();
+    match (as_, ty) {
+        ("f32", "f64") => Some((of("f32")?, 1, f32_bits)),
+        ("i32", "i32") => Some((of("i32")?, 1, |v| (v as i32) as u32)),
+        ("u32", "i32") => Some((of("u32")?, 1, |v| v as u32)),
+        ("u32", "bool") => Some((of("u8")?, 1, |v| v as u32)),
+        ("vec2", "vec2") => Some((whole()?, 2, f32_bits)),
+        ("vec4", "vec3" | "quat") => Some((whole()?, 4, f32_bits)),
+        _ => None,
     }
 }
 
