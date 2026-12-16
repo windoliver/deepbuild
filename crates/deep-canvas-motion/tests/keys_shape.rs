@@ -11,7 +11,8 @@ fn doc(keys: Value) -> Value {
 #[test]
 fn keys_written_as_a_list_are_refused_naming_the_shape_keys_take() {
     let listed = doc(json!([{"t": "0s", "v": 0.03}, {"t": "2s", "v": 0.1}]));
-    let refused = Program::compile(listed.as_object().unwrap()).expect_err("a list of keys is refused");
+    let refused =
+        Program::compile(listed.as_object().unwrap()).expect_err("a list of keys is refused");
     assert_eq!(
         (refused.code, refused.path.as_str()),
         ("bad_doc", "channels/jump/keys")

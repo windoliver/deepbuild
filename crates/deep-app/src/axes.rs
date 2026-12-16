@@ -57,11 +57,26 @@ fn disc(at: Point<Pixels>, r: f32, (fill, edge, width): (Hsla, Hsla, f32), windo
     ));
 }
 
-fn letter(at: Point<Pixels>, half: [f32; 2], width: f32, color: Hsla, axis: &str, window: &mut Window) {
+fn letter(
+    at: Point<Pixels>,
+    half: [f32; 2],
+    width: f32,
+    color: Hsla,
+    axis: &str,
+    window: &mut Window,
+) {
     let strokes: &[[[f32; 2]; 2]] = match axis {
         "x" => &[[[-1., -1.], [1., 1.]], [[-1., 1.], [1., -1.]]],
-        "y" => &[[[-1., -1.], [0., 0.]], [[1., -1.], [0., 0.]], [[0., 0.], [0., 1.]]],
-        _ => &[[[-1., -1.], [1., -1.]], [[1., -1.], [-1., 1.]], [[-1., 1.], [1., 1.]]],
+        "y" => &[
+            [[-1., -1.], [0., 0.]],
+            [[1., -1.], [0., 0.]],
+            [[0., 0.], [0., 1.]],
+        ],
+        _ => &[
+            [[-1., -1.], [1., -1.]],
+            [[1., -1.], [-1., 1.]],
+            [[-1., 1.], [1., 1.]],
+        ],
     };
     let place = |q: [f32; 2]| at + point(px(q[0] * half[0]), px(q[1] * half[1]));
     for [a, b] in strokes {
@@ -84,9 +99,10 @@ pub(crate) fn paint(
         panel.origin + point(px((m.pos[0] - rect[0]) * k), px((m.pos[1] - rect[1]) * k))
     };
     let n = markers.len() as f32;
-    let centre = markers.iter().map(at).fold(point(px(0.), px(0.)), |c, p| {
-        c + point(p.x / n, p.y / n)
-    });
+    let centre = markers
+        .iter()
+        .map(at)
+        .fold(point(px(0.), px(0.)), |c, p| c + point(p.x / n, p.y / n));
     let (accent, ink, ground) = (chrome.accent, chrome.ink_primary, chrome.ground);
     for m in markers {
         let p = at(m);
@@ -99,7 +115,12 @@ pub(crate) fn paint(
             disc(p, (DOT - 1.) * k, (ground, accent, 1.5 * k), window);
         }
         if m.focused {
-            disc(p, (DOT + 3.) * k, (transparent_black(), ink, 1.5 * k), window);
+            disc(
+                p,
+                (DOT + 3.) * k,
+                (transparent_black(), ink, 1.5 * k),
+                window,
+            );
         }
     }
 }

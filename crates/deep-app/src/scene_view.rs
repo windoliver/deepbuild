@@ -174,6 +174,8 @@ struct Told {
     #[cfg(feature = "canvas-fixture")]
     times: Vec<(u64, i64)>,
     #[cfg(feature = "canvas-fixture")]
+    poses: Vec<(u64, Value)>,
+    #[cfg(feature = "canvas-fixture")]
     finished: Vec<(u64, Instant)>,
 }
 
@@ -388,6 +390,15 @@ impl SceneView {
             .iter()
             .find(|(f, _)| *f == frame)
             .map(|(_, t)| *t)
+    }
+
+    #[cfg(feature = "canvas-fixture")]
+    pub(crate) fn pose_of(&self, frame: u64) -> Option<Value> {
+        let told = lock(&self.told);
+        told.poses
+            .iter()
+            .find(|(f, _)| *f == frame)
+            .map(|(_, pose)| pose.clone())
     }
 
     /// #2494's fixture: the bytes the slot holding `frame` holds, as GPUI samples them, and the slot's size.
@@ -703,6 +714,10 @@ fn render(
                 told.times.push((d.frame, t));
                 let kept = told.times.len().saturating_sub(8);
                 told.times.drain(..kept);
+                told.poses
+                    .push((d.frame, crate::canvas_fixture::pose(&next.0.camera)));
+                let kept = told.poses.len().saturating_sub(8);
+                told.poses.drain(..kept);
             }
             if let Some(d) = &drawn {
                 view.wait_done(d.slot);

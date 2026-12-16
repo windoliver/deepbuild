@@ -1,32 +1,39 @@
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::time::Duration;
 
-use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::axes::Marker;
-use crate::scene_view::{SceneView, Session};
 
 const FLICKS: u128 = 705_600_000;
 
-#[derive(Clone)]
 pub(crate) struct Viewer {
-    markers: Rc<RefCell<Vec<Marker>>>,
-    read_at: Rc<Cell<Option<i64>>>,
-    waking: Rc<Cell<Option<i64>>>,
-    locked: Rc<Cell<bool>>,
+    pub(crate) markers: Vec<Marker>,
+    due: Option<i64>,
+    reading: bool,
+    waking: Option<i64>,
+    locked: bool,
+    pinned: bool,
+    pointer: Option<[f64; 2]>,
 }
 
 impl Default for Viewer {
     fn default() -> Viewer {
         Viewer {
-            markers: Rc::default(),
-            read_at: Rc::new(Cell::new(Some(i64::MIN))),
-            waking: Rc::default(),
-            locked: Rc::default(),
+            markers: Vec::new(),
+            due: Some(i64::MIN),
+            reading: false,
+            waking: None,
+            locked: false,
+            pinned: false,
+            pointer: None,
         }
     }
+}
+
+pub(crate) enum Next {
+    Read(Value),
+    Wake(Duration),
+    Rest,
 }
 
 pub(crate) fn code(key: &str) -> Option<(String, String)> {
@@ -44,90 +51,73 @@ pub(crate) fn code(key: &str) -> Option<(String, String)> {
 }
 
 impl Viewer {
-    pub(crate) fn again(&self) {
-        self.read_at.set(Some(i64::MIN));
-        self.waking.set(None);
+    pub(crate) fn again(&mut self) {
+        self.due = Some(i64::MIN);
+        self.waking = None;
     }
 
-    pub(crate) fn took(&self, state: &Value) {
-        if state.get("axes").is_some() {
-            *self.markers.borrow_mut() = crate::axes::markers(state);
-        }
+    pub(crate) fn took(&mut self, state: &Value) {
         if let Some(camera) = state.get("camera") {
-            self.read_at.set(camera["moves_at"].as_i64());
+            self.markers = crate::axes::markers(state);
+            self.due = camera["moves_at"].as_i64();
         }
     }
 
-    pub(crate) fn markers(&self) -> Vec<Marker> {
-        self.markers.borrow().clone()
+    pub(crate) fn answered(&mut self, answered: bool) {
+        self.reading = false;
+        if !answered {
+            self.due = None;
+        }
+    }
+
+    pub(crate) fn next(&mut self, (session, panel): (Option<&str>, &str), now: i64) -> Next {
+        let Some(due) = self.due.filter(|_| !self.reading) else {
+            return Next::Rest;
+        };
+        if due > now {
+            if self.waking == Some(due) {
+                return Next::Rest;
+            }
+            self.waking = Some(due);
+            let flicks = (due - now) as u128;
+            return Next::Wake(Duration::from_nanos(
+                (flicks * 1_000_000_000).div_ceil(FLICKS) as u64,
+            ));
+        }
+        self.reading = true;
+        let mut call = json!({"call": "scope", "panel": panel, "at": now});
+        if let Some(session) = session {
+            call["session"] = json!(session);
+        }
+        Next::Read(json!({ "call": call }))
     }
 
     pub(crate) fn locked(&self) -> bool {
-        self.locked.get()
+        self.locked
     }
 
-    pub(crate) fn read(
-        &self,
-        (session, panel): (&str, Option<&str>),
-        view: &RefCell<SceneView>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let now = view.borrow().now();
-        let Some(due) = self.read_at.get() else {
-            return;
-        };
-        if due > now {
-            self.wake(due, now, window, cx);
-            return;
-        }
-        let panel = panel.unwrap_or(crate::views::SESSION_PAGE);
-        let call = json!({"call": "scope", "panel": panel, "session": session, "at": now});
-        let Some(reply) = crate::record::call("canvas.user", json!({ "call": call })) else {
-            self.read_at.set(None);
-            return;
-        };
-        self.took(&reply["state"]);
-        if let Some(session) = Session::of(&reply["state"]) {
-            view.borrow_mut().steer(session);
-        }
-        if self.read_at.get().is_some_and(|due| due <= now) {
-            window.request_animation_frame();
+    pub(crate) fn hold(&mut self, panel: &str) {
+        let reply = crate::record::call("canvas.user", json!({"call": {"call": "pointer_lock"}}));
+        let held = reply.as_ref().and_then(|r| r["held"]["panel"].as_str()) == Some(panel);
+        self.locked = held;
+        #[cfg(feature = "canvas-fixture")]
+        let held = held && !crate::canvas_fixture::running();
+        if held != self.pinned {
+            self.pinned = held;
+            lock::pointer(held);
         }
     }
 
-    fn wake(&self, due: i64, now: i64, window: &mut Window, cx: &mut App) {
-        if self.waking.get() == Some(due) {
-            return;
+    pub(crate) fn moved(&mut self, at: [f64; 2]) -> Option<[f64; 2]> {
+        let last = self.pointer.replace(at);
+        if !self.locked {
+            return None;
         }
-        self.waking.set(Some(due));
-        let flicks = (due - now).max(0) as u128;
-        let wait = Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64);
-        window
-            .spawn(cx, async move |cx| {
-                cx.background_executor().timer(wait).await;
-                let _ = cx.update(|window, _| window.refresh());
-            })
-            .detach();
-    }
-
-    pub(crate) fn hold(&self, held: bool) {
-        if held == self.locked.get() {
-            return;
+        match self.pinned {
+            true => Some(lock::delta()),
+            false => last.map(|[x, y]| [at[0] - x, at[1] - y]),
         }
-        self.locked.set(held);
-        lock::pointer(held);
     }
-
-    pub(crate) fn moved(&self) -> Option<[f64; 2]> {
-        self.locked.get().then(lock::delta)
-    }
-}
-
-pub(crate) fn held(panel: Option<&str>) -> bool {
-    let reply = crate::record::call("canvas.user", json!({"call": {"call": "pointer_lock"}}));
-    let held = reply.as_ref().and_then(|r| r["held"]["panel"].as_str().map(str::to_owned));
-    held.is_some_and(|held| held == panel.unwrap_or(crate::views::SESSION_PAGE))
 }
 
 #[cfg(target_os = "macos")]

@@ -11,6 +11,10 @@
 //! and the read-back buffers the app's device had made when it started. The first frame to start at or after each of
 //! the scenario's `capture_ms` is captured under `out`: the window as the compositor received it, and each slot's own
 //! bytes. `DEEP_CANVAS_PLANT=reads_every_frame_back` selects a view that reads every frame it draws back.
+//!
+//! Issue #5805 (tests/acceptance/5805/README.md): the scenario's `inputs` reach the window through its own event
+//! dispatch at the first frame starting at or after their `at_ms`; the report lists every call the panel made on the
+//! hub's canvas with its reply, and each slot the pose its frame was drawn through. The window never pins the pointer.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -29,6 +33,42 @@ static ON_ASK: AtomicBool = AtomicBool::new(false);
 thread_local! {
     // cache: entries one per frame drawn in the scenario's run_ms, bytes each frame's start and painted slots
     static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
+    // cache: one entry per call on the hub's canvas in the scenario's run_ms, with the run's first frame's start
+    static CALLS: RefCell<(Option<Instant>, Vec<Value>)> = const { RefCell::new((None, Vec::new())) };
+}
+
+pub(crate) fn running() -> bool {
+    CALLS.with_borrow(|(start, _)| start.is_some())
+}
+
+pub(crate) fn called(sent: Instant, call: &Value, reply: Option<&Value>) {
+    CALLS.with_borrow_mut(|(start, calls)| {
+        let Some(start) = start else {
+            return;
+        };
+        let at_ms = sent.saturating_duration_since(*start).as_secs_f64() * 1e3;
+        calls.push(serde_json::json!({"at_ms": at_ms, "call": call["call"], "reply": reply}));
+    });
+}
+
+fn calls_from(start: Instant) {
+    CALLS.set((Some(start), Vec::new()));
+}
+
+fn calls() -> Vec<Value> {
+    CALLS.with_borrow_mut(|(_, calls)| std::mem::take(calls))
+}
+
+pub(crate) fn pose(camera: &deep_canvas_scene3d::scene::Camera) -> Value {
+    use deep_canvas::ops::{asin, atan2};
+    let d = [0, 1, 2].map(|i| camera.eye[i] - camera.target[i]);
+    let distance = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+    serde_json::json!({
+        "position": camera.eye,
+        "target": camera.target,
+        "azimuth": atan2(d[0], d[2]).to_degrees(),
+        "elevation": asin((d[1] / distance).clamp(-1.0, 1.0)).to_degrees(),
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -87,7 +127,9 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
     let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
                                   "t": view.time_of(frame), "view_t": view.latched_at});
     let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
-        draws.last_mut().map(|(_, slots)| slots.push(slot));
+        if let Some((_, slots)) = draws.last_mut() {
+            slots.push(slot);
+        }
         draws.len().saturating_sub(1)
     });
     NEW_FRAMES.with_borrow_mut(|n| {
@@ -241,6 +283,7 @@ pub struct Scenario {
     capture_ms: Vec<f64>,
     out: PathBuf,
     replies: Vec<(f64, Value)>,
+    inputs: Vec<(f64, Value)>,
     follow: bool,
     on_ask: bool,
     resizes: Vec<(f64, [f32; 2])>,
@@ -284,6 +327,10 @@ impl Scenario {
                 .map(|r| Some((r["at_ms"].as_f64()?, r["reply"].clone())))
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each reply is {at_ms, reply}")?,
+            inputs: (v["inputs"].as_array().into_iter().flatten())
+                .map(|i| Some((i["at_ms"].as_f64()?, i["event"].clone())))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("each input is {at_ms, event}")?,
             follow: v["follow"].as_bool().unwrap_or(false),
             on_ask: match v["draws"].as_str() {
                 None | Some("every_vsync") => false,
@@ -356,6 +403,8 @@ mod live {
         out: PathBuf,
         capturing: bool,
         replies: VecDeque<(f64, Value)>,
+        inputs: VecDeque<(f64, Value)>,
+        pointer: (Point<Pixels>, Option<MouseButton>),
         displays: VecDeque<(f64, f64)>,
         moved: Vec<Value>,
     }
@@ -406,6 +455,7 @@ mod live {
             out,
             read_every_ms,
             replies,
+            inputs,
             follow,
             on_ask,
             resizes,
@@ -435,6 +485,8 @@ mod live {
                 out,
                 capturing: false,
                 replies: replies.into(),
+                inputs: inputs.into(),
+                pointer: (point(px(0.), px(0.)), None),
                 read_every: read_every_ms,
                 read_next: 0.0,
                 readings: Vec::new(),
@@ -455,6 +507,7 @@ mod live {
                     last: (0.0, thread_cpu_ms(), crate::scene_view::readback_buffers()),
                     ..run
                 };
+                super::calls_from(run.start);
                 run.arm(0.0);
                 let _ = cx;
                 next(window, run, 1);
@@ -543,6 +596,80 @@ mod live {
             .detach();
     }
 
+    fn input(
+        event: &Value,
+        (pointer, pressed): &mut (Point<Pixels>, Option<MouseButton>),
+    ) -> Option<PlatformInput> {
+        let at = |pos: &Value| {
+            Some(point(
+                px(pos.get(0)?.as_f64()? as f32),
+                px(pos.get(1)?.as_f64()? as f32),
+            ))
+        };
+        let button = match event["button"].as_str() {
+            Some("secondary") => MouseButton::Right,
+            _ => MouseButton::Left,
+        };
+        let modifiers = Modifiers::default();
+        Some(match event["type"].as_str()? {
+            "down" => {
+                (*pointer, *pressed) = (at(&event["pos"])?, Some(button));
+                PlatformInput::MouseDown(MouseDownEvent {
+                    button,
+                    position: *pointer,
+                    modifiers,
+                    click_count: 1,
+                    first_mouse: false,
+                })
+            }
+            "up" => {
+                (*pointer, *pressed) = (at(&event["pos"])?, None);
+                PlatformInput::MouseUp(MouseUpEvent {
+                    button,
+                    position: *pointer,
+                    modifiers,
+                    click_count: 1,
+                })
+            }
+            "move" => {
+                *pointer = at(&event["pos"])?;
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position: *pointer,
+                    pressed_button: *pressed,
+                    modifiers,
+                })
+            }
+            "motion" => {
+                *pointer = *pointer + at(&event["delta"])?;
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position: *pointer,
+                    pressed_button: *pressed,
+                    modifiers,
+                })
+            }
+            "key" => {
+                let key = match event["code"].as_str()? {
+                    "Escape" => "escape".to_owned(),
+                    code => code.strip_prefix("Key")?.to_ascii_lowercase(),
+                };
+                let keystroke = Keystroke {
+                    modifiers,
+                    key,
+                    key_char: None,
+                };
+                match event["phase"].as_str()? {
+                    "down" => PlatformInput::KeyDown(KeyDownEvent {
+                        keystroke,
+                        is_held: false,
+                        prefer_character_input: false,
+                    }),
+                    _ => PlatformInput::KeyUp(KeyUpEvent { keystroke }),
+                }
+            }
+            _ => return None,
+        })
+    }
+
     fn window_view(window: &Window) -> Option<&NSView> {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -588,6 +715,12 @@ mod live {
                 run.panel.update(cx, |panel, _| panel.took(&reply));
                 cx.refresh_windows();
             }
+            while run.inputs.front().is_some_and(|(due, _)| *due <= at) {
+                let (_, event) = run.inputs.pop_front().expect("one is due");
+                if let Some(input) = input(&event, &mut run.pointer) {
+                    window.dispatch_event(input, cx);
+                }
+            }
             let now = (
                 run.start.elapsed().as_secs_f64() * 1e3,
                 thread_cpu_ms(),
@@ -609,6 +742,9 @@ mod live {
                 .map(|(layer, frame, view)| {
                     let t = view.borrow().time_of(frame);
                     let mut slot = json!({"layer": layer, "frame_seq": frame, "path": crate::scene_view::PATH.name(), "t": t});
+                    if let Some(camera) = view.borrow().pose_of(frame) {
+                        slot["camera"] = camera;
+                    }
                     let pixels = captured.then(|| view.borrow().read(frame)).flatten();
                     let file = pixels.and_then(|(mut bgra, size)| {
                         for p in bgra.as_chunks_mut::<4>().0 {
@@ -641,7 +777,7 @@ mod live {
             if now.0 >= run.run_ms {
                 let scale = window.scale_factor();
                 let mut report = json!({"canvas": 1485, "scale": scale, "frames": run.frames, "handed": run.handed,
-                                        "displays": run.moved});
+                                        "displays": run.moved, "calls": super::calls()});
                 if run.read_every.is_some() {
                     report["readings"] = Value::Array(run.readings);
                 }
