@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:38bbbc686faf0ea4561da3e688b8153f4e4c06f7221f9844715d6550feb1da1e",
+  "digest": "d1:42f1791f52005b2a0e6f519d7a1bde79d82aa69e16091b332aa4c79f499aa007",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -25,6 +25,8 @@
     "asset.import",
     "erode.volume",
     "erode.drainage",
+    "hydro.descent",
+    "hydro.ground",
     "pixel.grid",
     "sprite.frames",
     "tiles.coverage",

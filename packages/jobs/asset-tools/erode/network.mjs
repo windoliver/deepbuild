@@ -1,5 +1,5 @@
-import { accumulate, flood, lengths, receivers, stack } from '../erode/drainage.mjs';
-import { pow } from '../erode/maths.mjs';
+import { accumulate, flood, lengths, receivers, stack } from './drainage.mjs';
+import { pow } from './maths.mjs';
 
 export const KM2 = 1e6;
 const LAKE = 1e-3;

@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Refused, readInput } from '../erode/plate.mjs';
+import { Refused, readInput } from './plate.mjs';
 import { hydro } from './hydro.mjs';
 
 function positive(name, v, fallback) {

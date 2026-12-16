@@ -1,8 +1,19 @@
-import { encodeGrey16 } from '../erode/png16.mjs';
-import { writeGlb } from '../mesh/gltf.mjs';
+import { encodeGrey16 } from './png16.mjs';
 import { KM2, network } from './network.mjs';
 
 const HALVINGS = 30;
+
+function writeGlb(json, bin) {
+  const pad = (buf, fill) => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4, fill)]);
+  const text = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20);
+  const data = pad(Buffer.from(bin), 0);
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + text.length + (data.length ? 8 + data.length : 0), 8);
+  const chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return [h, body]; };
+  return Buffer.concat([head, ...chunk(0x4e4f534a, text), ...(data.length ? chunk(0x004e4942, data) : [])]);
+}
 
 function placed({ cols, rows, spacing }) {
   const x0 = -(cols - 1) * spacing / 2;
