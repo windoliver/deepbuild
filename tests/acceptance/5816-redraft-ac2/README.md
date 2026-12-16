@@ -2,7 +2,7 @@
 
 | Criterion | Text (its ID is the first 8 hex digits of the SHA-256 of the text, trimmed, white space collapsed: `scripts/proof-change.mjs`) |
 | --- | --- |
-| `#5816.1b990ba6` (AC2) | "`exposure-doubles`, `surface-back` and the other relations of the full lane keep their results, and a frame the app shows keeps its pixel hash, except a frame with bloom at an exposure scale other than 1, which may take a new one (amended 2026-12-16 by the owner's call)" |
+| `#5816.702bc75c` (AC2) | "`exposure-doubles`, `surface-back` and the other relations of the full lane keep their results, and a frame the app shows keeps its pixel hash, except a frame with bloom at an exposure scale other than 1, which may take a new one (amended 2026-12-16 by the owner's call)" |
 
 Written at base `ca92cdb4a4` (main's merge of #5770) by a job that saw no implementation, no other worktree, branch
 or pull request, and not the issue's first draft of this criterion, which the issue's comment retires (AGENTS.md,
@@ -60,7 +60,7 @@ No new call, field or planted name. One `deep-gpu run` per reading, with these c
 
 `base-readings.json` holds the merge base's reading: its commit, the machine (`process.platform`, the kernel release,
 and the lane's adapter name, driver and type), each lane fixture's result and each frame's pixel hash. It is this
-file's own first test's reading at the base, printed on its `AC2 #5816.1b990ba6 reading:` line and copied in
+file's own first test's reading at the base, printed on its `AC2 #5816.702bc75c reading:` line and copied in
 unchanged. To take it again, check out the base, run the file, and copy that line's JSON. A changed entry is a
 re-recorded golden, which the edit guard refuses.
 

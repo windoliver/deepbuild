@@ -16,7 +16,7 @@ const REPO = resolve(HERE, '..', '..', '..');
 const RUSTUP_BIN = '/opt/homebrew/opt/rustup/bin';
 const MIB = 1024 * 1024;
 
-export const AC2 = 'AC2 #5816.1b990ba6';
+export const AC2 = 'AC2 #5816.702bc75c';
 export const TIMEOUT = 3_600_000;
 export const LIGHT_LEVEL = 'parity/relation/light-level.scene';
 export const SURFACE_BACK = 'parity/relation/surface-back.scene';
