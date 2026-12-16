@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
@@ -90,7 +91,7 @@ export async function startHubWith(home: string, env: Record<string, string | un
   let out = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (out += d));
   const ready = await new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), 120_000);
+    const timer = setTimeout(() => resolve(false), 120_000); // deadline: bounds the wait for the hub's ready line, so a hub that never starts reads BLOCKED instead of hanging
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
       const first = out.split('\n')[0]!;
@@ -103,20 +104,30 @@ export async function startHubWith(home: string, env: Record<string, string | un
 }
 
 export function reportWindows(hub: Hub): { stop(): Promise<void> } {
-  let done = false;
-  const loop = (async () => {
-    while (!done) {
-      try {
-        const conn = await control(hub);
-        try {
-          const now = Date.now();
-          await conn.call('windows.report', { agent: 'claude-code', account: ACCOUNT, rate_limits: { five_hour: { used_percentage: 5, resets_at: Math.floor((now + 3 * HOUR) / 1000) }, seven_day: { used_percentage: 20, resets_at: Math.floor((now + 120 * HOUR) / 1000) } } });
-        } finally { conn.close(); }
-      } catch { /* the hub isn't answering yet */ }
-      await new Promise((r) => setTimeout(r, 500));
-    }
+  const reported = (async () => {
+    const conn = await control(hub);
+    try {
+      const now = Date.now();
+      await conn.call('windows.report', { agent: 'claude-code', account: ACCOUNT, rate_limits: { five_hour: { used_percentage: 5, resets_at: Math.floor((now + 3 * HOUR) / 1000) }, seven_day: { used_percentage: 20, resets_at: Math.floor((now + 120 * HOUR) / 1000) } } });
+    } finally { conn.close(); }
   })();
-  return { stop: async () => { done = true; await loop; } };
+  reported.catch(() => undefined);
+  return { stop: () => reported };
+}
+
+export async function watchLog(hub: Hub): Promise<{ next(): Promise<void>; close(): void }> {
+  const token = readFileSync(join(hub.home, '.deepbuild', 'control.token'), 'utf8').trim();
+  const sock = connect(hub.socket);
+  let closed = false;
+  let wake: () => void = () => undefined;
+  sock.on('data', () => wake());
+  sock.on('close', () => { closed = true; wake(); });
+  const next = (): Promise<void> => (closed ? new Promise<void>(() => undefined) : new Promise<void>((resolve) => { wake = resolve; }));
+  await next();
+  sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`);
+  await next();
+  sock.write(`${JSON.stringify({ v: 1, id: 'watch', method: 'stream.subscribe', params: { after: 0 } })}\n`);
+  return { next, close: () => sock.destroy() };
 }
 
 export interface Recorded { event: Ev; value: unknown }
@@ -168,18 +179,25 @@ export function resultIn(value: unknown, hash: string): ReplayOutcome | undefine
 
 export interface Replay { plan: ReplayPlan; planAt: Ev; result?: ReplayOutcome; resultAt?: Ev }
 export async function replayOfTheRule(hub: Hub, timeoutMs: number): Promise<Replay | undefined> {
-  const deadline = Date.now() + timeoutMs;
-  let seen: Replay | undefined;
-  for (;;) {
-    const recorded = await recordedValues(hub);
-    const first = recorded.map((r) => ({ r, plan: planIn(r.value) })).find((x) => x.plan);
-    if (first?.plan) {
-      const hash = planHash(first.plan);
-      const done = recorded.map((r) => ({ r, result: resultIn(r.value, hash) })).find((x) => x.result);
-      seen = { plan: first.plan, planAt: first.r.event, ...(done?.result ? { result: done.result, resultAt: done.r.event } : {}) };
-      if (seen.result) return seen;
+  const log = await watchLog(hub);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), timeoutMs); }); // deadline: bounds the wait for the replay's recorded result, so a hub that records none fails at the assertion instead of hanging
+  try {
+    let seen: Replay | undefined;
+    for (;;) {
+      const woke = log.next();
+      const recorded = await recordedValues(hub);
+      const first = recorded.map((r) => ({ r, plan: planIn(r.value) })).find((x) => x.plan);
+      if (first?.plan) {
+        const hash = planHash(first.plan);
+        const done = recorded.map((r) => ({ r, result: resultIn(r.value, hash) })).find((x) => x.result);
+        seen = { plan: first.plan, planAt: first.r.event, ...(done?.result ? { result: done.result, resultAt: done.r.event } : {}) };
+        if (seen.result) return seen;
+      }
+      if ((await Promise.race([woke, late])) === 'late') return seen;
     }
-    if (Date.now() > deadline) return seen;
-    await new Promise((r) => setTimeout(r, 1000));
+  } finally {
+    clearTimeout(timer);
+    log.close();
   }
 }
