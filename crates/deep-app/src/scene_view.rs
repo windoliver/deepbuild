@@ -1177,7 +1177,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_with_shots_and_2d_items_loads() {
+    fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
         let doc = json!({"size": [480, 300], "camera": "cam",
             "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
             "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
