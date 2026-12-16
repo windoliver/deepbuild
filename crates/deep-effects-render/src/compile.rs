@@ -136,4 +136,49 @@ mod tests {
             "it reads the frame's color to add onto"
         );
     }
+
+    fn fbm_pass(octaves: u32, period: Option<u32>) -> String {
+        let mut fbm = json!({"op": "fbm@1", "args": {"p": "p", "seed": 7, "octaves": octaves}});
+        if let Some(period) = period {
+            fbm["args"]["period"] = json!(period);
+        }
+        let g = json!({
+            "id": "fbm", "kind": "pass", "origin": "composed", "about": "gray fbm",
+            "inputs": {}, "determinism": "same_machine", "resolution": "full",
+            "cost": {"ns_per_px": 50.0}, "fallback": "look", "chain": "effects", "order": "a0",
+            "steps": {
+                "uv": {"op": "screen_uv@1", "args": {}},
+                "p": {"op": "mul@1", "args": {"a": "uv", "b": 64.0}},
+                "n": fbm,
+                "out": {"op": "compose@1", "args": {"x": "n", "y": "n", "z": "n", "w": 1.0}},
+            },
+            "outputs": {"color": "out"},
+        });
+        compile(&g).unwrap_or_else(|e| panic!("{e:?}")).wgsl
+    }
+
+    fn noise_calls(wgsl: &str) -> usize {
+        wgsl.matches("deep_noise2(").count() - wgsl.matches("fn deep_noise2(").count()
+    }
+
+    #[test]
+    fn an_fbm_pass_samples_noise_once_in_a_loop_whatever_its_octave_count() {
+        for period in [None, Some(16)] {
+            let calls: Vec<usize> = [1, 2, 4, 8]
+                .map(|octaves| noise_calls(&fbm_pass(octaves, period)))
+                .to_vec();
+            assert_eq!(
+                calls,
+                [1, 1, 1, 1],
+                "noise calls by octave count, period {period:?}"
+            );
+        }
+        let (two, eight) = (fbm_pass(2, None), fbm_pass(8, None));
+        assert!(
+            eight.len() - two.len() < 200,
+            "eight octaves write {} bytes, two {}",
+            eight.len(),
+            two.len()
+        );
+    }
 }
