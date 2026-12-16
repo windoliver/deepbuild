@@ -83,7 +83,7 @@ impl Hub<'_> {
             return;
         };
         let markers: Vec<Marker> = scope.markers();
-        let rect = scope.rect();
+        let rect = scope.drawn();
         let Some(k) = (!markers.is_empty() && rect[2] > 0.0).then(|| f64::from(size[0]) / rect[2])
         else {
             return;

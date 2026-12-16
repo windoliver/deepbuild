@@ -47,12 +47,18 @@ impl Scope {
         user.written && !self.rig.flat && user.moves == Move::Orbit && user.pivot != Pivot::Free
     }
 
+    pub fn drawn(&self) -> [f64; 4] {
+        let r = self.rect();
+        let [w, h] = self.fitted([r[2], r[3]]);
+        [r[0], r[1], w, h]
+    }
+
     pub fn markers(&self) -> Vec<Marker> {
         if !self.axes_shown() {
             return Vec::new();
         }
         let (right, up, forward) = self.pose().basis();
-        let r = self.rect();
+        let r = self.drawn();
         let centre = [r[0] + CORNER, r[1] + r[3] - CORNER];
         let focus = self.focus.as_ref().map(|(id, _)| id.as_str());
         let mut markers: Vec<Marker> = MARKERS
