@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::ops::Index;
 use std::sync::Arc;
 
-use deep_canvas::camera::{screen_basis, Offsets, Rig, Spec, Vec3};
+use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
 use deep_canvas::kinds::with_defaults;
 use deep_canvas::ops::{cos, rad, sin, sqrt, tan};
 use deep_canvas_motion::eval;
@@ -1292,8 +1292,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
     } else {
         size[0] / pose.view_width
     };
-    let forward = normalize(sub(pose.target, pose.position));
-    let (right, up) = screen_basis(forward);
+    let (right, up, forward) = pose.basis_in_3d();
     Camera {
         size,
         eye: pose.position,

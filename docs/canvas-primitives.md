@@ -1422,7 +1422,10 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `camera@1.near` | `auto` | closed: determinism | a near plane needs deriving by another rule than auto's, from the scene's bounds | a distance in m |
 | `camera@1.projection` | `perspective`, `orthographic`, `isometric` | closed: interval_forms | a shot needs a projection with a closed form the framing bound reads, beyond these three | a lens (`lens.focal_length`, `lens.sensor`) sets any perspective field of view; nothing draws a curved projection |
 | `camera@1.reduced_motion` | `hold` | closed: determinism | reduced motion needs a camera to do other than hold its move | nothing |
-| `camera@1.user.pivot` | `target`, `eye` | closed: determinism | a viewer's turn needs a pivot other than the target or the eye | set `target` to the point to turn about |
+| `camera@1.user.drag` | `turn`, `pan` | closed: determinism | a viewer's primary drag needs to do other than turn or pan the view | nothing |
+| `camera@1.user.move` | `orbit`, `walk`, `fly` | closed: determinism | a viewer needs to move other than by orbiting, walking on the floor or flying, such as riding a path | a shot or a game camera on the input track |
+| `camera@1.user.pan.on` | `view`, `ground` | closed: determinism | a pan needs to slide the target in a plane other than the view's or the ground's | nothing |
+| `camera@1.user.pivot` | `target`, `eye`, `orbit`, `free` | closed: determinism | a viewer's turn needs a pivot other than the target, the eye or a free turn about the target | set `target` to the point to turn about |
 | `camera@1.user.zoom_at` | `pointer`, `center` | closed: determinism | a zoom needs an anchor other than the pointer or the view's center | nothing |
 | `camera@1.yield.ease` | `in_out_cubic` | closed: interval_forms | a camera's ease back needs a curve other than in_out_cubic | `yield.ease_back` sets how long it takes |
 

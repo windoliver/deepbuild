@@ -81,8 +81,19 @@ impl Session {
                 elevation: user["elevation"].as_f64()?,
                 zoom: user["zoom"].as_f64()?,
                 pan: [axis(0)?, axis(1)?, axis(2)?],
+                turn: turn_of(&user["turn"]),
             },
         })
+    }
+}
+
+fn turn_of(value: &Value) -> [f64; 4] {
+    let parts: Option<Vec<f64>> = value
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_f64).collect());
+    match parts.as_deref() {
+        Some([w, x, y, z]) => [*w, *x, *y, *z],
+        _ => deep_canvas::camera::NO_TURN,
     }
 }
 

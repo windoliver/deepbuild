@@ -1,0 +1,14 @@
+[
+  {
+    "name": "axis-widget-before-after.png",
+    "bytes": 43141,
+    "sha256": "2a9a34d79da06e5893bc7bae6ff5d0d46fb28927e63bd81280426fe622d9e4d7",
+    "commit": "12ee3421aa20edb31f15cc7b68f8f8953ed5e7ce"
+  },
+  {
+    "name": "axis-widget-plus-x-ease.png",
+    "bytes": 100389,
+    "sha256": "7ce5f6d42dace141ca171a43593e392aac31e61546ded3020e8a6fc6ae19efb7",
+    "commit": "12ee3421aa20edb31f15cc7b68f8f8953ed5e7ce"
+  }
+]

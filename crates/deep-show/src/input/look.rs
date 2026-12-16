@@ -17,9 +17,12 @@ struct Turn {
 #[derive(Default)]
 pub(crate) struct Held {
     control: Option<String>,
+    camera: bool,
     pressed: bool,
     turns: Vec<Turn>,
 }
+
+const CAMERA: &str = "camera";
 
 fn within(rect: [f64; 4], pos: [f64; 2]) -> bool {
     (rect[0]..=rect[0] + rect[2]).contains(&pos[0])
@@ -57,6 +60,7 @@ impl Hub<'_> {
         let Some(control) = viewer.look.control.take() else {
             return;
         };
+        viewer.look.camera = false;
         if let Some(live) = viewer.live.as_mut() {
             live.unlock();
         }
@@ -102,16 +106,20 @@ impl Hub<'_> {
         };
         let button = g.button.as_deref().unwrap_or("primary");
         let in_view = within(scope.scope.rect(), pos);
+        let walks = scope.scope.walks_or_flies();
         let viewer = &mut scope.actions;
-        let Some(live) = viewer.live.as_mut().filter(|_| in_view) else {
-            return false;
+        let looks = viewer.live.as_mut().filter(|_| in_view).and_then(|live| {
+            let control = live.looks_with(button)?.to_string();
+            live.lock_on(button).then_some(control)
+        });
+        let control = match looks {
+            Some(control) => control,
+            None if walks && in_view && button == "primary" => {
+                viewer.look.camera = true;
+                CAMERA.to_string()
+            }
+            None => return false,
         };
-        let Some(control) = live.looks_with(button).map(str::to_string) else {
-            return false;
-        };
-        if !live.lock_on(button) {
-            return false;
-        }
         viewer.look.pressed = true;
         viewer.look.control = Some(control.clone());
         viewer.look.turns.push(Turn {
@@ -134,6 +142,14 @@ impl Hub<'_> {
         let doc = self.panel_doc(panel)?;
         let now = self.now;
         let appended = match event {
+            Event::Motion if self.camera_looks(panel) => {
+                let delta = Motion::read(g.action.motion?, g.action.unaccelerated).px;
+                let (shown, _) = self.panel_document(panel)?;
+                let scope = self.scopes.get_mut(panel)?;
+                scope.scope.nav_look(&shown, now, delta);
+                self.camera_seen(panel, now);
+                Vec::new()
+            }
             Event::Motion => {
                 let motion = Motion::read(g.action.motion?, g.action.unaccelerated);
                 let wrote = self.live_with(panel, &doc, |live, _, t| {
@@ -163,6 +179,12 @@ impl Hub<'_> {
         Some(
             json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
         )
+    }
+
+    fn camera_looks(&self, panel: &str) -> bool {
+        self.scopes
+            .get(panel)
+            .is_some_and(|s| s.actions.look.camera)
     }
 
     pub(crate) fn look_aimed(&self, panel: &str, event: &Event) -> Option<Event> {

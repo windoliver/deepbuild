@@ -99,6 +99,7 @@ impl Pose {
             roll: self.roll,
             flat: self.flat,
             shift: [0.0, 0.0],
+            up: None,
         }
     }
 

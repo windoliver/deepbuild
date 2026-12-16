@@ -30,10 +30,13 @@ use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
 use crate::document::member;
 use crate::kinds::with_defaults;
 
+mod axes;
 mod depth;
 pub mod follow;
 mod glide;
+mod nav;
 mod picks;
+pub use axes::{Marker, DOT};
 use depth::{face_depth, path_depth};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 
@@ -333,6 +336,7 @@ struct Kept {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hit {
     Button,
+    Axis(&'static str),
     Item(String),
     Empty,
 }
@@ -385,6 +389,7 @@ pub struct Scope {
     text: Option<TextRange>,
     glide: glide::Glide,
     follow: Option<follow::Follow>,
+    nav: nav::Nav,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -544,6 +549,7 @@ impl Scope {
             text: None,
             glide: Default::default(),
             follow: None,
+            nav: Default::default(),
         })
     }
 
@@ -915,6 +921,7 @@ impl Scope {
                     .map(|t| (control.clone(), Some(t.option.clone()))),
             );
         }
+        out.extend(self.marker_stops());
         out
     }
 
@@ -955,6 +962,9 @@ impl Scope {
     pub fn hit(&self, doc: &Value, p: [f64; 2]) -> Hit {
         if self.button().is_some_and(|b| within(b, p)) {
             return Hit::Button;
+        }
+        if let Some(axis) = self.marker_at(p) {
+            return Hit::Axis(axis);
         }
         if !within(self.rect(), p) {
             return Hit::Empty;
@@ -1132,6 +1142,7 @@ impl Scope {
         };
         match hit {
             Hit::Button => self.full_screen = !self.full_screen,
+            Hit::Axis(axis) => self.face(axis),
             Hit::Item(id) if toggle => {
                 match self.selection.iter().position(|s| s == id) {
                     Some(i) => {
@@ -1161,6 +1172,9 @@ impl Scope {
         let (grabbed, from, at) = (press.grabbed, press.from, press.at);
         if self.rig.flat {
             self.offsets.pan = self.pan_to(grabbed, p, self.offsets.zoom);
+            return;
+        }
+        if self.nav_drag(p) {
             return;
         }
         let user = self.spec.user;
@@ -1200,6 +1214,8 @@ impl Scope {
         let mut done = Done::default();
         let commit = |done: &mut Done| done.commits.push(serial);
         self.follow_input(event);
+        self.nav_before(doc, t, event);
+        let dragged = self.press.as_ref().is_some_and(|press| press.dragging);
         match event {
             Event::Down {
                 pos: p,
@@ -1329,6 +1345,7 @@ impl Scope {
                     ("Tab", false) => self.tab(doc),
                     ("Enter" | "Return", false) if self.palette.is_none() => {
                         done.pick = self.focused_target(doc);
+                        self.face_focused();
                     }
                     ("Escape", _) => self.unfollow_or_back(),
                     ("k", true) => self.palette = Some(String::new()),
@@ -1362,6 +1379,7 @@ impl Scope {
                 }
             }
         }
+        self.nav_after(t, event, dragged);
         done
     }
 
@@ -1409,9 +1427,9 @@ impl Scope {
             elevation,
             zoom,
             pan,
+            turn,
         } = self.offsets;
-        camera["user"] =
-            json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan});
+        camera["user"] = json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan, "turn": turn});
         json!({
             "view": {
                 "filter": (!view.kinds.is_empty() || !view.writers.is_empty())
@@ -1445,6 +1463,7 @@ impl Scope {
                 None => json!(control),
             }),
             "hover": self.hover.as_deref(),
+            "axes": {"markers": self.markers().iter().map(Marker::json).collect::<Vec<_>>()},
             "following": self.following_json(),
             "level": self.levels.iter().map(|l| &l.id).collect::<Vec<_>>(),
             "palette": {

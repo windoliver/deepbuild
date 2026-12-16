@@ -32,7 +32,7 @@ fn side(at: f64, size: f64, margin: f64) -> f64 {
 }
 
 impl Scope {
-    fn drawn_bounds(&self, doc: &Value) -> Option<[Vec3; 2]> {
+    pub(super) fn drawn_bounds(&self, doc: &Value) -> Option<[Vec3; 2]> {
         let boxes = targets(doc, self.rig.flat)
             .into_iter()
             .filter_map(|target| match target.bounds {
@@ -78,7 +78,7 @@ impl Scope {
     }
 
     pub fn gliding(&self) -> bool {
-        self.glide.eased.is_some() || self.edge().is_some()
+        self.glide.eased.is_some() || self.edge().is_some() || self.nav_moving()
     }
 
     pub fn settle(&mut self, doc: &Value, t: i64) {
@@ -104,6 +104,7 @@ impl Scope {
             }
             self.held_in(doc, shown);
         }
+        self.nav_settle(doc, t);
     }
 
     pub fn goto(
