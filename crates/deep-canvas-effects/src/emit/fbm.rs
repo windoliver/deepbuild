@@ -5,7 +5,7 @@ use crate::check::Seeded;
 
 impl W<'_> {
     pub(super) fn fbm(&mut self, id: &str, f: &Seeded, p: &str, seed: &str) -> String {
-        let v = ident(id);
+        let v = format!("fbm_{}", ident(id));
         let n = f.octaves;
         let (mut amp, mut norm) = (1.0, 0.0);
         for _ in 0..n {

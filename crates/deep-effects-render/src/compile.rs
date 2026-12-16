@@ -175,6 +175,10 @@ mod tests {
         }
         let (two, eight) = (fbm_pass(2, None), fbm_pass(8, None));
         assert!(
+            two.contains(" < 2u;") && eight.contains(" < 8u;"),
+            "{eight}"
+        );
+        assert!(
             eight.len() - two.len() < 200,
             "eight octaves write {} bytes, two {}",
             eight.len(),
