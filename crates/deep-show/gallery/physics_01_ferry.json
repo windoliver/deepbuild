@@ -13,12 +13,14 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "position": [0, 2, 20], "target": [0, 2, 0], "view_width": 12, "near": 0.1, "far": 100}},
-    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.35, 0.55, 0.8, 1], "low": [0.75, 0.85, 0.95, 1]}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.35, 0.55, 0.8, 1], "low": [0.75, 0.85, 0.95, 1], "ambient_top": [0.6, 0.65, 0.75], "ambient_low": [0.3, 0.28, 0.25]}},
     "wharf": {"id": "wharf", "kind": "mark.box@1", "name": "Wharf", "order": "a02", "params": {"size": [12, 1, 2], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, -0.5, 0]}},
     "crane": {"id": "crane", "kind": "mark.box@1", "name": "Crane", "order": "a03", "params": {"size": [1.4, 0.3, 1.4], "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, 4.95, 0]}},
-    "ferry": {"id": "ferry", "kind": "mark.box@1", "name": "Ferry", "order": "a04", "params": {"size": [3.2, 0.4, 1.6], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [-4, 0.2, 0]}},
-    "crate": {"id": "crate", "kind": "mark.box@1", "name": "Crate", "order": "a05", "params": {"size": [0.8, 0.8, 0.8], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 4.4, 0]}},
-    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "d8dfa39036ad1d99efb6271b72e8e23619b442588f10017388b890d7b019b561", "reads": ["harbour.occurrences"], "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}
+    "ferry": {"id": "ferry", "kind": "mark.box@1", "name": "Ferry", "order": "a04", "material": "hull", "params": {"size": [3.2, 0.4, 1.6]}, "at": {"pos": [-4, 0.2, 0]}},
+    "crate": {"id": "crate", "kind": "mark.box@1", "name": "Crate", "order": "a05", "material": "wood", "params": {"size": [0.8, 0.8, 0.8]}, "at": {"pos": [0, 4.4, 0]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "d8dfa39036ad1d99efb6271b72e8e23619b442588f10017388b890d7b019b561", "reads": ["harbour.occurrences"], "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}},
+    "hull": {"id": "hull", "kind": "material@1", "name": "Hull", "order": "z0", "params": {"base_color": [0.6, 0.08, 0.05], "roughness": 1}},
+    "wood": {"id": "wood", "kind": "material@1", "name": "Wood", "order": "z1", "params": {"base_color": [0.8, 0.38, 0.08], "roughness": 1}}
   },
   "channels": {
     "ferry": {"target": "items/ferry/at/pos", "type": "vec3", "keys": {"k0": {"t": "0s", "value": [-4, 0.2, 0], "interp": "linear"}, "k1": {"t": "2.5s", "value": [4, 0.2, 0], "interp": "linear"}, "k2": {"t": "5s", "value": [-4, 0.2, 0], "interp": "linear"}, "k3": {"t": "7.5s", "value": [4, 0.2, 0], "interp": "hold"}}}

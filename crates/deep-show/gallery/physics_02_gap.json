@@ -14,13 +14,15 @@
   },
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "position": [0, 0.5, 20], "target": [0, 0.5, 0], "view_width": 13, "near": 0.1, "far": 100}},
-    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.3, 0.45, 0.75, 1], "low": [0.85, 0.8, 0.7, 1]}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.3, 0.45, 0.75, 1], "low": [0.85, 0.8, 0.7, 1], "ambient_top": [0.6, 0.65, 0.75], "ambient_low": [0.3, 0.28, 0.25]}},
     "left": {"id": "left", "kind": "mark.box@1", "name": "Near cliff", "order": "a02", "params": {"size": [5, 4, 2], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [-3.5, -2, 0]}},
     "right": {"id": "right", "kind": "mark.box@1", "name": "Far cliff", "order": "a03", "params": {"size": [5, 4, 2], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [3.5, -2, 0]}},
     "pit": {"id": "pit", "kind": "mark.box@1", "name": "Pit", "order": "a04", "params": {"size": [2, 0.5, 2], "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, -3.75, 0]}},
-    "flag": {"id": "flag", "kind": "mark.box@1", "name": "Flag", "order": "a05", "params": {"size": [0.6, 1.6, 0.2], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [5, 0.8, 0]}},
-    "hero": {"id": "hero", "kind": "mark.cylinder@1", "name": "Hero", "order": "a06", "params": {"size": [0.6, 1.8, 0.6], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [-4.5, 0.91, 0]}},
-    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "8cbb40608aee381757f1f5752ff5e6010e02c06e421a30d9c98d0831153bb4d6", "reads": ["hill.occurrences"], "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}
+    "flag": {"id": "flag", "kind": "mark.box@1", "name": "Flag", "order": "a05", "material": "pennant", "params": {"size": [0.6, 1.6, 0.2]}, "at": {"pos": [5, 0.8, 0]}},
+    "hero": {"id": "hero", "kind": "mark.cylinder@1", "name": "Hero", "order": "a06", "material": "coat", "params": {"size": [0.6, 1.8, 0.6]}, "at": {"pos": [-4.5, 0.91, 0]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "8cbb40608aee381757f1f5752ff5e6010e02c06e421a30d9c98d0831153bb4d6", "reads": ["hill.occurrences"], "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}},
+    "coat": {"id": "coat", "kind": "material@1", "name": "Coat", "order": "z0", "params": {"base_color": [0.06, 0.22, 0.75], "roughness": 1}},
+    "pennant": {"id": "pennant", "kind": "material@1", "name": "Pennant", "order": "z1", "params": {"base_color": [0.06, 0.5, 0.12], "roughness": 1}}
   },
   "worlds": {
     "hill": {

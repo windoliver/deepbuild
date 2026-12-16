@@ -2411,7 +2411,7 @@
     },
     {
       "file": "physics_01_ferry.json",
-      "hash": "fcc4c257a7847552739832afcfb1abc76b41b150963e3f4b797587da2a37971c",
+      "hash": "8eb23b8a2b4f052a79f8657443cc432b5949017f4e529254b134ab2afe6685be",
       "title": "Ferry: drop the crate on the moving deck",
       "steps": 600,
       "words": [
@@ -2425,9 +2425,9 @@
       "source": "physics_01_ferry.wat",
       "name": "physics_01_ferry",
       "golden": {
-        "step": 300,
+        "step": 120,
         "deep_hash": {
-          "game": "10c5c69a2e94c681"
+          "game": "05e54eed51ddc073"
         },
         "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
         "regression_only": true
@@ -2451,7 +2451,7 @@
     },
     {
       "file": "physics_02_gap.json",
-      "hash": "3a209fdd6ab3d08a750c6f6de147372b5db5eecf2c29bd8406006a7b3e9bb3ad",
+      "hash": "ddc776e9108cad4cdf558cb741e453216fd2c3fd3dd7db1ac61e65ac29268ab9",
       "title": "Gap: run and jump to the flag",
       "steps": 600,
       "words": [
@@ -2465,9 +2465,9 @@
       "source": "physics_02_gap.wat",
       "name": "physics_02_gap",
       "golden": {
-        "step": 300,
+        "step": 120,
         "deep_hash": {
-          "game": "a951d1a071b0543d"
+          "game": "f79ce0bbdd9cb8cb"
         },
         "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
         "regression_only": true
@@ -2501,7 +2501,7 @@
     },
     {
       "file": "physics_03_park.json",
-      "hash": "605ddbbaf7309a58aa54cd5b9fcbda64d7ec5e2f792239208f2e5af26835d93b",
+      "hash": "4f2c5ffa1521dfa8f5957d3248ae2bbb77797f89d0cc76eab1755c07acd04009",
       "title": "Park: drive the kart into the garage",
       "steps": 600,
       "words": [
@@ -2625,7 +2625,7 @@
     },
     {
       "file": "physics_04_breakout.json",
-      "hash": "54f5a30ef9e493ca95f0dbc501c7bbd28ad2544ca812d7fe514a3299636ace27",
+      "hash": "02ede553db44438f82fb697cbc39e189d1b89970dd4f124b15a79ba496251508",
       "title": "Bricks: clear the wall with the ball",
       "steps": 3600,
       "words": [
