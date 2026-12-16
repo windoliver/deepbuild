@@ -114,7 +114,7 @@
   "crates/deep-show/src/kit/trial.rs": 43,
   "crates/deep-show/src/lengths.rs": 22,
   "crates/deep-show/src/live.rs": 37,
-  "crates/deep-show/src/logic.rs": 51,
+  "crates/deep-show/src/logic.rs": 50,
   "crates/deep-show/src/main.rs": 172,
   "crates/deep-show/src/maps.rs": 19,
   "crates/deep-show/src/matched.rs": 33,

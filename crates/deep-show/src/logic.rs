@@ -179,7 +179,27 @@ impl Hub<'_> {
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
         self.plant_colliders(form, track)?;
-        // #194: what the items fire, baked before the worlds that take it.
+        let rows = self.bake_until_rows_settle(form, track)?;
+        let piece = self.logic_piece(form, track)?;
+        let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
+        // #182: the values the items' world reads take, as entries beside the track's.
+        let mut track = track.to_vec();
+        if let Some(p) = &piece {
+            let read = self.world_reads(form, &track, p)?;
+            track.extend(read);
+        }
+        track.extend(rows);
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
+        self.compares.borrow_mut().extend(compares);
+        Ok(())
+    }
+
+    pub(crate) fn bake_until_rows_settle(
+        &self,
+        form: &mut Value,
+        track: &[Value],
+    ) -> Result<Vec<Value>, Box<Issue>> {
         let mut rows = Vec::new();
         for _ in 0..TURNS_MOST {
             if deep_play::fires::any(form) {
@@ -197,19 +217,7 @@ impl Hub<'_> {
                 break;
             }
         }
-        let piece = self.logic_piece(form, track)?;
-        let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
-        // #182: the values the items' world reads take, as entries beside the track's.
-        let mut track = track.to_vec();
-        if let Some(p) = &piece {
-            let read = self.world_reads(form, &track, p)?;
-            track.extend(read);
-        }
-        track.extend(rows);
-        let planted = self.scenario.logic_planted.unwrap_or_default();
-        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
-        self.compares.borrow_mut().extend(compares);
-        Ok(())
+        Ok(rows)
     }
 
     /// `form`'s logic items as one piece, checked by the logic module, each program read from the
