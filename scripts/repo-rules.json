@@ -1478,6 +1478,14 @@
           "spec": "* path=../deep-canvas-graph",
           "why": "Issue #388: the graph canvas module, in the r1 build set and up."
         },
+        "deep-canvas-record": {
+          "spec": "* path=../deep-canvas-record",
+          "why": "Issue #388: the record canvas module, in the r1 build set and up."
+        },
+        "deep-canvas-sheet": {
+          "spec": "* path=../deep-canvas-sheet",
+          "why": "Issue #388: the sheet canvas module, in the r1 build set and up."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #393: the document check, canonical revision hash, and the show module that stamps a writer's layer, diffs whole revisions and caps a reply's issues."
