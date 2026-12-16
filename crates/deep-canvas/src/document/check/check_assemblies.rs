@@ -66,6 +66,7 @@ const CONTROL_FIELDS: &[&str] = &[
     "triggers",
     "bindings",
     "text",
+    "pad",
     "scroll",
     "device",
     "fallback",
