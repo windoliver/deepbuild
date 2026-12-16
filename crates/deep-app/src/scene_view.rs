@@ -589,11 +589,14 @@ fn evaluated(
     }
     let over = frame3(doc, &frame.look, &Map::new(), &frame.scene, false, false).map_err(|r| {
         let reason = r["reason"].as_str().unwrap_or_default();
-        let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
-        match r["code"].as_str() {
-            Some("fill_unresolved") => format!("fill_unresolved: {at}"),
-            _ => format!("bad_look: {}", &ASSET[1..]),
-        }
+        let (code, at) = match r["code"].as_str() {
+            Some("fill_unresolved") => (
+                "fill_unresolved",
+                reason.split_once(": ").map_or(reason, |(at, _)| at),
+            ),
+            _ => ("bad_look", &ASSET[1..]),
+        };
+        format!("{code}: {at}")
     })?;
     deep_scene3d_render::readouts_as_labels(&mut frame.scene);
     Ok((frame, over, posed.is_some(), state))
