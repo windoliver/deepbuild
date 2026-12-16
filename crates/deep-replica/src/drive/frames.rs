@@ -222,6 +222,16 @@ impl Replica {
         }));
     }
 
+    pub(super) fn next_log_pos(&self) -> u64 {
+        let stored = self
+            .events
+            .iter()
+            .filter_map(|event| event["log_pos"].as_u64())
+            .max();
+        let view = deep_app::record::with_view(|view| view.log_pos);
+        stored.max(view).unwrap_or(0) + 1
+    }
+
     /// `feed`: one record event into the replica's own record, at the next `log_pos` and the views' clock now,
     /// through the app's one reader as the hub's stream delivers it; then one frame of the clock.
     pub(super) fn feed(&mut self, call: &Value) -> Result<Value, Fail> {
@@ -234,12 +244,17 @@ impl Replica {
                 "feed takes {session, event}: a session id and a record event",
             ));
         };
-        let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
+        let log_pos = self.next_log_pos();
         let ts = self.now + self.clock.t * 1000 / FLICKS;
         event.insert("session".into(), json!(session));
         event.insert("log_pos".into(), json!(log_pos));
         event.insert("ts".into(), json!(ts));
         let event = Value::Object(event);
+        if feed["to"] == "hub" || feed["held"] == true {
+            self.events.push(event.clone());
+            self.hub_copy.ahead(event);
+            return Ok(json!({"log_pos": log_pos, "ts": ts}));
+        }
         self.notifier.saw(&event, ts);
         self.hub_copy.saw(&event);
         self.events.push(event.clone());
