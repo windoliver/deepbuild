@@ -72,12 +72,12 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let memo = app.memo.clone();
     let (doc, judged) = app.worker.run(move |_| {
         let admitted = budget::admitted(&a, &mut Labels::sharing(memo))?;
-        let environment = a.environment.clone().unwrap_or_else(budget::this_machine);
+        let environment = a.environment.clone().unwrap_or_else(deep_gpu::machine::this_machine);
         let mut doc = admitted.doc;
         doc["size"] = json!(a.size);
         let judged = Judged {
             limits: admitted.limits,
-            reference: budget::is_reference(&environment),
+            reference: deep_gpu::machine::is_reference(&environment),
         };
         Ok::<_, Value>((doc, judged))
     })?;

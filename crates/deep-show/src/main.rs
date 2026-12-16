@@ -41,6 +41,7 @@ mod film_viewer;
 mod films;
 mod forms;
 mod formula;
+mod frame_cost;
 mod frames;
 mod function;
 mod gate;
@@ -269,6 +270,7 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     let at = match c.get("at") {
         // A number is the call's arrival on the clock (#548), not times it reads.
         None | Some(Value::Number(_)) => Vec::new(),
+        Some(_) if what == query::What::FrameCost => Vec::new(),
         Some(v) => v
             .as_array()?
             .iter()
@@ -313,6 +315,10 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         },
         named,
         by: optional(c.get("by"), |b| Some(b.as_str()?.to_string()))?,
+        frame: match what {
+            query::What::FrameCost => Some(frame_cost::request(c)?),
+            _ => None,
+        },
     })
 }
 
@@ -1279,6 +1285,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "every_digest_positive" => Planted::EveryDigestPositive,
                 "checks_share_only" => Planted::ChecksShareOnly,
                 "estimates_on_this_machine" => Planted::EstimatesOnThisMachine,
+                "frame_cost_any_machine" => Planted::FrameCostAnyMachine,
                 "line_scroll_pans" => Planted::LineScrollPans,
                 "commit_every_move" => Planted::CommitEveryMove,
                 "pick_mid_gesture" => Planted::PickMidGesture,
