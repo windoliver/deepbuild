@@ -10,5 +10,23 @@
     "bytes": 1728243,
     "sha256": "2884103f6aaa85ed179b6e173f5bb6969c5d12f0872477decafa8e0f8ba15084",
     "commit": "c71751cca89a288b0bde71b4f76d61c387d346d2"
+  },
+  {
+    "name": "validate-planted.png",
+    "bytes": 1465004,
+    "sha256": "f151a4f4639cfd2525979be3db7591ca56fe923a65dccbd54cf007f6c59b12e1",
+    "commit": "a6f96ea9bdc3feefbdad9300f32508faf4fb1661"
+  },
+  {
+    "name": "validate-real-frame30.png",
+    "bytes": 2269846,
+    "sha256": "d0852a9a909bc2fe19344584da48122bfd5f9e6b4e1bba22d18f57f04b8f2a0d",
+    "commit": "a6f96ea9bdc3feefbdad9300f32508faf4fb1661"
+  },
+  {
+    "name": "view-rectangle-frames-0-58.mp4",
+    "bytes": 1016848,
+    "sha256": "c101884476b88ec852e36a4441fbfcaf5d2bff4c3e132f4aa5398f54d2daf2fc",
+    "commit": "a6f96ea9bdc3feefbdad9300f32508faf4fb1661"
   }
 ]
