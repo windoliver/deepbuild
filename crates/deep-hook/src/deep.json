@@ -449,7 +449,14 @@
        "string",
        "null"
       ],
-      "description": "A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back."
+      "description": "A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or file, or for a render-back."
+     },
+     "file": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "A whole revision held in a file in your working folder, by its path there: the hub reads its JSON text as the file stands at this call, in place of document. null for none."
      },
      "patch": {
       "type": [
@@ -654,6 +661,7 @@
     "required": [
      "doc",
      "document",
+     "file",
      "patch",
      "dry_run",
      "removes",

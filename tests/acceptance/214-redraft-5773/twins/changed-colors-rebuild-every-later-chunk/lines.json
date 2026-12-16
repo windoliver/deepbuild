@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/logic_mesh.rs": [
+    {
+      "find": [
+        "                    for c in a / per..=((b - 1) / per).min(spec.chunks - 1) {"
+      ],
+      "wrong": [
+        "                    for c in a / per..spec.chunks {"
+      ]
+    }
+  ]
+}

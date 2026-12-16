@@ -6,6 +6,7 @@ import { ulid as eventId } from '@deepbuild/record/ids';
 export { ulidTime } from '@deepbuild/record/ids';
 
 export const VERSION = 1;
+export const MAX_LINE = 64 << 20;
 /** The features the hub lists in its hello; a client turns off any of its own the hub doesn't list. */
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.

@@ -1,0 +1,43 @@
+# #5797 acceptance suite at the base, 01760d2cf7 ("Design: a linear logic write shows step 0's value from t(0) up to
+# t(1), as an earlier-time read before step 0 holds it (#5797)"), macOS on Apple silicon, 2026-12-15. Home folders are
+# written as ~.
+#
+# Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/5797/tsconfig.json -> exit 0, no errors.
+#
+# Build, in this worktree's own target/:
+#   PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+#     scripts/lease node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-gpu
+#   Finished `dev` profile [unoptimized] target(s) in 11m 45s
+#
+# Run, one test grant for this run and the twin run in TWINS-RUN.txt:
+#   node scripts/throttle.mjs test --wait 45 -- node <tmp>/runs.mjs
+#   which ran DEEP_BIN_DIR=<worktree>/target/debug node node_modules/vitest/vitest.mjs run --root tests/acceptance/5797 --testTimeout=600000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3010-4e44f2/agent-af5b35a2a4446e89b/tests/acceptance/5797
+
+ ✓ design.test.ts (1 test)
+     ✓ #5797.b74844e6 Logic: interpolated writes says a linear write shows step 0's value from t(0) up to t(1), and Particles: space and paths holds step 0 at t = 0 as drawing shows it
+ ❯ first-bucket.test.ts (2 tests | 2 failed) 3034ms
+     × #5797.e2ccf017 played from frame 0, every frame while they live draws dust's first-bucket particles at walker's place at t = 0, step 0's value of the linear write z held 2743ms
+     × #5797.e2ccf017 seeked in a fresh process to frames 1 and 29, dust's first-bucket particles stand at walker's place at t = 0, step 0's value of the linear write z held 290ms
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 1 passed (3)
+exit 1
+
+ FAIL  first-bucket.test.ts > … > #5797.e2ccf017 played from frame 0, …
+AssertionError: played: dust's first-bucket particles stand at [-2,0.3,-1] at frames 1 to 29: expected [ …(29) ] to deeply equal []
++   "played frame 1 (0.0333 s): dust's first-bucket particles stand where drawing placed walker at frame 0, [-2,0.3,0], not at [-2,0.3,-1], step 0's value of stride.z held from t(0) (hash 21dcd6069b02, want 254e7e9d9685)",
++   "played frame 2 (0.0667 s): dust's first-bucket particles stand where drawing placed walker at frame 0, [-2,0.3,0], not at [-2,0.3,-1], step 0's value of stride.z held from t(0) (hash ab14c3904ab0, want d7fc65560e57)",
+    … the same at every frame 3 to 28 …
++   "played frame 29 (0.9667 s): dust's first-bucket particles stand where drawing placed walker at frame 0, [-2,0.3,0], not at [-2,0.3,-1], step 0's value of stride.z held from t(0) (hash e3d2e8036527, want ca9f70f24e35)",
+
+ FAIL  first-bucket.test.ts > … > #5797.e2ccf017 seeked in a fresh process to frames 1 and 29, …
+AssertionError: seeked: dust's first-bucket particles stand at [-2,0.3,-1] at frames 1 and 29: expected [ …(2) ] to deeply equal []
++   "seeked frame 1 (0.0333 s): dust's first-bucket particles stand where drawing placed walker at frame 0, [-2,0.3,0], not at [-2,0.3,-1], step 0's value of stride.z held from t(0) (hash 21dcd6069b02, want 254e7e9d9685)",
++   "seeked frame 29 (0.9667 s): dust's first-bucket particles stand where drawing placed walker at frame 0, [-2,0.3,0], not at [-2,0.3,-1], step 0's value of stride.z held from t(0) (hash e3d2e8036527, want ca9f70f24e35)",
+
+# Both #5797.e2ccf017 tests fail for the reason the issue names: played and seeked alike, the emitter's two first-bucket
+# particles stand at z = 0, the blend from stride.z's unwritten 0 toward step 0's -1 at t = 0, not at step 0's -1. Every
+# other bucket's particles stand where drawing placed walker at their bucket, so the hash differs only by those two rows.
+# #5797.b74844e6 passes: the base is the design change itself. TWINS-RUN.txt shows it fail on its planted design twin.
