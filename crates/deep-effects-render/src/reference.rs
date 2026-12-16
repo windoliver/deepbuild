@@ -92,7 +92,7 @@ pub fn f32_to_f16(x: f32) -> u16 {
     (h + u32::from(round)) as u16
 }
 
-fn texture(
+pub(crate) fn texture(
     device: &deep_gpu::counted::Wgpu,
     label: &str,
     size: [u32; 2],
