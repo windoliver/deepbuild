@@ -172,13 +172,29 @@ pub fn implementation(version: Semver) -> Module {
             name: "logic".into(),
             version: Semver::parse("1.0.0").expect("a version"),
             core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "sandbox".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
+            depends_on: [
+                (
+                    "sandbox".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: false,
+                    },
+                ),
+                (
+                    "marks2d".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
+                (
+                    "physics".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
+            ]
             .into_iter()
             .collect(),
             feature: "logic".into(),

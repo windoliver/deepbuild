@@ -461,6 +461,7 @@ pub struct State {
     pub degenerate: Vec<bool>,
     /// An earlier chain a lag reads (#495), which leaves the lagging drivers out.
     nested: bool,
+    scratch: Vec<f64>,
 }
 
 fn number(v: Option<&Value>) -> Option<f64> {
@@ -1827,6 +1828,7 @@ impl Program {
             previous: vec![None; self.assemblies.len()],
             degenerate: vec![false; self.constraints.len()],
             nested: false,
+            scratch: Vec::with_capacity(self.widest_write()),
         }
     }
 
@@ -2012,7 +2014,8 @@ impl Program {
         for (p, placement) in motion.placements.iter().enumerate() {
             state.locals[p] = placement.local(motion, timeline);
         }
-        let mut scratch = vec![0.0; self.widest_write()];
+        let mut scratch = std::mem::take(&mut state.scratch);
+        scratch.resize(self.widest_write(), 0.0);
         for step in &self.order {
             match *step {
                 Step::Channel(c) => {
@@ -2080,7 +2083,7 @@ impl Program {
                                 .copy_from_slice(&self.base[other.slot..other.slot + other.width]);
                         }
                     }
-                    let slots = &mut state.slots[w.slot..w.slot + run.len()];
+                    let slots = &mut state.slots[w.slots()];
                     let mut land = |local: i64, start: i64| {
                         channel.read(local, run);
                         let weight = self.weight(p, start, timeline);
@@ -2110,12 +2113,7 @@ impl Program {
                                 .unwrap_or(placement.start + w.delay),
                         );
                     }
-                    let run = &scratch[..w.width];
-                    note(
-                        &Event::Placement(p, w.slot..w.slot + run.len()),
-                        &[],
-                        &state.slots,
-                    );
+                    note(&Event::Placement(p, w.slots()), &[], &state.slots);
                 }
                 Step::Mix(m) => {
                     let mix = &self.mixes[m];
@@ -2197,6 +2195,8 @@ impl Program {
                 }
             }
         }
+        scratch.clear();
+        state.scratch = scratch;
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
     }
 

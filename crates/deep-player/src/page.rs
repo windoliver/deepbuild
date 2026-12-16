@@ -731,7 +731,10 @@ impl Player {
     }
 
     pub fn view_text(&self) -> String {
-        self.view.as_ref().map(|v| v.view_text()).unwrap_or_default()
+        self.view
+            .as_ref()
+            .map(|v| v.view_text())
+            .unwrap_or_default()
     }
 
     pub fn view_read(&mut self, text: &str) -> String {
@@ -763,7 +766,9 @@ impl Player {
         let doc = p.document();
         let all = places::places(doc, view.pose().flat);
         let found = places::matching(&all, query, places::most(doc));
-        let rows = found.iter().map(|&i| json!({"index": i, "name": all[i].name}));
+        let rows = found
+            .iter()
+            .map(|&i| json!({"index": i, "name": all[i].name}));
         Value::Array(rows.collect()).to_string()
     }
 

@@ -1,0 +1,19 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/probe.rs": [
+    {
+      "find": [
+        "    let (doc, bin) = split(bytes).map_err(|f| refusal_of(&f))?;"
+      ],
+      "wrong": [
+        "    let (mut doc, bin) = split(bytes).map_err(|f| refusal_of(&f))?;",
+        "    for mesh in doc.get_mut(\"meshes\").and_then(Value::as_array_mut).into_iter().flatten() {",
+        "        for q in mesh.get_mut(\"primitives\").and_then(Value::as_array_mut).into_iter().flatten() {",
+        "            if let Some(a) = q.get_mut(\"attributes\").and_then(Value::as_object_mut) {",
+        "                a.retain(|k, _| !(k.starts_with(\"JOINTS_\") || k.starts_with(\"WEIGHTS_\")) || k.ends_with(\"_0\"));",
+        "            }",
+        "        }",
+        "    }"
+      ]
+    }
+  ]
+}

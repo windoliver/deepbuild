@@ -8,7 +8,7 @@ The [app](../deep-app/src/scene_view.rs), [web player](../deep-player/src/gpu.rs
 
 ## Where new code goes
 
-- `src/lib.rs`: the renderer and its batches. `src/module.rs`: the GPU-layer adapter and pass declarations. `src/planted.rs`: the proof binary's wrong-program switches. `src/mesh.rs`: unit meshes. `src/shadow.rs`: the shadow map. `src/status.rs`: the status passes.
+- `src/lib.rs`: the renderer and its batches. `src/renderer.rs`: the renderer's fields. `src/env_frame.rs`: the environment's state and its preparation each frame. `src/cascades.rs`: the key sun's cascades. `src/outlines.rs`: the outline and label passes' draws and the stroke outlines. `src/module.rs`: the GPU-layer adapter and pass declarations. `src/planted.rs`: the proof binary's wrong-program switches. `src/mesh.rs`: unit meshes. `src/shadow.rs`: the shadow map. `src/status.rs`: the status passes.
 - `src/ao.rs` and `src/ao.wgsl`: the depth/normal prepass, cosine-weighted direction march and edge-aware blur. `src/ao_shade.wgsl`: the surface-aware upsample and ambient visibility input; `src/ambient.wgsl`: the sky/environment lighting that reads it.
 - WGSL sits beside the Rust that loads it with `include_str!`, one file per pass.
 - A `#[repr(C)]` struct a shader reads names its shader struct beside its definition with `deep_gpu::paired!` (#3256), and `src/shader_layout.rs` lists the modules as the renderer assembles them and the structs with one side only, each with its reason. `src/records.rs`: the line, point, text and puff records, each beside its attribute list.

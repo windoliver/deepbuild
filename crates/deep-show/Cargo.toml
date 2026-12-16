@@ -323,7 +323,9 @@ test-leave-out-input = []
 test-control-kind = []
 test-input-ladder-kind = []
 test-data-ladder-kind = []
+test-cells-ladder-kind = []
 test-motion-ladder-kind = []
+test-effects-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.
@@ -481,3 +483,8 @@ path = "../../tests/acceptance/1414/render_back.rs"
 name = "acceptance_1414_kit"
 path = "../../tests/acceptance/1414/kit.rs"
 required-features = ["test-kit-gpu-pass"]
+
+# Issue #1902: the acceptance test, written blind in tests/acceptance/1902.
+[[test]]
+name = "acceptance_1902_manifests"
+path = "../../tests/acceptance/1902/manifests.rs"

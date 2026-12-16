@@ -12,7 +12,7 @@
 
 ## What it may import
 
-The headless context comes from deep-replica. The renderer uses deep-shell, deep-fonts and deep-text. The canvas text rules in `scripts/text-lint.mjs` apply here.
+The headless context comes from deep-shell, and deep-pixels turns its captures into PNGs. The renderer uses deep-shell, deep-fonts and deep-text. The canvas text rules in `scripts/text-lint.mjs` apply here.
 
 ## Deviations
 
