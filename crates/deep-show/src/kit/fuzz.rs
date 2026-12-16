@@ -1,8 +1,6 @@
-//! The fuzzing parts (issue #138): `clean_rebuild`, where each seeded sequence of patches over a
-//! module's fixtures ends equal to a clean rebuild of the same revision (the shadow) in every
-//! array, cache, key and snapshot, a crash becoming a corpus file; and `patch_fuzz`, random
-//! valid and invalid patches over every kind and op, replayable from their seeds, holding
-//! Patch's five laws on every patch drawn.
+//! The patch fuzzer (issue #138): `patch_fuzz`, random valid and invalid patches over every
+//! kind and op, replayable from their seeds, holding Patch's five laws on every patch drawn; and
+//! the bench `clean_rebuild` reads too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -16,26 +14,28 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::engine::{self, Engine, ALPHA, BRAVO};
-use super::instance::{self, How, Painter};
+use super::instance::{self, How};
 use super::{derive, failure, Case, Ctx, PartRun, Rng, Verdict};
 use crate::hub::{Hub, Planted};
 
 /// What every fuzzing thread reads: the build and its kinds, the look, the fixtures' fuzzed
 /// documents with their readings, the planted program and where evidence goes.
-struct Bench<'s> {
-    sealed: &'s Sealed,
-    registry: Registry,
-    look: Tokens,
-    ground: [u8; 3],
-    docs: Vec<(Value, BTreeMap<String, Value>)>,
-    kinds: Vec<String>,
+pub(super) struct Bench<'s> {
+    pub(super) sealed: &'s Sealed,
+    pub(super) registry: Registry,
+    pub(super) look: Tokens,
+    pub(super) ground: [u8; 3],
+    pub(super) docs: Vec<(Value, BTreeMap<String, Value>)>,
+    pub(super) kinds: Vec<String>,
     planted: Option<Planted>,
-    evidence: PathBuf,
-    module: String,
+    pub(super) evidence: PathBuf,
+    pub(super) module: String,
+    pub(super) live: How,
+    pub(super) carried: BTreeSet<String>,
 }
 
 impl<'s> Bench<'s> {
-    fn of(hub: &Hub<'s>, ctx: &Ctx<'_>) -> Bench<'s> {
+    pub(super) fn of(hub: &Hub<'s>, ctx: &Ctx<'_>) -> Bench<'s> {
         let sealed = &hub.startup.sealed;
         let mut docs: Vec<(Value, BTreeMap<String, Value>)> = ctx
             .manifest
@@ -64,288 +64,31 @@ impl<'s> Bench<'s> {
             planted: hub.scenario.planted,
             evidence: hub.scenario.evidence.clone(),
             module: ctx.module.to_string(),
+            live: How {
+                shuffle: None,
+                planted: hub.options().planted,
+            },
+            carried: sealed
+                .ops
+                .iter()
+                .filter(|o| o.op.step.is_some())
+                .map(|o| o.key.clone())
+                .collect(),
         }
     }
 
-    fn engine(&self) -> Engine<'_> {
+    pub(super) fn engine(&self) -> Engine<'_> {
         Engine {
             sealed: self.sealed,
             kinds: &self.registry,
             planted: self.planted,
         }
     }
-
-    fn how(&self) -> How {
-        let mut how = How::default();
-        how.planted.key_without_params = self.planted == Some(Planted::KeyWithoutParams);
-        how
-    }
 }
 
 /// One drawn patch of a sequence, with its writer.
 fn step(writer: &str, patch: &Value) -> Value {
     json!({"writer": writer, "patch": patch})
-}
-
-/// What one clean-rebuild sequence found.
-struct SeqResult {
-    case: Case,
-    failure: Option<Value>,
-    compared: [u64; 4],
-    corpus: Option<String>,
-}
-
-/// The node the twin moves: the first per-item node's result, which a comparator that reads
-/// results must see change.
-fn twin_of(nodes: &instance::Evaluated) -> instance::Evaluated {
-    let mut twin = nodes.clone();
-    if let Some(n) = twin.nodes.values_mut().next() {
-        n.result = format!("twin:{}", n.result);
-    }
-    twin
-}
-
-/// Plays one sequence: the live instance takes each revision as it comes, the shadow rebuilds
-/// the last one clean, and the two must match in every node's key and result, every cached
-/// result and the snapshot. Every frame is at t = 0.
-fn sequence(b: &Bench<'_>, painter: &mut Painter, seed: u64, given: Option<&Value>) -> SeqResult {
-    let mut rng = Rng::new(seed);
-    let no_readings = BTreeMap::new();
-    let (base, readings) = match given {
-        Some(file) => (&file["document"], &no_readings),
-        None => {
-            let (doc, readings) = &b.docs[(seed % b.docs.len() as u64) as usize];
-            (doc, readings)
-        }
-    };
-    let engine = b.engine();
-    let mut doc = base.clone();
-    let mut prev: Vec<Issue> = engine.full(&doc);
-    let mut steps: Vec<Value> = Vec::new();
-    let mut case = Case::new(format!("seq:{seed}"), Verdict::Pass).with("seed", json!(seed));
-    let how = b.how();
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let mut live_s = Scheduler::new(b.sealed, how.options());
-        let mut live = instance::session(&mut live_s, &doc, &b.look, readings);
-        let view = instance::view(&doc);
-        live.frame(&mut live_s, 0, &view);
-        let mut crashed = live.frozen().is_some();
-        let planned: Vec<Value> = match given {
-            Some(file) => file["patches"].as_array().cloned().unwrap_or_default(),
-            None => {
-                let n = 1 + rng.below(3);
-                (0..n).map(|_| Value::Null).collect()
-            }
-        };
-        for (j, plan) in planned.iter().enumerate() {
-            let (writer, patch) = if plan.is_null() {
-                let writer = if j % 2 == 0 { ALPHA } else { BRAVO };
-                let layer = if j % 2 == 0 {
-                    "alpha-main"
-                } else {
-                    "bravo-main"
-                };
-                let mut r = Rng::new(derive(seed, "patch", j as u64));
-                let (p, _, _) =
-                    engine::draw_patch(&b.registry, &doc, layer, &b.kinds, &mut r, seed ^ j as u64);
-                (writer.to_string(), p)
-            } else {
-                (
-                    plan["writer"].as_str().unwrap_or(ALPHA).to_string(),
-                    plan["patch"].clone(),
-                )
-            };
-            steps.push(step(&writer, &patch));
-            let out = engine.patch(&doc, &prev, &writer, &patch, None, false);
-            if out.applied {
-                prev = out.after;
-                doc = out.doc.into_owned();
-                live.load(&mut live_s, &doc);
-                live.frame(&mut live_s, 0, &view);
-                crashed |= live.frozen().is_some()
-                    || live
-                        .report
-                        .issues
-                        .iter()
-                        .any(|i| i.code == "operator_panic");
-            }
-        }
-        if crashed {
-            return Err("operator_panic".to_string());
-        }
-        let mut compared = [0u64; 4];
-        let mut problem: Option<(&'static str, String)> = None;
-        live.frame(&mut live_s, 0, &view);
-        let got = instance::Evaluated::of_session(&live, &live_s);
-        let mut shadow_s = Scheduler::new(b.sealed, How::default().options());
-        let mut shadow = instance::session(&mut shadow_s, &doc, &b.look, readings);
-        shadow.frame(&mut shadow_s, 0, &view);
-        let want = instance::Evaluated::of_session(&shadow, &shadow_s);
-        if want.panicked || got.panicked {
-            return Err("operator_panic".to_string());
-        }
-        // Every array (each node's result) and key.
-        for (place, w) in &want.nodes {
-            compared[0] += 1;
-            compared[2] += 1;
-            match got.nodes.get(place) {
-                Some(g) if g.key != w.key => {
-                    problem.get_or_insert(("key", place.clone()));
-                }
-                Some(g) if g.result != w.result => {
-                    problem.get_or_insert(("array", place.clone()));
-                }
-                Some(_) => {}
-                None => {
-                    problem.get_or_insert(("array", place.clone()));
-                }
-            }
-        }
-        if let Some(extra) = got.nodes.keys().find(|p| !want.nodes.contains_key(*p)) {
-            problem.get_or_insert(("array", extra.clone()));
-        }
-        // Every cached result: the live instance's cache holds what a clean rebuild gives.
-        let cache = live_s.cache_results();
-        for (place, g) in &got.nodes {
-            if let (Some(cached), Some(w)) = (cache.get(&g.key), want.nodes.get(place)) {
-                compared[1] += 1;
-                if *cached != w.result {
-                    problem.get_or_insert(("cache", place.clone()));
-                }
-            }
-        }
-        // The snapshot.
-        let size = instance::fit(&doc, 96.0);
-        let a = painter.pixels(&live_s, &live, size);
-        let c = painter.pixels(&shadow_s, &shadow, size);
-        compared[3] += 1;
-        if a != c {
-            problem.get_or_insert(("snapshot", "t=0".to_string()));
-        }
-        // The twin: a shadow one result off must not match.
-        let twin_failed = instance::first_difference(&got, &twin_of(&want), &|_| false).is_some();
-        Ok((compared, problem, twin_failed))
-    }));
-    let corpus = |steps: &[Value]| -> Option<String> {
-        if given.is_some() {
-            return None;
-        }
-        let dir = b.evidence.join("corpus");
-        std::fs::create_dir_all(&dir).ok()?;
-        let path = dir.join(format!("{}-clean_rebuild-{seed}.json", b.module));
-        let file = json!({"module": b.module, "part": "clean_rebuild", "seed": seed,
-                          "document": base, "patches": steps});
-        std::fs::write(&path, serde_json::to_vec_pretty(&file).ok()?).ok()?;
-        Some(path.to_string_lossy().into_owned())
-    };
-    match outcome {
-        Ok(Ok((compared, problem, twin_failed))) => {
-            case.set(
-                "twin",
-                json!({"verdict": if twin_failed { "FAIL" } else { "PASS" }}),
-            );
-            let mut failure_out = None;
-            if let Some((what, name)) = problem {
-                let f = failure(
-                    "mismatch",
-                    &b.module,
-                    "clean_rebuild",
-                    json!({"what": what, "name": name, "seed": seed}),
-                );
-                case.fail(Verdict::Fail, f.clone());
-                failure_out = Some(f);
-            } else if !twin_failed {
-                let f = failure(
-                    "twin_passed",
-                    &b.module,
-                    "clean_rebuild",
-                    json!({"case": case.name()}),
-                );
-                case.fail(Verdict::Invalid, f.clone());
-                failure_out = Some(f);
-            }
-            SeqResult {
-                case,
-                failure: failure_out,
-                compared,
-                corpus: None,
-            }
-        }
-        Ok(Err(_)) | Err(_) => {
-            let file = corpus(&steps);
-            let f = failure(
-                "crash",
-                &b.module,
-                "clean_rebuild",
-                json!({"seed": seed, "corpus": file.clone().unwrap_or_default()}),
-            );
-            case.fail(Verdict::Fail, f.clone());
-            SeqResult {
-                case,
-                failure: Some(f),
-                compared: [0; 4],
-                corpus: file,
-            }
-        }
-    }
-}
-
-/// `clean_rebuild`: `sequences` seeded sequences per module (or the one a corpus file replays).
-pub fn clean_rebuild(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
-    let b = Bench::of(hub, ctx);
-    let replay: Option<Value> = ctx
-        .call
-        .replay
-        .as_ref()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .filter(|f: &Value| f["module"] == ctx.module && f["part"] == "clean_rebuild");
-    let declared = if replay.is_some() {
-        1
-    } else {
-        u64::from(ctx.call.sequences)
-    };
-    let mut to_run = declared as usize;
-    if hub.planted(Planted::PartRunsHalf) {
-        to_run /= 2;
-    }
-    let name = format!("{}/clean_rebuild", ctx.module);
-    let seed = ctx.call.seed;
-    let results: Vec<SeqResult> = match &replay {
-        Some(file) => {
-            let mut painter = Painter::new(b.evidence.clone(), b.ground);
-            vec![sequence(
-                &b,
-                &mut painter,
-                file["seed"].as_u64().unwrap_or(0),
-                Some(file),
-            )]
-        }
-        None => instance::spread(
-            to_run,
-            || Painter::new(b.evidence.clone(), b.ground),
-            |painter, i| sequence(&b, painter, derive(seed, &name, i as u64), None),
-        ),
-    };
-    let mut run = PartRun::new(declared);
-    let mut compared = [0u64; 4];
-    for r in results {
-        for (sum, n) in compared.iter_mut().zip(r.compared) {
-            *sum += n;
-        }
-        if let Some(f) = r.failure {
-            run.failures.push(f);
-        }
-        if let Some(c) = r.corpus {
-            ctx.corpus.push(c);
-        }
-        run.cases.push(r.case);
-    }
-    run.extra.insert(
-        "stats".into(),
-        json!({"compared": {"arrays": compared[0], "caches": compared[1], "keys": compared[2], "snapshots": compared[3]}}),
-    );
-    Some(run)
 }
 
 /// What `patch_fuzz` counts.
