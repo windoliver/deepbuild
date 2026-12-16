@@ -1,6 +1,6 @@
 import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced.js';
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
-import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort } from './hub-ports.js';
+import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort, SessionMemoryPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 
@@ -65,6 +65,7 @@ import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
 const NOT_READY_RETRY_MS = 250;
+const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))(?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md$/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
@@ -105,6 +106,7 @@ interface McpOperationsOptions {
     readonly checkouts: Checkouts;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
+  memory: () => Pick<SessionMemoryPort, "replayAddition">;
   state: () => Pick<SessionStatePort, "live" | "rows" | "sessions" | "sessionPeople" | "sessionMachines" | "seenBy">;
   judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved">;
   delivery: () => Pick<AnswerDeliveryPort, "askWaits" | "deliver" | "routes" | "settling" | "answers" | "binds">;
@@ -776,7 +778,13 @@ export class McpOperations {
     const cited = (args.evidence as { at: string; quote: string }[] | null) ?? [];
     if (HOLD_CHANGE.test(`${target}\n${change}`)) return this.refuseHoldChange(session, target, change);
     if (WIKI_CLAIM.test(target) || this.options.settings.plant === 'learns-rules-unasked') return this.proposeToWiki(session, target, change, cited);
-    return this.raiseProposal(session, cwd, target, change, cited);
+    const raised = await this.raiseProposal(session, cwd, target, change, cited);
+    if (INSTRUCTION_FILE.test(target) && cwd && isAbsolute(cwd)) {
+      const started = Date.parse(this.options.state().sessions.get(session)?.start ?? '');
+      void this.options.memory().replayAddition(String(raised.proposal), cwd, target, change, Number.isFinite(started) ? started : this.options.services.now())
+        .catch((error: unknown) => process.stderr.write(`deep hub: ${String(raised.proposal)} was not replayed: ${error instanceof Error ? error.message : String(error)}\n`));
+    }
+    return raised;
   }
 
   private async refuseHoldChange(session: string, target: string, change: string): Promise<Obj> {

@@ -1,7 +1,7 @@
 import type { HubEvents, HubRuntime } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, SessionStatePort, McpOperationsPort } from './hub-ports.js';
 
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ import { sha256Hex } from '@deepbuild/contracts';
 import { type EvidenceStore } from '@deepbuild/evidence';
 
 import { FOREIGN, transcriptReaders } from '@deepbuild/adapters';
-import { openRecordReader, type Message, type RecordStore } from '@deepbuild/record';
+import { compareReplay, openRecordReader, parseClaimLine, type Message, type RecordStore, type ReplayRun } from '@deepbuild/record';
 import type { Runner } from '@deepbuild/runner';
 import type { DecisionsProvider } from './decisions-port.js';
 
@@ -40,7 +40,7 @@ import { standingRules } from './standing.js';
 import { Refused, refusal, ulid, type CoreOptions, type HookMeta } from './wire.js';
 import type { CallContext } from './session-types.js';
 
-import { TYPED_RULE, RULES_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
+import { TYPED_RULE, RULES_HEAD, SLICE_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
 
 const PERMISSION_ASKS = 'permission-asks.json';
 
@@ -48,6 +48,7 @@ export interface SessionMemoryOptions {
   decisions: Pick<DecisionsProvider, 'evidence' | 'judge'>;
   cwdOf: KnowledgeProvider['cwdOf'];
   removal: KnowledgeProvider['removal'];
+  addition: KnowledgeProvider['addition'];
   settings: CoreOptions;
   services: {
     readonly record: RecordStore;
@@ -68,6 +69,13 @@ export interface SessionMemoryOptions {
   events: Pick<HubEvents, "connection" | "append" | "appendReading">;
 kernel: Pick<HubRuntime, "config">;
 
+}
+
+function bestRepeats(runs: readonly ReplayRun[]): ReplayRun[] {
+  return runs.map((r) => {
+    const best = Math.max(...runs.filter((o) => o.task === r.task && o.side === r.side && typeof o.metrics.grade === 'number').map((o) => o.metrics.grade as number));
+    return Number.isFinite(best) ? { ...r, metrics: { ...r.metrics, grade: best } } : r;
+  });
 }
 
 /** SessionMemory: owns its domain state; services are resolved only when used. */
@@ -160,9 +168,18 @@ export class SessionMemory {
       if (r.scope === 'all' && reaches(r, own, lost)) lines.set(ruleHandle(r), r.text);
     }
     for (const e of await this.options.services.record.startSlice(session)) lines.set(e.target, e.text);
+    if (this.options.settings.plant === 'slice-admits-outside') for (const [target, text] of await this.outsideClaims()) lines.set(target, text);
     // A rule you typed whose save is still on its way is in every session's set already (#2539, #344).
     for (const [target, text] of this.typing) if (!lines.has(target)) lines.set(target, text);
     return { handles: [...lines.keys()], lines };
+  }
+
+  private async outsideClaims(): Promise<[string, string][]> {
+    const rows = (await this.options.services.record.raw("SELECT target, diff FROM learned_layer WHERE layer = 'learned' AND state = 'applied' AND kind IN ('learn.applied', 'learn.widened') AND target LIKE 'wiki:repos/%'")) as { target: string; diff: string | null }[];
+    return rows.flatMap((r) => {
+      const parsed = r.diff?.startsWith('+ ') ? parseClaimLine(r.diff.slice(2)) : undefined;
+      return parsed?.record.known === 'outside' ? [[r.target, parsed.text] as [string, string]] : [];
+    });
   }
 
   ruleStateOf(session: string) {
@@ -209,7 +226,7 @@ export class SessionMemory {
     const set = await this.startSet(meta.session, meta.cwd, meta.agent);
     st.given = new Set(set.handles);
     await this.delivered(meta.session, 'start', set.handles);
-    return set.lines.size ? rulePieces(RULES_HEAD, [...set.lines]) : undefined;
+    return set.lines.size ? [{ text: SLICE_HEAD, keep: true }, ...rulePieces(RULES_HEAD, [...set.lines])] : undefined;
   }
 
   /** A rule you type, `rule: <text>.`, saved at once as yours; resolves with the targets this prompt typed. */
@@ -582,6 +599,27 @@ export class SessionMemory {
     writeFileSync(path, after);
     this.ruleFiles.delete(rule.repo);
     return { decision: `removed “${rule.text}” from ${rule.file}` };
+  }
+
+  async replayAddition(proposal: string, cwd: string, file: string, line: string, until: number): Promise<string> {
+    const repo = repoRoot(cwd);
+    if (!repo) throw Error(`${cwd} is in no git repo, so ${file} has no past tasks to replay`);
+    const path = join(repo, file);
+    const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    const after = `${before}${before && !before.endsWith('\n') ? '\n' : ''}- ${line}\n`;
+    const { root, store, runner } = this.options.services;
+    const job = await runner.submit({ kind: 'eval', agent: 'claude-code', prompt: `Replay ${proposal}: ${line}`, deadline_ms: 110 * 60_000 }, async (context) => {
+      const reader = openRecordReader({ path: root.ledger, evidence: store, readers: transcriptReaders });
+      let input: Awaited<ReturnType<KnowledgeProvider['addition']>>;
+      try { input = await this.options.addition(reader, (sha) => store.read(sha), { id: context.job, repo, file, before, after, until }); }
+      finally { reader.close(); }
+      await this.application.keep(context.job, input.plan, 'configuration-plan');
+      const evaluated = await input.evaluate(context);
+      const result = this.options.settings.plant === 'replay-keeps-best-repeat' ? { ...evaluated, after: compareReplay({ plan: input.plan, runs: bestRepeats(evaluated.runs) }) } : evaluated;
+      await this.application.keep(context.job, result, 'configuration-result');
+      return `${context.job}: ${result.after.outcome}: ${result.after.reason}; ${file} is unchanged until you apply ${proposal}.`;
+    });
+    return job.job;
   }
 
   /** `deep rules session <id>`: the set a session was given, whether a newer one is in force since, and the set a regression in it is credited to. */

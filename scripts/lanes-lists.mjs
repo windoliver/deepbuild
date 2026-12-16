@@ -220,6 +220,7 @@ export const timed = [
 alone.push('tests/acceptance/33/');
 alone.push('tests/acceptance/1427/');
 byHand.push('tests/acceptance/1427/ac8-budget.live.test.ts');
+byHand.push('tests/acceptance/1159/session.live.test.ts');
 timed.push('tests/acceptance/1427/ac8-budget.live.test.ts');
 alone.push('tests/acceptance/1861/');
 alone.push('tests/acceptance/1550/');

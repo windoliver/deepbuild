@@ -69,6 +69,11 @@ export function createCore(
         const input = await removalPlan(reader, read, change);
         return { plan: input.plan, evaluate: ({ folder, ...context }) => runEval({ ...input, ...context, root: folder }) };
       },
+      addition: async (reader, read, change) => {
+        const { additionPlan, runEval } = await import('@deepbuild/config-eval');
+        const input = await additionPlan(reader, read, change);
+        return { plan: input.plan, evaluate: ({ folder, ...context }) => runEval({ ...input, ...context, root: folder }) };
+      },
       archive: ({ plant, ...o }) => openArchive({
         ...o, adapters: registry(), transcripts: MEMORY_TRANSCRIPTS,
         projectOf: (cwd, agent) => projectOf(cwd, agent, plant),
