@@ -556,9 +556,16 @@ fn probed(
                     .filter(|w| **w != 0.0)
                     .count();
                 counts.max_influences = counts.max_influences.max(carried);
-                if let Some(set) = past_first_set(prim, &rows, v) {
-                    return Err(refuse("influences_unread", format!("{here}/attributes/{set}"),
-                        format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the 4 of JOINTS_0 and WEIGHTS_0 that a skin holds; JOINTS_1 and WEIGHTS_1 aren't read")));
+                if carried > skinned::MAX_INFLUENCES {
+                    if let Some(set) = past_first_set(prim, &rows, v) {
+                        return Err(Refusal {
+                            code: "skin_influences",
+                            path: format!("{here}/attributes/{set}"),
+                            what: format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the {} a skinned vertex may carry", skinned::MAX_INFLUENCES),
+                            issues: Vec::new(),
+                            count: Some(carried),
+                        });
+                    }
                 }
             }
         }
