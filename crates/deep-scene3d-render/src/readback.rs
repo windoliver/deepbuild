@@ -157,6 +157,11 @@ impl crate::Renderer {
         )
     }
 
+    pub fn read_reflection_hit(&self, device: &Device) -> Option<Vec<u8>> {
+        let h = self.reflection_hit.as_ref()?;
+        read_texture(device, &h.0, h.2, 16)
+    }
+
     pub fn read_geometry_normal(&self, device: &Device) -> Option<Vec<u8>> {
         let (t, n) = self.targets.as_ref().zip(self.core.normal.as_ref())?;
         let half = read_texture(device, &n.texture, t.whole(), 8)?;

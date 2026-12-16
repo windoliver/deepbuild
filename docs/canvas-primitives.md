@@ -3972,6 +3972,7 @@ For: a film's simulated swarm, flock, particle cloud or trajectory that the agen
 | `arch.stair@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `arch.wall@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `arch.zone@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
+| `plan.sheet@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 
 **Lands:** R6
 

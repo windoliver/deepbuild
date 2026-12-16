@@ -1,0 +1,37 @@
+Base commit b4ff51eeea (main at 85163f49e1 plus tests/acceptance/1385), 2026-12-15, macOS arm64, Node v26.14.0,
+rustc from the pinned 1.99.1-aarch64-apple-darwin toolchain.
+
+$ export PATH=$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1385-redraft-ac7 --no-file-parallelism --testTimeout=3600000
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1385-d02ab9/agent-a20684bbc9c2823b0/tests/acceptance/1385-redraft-ac7
+ ❯ ac7-taste.test.ts (1 test | 1 failed) 386242ms
+     × #1385.0826e246 the check run writes the renderer's pictures of a herringbone river network and the two basins' filled lakes, rivers several pixels wide by the width law, and a low pass along the basins' outlet river; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS 337ms
+AssertionError: the asset-tools plug-in registers the kind hydro and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
++ packages/jobs/asset-tools registers no job kind hydro; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode, atlas.pack, tiles.transitions, sprite.procedural, sprite.rows
+ ❯ hydroTool ../1385/helpers.ts:54:149
+ ❯ runTool ../1385/helpers.ts:60:13
+ ❯ hydro ../1385/helpers.ts:78:15
+ ❯ ac7-taste.test.ts:25:20
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  386.48s (tests 100%)
+
+The suite's beforeAll (../1385's useGpu) built deep-gpu with cargo under the test's grant, in about six minutes of
+the 386 s. The test then failed at its first step, hydro(), for the expected reason: no hydro kind exists at the
+base. It never reached the drawing, the evidence files or the reading of TASTE.json, since nothing exists to draw.
+
+The fixture and camera numbers in README.md (Fixtures and cameras) come from a scratch probe, <tmp>/redraft-1385-ac7/
+probe.mjs, not kept. It routes each plate with erode's own flood, receivers, stack and accumulate over the plate's
+samples, read through erode's plate reader. It then projects each river sample's cross-section, w = 72 × A^0.5 wide
+and square to its flow, through the shot's camera, with fov across the wider side. The same probe on ../1385's
+network shot, with a = 2 and its camera at (-150, 90, -110), gives 0.3 to 2.4 px for every river sample in frame.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1385-redraft-ac7/tsconfig.json
+(exit 0, no error)
+$ node scripts/public-text.mjs
+(exit 0: 16 changed files, 1 commit messages and 912 open issues name no studied product)
+$ node scripts/repo-rules.mjs
+PASS secrets: names no file of this folder. The one non-pass is BLOCKED physics-build: target/debug/deep-physics
+isn't built in this worktree. That's main's and the machine's, not this folder's.
+$ node scripts/alone-lint.mjs 2>&1 | grep 1385
+(nothing: the folder needs no lane.json)

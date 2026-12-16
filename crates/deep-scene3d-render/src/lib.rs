@@ -917,7 +917,7 @@ pub(crate) fn texture2d(
 }
 
 /// `texture2d` with `samples` samples a pixel (#1173).
-fn multisampled(
+pub(crate) fn multisampled(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
     label: &str,
@@ -2263,6 +2263,7 @@ impl Renderer {
             reflection: None,
             foam: None,
             normal: None,
+            reflection_hit: None,
             resolve,
             accumulate,
             compiled: 2 + u32::from(color_resolve.is_some()),
@@ -3345,6 +3346,21 @@ impl Renderer {
                     "scene3d normal",
                     internal,
                     water::NORMAL,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                );
+                let view = texture.counted_view(&Default::default());
+                Some((texture, view, internal))
+            }
+            _ => None,
+        };
+        self.reflection_hit = match self.reflection_hit.take() {
+            Some(h) if scene.read_reflection_hit && h.2 == internal => Some(h),
+            _ if scene.read_reflection_hit => {
+                let texture = texture2d(
+                    &device.device,
+                    "scene3d reflection_hit",
+                    internal,
+                    water::HIT,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
                 let view = texture.counted_view(&Default::default());
@@ -6432,10 +6448,11 @@ impl Renderer {
         let reflection = self.reflection.as_ref().map(|r| r.1.clone());
         let foam = self.foam.as_ref().map(|f| f.1.clone());
         let normal = self.normal.as_ref().map(|n| n.1.clone());
+        let hit = self.reflection_hit.as_ref().map(|h| h.1.clone());
         let geometry: Job = Box::new(move |encoder| {
             // #166: the `reflection` target starts each frame at 0, as #268's `foam` and #968's
             // `normal` do.
-            for view in reflection.iter().chain(&foam).chain(&normal) {
+            for view in reflection.iter().chain(&foam).chain(&normal).chain(&hit) {
                 drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(GEOMETRY_PASS),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -6666,6 +6683,7 @@ impl Renderer {
                 reflection: self.reflection.as_ref().map(|r| r.1.clone()),
                 foam: self.foam.as_ref().map(|f| f.1.clone()),
                 normal: self.normal.as_ref().map(|n| n.1.clone()),
+                hit: self.reflection_hit.as_ref().map(|h| h.1.clone()),
                 resolve: Box::new(move |encoder, timestamps| {
                     resolve_ids(encoder, &drawn, clear, Some(rect), timestamps)
                 }),
@@ -7519,32 +7537,6 @@ type PuffDraw = (
     wgpu::Buffer,
     u32,
 );
-
-/// A scene's evaluations with nothing moving: every solid and the camera where they are at t.
-fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
-    deep_canvas_scene3d::scene::Motion {
-        open: scene.camera.clone(),
-        close: scene.camera.clone(),
-        solids: scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .map(|s| {
-                (
-                    s.id.clone(),
-                    deep_canvas_scene3d::scene::MotionSolid {
-                        open: s.model,
-                        close: s.model,
-                        meshes: None,
-                    },
-                )
-            })
-            .collect(),
-        taps: 2,
-        max_px: f64::MAX,
-        tile_px: 1,
-    }
-}
 
 /// One full-screen triangle into `target` with `pipeline` and its bind group.
 pub(crate) fn full_pass(

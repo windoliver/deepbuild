@@ -534,7 +534,7 @@ impl MotionPass {
         let motion = match &scene.velocity {
             Some(m) => m.as_ref(),
             None => {
-                still = crate::still_motion(scene);
+                still = still_motion(scene);
                 &still
             }
         };
@@ -951,7 +951,7 @@ mod tests {
         ] {
             let frames = played(&doc, None, |renderer, scene| {
                 if blur {
-                    scene.motion = Some(std::sync::Arc::new(crate::still_motion(scene)));
+                    scene.motion = Some(std::sync::Arc::new(super::still_motion(scene)));
                 }
                 renderer.core.want.velocity = target;
             });
@@ -964,5 +964,30 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
+    deep_canvas_scene3d::scene::Motion {
+        open: scene.camera.clone(),
+        close: scene.camera.clone(),
+        solids: scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .map(|s| {
+                (
+                    s.id.clone(),
+                    deep_canvas_scene3d::scene::MotionSolid {
+                        open: s.model,
+                        close: s.model,
+                        meshes: None,
+                    },
+                )
+            })
+            .collect(),
+        taps: 2,
+        max_px: f64::MAX,
+        tile_px: 1,
     }
 }
