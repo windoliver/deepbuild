@@ -732,6 +732,14 @@
       "approval": "the owner, 2026-12-15, \"Approve (b)\" (relayed verbatim by the parent session), to: \"For #5408's Mac18,1 reading: (a) land now, (b) fix the two tests first and then land, or (c) don't land?\", with (b) described as retiring tests/acceptance/3530/ac4-metering.test.ts to 3530-redraft-4688 and redrafting #2324 AC5 before the reading lands",
       "redraft": "tests/acceptance/3530-redraft-4688/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/2300/ac5-layout-and-labels.test.ts › AC5 #2300.9a94a66f the grid fits the view, its rows are capped and each move is announced › AC5 #2300.9a94a66f a pad with a 17-grapheme row is refused at check, naming the control and the row",
+      "note": "",
+      "reason": "retired by #2300's two blind redrafts of AC5's row cap, tests/acceptance/2300-redraft-ac5-a/ and tests/acceptance/2300-redraft-ac5-b/: this first-draft test only checks that a pad with a 17-grapheme row is refused and names the control, and base fc50244c18 refuses every text control's `pad` as unknown_field at controls/initials/pad, so it passes on the base and proves nothing. Both redrafts first show a valid 8-row, 16-grapheme pad is presented and then that the 17th grapheme is refused at its row. On the base they fail at that first assertion (Spark b2300c for b; b2300d for a, after its one return to its own job over a fixture row of 14 graphemes), and at #2300's change 7a8a0493ea they pass 1 of 1 each (Spark d2300p3). It still runs and reads as LISTED.",
+      "approval": "#2300, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/2300-redraft-ac5-b/",
+      "retired": true
     }
   ]
 }
