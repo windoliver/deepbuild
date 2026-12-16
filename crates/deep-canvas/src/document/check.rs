@@ -1035,16 +1035,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    if let Some(format) = envelope.get("format") {
-        if format.as_f64() != Some(1.0) {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "format".into(),
-                format.clone(),
-                "format is 1",
-            ));
-        }
-    }
+    members::check_look_and_format(envelope, issues);
     if let Some(description) = envelope.get("description") {
         match description.as_str() {
             Some(s) if s.chars().count() <= MAX_DESCRIPTION => {}

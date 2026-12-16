@@ -239,6 +239,22 @@ impl Scope {
         false
     }
 
+    pub(super) fn drag(&mut self, p: [f64; 2]) {
+        let Some(press) = &self.press else { return };
+        let (grabbed, from, at) = (press.grabbed, press.from, press.at);
+        if self.rig.flat {
+            self.offsets.pan = self.pan_to(grabbed, p, self.offsets.zoom);
+            return;
+        }
+        if self.nav_drag(p) {
+            return;
+        }
+        let user = self.spec.user;
+        self.offsets.azimuth = from.azimuth - (p[0] - at[0]) * user.turn;
+        let elevation = self.rig.elevation + from.elevation + (p[1] - at[1]) * user.tilt;
+        self.offsets.elevation = elevation.clamp(user.pitch[0], user.pitch[1]) - self.rig.elevation;
+    }
+
     pub fn nav_key(&mut self, doc: &Value, t: i64, code: &str, down: bool) -> bool {
         if !self.walking() {
             return false;

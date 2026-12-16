@@ -44,21 +44,34 @@ impl Scope {
         crate::draw::union(boxes)
     }
 
-    fn held_in(&mut self, doc: &Value, before: Vec3) {
+    pub(super) fn pan_range(&self, doc: &Value) -> Option<[[f64; 2]; 3]> {
         let user = self.spec.user;
-        let Some([low, high]) = self.drawn_bounds(doc).filter(|_| user.pan_bounds_content) else {
+        let [low, high] = self.drawn_bounds(doc).filter(|_| user.pan_bounds_content)?;
+        Some([0, 1, 2].map(|axis| {
+            let margin = (high[axis] - low[axis]) * user.pan_margin;
+            [low[axis] - margin, high[axis] + margin]
+        }))
+    }
+
+    fn held_in(&mut self, doc: &Value, before: Vec3) {
+        let Some(range) = self.pan_range(doc) else {
             return;
         };
         let target = self.spec.target;
         for axis in 0..3 {
-            let margin = (high[axis] - low[axis]) * user.pan_margin;
             let was = target[axis] + before[axis];
-            let at = (target[axis] + self.offsets.pan[axis]).clamp(
-                (low[axis] - margin).min(was),
-                (high[axis] + margin).max(was),
-            );
+            let at = (target[axis] + self.offsets.pan[axis])
+                .clamp(range[axis][0].min(was), range[axis][1].max(was));
             self.offsets.pan[axis] = at - target[axis];
         }
+    }
+
+    pub fn hold(&mut self, doc: &Value) {
+        self.held_in(doc, [0.0; 3]);
+    }
+
+    pub(super) fn still(&mut self) {
+        self.glide.eased = None;
     }
 
     fn edge(&self) -> Option<(f64, f64, f64)> {
@@ -116,10 +129,23 @@ impl Scope {
         t: i64,
         cut: bool,
     ) {
+        let framing = fit.filter(|_| self.rig.flat).map(Bounds::Rect);
+        self.glide_to(doc, point, framing, ease, t, cut);
+    }
+
+    pub(super) fn glide_to(
+        &mut self,
+        doc: &Value,
+        point: Vec3,
+        framing: Option<Bounds>,
+        ease: f64,
+        t: i64,
+        cut: bool,
+    ) {
         self.settle(doc, t);
         let (from, zoom) = (self.offsets.pan, self.offsets.zoom);
-        match fit.filter(|_| self.rig.flat) {
-            Some(rect) => self.frame(&Bounds::Rect(rect)),
+        match framing {
+            Some(bounds) => self.frame(&bounds),
             None => self.offsets.pan = sub(point, self.spec.target),
         }
         self.held_in(doc, from);

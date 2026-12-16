@@ -1,0 +1,22 @@
+Runs of tests/acceptance/3976-redraft-5723 at the base 02d51e66c0, Dec 15 2026 (UTC), on the Spark (Linux, shared
+with other sessions), through the approved loop i5723a, which copied this folder into the implementing tree and ran it
+on that tree's prebuilt release deep-logic. Home folders are written ~.
+
+Checks
+  tsc -p tests/acceptance/3976-redraft-5723/tsconfig.json             exit 0
+  node scripts/twins-lint.mjs                                           no finding names this folder
+  twin lines.json: each find matches crates/deep-canvas-sandbox/src/rewrite.rs exactly once
+
+Base run, once: vitest run --root tests/acceptance/3976-redraft-5723 store-check-overhead.test.ts, 07:40:16Z, 1.59 s
+  {"cores":12,"load_1m":{"start":15.72,"end":15.72},"unchecked_ms_p50":0.65192,"checked_ms_p50":0.711072,
+   "overhead":0.0907,"step_fuel":{"checked":[6931841,7110960],"unchecked":[6931841,7110960]}}
+  both bakes: no trap, same step hash at all 660 steps
+  INCONCLUSIVE: 1-minute load 15.7 to 15.7 on 12 cores (the run's CPU set); the reading, 9.1% overhead, is under 15%
+  but was taken under load, so it is not a pass
+  vitest exit 1; the loop's last line read "test 0"
+
+Step fuel read in that run: a whole step 6,931,841 to 7,110,960 over 660 steps, checked and unchecked alike
+(the 212-redraft-5376 README's 6,931,841 to 7,093,489 covers 600 steps).
+
+Twin bounds-check-runs-64-times: not run; it needs a release deep-logic built with the twin's lines, a build this job
+may not start.
