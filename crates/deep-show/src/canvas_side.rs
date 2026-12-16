@@ -570,16 +570,17 @@ impl CanvasSide {
         }
     }
 
-    /// Stamps a call with the time it is played at, one spacing after the call before it.
-    fn timed(&mut self, call: &mut Map<String, Value>) {
+    /// Stamps a call with its time, one spacing after the call before it, and gives what its own time gained.
+    fn timed(&mut self, call: &mut Map<String, Value>) -> i64 {
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
         // deep_query's `at` is the times it reads, geometry's and fn's what they read at (#1718).
         let key = match ["deep_query", "geometry", "fn", "deep_kinds"].contains(&name) {
             true => "arrives",
             false => "at",
         };
-        let framed = ["input", "scope"].contains(&name);
-        self.clock = match call.get("at").and_then(Value::as_i64).filter(|_| framed) {
+        let framed = ["input", "scope", "pointer_lock"].contains(&name);
+        let own = call.get("at").and_then(Value::as_i64).filter(|_| framed);
+        self.clock = match own {
             Some(own) => {
                 self.lag = self.lag.max(self.clock + 1 - own);
                 own + self.lag
@@ -587,6 +588,7 @@ impl CanvasSide {
             None => self.clock + CANVAS_SPACING,
         };
         call.insert(key.into(), json!(self.clock));
+        own.map_or(0, |_| self.lag)
     }
 
     /// A line answered here (the world, a line that can't be read), or the call it holds. A world
@@ -736,7 +738,7 @@ impl CanvasSide {
             let answer = json!({"ok": true, "reply": {}, "presented": presented, "held": held, "played": replayed});
             return (begin(false), Turn::Answer(answer));
         }
-        self.timed(&mut call);
+        let moved_on = self.timed(&mut call);
         let Some(parsed) = crate::call(&call) else {
             let bad = json!({"ok": false, "code": "bad_input", "played": replayed});
             return (begin(false), Turn::Answer(bad));
@@ -809,7 +811,7 @@ impl CanvasSide {
             hub.present_entries(panel, answered, session.as_deref(), scale);
         }
         query::set_room(None);
-        let reply = match reply {
+        let mut reply = match reply {
             hub::Played::Answered(reply) => reply,
             hub::Played::Drawing(back) => {
                 return (
@@ -818,6 +820,9 @@ impl CanvasSide {
                 );
             }
         };
+        if let Some(Value::Number(moves)) = reply.pointer_mut("/state/camera/moves_at") {
+            *moves = (moves.as_i64().unwrap_or_default() - moved_on).into();
+        }
         if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {
             if show.claim.is_none() && reply["outcome"] == "presented" {
                 let has = |i: fn(&hub::Include) -> bool| show.include.iter().any(i);
