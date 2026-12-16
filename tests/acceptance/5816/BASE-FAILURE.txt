@@ -1,0 +1,132 @@
+#5816 (criteria 1 and 2): the suite at the base commit ca92cdb4a4, before any implementation, on this Mac (Apple M5
+Max, Metal, adapter type integrated_gpu).
+
+Criterion 1's three tests fail at the base, each on the base's own behavior:
+
+  1. full lane + reading   full_lane's row parity/relation/light-level.scene reads FAIL, "light-level: pixel (0, 0)
+                           of exposed reads 0.0032285850029438734, the relation gives 0.00322500872425735" (the first
+                           assertion that fails). Past it, the two exposed frames the relation call returns differ past
+                           1e-4 relative on 169,419 channels at 63,807 of 64,000 pixels, the worst 2.2e-2.
+  2. #458's file           tests/acceptance/458/relations/light-level.test.ts: its first test (AC14 #458.52b742e2,
+                           every linear pixel after exposure within 1e-4) fails at pixel (0, 0); its second (the
+                           planted light_cut_absolute_illuminance) passes.
+  3. the planted twin      deep-gpu run --planted exposed_half_before_exposure is an unknown planted name at the base:
+                           one {"ok":false,"code":"bad_input"} line, exit 2.
+
+The base's exposed frame is the planted program's (the half-float pre-tone readback times the exposure), so the
+third test's checks were run once on the base's own program in a scratch copy with no --planted, every other line
+unchanged: it passes (the relation and the full lane FAIL naming light-level, first.target exposed, pixel (0, 0), and
+both 0.0032285850029438734 and 0.00322500872425735 in each reason).
+
+Criterion 2's three tests pass at the base, as a criterion that says "keep" must on the program it keeps:
+
+  1. node scripts/parity-suite.mjs run full (its own store): exposure-doubles, lights-add, ortho-shift, sphere-turn,
+     occluder-never-brightens, instances-keep-hash and translation read PASS, each twin failing; light-level reads
+     BLOCKED under the waiver in scripts/parity-suite.json, its twin light_cut_absolute_illuminance failing. No
+     surface-back on main at the base.
+  2. the shown frames (view3d class live, final) of #458's light-level fixture (base, scaled) and exposure-doubles
+     fixture (base, up) hash to the base's readings in helpers.ts (BASE_FRAMES, "Apple M5 Max"), read twice in two
+     processes with the same pixels each time; class export draws the same pixels.
+  3. their twins: under --planted exposure_after_tone_map the full lane's exposure-doubles row reads FAIL ("pixel (0,
+     0) of exposed reads 0.47998046875, the relation gives 0.9599609375") and the first test's check names it; under
+     --planted light_sum_clamped every shown frame of both fixtures moves, and the second test's check names the
+     light-level base side's.
+
+Other checks:
+
+  npx tsc -p tests/acceptance/5816/tsconfig.json    no error
+  node scripts/alone-lint.mjs                       PASS alone (no line names 5816)
+  node scripts/repo-rules.mjs                       secrets: PASS, no finding names this folder; it exits 1 on one
+                                                    BLOCKED of its own, physics-build (target/debug/deep-physics isn't
+                                                    built in this checkout), in nothing this job touched
+
+How it was run: deep-gpu built under scripts/lease (cargo build --locked --bin deep-gpu, CARGO_INCREMENTAL=0,
+CARGO_PROFILE_DEV_DEBUG=0, this checkout's own target/), the suite under the throttle's test grant:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5816 --no-file-parallelism --testTimeout=3600000 --reporter=verbose
+
+=== the run
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/5816
+
+ × light-level.test.ts > #5816 criterion 1: light-level passes at the precision its 1e-4 bound needs > AC1 #5816.17d688a6: light-level passes in the full lane, and its two exposed frames agree on every channel within 1e-4 relative 2453ms
+   → full_lane: parity/relation/light-level.scene passes: light-level: pixel (0, 0) of exposed reads 0.0032285850029438734, the relation gives 0.00322500872425735: expected 'FAIL' to be 'PASS' // Object.is equality
+ × light-level.test.ts > #5816 criterion 1: light-level passes at the precision its 1e-4 bound needs > AC1 #5816.17d688a6: tests/acceptance/458/relations/light-level.test.ts passes, both its tests 3915ms
+   → every test of tests/acceptance/458/relations/light-level.test.ts passes:
+  AC14 #458.52b742e2: every light's power, the sky and every emission at 1/100 with exposure up log2 100 EV and bloom's threshold off leaves every linear pixel after exposure within 1e-4 relative: failed: ["AssertionError: every linear pixel after exposure is within 1e-4 relative:\n  light-level: pixel (0, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.00322500872425735\n  light-level: pixel (1, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.00322500872425735\n  light-level: pixel (2, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (3, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (4, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (5, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (6, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (7, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (8, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (9, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032281875610351562\n  light-level: pixel (10, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032281875610351562\n  light-level: pixel (11, 0) channel 0 reads 0.0032310683745890856, the relation gives 0.0032281875610351562: expected [ …(63807) ] to deeply equal []\n    at none (~/dev/claude-worktrees/cool-fermi-104ac9/agent-a: expected [ Array(1) ] to deeply equal []
+ × light-level.test.ts > #5816 criterion 1: light-level passes at the precision its 1e-4 bound needs > AC1 #5816.17d688a6: a planted readback that rounds the exposed frame to half float before the exposure fails light-level, naming the pixel and both values 13ms
+   → deep-gpu run --planted exposed_half_before_exposure exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+ ✓ keeps.test.ts > #5816 criterion 2: the other relations keep their results and a shown frame keeps its pixel hash > AC2 #5816.fab85d87: exposure-doubles, surface-back where the lane holds it, and every other relation of the full lane but light-level keep their results, twins failing 11401ms
+ ✓ keeps.test.ts > #5816 criterion 2: the other relations keep their results and a shown frame keeps its pixel hash > AC2 #5816.fab85d87: the frames the app shows of the light-level and exposure-doubles fixtures keep their pixel hash 2640ms
+ ✓ keeps.test.ts > #5816 criterion 2: the other relations keep their results and a shown frame keeps its pixel hash > AC2 #5816.fab85d87: a planted exposure after the tone map changes exposure-doubles' result and a planted clamp of the summed light changes a shown frame's pixels, each check naming it 1270ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  light-level.test.ts > #5816 criterion 1: light-level passes at the precision its 1e-4 bound needs > AC1 #5816.17d688a6: light-level passes in the full lane, and its two exposed frames agree on every channel within 1e-4 relative
+AssertionError: full_lane: parity/relation/light-level.scene passes: light-level: pixel (0, 0) of exposed reads 0.0032285850029438734, the relation gives 0.00322500872425735: expected 'FAIL' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "FAIL"
+
+ ❯ light-level.test.ts:22:75
+     20|     const [reply, lane] = runGpu(gpu(), out, [callsFor(out, f).relatio…
+     21|     const row = laneRow(laneRows(lane!, 'full_lane'), LIGHT_LEVEL, 'fu…
+     22|     expect(row.result, `full_lane: ${LIGHT_LEVEL} passes: ${row.reason…
+       |                                                                           ^
+     23|     const what = 'relation light-level';
+     24|     const h = heldOf(reply!, f, what);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  light-level.test.ts > #5816 criterion 1: light-level passes at the precision its 1e-4 bound needs > AC1 #5816.17d688a6: tests/acceptance/458/relations/light-level.test.ts passes, both its tests
+AssertionError: every test of tests/acceptance/458/relations/light-level.test.ts passes:
+  AC14 #458.52b742e2: every light's power, the sky and every emission at 1/100 with exposure up log2 100 EV and bloom's threshold off leaves every linear pixel after exposure within 1e-4 relative: failed: ["AssertionError: every linear pixel after exposure is within 1e-4 relative:\n  light-level: pixel (0, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.00322500872425735\n  light-level: pixel (1, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.00322500872425735\n  light-level: pixel (2, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (3, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (4, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (5, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (6, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (7, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (8, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\n  light-level: pixel (9, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032281875610351562\n  light-level: pixel (10, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032281875610351562\n  light-level: pixel (11, 0) channel 0 reads 0.0032310683745890856, the relation gives 0.0032281875610351562: expected [ …(63807) ] to deeply equal []\n    at none (~/dev/claude-worktrees/cool-fermi-104ac9/agent-a: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "AC14 #458.52b742e2: every light's power, the sky and every emission at 1/100 with exposure up log2 100 EV and bloom's threshold off leaves every linear pixel after exposure within 1e-4 relative: failed: [\"AssertionError: every linear pixel after exposure is within 1e-4 relative:\\n  light-level: pixel (0, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.00322500872425735\\n  light-level: pixel (1, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.00322500872425735\\n  light-level: pixel (2, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (3, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (4, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (5, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (6, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (7, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (8, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032265980262309313\\n  light-level: pixel (9, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032281875610351562\\n  light-level: pixel (10, 0) channel 0 reads 0.0032285850029438734, the relation gives 0.0032281875610351562\\n  light-level: pixel (11, 0) channel 0 reads 0.0032310683745890856, the relation gives 0.0032281875610351562: expected [ …(63807) ] to deeply equal []\\n    at none (~/dev/claude-worktrees/cool-fermi-104ac9/agent-a",
++ ]
+
+ ❯ none ../458/relations/helpers.ts:74:73
+     72| /** No failures; the message lists them. */
+     73| export function none(failures: readonly string[], what: string): void {
+     74|   expect(failures, `${what}:\n  ${failures.slice(0, 12).join('\n  ')}`…
+       |                                                                         ^
+     75| }
+     76| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ light-level.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  light-level.test.ts > #5816 criterion 1: light-level passes at the precision its 1e-4 bound needs > AC1 #5816.17d688a6: a planted readback that rounds the exposed frame to half float before the exposure fails light-level, naming the pixel and both values
+AssertionError: deep-gpu run --planted exposed_half_before_exposure exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../458/relations/helpers.ts:153:151
+    151|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    152|   const stdout = run.stdout ?? '';
+    153|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    154|   const lines = stdout.split('\n').filter((l) => l !== '');
+    155|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ light-level.test.ts:43:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 3 passed (6)
+   Start at  20:56:58
+   Duration  24.04s (tests 100%)
+

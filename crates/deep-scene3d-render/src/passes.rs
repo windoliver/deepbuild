@@ -2,9 +2,13 @@
 
 use super::*;
 
+const HALF_AWAY: &str =
+    "return vec4<f32>(half_away(mean.r), half_away(mean.g), half_away(mean.b), half_away(mean.a));";
+
 pub(super) fn resolve_pipelines(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     first_sample: bool,
     accumulates: bool,
 ) -> (
@@ -16,6 +20,7 @@ pub(super) fn resolve_pipelines(
     let source = match (samples, first_sample) {
         (1, _) => one_sample.replace("multisampled_2d", "2d"),
         (_, true) => one_sample,
+        _ if linear != LINEAR => RESOLVE.replace(HALF_AWAY, "return mean;"),
         _ => RESOLVE.to_string(),
     };
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -45,13 +50,13 @@ pub(super) fn resolve_pipelines(
         alpha: half,
     };
     let accumulate =
-        accumulates.then(|| full_screen("previous_fs", target(LINEAR, Some(blend)), None));
+        accumulates.then(|| full_screen("previous_fs", target(linear, Some(blend)), None));
     let color_entry = if first_sample {
         "first_sample_fs"
     } else {
         "color_fs"
     };
-    let color = (samples > 1).then(|| full_screen(color_entry, target(LINEAR, None), None));
+    let color = (samples > 1).then(|| full_screen(color_entry, target(linear, None), None));
     let resolve = full_screen(
         "resolve_fs",
         target(IDS, None),

@@ -1,5 +1,5 @@
 import { PACK, PALETTE_PLANT, Refused, layoutOf, paletteOf, standingOf } from '../pixel/common.mjs';
-import { decodePng } from '../pixel/png.mjs';
+import { decodePng, encodeRgba } from '../pixel/png.mjs';
 import { decodePixels } from './pixels.mjs';
 
 export { paletteOf };
@@ -262,6 +262,83 @@ export function framesHold(sprite, palette, { drift = 1, sway = 2, ground = 'all
     }
   }
   return found;
+}
+
+const CAST_PLANT = process.env.DEEP_2428_PLANT || undefined;
+const SLACK = 1e-9;
+const SCALE = 4;
+const SHADES = { ground: [138, 143, 152], line: [58, 63, 71], mark: [255, 212, 0] };
+
+function standOf(img) {
+  const { side } = stripOf(img);
+  const solid = (x, y) => img.data[offset(img, x, y) + 3] >= 128 * img.scale;
+  const lowest = (from, to) => {
+    for (let y = img.height - 1; y >= 0; y--) for (let x = from; x <= to; x++) if (solid(x, y)) return y;
+    return -1;
+  };
+  const ground = lowest(0, side - 1);
+  if (ground < 0) return undefined;
+  let [x0, x1] = [side, -1];
+  for (let y = Math.max(0, ground - 2); y <= ground; y++) for (let x = 0; x < side; x++) if (solid(x, y)) [x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
+  const wide = Math.floor(side / 8);
+  const [from, to] = CAST_PLANT === 'cast_reads_box' ? [0, side - 1] : [Math.max(0, x0 - wide), Math.min(side - 1, x1 + wide)];
+  let top = ground;
+  for (let y = 0; y < top; y++) for (let x = from; x <= to && top === ground; x++) if (solid(x, y)) top = y;
+  return { height: ground - top + 1, feet: [x0, x1], anchor: [Math.ceil((x0 + x1) / 2), ground], columns: [from, to], side, img };
+}
+
+function castPicture(order, read) {
+  const ground = Math.max(...order.map((n) => read[n].anchor[1]));
+  const slots = order.map((n) => ({ n, dy: ground - read[n].anchor[1] }));
+  const cols = slots.reduce((w, { n }) => w + read[n].side + 4, 2);
+  const rows = Math.max(ground + 2, ...slots.map(({ n, dy }) => dy + read[n].img.height));
+  const out = new Uint8Array(cols * SCALE * rows * SCALE * 4);
+  const fill = (cx, cy, [r, g, b]) => {
+    for (let y = cy * SCALE; y < (cy + 1) * SCALE; y++) for (let x = cx * SCALE; x < (cx + 1) * SCALE; x++) out.set([r, g, b, 255], (y * cols * SCALE + x) * 4);
+  };
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) fill(cx, cy, cy === ground + 1 ? SHADES.line : SHADES.ground);
+  let left = 2;
+  for (const { n, dy } of slots) {
+    const { img, side, height, columns } = read[n];
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0; x < side; x++) {
+        const i = offset(img, x, y);
+        if (img.data[i + 3] >= 128 * img.scale) fill(left + 2 + x, dy + y, rgbaOf(img, i).slice(0, 3).map(Math.round));
+      }
+    }
+    for (let y = ground - height + 1; y <= ground; y++) fill(left, y, SHADES.mark);
+    for (let x = columns[0]; x <= columns[1]; x++) for (let px = (left + 2 + x) * SCALE; px < (left + 3 + x) * SCALE; px++) out.set([...SHADES.mark, 255], ((ground - height + 1) * SCALE * cols * SCALE + px) * 4);
+    left += side + 4;
+  }
+  return encodeRgba(cols * SCALE, rows * SCALE, out);
+}
+
+export function castHolds(sprites, { reference, heights = {}, tolerance = 0.02 } = {}) {
+  const failures = [];
+  const read = {};
+  for (const [name, bytes] of Object.entries(sprites)) {
+    let img;
+    try { img = imageOf(bytes, name); } catch (e) { failures.push(`sprite.cast_height: ${name} isn't an image the check reads: ${e.message}`); continue; }
+    read[name] = standOf(img);
+    if (!read[name]) failures.push(`sprite.cast_height: ${name} has no opaque pixel, so it has no height`);
+  }
+  const ruler = read[reference];
+  if (!(reference in sprites)) failures.push(`sprite.cast_height: the reference ${reference} is no sprite of the cast`);
+  for (const name of Object.keys(sprites)) {
+    if (!ruler || name === reference || !read[name]) continue;
+    const asked = heights[name];
+    if (asked === undefined) {
+      failures.push(`sprite.cast_height: ${name} has no height in the check input, so it can't be held to ${reference}'s; give it a ratio or a range in heights`);
+      continue;
+    }
+    const [lo, hi] = Array.isArray(asked) ? asked : [asked - tolerance, asked + tolerance];
+    const [h, of] = [read[name].height, ruler.height];
+    if (h + 1 >= lo * of - SLACK && h - 1 <= hi * of + SLACK) continue;
+    failures.push(`sprite.cast_height: ${name} is ${h} rows tall and the reference ${reference} ${of}, a ratio of ${(h / of).toFixed(2)}, outside ${Array.isArray(asked) ? `[${lo}, ${hi}]` : `${asked} within ${tolerance}`} by more than a row`);
+  }
+  const order = [reference, ...Object.keys(sprites).filter((n) => n !== reference)].filter((n) => read[n]);
+  const cast = Object.fromEntries(order.map((n) => [n, { height: read[n].height, feet: read[n].feet, anchor: read[n].anchor }]));
+  return { failures, cast, ...(order.length && { picture: castPicture(order, read) }) };
 }
 
 export function paddingHolds(atlas, index, { cell, padding = 1, size }) {

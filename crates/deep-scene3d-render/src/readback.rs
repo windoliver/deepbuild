@@ -104,24 +104,18 @@ impl crate::Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        read_half(device, texture, t.size)
+        read_linear(device, texture, t.size)
     }
 
     pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
         let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        read_half(device, texture, size)
+        read_linear(device, texture, size)
     }
 
     pub fn read_targets(&self, device: &Device) -> Option<(Vec<u8>, Vec<u8>)> {
         let t = self.targets.as_ref()?;
-        let linear = read_texture(device, &t.linear, t.whole(), 8)?;
+        let floats = read_linear(device, &t.linear, t.whole())?;
         let ids = read_texture(device, &t.ids, t.whole(), 4)?;
-        let floats: Vec<u8> = linear
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-            .collect();
         Some((floats, ids))
     }
 
@@ -232,6 +226,13 @@ impl crate::Renderer {
         }
         Some(out)
     }
+}
+
+fn read_linear(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    if t.format() == wgpu::TextureFormat::Rgba32Float {
+        return read_texture(device, t, size, 16);
+    }
+    read_half(device, t, size)
 }
 
 pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {

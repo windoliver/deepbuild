@@ -161,8 +161,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
   for (const [name, o] of Object.entries(k.outputs)) {
     const when = isPlain(o) ? o.when : undefined;
-    const flagged = (w: unknown): boolean => typeof w === 'string' && ['boolean', 'object'].includes(String(flags[w]?.type));
-    if (when !== undefined && !(flagged(when) || (Array.isArray(when) && when.length > 0 && when.every(flagged)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, or when any of a list of them holds, and ${JSON.stringify(when)} names none`);
+    const flagged = (w: unknown): boolean => typeof w === 'string' && ['boolean', 'object', 'string'].includes(String(flags[w]?.type));
+    if (when !== undefined && !(flagged(when) || (Array.isArray(when) && when.length > 0 && when.every(flagged)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object or a string of them is given, or when any of a list of them holds, and ${JSON.stringify(when)} names none`);
   }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);

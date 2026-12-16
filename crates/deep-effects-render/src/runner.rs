@@ -593,3 +593,10 @@ pub fn dispatch(device: &deep_gpu::device::Device, c: &Compiled, inputs: &[Vec<u
     back.unmap();
     words
 }
+
+pub(crate) fn stage_key(id: &str, windowed: bool) -> String {
+    match windowed {
+        true => format!("{id}#windowed"),
+        false => id.to_string(),
+    }
+}
