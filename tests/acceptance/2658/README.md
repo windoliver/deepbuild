@@ -110,7 +110,7 @@ its twin stale; `scripts/proof-runs.mjs` then says so.
 - **"Hashes the same as on the merge base" (AC4)** is each layer's `picture` (the evidence hash of its PNG) in the
   `presented` reply, recorded at the base in `base.json` (`ac4.pictures`, by document ID). The 2D pictures are drawn on
   the CPU, so they are the same on any machine.
-- **AC5's instructions** are recorded at the base in `base.json` (`ac5.instructions`), not measured beside a base
+- **AC5's instructions** are read from the base's recorded counts in `base.json` (`ac5.instructions`), not measured beside a base
   checkout in pairs as the perf lane does; the margin is the design's 2%. Instructions retired move little with the
   machine's load, but a toolchain or macOS change between the base reading and the change's moves them: then record the
   base again from `8e14a71eb6`.
@@ -169,4 +169,6 @@ folder has no vitest file, so it has no `lane.json`.
 one-line `include!` files in the crates' `tests/`, since deleted. The base has none of the three count calls, so AC1, AC2
 and AC4 were read with a probe that laid only those calls over the base, uncommitted and reverted: AC1 25,166,058 bytes
 more with the text, AC2 21 compiles for the ten render-backs and 3 for the other size, AC3 (pure base) 4,194,304 bytes
-more, AC4 20 font collections for the 20-layer revision. AC5's base readings are in `base.json` as that file records.
+more, AC4 20 font collections for the 20-layer revision. AC5's instruction counts could not be read on this Mac
+(`measureOnce` returned none), so `base.json` holds no `ac5.instructions` yet and the two budget tests stay `BLOCKED`
+until a host that counts records the base's three rounds of each task there.

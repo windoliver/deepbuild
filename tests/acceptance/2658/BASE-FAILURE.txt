@@ -64,7 +64,16 @@ AC4 #2658.08f9c9a3  presented_faces.rs
 AC4's pictures in base.json were recorded by the pure base binary through the same sequence (scratch script under a
 test grant, DEEP_SHOW_RASTER_LOG set): rasters +1 a show, then the presented call drew 20 layers, 20 rastered.
 
-AC5 #2658.cc340abe  ac5.test.mjs
-  Not run at the base in this commit: base.json holds no ac5.instructions yet, so its two budget tests fail BLOCKED,
-  printing what they read, until the base's readings are recorded. tests/acceptance/393/ and 806/ are the base's own
-  files there and were not run here (main's suites).
+AC5 #2658.cc340abe  ac5.test.mjs, pure base  INCONCLUSIVE: no base reading recorded
+  release deep-show built first: node scripts/throttle.mjs build --wait 120 -- cargo build --locked --release -p deep-show
+  (21 min, load 11.86 at the start, 26.75 at the end)
+  node scripts/throttle.mjs test --wait 120 -- node --test --test-name-pattern=retires tests/acceptance/2658/ac5.test.mjs
+  ✖ AC5 #2658.cc340abe canvas-scene-read in benchmarks/budgets.json retires no more instructions than on the merge base
+    AC5 #2658.cc340abe: INCONCLUSIVE: canvas-scene-read's round 1 counted no instructions retired on this host
+  ✖ AC5 #2658.cc340abe canvas-patch-settled in benchmarks/budgets.json retires no more instructions than on the merge base
+    AC5 #2658.cc340abe: INCONCLUSIVE: canvas-patch-settled's round 1 counted no instructions retired on this host
+  Both commands exited 0; scripts/benchmark.mjs's measureOnce, following every child, returned no instruction count on
+  this Mac, so base.json holds no ac5.instructions and the two budget tests stay BLOCKED until a host that counts
+  records the base's readings there (base.json, "ac5": {"instructions": {"canvas-scene-read": [...],
+  "canvas-patch-settled": [...]}}, each the counts of three rounds at 8e14a71eb6). Load at the end 20.21 (16:03).
+  tests/acceptance/393/ and 806/ are the base's own files there; they were not run here (main's suites).
