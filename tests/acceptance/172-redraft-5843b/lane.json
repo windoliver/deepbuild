@@ -1,0 +1,1 @@
+{ "alone": true, "why": "Builds deep-show in the shared target folder and runs its target/debug binary in place, and plays the lab in headless Google Chrome on WebGPU through the GPU: a build or a GPU run beside it would overwrite the binary or spoil the browser's frames." }

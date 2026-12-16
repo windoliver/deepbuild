@@ -1,0 +1,1 @@
+{ "alone": true, "why": "Each file builds deep-show (cargo, target/debug/deep-show copied out after the build) and plays the lab's exported bundle for 600 steps in headless Google Chrome on WebGPU against the app's readings on a reference Mac; another suite's build or GPU work beside it would overwrite the binary or load the GPU." }
