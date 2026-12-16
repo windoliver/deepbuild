@@ -1,0 +1,16 @@
+Base: 01760d2cf7, macOS on Apple silicon, 2026-12-15, under the one test grant BASE-FAILURE.txt names. The twin's
+lines.json laid over this worktree's docs/canvas-primitives.md (scripts/proof-runs.mjs's twinOverlay rule: its find line
+at exactly one place), the file restored after the run. Nothing to build: the twin edits the design alone.
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/5797 --testTimeout=600000 design.test.ts
+
+design-blends-from-unwritten (#5797.b74844e6): FAIL, as it should
+  docs/canvas-primitives.md: Logic: interpolated writes says a frame from t(0) up to t(1) blends the array's unwritten
+  value toward step 0's, as the base draws it, while Particles: space and paths still holds step 0 at t = 0
+  × #5797.b74844e6 Logic: interpolated writes says a linear write shows step 0's value from t(0) up to t(1), and
+    Particles: space and paths holds step 0 at t = 0 as drawing shows it
+  AssertionError: a sentence of Logic: interpolated writes says a linear write shows step 0's value from t(0) up to t(1):
+    From t(0) up to t(1), on a step clock as on a turn clock, step k − 1's value is the array as it stood before step 0
+    ran, so a frame blends the array's unwritten value toward step 0's value.: expected [] to not deeply equal []
+        Tests  1 failed (1)
+  exit 1
