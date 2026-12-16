@@ -1163,6 +1163,7 @@ impl<'a> Hub<'a> {
         self.sandbox.fill(&self.startup.sealed, form);
         let root = &self.scenario.evidence;
         deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
+        deep_canvas_scene3d::sets::inline_distributions(form, &|sha| evidence::read(root, sha));
     }
 
     pub(crate) fn inline_vectors(&self, form: &mut Value) -> Vec<Issue> {
