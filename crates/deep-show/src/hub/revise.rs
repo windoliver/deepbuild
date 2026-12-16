@@ -40,6 +40,7 @@ impl Hub<'_> {
         issues.extend(deep_canvas_input::point::check(&form));
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
+        issues.extend(self.pad_check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
         let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
         let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());

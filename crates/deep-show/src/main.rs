@@ -1172,7 +1172,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #540's in the input module's point control and scene3d's pointer math.
                 || deep_canvas_input::point::PLANTED.contains(p) || *p == query::FRAME_SKIPS_NEEDED_OP
                 // #542's in the text field and the scroll control's router.
-                || deep_canvas_input::text::PLANTED.contains(p)
+                || deep_canvas_input::text::PLANTED.contains(p) || fields::pad::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
@@ -1309,6 +1309,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
                 "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "render_back_draws_unplayed" => Planted::RenderBackDrawsUnplayed,
                 "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
                 "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,

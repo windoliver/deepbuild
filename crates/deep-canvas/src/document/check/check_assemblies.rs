@@ -66,6 +66,7 @@ const CONTROL_FIELDS: &[&str] = &[
     "triggers",
     "bindings",
     "text",
+    "pad",
     "scroll",
     "device",
     "fallback",
@@ -269,8 +270,9 @@ fn check_goto(goto: &Value, issues: &mut Vec<Issue>) {
         return refuse("out_of_range", "viewer_tools/goto".into(), goto, what);
     };
     let numbers = |v: &Value, n: usize| {
-        v.as_array()
-            .is_some_and(|a| a.len() == n && a.iter().all(|x| x.as_f64().is_some_and(f64::is_finite)))
+        v.as_array().is_some_and(|a| {
+            a.len() == n && a.iter().all(|x| x.as_f64().is_some_and(f64::is_finite))
+        })
     };
     for (key, value) in fields {
         let path = format!("viewer_tools/goto/{key}");
@@ -282,9 +284,14 @@ fn check_goto(goto: &Value, issues: &mut Vec<Issue>) {
                 Some(rows) => {
                     for (i, row) in rows.iter().enumerate() {
                         let named = row.get("name").is_some_and(Value::is_string);
-                        let point = row.get("point").is_some_and(|p| numbers(p, 2) || numbers(p, 3));
+                        let point = row
+                            .get("point")
+                            .is_some_and(|p| numbers(p, 2) || numbers(p, 3));
                         let bounds = row.get("bounds").is_some_and(|b| {
-                            numbers(b, 4) || b.as_array().is_some_and(|c| c.len() == 2 && c.iter().all(|c| numbers(c, 3)))
+                            numbers(b, 4)
+                                || b.as_array().is_some_and(|c| {
+                                    c.len() == 2 && c.iter().all(|c| numbers(c, 3))
+                                })
                         });
                         let keys = row.as_object().is_some_and(|o| o.len() == 2);
                         if !(named && keys && point != bounds) {
@@ -295,12 +302,22 @@ fn check_goto(goto: &Value, issues: &mut Vec<Issue>) {
                 }
                 None => refuse("out_of_range", path, value, "labels, or a table of places"),
             },
-            _ => refuse("unknown_field", path, value, "not a field of goto (places, max)"),
+            _ => refuse(
+                "unknown_field",
+                path,
+                value,
+                "not a field of goto (places, max)",
+            ),
         }
     }
     if !fields.contains_key("places") {
         let path = "viewer_tools/goto/places".into();
-        refuse("out_of_range", path, &Value::Null, "labels, or a table of places");
+        refuse(
+            "out_of_range",
+            path,
+            &Value::Null,
+            "labels, or a table of places",
+        );
     }
 }
 

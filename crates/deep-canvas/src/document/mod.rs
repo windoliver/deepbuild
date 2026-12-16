@@ -33,19 +33,19 @@ mod requires;
 mod rows;
 mod rules;
 mod shape;
+mod touched;
 mod transform;
 pub mod variants;
 
 use serde_json::{json, Map, Value};
 
 pub use apply::{
-    apply, apply_ops, rollback, store_migrations, touched, touched_in, writer_layer, ApplyResult,
-    Patched, Refused, Writing,
+    apply, apply_ops, rollback, store_migrations, writer_layer, ApplyResult, Patched, Refused,
+    Writing,
 };
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
-    frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers, recheck_with,
-    CheckResult,
+    frame_of, frame_rate_of, literal_forms, recheck, recheck_with, CheckResult,
 };
 pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
@@ -56,6 +56,7 @@ pub use referrers::Referrers;
 pub use requires::{derived_kinds, write_required_kinds};
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE};
 pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
+pub use touched::{touched, touched_in};
 
 /// The check kind every issue here is raised by.
 pub const CHECK: &str = "document.validate";

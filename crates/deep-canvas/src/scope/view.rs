@@ -98,7 +98,10 @@ impl Scope {
                 taken[3] = held("yaw", numbers[3], yaw, &mut clamps);
             }
             taken[4] = held("pitch", numbers[4], user.pitch, &mut clamps);
-            let reach = [self.rig.distance / user.zoom[1], self.rig.distance / user.zoom[0]];
+            let reach = [
+                self.rig.distance / user.zoom[1],
+                self.rig.distance / user.zoom[0],
+            ];
             taken[5] = held("distance", numbers[5], reach, &mut clamps);
         }
         self.put_view(&taken);

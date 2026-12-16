@@ -1,0 +1,63 @@
+#2217's blind redraft b, run once on the base 8e14a71eb6 on this Mac's Metal device, under a test grant:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2217-redraft-b --testTimeout=1800000 --no-file-parallelism
+
+Both tests fail on the base for the expected reason: `relation` doesn't know `penumbra`, so the base answers it
+`bad_input`. Before that, in the same process, the base's `view3d` drew both documents of the fixture, the twin with
+soft shadows off and the fixture with soft shadows, each one frame with its final target written: every field the
+fixture uses is one the base takes.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2217-c8bc36/agent-a5ecb6e4ce390bc15/tests/acceptance/2217-redraft-b
+
+ ❯ ac4-soft-shadows-off.test.ts (2 tests | 2 failed) 5119ms
+   ❯ AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values and the criterion doesn't apply (2)
+     × AC4 #2217.daa67e1b with soft shadows off the criterion doesn't apply: penumbra answers BLOCKED naming the count of values the row takes, where the same fixture with soft shadows is judged 2960ms
+     × AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values: the middle row is the shadow and the lit ground alone, and penumbra counts 2 values 211ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-soft-shadows-off.test.ts > AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values and the criterion doesn't apply > AC4 #2217.daa67e1b with soft shadows off the criterion doesn't apply: penumbra answers BLOCKED naming the count of values the row takes, where the same fixture with soft shadows is judged
+AssertionError: penumbra with soft shadows off was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:81:79
+     79| export function answered(reply: JsonObject, what: string): JsonObject {
+     80|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     81|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+     82|   return reply;
+     83| }
+ ❯ ac4-soft-shadows-off.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac4-soft-shadows-off.test.ts > AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values and the criterion doesn't apply > AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values: the middle row is the shadow and the lit ground alone, and penumbra counts 2 values
+AssertionError: penumbra with soft shadows off was answered, not refused: {"code":"bad_input","reason":"relation is one of the eight the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:81:79
+     79| export function answered(reply: JsonObject, what: string): JsonObject {
+     80|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     81|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+     82|   return reply;
+     83| }
+ ❯ ac4-soft-shadows-off.test.ts:43:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:55:11
+   Duration  5.35s (tests 99%, transform 1%)

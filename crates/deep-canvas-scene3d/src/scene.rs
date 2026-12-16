@@ -686,6 +686,7 @@ pub struct Scene {
     /// Each `overlay.text@1` readout (#419): drawn by the view after the frame's samples and
     /// motion blur resolve, over the frame, never into the frame itself.
     pub readouts: Vec<Label>,
+    pub readout_lines: Vec<Line>,
     /// The texels of every map the solids sample, by the map's key, as the host had the decode
     /// worker make them (#423); a map whose texels aren't here draws without it.
     pub texels: BTreeMap<String, Arc<crate::light::Texels>>,
@@ -2536,6 +2537,7 @@ fn evaluate_one(
     let texts::Laid {
         mut readouts,
         mut overlays,
+        faces: readout_lines,
     } = texts::laid(
         &items,
         (map, shown.as_ref()),
@@ -2624,8 +2626,9 @@ fn evaluate_one(
         motion: None,
         velocity: None,
         readouts,
+        readout_lines,
         texels: BTreeMap::new(),
-        op_arrays: BTreeMap::new(),
+        op_arrays: crate::arrays::operator_inputs(map, outlines.logic, t),
         jitter: [0.0; 2],
         cutaway: None,
         crop: None,
