@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use deep_canvas::camera::Offsets;
+use deep_canvas::camera::{Offsets, NO_TURN};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_marks::scene::Record;
@@ -86,19 +86,9 @@ impl Session {
                 elevation: user["elevation"].as_f64()?,
                 zoom: user["zoom"].as_f64()?,
                 pan: [axis(0)?, axis(1)?, axis(2)?],
-                turn: turn_of(&user["turn"]),
+                turn: serde_json::from_value(user["turn"].clone()).unwrap_or(NO_TURN),
             },
         })
-    }
-}
-
-fn turn_of(value: &Value) -> [f64; 4] {
-    let parts: Option<Vec<f64>> = value
-        .as_array()
-        .map(|a| a.iter().filter_map(Value::as_f64).collect());
-    match parts.as_deref() {
-        Some([w, x, y, z]) => [*w, *x, *y, *z],
-        _ => deep_canvas::camera::NO_TURN,
     }
 }
 
@@ -172,9 +162,7 @@ struct Told {
     reason: Option<Reason>,
     items: Option<Arc<RenderImage>>,
     #[cfg(feature = "canvas-fixture")]
-    times: Vec<(u64, i64)>,
-    #[cfg(feature = "canvas-fixture")]
-    poses: Vec<(u64, Value)>,
+    times: Vec<(u64, i64, Value)>,
     #[cfg(feature = "canvas-fixture")]
     finished: Vec<(u64, Instant)>,
 }
@@ -249,7 +237,7 @@ impl SceneView {
         self.session = session;
         self.fresh = true;
         if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
-            self.ask(self.t(), self.room);
+            self.ask(self.now(), self.room);
         }
     }
 
@@ -261,10 +249,6 @@ impl SceneView {
     }
 
     pub fn now(&self) -> i64 {
-        self.t()
-    }
-
-    fn t(&self) -> i64 {
         let (since, from) = self.clock;
         let played = from + (since.elapsed().as_nanos() * FLICKS / 1_000_000_000) as i64;
         self.session.playhead.unwrap_or(played)
@@ -310,7 +294,7 @@ impl SceneView {
         }
         #[cfg(feature = "canvas-fixture")]
         {
-            (self.latched, self.latched_at) = (shown, self.t());
+            (self.latched, self.latched_at) = (shown, self.now());
         }
         if told.reason.is_some() && !self.fresh {
             return shown;
@@ -318,7 +302,7 @@ impl SceneView {
         let device =
             |side: Pixels| (f32::from(side) * window.scale_factor()).round().max(1.) as u32;
         let room = [device(bounds.size.width), device(bounds.size.height)];
-        let t = self.t();
+        let t = self.now();
         let playing = self.session.playhead.is_none();
         let under_way = self.asked.get() > told.answered;
         let stale = match playing {
@@ -391,21 +375,10 @@ impl SceneView {
     }
 
     #[cfg(feature = "canvas-fixture")]
-    pub(crate) fn time_of(&self, frame: u64) -> Option<i64> {
+    pub(crate) fn drawn_at(&self, frame: u64) -> Option<(i64, Value)> {
         let told = lock(&self.told);
-        told.times
-            .iter()
-            .find(|(f, _)| *f == frame)
-            .map(|(_, t)| *t)
-    }
-
-    #[cfg(feature = "canvas-fixture")]
-    pub(crate) fn pose_of(&self, frame: u64) -> Option<Value> {
-        let told = lock(&self.told);
-        told.poses
-            .iter()
-            .find(|(f, _)| *f == frame)
-            .map(|(_, pose)| pose.clone())
+        let mut times = told.times.iter().filter(|(f, ..)| *f == frame);
+        times.next().map(|(_, t, pose)| (*t, pose.clone()))
     }
 
     /// #2494's fixture: the bytes the slot holding `frame` holds, as GPUI samples them, and the slot's size.
@@ -718,13 +691,10 @@ fn render(
             #[cfg(feature = "canvas-fixture")]
             if let Some(d) = &drawn {
                 let mut told = lock(&told);
-                told.times.push((d.frame, t));
+                let pose = crate::canvas_fixture::pose(&next.0.camera);
+                told.times.push((d.frame, t, pose));
                 let kept = told.times.len().saturating_sub(8);
                 told.times.drain(..kept);
-                told.poses
-                    .push((d.frame, crate::canvas_fixture::pose(&next.0.camera)));
-                let kept = told.poses.len().saturating_sub(8);
-                told.poses.drain(..kept);
             }
             if let Some(d) = &drawn {
                 view.wait_done(d.slot);

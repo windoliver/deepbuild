@@ -11,10 +11,6 @@
 //! and the read-back buffers the app's device had made when it started. The first frame to start at or after each of
 //! the scenario's `capture_ms` is captured under `out`: the window as the compositor received it, and each slot's own
 //! bytes. `DEEP_CANVAS_PLANT=reads_every_frame_back` selects a view that reads every frame it draws back.
-//!
-//! Issue #5805 (tests/acceptance/5805/README.md): the scenario's `inputs` reach the window through its own event
-//! dispatch at the first frame starting at or after their `at_ms`; the report lists every call the panel made on the
-//! hub's canvas with its reply, and each slot the pose its frame was drawn through. The window never pins the pointer.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -33,7 +29,7 @@ static ON_ASK: AtomicBool = AtomicBool::new(false);
 thread_local! {
     // cache: entries one per frame drawn in the scenario's run_ms, bytes each frame's start and painted slots
     static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
-    // cache: one entry per call on the hub's canvas in the scenario's run_ms, with the run's first frame's start
+    // cache: entries one per call on the hub's canvas in the scenario's run_ms, bytes each call and its reply
     static CALLS: RefCell<(Option<Instant>, Vec<Value>)> = const { RefCell::new((None, Vec::new())) };
 }
 
@@ -125,7 +121,7 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
     };
     let path = crate::scene_view::PATH.name();
     let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
-                                  "t": view.time_of(frame), "view_t": view.latched_at});
+                                  "t": view.drawn_at(frame).map(|(t, _)| t), "view_t": view.latched_at});
     let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
         if let Some((_, slots)) = draws.last_mut() {
             slots.push(slot);
@@ -789,9 +785,9 @@ mod live {
             // #2494: the slots frame `k - 1` painted; captured, each with its own bytes, and the window's drawable.
             let slots: Vec<Value> = (panel.slots().into_iter())
                 .map(|(layer, frame, view)| {
-                    let t = view.borrow().time_of(frame);
+                    let (t, camera) = view.borrow().drawn_at(frame).unzip();
                     let mut slot = json!({"layer": layer, "frame_seq": frame, "path": crate::scene_view::PATH.name(), "t": t});
-                    if let Some(camera) = view.borrow().pose_of(frame) {
+                    if let Some(camera) = camera {
                         slot["camera"] = camera;
                     }
                     let pixels = captured.then(|| view.borrow().read(frame)).flatten();
