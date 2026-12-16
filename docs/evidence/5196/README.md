@@ -132,7 +132,35 @@ On fx@1's 70 graphs, which the fit doesn't hold to the bound, 50 estimates are w
 (26 at the base, 51 under the additive table, 15 under the first roofline); 14 are more than 25% under and 6 more
 than 25% over.
 
+## Pictures
+
+On `refs/evidence/5196` at da80bb275a, listed in `media.json`:
+
+- `calibration-ac1.png`: each of the 21 graphs' estimate ÷ its charged reading on the five quiet readings, at the
+  merge base (18 outside the 25% band) and with this branch (none outside), with the run at a6d32e0763 as rings.
+- `calibration-ac2.png`: the halved-noise estimates against the same readings: the six graphs with two or more
+  noise octaves 40 to 62% under, the four one-octave graphs not named.
+- `fx-pack-sheets.png`: all 69 fx@1 operators drawn by `deep-gpu` at a6d32e0763 (#161's taste sheets). All ten
+  category sheets are byte-identical to the ones #161 recorded at 218b175a7f, an ancestor of the merge base, so the
+  new declared costs change no pixel.
+- `fx-singles-161-vs-pr.png`: #161's five single pictures beside this branch's. levels, curves and corner_pin
+  differ by one 8-bit step on 39 to 168 of 71,680 pixels; the slice_shift title's ramp differs in colour because
+  main's #1593 (33c05627d7) moved the clean look's accent from lagoon to graphite after #161 recorded. The branch
+  changes no look or colour (pack.json changes only `cost`). A render at the merge base itself was not run: it was
+  stopped at the hour's testing limit, waiting for a build grant.
+- `slice-shift-title-a6d32e0763.apng`: the slice_shift title's six steps, frames 0 to 41, from `film2d`.
+
 ## Runs
+
+- At a6d32e0763, once under one throttle grant (load average 35 to 41; `blind-run-a6d32e0763.txt`):
+  `tests/acceptance/5196`, its AC2 redraft and #161's `ac13-taste`. 3 passed, 4 failed.
+  - The redraft's AC2 passes again at rest by its reading (1.09 cores idle over the planted run): `FAIL`, `held`,
+    all six named, 61 to 67% under.
+  - AC1 fails again on a run not at rest (0.61 cores idle over both runs): 18 of the 21 outside, every one reading
+    over its estimate, at 1.0 to 2.73 times the quiet readings. The estimates are the shipped build's, unchanged.
+  - The redraft's wrong-program test fails as before: the unplanted run, loaded, read all six over their estimates.
+  - The first draft's AC2 reads `INCONCLUSIVE` (not at rest) and is retired; its twin and AC1's twin pass.
+  - #161's `ac13-taste` reads `INCONCLUSIVE`, as it does with no taste call recorded; it drew the pictures above.
 
 - At 6ade133c99, once under one throttle grant (load average 20 to 31; `blind-run-6ade133c99.txt`):
   `tests/acceptance/5196`, its AC2 redraft `tests/acceptance/5196-redraft-c6bbcf65`, #466's `ac1-mosaic`, #205's
