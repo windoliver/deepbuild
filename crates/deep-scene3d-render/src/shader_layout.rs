@@ -141,6 +141,7 @@ pub(crate) fn lane() -> &'static Lane {
             "local_tone.wgsl",
             "mirror.wgsl",
             "motion.wgsl",
+            "inset/paint.wgsl",
             "print.wgsl",
             "status.wgsl",
             "sway.wgsl",
