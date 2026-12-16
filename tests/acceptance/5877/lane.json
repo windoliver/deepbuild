@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared and timing: every file starts up to twenty deep-drive replicas at once under the hub's replica lease and builds deep-logic, deep-drive with env-plants and #416's assembler into this checkout's target/ with cargo, as #1069's and #184's folders; ac2 reads the replica processes' GPU clients, which another suite's replicas would add to; ac3 times twenty runs against one replica alone on the reference Mac",
+  "timed": ["ac3-reference-mac.timed.test.ts"],
+  "slow": ["ac1-ac5-counts.test.ts", "ac2-gpu.test.ts", "ac3-reference-mac.timed.test.ts", "ac4-turns.test.ts", "ac6-memory.test.ts"]
+}
