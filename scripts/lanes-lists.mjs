@@ -1454,3 +1454,5 @@ redrafted['tests/acceptance/1927/weight.test.ts'] = 'tests/acceptance/1927-redra
 byHand.push('tests/acceptance/1927/weight.test.ts');
 redrafted['tests/acceptance/2387/ac3-bytes.test.ts'] = 'tests/acceptance/2387-redraft-ac3/';
 byHand.push('tests/acceptance/2387/ac3-bytes.test.ts');
+redrafted['tests/acceptance/1471/ac4-replay.test.ts'] = 'tests/acceptance/1471-redraft-a/';
+byHand.push('tests/acceptance/1471/ac4-replay.test.ts');
