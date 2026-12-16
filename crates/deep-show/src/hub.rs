@@ -194,6 +194,7 @@ pub enum Planted {
     ProbeNearestItem,
     /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
     RenderBack2dOnly,
+    KeepsFirstSizeProgram,
     RenderBackDrawsUnplayed,
     /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
     SkipsMissingMeshAsset,
@@ -612,13 +613,6 @@ pub struct Panel {
     pub shipped: Option<String>,
 }
 
-pub struct RecordObject {
-    pub session: Option<String>,
-    pub state: Option<String>,
-    pub value: Option<f64>,
-    pub as_of: Option<i64>,
-}
-
 pub struct Card {
     pub question: String,
     pub options: Vec<String>,
@@ -646,13 +640,6 @@ pub enum Via {
     Cli(u64, i64),
 }
 
-pub enum Include {
-    Issues,
-    Audit,
-    Timing,
-    Pixels,
-}
-
 /// A `frames` call: `count` frames of a session, `step` apart from `from`; with `paced`, on the
 /// wall clock a step apart; with `revise`, a whole revision arriving at a frame's latch; with
 /// `pixels`, each frame's pixel hash (#387, #856).
@@ -668,24 +655,6 @@ pub struct Frames {
     pub view: Map<String, Value>,
 }
 
-pub struct Show {
-    pub via: Via,
-    pub doc: String,
-    pub document: Value,
-    pub removes: Vec<String>,
-    pub t: i64,
-    pub size: Option<[u16; 2]>,
-    pub include: Vec<Include>,
-    pub check: bool,
-    pub dry_run: bool,
-    pub claim: Option<String>,
-}
-
-pub enum Body {
-    Patch(Value),
-    Undo { patch: String, of: String },
-}
-
 mod back;
 mod bands;
 mod call;
@@ -698,12 +667,14 @@ mod pack_order;
 mod peer;
 mod planted;
 pub(crate) mod presented;
+mod record_object;
 mod reply;
 mod revise;
 mod schedule_options;
 mod session;
 mod settle;
 mod shipped_look;
+mod show_call;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
@@ -713,10 +684,13 @@ use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+pub(crate) use record_object::record_objects;
+pub use record_object::RecordObject;
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
 pub use shipped_look::shipped_look;
+pub use show_call::{Body, Include, Show};
 
 pub struct Row {
     pub rev: u64,
@@ -726,7 +700,7 @@ pub struct Row {
     pub patch: Option<String>,
     pub hash: String,
     pub state: &'static str,
-    pub doc: Value,
+    pub doc: std::sync::Arc<Value>,
     pub(crate) back: Option<back::Back>,
 }
 
@@ -827,6 +801,8 @@ pub struct Hub<'a> {
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
+    // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
+    pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -940,6 +916,7 @@ impl<'a> Hub<'a> {
             first_orders: BTreeMap::new(),
             compares: Default::default(),
             layer_pictures: Default::default(),
+            programs: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1681,7 +1658,7 @@ impl<'a> Hub<'a> {
             Err(issues) => (None, issues, None),
             Ok(mut doc) => {
                 // #1732: a revision that moves an arranged item breaks it out of its arrangement.
-                deep_canvas_motion::arrange::carry_break_outs(current_doc.as_ref(), &mut doc);
+                deep_canvas_motion::arrange::carry_break_outs(current_doc.as_deref(), &mut doc);
                 if self.scenario.planted == Some(Planted::ReadsWasmBytes) {
                     read_programs(&doc, &self.scenario.evidence);
                 }
@@ -1734,7 +1711,7 @@ impl<'a> Hub<'a> {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
                 };
-                let current = current_doc.as_ref();
+                let current = current_doc.as_deref();
                 let diffed = |doc: &Value, removes: &[String]| match &beside {
                     Some(b) => b.diff(current, doc, removes),
                     None => whole_diff(current, doc, &writer.layer_id(), removes, scope),
@@ -1875,7 +1852,7 @@ impl<'a> Hub<'a> {
                 patch: None,
                 hash,
                 state: if error { "refused" } else { "current" },
-                doc: doc.clone(),
+                doc: doc.clone().into(),
                 back: None,
             };
             self.push_row(&show.doc, row);
@@ -1911,7 +1888,7 @@ impl<'a> Hub<'a> {
             let placed = self.arranged(&show.doc, &shown);
             crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
-            self.pending_light = self.light3d(&placed, show.t);
+            self.pending_light = self.light3d(&placed, show.t, show.size);
         }
         self.present(show, visible, drawn.as_ref(), reply)
     }

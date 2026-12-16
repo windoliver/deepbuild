@@ -260,6 +260,7 @@ fn eval_line(input: &Map<String, Value>) -> Value {
         unwrap: flag("unwrap").unwrap_or(false),
         scope,
         layout: Some(Layout(solve_layout)),
+        size: None,
     };
     // The document compiled over the track as it stands, again whenever an entry arrives.
     let build = |entries: &[Entry]| -> Result<Program, Value> {

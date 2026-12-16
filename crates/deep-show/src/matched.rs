@@ -159,7 +159,7 @@ impl Hub<'_> {
         // reads the lists they read.
         let written = self
             .current(doc)
-            .map(|r| r.doc.clone())
+            .map(|r| Value::clone(&r.doc))
             .unwrap_or_else(|| form.clone());
         for (id, item) in written["items"].as_object().into_iter().flatten() {
             let on = &item["params"]["emit"]["on"];

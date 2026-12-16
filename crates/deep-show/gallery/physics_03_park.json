@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Park: drive the kart into the garage",
+  "description": "A vehicle body on four sprung wheels: Throttle derives the rear wheels' drive force, Wheel the front wheels' steer angle and Brake every wheel's brake. The logic item reads the world's occurrences: the kart's chassis entering the sensor at the back of the garage wins.",
+  "size": [320, 180],
+  "seed": 3,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "physics": "^1", "scene3d": "^1"}},
+  "controls": {
+    "throttle": {"kind": "slider", "class": "document", "role": "slider", "label": "Throttle", "range": [0, 1], "default": 0},
+    "wheel": {"kind": "slider", "class": "document", "role": "slider", "label": "Wheel", "range": [-1, 1], "default": 0},
+    "brake": {"kind": "slider", "class": "document", "role": "slider", "label": "Brake", "range": [0, 1], "default": 0}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "position": [3, 18, -6], "target": [3, 0, 5], "view_width": 16, "near": 0.1, "far": 100}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.4, 0.55, 0.75, 1], "low": [0.8, 0.82, 0.85, 1], "ambient_top": [0.6, 0.65, 0.75], "ambient_low": [0.3, 0.28, 0.25]}},
+    "lot": {"id": "lot", "kind": "mark.box@1", "name": "Lot", "order": "a02", "params": {"size": [30, 1, 30], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, -0.5, 0]}},
+    "bay": {"id": "bay", "kind": "mark.box@1", "name": "Bay", "order": "a03", "material": "lines", "params": {"size": [2.6, 0.02, 4.4]}, "at": {"pos": [4, 0.01, 6]}},
+    "wall_l": {"id": "wall_l", "kind": "mark.box@1", "name": "Wall", "order": "a04", "params": {"size": [0.3, 1.5, 4.4], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [5.45, 0.75, 6]}},
+    "wall_r": {"id": "wall_r", "kind": "mark.box@1", "name": "Wall", "order": "a05", "params": {"size": [0.3, 1.5, 4.4], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [2.55, 0.75, 6]}},
+    "wall_b": {"id": "wall_b", "kind": "mark.box@1", "name": "Wall", "order": "a06", "params": {"size": [3.2, 1.5, 0.3], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [4, 0.75, 8.35]}},
+    "kart": {"id": "kart", "kind": "mark.box@1", "name": "Kart", "order": "a07", "material": "paint", "params": {"size": [1.6, 0.3, 3]}, "at": {"pos": [-4, 0.75, -6]}},
+    "cabin": {"id": "cabin", "kind": "mark.box@1", "name": "Cabin", "order": "a08", "parent": "kart", "params": {"size": [1.3, 0.5, 1.3], "paint": {"fill": {"role": "raised"}}}, "at": {"pos": [0, 0.4, -0.3]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "5e2cdb737e349a5e37e6eff6663692a9acdcb0b8fedebf7ac886060a8cc09e43", "reads": ["garage.occurrences"], "writes": {"won": {"type": "i32"}}}},
+    "paint": {"id": "paint", "kind": "material@1", "name": "Paint", "order": "z0", "params": {"base_color": [0.72, 0.06, 0.05], "roughness": 1}},
+    "lines": {"id": "lines", "kind": "material@1", "name": "Bay lines", "order": "z1", "params": {"base_color": [0.85, 0.62, 0.06], "roughness": 1}}
+  },
+  "worlds": {
+    "garage": {
+      "kind": "physics.world@1",
+      "dimensions": 3,
+      "step_rate": 60,
+      "substeps": 4,
+      "gravity": [0, -9.81, 0],
+      "seed": 3,
+      "mode": "dynamic",
+      "capacity": {"bodies": 8, "shapes": 8, "joints": 0, "contacts": 64, "particles": 0},
+      "backend": {"name": "rapier3d", "version": "=0.36.1"},
+      "contact_materials": {"tar": {"friction": 0.8, "restitution": 0, "density": 1000}, "shell": {"friction": 0.3, "restitution": 0, "density": 100}},
+      "shapes": {"ground": {"kind": "box", "half": [15, 0.5, 15]}, "chassis": {"kind": "box", "half": [0.8, 0.15, 1.5]}, "side": {"kind": "box", "half": [0.15, 0.75, 2.2]}, "back": {"kind": "box", "half": [1.6, 0.75, 0.15]}, "spot": {"kind": "box", "half": [1, 0.5, 0.4]}},
+      "bodies": {
+        "bay": {"kind": "static", "shapes": [{"shape": "spot", "contact_material": "tar", "sensor": true}], "pose": {"pos": [4, 0.5, 7.6]}},
+        "kart": {"kind": "vehicle", "shapes": [{"shape": "chassis", "contact_material": "shell"}], "pose": {"pos": [-4, 0.75, -6]}, "mass": 1000, "vehicle": {"wheels": {"fl": {"at": [0.8, -0.15, 1.25], "radius": 0.3, "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2, "damping_ratio": 0.3}, "steers": true}, "fr": {"at": [-0.8, -0.15, 1.25], "radius": 0.3, "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2, "damping_ratio": 0.3}, "steers": true}, "rl": {"at": [0.8, -0.15, -1.25], "radius": 0.3, "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2, "damping_ratio": 0.3}, "drives": true}, "rr": {"at": [-0.8, -0.15, -1.25], "radius": 0.3, "suspension": {"rest": 0.3, "travel": 0.2, "hz": 2, "damping_ratio": 0.3}, "drives": true}}, "steer_max": 35}},
+        "lot": {"kind": "static", "shapes": [{"shape": "ground", "contact_material": "tar"}], "pose": {"pos": [0, -0.5, 0]}},
+        "wall_b": {"kind": "static", "shapes": [{"shape": "back", "contact_material": "tar"}], "pose": {"pos": [4, 0.75, 8.35]}},
+        "wall_l": {"kind": "static", "shapes": [{"shape": "side", "contact_material": "tar"}], "pose": {"pos": [5.45, 0.75, 6]}},
+        "wall_r": {"kind": "static", "shapes": [{"shape": "side", "contact_material": "tar"}], "pose": {"pos": [2.55, 0.75, 6]}}
+      },
+      "inputs": {
+        "drive": {"kind": "drive", "targets": ["kart"], "on": {"control": "throttle", "each": "entry"}, "data": {"force": "1500 * throttle"}},
+        "steer": {"kind": "steer", "targets": ["kart"], "on": {"control": "wheel", "each": "entry"}, "data": {"angle": "30 * wheel"}},
+        "brake": {"kind": "brake", "targets": ["kart"], "on": {"control": "brake", "each": "entry"}, "data": {"force": "8000 * brake"}}
+      },
+      "outputs": {
+        "kart": {"from": "kart", "read": "pose", "to": "items/kart/at"}
+      }
+    }
+  },
+  "assets": {"game_program": {"sha256": "5e2cdb737e349a5e37e6eff6663692a9acdcb0b8fedebf7ac886060a8cc09e43", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

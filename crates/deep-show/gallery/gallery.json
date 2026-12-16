@@ -3298,6 +3298,260 @@
           }
         }
       }
+    },
+    {
+      "file": "physics_01_ferry.json",
+      "hash": "8eb23b8a2b4f052a79f8657443cc432b5949017f4e529254b134ab2afe6685be",
+      "title": "Ferry: drop the crate on the moving deck",
+      "steps": 600,
+      "words": [
+        "ferry",
+        "crate",
+        "kinematic",
+        "channel",
+        "activate",
+        "ladder"
+      ],
+      "source": "physics_01_ferry.wat",
+      "name": "physics_01_ferry",
+      "golden": {
+        "step": 120,
+        "deep_hash": {
+          "game": "05e54eed51ddc073"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "drop": [
+              [
+                0.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_02_gap.json",
+      "hash": "ddc776e9108cad4cdf558cb741e453216fd2c3fd3dd7db1ac61e65ac29268ab9",
+      "title": "Gap: run and jump to the flag",
+      "steps": 600,
+      "words": [
+        "gap",
+        "jump",
+        "character",
+        "sensor",
+        "pit",
+        "ladder"
+      ],
+      "source": "physics_02_gap.wat",
+      "name": "physics_02_gap",
+      "golden": {
+        "step": 120,
+        "deep_hash": {
+          "game": "f79ce0bbdd9cb8cb"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "run": [
+              [
+                0.2,
+                1
+              ],
+              [
+                3.4,
+                0
+              ]
+            ],
+            "jump": [
+              [
+                1.25,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_03_park.json",
+      "hash": "4f2c5ffa1521dfa8f5957d3248ae2bbb77797f89d0cc76eab1755c07acd04009",
+      "title": "Park: drive the kart into the garage",
+      "steps": 600,
+      "words": [
+        "park",
+        "kart",
+        "vehicle",
+        "steer",
+        "brake",
+        "ladder"
+      ],
+      "source": "physics_03_park.wat",
+      "name": "physics_03_park",
+      "golden": {
+        "step": 540,
+        "deep_hash": {
+          "game": "5bddde797cdfd5e7"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "throttle": [
+              [
+                0.2,
+                0.3
+              ],
+              [
+                8.55,
+                0
+              ]
+            ],
+            "wheel": [
+              [
+                0.5,
+                1
+              ],
+              [
+                3.75,
+                0.8
+              ],
+              [
+                4,
+                0.7
+              ],
+              [
+                4.25,
+                0.6
+              ],
+              [
+                4.5,
+                0.4
+              ],
+              [
+                4.75,
+                0.3
+              ],
+              [
+                5.25,
+                0.2
+              ],
+              [
+                5.5,
+                0.1
+              ],
+              [
+                6.25,
+                0
+              ],
+              [
+                6.5,
+                -0.2
+              ],
+              [
+                6.75,
+                -0.7
+              ],
+              [
+                7,
+                -0.8
+              ],
+              [
+                7.25,
+                -0.9
+              ],
+              [
+                7.75,
+                -0.6
+              ],
+              [
+                8,
+                -0.4
+              ],
+              [
+                8.2,
+                -0.3
+              ],
+              [
+                8.5,
+                -0.2
+              ],
+              [
+                8.55,
+                0
+              ]
+            ],
+            "brake": [
+              [
+                8.55,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_04_breakout.json",
+      "hash": "02ede553db44438f82fb697cbc39e189d1b89970dd4f124b15a79ba496251508",
+      "title": "Bricks: clear the wall with the ball",
+      "steps": 3600,
+      "words": [
+        "breakout",
+        "bricks",
+        "paddle",
+        "ball",
+        "launch",
+        "ladder"
+      ],
+      "source": "physics_04_breakout.wat",
+      "name": "physics_04_breakout",
+      "golden": {
+        "step": 900,
+        "deep_hash": {
+          "game": "d06ca19597986a88"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "move": [
+              [
+                1.45,
+                1.46
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [
