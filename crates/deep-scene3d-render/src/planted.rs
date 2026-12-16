@@ -16,6 +16,7 @@ pub struct Planted {
     /// #506: keep the preceding view's backdrop or mirror (see [`crate::Renderer::keep_first`]).
     pub keeps_backdrop: bool,
     pub keeps_mirror: bool,
+    pub skips_cascades_prepare: bool,
     /// #2516: the main loop, uniform directions, or endpoints alone instead of visibility.
     pub ao: ao::Planted,
     pub motion: motion::Planted,

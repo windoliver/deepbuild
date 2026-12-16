@@ -23,6 +23,7 @@ use std::time::Instant;
 use deep_canvas::budget::Limits;
 use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::module::GEOMETRY_PASS;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::{item_of_mark, DocOps};
 use deep_gpu::counted::CountedView as _;
@@ -345,6 +346,7 @@ struct Played {
     /// #177: the timed frames, and those that presented through the HDR surface.
     timed_frames: u64,
     hdr_frames: u64,
+    mirror_renderers: u64,
 }
 
 /// The check of `path` as the writer's revision, with its warm-up.
@@ -558,6 +560,7 @@ fn play(
     )?;
     let limits = a.limits;
     let estimate_bytes = a.fit.bytes();
+    let mirrors = deep_scene3d_render::mirror::renderers_made();
     let window = a.fit.history;
     let mut kit = Kit::new(device);
     let mut view = opened(
@@ -604,6 +607,7 @@ fn play(
         input_p95s: Vec::new(),
         timed_frames: 0,
         hdr_frames: 0,
+        mirror_renderers: 0,
     };
     let mut peak: Option<u64> = Some(0);
     for run in 0..=RUNS as u64 {
@@ -767,6 +771,7 @@ fn play(
             });
         }
     }
+    played.mirror_renderers = deep_scene3d_render::mirror::renderers_made() - mirrors;
     Ok(played)
 }
 
@@ -892,7 +897,7 @@ fn fixture_row(name: &str, p: &Played, reference: bool) -> (Value, Option<Timed>
     ]);
     (
         json!({"fixture": name, "verdict": verdict, "why": null, "frame_time": frame_time,
-               "gpu_memory": gpu_memory}),
+               "gpu_memory": gpu_memory, "mirror_renderers": p.mirror_renderers}),
         t,
     )
 }
@@ -1460,6 +1465,15 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
                 return e;
             }
             let made = counted().since(began);
+            let prepared = &view.renderer().counts().prepared;
+            let mut passes: Vec<Value> = prepared
+                .iter()
+                .map(|(pass, recorded, r)| json!({"pass": pass, "recorded": recorded, "uploaded_bytes": r.uploaded, "writes": r.writes}))
+                .collect();
+            let (uploaded, writes) = prepared.iter().fold((0, 0), |(u, w), (_, _, r)| (u + r.uploaded, w + r.writes));
+            passes.push(json!({"pass": GEOMETRY_PASS, "recorded": true,
+                               "uploaded_bytes": made.uploaded.saturating_sub(uploaded),
+                               "writes": made.writes.saturating_sub(writes)}));
             let encoded: Vec<Value> = view
                 .renderer()
                 .counts()
@@ -1472,7 +1486,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
                                "buffers": made.buffers, "pipelines": made.pipelines,
                                "uploaded_bytes": made.uploaded, "textures": made.textures,
                                "samplers": made.samplers, "texture_views": made.texture_views,
-                               "waits": made.waits, "ui_waits": made.ui_waits}),
+                               "waits": made.waits, "ui_waits": made.ui_waits, "passes": passes}),
             );
         }
         json!({"warmup": {"pipelines": warmup}, "frames": frames})

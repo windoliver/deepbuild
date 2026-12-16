@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
-use deep_canvas::document::check_in;
+use deep_canvas::cost::Sizes;
+use deep_canvas::document::{check_sized, Packs};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
@@ -502,7 +503,13 @@ pub(crate) fn admit(
     // compiles beside the check, and is dropped with the document if the check refuses it.
     let (checked, program) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
-        (check_in(&doc, sealed()), program.join())
+        let unrecorded = deep_scene3d_render::Renderer::RECORDED_WITH_GEOMETRY.unrecorded();
+        let sizes = Sizes {
+            unrecorded,
+            ..Sizes::new()
+        };
+        let packs = Packs::default();
+        (check_sized(&doc, sealed(), &packs, &sizes), program.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -552,7 +559,10 @@ pub(crate) fn admit(
     // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
     // are counted at 16 bytes a pixel, as before.
     let held = match &frames {
-        Content::Scene(f) => deep_scene3d_render::held::of(f.scene()),
+        Content::Scene(f) => {
+            let recorded = deep_scene3d_render::Renderer::RECORDED_WITH_GEOMETRY;
+            deep_scene3d_render::held::recorded(f.scene(), recorded)
+        }
         Content::Flat(_) => deep_scene3d_render::held::Held {
             per_px: 16.0,
             fixed: 0,
