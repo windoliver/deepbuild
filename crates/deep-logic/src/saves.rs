@@ -23,8 +23,9 @@ use deep_sandbox_wasmtime::Val;
 use deep_sandbox_wasmtime::{Call, Faults, Runner};
 use serde_json::{json, Value};
 
-use crate::piece::{memory_bytes, migration_fuel, segments, Piece, MAX_MEMORY, PAGE};
-use crate::world::{arrays_json, names, track_of, Entry, Failed, Live, Record, World};
+use crate::mirrors::{Pending, WHOLE};
+use crate::piece::{memory_bytes, migration_fuel, segments, Item, Piece, MAX_MEMORY, PAGE};
+use crate::world::{names, track_of, Entry, Failed, Live, Record, World};
 use crate::{Planted, VERSION};
 
 mod across;
@@ -44,6 +45,7 @@ struct State {
     pending: BTreeMap<String, VecDeque<Entry>>,
     /// #211: its world pages, as `pages::State::encode` laid them out.
     pages: Option<Vec<u8>>,
+    mirrors: Vec<Pending>,
 }
 
 /// The piece's state layout, content and module set: what a save is bound to.
@@ -126,8 +128,8 @@ fn val(ty: &str, x: u64) -> Val {
 
 /// Every logic item's state in piece order (a u32 count, then each one's ID, whether it failed,
 /// the steps that had run, its memory's length and the pages that hold a nonzero byte, its mutable
-/// globals as 8 bytes each, its arrays, its linear writes' previous values and its waiting
-/// entries), then each same-machine counter's ID and the steps it has seen.
+/// globals, its arrays, its linear writes' previous values, its waiting entries, its world pages
+/// and each mirror's pending ranges), then each same-machine counter's ID and its steps seen.
 fn encode(w: &mut World) -> Vec<u8> {
     let planted = w.planted;
     let mut out = (w.lives.len() as u32).to_le_bytes().to_vec();
@@ -160,7 +162,11 @@ fn encode(w: &mut World) -> Vec<u8> {
             out.extend(bits(g).to_le_bytes());
         }
         put(&mut out, &l.arrays);
-        put(&mut out, &l.prev);
+        let prev: &[u8] = match planted.save_drops_linear_previous {
+            true => &[],
+            false => &l.prev,
+        };
+        put(&mut out, prev);
         let pending: BTreeMap<&String, Vec<Value>> = if planted.save_drops_input_position {
             BTreeMap::new()
         } else {
@@ -175,6 +181,14 @@ fn encode(w: &mut World) -> Vec<u8> {
         if let (Some(p), Some(st)) = (&item.pages, &l.paged) {
             put(&mut out, &st.encode(p, planted.save_drops_page_map).0);
         }
+        for pending in &l.mirrors {
+            let runs = pending.as_deref();
+            out.extend(runs.map_or(WHOLE, |r| r.len() as u32).to_le_bytes());
+            for r in runs.into_iter().flatten() {
+                out.extend(r[0].to_le_bytes());
+                out.extend(r[1].to_le_bytes());
+            }
+        }
     }
     for id in &w.piece.machine {
         put(&mut out, id.as_bytes());
@@ -186,9 +200,9 @@ fn encode(w: &mut World) -> Vec<u8> {
 /// A save's state: each logic item's by ID, then each same-machine counter's steps seen.
 type Decoded = (Vec<(String, State)>, Vec<(String, u64)>);
 
-/// The state's items by ID, or None when it doesn't decode or holds more than `items` logic
-/// items.
-fn decode(mut b: &[u8], items: usize, paged: &dyn Fn(usize) -> bool) -> Option<Decoded> {
+/// The state's items by ID, or None when it doesn't decode or holds more logic items than
+/// `items`, whose world pages and mirrors say what each item's state holds.
+fn decode(mut b: &[u8], items: &[Item]) -> Option<Decoded> {
     fn take<'a>(b: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
         let (head, rest) = (b.get(..n)?, b.get(n..)?);
         *b = rest;
@@ -202,7 +216,8 @@ fn decode(mut b: &[u8], items: usize, paged: &dyn Fn(usize) -> bool) -> Option<D
         take(b, n)
     }
     let mut out = Vec::new();
-    for i in 0..Some(u32_of(&mut b)?).filter(|n| *n <= items)? {
+    let count = Some(u32_of(&mut b)?).filter(|n| *n <= items.len())?;
+    for item in items.iter().take(count) {
         let id = String::from_utf8(sized(&mut b)?.to_vec()).ok()?;
         let failed = match take(&mut b, 1)? {
             [0] => false,
@@ -227,10 +242,23 @@ fn decode(mut b: &[u8], items: usize, paged: &dyn Fn(usize) -> bool) -> Option<D
             .into_iter()
             .map(|(c, q)| Some((c, q.iter().map(Entry::parse).collect::<Option<_>>()?)))
             .collect::<Option<_>>()?;
-        let pages = match paged(i) {
-            true => Some(sized(&mut b)?.to_vec()),
-            false => None,
+        let pages = match item.pages {
+            Some(_) => Some(sized(&mut b)?.to_vec()),
+            None => None,
         };
+        let mirrors = item
+            .mirrors
+            .iter()
+            .map(|m| match u32_of(&mut b)? as u32 {
+                WHOLE => Some(None),
+                n => Some(Some(
+                    (0..n)
+                        .map(|_| Some([u32_of(&mut b)? as u32, u32_of(&mut b)? as u32]))
+                        .map(|r| r.filter(|[a, z]| a <= z && *z <= m.count))
+                        .collect::<Option<Vec<_>>>()?,
+                )),
+            })
+            .collect::<Option<_>>()?;
         out.push((
             id,
             State {
@@ -242,6 +270,7 @@ fn decode(mut b: &[u8], items: usize, paged: &dyn Fn(usize) -> bool) -> Option<D
                 prev,
                 pending,
                 pages,
+                mirrors,
             },
         ));
     }
@@ -658,9 +687,13 @@ fn opened(
         // As a restore: the step before the save's ran last (Logic: turn clock).
         live.ran = s.ran;
         live.last = k - 1;
+        live.prev = match s.prev.is_empty() && item.writes.iter().any(|w| w.linear) {
+            true => vec![0; s.arrays.len()],
+            false => s.prev,
+        };
         live.arrays = s.arrays;
-        live.prev = s.prev;
         live.pending = s.pending;
+        live.mirrors = s.mirrors;
         // #211: the world pages: init's map under the save's entries, its slots and queue.
         if let Some(p) = &item.pages {
             let store = crate::pages::new_store(p, planted.page_store);
@@ -736,15 +769,15 @@ pub fn open(
     // The closed branches the save holds, before the run plays on.
     let closed = w.branches.closed_json();
     let deep = w.deep_hashes();
-    let at_open: serde_json::Map<String, Value> = piece
-        .items
+    let at_open: crate::frames::RegionsBeforeAndAfterStep = w
+        .lives
         .iter()
         .zip(&w.published)
-        .flat_map(|(i, a)| arrays_json(i, a))
+        .map(|(l, a)| (l.prev.clone(), a.clone()))
         .collect();
     w.run(steps, &mut rec, &mut |_, _| {});
     let saves = written(&mut w)?;
-    let frames = crate::frames(&piece, frames, &rec, Some((k, &at_open)))?;
+    let frames = crate::frames(&piece, frames, &rec, Some((k, &at_open)), &planted)?;
     Ok(json!({
         "ok": true, "opened": via, "damaged": damaged, "refused": refused, "open_ns": open_ns, "migration": migration, "deep_hash": deep, "steps": rec.steps_json(&piece, None),
         "checkpoints": rec.checkpoints, "traps": crate::libraries_in(&piece, rec.traps), "saves": saves, "frames": frames,
@@ -847,10 +880,10 @@ fn whole(
             e
         }
     };
-    let state = bytes.iter().position(|b| *b == b'\n').and_then(|n| {
-        let paged = |i: usize| piece.items.get(i).is_some_and(|it| it.pages.is_some());
-        decode(&bytes[n + 1..], piece.items.len(), &paged)
-    });
+    let state = bytes
+        .iter()
+        .position(|b| *b == b'\n')
+        .and_then(|n| decode(&bytes[n + 1..], &piece.items));
     let mut via = match dir {
         Some((_, file)) => json!({"hash": hash, "file": file, "step": k, "via": "straight"}),
         None => json!({"hash": hash, "step": k, "via": "straight"}),
@@ -1108,8 +1141,9 @@ fn migrate(
         arrays: old.arrays.clone(),
         prev: old.prev.clone(),
         pending: old.pending.clone(),
-        // #211: a migration moves memory; the world pages carry as they were.
+        // #211: a migration moves memory; the world pages and mirrors carry as they were.
         pages: old.pages.clone(),
+        mirrors: old.mirrors.clone(),
     };
     let budget = json!({"fuel": fuel, "memory": allowed, "stack": 262_144});
     let run = json!({"by": m.by, "fuel": used, "ns": started.elapsed().as_nanos() as u64, "budget": budget});
