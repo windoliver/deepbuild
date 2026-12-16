@@ -1441,6 +1441,7 @@ impl Scope {
             turn,
         } = self.offsets;
         camera["user"] = json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan, "turn": turn});
+        camera["moves_at"] = json!(self.moves_at());
         json!({
             "view": {
                 "filter": (!view.kinds.is_empty() || !view.writers.is_empty())

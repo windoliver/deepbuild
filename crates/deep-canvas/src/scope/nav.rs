@@ -67,11 +67,25 @@ impl Scope {
     }
 
     pub(super) fn nav_moving(&self) -> bool {
+        self.nav_motion() || (!self.nav.reduced && self.spec.user.idle_turn.is_some())
+    }
+
+    fn nav_motion(&self) -> bool {
         let user = &self.spec.user;
         let coasting = self.nav.anchor.coasting(user, self.nav.settled);
         let walking = self.walking() && !self.nav.held.is_empty();
         let facing = self.nav.facing.is_some();
-        !self.nav.reduced && (coasting || user.idle_turn.is_some() || walking || facing)
+        !self.nav.reduced && (coasting || walking || facing)
+    }
+
+    pub fn moves_at(&self) -> Option<i64> {
+        let now = self.nav.settled.max(self.nav.now);
+        if self.nav_motion() || (self.gliding() && !self.nav_moving()) {
+            return Some(now);
+        }
+        let [after, _] = self.spec.user.idle_turn.filter(|_| !self.nav.reduced)?;
+        let idles = self.nav.anchor.at + (after * FLICKS_PER_SECOND as f64).round() as i64;
+        Some(now.max(idles))
     }
 
     pub(super) fn nav_face(&mut self, from: [f64; 2], to: [f64; 2]) {
