@@ -5,7 +5,7 @@ surfaces only (`crates/deep-gpu-layer/src/mesh_probe.rs`: the `probe` call of `d
 
 | Criterion | Test | Planted twin |
 | --- | --- | --- |
-| `#1995.2ab6313b` A skinned fixture with 8 influences a vertex (`JOINTS_1` and `WEIGHTS_1`) is refused by the probe, naming the attribute and the count 8 | `influences.test.mjs`: the probe refuses a skinned file with 8 influences … | `influences.test.mjs`: the refusal judge fails a JOINTS_0-only reader that admits the 8-influence file |
+| `#1995.2ab6313b` A skinned fixture with 8 influences a vertex (`JOINTS_1` and `WEIGHTS_1`) is refused by the probe, naming the attribute and the count 8 | `influences.test.mjs`: the probe refuses a skinned file with 8 influences … | `joints0-only` in `twins.json`, and in-test: the refusal judge fails a JOINTS_0-only reader that admits the 8-influence file |
 
 ## Surface
 
@@ -25,3 +25,7 @@ node with 8 identity inverse bind matrices. The Khronos glTF Validator reports 0
 
 A reader that reads `JOINTS_0` alone sees 4 influences and admits the file: an entry with no `code`, empty `errors`
 and a `probe.mesh`. The judge must fail that answer as an admission and pass a refusal naming `WEIGHTS_1` and 8.
+
+`twins/joints0-only/lines.json` plants that reader in the program: right where the probe splits the file, it drops
+every `JOINTS_n` and `WEIGHTS_n` but `_0` from each primitive's attributes, so the probe sees 4 influences and admits
+the file. The real test must fail under it. The plant was written without a build and has not been compiled.
