@@ -28,6 +28,7 @@ fn by_faces(make: impl Fn(Option<wgpu::Face>) -> wgpu::RenderPipeline + Clone + 
 pub(crate) fn meshes(
     d: &Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -36,7 +37,7 @@ pub(crate) fn meshes(
     let [opaque, back, front] = by_faces(move |cull| {
         let buffers = mesh_buffers();
         opaque_pipeline(
-            &d, samples, &module, &layout, forward_z, cull, &buffers, false,
+            &d, samples, linear, &module, &layout, forward_z, cull, &buffers, false,
         )
     });
     (opaque, [back, front])
@@ -52,6 +53,7 @@ pub(crate) struct Rows {
 pub(crate) fn rows(
     d: &Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layouts: [&wgpu::PipelineLayout; 2],
     forward_z: bool,
@@ -64,7 +66,7 @@ pub(crate) fn rows(
             let buffers = row_buffers();
             let (vs, fs) = ("mesh_row_vs", "mesh_fs");
             draw_pipeline(
-                &d, samples, &module, &layout, forward_z, cull, vs, fs, &buffers,
+                &d, samples, linear, &module, &layout, forward_z, cull, vs, fs, &buffers,
             )
         }
     };

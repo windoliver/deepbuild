@@ -44,8 +44,6 @@ pub const NS_PER_FETCH: f64 = 0.00235;
 pub const NS_PER_BYTE: f64 = 0.00148;
 pub const PASS_BYTES_PER_PX: f64 = 8.0;
 pub const NS_PER_ELEMENT_RUN: f64 = 0.0143;
-pub const FBM_OCTAVES_AT_FULL_SPEED: u32 = 2;
-pub const FBM_LATER_OCTAVE_FACTOR: f64 = 3.6;
 
 /// An operator that passed: its steps in evaluation order with every value's type, its class
 /// and its estimate.

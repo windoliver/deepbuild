@@ -1,0 +1,169 @@
+{
+  "format": 1,
+  "id": "valley-map",
+  "profile": "figure",
+  "title": "A valley map: two rivers, two ridges and a road, each named along its line",
+  "description": "Silver River runs east to west, Mill Brook joins it from the south, East Ridge and Long Ridge curve one inside the other, and River Road is named every 400 px.",
+  "size": [
+    960,
+    600
+  ],
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a0"
+    }
+  },
+  "items": {
+    "river-road": {
+      "layer": "main",
+      "order": "a0",
+      "id": "river-road",
+      "kind": "path@1",
+      "name": "River Road",
+      "params": {
+        "d": "M 20 64 L 940 64",
+        "paint": {
+          "stroke": {
+            "role": "divider",
+            "width": 2
+          }
+        }
+      }
+    },
+    "silver-river": {
+      "layer": "main",
+      "order": "a1",
+      "id": "silver-river",
+      "kind": "path@1",
+      "name": "Silver River",
+      "params": {
+        "d": "M 930 150 L 820 176 L 690 158 L 560 204 L 430 232 L 300 214 L 170 252 L 30 240",
+        "paint": {
+          "stroke": {
+            "role": "accent",
+            "width": 3
+          }
+        }
+      }
+    },
+    "mill-brook": {
+      "layer": "main",
+      "order": "a2",
+      "id": "mill-brook",
+      "kind": "path@1",
+      "name": "Mill Brook",
+      "params": {
+        "d": "M 250 580 L 270 520 L 300 470 L 350 420 L 380 360 L 400 300 L 430 232",
+        "paint": {
+          "stroke": {
+            "role": "accent",
+            "width": 2
+          }
+        }
+      }
+    },
+    "east-ridge": {
+      "layer": "main",
+      "order": "a3",
+      "id": "east-ridge",
+      "kind": "path@1",
+      "name": "East Ridge",
+      "params": {
+        "d": "M 527.8 519.7 L 535.46 505 L 544.36 491.02 L 554.45 477.87 L 565.65 465.65 L 577.87 454.45 L 591.02 444.36 L 605 435.46 L 619.7 427.8 L 635.02 421.46 L 650.82 416.47 L 667.01 412.89 L 683.44 410.72 L 700 410 L 716.56 410.72 L 732.99 412.89 L 749.18 416.47 L 764.98 421.46 L 780.3 427.8 L 795 435.46 L 808.98 444.36 L 822.13 454.45 L 834.35 465.65 L 845.55 477.87 L 855.64 491.02 L 864.54 505 L 872.2 519.7",
+        "paint": {
+          "stroke": {
+            "role": "muted",
+            "width": 1.5
+          }
+        }
+      }
+    },
+    "long-ridge": {
+      "layer": "main",
+      "order": "a4",
+      "id": "long-ridge",
+      "kind": "path@1",
+      "name": "Long Ridge",
+      "params": {
+        "d": "M 483.49 475 L 495.21 456.61 L 508.49 439.3 L 523.22 423.22 L 539.3 408.49 L 556.61 395.21 L 575 383.49 L 594.35 373.42 L 614.49 365.08 L 635.3 358.52 L 656.59 353.8 L 678.21 350.95 L 700 350 L 721.79 350.95 L 743.41 353.8 L 764.7 358.52 L 785.51 365.08 L 805.65 373.42 L 825 383.49 L 843.39 395.21 L 860.7 408.49 L 876.78 423.22 L 891.51 439.3 L 904.79 456.61 L 916.51 475",
+        "paint": {
+          "stroke": {
+            "role": "muted",
+            "width": 1.5
+          }
+        }
+      }
+    },
+    "river-road-name": {
+      "layer": "main",
+      "order": "a5",
+      "id": "river-road-name",
+      "kind": "label@1",
+      "name": "River Road",
+      "params": {
+        "text": "River Road",
+        "along": {
+          "path": "river-road",
+          "repeat": {
+            "every": 400
+          }
+        }
+      }
+    },
+    "silver-river-name": {
+      "layer": "main",
+      "order": "a6",
+      "id": "silver-river-name",
+      "kind": "label@1",
+      "name": "Silver River",
+      "params": {
+        "text": "Silver River",
+        "along": {
+          "path": "silver-river"
+        }
+      }
+    },
+    "mill-brook-name": {
+      "layer": "main",
+      "order": "a7",
+      "id": "mill-brook-name",
+      "kind": "label@1",
+      "name": "Mill Brook",
+      "params": {
+        "text": "Mill Brook",
+        "along": {
+          "path": "mill-brook",
+          "side": "below"
+        }
+      }
+    },
+    "east-ridge-name": {
+      "layer": "main",
+      "order": "a8",
+      "id": "east-ridge-name",
+      "kind": "label@1",
+      "name": "East Ridge",
+      "params": {
+        "text": "East Ridge",
+        "along": {
+          "path": "east-ridge"
+        }
+      }
+    },
+    "long-ridge-name": {
+      "layer": "main",
+      "order": "a9",
+      "id": "long-ridge-name",
+      "kind": "label@1",
+      "name": "Long Ridge",
+      "params": {
+        "text": "Long Ridge",
+        "along": {
+          "path": "long-ridge"
+        }
+      }
+    }
+  }
+}

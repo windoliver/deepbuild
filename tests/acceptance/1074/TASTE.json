@@ -1,0 +1,20 @@
+{
+  "issue": 1074,
+  "criterion": "#1074.fa46dcf2",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Opus 5.5), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-16T16:57:40Z",
+  "screenshots": {
+    "net_01_tug.png": "932b9e361fbbe28b46de16902da67221c0b124850b54e850a6619fc1a31640d2",
+    "net_02_sprint.png": "c62366d7c2385a867ced06bb463d8069a120f799b9e77d29d168f889031ab583",
+    "net_03_buzz.png": "cf8d1052360d8761f2ea41fda27b035ce8918dacf6f8b96292bbe250064b523d",
+    "net_04_vault.png": "272ac409f836f323f81615265755f34928f253ad9832e3f1e8c8b4e3ca71d5ee"
+  },
+  "note": "Read from the four screenshots at step 300, each viewed whole. Tug: the knot rests at player 1's solid post, past which the bot's pulls dragged it, and player 2's post stands outlined at the right. Sprint: player 1's solid runner stands on the finish line and player 2's outlined runner at the start of its lane. Buzz: player 1's solid bar is full at five points, the other three bars are empty, and the lamp is out since the round is over. Vault: player 1's door, top left, shows open and solid among fifteen faint shut doors. Each caption reads in full at the top of the frame. An earlier run's pictures were wrong: the player's Join prompt hid the three relay pieces' captions in the lower left, so those captions moved to the top. Plain, not wrong: the pieces are 320 by 180 and the player draws its canvas at that size, so they show soft at 1280 by 720 (#1043 draws at device pixels), and the Join prompt stays on the three relay pieces, as the player draws it until a person joins.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}
