@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-show --test acceptance_2658_motion_program › ac2_939846fe_a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot",
+      "note": "",
+      "reason": "retired by #2658's two blind redrafts: the first draft's planted test can't fail on any program. Its two sizes, 256 x 144 and 144 x 256, are one size turned on its side, and a shot's fit (crates/deep-canvas-motion/src/shots.rs, fit) reads only the safe frame's shorter side and the frame's longer side, with the shot placed at the centre, so a program kept from 256 x 144 poses the camera at 144 x 256 exactly as that size's own program does, and the block's box matches a fresh process's. On the work the planted run fails on its compile counts instead, not naming the shot. tests/acceptance/2658-redraft-ac2a/ (2 of 2, 640 x 360 then 360 x 360) and tests/acceptance/2658-redraft-ac2b/ (2 of 2, 384 x 216 then 216 x 576) pick sizes whose fits differ and pass on the work; both fail at the base on the missing count call and planted host. The first draft's count test still runs and passes",
+      "approval": "#2658, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+      "redraft": "tests/acceptance/2658-redraft-ac2a/",
+      "retired": true
+    }
+  ]
+}
