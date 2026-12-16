@@ -5,7 +5,7 @@ Status: accepted (#1638). The design gives camera@1's `user` fields and the rule
 ## The pose stays closed form
 
 - **An anchor, not a step.** Each input records the time, the offsets then and a release velocity. The pose at t is the anchor's offsets plus the fling's coast v·τ·(1 − e^(−s/τ)) and the idle turn's rate · max(0, s − after), with s the seconds since the anchor. A frame never reads the frame before it, so 30, 60 and 144 Hz reach the same bits at the same time.
-- **The release velocity is the drag's last segment, rounded to 1/1024 px/s.** Pointer times are whole flicks, and the rounding keeps one velocity whatever the display rate.
+- **The release velocity is the drag's last segment, rounded to 1/1024 px/s.** The segment runs from the last pointer sample at another place to the release, since a real release lands a frame after the last move at its place, and a hold before the release slows it. Pointer times are whole flicks, and the rounding keeps one velocity whatever the display rate.
 - **A pointer move without a press keeps the fling.** It moves the anchor with the velocity left at that time, v·e^(−s/τ), so the pose doesn't change and the idle clock restarts. A press, a key, a scroll or a control value stops the fling at once.
 - **The coast ends when it has under 1e-9 degrees left to turn.** After that the app stops drawing new frames for it.
 - **While the camera moves, deep-show settles it at each vsync's latch** and keeps that frame. `presented` and `camera_paths` then read every frame a person saw, not only the frames where input arrived.

@@ -454,3 +454,26 @@ fn the_camera_says_when_it_next_moves_on_its_own() {
     s.settle(&doc, 1500 * MS);
     assert_eq!(s.moves_at(), Some(1500 * MS));
 }
+
+#[test]
+fn a_release_a_frame_after_the_last_move_at_its_place_keeps_the_fling() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["user"] = json!({"fling": {"decay": 0.3}});
+    let mut s = scope(&doc);
+    let down = Event::Down {
+        pos: [700.0, 300.0],
+        toggle: false,
+        alt: false,
+    };
+    s.input(&doc, 0, 1, &down);
+    s.input(&doc, 16 * MS, 2, &Event::Move([730.0, 300.0]));
+    s.input(&doc, 32 * MS, 3, &Event::Move([760.0, 300.0]));
+    s.input(&doc, 34 * MS, 4, &Event::Up([760.0, 300.0]));
+    let released = s.pose();
+    s.settle(&doc, 534 * MS);
+    assert_ne!(
+        s.pose().azimuth,
+        released.azimuth,
+        "the view coasts on after the release"
+    );
+}

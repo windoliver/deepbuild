@@ -195,12 +195,17 @@ impl Scope {
                 a[1].max(p[1]),
             ]);
         } else if let (Event::Up(_), true, Some(_)) = (event, dragged, user.fling) {
-            let n = self.nav.samples.len();
-            let segment = (1..n)
-                .rev()
-                .find(|&i| self.nav.samples[i].0 > self.nav.samples[i - 1].0);
-            if let Some(i) = segment {
-                let ((t0, a), (t1, b)) = (self.nav.samples[i - 1], self.nav.samples[i]);
+            let released = self.nav.samples.last().copied();
+            let segment = released.and_then(|(t1, b)| {
+                let from = self
+                    .nav
+                    .samples
+                    .iter()
+                    .rev()
+                    .find(|(t, a)| *t < t1 && *a != b);
+                from.map(|&(t0, a)| ((t0, a), (t1, b)))
+            });
+            if let Some(((t0, a), (t1, b))) = segment {
                 let s = seconds(t0, t1);
                 if !self.pans() {
                     velocity = [
