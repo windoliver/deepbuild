@@ -155,8 +155,9 @@ use serde_json::{json, Map, Value};
 use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
-    flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
-    Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot, Startup, Via,
+    flicks, record_objects, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include,
+    Panel, PatchCall, Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot,
+    Startup, Via,
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
@@ -936,20 +937,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
 }
 
 /// The record's objects by handle, as an input's `record` object gives them.
-fn record_objects(input: &Map<String, Value>) -> Option<BTreeMap<String, RecordObject>> {
-    entries(input, "record", |o| {
-        Some(RecordObject {
-            session: match o.get("session")? {
-                Value::Null => None,
-                v => Some(v.as_str()?.to_string()),
-            },
-            state: optional(o.get("state"), |s| Some(s.as_str()?.to_string()))?,
-            value: optional(o.get("value"), Value::as_f64)?,
-            as_of: optional(o.get("as_of"), Value::as_i64)?,
-        })
-    })
-}
-
 fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     let sessions = entries(input, "sessions", |s| {
         let p = s.get("process")?.as_object()?;

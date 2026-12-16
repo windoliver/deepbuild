@@ -612,13 +612,6 @@ pub struct Panel {
     pub shipped: Option<String>,
 }
 
-pub struct RecordObject {
-    pub session: Option<String>,
-    pub state: Option<String>,
-    pub value: Option<f64>,
-    pub as_of: Option<i64>,
-}
-
 pub struct Card {
     pub question: String,
     pub options: Vec<String>,
@@ -646,13 +639,6 @@ pub enum Via {
     Cli(u64, i64),
 }
 
-pub enum Include {
-    Issues,
-    Audit,
-    Timing,
-    Pixels,
-}
-
 /// A `frames` call: `count` frames of a session, `step` apart from `from`; with `paced`, on the
 /// wall clock a step apart; with `revise`, a whole revision arriving at a frame's latch; with
 /// `pixels`, each frame's pixel hash (#387, #856).
@@ -668,24 +654,6 @@ pub struct Frames {
     pub view: Map<String, Value>,
 }
 
-pub struct Show {
-    pub via: Via,
-    pub doc: String,
-    pub document: Value,
-    pub removes: Vec<String>,
-    pub t: i64,
-    pub size: Option<[u16; 2]>,
-    pub include: Vec<Include>,
-    pub check: bool,
-    pub dry_run: bool,
-    pub claim: Option<String>,
-}
-
-pub enum Body {
-    Patch(Value),
-    Undo { patch: String, of: String },
-}
-
 mod back;
 mod bands;
 mod call;
@@ -697,12 +665,14 @@ mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
+mod record_object;
 mod reply;
 mod revise;
 mod schedule_options;
 mod session;
 mod settle;
 mod shipped_look;
+mod show_call;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
@@ -712,10 +682,13 @@ use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+pub(crate) use record_object::record_objects;
+pub use record_object::RecordObject;
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
 pub use shipped_look::shipped_look;
+pub use show_call::{Body, Include, Show};
 
 pub struct Row {
     pub rev: u64,

@@ -311,22 +311,8 @@ pub type Boxes = std::collections::BTreeMap<String, [f64; 4]>;
 /// Each layout glide's channel, with the boxes of the layout at each of its keys (#491).
 pub(crate) type Glides = Vec<(usize, Vec<Boxes>)>;
 
-/// The host's auto layout solve, the canvas core's layout module (canvas primitives: Auto layout).
-#[derive(Clone, Copy)]
-pub struct Layout(pub fn(&Value) -> Result<Boxes, (String, String)>);
-
-impl std::fmt::Debug for Layout {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Layout")
-    }
-}
-
-/// One solve gives one answer, so any two are the same program.
-impl PartialEq for Layout {
-    fn eq(&self, _: &Layout) -> bool {
-        true
-    }
-}
+mod layout;
+pub use layout::Layout;
 
 /// The input track's hash: SHA-256 over each entry's time, player, seq, control and value, in
 /// the track's (t, player, seq) order, so the order entries arrived in never enters it (#497).
