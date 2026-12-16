@@ -873,6 +873,13 @@
       "approval": "#2300, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/2300-redraft-ac5-b/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/1995/ac2-influences.test.mjs › AC2 #1995.2ab6313b a skinned .glb with 8 influences a vertex (JOINTS_1 and WEIGHTS_1) is refused by the probe, naming the attribute and the count 8",
+      "note": "",
+      "reason": "retired by #1995's two blind redrafts of AC2, tests/acceptance/1995-redraft-ac2/ and tests/acceptance/1995-redraft-ac2-b/: this first draft's fixtures (fixtures.mjs influences(4) and influences(8)) give each bone its own scene root, so the pinned Khronos glTF Validator reports SKIN_NO_COMMON_ROOT, an error, at /skins/0/joints for both, and #1995's own criteria say a file the validator reports an error for is never imported. #526's import (PR 5411) refuses that error by its code, as #526's AC9 asks, so the test's 4-influence control is refused and its 8-influence file is refused for its skin before its influence count (Mac run mac5411b at a235b196eb). Both redrafts build validator-clean 8-influence skins under one root and plant a JOINTS_0-only reader as their twin.",
+      "approval": "#1995, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the owner told this session to take over PR 5411 (2026-12-16).",
+      "redraft": "tests/acceptance/1995-redraft-ac2-b/"
     }
   ]
 }
