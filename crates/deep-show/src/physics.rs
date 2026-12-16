@@ -776,6 +776,14 @@ impl Hub<'_> {
         out
     }
 
+    pub(crate) fn adds_outputs(&self, doc: &str) -> bool {
+        self.forms.get(doc).is_some_and(|f| {
+            f.get("channels").is_some()
+                || f.get("occurrences").is_some()
+                || (deep_canvas_physics::skin::writes(f) && f.get("arrays").is_some())
+        })
+    }
+
     /// #2293: `document` with the channels of the form `doc`'s session loads, which hold each
     /// output its worlds write to an item path ([`Hub::inline_worlds`] is the only thing that adds
     /// any): what a 3D frame or a 3D mode draws, so each item stands where the session's frame at

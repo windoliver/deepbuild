@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/hub/presented.rs": [
+    {
+      "find": [
+        "                out[\"items\"] = json!(drawn);"
+      ],
+      "wrong": [
+        "                out[\"items\"] = json!(Vec::<String>::new());"
+      ]
+    }
+  ]
+}

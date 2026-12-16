@@ -2,6 +2,10 @@ use serde_json::Value;
 
 use crate::hub::{Scenario, Startup};
 
+pub(crate) const SESSION_ITEMS: &str = "window_draws_session_items";
+pub(crate) const BADGE_OVER_READOUT: &str = "window_badge_over_readout";
+pub(crate) const PLANTED: [&str; 2] = [SESSION_ITEMS, BADGE_OVER_READOUT];
+
 #[cfg(target_os = "macos")]
 pub(crate) fn screen(
     scenario: &Scenario,

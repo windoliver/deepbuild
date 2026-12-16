@@ -67,7 +67,7 @@ fn bake_until_rows_settle(
             }
         }
         crate::worlds::inline(sealed, form, track, &crate::worlds::Host::default())?;
-        let now = crate::worlds::rows_read_by_logic(form);
+        let now = deep_logic::track::rows_read_by_logic(form);
         if now == rows {
             break;
         }

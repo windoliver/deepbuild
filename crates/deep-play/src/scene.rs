@@ -2,10 +2,11 @@
 //! the scene evaluated at a time and size, in the look the host gives it, as its camera exposes it.
 
 use deep_canvas_marks::scene::Palette;
+use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_any, Assets, Labels, Refused, Scene};
-use serde_json::{json, Value};
+use deep_canvas_scene3d::scene::{evaluate_beside, Assets, Beside, Labels, Refused, Scene};
+use serde_json::{Map, Value};
 
 /// `look` exposed as `doc`'s camera's `exposure` says, an EV100 (#1938; Camera `camera@1`: lens),
 /// else as the look itself is.
@@ -58,35 +59,45 @@ pub fn evaluate_in(
     assets: Assets<'_>,
     fills: Fills<'_>,
 ) -> Result<(Scene, Look3), Refused> {
-    // #231: a document that has the frame's size already, and whose worlds write nothing into
-    // it, is read as it stands: an export evaluates it at every frame.
-    let as_is = doc.get("size") == Some(&json!(size));
-    #[cfg(feature = "physics")]
-    let as_is = as_is && !deep_canvas_physics::written::writes(doc);
-    let written;
-    let doc = if as_is {
-        doc
-    } else {
-        let mut doc = doc.clone();
-        if let Some(d) = doc.as_object_mut() {
-            d.insert("size".into(), json!(size));
-        }
-        #[cfg(feature = "physics")]
-        deep_canvas_physics::skin::write(&mut doc, t);
-        // #2248: and each readout a world's output writes shows that output's value at `t`.
-        #[cfg(feature = "physics")]
-        deep_canvas_physics::written::readouts(&mut doc, t);
-        written = doc;
-        &written
+    evaluate_held(doc, t, look, size, labels, assets, fills, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_held(
+    doc: &Value,
+    t: i64,
+    look: Look3,
+    size: [u16; 2],
+    labels: &mut Labels,
+    assets: Assets<'_>,
+    fills: Fills<'_>,
+    held: Option<&Program>,
+) -> Result<(Scene, Look3), Refused> {
+    let beside = Beside {
+        size: Some(size.map(u32::from)),
+        items: written_at(doc, t),
     };
     let look = exposed(doc, look);
-    let scene = evaluate_any(doc, t, &look, labels, Some(assets), fills)?;
+    let scene = evaluate_beside(doc, &beside, held, t, &look, labels, Some(assets), fills)?;
     Ok((scene, look))
+}
+
+#[cfg(feature = "physics")]
+fn written_at(doc: &Value, t: i64) -> Map<String, Value> {
+    let mut items = deep_canvas_physics::skin::drawn(doc, t);
+    deep_canvas_physics::written::readout_items(doc, t, &mut items);
+    items
+}
+
+#[cfg(not(feature = "physics"))]
+fn written_at(_: &Value, _: i64) -> Map<String, Value> {
+    Map::new()
 }
 
 #[cfg(all(test, feature = "physics"))]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// #2248: a readout a world's output writes draws what that output writes at the frame's
     /// time, through its template's `{value}` slot.
