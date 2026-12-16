@@ -87,6 +87,15 @@ impl Scope {
         });
     }
 
+    pub(super) fn nav_still(&mut self) {
+        self.nav.facing = None;
+        self.nav.anchor = Anchor {
+            at: self.nav.settled.max(self.nav.now),
+            from: self.offsets,
+            velocity: [0.0, 0.0],
+        };
+    }
+
     fn faced(&mut self, t: i64) {
         let Some(Facing { from, to, start }) = self.nav.facing else {
             return;

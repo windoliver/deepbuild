@@ -119,8 +119,10 @@ impl Scope {
                 elevation: pitch - self.rig.elevation,
                 zoom: self.rig.distance / distance,
                 pan: [x - target[0], y - target[1], z - target[2]],
+                ..Offsets::default()
             },
             _ => return,
         };
+        self.nav_still();
     }
 }

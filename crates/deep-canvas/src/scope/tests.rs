@@ -401,3 +401,19 @@ fn the_palette_flies_to_a_place_the_piece_names_when_no_item_has_that_name() {
     let pose = s.pose();
     assert_eq!([pose.target[0], pose.target[1]], [250.0, 140.0]);
 }
+
+#[test]
+fn a_view_typed_while_the_camera_turns_idle_holds_until_the_idle_wait_runs_again() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["user"] = json!({"idle_turn": {"after": 1, "rate": 10}});
+    let mut s = scope(&doc);
+    let second = 1000 * MS;
+    s.settle(&doc, 3 * second);
+    let turned = s.offsets.azimuth;
+    s.read_view(&doc, "0, 0, 0, 45, 10, 10")
+        .expect("six numbers read as a 3D view");
+    let put = s.offsets;
+    s.settle(&doc, 3 * second + 500 * MS);
+    assert_ne!(turned, 0.0);
+    assert_eq!(s.offsets, put);
+}
