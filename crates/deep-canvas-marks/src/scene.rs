@@ -648,35 +648,7 @@ pub fn run_paint<'a>(
 /// A text's runs that paint in a role of their own; a run that sets no role keeps the item's
 /// paint. [`text_spans`] has already held every run's fields. #1965: after them, a code item's
 /// tokens (`code`, its display form), in order with none overlapping ([`crate::code::runs`]).
-fn text_runs(
-    (palette, ty): (&Palette, &Type),
-    params: &Map<String, Value>,
-    path: &str,
-    code: Option<&crate::code::Display>,
-) -> Result<Vec<TextRun>, Refused> {
-    let mut out = Vec::new();
-    let list = params.get("runs").and_then(Value::as_array);
-    for (i, run) in list.into_iter().flatten().enumerate() {
-        let index = |k: &str| run.get(k).and_then(Value::as_u64).map(|n| n as usize);
-        let (Some(from), Some(to), Some(Value::String(name))) =
-            (index("from"), index("to"), run.get("role"))
-        else {
-            continue;
-        };
-        if from >= to {
-            continue;
-        }
-        let at = format!("{path}/params/runs/{i}/role");
-        out.push(TextRun {
-            from,
-            to,
-            color: role(palette, run.get("role"), &at)?,
-            role: name.clone(),
-            opacity: 1.0,
-        });
-    }
-    crate::code::runs((palette, ty), params, code, path, out)
-}
+use text_reads::text_runs;
 
 /// #1964: a text's `runs` as styled spans of its one shaped run (`[{from, to, role, font, weight,
 /// style, size, tracking, shift, underline, strike}] ≤ 1,024`), each field held at the run's
@@ -941,7 +913,7 @@ fn text_spec_of(
         .map(f64::round)
         .filter(|w| (1.0..=1000.0).contains(w))
         .map_or(400, |w| w as u16);
-    let size = num(params.get("size")).unwrap_or(13.0);
+    let size = crate::pixel::text_size(&font, params, &path)?;
     // #1966: a list's items start `indent` in from its box's edge, `gap` apart.
     let list = crate::lines::list(params, size, &path)?;
     let flow = flow_of(params, &path)?;
@@ -952,12 +924,23 @@ fn text_spec_of(
             None => return refuse("bad_doc", format!("{path}/params/line_height")),
         },
     };
+    let mut spans = match params.get("style").map(Value::as_str) {
+        None | Some(Some("normal")) => Vec::new(),
+        Some(Some("italic")) => vec![deep_text::Span {
+            from: 0,
+            to: deep_text::unicode::grapheme_starts(&text).len(),
+            italic: Some(true),
+            ..deep_text::Span::default()
+        }],
+        Some(_) => return refuse("bad_doc", format!("{path}/params/style")),
+    };
+    spans.extend(text_spans(params, &path, ty)?);
     Ok(TextSpec {
         flow,
         line_height,
         gap: list.map_or(0.0, |l| l.gap),
         indent: list.map_or(0.0, |l| l.indent),
-        spans: text_spans(params, &path, ty)?,
+        spans,
         text,
         family: ty.family(&font),
         fallback: ty.fallback.clone(),
@@ -980,7 +963,7 @@ fn text_spec_of(
             Some(_) => return refuse("bad_doc", format!("{path}/params/overflow")),
         },
         // #407: localized copy shows as text does, never as a bound number.
-        bound: shown.is_some_and(|s| s.bound != COPY)
+        bound: shown.is_some_and(|s| s.bound != COPY && s.bound != WORDS)
             || params.get("numerals").and_then(Value::as_str) == Some("tabular"),
         align: match params.get("align").and_then(Value::as_str) {
             None | Some("start") => Align::Start,
@@ -3159,6 +3142,8 @@ pub fn bound_text(
 /// What a [`Shown`] from localized copy is bound to.
 const COPY: &str = "copy";
 
+const WORDS: &str = "words";
+
 /// #407: a text@1's copy key (`copy: key`, into `data.copy[locale]`), when it shows localized
 /// copy in place of its own text.
 pub fn copy_key(item: &Value) -> Option<&str> {
@@ -3236,21 +3221,28 @@ pub fn text_at(
             }
             at_t[section] = entries;
         }
+        let mut numbered = false;
         for part in template::parts(template).or_else(|_| refuse("ref_unresolved", path.clone()))? {
             match part {
                 template::Part::Words(w) => text.push_str(w),
                 template::Part::Slot(slot, d) => match anchor_of(items, slot)? {
-                    Some(Some((v, p))) => text.push_str(&story::number_to(v, d, p)),
+                    Some(Some((v, p))) => {
+                        numbered = true;
+                        text.push_str(&story::number_to(v, d, p))
+                    }
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
-                        Some(shown) => text.push_str(&template::to_decimals(shown, d).text),
+                        Some(shown) => {
+                            numbered |= shown.number;
+                            text.push_str(&template::to_decimals(shown, d).text)
+                        }
                         None => return refuse("ref_unresolved", path),
                     },
                 },
             }
         }
         return Ok(Some(Shown {
-            bound: "template".into(),
+            bound: if numbered { "template" } else { WORDS }.into(),
             text,
             stale: false,
             age: None,
@@ -3415,15 +3407,15 @@ fn status_box(kind: &str, item: &Value, params: Option<&Value>) -> Option<([f64;
     }
 }
 
-/// Every status binding's mark, in binding ID order, from the look's status map by the state the
-/// record gives its source. A fill colors a rect or a circle; a stroke rings and a badge marks a
-/// rect, a circle or a text. A source the record doesn't hold is `ref_unresolved`, never a guess,
+/// Every status binding's mark, in binding ID order, from the look's status map in `theme` by the
+/// state the record gives its source. A fill colors a rect or a circle; a stroke rings and a badge
+/// marks a rect, a circle or a text. A source the record doesn't hold is `ref_unresolved`, never a guess,
 /// and a filled mark under the look's `core_min_px` is `status_too_small`.
 pub fn status_marks(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     record: &Record,
-    status: Option<&crate::look::Status>,
+    (status, theme): (Option<&crate::look::Status>, &str),
     palette: &Palette,
 ) -> Result<Vec<StatusMark>, Refused> {
     let Some(Value::Object(bindings)) = doc.get("status_bindings") else {
@@ -3481,7 +3473,7 @@ pub fn status_marks(
         let Some(&state) = crate::look::STATES.iter().find(|s| *s == state) else {
             return refuse("out_of_range", format!("{path}/source: {state}"));
         };
-        let color = status.colors[state];
+        let color = status.in_theme(theme)[state];
         let named = |r: &str| {
             role(
                 palette,
@@ -3746,22 +3738,6 @@ pub fn laid_out_boxes(
     Ok(out)
 }
 
-/// The rect a mark's scissors leave it, for a renderer that clips only by rect.
-fn clip_of(scopes: &[Scope]) -> Option<[f64; 4]> {
-    scopes.iter().fold(None, |acc, s| {
-        let Scope::Clip { rect, .. } = s else {
-            return acc;
-        };
-        let Some([ax, ay, aw, ah]) = acc else {
-            return Some(*rect);
-        };
-        let [bx, by, bw, bh] = *rect;
-        let (x0, y0) = (ax.max(bx), ay.max(by));
-        let (x1, y1) = ((ax + aw).min(bx + bw), (ay + ah).min(by + bh));
-        Some([x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)])
-    })
-}
-
 /// A wrong program a proof plants, reachable only through a proof surface's `planted` field.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Planted {
@@ -3785,9 +3761,8 @@ pub enum Planted {
     /// drawn in row order rather than by centre.
     AtlasSquareLayout,
     AtlasRowOrder,
-    /// #536's twins: a hex grid shifting the other parity; terrain reading a square grid's sides.
+    /// #536's twin: a hex grid shifting the other parity.
     HexOtherParity,
-    TerrainSquareSides,
     /// #223's twins: a warp that maps only each verb's own points, uncut; a flow that finds its
     /// stream table by the `vector_field@1` kind rather than by its data layout.
     WarpAnchorsOnly,
@@ -3809,6 +3784,7 @@ pub enum Planted {
     LightStaleHeight,
     TrimKeepsLastFrameLength,
     Vertical(deep_text::vertical::Planted),
+    NinePatchStretchesWhole,
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -4509,9 +4485,9 @@ mod kinds;
 mod placed;
 mod scopes;
 mod text_reads;
-pub use kinds::{module_of, DATA_KINDS, KINDS};
+pub use kinds::{items_2d, module_of, DATA_KINDS, KINDS};
 use placed::*;
-use scopes::{ancestor_scope, is_under, scopes_of};
+use scopes::{ancestor_scope, clip_of, is_under, scopes_of};
 use text_reads::flow_of;
 pub(crate) use text_reads::{counter_of, template_of};
 

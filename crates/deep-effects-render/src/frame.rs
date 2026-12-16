@@ -17,8 +17,9 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
-use crate::reference::{target, upload, Camera};
-use crate::runner::{Runner, LINEAR};
+use crate::reference::{target, texture, upload, Camera};
+use crate::runner::{Groups, Runner, LINEAR};
+use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
 
 mod audit;
@@ -47,6 +48,9 @@ pub struct Planted {
     /// #508: a plume's haze run before the check readbacks are taken (and the document's
     /// operators), so they hold its displaced color.
     pub haze_feeds_check_readback: bool,
+    pub kept_after_resize: bool,
+    pub edges_ignores: Option<&'static str>,
+    pub edges_previous_ids: bool,
 }
 
 /// A pass of the frame, for the view's reply: its name, the targets it reads and writes, and the
@@ -60,7 +64,7 @@ pub struct PassInfo {
 }
 
 pub use deep_canvas_effects::module::{
-    ARC, CHECKS, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
+    ARC, CHECKS, EDGES, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
 };
 
 pub(crate) struct SparkDraw {
@@ -77,9 +81,14 @@ pub(crate) struct SparkDraw {
     upsample_full: wgpu::RenderPipeline,
     upsample_quarter: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
-    instances: wgpu::Buffer,
-    /// The particles its instance buffer holds: a showpiece's count grows it (#420).
-    capacity: u32,
+}
+
+#[derive(Clone)]
+pub(crate) struct SparkGroups {
+    closed: Vec<wgpu::BindGroup>,
+    chunks: Vec<Groups>,
+    draw: wgpu::BindGroup,
+    halved: Option<(wgpu::BindGroup, wgpu::BindGroup)>,
 }
 
 /// An instance buffer for `count` particles.
@@ -100,6 +109,15 @@ pub fn stage(id: &str, karis: bool, options: Options) -> Compiled {
         .find(|o| o["id"] == id)
         .expect("a shipped stage");
     compile_with(&json, &BTreeMap::new(), options).expect("every shipped operator passes its check")
+}
+
+fn planted_edges(ignored: &str, options: Options) -> Compiled {
+    let kept: Vec<&str> = shipped::EDGE_SIGNALS
+        .into_iter()
+        .filter(|s| *s != ignored)
+        .collect();
+    compile_with(&shipped::edges_reading(&kept), &BTreeMap::new(), options)
+        .expect("every shipped operator passes its check")
 }
 
 /// #508: a film effect's emission pass's name in the frame.
@@ -132,8 +150,31 @@ pub fn effect_label(item: &str) -> Arc<str> {
     l
 }
 
-fn make(device: &Device, size: [u32; 2]) -> wgpu::TextureView {
-    target(device, "effects chain", size).counted_view(&Default::default())
+fn upsample_group(
+    device: &Device,
+    label: &str,
+    pipeline: &wgpu::RenderPipeline,
+    from: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(from),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}
+
+fn make(device: &Device, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::TextureView {
+    target(device, "effects chain", size, format).counted_view(&Default::default())
 }
 
 impl Effects {
@@ -144,13 +185,20 @@ impl Effects {
             profiler: None,
             runners: BTreeMap::new(),
             targets: Vec::new(),
+            linear: LINEAR,
             used: 0,
             crop: None,
             bound: Vec::new(),
             passes: 0,
             uniforms: Default::default(),
             sparks: None,
+            instances: None,
+            sparked: Vec::new(),
             strokes: None,
+            stroked: None,
+            previous_ids: None,
+            upsampled: Vec::new(),
+            checked: None,
             closed: None,
             closed_tables: BTreeMap::new(),
             half: None,
@@ -166,6 +214,7 @@ impl Effects {
             checks: None,
             counts: None,
             built_on: None,
+            wrote: Vec::new(),
         }
     }
 
@@ -191,14 +240,16 @@ impl Effects {
             off_by_two: self.planted.off_by_two,
             ..Options::default()
         };
+        let ignored = self.planted.edges_ignores.filter(|_| id == "ink.edges@1");
+        let linear = self.linear;
         self.runners
             .entry(id.to_string())
             .or_insert_with(|| {
-                Arc::new(Runner::new(
-                    &device.device,
-                    stage(id, karis, options),
-                    LINEAR,
-                ))
+                let compiled = match ignored {
+                    Some(ignored) => planted_edges(ignored, options),
+                    None => stage(id, karis, options),
+                };
+                Arc::new(Runner::new(&device.device, compiled, linear))
             })
             .clone()
     }
@@ -206,10 +257,11 @@ impl Effects {
     fn target(&mut self, device: &Device, i: usize, size: [u32; 2]) -> wgpu::TextureView {
         self.used = self.used.max(i + 1);
         while self.targets.len() <= i {
-            self.targets.push(([0, 0], make(device, [1, 1])));
+            self.targets
+                .push(([0, 0], make(device, [1, 1], self.linear)));
         }
         if self.targets[i].0 != size {
-            self.targets[i] = (size, make(device, size));
+            self.targets[i] = (size, make(device, size, self.linear));
         }
         self.targets[i].1.clone()
     }
@@ -232,6 +284,13 @@ impl Effects {
                 SHADOW,
                 "shadow.resolve@1",
                 vec!["linear", "depth", "shadow"],
+            ));
+        }
+        if s.edges.is_some() {
+            out.push(chain(
+                EDGES,
+                "ink.edges@1",
+                vec!["linear", "depth", "normal", "ids"],
             ));
         }
         if !s.sparks.is_empty() {
@@ -318,7 +377,7 @@ impl Effects {
             Some((stage, bound)) if stage == id => (stage, Some(bound)),
             _ => (id.to_string(), None),
         };
-        let bound = runner.rebind(device, held, &camera.frame(), size, values, &refs);
+        let bound = runner.rebind(device, held, &camera.frame(), size, values, &refs, &[], &[]);
         let groups = bound.groups.clone();
         self.bound[place] = Some((stage, bound));
         let (profiler, crop) = (self.profiler.clone(), self.crop);
@@ -390,7 +449,6 @@ impl Effects {
         });
         let pipeline = into("vs", "fs", tested.clone(), additive);
         let layout = pipeline.get_bind_group_layout(0);
-        let instances = instance_buffer(d, shipped::MAX_PARTICLES);
         self.sparks = Some(SparkDraw {
             pipeline,
             layout,
@@ -406,8 +464,6 @@ impl Effects {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            instances,
-            capacity: shipped::MAX_PARTICLES,
         });
     }
 
@@ -433,7 +489,7 @@ impl Effects {
         // A half-resolution puff draws into a half-size target, filtered up into `target` (#1173).
         let small = (s.half && !self.planted.block_copy && counting.is_none()).then(|| {
             if self.half.as_ref().is_none_or(|(k, _)| *k != size) {
-                self.half = Some((size, make(device, size.map(|n| n.div_ceil(2)))));
+                self.half = Some((size, make(device, size.map(|n| n.div_ceil(2)), LINEAR)));
             }
             self.half.as_ref().expect("made above").1.clone()
         });
@@ -446,11 +502,14 @@ impl Effects {
             ops.buffer_of(op, output).cloned()
         });
         let rows = s.count * s.ribbon.map_or(1, |r| r.0 + 1);
-        let grows = |dr: &&mut SparkDraw| dr.capacity < rows && stepped.is_none();
-        if let Some(draw) = self.sparks.as_mut().filter(grows) {
-            draw.instances = instance_buffer(d, rows);
-            draw.capacity = rows;
-        }
+        let grows = stepped.is_none();
+        let (capacity, instances) = (self.instances.take())
+            .filter(|(capacity, _)| !grows || *capacity >= rows)
+            .unwrap_or_else(|| {
+                let capacity = if grows { rows } else { 0 }.max(shipped::MAX_PARTICLES);
+                (capacity, instance_buffer(d, capacity))
+            });
+        self.instances = Some((capacity, instances.clone()));
         let kernel = s.closed.as_ref().map(|(uniforms, words, now)| {
             let closed = self
                 .closed
@@ -469,12 +528,10 @@ impl Effects {
                     b
                 }
             };
-            let instances = &self.sparks.as_ref().expect("made above").instances;
-            let bound: Vec<_> = uniforms
-                .iter()
-                .map(|u| closed.bind(device, u, &tables, now, instances, s.count))
+            let blocks: Vec<Vec<u8>> = std::iter::once(crate::closed::Closed::surface(now))
+                .chain(uniforms.iter().map(|u| crate::closed::Closed::words(u)))
                 .collect();
-            (closed, bound)
+            (closed, tables, blocks)
         });
         let draw = self.sparks.as_ref().expect("made above");
         let mut c = *camera;
@@ -487,20 +544,20 @@ impl Effects {
         // One dispatch per operator's worth of particles, each from its offset (a showpiece's
         // count runs past one); none when the closed-form kernel writes them.
         let chunk = shipped::MAX_PARTICLES;
-        let mut dispatches = Vec::new();
-        let instances = stepped.clone().unwrap_or_else(|| draw.instances.clone());
+        let drawn = stepped.clone().unwrap_or_else(|| instances.clone());
         let chunks = if kernel.is_some() || stepped.is_some() {
             0
         } else {
             s.count.div_ceil(chunk).max(1)
         };
-        for k in 0..chunks {
-            let values = self
-                .uniforms
-                .values(&compute, Of::Spark(i, k * chunk), &self.settings);
-            let bound = compute.bind(d, &c.frame(), [1, 1], values, &[], &[&draw.instances]);
-            dispatches.push((bound, (s.count - k * chunk).min(chunk)));
-        }
+        let dispatched: Vec<[Vec<u8>; 2]> = (0..chunks)
+            .map(|k| {
+                let values =
+                    self.uniforms
+                        .values(&compute, Of::Spark(i, k * chunk), &self.settings);
+                compute.blocks(&c.frame(), [1, 1], values)
+            })
+            .collect();
         let mut uni: Vec<u8> = Vec::with_capacity(256);
         // #508: more than two opacity keys draw piecewise linear (particles.wgsl); two or fewer,
         // its birth and death values as before.
@@ -554,94 +611,130 @@ impl Effects {
         for v in floats {
             uni.extend_from_slice(&v.to_le_bytes());
         }
-        let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("particles draw"),
-            contents: &uni,
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
         // Grains (#853) draw through their own pipeline, bound by its own layout.
-        let (pipeline, layout) = match s.draw {
-            _ if counting.is_some() => (draw.count.clone(), draw.count.get_bind_group_layout(0)),
-            GRAINS => (draw.grains.clone(), draw.grains.get_bind_group_layout(0)),
-            _ => (draw.pipeline.clone(), draw.layout.clone()),
+        let (pipeline, layout, shape) = match s.draw {
+            _ if counting.is_some() => (draw.count.clone(), draw.count.get_bind_group_layout(0), 0),
+            GRAINS => (draw.grains.clone(), draw.grains.get_bind_group_layout(0), 1),
+            _ => (draw.pipeline.clone(), draw.layout.clone(), 2),
         };
-        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("particles draw"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: ub.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: instances.as_entire_binding(),
-                },
-            ],
-        });
-        let halved = small.map(|small| {
-            let drawn = d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("particles half"),
-                layout: &draw.half.get_bind_group_layout(0),
+        let closed_blocks = kernel.as_ref().map_or(0, |k| k.2.len());
+        let blocks: Vec<&[u8]> = std::iter::once(&uni[..])
+            .chain(kernel.iter().flat_map(|k| k.2.iter().map(Vec::as_slice)))
+            .chain(dispatched.iter().flatten().map(Vec::as_slice))
+            .collect();
+        let mut binds = vec![
+            Bind::Buffer(instances.clone()),
+            Bind::Buffer(drawn.clone()),
+            Bind::Shape(shape),
+        ];
+        binds.extend(kernel.iter().map(|k| Bind::Buffer(k.1.clone())));
+        if let Some(small) = &small {
+            binds.extend([Bind::View(depth.clone()), Bind::View(small.clone())]);
+        }
+        let held = self.sparked.get_mut(i).and_then(Option::take);
+        let slot = Slot::fill(device, held, SPARKS, &blocks, binds, |w| SparkGroups {
+            closed: (kernel.iter())
+                .flat_map(|(closed, tables, _)| {
+                    (2..1 + closed_blocks)
+                        .map(|b| closed.group(d, w.binding(b), tables, w.binding(1), &instances))
+                })
+                .collect(),
+            chunks: (0..dispatched.len())
+                .map(|k| {
+                    let at = 1 + closed_blocks + 2 * k;
+                    let uniforms = [w.binding(at), w.binding(at + 1)];
+                    compute.groups(d, uniforms, &[], &[&instances], &[])
+                })
+                .collect(),
+            draw: d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("particles draw"),
+                layout: &layout,
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: ub.as_entire_binding(),
+                        resource: w.binding(0),
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
-                        resource: instances.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&depth),
+                        resource: drawn.as_entire_binding(),
                     },
                 ],
-            });
-            let up = d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("particles upsample"),
-                layout: &draw.upsample.get_bind_group_layout(0),
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(&small),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::Sampler(&draw.sampler),
-                    },
-                ],
-            });
-            let pipelines = (draw.half.clone(), draw.upsample.clone());
-            (small, drawn, up, pipelines)
+            }),
+            halved: small.as_ref().map(|small| {
+                let half = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("particles half"),
+                    layout: &draw.half.get_bind_group_layout(0),
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: w.binding(0),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: drawn.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(&depth),
+                        },
+                    ],
+                });
+                let up = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("particles upsample"),
+                    layout: &draw.upsample.get_bind_group_layout(0),
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: wgpu::BindingResource::TextureView(small),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: wgpu::BindingResource::Sampler(&draw.sampler),
+                        },
+                    ],
+                });
+                (half, up)
+            }),
         });
+        let groups = slot.groups.clone();
+        if self.sparked.len() <= i {
+            self.sparked.resize_with(i + 1, || None);
+        }
+        self.sparked[i] = Some(slot);
+        let closed = kernel.map(|k| k.0);
+        let halved = small.zip(groups.halved).map(|(small, (drawn, up))| {
+            (small, drawn, up, (draw.half.clone(), draw.upsample.clone()))
+        });
+        let bind = groups.draw;
+        let dispatches: Vec<(Groups, u32)> = (groups.chunks.into_iter().enumerate())
+            .map(|(k, g)| (g, (s.count - k as u32 * chunk).min(chunk)))
+            .collect();
+        let (closed_groups, n) = (groups.closed, s.count);
         let profiler = self.profiler.clone();
         // A ribbon draws a quad a segment of each particle (#450).
         let count = s.count * s.ribbon.map_or(1, |r| r.0);
         Box::new(move |encoder| {
-            let _keep = &ub;
-            for bound in kernel.iter().flat_map(|(_, b)| b) {
-                let closed = &kernel.as_ref().expect("a bound kernel").0;
+            for group in &closed_groups {
+                let closed = closed.as_ref().expect("a bound kernel");
                 match &profiler {
                     Some(p) => {
                         let p = p.lock().unwrap_or_else(|e| e.into_inner());
                         let q = p.begin_pass_query(&*label, encoder);
-                        closed.dispatch(encoder, bound, q.compute_pass_timestamp_writes());
+                        closed.dispatch(encoder, group, n, q.compute_pass_timestamp_writes());
                         p.end_query(encoder, q);
                     }
-                    None => closed.dispatch(encoder, bound, None),
+                    None => closed.dispatch(encoder, group, n, None),
                 }
             }
-            for ((g0, g1, _buffers), n) in &dispatches {
-                let groups = (g0.clone(), g1.clone());
+            for (groups, n) in &dispatches {
                 match &profiler {
                     Some(p) => {
                         let p = p.lock().unwrap_or_else(|e| e.into_inner());
                         let q = p.begin_pass_query(&*label, encoder);
-                        compute.dispatch(encoder, *n, &groups, q.compute_pass_timestamp_writes());
+                        compute.dispatch(encoder, *n, groups, q.compute_pass_timestamp_writes());
                         p.end_query(encoder, q);
                     }
-                    None => compute.dispatch(encoder, *n, &groups, None),
+                    None => compute.dispatch(encoder, *n, groups, None),
                 }
             }
             if let Some((small, drawn, up, (half, upsample))) = &halved {
@@ -742,24 +835,18 @@ impl Effects {
         );
         self.spark_draw(device);
         let draw = self.sparks.as_ref().expect("made above");
-        let pipeline = match e.scale {
-            k if k >= 1.0 => draw.upsample_full.clone(),
-            k if k <= 0.25 => draw.upsample_quarter.clone(),
-            _ => draw.upsample.clone(),
+        let (pipeline, shape) = match e.scale {
+            k if k >= 1.0 => (draw.upsample_full.clone(), 0),
+            k if k <= 0.25 => (draw.upsample_quarter.clone(), 1),
+            _ => (draw.upsample.clone(), 2),
         };
-        let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(&label),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&out),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&draw.sampler),
-                },
-            ],
+        if self.upsampled.len() <= i {
+            self.upsampled.resize_with(i + 1, || None);
+        }
+        let binds = vec![Bind::View(out.clone()), Bind::Shape(shape)];
+        let pinned = self.planted.kept_after_resize;
+        let bind = regroup(&mut self.upsampled[i], binds, pinned, || {
+            upsample_group(device, &label, &pipeline, &out, &draw.sampler)
         });
         let profiler = self.profiler.clone();
         Box::new(move |encoder| {
@@ -816,6 +903,7 @@ impl Effects {
             );
             jobs.push((HAZE.into(), job));
             *cur = out;
+            self.wrote.push((HAZE, cur.texture().clone()));
         }
     }
 
@@ -823,7 +911,7 @@ impl Effects {
     /// upsample's add over a cleared target samples each texel at its centre).
     fn checks_job(&mut self, device: &Device, cur: &wgpu::TextureView, size: [u32; 2]) -> Job {
         if self.checks.as_ref().is_none_or(|c| c.0 != size) {
-            let tex = target(device, "effects checks", size);
+            let tex = target(device, "effects checks", size, LINEAR);
             let view = tex.counted_view(&Default::default());
             self.checks = Some((size, tex, view));
         }
@@ -831,20 +919,13 @@ impl Effects {
         self.spark_draw(device);
         let draw = self.sparks.as_ref().expect("made above");
         let pipeline = draw.upsample_full.clone();
-        let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("effects checks"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(cur),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&draw.sampler),
-                },
-            ],
-        });
+        let pinned = self.planted.kept_after_resize;
+        let bind = regroup(
+            &mut self.checked,
+            vec![Bind::View(cur.clone())],
+            pinned,
+            || upsample_group(device, "effects checks", &pipeline, cur, &draw.sampler),
+        );
         Box::new(move |encoder| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("effects checks"),
@@ -887,6 +968,11 @@ impl Post for Effects {
         self.settings.shadow.is_some()
     }
 
+    fn written(&self, pass: &str) -> Option<wgpu::Texture> {
+        let wrote = self.wrote.iter().rev().find(|(p, _)| *p == pass);
+        wrote.map(|(_, texture)| texture.clone())
+    }
+
     fn jobs(
         &mut self,
         device: &Device,
@@ -903,11 +989,18 @@ impl Post for Effects {
         };
         let mut jobs: Vec<(String, Job)> = Vec::new();
         let mut cur = frame.linear.clone();
+        self.linear = cur.texture().format();
         let mut next = 1usize;
         self.used = 0;
         self.crop = frame.crop;
         self.passes = 0;
         self.uniforms.begin();
+        self.wrote.clear();
+        if self.planted.kept_after_resize {
+            self.bound.iter_mut().flatten().for_each(|(_, b)| b.pin());
+            self.sparked.iter_mut().flatten().for_each(Slot::pin);
+            self.stroked.iter_mut().for_each(Slot::pin);
+        }
         if s.grid.is_some() {
             let out = self.target(device, next, size);
             next += 1;
@@ -926,6 +1019,7 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((GRID, cur.texture().clone()));
         }
         if let (Some((_, seed)), Some(map), Some(light)) =
             (&s.shadow, frame.shadow, frame.light_clip)
@@ -953,13 +1047,16 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((SHADOW, cur.texture().clone()));
         }
+        let held = self.stroked.take();
         if let Some(dabs) = s.strokes.as_ref().filter(|d| !d.is_empty()) {
             let draw = self
                 .strokes
                 .get_or_insert_with(|| crate::strokes::Draw::new(device));
-            let job = draw.job(
+            let (job, slot) = draw.job(
                 device,
+                held,
                 frame.clip,
                 dabs,
                 cur.clone(),
@@ -967,7 +1064,56 @@ impl Post for Effects {
                 size,
                 self.profiler.clone(),
             );
+            self.stroked = Some(slot);
             jobs.push((crate::strokes::STROKES.into(), job));
+            self.wrote
+                .push((crate::strokes::STROKES, cur.texture().clone()));
+        }
+        let normal = frame.core.iter().find(|(n, _)| *n == "normal");
+        if let (Some(_), Some((_, normal))) = (&s.edges, normal) {
+            let out = self.target(device, next, size);
+            next += 1;
+            let ids = match (self.planted.edges_previous_ids, &self.previous_ids) {
+                (true, Some(p)) => p.counted_view(&Default::default()),
+                _ => frame.ids.clone(),
+            };
+            let tex = BTreeMap::from([
+                ("color", cur.clone()),
+                ("depth", frame.depth.clone()),
+                ("normal", (*normal).clone()),
+                ("ids", ids),
+            ]);
+            jobs.push((
+                EDGES.into(),
+                self.pass_job(
+                    device,
+                    EDGES,
+                    "ink.edges@1",
+                    &camera,
+                    Of::Edges,
+                    &tex,
+                    out.clone(),
+                    size,
+                ),
+            ));
+            cur = out;
+            self.wrote.push((EDGES, cur.texture().clone()));
+            if self.planted.edges_previous_ids {
+                let from = frame.ids.texture().clone();
+                let usage = wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING;
+                let to = texture(&device.device, "ids", size, from.format(), usage);
+                self.previous_ids = Some(to.clone());
+                jobs.push((
+                    EDGES.into(),
+                    Box::new(move |e: &mut wgpu::CommandEncoder| {
+                        e.copy_texture_to_texture(
+                            from.as_image_copy(),
+                            to.as_image_copy(),
+                            to.size(),
+                        )
+                    }),
+                ));
+            }
         }
         if s.overdraw {
             jobs.push((SPARKS.into(), self.counts_job(device, size)));
@@ -982,6 +1128,7 @@ impl Post for Effects {
                 size,
             );
             jobs.push((SPARKS.into(), job));
+            self.wrote.push((SPARKS, cur.texture().clone()));
         }
         for (i, e) in s.emits.iter().enumerate() {
             let small = size.map(|n| ((f64::from(n) * e.scale).ceil() as u32).max(1));
@@ -995,6 +1142,7 @@ impl Post for Effects {
             );
             next += 1;
             jobs.push((emit_label(e.kind).into(), job));
+            self.wrote.push((emit_label(e.kind), cur.texture().clone()));
         }
         if self.planted.haze_feeds_check_readback {
             self.haze_jobs(device, &camera, &mut cur, &mut next, size, &mut jobs);
@@ -1026,6 +1174,7 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((OUTLINE, cur.texture().clone()));
         }
         // #508: the color the checks read back, where the document's operators read the chain.
         if s.checks {
@@ -1132,6 +1281,7 @@ impl Post for Effects {
                     }
                 }),
             ));
+            self.wrote.push((GLOW, cur.texture().clone()));
             // Past the chain's levels and the planted glow's two targets.
             next = first + runs.len() + 3;
         }
@@ -1144,6 +1294,18 @@ impl Post for Effects {
         // run that didn't happen had bound goes with it.
         self.targets.truncate(self.used);
         self.bound.truncate(self.passes);
+        self.sparked.truncate(s.sparks.len());
+        self.upsampled.truncate(s.emits.len());
+        if s.sparks.is_empty() {
+            self.instances = None;
+        }
+        if !s.sparks.iter().any(|sp| sp.half) {
+            self.half = None;
+        }
+        (self.closed_tables).retain(|item, _| s.sparks.iter().any(|sp| sp.item == *item));
+        if !s.checks {
+            self.checked = None;
+        }
         self.uniforms.end(s);
         (jobs, Some(cur))
     }
@@ -1230,6 +1392,13 @@ impl Post for Shared {
                 vec!["linear", "depth"],
                 deep_canvas_effects::module::passes::STROKES_NS_PER_PX as f32,
             ),
+            pass(
+                EDGES,
+                "effects",
+                2,
+                vec!["linear", "depth", "ids"],
+                deep_canvas_effects::module::passes::EDGES_NS_PER_PX as f32,
+            ),
             pass(SPARKS, "effects", 3, vec!["linear", "depth"], 0.05),
             // #508: the film effects' emission, after the particles, and a plume's haze after the
             // bloom and before the flare, display only.
@@ -1279,6 +1448,13 @@ impl Post for Shared {
 
     fn shadows(&self) -> bool {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).shadows()
+    }
+
+    fn written(&self, pass: &str) -> Option<wgpu::Texture> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .written(pass)
     }
 
     fn jobs(

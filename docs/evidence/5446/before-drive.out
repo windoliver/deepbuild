@@ -1,0 +1,55 @@
+#5446 before · app ~/mac-runs/mac5446-before.noindex/target/debug/deep-app · contract 1.0
+older notice drawn: true
+## older-hub
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+notice controls in order: ["hub-down-fix"]
+pressed hub-down-fix: {"pressed":true,"code":0,"found":true}; it ran ["dead-launcher /private/tmp/da41-kCeSSD/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
+  hub-down-item "The hub's login service isn't loaded."
+  hub-down-fix "Restart the hub"
+## older-hub-after-hub-down-fix
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+the restart's launcher ran: the old hub is replaced by one that speaks contract 1.0 and lists every method the app needs
+notice cleared: true
+## older-hub-reconnected
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+older-app screen drawn: false
+## older-app
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+hub-down notice drawn: true
+## stopped-service
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+pressed hub-down-fix: {"found":true,"pressed":true,"code":0}
+it ran ["dead-launcher /private/tmp/da41-qPWwgT/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
+Set up shown: true
+## fresh-home
+  AXButton set-up "Set up"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""

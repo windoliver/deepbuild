@@ -1,0 +1,12 @@
+{
+  "scripts/tool-versions.mjs": [
+    {
+      "find": [
+        "        rows.push(`  ${fixture.name} ${output}: ${measure} ${m.text}`);"
+      ],
+      "wrong": [
+        "        rows.push(`  ${fixture.name} ${output}: its hash differs`);"
+      ]
+    }
+  ]
+}

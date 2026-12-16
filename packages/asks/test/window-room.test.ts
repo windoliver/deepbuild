@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks, type WindowReadings } from '../src/index.js';
+import { id as ulid, seq } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 10, 29, 12, 0, 0);
@@ -17,17 +18,6 @@ const SUBJECT = `session:${SESSION.replace(/[^0-9A-Za-z]/g, '')}`;
 const BLOCK = 'sig:1532a0b1c2d3e4f5';
 const hook: Connection = { writer: 'hook', ...who, session: SESSION, agent: 'claude-code' };
 const USAGE: Obj = { covers: 'turn', model: 'claude-haiku-5-5', input: { value: 2156, exact: true }, cached: { value: 0, exact: true }, output: { value: 118, exact: true }, context_fill: 0.08, cost: { usd: 0.01, basis: 'reported' } };
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-let serial = 0;
-const ulid = (ms: number): string => {
-  let time = '';
-  for (let left = ms, digit = 0; digit < 10; digit++, left = Math.floor(left / 32)) time = CROCKFORD[left % 32] + time;
-  let tail = '';
-  for (let left = ++serial, digit = 0; digit < 16; digit++, left = Math.floor(left / 32)) tail = CROCKFORD[left % 32] + tail;
-  return time + tail;
-};
-const seq = (ms: number): string => String(BigInt(ms) * 1_000_000n + BigInt(++serial));
 
 let dir: string;
 let now: number;

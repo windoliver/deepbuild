@@ -1,0 +1,21 @@
+Twins run of tests/acceptance/5349 by the blind job, at fe5c2e690b, on the Mac (darwin-arm64, Node v26.14.0), 2026-12-11.
+
+Result: INCONCLUSIVE, not run. No test grant came within the 30-minute wait, so the throttle never started the runner: no scratch tree was made, and neither twin ran, nor the unmodified base beside them. Nothing ran bare, and the job did not run it again.
+
+==> node scripts/throttle.mjs test --wait 30 -- node <tmp>/blind-5349/run-twins.mjs
+asked a few minutes after the base run (started 2026-12-11T16:52:48Z), at the same load
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+ended about 2026-12-11T17:23Z
+
+What the runner would have done, once per tree (the unmodified base, then each twin twins.json names): git archive HEAD scripts package.json into a new folder under <tmp>/blind-5349/trees/, this folder copied in, the checkout's node_modules linked, the twin's lines.json laid on scripts/proof-change.mjs (each find matched at exactly one place), then node --test --test-concurrency=1 tests/acceptance/5349/ in that tree, with no GIT_* variable in the environment.
+
+Read without running a test: each twin's find lines match at exactly one place in the base's scripts/proof-change.mjs.
+    ids-from-whole-checkbox-line: scripts/proof-change.mjs: find matches at 1 place(s), line 178
+    level-three-heading-unread: scripts/proof-change.mjs: find matches at 1 place(s), line 176
+
+Expected at the base, from the base source (read, not a run):
+- twins/ids-from-whole-checkbox-line: ac1 fails at its assertion as on the base (no criteria read). ac2 fails at its assertion: the two criteria with their texts, and IDs hashed from the whole "- [x] ..." line in place of #5297.fcb6a357 and #5297.4b54cbf5.
+- twins/level-three-heading-unread: ac1 fails at its assertion as on the base. ac2 fails at its assertion with criteria [], as the heading reads `#### Acceptance criteria`.
+Expected on a right fix: ac1 and ac2 pass; ids-from-whole-checkbox-line fails both, ac1 at its IDs; level-three-heading-unread fails ac2 with criteria [] and passes ac1.

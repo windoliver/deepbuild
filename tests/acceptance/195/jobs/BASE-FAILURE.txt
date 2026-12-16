@@ -1,0 +1,285 @@
+Base run of tests/acceptance/195/jobs at fe5c2e690bedc82f8401154dbf9e04985882cbdb (#195 part J), 2026-12-11.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/195/jobs --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Result: 12 of 12 tests fail, none passes. Each fails for the expected reason: the base has no atlas.pack or tiles.transitions job
+kind in packages/jobs/asset-tools (it registers table.derive, ..., erode), and benchmarks/budgets.json holds no task naming
+#195.d0a5fda4. No test reached the hub, deep-canvas-render or deep-show, so nothing was built with cargo.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-195-aad61a/agent-a9492ea37c5aaa1d1/tests/acceptance/195/jobs
+
+ ❯ ac2-atlas.test.ts (3 tests | 3 failed) 120ms
+   ❯ AC2 #195.c9dd6e81 atlas.pack (3)
+     × AC2 #195.c9dd6e81 atlas.pack packs 40 sprites of 16 px into a 512 px RGBA8 atlas in name order with each padding ring extruded, writes the name index, passes its own checks, and an atlas tile set draws the tile the index names door_open 119ms
+     × AC2 #195.c9dd6e81 a rerun through deep_job is a cache hit that starts no tool, and the atlas and index are byte for byte the same on macOS arm64 and Linux x86_64 1ms
+     × AC2 #195.c9dd6e81 planted atlas_padding_empty leaves the padding transparent and fails its own padding check, naming the first tile, barrel 0ms
+ ❯ ac8-budget.test.ts (2 tests | 2 failed) 68ms
+   ❯ AC8 #195.d0a5fda4 budgets (2)
+     × AC8 #195.d0a5fda4 budget tasks pack 200 tiles of 16 px (1 s), make 47 transitions for three pairs (2 s) and run each pixel check on one sheet (50 ms); one reading of each here with the load, and the verdict is the reference Mac's in the local preflight 39ms
+     × AC8 #195.d0a5fda4 a piece that draws 40 tiles from the packed atlas runs no more operators and makes no more allocations in each of 60 frames than one that draws the same tiles as loose images 28ms
+ ❯ ac6-hex-edges.test.ts (3 tests | 3 failed) 28ms
+   ❯ AC6 #195.97e2af32 edges_6 labels and the hex recipe (3)
+     × AC6 #195.97e2af32 edges_6 for water and grass writes the terrain and six counterclockwise edge labels of each of its 64 tiles, each label the class whose base fills that edge's midpoint, and the job's own fixture passes 26ms
+     × AC6 #195.97e2af32 the 6 by 6 pointy odd hex fixture's terrain recipe, given only the 64 water and grass tiles packed by atlas.pack, finds a tile for every cell with the labels it wants 1ms
+     × AC6 #195.97e2af32 planted edges_clockwise fails the job's own fixture, tiles.transitions.edges, naming a mislabelled tile and its edge 0ms
+ ❯ ac3-transitions.test.ts (4 tests | 4 failed) 26ms
+   ❯ AC3 #195.7f0820ce tiles.transitions and tiles.coverage (4)
+     × AC3 #195.7f0820ce with corners_and_sides from floor, wall and water it makes the 47 masks for each of the three pairs, each cut from the pair's two bases, and tiles.coverage passes 25ms
+     × AC3 #195.7f0820ce with edges_6 it makes 64 tiles a pair, with their terrain and six edge labels, and tiles.coverage passes 0ms
+     × AC3 #195.7f0820ce planted rules_without_t_junction fails tiles.coverage, naming the pair floor.wall and the T-junction mask 234 0ms
+     × AC3 #195.7f0820ce planted four_edges_only fails tiles.coverage, naming the pair floor.wall and the first six-edge mask 16 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-atlas.test.ts > AC2 #195.c9dd6e81 atlas.pack > AC2 #195.c9dd6e81 atlas.pack packs 40 sprites of 16 px into a 512 px RGBA8 atlas in name order with each padding ring extruded, writes the name index, passes its own checks, and an atlas tile set draws the tile the index names door_open
+AssertionError: the asset-tools plug-in registers the kind atlas.pack and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind atlas.pack; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac2-atlas.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  ac2-atlas.test.ts > AC2 #195.c9dd6e81 atlas.pack > AC2 #195.c9dd6e81 a rerun through deep_job is a cache hit that starts no tool, and the atlas and index are byte for byte the same on macOS arm64 and Linux x86_64
+AssertionError: the asset-tools plug-in registers the kind atlas.pack and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind atlas.pack; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac2-atlas.test.ts:72:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  ac2-atlas.test.ts > AC2 #195.c9dd6e81 atlas.pack > AC2 #195.c9dd6e81 planted atlas_padding_empty leaves the padding transparent and fails its own padding check, naming the first tile, barrel
+AssertionError: the asset-tools plug-in registers the kind atlas.pack and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind atlas.pack; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac2-atlas.test.ts:109:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  ac3-transitions.test.ts > AC3 #195.7f0820ce tiles.transitions and tiles.coverage > AC3 #195.7f0820ce with corners_and_sides from floor, wall and water it makes the 47 masks for each of the three pairs, each cut from the pair's two bases, and tiles.coverage passes
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac3-transitions.test.ts:25:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  ac3-transitions.test.ts > AC3 #195.7f0820ce tiles.transitions and tiles.coverage > AC3 #195.7f0820ce with edges_6 it makes 64 tiles a pair, with their terrain and six edge labels, and tiles.coverage passes
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac3-transitions.test.ts:48:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  ac3-transitions.test.ts > AC3 #195.7f0820ce tiles.transitions and tiles.coverage > AC3 #195.7f0820ce planted rules_without_t_junction fails tiles.coverage, naming the pair floor.wall and the T-junction mask 234
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ coverageFailures ac3-transitions.test.ts:15:15
+ ❯ ac3-transitions.test.ts:58:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  ac3-transitions.test.ts > AC3 #195.7f0820ce tiles.transitions and tiles.coverage > AC3 #195.7f0820ce planted four_edges_only fails tiles.coverage, naming the pair floor.wall and the first six-edge mask 16
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ coverageFailures ac3-transitions.test.ts:15:15
+ ❯ ac3-transitions.test.ts:64:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  ac6-hex-edges.test.ts > AC6 #195.97e2af32 edges_6 labels and the hex recipe > AC6 #195.97e2af32 edges_6 for water and grass writes the terrain and six counterclockwise edge labels of each of its 64 tiles, each label the class whose base fills that edge's midpoint, and the job's own fixture passes
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac6-hex-edges.test.ts:24:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  ac6-hex-edges.test.ts > AC6 #195.97e2af32 edges_6 labels and the hex recipe > AC6 #195.97e2af32 the 6 by 6 pointy odd hex fixture's terrain recipe, given only the 64 water and grass tiles packed by atlas.pack, finds a tile for every cell with the labels it wants
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac6-hex-edges.test.ts:42:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  ac6-hex-edges.test.ts > AC6 #195.97e2af32 edges_6 labels and the hex recipe > AC6 #195.97e2af32 planted edges_clockwise fails the job's own fixture, tiles.transitions.edges, naming a mislabelled tile and its edge
+AssertionError: the asset-tools plug-in registers the kind tiles.transitions and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind tiles.transitions; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac6-hex-edges.test.ts:67:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  ac8-budget.test.ts > AC8 #195.d0a5fda4 budgets > AC8 #195.d0a5fda4 budget tasks pack 200 tiles of 16 px (1 s), make 47 transitions for three pairs (2 s) and run each pixel check on one sheet (50 ms); one reading of each here with the load, and the verdict is the reference Mac's in the local preflight
+AssertionError: one budget task naming #195.d0a5fda4 runs node tests/acceptance/195/jobs/budget-run.mjs <mode> for each of pack, transitions, checks: []: expected [ +0, +0, +0 ] to deeply equal [ 1, 1, 1 ]
+
+- Expected
++ Received
+
+  [
+-   1,
+-   1,
+-   1,
++   0,
++   0,
++   0,
+  ]
+
+ ❯ ac8-budget.test.ts:36:212
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  ac8-budget.test.ts > AC8 #195.d0a5fda4 budgets > AC8 #195.d0a5fda4 a piece that draws 40 tiles from the packed atlas runs no more operators and makes no more allocations in each of 60 frames than one that draws the same tiles as loose images
+AssertionError: the asset-tools plug-in registers the kind atlas.pack and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind atlas.pack; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode
+
+ ❯ jobTool helpers.ts:18:149
+     16| export async function jobTool(kind: string): Promise<JobTool> {
+     17|   const t = await toolFor(kind);
+     18|   expect(typeof t === 'string' ? t : '', `the asset-tools plug-in regi…
+       |                                                                                                                                                     ^
+     19|   return t as JobTool;
+     20| }
+ ❯ run helpers.ts:23:13
+ ❯ ac8-budget.test.ts:49:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  12 failed (12)
+   Start at  09:59:08
+   Duration  867ms (tests 56%, transform 22%, import 20%, worker 2%)
+
+    Isolate  4 workers spawned · ~104ms startup each (spawn + environment, per file)
+             at least ~311ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+[exited with code 1]

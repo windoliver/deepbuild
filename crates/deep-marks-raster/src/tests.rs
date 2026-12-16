@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas_marks::scene::Palette;
 use serde_json::json;
 
 fn drawn(doc: &Value, failed: &str) -> (Renderer, Drawn) {
@@ -12,8 +13,10 @@ fn drawn(doc: &Value, failed: &str) -> (Renderer, Drawn) {
         .prepare(
             doc.as_object().unwrap(),
             0,
-            &palette,
-            None,
+            &Look {
+                light: palette,
+                ..Look::default()
+            },
             &Record::default(),
             Path::new("."),
         )
@@ -154,8 +157,10 @@ fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
             .prepare(
                 doc.as_object().unwrap(),
                 t,
-                &palette,
-                None,
+                &Look {
+                    light: palette.clone(),
+                    ..Look::default()
+                },
                 &Record::default(),
                 &store,
             )
@@ -172,5 +177,84 @@ fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
         shown(705_600_000 * 3 / 5),
         [0, 0, 255],
         "at 0.6 s, 2 frames a second, it shows its second frame"
+    );
+}
+
+#[test]
+fn a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face() {
+    let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the clean look resolves");
+    let doc = json!({"format": 1, "size": [800, 450],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {
+        "note": {"id": "note", "kind": "text@1", "layer": "main", "name": "Note", "order": "a1",
+            "params": {"text": "Paid in ريال سعودي and USD by March", "font": "body", "size": 20,
+                "box": {"w": 640, "h": 100}},
+            "at": {"pos": [40, 40, 0]}}}});
+    let mut r = Renderer::new();
+    let drawn = r
+        .prepare(
+            doc.as_object().unwrap(),
+            0,
+            &look,
+            &Record::default(),
+            Path::new("."),
+        )
+        .expect("the note draws");
+    let mut shaper = Shaper::new();
+    let missing: Vec<String> = drawn
+        .frame
+        .layers
+        .iter()
+        .flat_map(|l| &l.marks)
+        .filter_map(|m| match &m.mark {
+            Mark::Text { spec, .. } => Some(spec),
+            _ => None,
+        })
+        .flat_map(|spec| {
+            let s = spec.shaper_spec().expect("a bundled role");
+            shaper.missing(&s, &spec.text)
+        })
+        .collect();
+    assert_eq!(
+        missing,
+        Vec::<String>::new(),
+        "no grapheme draws as a missing-glyph box"
+    );
+}
+
+#[test]
+fn the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face() {
+    let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the clean look resolves");
+    let mut no_arabic = look.clone();
+    no_arabic
+        .light_type
+        .fallback
+        .retain(|f| *f != "Noto Sans Arabic");
+    let doc = json!({"format": 1, "size": [200, 40],
+        "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+        "items": {
+        "run": {"id": "run", "kind": "text@1", "layer": "main", "name": "Run", "order": "a1",
+            "params": {"text": "ريال سعودي", "font": "body", "size": 20}, "at": {"pos": [10, 10, 0]}}}});
+    let raster = |look: &Look| {
+        let mut r = Renderer::new();
+        let drawn = r
+            .prepare(
+                doc.as_object().unwrap(),
+                0,
+                look,
+                &Record::default(),
+                Path::new("."),
+            )
+            .expect("the run draws");
+        r.raster(&drawn, [200, 40], Some([255, 255, 255]))
+    };
+    assert_ne!(
+        raster(&look),
+        raster(&no_arabic),
+        "the run draws from the Arabic fallback face, not the body face's missing glyphs"
     );
 }

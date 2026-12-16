@@ -111,6 +111,8 @@ pub struct Fill {
     pipeline: wgpu::ComputePipeline,
     group: wgpu::BindGroup,
     groups: [u32; 3],
+    tex: wgpu::Texture,
+    value: [f32; 4],
     _keep: wgpu::Buffer,
 }
 
@@ -189,12 +191,18 @@ impl Fills {
                 s.height.div_ceil(4),
                 s.depth_or_array_layers.div_ceil(4),
             ],
+            tex: tex.clone(),
+            value: v,
             _keep: buf,
         }
     }
 }
 
 impl Fill {
+    pub fn fills(&self, tex: &wgpu::Texture, value: [f32; 4]) -> bool {
+        self.tex == *tex && self.value.map(f32::to_bits) == value.map(f32::to_bits)
+    }
+
     pub fn record(&self, encoder: &mut wgpu::CommandEncoder) {
         deep_gpu::counted::compute_pass();
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {

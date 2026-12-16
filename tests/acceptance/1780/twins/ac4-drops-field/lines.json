@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": [
+        "    if (unstated) return refused(`${tool} doesn't state that it honours ${unstated}, which this job of ${kind} sets; it never runs with ${unstated} dropped, and nothing ran`);"
+      ],
+      "wrong": [
+        "    if (unstated) delete params[unstated];"
+      ]
+    }
+  ]
+}

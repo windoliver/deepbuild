@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
@@ -103,12 +103,16 @@ fn carried(map: &Map<String, Value>, program: &Program, derived: &str, value: f6
     if let Some(read) = bound_array(map, program, derived) {
         return read.integral(start, t);
     }
-    if value_at(program, derived, t).is_none() {
+    let keyed = program.scalar_keys(derived, &VALUE);
+    if keyed.is_none() && value_at(program, derived, t).is_none() {
         return value * (t - start).max(0) as f64;
     }
     let (num, den) = program.motion.frame_rate;
     let step = (FLICKS_PER_SECOND * i64::from(den) / i64::from(num.max(1))).max(1);
-    let at = |t: i64| value_at(program, derived, t).unwrap_or(value);
+    let at = |t| match &keyed {
+        Some(sample) => sample(t),
+        None => value_at(program, derived, t).unwrap_or(value),
+    };
     let (mut sum, mut a, mut va) = (0.0, start, at(start));
     while a < t {
         let b = (a + step).min(t);
@@ -279,7 +283,7 @@ fn ribbon_of<'a>(doc: &'a Value, id: &str) -> Option<(&'a String, &'a Value)> {
         .find(|(_, i)| parent_of_ribbon(i) == Some(id))
 }
 
-fn ribbon_parents(doc: &Value) -> HashSet<String> {
+fn ribbon_parents(doc: &Value) -> BTreeSet<String> {
     let items = doc.get("items").and_then(Value::as_object);
     items
         .into_iter()
@@ -295,12 +299,12 @@ fn parent_of_ribbon(item: &Value) -> Option<&str> {
         .flatten()
 }
 
-fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> Option<V3> {
+fn point(doc: &Value, program: &Program, handle: &str, t: i64) -> Option<V3> {
     let (id, anchor) = match handle.split_once('#') {
         Some((id, a)) => (id, Some(a)),
         None => (handle, None),
     };
-    let item = map.get("items")?.get(id)?;
+    let item = doc.get("items")?.get(id)?;
     let local = match anchor {
         Some(a) => {
             let pos = item.pointer(&format!("/anchors/{a}/pos"))?.as_array()?;
@@ -310,7 +314,7 @@ fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> O
         None => [0.0; 3],
     };
     Some(crate::scene::apply(
-        &crate::scene::world_at(map, program, id, t),
+        &crate::scene::world_at(doc, program, id, t),
         local,
     ))
 }
@@ -331,8 +335,8 @@ fn ribbon(v: &mut View<'_>) -> Result<(), OpError> {
     };
     let value = value_at(&program, derived, t).unwrap_or(p.value);
     let (Some(start), Some(end)) = (
-        point(map, &program, &p.from, t),
-        point(map, &program, &p.to, t),
+        point(doc, &program, &p.from, t),
+        point(doc, &program, &p.to, t),
     ) else {
         return Ok(());
     };

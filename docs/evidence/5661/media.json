@@ -1,0 +1,38 @@
+[
+  {
+    "name": "ac1-paper-over-ink-after.png",
+    "bytes": 3299,
+    "sha256": "5136302ff1210d44b9e71cab5aaed865aa04081d4a52f2d31e93e75d5c37e177",
+    "commit": "14f09bb93fbe4c973486a9c6900c17b86ed26aaa"
+  },
+  {
+    "name": "ac1-paper-over-ink-before.png",
+    "bytes": 3281,
+    "sha256": "630bf17dda3b367fe57b29713a68ba77c878ef2d5fd5be4e2199c00b8399de12",
+    "commit": "14f09bb93fbe4c973486a9c6900c17b86ed26aaa"
+  },
+  {
+    "name": "ac2-relief-cut-canvas-film2d.png",
+    "bytes": 3972890,
+    "sha256": "38b978476a70892c35e99242d99c688210cfa0cd2cb000c782ecf802d419014d",
+    "commit": "14f09bb93fbe4c973486a9c6900c17b86ed26aaa"
+  },
+  {
+    "name": "ac2-relief-cut-export-after.png",
+    "bytes": 3713984,
+    "sha256": "a9b0c9c9b5d80cc2929e44988eb39aeeeb915126f77ff6b968466cb0a28b6dc1",
+    "commit": "14f09bb93fbe4c973486a9c6900c17b86ed26aaa"
+  },
+  {
+    "name": "ac2-relief-cut-export-before.png",
+    "bytes": 3706926,
+    "sha256": "f907be59112ab127924d386b0997b18d6b15ce9fdcf19d156e0154ccdb123f1b",
+    "commit": "14f09bb93fbe4c973486a9c6900c17b86ed26aaa"
+  },
+  {
+    "name": "probe-path-fill-and-stroke-no-look.png",
+    "bytes": 5710,
+    "sha256": "174e5485c0e8235e9e42e8b5374d643e47e46fa93baba691f1dd218468bf5160",
+    "commit": "14f09bb93fbe4c973486a9c6900c17b86ed26aaa"
+  }
+]

@@ -1,0 +1,1 @@
+{"alone": true, "why": "timing: budgets.test.ts times wiring a composition at install and a reading crossing an edge in the extension host, and reads the cores the machine left idle over each run, so another suite beside it would take the cores it times", "timed": ["budgets.test.ts"]}

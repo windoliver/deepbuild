@@ -105,7 +105,7 @@ fn a_panic_freezes_its_session_alone_until_a_new_revision() {
 #[test]
 fn a_change_falls_in_the_classes_of_the_fields_it_touches() {
     let item = json!({"id": "t", "kind": "text@1", "at": {"pos": [0, 0, 0]},
-        "params": {"text": "Hi", "box": {"w": 10}, "paint": {"fill": {"role": "ink"}}, "gap": 1}});
+        "params": {"text": "Hi", "style": "normal", "box": {"w": 10}, "paint": {"fill": {"role": "ink"}}, "gap": 1}});
     let with = |path: &str, value: Value| {
         let mut out = item.clone();
         *out.pointer_mut(path).expect("a field") = value;
@@ -114,6 +114,7 @@ fn a_change_falls_in_the_classes_of_the_fields_it_touches() {
     let cases = [
         (with("/at/pos/0", json!(5)), vec![Class::Transform]),
         (with("/params/text", json!("Bye")), vec![Class::Text]),
+        (with("/params/style", json!("italic")), vec![Class::Text]),
         (
             with("/params/paint/fill/role", json!("muted")),
             vec![Class::Shading],
@@ -419,12 +420,12 @@ fn is_a_parent(doc: &Value, id: &str, _: &Value) -> bool {
     parents(doc).contains(id)
 }
 
-fn parents(doc: &Value) -> std::collections::HashSet<String> {
+fn parents(doc: &Value) -> std::collections::BTreeSet<String> {
     PARENTS_FOUND.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     parent_ids(doc)
 }
 
-fn parent_ids(doc: &Value) -> std::collections::HashSet<String> {
+fn parent_ids(doc: &Value) -> std::collections::BTreeSet<String> {
     doc["items"]
         .as_object()
         .into_iter()
@@ -481,7 +482,7 @@ thread_local! {
     static PARENTS_COSTED: Cell<usize> = const { Cell::new(0) };
 }
 
-fn parents_costed(doc: &Value) -> std::collections::HashSet<String> {
+fn parents_costed(doc: &Value) -> std::collections::BTreeSet<String> {
     PARENTS_COSTED.with(|n| n.set(n.get() + 1));
     parent_ids(doc)
 }

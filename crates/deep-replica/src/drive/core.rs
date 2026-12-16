@@ -129,6 +129,7 @@ pub struct Core {
     clock: Arc<AtomicU64>,
     dark: Option<bool>,
     keeps_start_colors: bool,
+    ignores_attributes: bool,
 }
 
 fn sha256(bytes: &[u8]) -> String {
@@ -186,13 +187,19 @@ impl Core {
     pub fn new(evidence: PathBuf, plant: Option<Plant>, clock: Arc<AtomicU64>) -> Core {
         let def = look::shipped("clean").expect("the clean look ships");
         let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let mut look = look::resolve(&def, &bundled).expect("the clean look resolves");
+        if plant == Some(Plant::NoArabicFallback) {
+            for ty in [&mut look.light_type, &mut look.dark_type] {
+                ty.fallback.retain(|family| *family != "Noto Sans Arabic");
+            }
+        }
         Core {
             evidence,
             shown: Vec::new(),
             pages: BTreeMap::new(),
             terms: BTreeMap::new(),
             serial: 0,
-            look: look::resolve(&def, &bundled).expect("the clean look resolves"),
+            look,
             planted: select::Planted {
                 drawn_order: plant == Some(Plant::CopiesDrawnOrder),
                 draw_order: plant == Some(Plant::CopiesDrawOrder),
@@ -200,6 +207,7 @@ impl Core {
             clock,
             dark: None,
             keeps_start_colors: plant == Some(Plant::TerminalKeepsStartColors),
+            ignores_attributes: plant == Some(Plant::GridIgnoresAttributes),
         }
     }
 
@@ -300,14 +308,7 @@ impl Core {
         let read = document.as_object().expect("a document is an object");
         let mut renderer = Renderer::new();
         let drawn = renderer
-            .prepare(
-                read,
-                0,
-                &self.look.light,
-                self.look.status.as_ref(),
-                &Record::default(),
-                &self.evidence,
-            )
+            .prepare(read, 0, &self.look, &Record::default(), &self.evidence)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let mut shaper = deep_text::Shaper::new();
         let texts = select::texts(&drawn.frame, &mut shaper);
@@ -557,6 +558,7 @@ impl Core {
     fn cells(&mut self, session: &str, dark: Option<bool>) -> Option<Value> {
         let now = self.clock.load(Ordering::Relaxed) as i64;
         self.dark = dark.or(self.dark);
+        let ignores_attributes = self.ignores_attributes;
         let t = self.terms.get_mut(session)?;
         if !self.keeps_start_colors {
             t.dark = dark.or(t.dark);
@@ -579,19 +581,29 @@ impl Core {
                     .collect()
             })
             .collect();
+        type Run = (usize, usize, [u8; 3], [u8; 3], bool);
         let runs: Vec<Value> = rows
             .map(|r| {
-                let mut out: Vec<(usize, usize, [u8; 3], [u8; 3])> = Vec::new();
+                let mut out: Vec<Run> = Vec::new();
                 for (i, c) in t.term.row(r).iter().enumerate() {
-                    let (f, b) = (resolve_in(c.fg, fg, &ansi), resolve_in(c.bg, bg, &ansi));
+                    let resolved = (resolve_in(c.fg, fg, &ansi), resolve_in(c.bg, bg, &ansi));
+                    let ((f, b), bold) = match ignores_attributes {
+                        true => (resolved, false),
+                        false => (c.ink_and_ground(resolved.0, resolved.1), c.bold()),
+                    };
                     match out.last_mut() {
-                        Some(run) if run.2 == f && run.3 == b && run.1 == i => run.1 = i + 1,
-                        _ => out.push((i, i + 1, f, b)),
+                        Some(run) if run.2 == f && run.3 == b && run.4 == bold && run.1 == i => {
+                            run.1 = i + 1
+                        }
+                        _ => out.push((i, i + 1, f, b, bold)),
                     }
                 }
                 Value::Array(
                     out.into_iter()
-                        .map(|(a, b, f, g)| json!([a, b, hex(f), hex(g)]))
+                        .map(|(a, b, f, g, bold)| match bold {
+                            true => json!([a, b, hex(f), hex(g), "bold"]),
+                            false => json!([a, b, hex(f), hex(g)]),
+                        })
                         .collect(),
                 )
             })

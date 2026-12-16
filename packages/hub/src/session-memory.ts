@@ -1,7 +1,7 @@
 import type { HubEvents, HubRuntime } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, SessionStatePort, McpOperationsPort } from './hub-ports.js';
 
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ import { sha256Hex } from '@deepbuild/contracts';
 import { type EvidenceStore } from '@deepbuild/evidence';
 
 import { FOREIGN, transcriptReaders } from '@deepbuild/adapters';
-import { openRecordReader, type Message, type RecordStore } from '@deepbuild/record';
+import { compareReplay, openRecordReader, type Message, type RecordStore, type ReplayRun } from '@deepbuild/record';
 import type { Runner } from '@deepbuild/runner';
 import type { DecisionsProvider } from './decisions-port.js';
 
@@ -29,7 +29,7 @@ import { type Piece } from './context-fit.js';
 
 import { agentOf, marksOf, pathsOf, rulesOwnedAs } from './rule-load.js';
 import { cachedLost, cachedRuleFiles, diffPaths, handleOf as ruleHandle, indexFiles, pageLines, reaches, reachOf as ruleReach, reachSince, readHeld, readRuleFiles, repoRoot, reviewedOf, rubricLines, ruleFilesAt, ruleId, rulesInFile, rulesOf, saveHeld, savePage, sameRule, sentBackOf, setOf, tokensOf, type Held, type Rule, type RuleFile, type RuleFileBefore } from './rules.js';
-import type { RubricRule } from '@deepbuild/checks-review';
+import type { RubricRule } from './review-port.js';
 
 import { deepHook, repoOf, type Root } from './paths.js';
 
@@ -40,7 +40,7 @@ import { standingRules } from './standing.js';
 import { Refused, refusal, ulid, type CoreOptions, type HookMeta } from './wire.js';
 import type { CallContext } from './session-types.js';
 
-import { TYPED_RULE, RULES_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
+import { TYPED_RULE, RULES_HEAD, SLICE_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
 
 const PERMISSION_ASKS = 'permission-asks.json';
 
@@ -48,6 +48,7 @@ export interface SessionMemoryOptions {
   decisions: Pick<DecisionsProvider, 'evidence' | 'judge'>;
   cwdOf: KnowledgeProvider['cwdOf'];
   removal: KnowledgeProvider['removal'];
+  addition: KnowledgeProvider['addition'];
   settings: CoreOptions;
   services: {
     readonly record: RecordStore;
@@ -60,6 +61,7 @@ export interface SessionMemoryOptions {
     readonly confirmer: Confirmer;
     readonly runner: Runner;
     readonly durable: Durable;
+    readonly rulesRead: () => Promise<string>;
   };
   delivery: () => Pick<AnswerDeliveryPort, "routes">;
   mcp: () => Pick<McpOperationsPort, "proposeRuleRemoval">;
@@ -67,6 +69,13 @@ export interface SessionMemoryOptions {
   events: Pick<HubEvents, "connection" | "append" | "appendReading">;
 kernel: Pick<HubRuntime, "config">;
 
+}
+
+function bestRepeats(runs: readonly ReplayRun[]): ReplayRun[] {
+  return runs.map((r) => {
+    const best = Math.max(...runs.filter((o) => o.task === r.task && o.side === r.side && typeof o.metrics.grade === 'number').map((o) => o.metrics.grade as number));
+    return Number.isFinite(best) ? { ...r, metrics: { ...r.metrics, grade: best } } : r;
+  });
 }
 
 /** SessionMemory: owns its domain state; services are resolved only when used. */
@@ -208,7 +217,7 @@ export class SessionMemory {
     const set = await this.startSet(meta.session, meta.cwd, meta.agent);
     st.given = new Set(set.handles);
     await this.delivered(meta.session, 'start', set.handles);
-    return set.lines.size ? rulePieces(RULES_HEAD, [...set.lines]) : undefined;
+    return set.lines.size ? [{ text: SLICE_HEAD, keep: true }, ...rulePieces(RULES_HEAD, [...set.lines])] : undefined;
   }
 
   /** A rule you type, `rule: <text>.`, saved at once as yours; resolves with the targets this prompt typed. */
@@ -389,7 +398,7 @@ export class SessionMemory {
     const lost = repos.flatMap((repo) => cachedLost(this.ruleLost, repo, files));
     const recorded = await this.recordedLoads();
     const since = reachSince(this.options.services.now(), 30);
-    savePage(this.options.services.root.dir, pageLines(rules, files, (r) => marksOf(r.path ?? '', r.line ?? 0, lost, recorded), { read: await reviewedOf(this.options.services.raw, since), sent: await sentBackOf(this.options.services.raw, since) }));
+    savePage(this.options.services.root.dir, pageLines(rules, files, (r) => marksOf(r.path ?? '', r.line ?? 0, lost, recorded), { read: await reviewedOf(this.options.services.raw, since, await this.options.services.rulesRead()), sent: await sentBackOf(this.options.services.raw, since) }));
     await this.options.services.wikiBuild.writeRules();
     return { rules: rules.length, files: new Set(rules.map((r) => `${r.repo ?? ''} ${r.file}`)).size };
   }
@@ -581,6 +590,27 @@ export class SessionMemory {
     writeFileSync(path, after);
     this.ruleFiles.delete(rule.repo);
     return { decision: `removed “${rule.text}” from ${rule.file}` };
+  }
+
+  async replayAddition(proposal: string, cwd: string, file: string, line: string, until: number): Promise<string> {
+    const repo = repoRoot(cwd);
+    if (!repo) throw Error(`${cwd} is in no git repo, so ${file} has no past tasks to replay`);
+    const path = join(repo, file);
+    const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    const after = `${before}${before && !before.endsWith('\n') ? '\n' : ''}- ${line}\n`;
+    const { root, store, runner } = this.options.services;
+    const job = await runner.submit({ kind: 'eval', agent: 'claude-code', prompt: `Replay ${proposal}: ${line}`, deadline_ms: 110 * 60_000 }, async (context) => {
+      const reader = openRecordReader({ path: root.ledger, evidence: store, readers: transcriptReaders });
+      let input: Awaited<ReturnType<KnowledgeProvider['addition']>>;
+      try { input = await this.options.addition(reader, (sha) => store.read(sha), { id: context.job, repo, file, before, after, until }); }
+      finally { reader.close(); }
+      await this.application.keep(context.job, input.plan, 'configuration-plan');
+      const evaluated = await input.evaluate(context);
+      const result = this.options.settings.plant === 'replay-keeps-best-repeat' ? { ...evaluated, after: compareReplay({ plan: input.plan, runs: bestRepeats(evaluated.runs) }) } : evaluated;
+      await this.application.keep(context.job, result, 'configuration-result');
+      return `${context.job}: ${result.after.outcome}: ${result.after.reason}; ${file} is unchanged until you apply ${proposal}.`;
+    });
+    return job.job;
   }
 
   /** `deep rules session <id>`: the set a session was given, whether a newer one is in force since, and the set a regression in it is credited to. */

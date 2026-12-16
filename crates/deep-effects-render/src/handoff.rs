@@ -7,8 +7,9 @@ use deep_gpu::device::Device;
 use deep_scene3d_render::Profiler;
 use serde_json::Value;
 
-use crate::frame::{Planted, SparkDraw};
+use crate::frame::{Planted, SparkDraw, SparkGroups};
 use crate::runner::{Bound, Runner};
+use crate::slot::{Bind, Slot};
 use crate::uniforms::Uniforms;
 
 #[derive(Clone, Debug, Default)]
@@ -42,6 +43,7 @@ pub struct Settings {
     pub sparks: Vec<Sparks>,
     pub selection: Vec<String>,
     pub outline_width: u32,
+    pub edges: Option<BTreeMap<String, Value>>,
     pub bloom: Option<BTreeMap<String, Value>>,
     pub dirt: Option<Arc<Image>>,
     pub roles: BTreeMap<String, [f64; 3]>,
@@ -77,13 +79,19 @@ pub struct Effects {
     pub profiler: Option<Profiler>,
     pub(crate) runners: BTreeMap<String, Arc<Runner>>,
     pub(crate) targets: Vec<([u32; 2], wgpu::TextureView)>,
+    pub(crate) linear: wgpu::TextureFormat,
     pub(crate) used: usize,
     pub(crate) crop: Option<[u32; 4]>,
     pub(crate) bound: Vec<Option<(String, Bound)>>,
     pub(crate) passes: usize,
     pub(crate) uniforms: Uniforms,
     pub(crate) sparks: Option<SparkDraw>,
+    pub(crate) instances: Option<(u32, wgpu::Buffer)>,
+    pub(crate) sparked: Vec<Option<Slot<SparkGroups>>>,
     pub(crate) strokes: Option<crate::strokes::Draw>,
+    pub(crate) stroked: Option<Slot<wgpu::BindGroup>>,
+    pub(crate) upsampled: Vec<Option<(Vec<Bind>, wgpu::BindGroup)>>,
+    pub(crate) checked: Option<(Vec<Bind>, wgpu::BindGroup)>,
     pub(crate) closed: Option<Arc<crate::closed::Closed>>,
     pub(crate) closed_tables: BTreeMap<String, (Arc<Vec<u32>>, wgpu::Buffer)>,
     pub(crate) half: Option<([u32; 2], wgpu::TextureView)>,
@@ -99,6 +107,8 @@ pub struct Effects {
     pub(crate) checks: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
     pub(crate) counts: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
     pub(crate) built_on: Option<u64>,
+    pub(crate) wrote: Vec<(&'static str, wgpu::Texture)>,
+    pub(crate) previous_ids: Option<wgpu::Texture>,
 }
 
 impl Effects {
@@ -128,7 +138,10 @@ impl Effects {
                 *options,
                 *planted,
                 &[],
-                self.op_hooks,
+                crate::docops::Hooks {
+                    kept_after_resize: self.planted.kept_after_resize,
+                    ..self.op_hooks
+                },
                 BTreeMap::new(),
             );
             ops.hold_images(device, &self.op_images);

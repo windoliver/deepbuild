@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use deep_canvas_marks::color_transform::{self, Transform};
 pub use deep_canvas_marks::finish::exposure_scale;
 pub use deep_canvas_marks::finish::ToneMap;
-use deep_canvas_marks::finish::{read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
+use deep_canvas_marks::finish::{self, read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
 
 /// The look's basis: physical looks deband by default, drawings don't.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +44,51 @@ impl Default for Ao {
             multi_bounce: true,
             specular: true,
         }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edges {
+    pub role: String,
+    pub width: u32,
+    pub angle: f64,
+}
+
+impl Edges {
+    fn read(v: Option<&Value>) -> Result<Option<Edges>, String> {
+        let o = match v {
+            None | Some(Value::Null) => return Ok(None),
+            Some(Value::String(s)) if s == "none" => return Ok(None),
+            Some(Value::Object(o)) => o,
+            Some(other) => return Err(format!("edges: {other} is not none or an object")),
+        };
+        let role = match o.get("role") {
+            None => "ink".to_string(),
+            Some(v) => v
+                .as_str()
+                .ok_or(format!("edges.role: {v} is not a role"))?
+                .to_string(),
+        };
+        let width = match o.get("width") {
+            None => 1,
+            Some(v) => v.as_u64().filter(|n| (1..=4).contains(n)).ok_or(format!(
+                "edges.width: {v} is not a whole number of px from 1 to 4"
+            ))? as u32,
+        };
+        let angle = match o.get("angle") {
+            None => 30.0,
+            Some(v) => v
+                .as_f64()
+                .filter(|a| (1.0..=89.0).contains(a))
+                .ok_or(format!("edges.angle: {v} is outside [1, 89] degrees"))?,
+        };
+        if let Some(k) = o
+            .keys()
+            .find(|k| !["role", "width", "angle"].contains(&k.as_str()))
+        {
+            return Err(format!("edges.{k} is not role, width or angle"));
+        }
+        Ok(Some(Edges { role, width, angle }))
     }
 }
 
@@ -143,6 +189,7 @@ pub struct Look3 {
     /// #971: the local tone map, `None` with it off.
     pub local: Option<Local>,
     pub ao: Option<Ao>,
+    pub edges: Option<Edges>,
     /// The deband's amplitude in 8-bit steps, or `None` with it off.
     pub deband: Option<f64>,
     /// The most taps a mipmapped texture's sampler takes along its footprint's long axis (#423;
@@ -168,6 +215,7 @@ pub struct Look3 {
     /// Reduced motion, the viewer's setting rather than the look's: its motifs hold still.
     pub reduced_motion: bool,
     pub lens: Option<crate::reading::Lens>,
+    pub color_transform: Option<std::sync::Arc<Transform>>,
 }
 
 fn hex(text: &str) -> Option<[u8; 3]> {
@@ -193,6 +241,7 @@ impl Look3 {
             grade: Grade::default(),
             local: None,
             ao: None,
+            edges: None,
             deband: None,
             filter_taps: 8,
             live_samples: 1,
@@ -205,11 +254,24 @@ impl Look3 {
             motifs: Vec::new(),
             reduced_motion: false,
             lens: None,
+            color_transform: None,
         }
     }
 
     /// A `look@1` object: its roles through its palette, its ground, tone map and exposure.
     pub fn read(look: &Value) -> Result<Look3, String> {
+        Look3::read_admitted(look, None)
+    }
+
+    pub fn read_admitted(
+        look: &Value,
+        color_transform: Option<std::sync::Arc<Transform>>,
+    ) -> Result<Look3, String> {
+        if color_transform.is_none() && color_transform::pins(look) {
+            return Err(
+                "asset_missing: color_transform/asset: the pinned file isn't admitted".into(),
+            );
+        }
         let palette = look.get("palette").and_then(Value::as_object);
         let color = |name: &str| -> Option<[u8; 3]> {
             hex(name).or_else(|| palette?.get(name)?.as_str().and_then(hex))
@@ -256,6 +318,7 @@ impl Look3 {
             }
         };
         out.grade = read_grade(look.get("grade"))?;
+        out.color_transform = color_transform;
         out.local = Local::read(look.get("local"))?;
         out.print = std::sync::Arc::new(
             deep_canvas_marks::print::read(look, &out.roles, 1920.0)
@@ -299,6 +362,7 @@ impl Look3 {
             }
             Some(other) => return Err(format!("ao: {other} is not none or an object")),
         };
+        out.edges = Edges::read(look.get("edges"))?;
         let lsb = match look.get("deband_lsb") {
             None | Some(Value::Null) => 1.0,
             Some(v) => v.as_f64().ok_or("deband_lsb is a number of 8-bit steps")?,
@@ -320,6 +384,21 @@ impl Look3 {
 
     pub fn role(&self, name: &str) -> Option<[u8; 3]> {
         self.roles.get(name).copied()
+    }
+
+    pub fn finished(&self, linear: [f64; 3]) -> [f64; 3] {
+        self.transformed(finish::finish(
+            self.tone_map,
+            self.exposure,
+            &self.grade,
+            linear,
+        ))
+    }
+
+    pub fn transformed(&self, graded: [f64; 3]) -> [f64; 3] {
+        self.color_transform
+            .as_ref()
+            .map_or(graded, |t| t.apply(graded))
     }
 }
 
@@ -357,6 +436,23 @@ mod tests {
             (ToneMap::None, Basis::Drawing, None)
         );
         assert!(ink.grade.is_identity());
+    }
+
+    #[test]
+    fn a_look_that_pins_a_transform_reads_only_with_its_file_admitted() {
+        let cube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+        let sha = deep_canvas::canon::sha256_hex(cube.as_bytes());
+        let look = serde_json::json!({"roles": {"ink": "#202020"},
+            "color_transform": {"kind": "cube_3d", "asset": sha}});
+        let refused = Look3::read(&look)
+            .map(|_| ())
+            .expect_err("the file isn't admitted");
+        assert!(refused.starts_with("asset_missing"), "{refused}");
+        let admitted = color_transform::pinned(&look, |name| {
+            (name == sha).then(|| cube.as_bytes().to_vec())
+        });
+        let look = Look3::read_admitted(&look, admitted.expect("the file is admitted"));
+        assert!(look.expect("the look reads").color_transform.is_some());
     }
 
     /// #971: `local` defaults to the identity and refuses a field outside the design's range;

@@ -3,14 +3,16 @@ use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
+mod contents;
+
 use super::{
-    accessor_in, import_from, index_rows, local, reads, split, topology, unread_required, world,
-    Animation, Fault, Imported, LOBES, READ,
+    accessor_in, data_uri, import_from, index_rows, local, picture, reads, split, texcoords,
+    topology, unread_required, world, Animation, Fault, Imported, Rows, LOBES, READ,
 };
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 16] = [
+pub const PLANTED: [&str; 18] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -27,8 +29,11 @@ pub const PLANTED: [&str; 16] = [
     "skips_clearcoat_normal",
     "variants_ignored",
     "drops_lobe_texture",
+    "probe-counts-instances",
+    "tangent_sign_flipped",
 ];
 
+// fixed: the one planted program a run names, set once at its start
 static PLANTED_NOW: OnceLock<String> = OnceLock::new();
 
 pub fn plant(name: &str) {
@@ -308,9 +313,38 @@ pub fn probe(
 ) -> Value {
     match probed(bytes, sha, read, image) {
         Ok(v) => v,
-        Err(r) => json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
-                         "what": r.what, "errors": [r.what]}),
+        Err(r) => {
+            let rows = split(bytes).map_or_else(
+                |_| Vec::new(),
+                |(doc, _)| contents::refused(&doc, &format!("the file is refused: {}", r.what)),
+            );
+            json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
+                   "what": r.what, "errors": [r.what], "contents": rows})
+        }
     }
+}
+
+fn curve_tangents(doc: &Value, rows: &[Rows]) -> usize {
+    let count = |a: Option<&Value>| {
+        a.and_then(Value::as_u64)
+            .and_then(|i| rows.get(i as usize))
+            .map_or(0, Rows::len)
+    };
+    doc.get("animations")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|a| {
+            a.get("samplers")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .filter(|s| s.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE"))
+        .map(|s| (count(s.get("input")), count(s.get("output"))))
+        .filter(|(keys, values)| *values == 3 * *keys)
+        .map(|(keys, _)| keys)
+        .sum()
 }
 
 fn probed(
@@ -353,10 +387,11 @@ fn probed(
                     )
                 })?)
             }
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         });
     }
-    let mut rows: Vec<Vec<Vec<f64>>> = Vec::new();
+    let mut rows: Vec<Rows> = Vec::new();
     for (i, a) in list("accessors").iter().enumerate() {
         let w = width(a.get("type").and_then(Value::as_str)).ok_or_else(|| {
             refuse(
@@ -365,13 +400,13 @@ fn probed(
                 format!("accessor {i}'s type"),
             )
         })?;
-        let read = accessor_in(&doc, &bin, &ext, i, w).map_err(|f| {
+        let read = accessor_in(&doc, bin, &ext, i, w).map_err(|f| {
             let r = refusal_of(&f);
             refuse(r.code, format!("/accessors/{i}"), r.what)
         })?;
         rows.push(read);
     }
-    let rows_of = |i: Option<u64>, what: &str| -> Result<&Vec<Vec<f64>>, Refusal> {
+    let rows_of = |i: Option<u64>, what: &str| -> Result<&Rows, Refusal> {
         let i = i.ok_or_else(|| refusal_of(&format!("{what} names no accessor")))?;
         rows.get(i as usize).ok_or_else(|| {
             refuse(
@@ -382,9 +417,17 @@ fn probed(
         })
     };
     let mut meshes = Vec::new();
-    let (mut triangles, mut vertices, mut primitives) = (0usize, 0usize, 0usize);
+    let mut counts = Counts::default();
+    let mut placing = vec![0usize; list("meshes").len()];
+    for node in list("nodes") {
+        let placed = node.get("mesh").and_then(Value::as_u64);
+        if let Some(p) = placed.and_then(|m| placing.get_mut(m as usize)) {
+            *p += 1;
+        }
+    }
     for (m, mesh) in list("meshes").iter().enumerate() {
-        let mut held = 0;
+        let (mut held, mut mesh_vertices) = (0, 0);
+        let (mut uv_sets, mut vertex_colors) = (0usize, 0usize);
         for (p, prim) in mesh
             .get("primitives")
             .and_then(Value::as_array)
@@ -392,7 +435,7 @@ fn probed(
             .flatten()
             .enumerate()
         {
-            primitives += 1;
+            counts.primitives += 1;
             let here = format!("/meshes/{m}/primitives/{p}");
             let at = |k: &str| {
                 prim.pointer(&format!("/attributes/{k}"))
@@ -407,7 +450,14 @@ fn probed(
                     }
                 })?;
             let n = positions.len();
-            vertices += n;
+            mesh_vertices += n;
+            let sets = |prefix: &str| {
+                prim.get("attributes")
+                    .and_then(Value::as_object)
+                    .map_or(0, |a| a.keys().filter(|k| k.starts_with(prefix)).count())
+            };
+            uv_sets = uv_sets.max(sets("TEXCOORD_"));
+            vertex_colors = vertex_colors.max(sets("COLOR_"));
             for (name, a) in prim
                 .get("attributes")
                 .and_then(Value::as_object)
@@ -435,7 +485,7 @@ fn probed(
             })?;
             let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
                 Some(i) => {
-                    let read = index_rows(&doc, &bin, &ext, i as usize).map_err(|f| {
+                    let read = index_rows(&doc, bin, &ext, i as usize).map_err(|f| {
                         let r = refusal_of(&f);
                         refuse(r.code, format!("/accessors/{i}"), r.what)
                     })?;
@@ -458,13 +508,40 @@ fn probed(
             if mode.is_none() {
                 held += topology::triangles(prim, indices).len() / 3;
             }
+            counts.uv_sets = counts.uv_sets.max(texcoords(prim).len());
+            counts.tangents |= at("TANGENT").is_some();
+            let weights: Vec<&Rows> = prim
+                .get("attributes")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter(|(name, _)| name.starts_with("WEIGHTS_"))
+                .filter_map(|(_, a)| rows.get(a.as_u64()? as usize))
+                .collect();
+            for v in 0..n {
+                let carried = weights
+                    .iter()
+                    .flat_map(|set| &set[v])
+                    .filter(|w| **w != 0.0)
+                    .count();
+                counts.max_influences = counts.max_influences.max(carried);
+                if let Some(set) = past_first_set(prim, &rows, v) {
+                    return Err(refuse("influences_unread", format!("{here}/attributes/{set}"),
+                        format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the 4 of JOINTS_0 and WEIGHTS_0 that a skin holds; JOINTS_1 and WEIGHTS_1 aren't read")));
+                }
+            }
         }
-        triangles += held;
+        let times = match planted("probe-counts-instances") {
+            true => placing[m],
+            false => 1,
+        };
+        counts.triangles += held * times;
+        counts.vertices += mesh_vertices * times;
         let name = mesh
             .get("name")
             .and_then(Value::as_str)
             .map_or_else(|| m.to_string(), str::to_string);
-        meshes.push(json!({"name": name, "triangles": held}));
+        meshes.push(json!({"name": name, "triangles": held, "uv_sets": uv_sets, "vertex_colors": vertex_colors}));
     }
     let scene = doc.get("scene").and_then(Value::as_u64).unwrap_or(0);
     let roots = match doc.pointer(&format!("/scenes/{scene}/nodes")) {
@@ -485,7 +562,7 @@ fn probed(
                 .collect::<Vec<_>>())
         }
     };
-    let im = import_from(&doc, &bin, sha, &roots, read).map_err(|f| {
+    let im = import_from(&doc, bin, sha, &roots, read).map_err(|f| {
         let r = refusal_of(&f);
         match r.path.starts_with("/images/") {
             true => refuse("unreadable_image", r.path, r.what),
@@ -501,18 +578,67 @@ fn probed(
             )
         })?;
     }
-    let mut report = report(
-        &doc,
-        sha,
-        &ids,
-        &im,
-        meshes,
-        [triangles, vertices, primitives],
-    );
+    let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    report["contents"] = json!(contents::admitted(&doc, scene as usize, &roots, &im));
+    report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
         dropped.push(json!({"input": e}));
     }
     Ok(report)
+}
+
+fn past_first_set(prim: &Value, rows: &[Rows], v: usize) -> Option<String> {
+    let attributes = prim.get("attributes").and_then(Value::as_object)?;
+    attributes
+        .iter()
+        .filter(|(name, _)| name.starts_with("WEIGHTS_") && name.as_str() != "WEIGHTS_0")
+        .find(|(_, a)| {
+            a.as_u64()
+                .and_then(|a| rows.get(a as usize)?.get(v))
+                .is_some_and(|w| w.iter().any(|x| *x != 0.0))
+        })
+        .map(|(name, _)| name.clone())
+}
+
+#[derive(Default)]
+struct Counts {
+    triangles: usize,
+    vertices: usize,
+    primitives: usize,
+    uv_sets: usize,
+    tangents: bool,
+    max_influences: usize,
+}
+
+fn texture_role(field: &str) -> &str {
+    match field {
+        "emission" => "emissive",
+        "normal_map" => "normal",
+        other => other,
+    }
+}
+
+fn textures(im: &Imported) -> Vec<Value> {
+    let mut seen = BTreeSet::new();
+    im.materials
+        .iter()
+        .flat_map(|m| {
+            let maps = m.params["maps"].as_object().into_iter().flatten();
+            let normal = m.params.get("normal_map").map(|v| ("normal_map", v));
+            let lobes = m.lobes.iter().map(|l| (l.output, &l.map));
+            maps.map(|(field, v)| (field.as_str(), v))
+                .chain(normal)
+                .chain(lobes)
+        })
+        .filter(|&(field, map)| seen.insert((texture_role(field), map["sha256"].as_str())))
+        .map(|(field, map)| {
+            let read = map["sha256"]
+                .as_str()
+                .and_then(|sha| im.images.iter().find(|(s, _)| s == sha))
+                .and_then(|(_, bytes)| picture::format_and_size(bytes));
+            json!({"role": texture_role(field), "size": read.map(|r| r.1), "format": read.map(|r| r.0)})
+        })
+        .collect()
 }
 
 fn report(
@@ -521,7 +647,7 @@ fn report(
     ids: &[String],
     im: &Imported,
     meshes: Vec<Value>,
-    [triangles, vertices, primitives]: [usize; 3],
+    counts: Counts,
 ) -> Value {
     let count = |k: &str| doc.get(k).and_then(Value::as_array).map_or(0, Vec::len);
     let nodes: Vec<Value> = doc
@@ -606,18 +732,23 @@ fn report(
         "probe": {"mesh": {
             "nodes": count("nodes"),
             "meshes": count("meshes"),
-            "primitives": primitives,
-            "triangles": triangles,
-            "vertices": vertices,
+            "primitives": counts.primitives,
+            "triangles": counts.triangles,
+            "vertices": counts.vertices,
             "bounds": bounds,
+            "uv_sets": counts.uv_sets,
+            "tangents": counts.tangents,
             "materials": count("materials"),
+            "textures": textures(im),
             "skins": count("skins"),
             "joints": joints,
+            "max_influences": counts.max_influences,
             "extensions_used": doc.get("extensionsUsed").cloned().unwrap_or(json!([])),
             "ids": nodes,
             "instances": instances,
             "animations": animations,
             "variants": im.variants,
+            "generator": doc.pointer("/asset/generator").and_then(Value::as_str),
         }},
     })
 }
@@ -646,7 +777,8 @@ pub fn held(
         .iter()
         .map(|b| match b.get("uri").and_then(Value::as_str) {
             Some(uri) if !uri.starts_with("data:") => read(&format!("{sha}/{uri}")),
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         })
         .collect();
     let mut clips = vec![String::new(); ids.len()];
@@ -665,14 +797,14 @@ pub fn held(
             let Some((node, path)) = target else { continue };
             let sampler = c.get("sampler").and_then(Value::as_u64);
             let s = sampler.and_then(|s| anim.pointer(&format!("/samplers/{s}")));
-            let rows = |k: &str| -> Result<Vec<Vec<f64>>, Fault> {
+            let rows = |k: &str| -> Result<Rows, Fault> {
                 let Some(i) = s.and_then(|s| s.get(k)?.as_u64()) else {
-                    return Ok(Vec::new());
+                    return Ok(Rows::default());
                 };
                 let kind = doc
                     .pointer(&format!("/accessors/{i}/type"))
                     .and_then(Value::as_str);
-                accessor_in(&doc, &bin, &ext, i as usize, width(kind).unwrap_or(1))
+                accessor_in(&doc, bin, &ext, i as usize, width(kind).unwrap_or(1))
             };
             let interpolation = s.and_then(|s| s.get("interpolation"));
             let line = format!(

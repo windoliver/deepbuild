@@ -323,15 +323,25 @@ pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
 /// #2248: `form` with each readout an output's `to` names holding the value it writes at `t`,
 /// alone: what a host that draws a scene's overlays from its form writes before it draws.
 pub fn readouts(form: &mut Value, t: i64) {
+    let mut drawn = Map::new();
+    readout_items(form, t, &mut drawn);
+    if let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) {
+        items.extend(drawn);
+    }
+}
+
+pub fn readout_items(form: &Value, t: i64, drawn: &mut Map<String, Value>) {
     let at = |(id, oid, item, each): (&str, &str, &str, bool)| {
         let array = form.pointer(&format!("/arrays/{id}.{oid}.value"));
         Some((item.to_string(), value_at(array.filter(|_| !each)?, t)))
     };
-    let values: Vec<(String, Value)> = outputs(form).filter_map(at).collect();
-    for (item, value) in values {
-        if let Some(params) = form.pointer_mut(&format!("/items/{item}/params")) {
-            params["value"] = value;
-        }
+    for (item, value) in outputs(form).filter_map(at) {
+        let own = drawn.get(&item).or_else(|| form.get("items")?.get(&item));
+        let Some(mut readout) = own.filter(|i| i.get("params").is_some()).cloned() else {
+            continue;
+        };
+        readout["params"]["value"] = value;
+        drawn.insert(item, readout);
     }
 }
 

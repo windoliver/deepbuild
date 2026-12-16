@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-motion/src/curve.rs": [
+    {
+      "find": ["        for _ in 0..BEZIER_STEPS {"],
+      "wrong": ["        for _ in 0..1 {"]
+    }
+  ]
+}

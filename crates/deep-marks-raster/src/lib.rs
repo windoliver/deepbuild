@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas_marks::animated;
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::modules::{self as modules, Run, StatusDrawing};
 use deep_canvas_marks::noise_fill::{self, NoiseFill};
 use deep_canvas_marks::path;
-use deep_canvas_marks::scene::{self, Fill, Mark, Palette, Record, Rgb, Slot, StatusMark};
+use deep_canvas_marks::scene::{self, Fill, Mark, Record, Rgb, Slot, StatusMark};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
-use deep_marks_vello::{brush, image, image_at, sampler, shape, Scopes};
+use deep_marks_vello::{brush, image, image_at, pixel_text, sampler, shape, Scopes};
 use deep_text::{Align, Role, Shaper, Spec};
 use serde_json::json;
 use serde_json::{Map, Value};
@@ -450,6 +451,7 @@ pub struct Painted {
     pub status: Option<Arc<StatusDrawing>>,
     pub size: [f64; 2],
     pub camera: Option<deep_canvas_marks::drawn::View>,
+    pub evaluated: Option<(Arc<deep_canvas_motion::program::Program>, i64)>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -642,16 +644,38 @@ impl Renderer {
         Renderer { corner, ..self }
     }
 
-    /// `doc` evaluated at `t` and its draw list, with every image decoded.
+    /// `doc` evaluated at `t` and its draw list in `look`'s theme the document names, with every image decoded.
     pub fn prepare(
         &mut self,
         doc: &Map<String, Value>,
         t: i64,
-        palette: &Palette,
+        look: &Look,
+        record: &Record,
+        evidence: &(impl Source + ?Sized),
+    ) -> Result<Drawn, Unfit> {
+        let theme = deep_canvas_marks::look::document_theme(doc);
+        let palette = &look.palette(theme);
+        let ty = look.type_of(theme);
+        self.prepare_typed(
+            doc,
+            t,
+            (palette, ty),
+            look.status.as_ref(),
+            record,
+            evidence,
+        )
+    }
+
+    pub fn prepare_typed(
+        &mut self,
+        doc: &Map<String, Value>,
+        t: i64,
+        (palette, ty): (&scene::Palette, &scene::Type),
         status: Option<&deep_canvas_marks::look::Status>,
         record: &Record,
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
+        let theme = deep_canvas_marks::look::document_theme(doc);
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
@@ -659,9 +683,16 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
-        let frame =
-            scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
-        let marks = scene::status_marks(doc, &items, record, status, palette)
+        let frame = scene::frame_planted(
+            doc,
+            &items,
+            (palette, ty),
+            record,
+            1.0,
+            scene::Planted::None,
+        )
+        .or_else(|r| unfit(r.code, r.path))?;
+        let marks = scene::status_marks(doc, &items, record, (status, theme), palette)
             .or_else(|r| unfit(r.code, r.path))?;
         let status = Arc::new(modules::status_drawing(
             marks,
@@ -672,10 +703,9 @@ impl Renderer {
         ));
         let (images, pictures) = decode_all(&frame, evidence, &self.videos)?;
         self.keep(&pictures);
-        // Each text mark's font names a role the shaper bundles.
         for drawn in frame.layers.iter().flat_map(|l| &l.marks) {
             if let Mark::Text { item, spec, .. } = &drawn.mark {
-                if Role::parse(&spec.font).is_none() {
+                if Role::parse(&spec.font).is_none() && spec.pixel().is_none() {
                     return unfit("out_of_range", format!("items/{item}/params/font"));
                 }
             }
@@ -920,6 +950,7 @@ impl Renderer {
 
     fn mark(&mut self, ctx: &mut RenderContext, mark: &Mark, drawn: &Drawn, at: Affine) {
         match mark {
+            Mark::Text { spec, .. } if spec.pixel().is_some() => pixel_text(ctx, mark),
             Mark::Rect {
                 bounds,
                 radius,
@@ -1050,9 +1081,9 @@ impl Renderer {
                 };
                 let shaped = self.shaper.shape(&Spec {
                     text: &spec.text,
-                    family: role.family(),
-                    fallback: &[],
-                    lang: None,
+                    family: spec.family.unwrap_or(role.family()),
+                    fallback: &spec.fallback,
+                    lang: spec.lang.as_deref(),
                     size: spec.size as f32,
                     weight: spec.weight,
                     line_height: spec.columns_line_height(),
@@ -1105,6 +1136,12 @@ impl Renderer {
                     .keys
                     .get(item)
                     .zip(drawn.pictures.store.as_ref());
+                let whole = match (drawn.images.get(item), still) {
+                    (Some(frame), _) => [u32::from(frame.width()), u32::from(frame.height())],
+                    (None, Some((key, _))) => [key.crop[2], key.crop[3]],
+                    (None, None) => [0, 0],
+                };
+                let tile = (*tile).map(|t| t.sized(whole));
                 // #2039: a nine-part frame draws each part of its cell; any other image, itself.
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
                     let (source, shown, cut) = match (drawn.images.get(item), still) {
@@ -1156,15 +1193,7 @@ impl Renderer {
                     };
                     // #499: a crop (image px) is the part of the picture the box shows.
                     let to = fit.fitted(part.to, shown);
-                    image_at(
-                        ctx,
-                        pixmap.clone(),
-                        sampler,
-                        cut,
-                        to,
-                        part.over,
-                        part.repeat,
-                    );
+                    image_at(ctx, pixmap.clone(), sampler, cut, to, &part);
                 }
                 ctx.set_transform(at);
             }

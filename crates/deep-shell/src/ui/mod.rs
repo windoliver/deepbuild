@@ -22,6 +22,7 @@ mod element;
 mod events;
 mod executor;
 pub mod frame_link;
+pub mod frame_log;
 mod geometry;
 mod global_state;
 pub mod glyph_tiles;
@@ -44,6 +45,7 @@ mod observe;
 mod pacing;
 mod painted;
 mod path;
+pub mod path_atlas;
 pub mod platform;
 pub mod presentation;
 mod prompt;
@@ -51,7 +53,7 @@ mod render;
 mod requests;
 mod scene;
 pub mod snapshots;
-pub use path::{EmptyPath, FillOptions, FillRule, Path, PathBuilder, PathStyle};
+pub use path::{Corner, EmptyPath, FillOptions, FillRule, Path, PathBuilder, PathStyle};
 mod style;
 mod styled_text;
 mod svg;
@@ -113,7 +115,10 @@ pub use events::{
 pub use executor::{BackgroundExecutor, Dispatcher, ForegroundExecutor, Task};
 pub use geometry::*;
 pub use global_state::GlobalState;
-pub use headless::{HeadlessAppContext, PlatformTextSystem, Screenshot, ScreenshotPixel};
+pub use headless::{
+    headless_context, headless_context_with, HeadlessAppContext, PlatformTextSystem, Screenshot,
+    ScreenshotPixel,
+};
 pub use img::{img, ImageCache, ImageCacheError, ImageSource, Img, Resource};
 pub use keys::{
     Action, KeyBinding, KeyBindingContextPredicate, KeyContext, Keymap, Keystroke, Modifiers,

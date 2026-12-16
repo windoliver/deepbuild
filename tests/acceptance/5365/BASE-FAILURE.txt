@@ -1,0 +1,76 @@
+Issue #5365's blind suite at the base b4a77674874a1fb32e95aedc2ff9b5a1c6868fe4, on a Mac17,10 (Apple M5 Max, 18 cores),
+a reference Mac the record holds a reading of, Dec 15, 2026. Loads are the 1-, 5- and 15-minute load (sysctl vm.loadavg).
+Other builds shared the machine.
+
+The base lacks the two [[test]] entries (README: Wiring). For these runs two untracked one-line files in
+crates/deep-logic/tests/ include!-d chains.rs and unchanged.rs; they were deleted afterwards.
+
+Build: sh scripts/lease cargo test --locked -p deep-logic --test acceptance_5365_chains --test acceptance_5365_unchanged --no-run
+(CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, the worktree's own target/). scripts/lease found no built CLI, so the
+build ran under the throttle's build grant with no lease. Requested 2026-12-15T08:58:11Z (load 29.35 24.51 18.32),
+ended 09:09:59Z (load 66.74 41.45 28.19), exit 0:
+
+    Finished `test` profile [unoptimized] target(s) in 3m 05s
+
+Both files compiled with no warning.
+
+1. node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5365_unchanged -- --nocapture
+   Requested 09:10:08Z (load 65.18 41.94 28.52), ended 09:17:30Z (load 23.92 28.11 26.69).
+   BLOCKED, as it must be with no recording yet, after it printed the recording line:
+
+    BLOCKED: #5365.5c0bb7ec: the merge base's recording ~/dev/claude-worktrees/…/tests/acceptance/5365/base.json reads: No such file or directory (os error 2)
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s
+
+   base.json is that line, with "commit": "b4a77674874a1fb32e95aedc2ff9b5a1c6868fe4" added, one program a line:
+   300 programs, with fuel from 63 to 819,460 a run.
+
+2. node scripts/throttle.mjs test --wait 60 -- cargo test --locked --no-fail-fast -p deep-logic --test acceptance_5365_unchanged --test acceptance_5365_chains -- --nocapture
+   Requested 09:17:48Z (load 27.99 28.74 26.95), granted about 09:30:58Z, ended 09:31:01Z (load 17.41 20.41 23.19).
+
+   acceptance_5365_chains: FAIL, as it must at the base, naming each chain above the record with its reading:
+
+    #5365.058838c2: on a Mac17,10 (18 cores), against the record's 0.25 ns a fuel unit in the app (the record rests on Mac17,10):
+      i32x4.add: 0.235 ns a fuel unit (0.471 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      i16x8.add_sat_s: 0.349 ns a fuel unit (0.698 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      f32x4.sub: 0.542 ns a fuel unit (1.627 ns a level, 3 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      f32x4.nearest: 0.834 ns a fuel unit (1.667 ns a level, 2 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      f32x4.div: 0.876 ns a fuel unit (2.627 ns a level, 3 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      i32x4.dot_i16x8_s: 0.392 ns a fuel unit (1.175 ns a level, 3 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      i8x16.all_true after i32x4.splat: 0.630 ns a fuel unit (3.778 ns a level, 6 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      i32x4.extract_lane 0 after i32x4.splat: 0.386 ns a fuel unit (2.314 ns a level, 6 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+      i64x2.mul: 0.232 ns a fuel unit (2.321 ns a level, 10 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 17.4 to 17.4
+    #5365.058838c2: each nested dependent chain of a vector instruction ADR 0094 measured runs at no more than the record's 0.25 ns a fuel unit, which the step ceiling divides by; above it on a Mac17,10:
+      i16x8.add_sat_s: 0.349 ns a fuel unit …
+      f32x4.sub: 0.542 ns a fuel unit …
+      f32x4.nearest: 0.834 ns a fuel unit …
+      f32x4.div: 0.876 ns a fuel unit …
+      i32x4.dot_i16x8_s: 0.392 ns a fuel unit …
+      i8x16.all_true after i32x4.splat: 0.630 ns a fuel unit …
+      i32x4.extract_lane 0 after i32x4.splat: 0.386 ns a fuel unit …
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
+
+   Every class 2 chain reads above the record at the base's 2 units, as the issue says: f32x4.sub 0.542, f32x4.nearest
+   0.834, f32x4.div 0.876, i32x4.dot_i16x8_s 0.392. Two chains the class 2 recalibration alone doesn't reach also read
+   above it: i16x8.add_sat_s (class 1, 1 unit) at 0.349, and both moves between lanes and scalars (class 3, 3 units
+   each) at 0.630 and 0.386. i32x4.add (class 1) at 0.235 and i64x2.mul (class 9) at 0.232 read within it, by 6% and 7%.
+
+   The base charges class 2 2 units, which is what the twin vector-float-two-units plants, so this run shows how that
+   twin fails: naming f32x4.sub, f32x4.nearest, f32x4.div and i32x4.dot_i16x8_s with their readings. The twin itself
+   sets a Faults field the base lacks (vector_float_two_units), so it was not laid here.
+
+   acceptance_5365_unchanged: PASS at the base against base.json, as it must be:
+
+    test criterion_5c0bb7ec_every_seeded_program_without_a_vector_instruction_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+Twin scalar-float-one-unit (criterion 2): its line laid after rewrite_as's signature in a temporary edit of
+crates/deep-canvas-sandbox/src/rewrite.rs (restored afterwards with git checkout), rebuilt the same way (37.8 s, ended
+09:32:06Z, load 17.24 19.70 22.71), then one test grant, requested 09:32:06Z, ended 09:36:53Z (load 15.47 18.27 21.28):
+
+    node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5365_unchanged
+    #5365.5c0bb7ec: 235 of 300 programs without a vector instruction rewrite to other bytes or are charged other fuel than on the merge base ("b4a77674874a1fb32e95aedc2ff9b5a1c6868fe4"):
+      seeded program 0: the merge base {… "provider":{"rewritten":"008eea83…","fuel":155}, "logic":{"rewritten":"5d4b015c…","fuel":156}}, now {… "provider":{"rewritten":"2e4bcc90…", …}}
+      …
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+
+   FAIL, as it must, by seed; the other 65 seeds keep their bytes and fuel on it.

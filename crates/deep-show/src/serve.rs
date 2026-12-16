@@ -81,6 +81,7 @@ enum Plant {
     InsertDropped,
     /// Text another app inserts goes straight to the program.
     InsertTypedStraight,
+    StatusHost(&'static str),
 }
 
 /// One frame for the host: the program's bytes, or a query, which reads every byte before it.
@@ -367,6 +368,7 @@ impl Serve {
             Some(Some("insert_dropped")) => Plant::InsertDropped,
             Some(Some("insert_typed_straight")) => Plant::InsertTypedStraight,
             Some(Some("scrollback_in_rows")) => Plant::ScrollbackInRows,
+            Some(Some(p)) => Plant::StatusHost(crate::host::PLANTED.into_iter().find(|h| *h == p)?),
             _ => return None,
         };
         Some(Serve {
@@ -418,7 +420,7 @@ impl Serve {
             "seam" => self.seam(c),
             "raw_input" => self.raw_input(c),
             "stream_stats" => self.stats(c),
-            "cells" | "rows" | "cell" => {
+            "cells" | "rows" | "cell" | "status_records" => {
                 let Some(t) = s("terminal") else { return bad() };
                 let mut q = c.clone();
                 q.insert("q".into(), json!(name));
@@ -536,6 +538,7 @@ impl Serve {
             Plant::RepliesSecret | Plant::RepliesInSt => host_args.push("answers".into()),
             Plant::QueriesDropped => host_args.push("queries_dropped".into()),
             Plant::ScrollbackInRows => host_args.push("scrollback_in_rows".into()),
+            Plant::StatusHost(p) => host_args.push(p.into()),
             _ => {}
         }
         let host = Command::new(std::env::current_exe().unwrap_or_default())
@@ -788,8 +791,8 @@ impl Serve {
     }
 
     /// The host's answers: `A n` for bytes applied, `R <hex>` for its answers to the program's
-    /// queries, written to the program as they come, `S <hex>` for a program-status report,
-    /// kept as a reading on the terminal's session, `C <end>` for a clipboard read only the
+    /// queries, written to the program as they come, `S <hex>` for a program-status report the
+    /// host kept, `<state>;<reading>`, kept as a reading on the terminal's session, `C <end>` for a clipboard read only the
     /// planted host reports, and one JSON line per query.
     fn spawn_host_reader(
         &self,
@@ -1391,16 +1394,11 @@ fn record_events(path: &str) -> Vec<Value> {
     read().unwrap_or_default()
 }
 
-/// A program-status report (`state[;text]`) as a reading on its session in the record: a signal
-/// only, never a state. The planted twin also sets the session's state from it.
+/// A program-status report the host kept (`<state>;<reading>`, #2615) as a reading on its session
+/// in the record: a signal only, never a state. The planted twin also sets the session's state.
 fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: bool) {
-    // A reading is a line on the session's row: its first 200 characters.
-    let report: String = report.chars().take(200).collect();
-    let (state, text) = report.split_once(';').unwrap_or((&report, ""));
-    let reading = match text {
-        "" => format!("its terminal's program reports {state}"),
-        t => format!("its terminal's program reports {state}: {t}"),
-    };
+    let (state, reading) = report.split_once(';').unwrap_or(("", report));
+    let reading = reading.to_string();
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);

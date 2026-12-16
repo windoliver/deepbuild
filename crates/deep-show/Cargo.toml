@@ -65,6 +65,10 @@ test-physics-shapes-empty = ["test-leave-out-physics"]
 test-leave-out-motion = []
 # Issue #207: the app with no input backend that reads motion@1.
 test-leave-out-motion-backend = []
+# Issue #1186: camera.clip, hands@1's test camera, for test builds; a release build refuses it.
+camera-clip = []
+# Issue #1186: the app with no backend that reads hands@1.
+test-leave-out-camera-backend = []
 test-ease-in-motion = []
 test-ease-renumbered = []
 # Issue #225: the planted motion module that fills follow_stream in constraint@1 itself; built
@@ -317,6 +321,13 @@ test-export-target-in-media = []
 # #308: the full set without the input module, and the test control kind test.dial.
 test-leave-out-input = []
 test-control-kind = []
+test-input-ladder-kind = []
+test-data-ladder-kind = []
+test-cells-ladder-kind = []
+test-motion-ladder-kind = []
+test-physics-ladder-kind = []
+test-effects-ladder-kind = []
+test-net-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.
@@ -418,6 +429,7 @@ miniz_oxide = "0.9"
 crc32fast = "1"
 # Issue #1635: the exr target's fidelity reader, which reads each written OpenEXR back apart from its writer.
 exr = { version = "=1.74.3", default-features = false }
+meshopt = "0.7"
 # Issue #1042: a web bundle's faces are subset to the glyphs the piece's text can show, by the
 # subsetter of the font crates the shaper reads faces with, which renumbers glyphs and closes them
 # over the layout tables; read-fonts is its own version of the reader, for the sets it takes.
@@ -456,7 +468,34 @@ deep-shell = { path = "../deep-shell" }
 objc2 = "0.6"
 raw-window-handle = "0.6"
 # Issue #1551: the pointer move a `wake` posts at a point (NSPoint); already in the lockfile.
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSArray", "NSData", "NSDictionary", "NSError", "NSString", "NSValue", "NSURL", "NSAutoreleasePool"] }
+# Issue #1186: hands@1's backend, Vision's hand-pose request on the camera's frames and camera.clip's.
+objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRequestHandler", "VNObservation", "VNDetectHumanHandPoseRequest", "VNDetectedPoint", "VNGeometry", "VNTypes", "objc2-core-video", "objc2-core-graphics", "objc2-core-media", "objc2-image-io", "objc2-core-foundation"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAsset", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrack", "AVMediaFormat", "objc2-core-media", "objc2-core-video"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "CMSync", "CMTime", "CMFormatDescription", "objc2-core-video"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageProperties"] }
+
+# Issue #2658: the acceptance tests, written blind in tests/acceptance/2658 (README there).
+[[test]]
+name = "acceptance_2658_render_back_heap"
+path = "../../tests/acceptance/2658/render_back_heap.rs"
+
+[[test]]
+name = "acceptance_2658_motion_program"
+path = "../../tests/acceptance/2658/motion_program.rs"
+
+[[test]]
+name = "acceptance_2658_presented_faces"
+path = "../../tests/acceptance/2658/presented_faces.rs"
+
+[[test]]
+name = "acceptance_2658_redraft_ac2a_motion_per_size"
+path = "../../tests/acceptance/2658-redraft-ac2a/motion_per_size.rs"
+
+[[test]]
+name = "acceptance_2658_redraft_ac2b"
+path = "../../tests/acceptance/2658-redraft-ac2b/compiles_per_size.rs"
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
 [[test]]
@@ -467,3 +506,8 @@ path = "../../tests/acceptance/1414/render_back.rs"
 name = "acceptance_1414_kit"
 path = "../../tests/acceptance/1414/kit.rs"
 required-features = ["test-kit-gpu-pass"]
+
+# Issue #1902: the acceptance test, written blind in tests/acceptance/1902.
+[[test]]
+name = "acceptance_1902_manifests"
+path = "../../tests/acceptance/1902/manifests.rs"

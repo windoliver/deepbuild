@@ -1,0 +1,36 @@
+The #5516 suite at base commit 24996ee784c06b729f3fd7d01988ed98e7567186 (no implementation of #5516), on 2026-12-13,
+on the Linux Spark (20 cores, shared with other sessions), with Google Chrome at /usr/bin/google-chrome, headless, with
+WebGPU. The player became ready in every test, so none is BLOCKED.
+
+What ran, once, in systemd unit b5516 (MemoryMax=24G, tests on cores 4-15), from <checkout>:
+
+  git fetch origin 'refs/player/*:refs/player/*'
+  taskset -c 0-3 scripts/lease npm ci                                                  (14 min with the grant wait)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/5516/tsconfig.json          (exit 0)
+  taskset -c 0-3 scripts/lease env -u CARGO_MAKEFLAGS cargo build --locked --bin deep-show -j 2   (cold, 85 min)
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    taskset -c 4-15 node node_modules/vitest/vitest.mjs run --root tests/acceptance/5516 --no-file-parallelism
+
+Result: Test Files 3 failed (3); Tests 4 failed (4); Duration 230.35 s. The first test's time includes building #544's
+assembler. No test passes. Each one fails at an assertion about behaviour the issue adds. None fails from a crash, a
+missing build or a helper.
+
+ac1-pad-lost-while-held.test.ts: 1 failed of 1
+  At 30, 60 and 120 Hz alike: "the track at step 30, where pad 0 is first observed missing, holds nothing; want
+  exactly one release of jump, one left stick (0, 0) and one r2 trigger 0" and "the track holds 0 releases of jump;
+  want one". The press at step 6, the stick and trigger entries at step 6 and the repeats at steps 15, 21 and 27 are
+  all there. The base's poll skips the missing slot, which leaves the planted-skip twin's stale state.
+
+ac2-other-holds-survive.test.ts: 1 failed of 1
+  "the W key held from step 8 writes no press of walk before step 30" and "walk ... is released at nothing": the
+  base web player reads no key for an actions control. The test's other checks hold at the base: guard is released
+  once, at step 50, and losing the neutral pad 2 at step 40 writes nothing. The track also shows the lost pad's
+  repeats continuing (steps 33, 39, ... 69) while pad 1 keeps the poll running.
+
+ac3-reused-slot.test.ts: 2 failed of 2
+  Live run, at 30, 60 and 120 Hz alike: "the replacement's first sample at step 60 ... writes {step 60, value
+  {"trigger":"r2","value":0}}; want exactly one press of jump and one left stick (64, 0)". The slot's stale samples
+  mean the replacement's held south and tilt register as no change, and its r2 at 0 as the end of the old pull.
+  Replay test: it fails in its live part at the same check, and at "the held levels after the loss and before the
+  replacement are {"jump":1,"left":[64,0],"r2":32767}; want jump 0, the left stick (0, 0) and r2 0". The base never
+  reached the replay export or the comparison of the replay with the live run.

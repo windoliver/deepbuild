@@ -76,7 +76,7 @@ impl Hub<'_> {
             return json!({"output": output, "entry": entry, "read": true});
         }
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session();
+        let mut session: DocSession = self.new_session(&document);
         session.load(&mut sched, &document);
         let (rgba, size) =
             match self.export_frame(&mut sched, &mut session, &document, t, None, true) {

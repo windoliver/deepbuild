@@ -10,6 +10,7 @@
 mod access;
 mod ask;
 mod audio;
+mod backends;
 mod bake;
 mod base64;
 mod call_fields;
@@ -39,6 +40,7 @@ mod film_operator;
 mod film_viewer;
 mod films;
 mod forms;
+mod formula;
 mod frames;
 mod function;
 mod gate;
@@ -151,11 +153,13 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use backends::seam_backends;
 use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
-    flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
-    Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot, Startup, Via,
+    flicks, record_objects, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include,
+    Panel, PatchCall, Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot,
+    Startup, Via,
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
@@ -312,12 +316,6 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
     })
 }
 
-/// A call's backend: one of the kit's.
-fn backend(c: &Map<String, Value>) -> Option<String> {
-    let b = c.get("backend")?.as_str()?;
-    kit::BACKENDS.contains(&b).then(|| b.to_string())
-}
-
 /// Who a call acts as: an agent's session or `deep show` from a process tree, or no one.
 fn acting(c: &Map<String, Value>) -> Option<Option<Via>> {
     match (c.get("session"), c.get("peer")) {
@@ -338,6 +336,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
     }
     if let Some(p) = ports::parse_call(name, c) {
         return Some(Call::Ports(Box::new(p)));
+    }
+    if let Some(h) = input::hands::session::parse_call(name, c) {
+        return Some(Call::Ring(Box::new(ring::RingCall::Hands(Box::new(h)))));
     }
     let doc = || Some(c.get("doc")?.as_str()?.to_string());
     let time = |key: &str, default: i64| -> Option<i64> {
@@ -523,7 +524,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
         "export_plan" => return Some(Call::ExportPlan),
-        "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
+        "geometry" | "projected" => return geometry::projected::call(name, c),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
@@ -588,7 +589,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return Some(Call::Kinds(Value::Object(args)));
         }
         "sandbox" => return Some(Call::Sandbox),
-        "piece_checks" | "compiles" => return Some(Call::Count(name.into())),
+        "piece_checks" | "compiles" | "heap_asked" | "motion_compiles" | "font_collections" => {
+            return Some(Call::Count(name.into()))
+        }
         "provided" => return Some(Call::Provided(c.get("doc")?.as_str()?.to_string())),
         "validate" => {
             return Some(Call::Validate {
@@ -709,7 +712,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         // #854's perf lane reads the core directly, bound to no session or plug-in: the summary or a
         // paged read. Every other deep_query is #411's, the agent's or a check plug-in's.
         "deep_query" if c.get("session").is_some() || c.get("plugin").is_some() => {
-            return query_call(c).map(|q| Call::SceneQuery(Box::new(q)));
+            return query::pixels(c).or_else(|| query_call(c).map(Box::new).map(Call::SceneQuery));
         }
         "deep_query" => {
             let page = match c.get("page") {
@@ -768,6 +771,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
+        "formula" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {
@@ -795,14 +799,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden" => {
             return Some(Call::Golden {
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "record" => {
             return Some(Call::Record {
                 via: acting(c)?,
                 fixture: c.get("fixture")?.as_str()?.to_string(),
-                backend: backend(c)?,
+                backend: kit::backend(c)?,
             })
         }
         "goldens" => {
@@ -907,7 +911,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             })
             .collect::<Option<_>>()?,
     };
-    let size = px_size(c.get("size"), |n| (1..=8192).contains(n))?;
     let show = Box::new(Show {
         via,
         doc: c.get("doc")?.as_str()?.to_string(),
@@ -919,9 +922,10 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         },
         removes: strings(c.get("removes"))?,
         t: optional(c.get("t"), |t| flicks(t.as_str()?))?.unwrap_or(0),
-        size,
+        size: px_size(c.get("size"), |n| (1..=8192).contains(n))?,
         include,
         check: optional(c.get("check"), Value::as_bool)?.unwrap_or(false),
+        dry_run: optional(c.get("dry_run"), Value::as_bool)?.unwrap_or(false),
         claim: optional(c.get("claim"), |h| Some(h.as_str()?.to_string()))?,
     });
     // #411: a diagnostic mode, one of the closed list.
@@ -935,20 +939,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
 }
 
 /// The record's objects by handle, as an input's `record` object gives them.
-fn record_objects(input: &Map<String, Value>) -> Option<BTreeMap<String, RecordObject>> {
-    entries(input, "record", |o| {
-        Some(RecordObject {
-            session: match o.get("session")? {
-                Value::Null => None,
-                v => Some(v.as_str()?.to_string()),
-            },
-            state: optional(o.get("state"), |s| Some(s.as_str()?.to_string()))?,
-            value: optional(o.get("value"), Value::as_f64)?,
-            as_of: optional(o.get("as_of"), Value::as_i64)?,
-        })
-    })
-}
-
 fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     let sessions = entries(input, "sessions", |s| {
         let p = s.get("process")?.as_object()?;
@@ -1035,7 +1025,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     Some(placement::Display {
                         uuid: d.get("uuid")?.as_str()?.to_string(),
                         bounds: rect(d.get("bounds"))?,
-                        // At least one flick per frame.
                         refresh_hz: d
                             .get("refresh_hz")?
                             .as_i64()
@@ -1170,24 +1159,24 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
-                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p)
+                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p) || *p == input::VIEW_SKIPS_INSTANCES
                 // #540's in the input module's point control and scene3d's pointer math.
-                || deep_canvas_input::point::PLANTED.contains(p)
+                || deep_canvas_input::point::PLANTED.contains(p) || *p == query::FRAME_SKIPS_NEEDED_OP
                 // #542's in the text field and the scroll control's router.
-                || deep_canvas_input::text::PLANTED.contains(p)
-                || deep_canvas_input::scroll::PLANTED.contains(p)
+                || deep_canvas_input::text::PLANTED.contains(p) || fields::pad::PLANTED.contains(p)
+                || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
-                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
+                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST || *p == deep_canvas_marks::in_place::SKIPS_TIMED
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
                 || deep_net::Planted::named(p).is_some()
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
                 || *p == deep_canvas_marks::entries::FIT_SKIPS_ENTRIES
-                || entries::PLANTED.contains(p)
+                || entries::PLANTED.contains(p) || frames::disclosure::PLANTED.contains(p)
                 || deep_net::PLANTED.contains(p)
                 || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
                 // #265's trail that keeps the points a copy read from predicted steps.
@@ -1199,9 +1188,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #548's deep_query region map that lays the reads out by name.
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
-                || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED || maps::imports::PLANTED.contains(p)
+                || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
+                || caption_design::PLANTED.contains(p) || screen::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1238,6 +1227,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reply_without_digest" => Planted::ReplyWithoutDigest,
                 "reads_wasm_bytes" => Planted::ReadsWasmBytes,
                 "start_on_at_first_frame" => Planted::StartOnAtFirstFrame,
+                "prove_reads_current_choice" => Planted::ProveReadsCurrentChoice,
+                "hatch_seed_follows_playback" => Planted::HatchSeedFollowsPlayback,
                 "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
                 "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
                 "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
@@ -1309,6 +1300,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
                 "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "keeps_first_size_program" => Planted::KeepsFirstSizeProgram,
+                "render_back_draws_unplayed" => Planted::RenderBackDrawsUnplayed,
                 "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
                 "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,
@@ -1454,10 +1447,11 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "ladder_pinned_top" => Planted::LadderPinnedTop,
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
                 "beside_panics" => Planted::BesidePanics,
-                other => terminal::planted(other)?,
+                other => terminal::planted(other).or_else(|| hub::session_planted(other))?,
             }),
         },
     };
@@ -1698,19 +1692,9 @@ fn read_line(line: &str) -> Option<(Map<String, Value>, Scenario)> {
 
 mod answer;
 use answer::*;
+mod screen;
+use screen::screen;
 mod canvas_side;
-
-#[cfg(target_os = "macos")]
-fn screen(scenario: &Scenario, startup: &Startup, out: &str, t: i64, scale: f64) -> Value {
-    let mut hub = hub::Hub::new(scenario, startup);
-    let replies = hub.run_calls();
-    window::draw(&mut hub, replies, out, t, scale)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn screen(_: &Scenario, _: &Startup, _: &str, _: i64, _: f64) -> Value {
-    json!({"ok": false, "code": "unsupported_platform"})
-}
 
 /// `live` (#376): the screen-reader smoke run's window, on macOS; with a `live` object (#140),
 /// the window paced, watched, read back and played to as it asks. The run keeps its scenario
@@ -1765,8 +1749,7 @@ fn build_set() -> BuildSet {
     }
 }
 
-/// Whether this build holds a test canvas module: a test build, which logs every read every
-/// operator makes (#387).
+/// Whether this build holds a test canvas module: a test build logs every operator's read (#387).
 const TEST_BUILD: bool = cfg!(any(
     feature = "test-a",
     feature = "test-preview",
@@ -1880,7 +1863,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
         ]);
     }
     if set >= BuildSet::R2 {
-        // Issue #402: the cell grid, on the text module.
         out.push(deep_canvas_cells::module::module());
         // Issue #421: `test-scene3d-tie-by-order` holds the planted implementation in its place.
         #[cfg(feature = "test-scene3d-tie-by-order")]
@@ -2061,7 +2043,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_input::module::with_test_kind("");
         }
     }
-    out.extend(test_registries::modules());
+    test_registries::extend(&mut out);
     #[cfg(feature = "test-leave-out-look")]
     out.retain(|m| m.manifest.name != "look");
     #[cfg(feature = "test-leave-out-text")]
@@ -2179,35 +2161,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_motion::module::renumbered();
         }
     }
-    out
-}
-
-/// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
-/// interface the seal holds beside the build set's canvas modules (#185), and under
-/// `test-gpu-second-backend` a second GPU backend beside the first, which the seal refuses.
-fn seam_backends() -> Vec<Module> {
-    use deep_canvas_seams::module;
-    #[allow(unused_mut)]
-    let mut out = vec![
-        module("fonts", "seam.fonts", deep_text::FONTS),
-        module(
-            "cpu",
-            "seam.cpu",
-            deep_canvas_seams::cpu(std::env::consts::ARCH),
-        ),
-        module("headless", "seam.headless", deep_canvas_seams::HEADLESS),
-        module("gpu", "seam.gpu", deep_gpu::seam::BACKEND),
-        module("network", "seam.network", deep_relay::macos::BACKEND),
-    ];
-    #[cfg(feature = "test-gpu-second-backend")]
-    out.push(module(
-        "gpu",
-        "seam.gpu.second",
-        deep_canvas_seams::Backend {
-            name: "wgpu-metal-second",
-            version: deep_gpu::seam::BACKEND.version,
-        },
-    ));
     out
 }
 
@@ -2458,6 +2411,7 @@ fn main() {
         "test-encode-tool" => std::process::exit(export::test_tools::run(&args[1..])),
         // #162: this binary's copy as the Lottie export's reference reader.
         "lottie-reader" => std::process::exit(deep_lottie_reader::serve(&args[1..])),
+        "hands" => std::process::exit(input::hands::command(&args[1..])),
         _ => {}
     }
     let stdout = io::stdout();

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: each file builds deep-show (ac1 and ac5 also deep-gpu) with cargo into the checkout's target folder, and each export runs the Khronos glTF Validator from the checkout's node_modules", "timed": [], "slow": ["ac1-house.test.ts", "ac4-counts.test.ts", "ac5-fixture.test.ts"] }

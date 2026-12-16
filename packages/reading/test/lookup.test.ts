@@ -125,3 +125,35 @@ test('words find your prompt, the agent\'s message, a call\'s command, a path it
     after.close();
   }
 });
+
+test('lookup stops reading transcripts at 50 eligible messages in newest session order, with or without the index', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lookup-limit-'));
+  dirs.push(dir);
+  const { record, put } = await recordIn(dir);
+  const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: () => t });
+  const capture = evidence.connect({ role: 'deepbuild', via: 'capture' });
+  for (const session of ['a1', 'b2', 'c3']) {
+    await started(put, dir, session, 'claude-code', 'main');
+    const lines = ['retries', 'retrying', ...Array<string>(30).fill('retry')].map((content, i) =>
+      JSON.stringify({ type: 'user', uuid: `${session}m${i}`, message: { role: 'user', content } }));
+    const stored = await capture.put({ bytes: Buffer.from(lines.join('\n') + '\n'), kind: 'transcript', source: 'claude-code', redaction: 'complete', license: { name: 'own', allows: [] } });
+    if (stored.status !== 'stored') throw Error('the transcript was not stored');
+    await put({ writer: 'core', session }, 'transcript.archived', { session: `session:${session}`, evidence: stored.evidence.sha256 });
+  }
+  const first = (session: string, count: number) => Array.from({ length: count }, (_, i) => `session:${session}#${session}m${i + 2}`);
+  const expected = [...first('c3', 30), ...first('b2', 20)];
+  for (const indexed of [false, true]) {
+    if (indexed) await record.indexTranscripts();
+    await record.sync();
+    let reads = 0;
+    const readers = transcriptReaders.map((reader) => ({ start() { reads++; return reader.start(); } }));
+    const reader = openRecordReader({ path: join(dir, 'ledger.db'), evidence, readers });
+    try {
+      expect((await lookup(reader, 'retry')).hits.map((hit) => hit.handle)).toEqual(expected);
+      expect(reads / readers.length).toBe(2);
+      expect((await lookup(record, 'retry')).hits.map((hit) => hit.handle)).toEqual(expected);
+    } finally {
+      reader.close();
+    }
+  }
+});

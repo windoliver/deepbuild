@@ -20,11 +20,14 @@ use std::rc::Rc;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+#[cfg(target_os = "linux")]
+use crate::linux::Part;
 use crate::pipe::Pipe;
 use crate::{mov, mp4, refused, Job, Planted};
+mod aac;
 mod wide;
 
-fn error(e: impl ToString) -> Value {
+pub(crate) fn error(e: impl ToString) -> Value {
     json!({"error": e.to_string()})
 }
 
@@ -50,12 +53,12 @@ fn whole(out: &str, make: impl FnOnce(&Path) -> Result<(), Value>) -> Result<(),
     done
 }
 
-fn text<'a>(job: &'a Job, key: &str) -> Result<&'a str, Value> {
+pub(crate) fn text<'a>(job: &'a Job, key: &str) -> Result<&'a str, Value> {
     job.s(key)
         .ok_or_else(|| error(format!("an export names its {key}")))
 }
 
-fn pair(job: &Job, key: &str) -> Result<[u32; 2], Value> {
+pub(crate) fn pair(job: &Job, key: &str) -> Result<[u32; 2], Value> {
     let n = |i: usize| {
         (job.v.get(key).and_then(|v| v[i].as_u64())).filter(|n| (1..=u32::MAX as u64).contains(n))
     };
@@ -181,6 +184,7 @@ impl Part {
         let yuv = codec != Codec::ProRes4444;
         let grain = job.v.get("grain").and_then(Value::as_bool) == Some(true);
         let quality = match (yuv, job.s("quality")) {
+            (true, Some("master")) if codec == Codec::H264 => Some(if grain { 1.0 } else { 0.97 }),
             (true, Some(tier)) => Some(quality(tier, grain)?),
             _ => None,
         };
@@ -459,8 +463,8 @@ impl Drop for Part {
 }
 
 /// A file's SHA-256, read a megabyte at a time.
-#[cfg(target_os = "macos")]
-fn hash_file(path: &Path) -> std::io::Result<String> {
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn hash_file(path: &Path) -> std::io::Result<String> {
     let mut sha = Hashed(std::io::sink(), Sha256::new());
     std::io::copy(
         &mut File::open(path)?,
@@ -577,7 +581,7 @@ impl Drop for Pngs {
 
 /// What a piped job writes into.
 enum Sink {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     Part(Box<Part>),
     Pngs(Pngs),
 }
@@ -619,13 +623,13 @@ fn streamed<R: BufRead, W: Write>(
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
     let mut sink = match op {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         "export.part" => Sink::Part(Box::new(Part::open(job, planted, first).map_err(Some)?)),
         "export.png" => Sink::Pngs(Pngs::open(job, planted).map_err(Some)?),
         _ => return Err(Some(error(format!("no piped job {op} here")))),
     };
     let (format, bytes) = match &sink {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         Sink::Part(p) => p.format(),
         Sink::Pngs(p) => ("bgra", p.size[0] as usize * p.size[1] as usize * 4),
     };
@@ -680,6 +684,8 @@ fn streamed<R: BufRead, W: Write>(
                 Some(surface) => p.push_surface(k, surface, head["key"].as_bool() == Some(true)),
                 None => p.push(k, &buf, head["key"].as_bool() == Some(true)),
             },
+            #[cfg(target_os = "linux")]
+            Sink::Part(p) => p.push(k, &buf, head["key"].as_bool() == Some(true)),
             Sink::Pngs(p) => p.push(k, &buf),
         }
         .map_err(Some)?;
@@ -691,7 +697,7 @@ fn streamed<R: BufRead, W: Write>(
         return Err(Some(error(format!("{n} frames, then the end"))));
     }
     match sink {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         Sink::Part(p) => p.finish(),
         Sink::Pngs(p) => p.finish(),
     }
@@ -810,15 +816,9 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
             Some((rate as u32, channels as u16, aac, f32le))
         }
     };
-    let aac: Option<(Vec<Vec<u8>>, Vec<u8>, u32)> = match &pcm {
-        #[cfg(target_os = "macos")]
-        Some((rate, channels, true, f32le)) => {
-            Some(crate::apple::encode_aac(f32le, *rate, *channels as u32).map_err(error)?)
-        }
-        #[cfg(not(target_os = "macos"))]
-        Some((_, _, true, _)) => return Err(error("no AAC encoder on this platform")),
-        _ => None,
-    };
+    let aac = (pcm.as_ref().filter(|p| p.2))
+        .map(|(rate, channels, _, f32le)| aac::encode(f32le, *rate, *channels).map_err(error))
+        .transpose()?;
     // #157: the PCM's N samples, presented exactly after the encoder's priming; the planted
     // muxers' edits.
     let mut summary = None;

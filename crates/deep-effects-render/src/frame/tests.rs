@@ -9,6 +9,7 @@ fn settings(glow: f64) -> Settings {
         shadow: Some((BTreeMap::new(), 7)),
         selection: vec!["a".into()],
         outline_width: 2,
+        edges: Some(BTreeMap::from([("edges.width".into(), json!(1))])),
         bloom: Some(BTreeMap::from([("bloom.intensity".into(), json!(glow))])),
         roles: ["grid_minor", "grid_major", "grid_axis"]
             .into_iter()
@@ -206,4 +207,124 @@ fn the_shipped_passes_draw_from_kept_binds_what_they_draw_from_fresh_ones() {
     );
     let raised = device.take_raised();
     assert!(raised.is_empty(), "the device raised: {raised:?}");
+}
+
+fn stepped_and_stored() -> serde_json::Value {
+    let step = |op: &str, args: serde_json::Value| json!({"op": op, "args": args});
+    let texel = json!({
+        "e": step("element@1", json!({})),
+        "x": step("and@1", json!({"a": "e", "b": 7})),
+        "y": step("shr@1", json!({"a": "e", "b": 3})),
+        "xf": step("convert@1", json!({"x": "x", "to": "f32"})),
+        "yf": step("convert@1", json!({"x": "y", "to": "f32"})),
+        "u": step("mul@1", json!({"a": "xf", "b": 0.125})),
+        "v": step("mul@1", json!({"a": "yf", "b": 0.125})),
+        "c": step("compose@1", json!({"x": "u", "y": "v", "z": 0.5, "w": 1})),
+        "p": step("compose@1", json!({"x": "x", "y": "y"})),
+        "st": step("store@1", json!({"tex": "tex", "ixy": "p", "v": "c"})),
+    });
+    let compute = |params: serde_json::Value| json!({"kind": "gpu.compute@1", "params": params});
+    let painted = json!({"tex": {"texture": {"format": "rgba8unorm", "size": [8, 8]}}});
+    json!({"items": {
+        "paint": compute(json!({"origin": "composed", "about": "Each texel by where it is.",
+            "inputs": {}, "steps": texel, "outputs": painted,
+            "elements": 64, "workgroup": 64, "cost": {"ns_per_element": 1}})),
+        "repaint": compute(json!({"origin": "composed", "about": "The same texels, each step.",
+            "inputs": {}, "steps": texel, "outputs": painted, "stepped": {"rate": 60},
+            "elements": 64, "workgroup": 64, "cost": {"ns_per_element": 1}})),
+        "tally": compute(json!({"origin": "composed", "about": "One more each step.",
+            "inputs": {"prev": {"type": "u32", "count": 64,
+                "from": {"storage": {"op": "tally", "output": "state", "step": "previous"}}}},
+            "steps": {
+                "e": step("element@1", json!({})),
+                "was": step("read@1", json!({"buf": "prev", "i": "e"})),
+                "n": step("add@1", json!({"a": "was", "b": 1})),
+                "w": step("write@1", json!({"buf": "state", "i": "e", "v": "n"})),
+            },
+            "outputs": {"state": {"storage": {"type": "u32", "count": 64},
+                "carry": {"every": 60, "budget": 65536}}},
+            "elements": 64, "workgroup": 64, "stepped": {"rate": 60},
+            "cost": {"ns_per_element": 1}})),
+    }})
+}
+
+fn operators() -> Effects {
+    let mut fx = Effects::new(Settings::default(), Planted::default());
+    fx.op_doc = Some((stepped_and_stored(), Default::default(), Default::default()));
+    fx
+}
+
+#[test]
+fn a_stepped_operator_makes_nothing_once_warm_and_writes_once_a_step() {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    let size = [128, 96];
+    let views = targets(&device, size);
+    let picks = BTreeMap::new();
+    let mut fx = operators();
+    let stepped = 2;
+    let shown = [0, 1, 2, 4, 6, 8, 8];
+    let made: Vec<_> = shown
+        .into_iter()
+        .map(|step| {
+            fx.settings.t = f64::from(step) / 60.0;
+            let before = device.device.counts().read();
+            run(&device, &mut fx, &frame(size, &views, &picks, 0.0));
+            device.device.counts().read().since(before)
+        })
+        .collect();
+    let failed: Vec<_> = fx
+        .docops
+        .iter()
+        .flat_map(|d| &d.ops)
+        .filter_map(|o| o.failed.as_ref())
+        .collect();
+    assert!(failed.is_empty(), "the operators run: {failed:?}");
+    for n in [1, 2, 4, 5, 6] {
+        assert_eq!(
+            (made[n].buffers, made[n].bind_groups),
+            (0, 0),
+            "frame {n}: buffers and bind groups made"
+        );
+    }
+    let writes = made.iter().skip(1).map(|m| m.writes).collect::<Vec<_>>();
+    let steps: Vec<u64> = shown.windows(2).map(|w| (w[1] - w[0]) as u64).collect();
+    let once_a_step: Vec<u64> = steps
+        .iter()
+        .map(|s| s * stepped + u64::from(*s > 0))
+        .collect();
+    assert_eq!(
+        writes, once_a_step,
+        "one write for each stepped operator's step and one for the operator that runs each frame"
+    );
+    let raised = device.take_raised();
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
+}
+
+#[test]
+fn a_compute_operator_s_stores_reach_the_texture_it_declares() {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let size = [128, 96];
+    let views = targets(&device, size);
+    let mut fx = operators();
+    run(
+        &device,
+        &mut fx,
+        &frame(size, &views, &BTreeMap::new(), 0.0),
+    );
+    let ops = fx.docops.as_ref().expect("the document's operators");
+    for item in ["paint", "repaint"] {
+        let out = ops.texture_of(item, "tex").expect("its texture output");
+        let held = crate::reference::read(&device, &out.tex, wgpu::TextureAspect::All, 4);
+        for (i, texel) in held.chunks(4).enumerate() {
+            let stored = [(i % 8) as f64 / 8.0, (i / 8) as f64 / 8.0, 0.5, 1.0];
+            for (channel, value) in stored.into_iter().enumerate() {
+                assert!(
+                    (f64::from(texel[channel]) - value * 255.0).abs() <= 1.0,
+                    "operator {item}: texel {i} holds {texel:?}, not {stored:?} of 255"
+                );
+            }
+        }
+    }
 }

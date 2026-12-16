@@ -151,11 +151,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                         BorderStyle::Solid,
                     ));
                     let label = Label::new(name.clone());
-                    let width = deep_shell::ui::label::measure(&label).width + px(12.);
-                    let tab = Bounds {
-                        origin: panel.origin,
-                        size: size(width, px(NAME_TAB)),
-                    };
+                    let tab = name_tab(panel, &label);
                     w.paint_quad(deep_shell::ui::fill(tab, hsla(scene.muted)));
                     deep_shell::ui::label::paint_label(
                         panel.origin + point(px(6.), px(1.)),
@@ -224,6 +220,39 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             }
         }
     }
+}
+
+fn name_tab(panel: Bounds<Pixels>, label: &Label) -> Bounds<Pixels> {
+    let width = deep_shell::ui::label::measure(label).width + px(12.);
+    Bounds {
+        origin: panel.origin,
+        size: size(width, px(NAME_TAB)),
+    }
+}
+
+fn readout_boxes(scene: &deep_canvas_scene3d::scene::Scene) -> Vec<(String, [f64; 4])> {
+    let mut out: Vec<(String, [f64; 4])> = Vec::new();
+    for label in &scene.readouts {
+        let Some([x, y, _]) = scene.camera.project(label.pos) else {
+            continue;
+        };
+        let [w, h] = label.quad;
+        let b = [x - w / 2., y - h / 2., w, h];
+        match out.iter_mut().find(|(id, _)| *id == label.id) {
+            Some((_, a)) => {
+                let (x1, y1) = (
+                    (a[0] + a[2]).max(b[0] + b[2]),
+                    (a[1] + a[3]).max(b[1] + b[3]),
+                );
+                a[0] = a[0].min(b[0]);
+                a[1] = a[1].min(b[1]);
+                a[2] = x1 - a[0];
+                a[3] = y1 - a[1];
+            }
+            None => out.push((label.id.clone(), b)),
+        }
+    }
+    out
 }
 
 /// The app's own prompt over a panel (#552's Join, #278's Start), never the piece's: a ground
@@ -373,6 +402,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     let mut keyed: Vec<(String, Entry)> = Vec::new();
     let mut items = Vec::new();
     let mut placeholders = Vec::new();
+    let mut badges = Vec::new();
     for row in hub.bands() {
         let Some(doc) = row.doc.as_ref() else {
             keyed.push((CARD_ORDER.into(), Entry::Card));
@@ -423,6 +453,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         // #552: a copy `match` put on the panel draws through its own match.me, as it stood
         // after the match's last step; a shared piece no match has put there draws this copy
         // played alone, its logic baked on its own track.
+        let unshared = hub.shown(doc).is_none();
         let shown = hub.scopes.get(&panel_id).and_then(|s| s.join.shown.clone());
         let mut alone = || {
             let net = deep_net::Config::of(&Value::Object(stamped.clone())).is_some();
@@ -430,11 +461,12 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             net.then(|| hub.copy_form(doc, &track, &Value::Null).ok())
                 .flatten()
         };
-        let (stamped, t) = match shown.or_else(|| alone().map(|f| (f, t))) {
-            Some((Value::Object(form), at)) => (form, at),
-            _ => (stamped, t),
+        let (stamped, t, current) = match shown.or_else(|| alone().map(|f| (f, t))) {
+            Some((Value::Object(form), at)) => (form, at, false),
+            _ => (stamped, t, unshared),
         };
         let mut reason = None;
+        let device = scale;
         let rgba = if deep_canvas_scene3d::scene::has_3d(&Value::Object(stamped.clone())) {
             // A 3D writer layer draws natively on the GPU (#378), its frame scaled to fit the
             // panel from the top left as a 2D layer's is.
@@ -448,14 +480,25 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 return refused("unsupported_platform");
             }
             // #1729: its assets and maps from the evidence store, as render-back reads them.
-            let mut live = Value::Object(stamped.clone());
+            let mut live = match current {
+                true => hub.with_outputs(doc, &Value::Object(stamped.clone())),
+                false => Value::Object(stamped.clone()),
+            };
             hub.settle_camera(&panel_id, t);
             let viewed = hub.scopes.get(&panel_id).filter(|s| s.scope.moved());
             if let Some(pose) = viewed.map(|s| s.scope.pose()) {
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
             hub.lens_into(&panel_id, &mut live, t);
-            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|frame| {
+            let named = row.band == Band::Agent && row.outline && row.name.is_some();
+            let badge = named
+                && hub.scenario.module_planted.as_deref()
+                    != Some(crate::screen::BADGE_OVER_READOUT);
+            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|mut frame| {
+                if badge {
+                    let edge = f64::from(NAME_TAB) * device;
+                    frame.staged.scene.stack_below(&live, edge);
+                }
                 let unsupported = || Unfit {
                     code: "unsupported_platform",
                     path: String::new(),
@@ -473,15 +516,33 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 }
                 Ok((frame, mut drawn)) => {
                     let scene = frame.staged.scene;
-                    for (id, b) in scene.boxes() {
-                        let b = b.map(|v| v / scale);
+                    for (id, b) in scene.boxes().into_iter().chain(readout_boxes(&scene)) {
+                        let b = b.map(|v| v / device);
                         let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
                         items.push(json!({"id": id, "layer": row.layer, "box": at}));
                     }
-                    // Its 2D items over the 3D frame, as render-back draws them.
-                    if let Some(d) = &session_drawn {
-                        let over = hub.renderer.raster(d, drawn_size, None);
-                        crate::snapshot::over(&mut drawn, &over);
+                    if session_drawn.is_some() {
+                        let as_session = hub.scenario.module_planted.as_deref()
+                            == Some(crate::screen::SESSION_ITEMS);
+                        let form = (!as_session)
+                            .then(|| hub.window_form(doc, &panel_id, t))
+                            .flatten()
+                            .map(|(form, _)| hub.with_outputs(doc, &form));
+                        let own = form.and_then(|f| hub.items2d(&f, t).ok().flatten());
+                        let over = match as_session {
+                            true => session_drawn.as_ref(),
+                            false => own.as_ref(),
+                        };
+                        if let Some(d) = over {
+                            let over = hub.renderer.raster(d, drawn_size, None);
+                            crate::snapshot::over(&mut drawn, &over);
+                            let to_points = d.scale(drawn_size) / device;
+                            for (id, b) in d.boxes() {
+                                let b = b.map(|v| v * to_points);
+                                let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                                items.push(json!({"id": id, "layer": row.layer, "box": at}));
+                            }
+                        }
                         // #903: then the tour's pointer.
                         if let Some(form) = hub.played_form(doc) {
                             hub.pointer_over(&form, t, &mut drawn, drawn_size);
@@ -489,6 +550,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                     }
                     // #1217: the panel's measure, the viewer's own, over its frame.
                     hub.measure_over(&panel_id, &scene, &mut drawn, drawn_size);
+                    hub.axes_onto(&panel_id, &mut drawn, drawn_size);
                     let (pw, dw) = (usize::from(size[0]) * 4, usize::from(drawn_size[0]) * 4);
                     let mut rgba = vec![0u8; pw * usize::from(size[1])];
                     for (y, line) in drawn.chunks_exact(dw).enumerate() {
@@ -505,8 +567,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 None => match hub.renderer.prepare(
                     &stamped,
                     t,
-                    &palette,
-                    hub.look.status.as_ref(),
+                    &hub.look,
                     &record,
                     &hub.scenario.evidence,
                 ) {
@@ -528,6 +589,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             if let Some(form) = toured {
                 hub.pointer_over(&form, t, &mut rgba, size);
             }
+            hub.camera_over(&panel_id, doc, &mut rgba, size);
             rgba
         };
         let Some(picture) = picture(rgba, size) else {
@@ -549,6 +611,13 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         let name = (row.band == Band::Agent && row.outline)
             .then(|| row.name.clone())
             .flatten();
+        if let Some(name) = &name {
+            let tab = name_tab(bounds(panel), &Label::new(name.clone()));
+            let at = [tab.origin.x, tab.origin.y, tab.size.width, tab.size.height];
+            badges.push(
+                json!({"doc": doc, "layer": row.layer, "name": name, "box": at.map(f32::from)}),
+            );
+        }
         // The app's own prompt, its button in window points: #552's Join while no one has
         // clicked it, or #278's Start while the first player may press it.
         let prompt = hub.window_prompt(&panel_id).map(|(text, word, b)| {
@@ -633,6 +702,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         "height": image.height(),
         "replies": replies,
         "items": items,
+        "badges": badges,
     });
     if !placeholders.is_empty() {
         reply["placeholders"] = json!(placeholders);

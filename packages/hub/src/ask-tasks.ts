@@ -39,7 +39,7 @@ import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@dee
 import { RecordError, ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { solveLine } from '@deepbuild/gate';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
-import { ISSUE_LINK, liveFetch, readIssue, recordedFetch } from './github-source.js';
+import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { headOf } from './session-facts.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
@@ -190,6 +190,7 @@ interface AskTaskOptions {
   /** The GitHub API's recorded answers, from DEEP_HUB_TEST_GITHUB; only tests set it. Without it the GitHub source reads the API at `forge`. */
   github?: string | undefined;
   forge?: string;
+  issues(api: string, token: string | undefined, signal?: AbortSignal): Fetch;
   /** Your `gh` login's token for the GitHub source, if any. */
   token?(signal: AbortSignal): Promise<string | undefined>;
   append(connection: Connection, input: EventInput): Promise<void>;
@@ -267,7 +268,7 @@ export class AskTasks {
     if (!link) return undefined;
     const signal = AbortSignal.timeout(ITEM_READ_MS);
     try {
-      const fetch = this.o.github ? recordedFetch(this.o.github) : liveFetch(this.o.forge ?? 'https://api.github.com', await this.o.token?.(signal), signal);
+      const fetch = this.o.github ? recordedFetch(this.o.github) : this.o.issues(this.o.forge ?? 'https://api.github.com', await this.o.token?.(signal), signal);
       const read = await readIssue(async (path, page) => {
         signal.throwIfAborted();
         const answer = await fetch(path, page);

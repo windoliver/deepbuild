@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-canvas-render with cargo and drives its path subcommand, as the parent suite tests/acceptance/160/ does, which runs alone" }

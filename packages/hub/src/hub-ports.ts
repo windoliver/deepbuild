@@ -187,6 +187,7 @@ export interface SessionMemoryPort {
   syncRules(): Promise<Obj>;
   draftRules(): Promise<Obj>;
   removeRule(lesson: Lesson): Promise<Obj>;
+  replayAddition(proposal: string, cwd: string, file: string, line: string, until: number): Promise<string>;
   sessionRules(params: Obj): Promise<Obj>;
   memoryAct(params: Obj, context: CallContext): Promise<Obj>;
   syncStanding(): Promise<void>;
@@ -288,7 +289,7 @@ export interface HubControlPort {
   raiseTask(session: string, agent: string, ask: Obj): Promise<void>;
   channelAsks(): Promise<ChannelAsk[]>;
   panelKits(id: string, unrun?: boolean): Promise<string | undefined>;
-  job(args: Obj, caller: string | undefined): Promise<Obj>;
+  job(args: Obj, caller: string | undefined, task?: string): Promise<Obj>;
   enteredProject(session: string, cwd: string): Promise<void>;
   leftProject(session: string): Promise<void>;
   keep(bytes: Uint8Array, source: string): Promise<string>;

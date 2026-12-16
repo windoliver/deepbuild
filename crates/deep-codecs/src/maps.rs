@@ -15,8 +15,8 @@ mod cutout;
 
 use serde_json::{json, Value};
 
-/// The transcoder a block map's key names.
-pub const TRANSCODER: &str = "basisu 0.1.0";
+/// The transcoder a block map's key names: the basisu the lock file pins (#1996, build.rs).
+pub const TRANSCODER: &str = concat!("basisu ", env!("DEEP_BASISU_VERSION"));
 
 /// What a map is for: its role decides its format and how its texels decode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -151,6 +151,9 @@ fn transcode(
     blocks: Blocks,
 ) -> Result<Ready, String> {
     use basisu::TargetFormat as T;
+    if let Some(why) = unread_header(data) {
+        return Err(why);
+    }
     let t = basisu::Transcoder::new(data).map_err(unreadable)?;
     if t.layer_count() > 1 || t.face_count() > 1 || t.is_video() {
         return Err("a KTX2 map with layers, faces or frames".into());
@@ -235,7 +238,26 @@ fn transcode(
 }
 
 fn planted(name: &str) -> bool {
-    std::env::var("DEEP_CODECS_PLANT").is_ok_and(|p| p == name)
+    cfg!(feature = "env-plants") && std::env::var("DEEP_CODECS_PLANT").is_ok_and(|p| p == name)
+}
+
+fn unread_header(data: &[u8]) -> Option<String> {
+    let field = |at: usize| {
+        data.get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let fields = [
+        ("vkFormat", 12, 0),
+        ("pixelDepth", 28, 1),
+        ("layerCount", 32, 1),
+        ("faceCount", 36, 1),
+    ];
+    fields.into_iter().find_map(|(name, at, most)| {
+        let v = field(at)?;
+        (v > most).then(|| {
+            format!("a KTX2 with {name} {v}, which the transcoder doesn't read: it reads one 2D image of Basis Universal blocks")
+        })
+    })
 }
 
 fn unreadable(e: basisu::Error) -> String {

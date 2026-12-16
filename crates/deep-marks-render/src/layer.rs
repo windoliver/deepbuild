@@ -44,9 +44,13 @@ pub fn palette_where(
 }
 
 /// The layer's marks over transparent black at `size` px, drawn by Vello CPU; straight alpha.
-pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
+pub fn vello(
+    marks: &[Arc<Drawn>],
+    size: [u32; 2],
+    store: Option<&std::path::Path>,
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
-    crate::raster::picture(&marks, size)
+    crate::raster::picture(&marks, size, store)
 }
 
 /// #506: the marks over transparent black at `size` px, moved by `shift` px, by Vello CPU, their
@@ -106,8 +110,18 @@ pub fn status_marks(
     look: &Value,
 ) -> Result<Vec<deep_canvas_marks::scene::StatusMark>, Value> {
     let (look, _) = status_look(look)?;
-    let palette = palette_of(&look, Theme::Light);
-    deep_canvas_marks::scene::status_marks(doc, items, record, look.status.as_ref(), palette)
+    status_marks_in(doc, items, record, &look, Theme::Light)
+}
+
+pub(crate) fn status_marks_in(
+    doc: &serde_json::Map<String, Value>,
+    items: &serde_json::Map<String, Value>,
+    record: &deep_canvas_marks::scene::Record,
+    look: &deep_canvas_marks::look::Look,
+    theme: Theme,
+) -> Result<Vec<deep_canvas_marks::scene::StatusMark>, Value> {
+    let status = (look.status.as_ref(), theme.name());
+    deep_canvas_marks::scene::status_marks(doc, items, record, status, palette_of(look, theme))
         .map_err(|r| refused(r.code, &r.path))
 }
 
@@ -342,8 +356,12 @@ pub fn edges(marks: &[Arc<Drawn>]) -> Result<Vec<[f64; 4]>, Value> {
             } => {
                 let label = label_of(spec)
                     .ok_or_else(|| refused("bad_font", &format!("items/{item}/params/font")))?;
-                for g in &deep_shell::ui::label::shape(&label).glyphs {
-                    let at = [origin[0] + f64::from(g.x), origin[1] + f64::from(g.y)];
+                let shaped = deep_shell::ui::label::shape(&label);
+                let rows = shaped.flow == deep_text::Flow::Horizontal;
+                for g in &shaped.glyphs {
+                    let y = origin[1] + f64::from(g.y);
+                    let y = if rows { y + deep_text::to_row(y) } else { y };
+                    let at = [origin[0] + f64::from(g.x), y];
                     glyph_edges(&g.font, g.id, (g.size, g.turn), at, &mut out);
                 }
             }

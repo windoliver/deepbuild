@@ -233,6 +233,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         Some(v) => Some(
             [
                 "logic.determinism",
+                "logic.budget",
                 "logic.tuning",
                 "prompt.agree",
                 "input.replay",
@@ -922,6 +923,19 @@ impl Hub<'_> {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn window_form(&mut self, doc: &str, panel: &str, t: i64) -> Option<(Value, bool)> {
+        self.settle_camera(panel, t);
+        let mut form = self.played_form(doc)?;
+        let before = form.clone();
+        self.viewer_into(panel, &mut form);
+        self.lens_into(panel, &mut form, t);
+        // #548: the live frame's logic previews, of the state at `t`.
+        self.preview_into(doc, panel, t, &mut form);
+        let viewed = form != before;
+        Some((form, viewed))
+    }
+
     /// A 2D frame of `doc` for the window at `t`: its session's, with the panel's viewer state.
     #[cfg(target_os = "macos")]
     pub(crate) fn window_drawn(
@@ -930,14 +944,8 @@ impl Hub<'_> {
         panel: &str,
         t: i64,
     ) -> Option<crate::snapshot::Drawn> {
-        self.settle_camera(panel, t);
-        let mut form = self.played_form(doc)?;
-        let before = form.clone();
-        self.viewer_into(panel, &mut form);
-        self.lens_into(panel, &mut form, t);
-        // #548: the live frame's logic previews, of the state at `t`.
-        self.preview_into(doc, panel, t, &mut form);
-        if form == before {
+        let (form, viewed) = self.window_form(doc, panel, t)?;
+        if !viewed {
             return self.live_drawn(doc, t);
         }
         let held = self.sessions.get(doc)?.document().cloned();
@@ -1015,7 +1023,7 @@ impl Hub<'_> {
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
         entries.extend(readings.iter().filter_map(Entry::parse));
-        let rows = deep_play::worlds::rows_read_by_logic(&form);
+        let rows = deep_logic::track::rows_read_by_logic(&form);
         entries.extend(rows.iter().filter_map(Entry::parse));
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
@@ -1103,6 +1111,9 @@ impl Hub<'_> {
         if l.check == Some("logic.tuning") {
             out["check"] = self.tuning_check(&form, &read, &piece, &entries, l.steps);
         }
+        if l.check == Some("logic.budget") {
+            out["check"] = self.budget_check(&l.doc, &piece, &rec, planted);
+        }
         if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
             out["check"] = against_web(&steps, web.as_ref(), &piece);
             return out;
@@ -1140,6 +1151,31 @@ impl Hub<'_> {
                 json!({"kind": "logic.determinism", "verdict": verdict, "failures": failures});
         }
         out
+    }
+
+    fn budget_check(
+        &self,
+        doc: &str,
+        piece: &Piece,
+        rec: &Record,
+        planted: deep_logic::Planted,
+    ) -> Value {
+        let mut check = deep_logic::budget::budget(piece, rec, 0.5, &["app".into()], planted);
+        if self.scenario.module_planted.as_deref() == Some(crate::packs::PLANTED[5]) {
+            let revision = self.query_revision(doc, None);
+            let expansions = revision.as_ref().map_or(&[][..], |r| &r.expansions[..]);
+            let derived = |f: &Value| {
+                let item = f["item"].as_str().unwrap_or_default();
+                expansions.iter().any(|e| e.derived.contains_key(item))
+            };
+            if let Some(failures) = check["failures"].as_array_mut() {
+                failures.retain(|f| !derived(f));
+                if failures.is_empty() {
+                    check["verdict"] = json!("PASS");
+                }
+            }
+        }
+        check
     }
 
     /// A run's step hashes against the record of the first run on the same track, kept when there

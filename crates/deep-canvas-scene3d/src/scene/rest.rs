@@ -7,7 +7,7 @@ use deep_canvas::columns::baked::Arrays;
 /// with no true shape (`out_of_range`), rests in a loop (`cycle`) and no support within
 /// `max_drop` (`no_support`); its owner stays where it was.
 pub(super) fn rest(
-    map: &Map<String, Value>,
+    doc: &Value,
     program: &Program,
     items: &mut Items<'_>,
     seconds: f64,
@@ -34,12 +34,11 @@ pub(super) fn rest(
         return out;
     }
     left.sort_by(|a, b| a.0.cmp(b.0));
-    let doc = Value::Object(map.clone());
     let members = |items: &Items<'_>, on: &str| -> Option<Vec<String>> {
         if items.contains_key(on) {
             return Some(vec![on.to_string()]);
         }
-        let list = map
+        let list = doc
             .get("collections")?
             .get(on)?
             .get("members")?
@@ -102,7 +101,7 @@ pub(super) fn rest(
             let Some(item) = items.get(x) else {
                 return Vec::new();
             };
-            crate::shapes::of(&doc, x, item, &world(items, x), seconds)
+            crate::shapes::of(doc, x, item, &world(items, x), seconds)
                 .ok()
                 .flatten()
                 .map_or_else(Vec::new, |(s, _)| s)
@@ -202,19 +201,15 @@ pub fn rested_at(doc: &Value, t: i64, which: Rests) -> Result<(Rested, Vec<Refus
         code: r.code,
         path: r.path,
     })?;
-    Ok(rested_with(map, &program, t, which))
+    Ok(rested_with(doc, &program, t, which))
 }
 
 /// [`rested_at`] of a document whose motion program is compiled already.
-pub fn rested_with(
-    map: &Map<String, Value>,
-    program: &Program,
-    t: i64,
-    which: Rests,
-) -> (Rested, Vec<Refused>) {
+pub fn rested_with(doc: &Value, program: &Program, t: i64, which: Rests) -> (Rested, Vec<Refused>) {
+    let empty = Map::new();
+    let map = doc.as_object().unwrap_or(&empty);
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
-    let empty = Map::new();
     let doc_items = map
         .get("items")
         .and_then(Value::as_object)
@@ -223,7 +218,7 @@ pub fn rested_with(
     let mut items = Items::new(doc_items, &written, &state, program);
     let mut problems = Vec::new();
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
-    let out = rest(map, program, &mut items, seconds, which, &mut problems);
+    let out = rest(doc, program, &mut items, seconds, which, &mut problems);
     (out, problems)
 }
 

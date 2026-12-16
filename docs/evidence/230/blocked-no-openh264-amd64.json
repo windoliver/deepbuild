@@ -1,18 +1,31 @@
 {
   "outcome": "blocked",
   "state": "BLOCKED",
-  "code": "no_encode_tool",
+  "code": "openh264_not_fetched",
   "codec": "h264",
   "frames_drawn": 0,
   "frames_hashed": 0,
+  "asks": [
+    {
+      "kind": "unblock",
+      "about": "openh264",
+      "ask": "fetch Cisco's OpenH264 https://ciscobinary.openh264.org/libopenh264-2.7.0-linux64.8.so.bz2 (628667 bytes, SHA-256 44ad0dd2c5af2bac84d26f89f2eb4e268708b8739323d15d33837f7221ce4980) to ~/.deepbuild/openh264/libopenh264-2.7.0-linux64.8.so.bz2, so this machine encodes H.264; or export a PNG sequence (video.codec png_seq), which needs no download",
+      "download": {
+        "url": "https://ciscobinary.openh264.org/libopenh264-2.7.0-linux64.8.so.bz2",
+        "bytes": 628667,
+        "sha256": "44ad0dd2c5af2bac84d26f89f2eb4e268708b8739323d15d33837f7221ce4980",
+        "to": "~/.deepbuild/openh264/libopenh264-2.7.0-linux64.8.so.bz2"
+      }
+    }
+  ],
   "issues": [
     {
-      "code": "no_encode_tool",
+      "code": "openh264_not_fetched",
       "severity": "error",
       "codec": "h264",
-      "what": "no qualified encode tool on this machine registers the codec h264"
+      "what": "H.264 here is encoded by OpenH264, which waits on its download \"https://ciscobinary.openh264.org/libopenh264-2.7.0-linux64.8.so.bz2\""
     }
   ],
   "core": "core@0.0.0",
-  "set_digest": "a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"
+  "set_digest": "7aa30f7fd0ce7da6cb84ccf1fd9da5cb171ad26be111b60a00a201b81544c522"
 }

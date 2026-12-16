@@ -21,9 +21,134 @@ pub fn core() -> Vec<RegistryDef> {
     out
 }
 
+pub fn extend(out: &mut Vec<Module>) {
+    #[cfg(feature = "test-input-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "input" {
+            *m = deep_canvas_input::module::with_unused_kind();
+        }
+    }
+    #[cfg(feature = "test-data-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "data" {
+            m.register = |r| {
+                (deep_canvas_marks::modules::data().register)(r);
+                r.kind(unused_kind("data"), &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-cells-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "cells" {
+            m.register = |r| {
+                (deep_canvas_cells::module::module().register)(r);
+                r.kind(unused_kind("cells"), &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-motion-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "motion" {
+            m.register = |r| {
+                (deep_canvas_motion::module::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "motion",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-physics-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "physics" {
+            m.register = |r| {
+                (crate::physics::module()
+                    .expect("the shipped physics module")
+                    .register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "physics",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-effects-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "effects" {
+            m.register = |r| {
+                (deep_canvas_effects::module::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "effects",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-net-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "net" {
+            m.register = |r| {
+                (deep_net::kind::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "net",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
+    out.extend(modules());
+}
+
+#[cfg(any(feature = "test-data-ladder-kind", feature = "test-cells-ladder-kind"))]
+fn unused_kind(family: &'static str) -> deep_canvas::kinds::Entry {
+    let version = deep_canvas::kinds::Version {
+        major: 1,
+        minor: 0,
+        params: Vec::new(),
+    };
+    deep_canvas::kinds::Entry {
+        family,
+        name: "unused",
+        versions: vec![version],
+        migrations: Vec::new(),
+    }
+}
+
 /// The test canvas modules this build holds.
 #[allow(clippy::vec_init_then_push)]
-pub fn modules() -> Vec<Module> {
+fn modules() -> Vec<Module> {
     #[allow(unused_mut)]
     let mut out: Vec<Module> = Vec::new();
     #[cfg(feature = "test-mark")]

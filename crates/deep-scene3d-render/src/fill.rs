@@ -559,6 +559,10 @@ impl Fill {
     }
 
     /// The pass, when this frame's lights or view differ from the ones it last ran for.
+    pub fn grid(&self) -> Option<wgpu::Buffer> {
+        self.lists.as_ref().map(|(grid, _)| grid.clone())
+    }
+
     pub fn job(&mut self, profiler: &Option<Profiler>) -> Option<Job> {
         let bind = self.bind.clone()?;
         self.read = self.pending.take()?;

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-oracle under scripts/lease, the lane files deep-show and one-flip.test.ts deep-gpu, which draws on the Mac's GPU; the lane files start a stub renderer process per side, fixture, twin and mode over 512 x 512 frames", "timed": [], "slow": ["cross.test.ts", "reading.test.ts", "flip-check.test.ts", "one-flip.test.ts"] }

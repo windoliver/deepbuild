@@ -133,6 +133,34 @@ fn a_document_whose_logic_item_declares_parallel_presents_and_its_blocks_run() {
 }
 
 #[test]
+fn a_presented_documents_logic_budget_holds_its_steps_to_its_own_budget_class() {
+    let (root, sha) = store("budget-class", COUNTER);
+    let ceiling = |class: &str| {
+        let mut doc = board(
+            json!({"counter": {"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a1", "params": {
+                "program": sha, "step_rate": 60, "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}}}),
+            json!({}),
+        );
+        doc["budget"] = json!({"class": class});
+        let (shown, replies) = run(
+            &root,
+            &doc,
+            vec![json!({"call": "logic", "doc": DOC, "steps": 2, "check": "logic.budget"})],
+        );
+        assert_eq!(shown["outcome"], "presented", "{shown}");
+        replies[0]["check"]["report"]["items"]["counter"]["ceiling"]["app"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("a ceiling in {}", replies[0]))
+    };
+    let (tight, loose) = (ceiling("data_view"), ceiling("work_product"));
+    std::fs::remove_dir_all(&root).ok();
+    assert!(
+        tight < loose,
+        "a 2 ms class's {tight} under a 4 ms class's {loose}"
+    );
+}
+
+#[test]
 fn a_logic_item_that_traps_is_marked_failed_with_logic_trap() {
     let (root, sha) = store("trap", TRAP);
     let doc = board(
@@ -247,6 +275,41 @@ fn a_build_with_physics_never_says_it_holds_none() {
     assert!(
         !shown.to_string().contains("holds no physics module"),
         "the full build holds physics: {shown}"
+    );
+}
+
+fn won_a_second_after_a_ball_dropped_from(height: f64) -> Value {
+    let ferry = include_bytes!("../gallery/physics_01_ferry.wasm");
+    let hex: String = ferry.iter().map(|b| format!("{b:02x}")).collect();
+    let (root, sha) = store(&format!("drop-{height}"), &hex);
+    let mut doc = board(
+        json!({"game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a1", "params": {
+            "program": sha, "reads": ["drop.occurrences"], "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}}),
+        json!({}),
+    );
+    doc["worlds"] = json!({"drop": {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+        "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
+        "contact_materials": {"m": {"restitution": 0, "density": 1000}},
+        "shapes": {"ball": {"kind": "sphere", "radius": 0.1}, "slab": {"kind": "box", "half": [5, 0.5, 5]}},
+        "bodies": {"floor": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}], "pose": {"pos": [0, -0.5, 0]}},
+                   "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}], "pose": {"pos": [0, height, 0]}}}}});
+    let (shown, replies) = run(
+        &root,
+        &doc,
+        vec![json!({"call": "eval", "doc": DOC, "t": F, "arrays": ["game.won"]})],
+    );
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    replies[0]["arrays"]["game.won"].clone()
+}
+
+#[test]
+fn a_logic_items_arrays_read_the_occurrences_of_the_world_it_reads() {
+    assert_eq!(
+        (won_a_second_after_a_ball_dropped_from(0.6), won_a_second_after_a_ball_dropped_from(60.0)),
+        (json!(1), json!(0)),
+        "a second in, the item's arrays read the ball's landing on the slab, and no landing from 60 m"
     );
 }
 

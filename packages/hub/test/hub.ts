@@ -125,15 +125,14 @@ export function mcp(home: string, cwd: string, unbound: boolean) {
   };
 }
 
-/** A line client of the hub's socket, as the CLI is. */
-export async function client(socket: string, token: string): Promise<(method: string, params: object) => Promise<Record<string, unknown>>> {
+export async function client(socket: string, token: string, role: 'cli' | 'app' = 'cli'): Promise<(method: string, params: object) => Promise<Record<string, unknown>>> {
   const s = net.connect(socket);
   let buf = '';
   const lines: Record<string, unknown>[] = [];
   s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
   const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw Error('no answer from the hub'); };
   await until(() => lines[0]);
-  s.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`);
+  s.write(`${JSON.stringify({ v: 1, hello: role, token })}\n`);
   await until(() => lines.find((l) => l.role));
   let n = 0;
   return async (method, params) => {

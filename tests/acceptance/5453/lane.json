@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub ports and the machine's check slots; the file starts a real hub that installs the import plug-in, runs its midi tool and its output checks through the supervisor in the platform sandbox, and installs planted plug-ins; it is not timed", "slow": ["ac1-midbar-tempo.test.ts"] }

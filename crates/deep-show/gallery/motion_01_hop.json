@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Hop: cross the pond pad by pad",
+  "description": "Each press of Hop starts the frog's jump: the logic item emits a hop occurrence, a clip placed on it lifts the frog on an out_quad arc and drops it on an in_quad one, and the frog's run across is an in_out_cubic ease over the hop's phase. Each landing emits land, which starts a ripple clip and a spring squash. Reaching the far bank wins.",
+  "size": [320, 180],
+  "seed": 7,
+  "camera": "cam",
+  "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1", "motion": "^1"}},
+  "controls": {
+    "hop": {"kind": "press", "class": "document", "role": "button", "label": "Hop", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Pond", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "near": {"id": "near", "kind": "rect@1", "name": "Near bank", "order": "a02", "params": {"box": [0, 0, 30, 150], "paint": {"fill": {"role": "ink"}}}, "adjust": {"opacity": 0.35}},
+    "far": {"id": "far", "kind": "rect@1", "name": "Far bank", "order": "a03", "params": {"box": [290, 0, 30, 150], "paint": {"fill": {"role": "ink"}}}, "adjust": {"opacity": 0.35}},
+    "pad1": {"id": "pad1", "kind": "circle@1", "name": "Pad", "order": "a04", "params": {"center": [87.5, 105], "r": 20, "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.8}},
+    "pad2": {"id": "pad2", "kind": "circle@1", "name": "Pad", "order": "a05", "params": {"center": [160, 105], "r": 20, "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.8}},
+    "pad3": {"id": "pad3", "kind": "circle@1", "name": "Pad", "order": "a06", "params": {"center": [232.5, 105], "r": 20, "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.8}},
+    "ripple": {"id": "ripple", "kind": "circle@1", "name": "Ripple", "order": "a07", "params": {"center": [0, 0], "r": 22, "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [15, 105, 0]}, "adjust": {"opacity": 0}},
+    "frog": {"id": "frog", "kind": "circle@1", "name": "Frog", "order": "a1", "params": {"center": [0, 0], "r": 12, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [15, 96, 0]}},
+    "eye_l": {"id": "eye_l", "kind": "circle@1", "name": "Eye", "order": "a11", "parent": "frog", "params": {"center": [-5, -9], "r": 4, "paint": {"fill": {"role": "raised"}}}},
+    "eye_r": {"id": "eye_r", "kind": "circle@1", "name": "Eye", "order": "a12", "parent": "frog", "params": {"center": [5, -9], "r": 4, "paint": {"fill": {"role": "raised"}}}},
+    "pupil_l": {"id": "pupil_l", "kind": "circle@1", "name": "Pupil", "order": "a131", "parent": "eye_l", "params": {"center": [-5, -9], "r": 1.6, "paint": {"fill": {"role": "ink"}}}},
+    "pupil_r": {"id": "pupil_r", "kind": "circle@1", "name": "Pupil", "order": "a132", "parent": "eye_r", "params": {"center": [5, -9], "r": 1.6, "paint": {"fill": {"role": "ink"}}}},
+    "band": {"id": "band", "kind": "rect@1", "name": "Band", "order": "z0", "params": {"box": [0, 150, 320, 30], "paint": {"fill": {"role": "raised"}}}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Press Space to hop the frog across the pond."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "d79e70c3f283e2edff7274b296441e5115384aba8e49211b1e84c34c0b100e46", "reads": ["hop"], "writes": {"pad": {"type": "f64"}, "phase": {"type": "f64"}, "won": {"type": "i32"}}, "emits": {"hop": {"fields": {}, "max_per_step": 1}, "land": {"fields": {}, "max_per_step": 1}}}}
+  },
+  "drivers": {
+    "frog_x": {"target": "items/frog/at/pos/0", "expr": "15 + 72.5 * (pad + ease(in_out_cubic, phase))", "vars": {"pad": "game.pad", "phase": "game.phase"}},
+    "ripple_x": {"target": "items/ripple/at/pos/0", "expr": "15 + 72.5 * pad", "vars": {"pad": "game.pad"}}
+  },
+  "clips": {
+    "leap": {"slots": {"f": {"type": "circle@1", "required": true}}, "span": "0.5s", "channels": {"y": {"target": "slot:f/at/pos/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0, "interp": {"ease": {"name": "out_quad"}}}, "k1": {"t": "0.25s", "value": -34, "interp": {"ease": {"name": "in_quad"}}}, "k2": {"t": "0.5s", "value": 0}}}}},
+    "squash": {"slots": {"f": {"type": "circle@1", "required": true}}, "span": "0.6s", "channels": {"sy": {"target": "slot:f/at/scale/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.6, "interp": {"spring": {"freq_hz": 3, "damping_ratio": 0.3}}}, "k1": {"t": "0.6s", "value": 1}}}}},
+    "ring": {"slots": {"r": {"type": "circle@1", "required": true}}, "span": "0.8s", "channels": {"sx": {"target": "slot:r/at/scale/0", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.5, "interp": {"ease": {"name": "out_cubic"}}}, "k1": {"t": "0.8s", "value": 1.6}}}, "sy": {"target": "slot:r/at/scale/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.3, "interp": {"ease": {"name": "out_cubic"}}}, "k1": {"t": "0.8s", "value": 0.7}}}, "fade": {"target": "slot:r/adjust/opacity", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0.6, "interp": "linear"}, "k1": {"t": "0.8s", "value": 0}}}}}
+  },
+  "placements": {
+    "jump": {"clip": "leap", "slots": {"f": "frog"}, "blend": "add", "start_on": {"on": {"list": "game.occurrences", "kinds": ["hop"]}, "policy": "restart"}},
+    "land": {"clip": "squash", "slots": {"f": "frog"}, "start_on": {"on": {"list": "game.occurrences", "kinds": ["land"]}, "policy": "restart"}},
+    "splash": {"clip": "ring", "slots": {"r": "ripple"}, "start_on": {"on": {"list": "game.occurrences", "kinds": ["land"]}, "policy": "restart"}}
+  },
+  "assets": {"game_program": {"sha256": "d79e70c3f283e2edff7274b296441e5115384aba8e49211b1e84c34c0b100e46", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

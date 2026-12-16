@@ -116,6 +116,15 @@ pub struct Played {
     profiles: Vec<Value>,
     #[cfg(feature = "game2d")]
     profiles_taken: i64,
+    baked: Option<Value>,
+    copy_shown: Option<CopyFrame>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyFrame {
+    pub game: [u8; 16],
+    pub t: i64,
+    pub rollbacks: usize,
 }
 
 fn refusal(what: impl Into<String>) -> String {
@@ -131,7 +140,7 @@ impl Played {
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         look: deep_canvas_marks::look::Look,
     ) -> Result<Played, String> {
-        let tokens = deep_canvas_marks::modules::look_tokens(&look);
+        let tokens = deep_canvas_marks::modules::look_tokens(&look, "light");
         let form = deep_play::form::played(sealed, doc, track, read)
             .map_err(|i| refusal(format!("{}: {}", i.code, i.to_json())))?;
         let span = deep_canvas_media::doc::time(&form, form.pointer("/transport/span"))
@@ -201,6 +210,8 @@ impl Played {
             profiles,
             #[cfg(feature = "game2d")]
             profiles_taken: 0,
+            baked: None,
+            copy_shown: None,
         })
     }
 
@@ -323,6 +334,35 @@ impl Played {
         &self.doc
     }
 
+    pub fn shown(&self) -> std::borrow::Cow<'_, Value> {
+        use deep_canvas::document::variants;
+        if self.doc.get("variants").is_none() {
+            return std::borrow::Cow::Borrowed(&self.doc);
+        }
+        let picked = variants::picks_at(&self.doc, self.t());
+        if picked.is_empty()
+            && self.doc["variants"]
+                .as_object()
+                .is_none_or(|sets| sets.values().all(|set| set.get("default").is_none()))
+        {
+            return std::borrow::Cow::Borrowed(&self.doc);
+        }
+        std::borrow::Cow::Owned(variants::applied(&self.doc, &picked))
+    }
+
+    #[cfg(all(feature = "full", any(target_arch = "wasm32", test)))]
+    pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
+        use deep_canvas_motion::{eval::Validity, shots};
+        shown.get("shots")?.as_object()?;
+        if self.baked.is_some() || !std::ptr::eq(shown, &self.doc) {
+            return shots::posed(shown, self.t()).map(|doc| (doc, None));
+        }
+        let program = self.motion.as_ref()?;
+        let mut state = program.state();
+        program.evaluate(self.t(), Validity::Full, &mut state);
+        shots::posed_at(shown, self.t(), program, &state).map(|doc| (doc, Some(program)))
+    }
+
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next
     /// frame reads.
     pub fn set_recorded(&mut self, readings: BTreeMap<String, Value>) {
@@ -355,6 +395,12 @@ impl Played {
 
     /// The session framed at `t` flicks.
     pub fn frame(&mut self, t: i64) {
+        if let Some(baked) = self.baked.take() {
+            self.session.load(&mut self.sched, &baked);
+            self.doc = baked;
+            self.copy_shown = None;
+            self.t = -1;
+        }
         let t = t.clamp(0, self.span);
         if t != self.t {
             self.session.set_readings(self.readings_at(t));
@@ -362,6 +408,45 @@ impl Played {
             self.session.frame(&mut self.sched, t, &view);
             self.t = t;
         }
+    }
+
+    pub fn frame_copy(
+        &mut self,
+        shown: CopyFrame,
+        arrays: &dyn Fn() -> Option<Map<String, Value>>,
+    ) {
+        if self.copy_shown == Some(shown) {
+            return;
+        }
+        let Some(arrays) = arrays() else {
+            return;
+        };
+        let baked = match self.baked.take() {
+            Some(baked) => baked,
+            None => std::mem::take(&mut self.doc),
+        };
+        let mut form = baked.clone();
+        let held = form["arrays"].as_object().cloned().unwrap_or_default();
+        form["arrays"] = Value::Object(held.into_iter().chain(arrays).collect());
+        let _ = deep_play::logic::column_view(self.sealed, &mut form, 0);
+        let items = form["items"].take();
+        let drawn = (items.as_object().into_iter().flatten())
+            .filter(|(_, item)| item["kind"] != "logic@1")
+            .map(|(id, item)| (id.clone(), item.clone()));
+        form["items"] = Value::Object(drawn.collect());
+        self.session.load(&mut self.sched, &form);
+        form["items"] = items;
+        self.doc = form;
+        self.baked = Some(baked);
+        self.copy_shown = Some(shown);
+        self.t = shown.t.max(0);
+        self.session.set_readings(self.readings_at(self.t));
+        let view: [Value; 6] = Default::default();
+        self.session.frame(&mut self.sched, self.t, &view);
+    }
+
+    pub fn copy_shown(&self) -> Option<CopyFrame> {
+        self.copy_shown
     }
 
     /// What the session's last frame draws, as the app reads it.
@@ -570,13 +655,27 @@ impl Played {
                 }
             }
         }
+        out = out
+            .into_iter()
+            .flat_map(|p| match p.strip_suffix("/at") {
+                Some(item) => vec![format!("{item}/at/pos"), format!("{item}/at/rot")],
+                None => vec![p],
+            })
+            .collect();
+        let declared = self.doc.get("data").and_then(Value::as_object);
+        out.extend(
+            declared
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| format!("data/{k}")),
+        );
         out.sort();
         out.dedup();
         out
     }
 
     /// A control's value at `t`: its last track entry at or before `t`, else its default.
-    fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
+    pub(crate) fn control_at(&self, id: &str, c: &Value, t: i64) -> Value {
         self.track
             .iter()
             .rfind(|e| e["control"] == id && e["t"].as_i64().is_some_and(|et| et <= t))
@@ -984,7 +1083,8 @@ fn logic(
         Ok(None) => return Ok(none),
         Err(i) => return Err(refusal(format!("{}: {}", i.code, i.to_json()))),
     };
-    let entries: Vec<Entry> = track.iter().filter_map(Entry::parse).collect();
+    let rows = deep_logic::track::rows_read_by_logic(form);
+    let entries: Vec<Entry> = track.iter().chain(&rows).filter_map(Entry::parse).collect();
     let len = piece.items.first().map_or(FLICKS / 60, |i| i.step).max(1);
     steps.extend(piece.items.iter().map(|i| i.step));
     let count = (span + len - 1) / len;
@@ -1126,6 +1226,58 @@ mod tests {
             (&a["step"], &a["step_hash"]["counter"]),
             (&b["step"], &b["step_hash"]["counter"]),
             "after back the piece plays on as a fresh play of the current branch"
+        );
+    }
+
+    fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
+        let sealed: &'static Sealed =
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
+        let sha = sha256_hex(&bytes);
+        let read = |s: &str| (s == sha).then(|| bytes.clone());
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let doc = json!({"format": 1, "profile": "board", "seed": 1075, "title": "Drop",
+            "description": "A ball that falls onto a slab, and a logic item that reads their contact.",
+            "size": [64, 36], "transport": {"span": "2s", "frame_rate": [60, 1]},
+            "items": {"game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a1", "params": {
+                "program": sha, "reads": ["drop.occurrences"],
+                "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}},
+            "worlds": {"drop": {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+                "backend": {"name": "rapier3d", "version": "=0.36.1"},
+                "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
+                "contact_materials": {"m": {"restitution": 0, "density": 1000}},
+                "shapes": {"ball": {"kind": "sphere", "radius": 0.1},
+                           "slab": {"kind": "box", "half": [5, 0.5, 5]}},
+                "bodies": {"floor": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}],
+                                     "pose": {"pos": [0, -0.5, 0]}},
+                           "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}],
+                                    "pose": {"pos": [0, height, 0]}}}}}});
+        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
+        played.frame(FLICKS);
+        Value::Object(played.probe())
+    }
+
+    #[test]
+    fn a_logic_item_steps_on_the_occurrences_of_the_world_it_reads() {
+        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["step_hash"]["game"];
+        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["step_hash"]["game"];
+        assert!(landed.is_string(), "the item has a step hash: {landed}");
+        assert_ne!(
+            landed, falling,
+            "the item that read the ball's landing steps on to another state than the one that read nothing"
+        );
+    }
+
+    #[test]
+    fn a_logic_items_values_read_the_occurrences_of_the_world_it_reads() {
+        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["values"]["game.won"];
+        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["values"]["game.won"];
+        assert_eq!(
+            (landed, falling),
+            (&json!(1), &json!(0)),
+            "the item's values read the ball's landing on the slab a second in, and no landing from 60 m"
         );
     }
 }

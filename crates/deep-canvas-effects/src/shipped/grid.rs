@@ -316,6 +316,151 @@ pub fn shadow() -> Value {
     )
 }
 
+pub const EDGE_SIGNALS: [&str; 3] = ["depth", "normal", "object_id"];
+
+pub const EDGE_DEPTH_FOOTPRINTS: f64 = 4.0;
+
+pub fn edges() -> Value {
+    edges_reading(&EDGE_SIGNALS)
+}
+
+pub fn edges_reading(signals: &[&str]) -> Value {
+    let reads = |s: &str| signals.contains(&s);
+    let mut g = G::new();
+    let inv = g.s("camera@1", json!({"of": "inverse_clip"}));
+    let pix = g.s("pixel@1", json!({}));
+    let pi = g.convert(&pix, "vec2<i32>");
+    let w = g.convert("width", "i32");
+    let zero = g.c(json!(0.0));
+    let half = g.c(json!([0.5, 0.5]));
+    let ndc_at = |g: &mut G, q: &str| -> String {
+        let qf = g.convert(q, "vec2<f32>");
+        let centre = g.add(&qf, &half);
+        ndc_of(g, &centre)
+    };
+    let solid_at = |g: &mut G, q: &str| -> (String, String) {
+        let n = g.s("load@1", json!({"tex": "normal", "ixy": q}));
+        let shown = g.split(&n, "w");
+        let solid = g.s("gt@1", json!({"a": shown, "b": 0.5}));
+        (n, solid)
+    };
+    let d0 = g.s("load@1", json!({"tex": "depth", "ixy": pi}));
+    let (n0, solid0) = solid_at(&mut g, &pi);
+    let ndc0 = ndc_at(&mut g, &pi);
+    let p0 = unproject(&mut g, &ndc0, &d0, &inv);
+    let id0 = g.s("load@1", json!({"tex": "ids", "ixy": pi}));
+    let drawn = g.s("gt@1", json!({"a": d0, "b": zero}));
+    let mut rim: Vec<String> = Vec::new();
+    let mut fired: Vec<String> = Vec::new();
+    for axis in [[1, 0], [0, 1]] {
+        let off = g.ty(json!(axis), "vec2<i32>");
+        let ow = g.mul(&off, &w);
+        let qa = g.add(&pi, &ow);
+        let qb = g.sub(&pi, &ow);
+        let (na, sa) = solid_at(&mut g, &qa);
+        let (nb, sb) = solid_at(&mut g, &qb);
+        if reads("depth") {
+            let da = g.s("load@1", json!({"tex": "depth", "ixy": qa}));
+            let db = g.s("load@1", json!({"tex": "depth", "ixy": qb}));
+            let a_none = g.s("le@1", json!({"a": da, "b": zero}));
+            let b_none = g.s("le@1", json!({"a": db, "b": zero}));
+            let gone = g.s("or@1", json!({"a": a_none, "b": b_none}));
+            let sum = g.add(&da, &db);
+            let twice = g.mulk(&d0, 2.0);
+            let bend = g.sub(&sum, &twice);
+            let dj = g.add(&d0, &bend);
+            let past = g.s("le@1", json!({"a": dj, "b": zero}));
+            let dj_kept = g.select(&dj, &d0, &past);
+            let pj = unproject(&mut g, &ndc0, &dj_kept, &inv);
+            let along = g.sub(&pj, &p0);
+            let gap = g.s("length@1", json!({"x": along}));
+            let ndca = ndc_at(&mut g, &qa);
+            let pa = unproject(&mut g, &ndca, &d0, &inv);
+            let across = g.sub(&pa, &p0);
+            let foot = g.s("length@1", json!({"x": across}));
+            let limit = g.mulk(&foot, EDGE_DEPTH_FOOTPRINTS);
+            let jumped = g.s("gt@1", json!({"a": gap, "b": limit}));
+            let off_line = g.s("or@1", json!({"a": past, "b": jumped}));
+            let both = g.s("and@1", json!({"a": sa, "b": sb}));
+            let solid_jump = g.s("and@1", json!({"a": both, "b": off_line}));
+            fired.push(g.s("or@1", json!({"a": gone, "b": solid_jump})));
+        }
+        if reads("normal") {
+            let here = g.split(&n0, "xyz");
+            let turned = |g: &mut G, n: &str| -> String {
+                let there = g.split(n, "xyz");
+                let cos = g.s("dot@1", json!({"a": here, "b": there}));
+                g.s("lt@1", json!({"a": cos, "b": "cos_angle"}))
+            };
+            let qa2 = g.add(&qa, &ow);
+            let qb2 = g.sub(&qb, &ow);
+            let na2 = g.s("load@1", json!({"tex": "normal", "ixy": qa2}));
+            let nb2 = g.s("load@1", json!({"tex": "normal", "ixy": qb2}));
+            let (ta, ta2) = (turned(&mut g, &na), turned(&mut g, &na2));
+            let (tb, tb2) = (turned(&mut g, &nb), turned(&mut g, &nb2));
+            for (sq, near, beyond, back) in [(&sa, &ta, &ta2, &tb), (&sb, &tb, &tb2, &ta)] {
+                let level_behind = g.s("not@1", json!({"x": back}));
+                let fold = [&solid0, sq, near, beyond, &level_behind]
+                    .into_iter()
+                    .cloned()
+                    .reduce(|a, b| g.s("and@1", json!({"a": a, "b": b})))
+                    .expect("five conditions");
+                fired.push(fold);
+            }
+        }
+        for (q, sq) in [(&qa, &sa), (&qb, &sb)] {
+            let idq = g.s("load@1", json!({"tex": "ids", "ixy": q}));
+            let same = g.s("eq@1", json!({"a": idq, "b": id0}));
+            rim.push(g.s("and@1", json!({"a": sq, "b": same})));
+            if reads("object_id") {
+                let other = g.s("not@1", json!({"x": same}));
+                fired.push(g.s("and@1", json!({"a": sq, "b": other})));
+            }
+        }
+    }
+    let hit = fired
+        .into_iter()
+        .reduce(|a, b| g.s("or@1", json!({"a": a, "b": b})))
+        .expect("a signal");
+    let beside = rim
+        .into_iter()
+        .reduce(|a, b| g.s("or@1", json!({"a": a, "b": b})))
+        .expect("four neighbours");
+    let edge_of_solid = g.s("and@1", json!({"a": drawn, "b": beside}));
+    let covered = g.s("or@1", json!({"a": solid0, "b": edge_of_solid}));
+    let edge = g.s("and@1", json!({"a": covered, "b": hit}));
+    let scene = g.s("load@1", json!({"tex": "color", "ixy": pi}));
+    let rgb = g.split(&scene, "rgb");
+    let inked = g.select(&rgb, "ink", &edge);
+    let sa = g.split(&scene, "a");
+    let out = g.s("compose@1", json!({"x": inked, "y": sa}));
+    let mut inputs = json!({
+        "color": texture("core", "color", "texture"),
+        "depth": texture("core", "depth", "depth"),
+        "normal": texture("core", "normal", "texture"),
+        "ids": texture("core", "object_id", "texture<u32>"),
+        "width": param("edges.width", "u32", json!(1), [1.0, 4.0]),
+        "ink": {"type": "vec3", "from": {"role": "edges"}},
+    });
+    if reads("normal") {
+        inputs["cos_angle"] = param(
+            "edges.cos",
+            "f32",
+            json!(deep_canvas::ops::cos(deep_canvas::ops::PI / 6.0)),
+            [0.0, 1.0],
+        );
+    }
+    pass(
+        "ink.edges@1",
+        "Ink edges: a solid's pixel, or a drawn rim pixel of its ID, takes the edges role's color where, against a neighbour width px away on either axis, nothing is drawn, or the neighbour is solid and the depth leaves the line through the pixel by over four times the world size of width px, the normal turns past the angle there and one step beyond but not on the other side, or the object ID differs.",
+        inputs,
+        g,
+        &out,
+        json!("full"),
+        0.14,
+    )
+}
+
 /// The selection outline: pixels outside a selected item within `width` px of one.
 pub fn outline() -> Value {
     let mut g = G::new();
@@ -378,4 +523,139 @@ pub fn outline() -> Value {
         json!("full"),
         0.06,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::interp;
+    use std::collections::BTreeMap;
+
+    struct Seam {
+        depth: fn(u32) -> f64,
+        normal: fn(u32) -> [f64; 3],
+        id: fn(u32) -> f64,
+        solid: fn(u32) -> bool,
+    }
+
+    fn inked(op: &Value, seam: &Seam) -> Vec<u32> {
+        let (w, h) = (16u32, 6u32);
+        let mut depth = interp::Image::new(w, h);
+        let mut normal = interp::Image::new(w, h);
+        let mut ids = interp::Image::new(w, h);
+        let mut color = interp::Image::new(w, h);
+        for i in 0..(w * h) as usize {
+            let x = i as u32 % w;
+            let n = (seam.normal)(x);
+            depth.px[i] = [(seam.depth)(x), 0.0, 0.0, 1.0];
+            normal.px[i] = [n[0], n[1], n[2], f64::from(u8::from((seam.solid)(x)))];
+            ids.px[i] = [(seam.id)(x), 0.0, 0.0, 1.0];
+            color.px[i] = [0.2, 0.2, 0.2, 1.0];
+        }
+        let tex = BTreeMap::from([
+            ("color".to_string(), &color),
+            ("depth".to_string(), &depth),
+            ("normal".to_string(), &normal),
+            ("ids".to_string(), &ids),
+        ]);
+        let params = BTreeMap::from([
+            ("edges.width".to_string(), json!(1)),
+            (
+                "edges.cos".to_string(),
+                json!(deep_canvas::ops::cos(deep_canvas::ops::PI / 6.0)),
+            ),
+        ]);
+        let px = crate::shipped::tests::run(op, &params, &tex, 0.0, 0, [w, h]);
+        let row = &px[(3 * w) as usize..(4 * w) as usize];
+        (1..w - 1)
+            .filter(|&x| row[x as usize] == [1.0, 0.0, 0.0, 1.0])
+            .collect()
+    }
+
+    #[test]
+    fn ink_edges_draw_each_seam_from_its_own_target_and_nothing_on_a_flat_patch_or_text() {
+        let facing = |_| [0.0, 0.0, 1.0];
+        let one = |_| 1.0;
+        let solid = |_| true;
+        let fold = Seam {
+            depth: |x| 0.5 + 0.05 * (f64::from(x) - 7.5).abs(),
+            normal: |x| {
+                if x < 8 {
+                    [-0.5, 0.0, 0.866]
+                } else {
+                    [0.5, 0.0, 0.866]
+                }
+            },
+            id: one,
+            solid,
+        };
+        let panels = Seam {
+            depth: |_| 0.5,
+            normal: facing,
+            id: |x| if x < 8 { 1.0 } else { 2.0 },
+            solid,
+        };
+        let step = Seam {
+            depth: |x| if x < 8 { 0.2 } else { 0.95 },
+            normal: facing,
+            id: one,
+            solid,
+        };
+        let flat = Seam {
+            depth: |x| 0.2 + 0.04 * f64::from(x),
+            normal: facing,
+            id: one,
+            solid,
+        };
+        let caption = Seam {
+            depth: |x| if x < 8 { 0.5 } else { 0.9 },
+            normal: facing,
+            id: |x| if x < 8 { 1.0 } else { 3.0 },
+            solid: |x| x < 8,
+        };
+        let rim = Seam {
+            depth: |x| if x < 9 { 0.5 } else { 0.0 },
+            normal: facing,
+            id: |x| if x < 9 { 1.0 } else { 0.0 },
+            solid: |x| x < 8,
+        };
+        let sliver = Seam {
+            depth: |_| 0.5,
+            normal: |x| {
+                if x == 8 {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [0.0, 0.0, 1.0]
+                }
+            },
+            id: one,
+            solid,
+        };
+        let seam = vec![7, 8];
+        for (seam_of, signal) in [(&fold, "normal"), (&panels, "object_id"), (&step, "depth")] {
+            assert_eq!(inked(&edges(), seam_of), seam, "{signal}'s seam draws");
+            let others: Vec<&str> = EDGE_SIGNALS.into_iter().filter(|s| *s != signal).collect();
+            assert_eq!(
+                inked(&edges_reading(&others), seam_of),
+                Vec::<u32>::new(),
+                "the twin without {signal} still draws its seam"
+            );
+        }
+        assert_eq!(inked(&edges(), &flat), Vec::<u32>::new());
+        assert_eq!(
+            inked(&edges(), &caption),
+            Vec::<u32>::new(),
+            "text over a solid draws no ink"
+        );
+        assert_eq!(
+            inked(&edges(), &rim),
+            vec![8],
+            "a partly covered rim draws the silhouette"
+        );
+        assert_eq!(
+            inked(&edges(), &sliver),
+            Vec::<u32>::new(),
+            "a one-pixel sliver of another normal draws no ink"
+        );
+    }
 }

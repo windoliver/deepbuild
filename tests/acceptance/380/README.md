@@ -316,7 +316,10 @@ doctored copy of the real output) shows the check can fail.
   passes draw noise is the operators call's `noise`; particles' draws count, since they're seeded per particle.
 - **10-bit codes.** A linear output is sRGB-encoded before it's quantized to 10 bits (a code is then a step the
   display shows), a display-referred one is taken as it is; alpha as it is. The ceiling (4 codes, one 8-bit code)
-  and the window (16 × 16, 8 pixels) are this suite's, with the reason in `helpers.ts`.
+  and the window (16 × 16, 8 pixels) are this suite's, with the reason in `helpers.ts`. The owner allows one exception
+  (2026-12-14, #5692): `shadow.resolve@1` may pass the ceiling by one shadow sample at a tied pixel, one where the
+  reference itself draws the GPU's value with the sun turned 0.0001° either way. Such a pixel still counts toward the
+  share and the window.
 - **The CPU references as oracles.** The CTS port holds the step graph's interpreter and the GPU's lowering to
   CTS's formulas op by op, which is what the shipped operators lower to; the glow's and the grid's references are
   also held to fixtures whose numbers the formula and the issue give: energy conservation with no threshold, the

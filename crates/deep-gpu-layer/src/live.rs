@@ -43,7 +43,7 @@ use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
 use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
-use crate::{refused, App, Planted};
+use crate::{bump_unbounded, refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
@@ -131,21 +131,7 @@ pub fn sealed() -> &'static Sealed {
             .chain([deep_canvas_input::module::module()])
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
-        let registry = {
-            let mut costs = deep_canvas::cost::Coefficients::reference();
-            for pass in [
-                deep_canvas_test_modules::TEST_GPU_DRAW,
-                deep_canvas_test_modules::TEST_BURN,
-            ] {
-                costs.terms.insert(
-                    pass.into(),
-                    deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0),
-                );
-            }
-            registry
-                .with(deep_canvas_test_modules::test_gpu())
-                .with_costs(costs)
-        };
+        let registry = registry.with(deep_canvas_test_modules::test_gpu());
         crate::plugin::lent(registry).expect("the live build's canvas modules seal")
     })
 }
@@ -510,7 +496,7 @@ pub(crate) fn admit(
             "a writer is kind:id",
         )]
     })?;
-    let mut doc = stamp(payload, doc_id, &w, writer)
+    let mut doc = stamp(bump_unbounded::plant(payload, planted), doc_id, &w, writer)
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
     // The motion program reads what the check reads and never the size set below, so it
     // compiles beside the check, and is dropped with the document if the check refuses it.

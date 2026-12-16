@@ -1,0 +1,14 @@
+{
+  "#1996.20a73f17": [
+    "passes-change-without-break"
+  ],
+  "#1996.1d5e5a4c": [
+    "hashes-alone"
+  ],
+  "#1996.c4da52aa": [
+    "passes-unmeasured"
+  ],
+  "#1996.19035686": [
+    "lint-reads-no-literal"
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the build slots, since the file builds deep-show with cargo and draws 3D frames on the GPU for an export", "slow": ["clean-export.test.ts"] }

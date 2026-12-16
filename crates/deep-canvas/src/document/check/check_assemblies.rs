@@ -30,6 +30,53 @@ pub(super) fn check_constraints(doc: &Value, sealed: &Sealed, issues: &mut Vec<I
     }
 }
 
+const CONTROL_FIELDS: &[&str] = &[
+    "kind",
+    "class",
+    "label",
+    "role",
+    "binds",
+    "range",
+    "default",
+    "increment",
+    "options",
+    "keys",
+    "handle",
+    "verb",
+    "targets",
+    "variant",
+    "enabled",
+    "smoothing",
+    "value_text",
+    "announce",
+    "gate",
+    "stages",
+    "rows",
+    "focus",
+    "on",
+    "buttons",
+    "drag",
+    "spacing",
+    "margin",
+    "actions",
+    "contexts",
+    "context",
+    "sticks",
+    "look",
+    "triggers",
+    "bindings",
+    "text",
+    "pad",
+    "scroll",
+    "device",
+    "fallback",
+    "zones",
+    "edge_clear",
+    "orientation",
+    "goto",
+    "follow",
+];
+
 /// Every control carries a role, so a screen reader can say what it is (Rules every primitive
 /// follows: Accessible; Control: `role`, an ARIA role). A control without one is refused, naming
 /// the control and the field; the section and its keys are [`check_id_maps`]'s.
@@ -50,6 +97,25 @@ pub(super) fn check_controls(doc: &Value, sealed: &Sealed, issues: &mut Vec<Issu
             ));
             continue;
         };
+        for (field, v) in fields {
+            if CONTROL_FIELDS.contains(&field.as_str()) {
+                continue;
+            }
+            let path = format!("controls/{key}/{field}");
+            let mut issue = Issue::error(
+                "unknown_field",
+                key,
+                path,
+                v.clone(),
+                "not a field of a control",
+            );
+            issue.close =
+                crate::document::close::close_names(field, CONTROL_FIELDS.iter().copied())
+                    .into_iter()
+                    .map(|n| json!({"name": n}))
+                    .collect();
+            issues.push(issue);
+        }
         if let Some(kind) = fields.get("kind").and_then(Value::as_str) {
             if sealed.lacks("input") {
                 issues.push(Issue::error(
@@ -180,7 +246,11 @@ pub(super) fn check_viewer_tools(doc: &Value, issues: &mut Vec<Issue>) {
         let (code, what) = match (key.as_str(), value.is_boolean()) {
             ("measure", true) => continue,
             ("measure", false) => ("out_of_range", "not true or false"),
-            _ => ("unknown_field", "not a viewer tool (measure)"),
+            ("goto", _) => {
+                check_goto(value, issues);
+                continue;
+            }
+            _ => ("unknown_field", "not a viewer tool (measure, goto)"),
         };
         issues.push(Issue::envelope(
             code,
@@ -188,6 +258,66 @@ pub(super) fn check_viewer_tools(doc: &Value, issues: &mut Vec<Issue>) {
             value.clone(),
             what,
         ));
+    }
+}
+
+fn check_goto(goto: &Value, issues: &mut Vec<Issue>) {
+    let mut refuse = |code: &'static str, path: String, value: &Value, what: &str| {
+        issues.push(Issue::envelope(code, path, value.clone(), what));
+    };
+    let Some(fields) = goto.as_object() else {
+        let what = "{places: labels | [place], max}";
+        return refuse("out_of_range", "viewer_tools/goto".into(), goto, what);
+    };
+    let numbers = |v: &Value, n: usize| {
+        v.as_array().is_some_and(|a| {
+            a.len() == n && a.iter().all(|x| x.as_f64().is_some_and(f64::is_finite))
+        })
+    };
+    for (key, value) in fields {
+        let path = format!("viewer_tools/goto/{key}");
+        match key.as_str() {
+            "max" if value.as_u64().is_some_and(|m| (1..=255).contains(&m)) => {}
+            "max" => refuse("out_of_range", path, value, "a count from 1 to 255"),
+            "places" if value == "labels" => {}
+            "places" => match value.as_array() {
+                Some(rows) => {
+                    for (i, row) in rows.iter().enumerate() {
+                        let named = row.get("name").is_some_and(Value::is_string);
+                        let point = row
+                            .get("point")
+                            .is_some_and(|p| numbers(p, 2) || numbers(p, 3));
+                        let bounds = row.get("bounds").is_some_and(|b| {
+                            numbers(b, 4)
+                                || b.as_array().is_some_and(|c| {
+                                    c.len() == 2 && c.iter().all(|c| numbers(c, 3))
+                                })
+                        });
+                        let keys = row.as_object().is_some_and(|o| o.len() == 2);
+                        if !(named && keys && point != bounds) {
+                            let what = "{name, point: [x, y] | [x, y, z]} or {name, bounds: [x, y, w, h] | [[x, y, z], [x, y, z]]}";
+                            refuse("out_of_range", format!("{path}/{i}"), row, what);
+                        }
+                    }
+                }
+                None => refuse("out_of_range", path, value, "labels, or a table of places"),
+            },
+            _ => refuse(
+                "unknown_field",
+                path,
+                value,
+                "not a field of goto (places, max)",
+            ),
+        }
+    }
+    if !fields.contains_key("places") {
+        let path = "viewer_tools/goto/places".into();
+        refuse(
+            "out_of_range",
+            path,
+            &Value::Null,
+            "labels, or a table of places",
+        );
     }
 }
 
@@ -238,7 +368,8 @@ pub(super) fn check_assemblies(doc: &Value, issues: &mut Vec<Issue>) {
         };
         for field in fields.keys() {
             match field.as_str() {
-                "parent" | "at" | "motion" | "value" | "apart" | "order" | "shown_at" => {}
+                "parent" | "at" | "motion" | "value" | "apart" | "order" | "shown_at"
+                | "certainty" => {}
                 "repeat" => bad(
                     "out_of_range",
                     field,

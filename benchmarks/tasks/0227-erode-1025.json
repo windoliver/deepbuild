@@ -1,0 +1,15 @@
+{
+  "id": "erode-1025",
+  "command": [
+    "node",
+    "tests/acceptance/969/budget-run.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 30000
+  },
+  "initialReason": "Issue #969 first measurement (#969.c62e81c5): the merge base has no erode job. One run of the erode tool as the hub runs it, its params and plate on stdin, on a 1,025 × 1,025 ridge plate at 1 m with 100 fluvial steps, 50 thermal steps and 200,000 droplets on up to 8 threads, from Node's start to its outputs; the issue caps it at 30 s on a reference Mac. One reading on the PR's Mac: 11.25 s at load 118. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#969.c62e81c5"
+  ]
+}

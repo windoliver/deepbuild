@@ -503,6 +503,9 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 Some(crate::Planted::LightAfterUpscale) => {
                     Some(crate::indexed::Plant::LightAfterUpscale)
                 }
+                Some(crate::Planted::PixelFontOutlined) => {
+                    Some(crate::indexed::Plant::PixelFontOutlined)
+                }
                 _ => None,
             };
             Arc::new(crate::indexed::frame(ix, &marks, items, "ground", plant))

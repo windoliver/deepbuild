@@ -50,7 +50,6 @@ fn a_batch_column_whose_length_overflows_is_no_call() {
 /// decision: each is refused, and a store that can't be read stays as it was.
 #[test]
 fn a_golden_store_that_cant_be_read_or_written_refuses_a_record_and_a_decision() {
-    use std::os::unix::fs::PermissionsExt;
     let startup = startup();
     let dir = std::env::temp_dir().join(format!("deep-138-store-{}", std::process::id()));
     let goldens = dir.join("goldens");
@@ -75,24 +74,74 @@ fn a_golden_store_that_cant_be_read_or_written_refuses_a_record_and_a_decision()
             format!("{} {}", text("outcome"), text("code"))
         })
     };
-    std::fs::write(&store, "{").expect("written");
-    let unreadable = outcomes();
+    std::fs::write(&store, store_access::WRITTEN).expect("written");
+    let unreadable = store_access::while_unreadable(&store, outcomes);
     let kept = std::fs::read_to_string(&store).expect("the store");
     std::fs::remove_file(&store).expect("removed");
-    let mode = |m| std::fs::set_permissions(&goldens, std::fs::Permissions::from_mode(m));
-    mode(0o555).expect("read-only");
-    let unwritable = outcomes();
-    mode(0o755).expect("writable");
+    let unwritable = store_access::while_unwritable(&goldens, outcomes);
     let _ = std::fs::remove_dir_all(&dir);
     let refused = |code: &str| [(); 2].map(|()| format!("refused {code}"));
     assert_eq!(
         (unreadable, kept.as_str(), unwritable),
         (
             refused("store_unreadable"),
-            "{",
+            store_access::WRITTEN,
             refused("store_unwritable")
         )
     );
+}
+
+#[cfg(unix)]
+mod store_access {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
+    pub const WRITTEN: &str = "{";
+
+    pub fn while_unreadable<T>(_: &Path, outcomes: impl Fn() -> T) -> T {
+        outcomes()
+    }
+
+    pub fn while_unwritable<T>(folder: &Path, outcomes: impl Fn() -> T) -> T {
+        let mode = |m| std::fs::set_permissions(folder, std::fs::Permissions::from_mode(m));
+        mode(0o555).expect("read-only");
+        let seen = outcomes();
+        mode(0o755).expect("writable");
+        seen
+    }
+}
+
+#[cfg(windows)]
+mod store_access {
+    use std::path::Path;
+
+    pub const WRITTEN: &str = "{\"fixtures\": {}, \"decisions\": []}";
+
+    pub fn while_unreadable<T>(store: &Path, outcomes: impl Fn() -> T) -> T {
+        denied_to_everyone(store, "RD", outcomes)
+    }
+
+    pub fn while_unwritable<T>(folder: &Path, outcomes: impl Fn() -> T) -> T {
+        denied_to_everyone(folder, "WD", outcomes)
+    }
+
+    fn denied_to_everyone<T>(path: &Path, rights: &str, outcomes: impl Fn() -> T) -> T {
+        let icacls = |args: &[&str]| {
+            let ran = std::process::Command::new("icacls")
+                .arg(path)
+                .args(args)
+                .output();
+            assert!(
+                ran.is_ok_and(|o| o.status.success()),
+                "icacls {} {args:?}",
+                path.display()
+            );
+        };
+        icacls(&["/deny", &format!("*S-1-1-0:({rights})")]);
+        let seen = outcomes();
+        icacls(&["/remove:d", "*S-1-1-0"]);
+        seen
+    }
 }
 
 /// #138: a kit call that runs nothing passes nothing. A call that matches no module is

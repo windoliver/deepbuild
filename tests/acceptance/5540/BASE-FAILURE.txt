@@ -1,0 +1,220 @@
+base d880e61fa92b0a8c2928d262bbe7ce3c56a5578e, Node v24.22.0
+taskset -c 4-15 node scripts/throttle.mjs test --wait 20 -- node --test --test-reporter=spec tests/acceptance/5540/*.test.mjs
+
+✖ #5540.637d9c91 the recorded #1687 loader review matches the current tree, still freezes every input it froze at the base, and leaves the #1687 checks unchanged (3480.027663ms)
+✖ #5540.637d9c91 the recorded review rejects plant.ts without the four live-picture plant names and server.ts without the live.release role entry (6236.926967ms)
+✖ #5540.82ac9ad8 the unchanged #1687 AC3 completeness test and its planted loader oracle both pass (5168.429674ms)
+✖ #5540.82ac9ad8 against the recorded review the current tree passes, while each frozen input changed or removed and an unreviewed loader added are rejected (3396.043776ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9967.381816
+
+✖ failing tests:
+
+test at tests/acceptance/5540/ac1-review-recorded.test.mjs:7:1
+✖ #5540.637d9c91 the recorded #1687 loader review matches the current tree, still freezes every input it froze at the base, and leaves the #1687 checks unchanged (3480.027663ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the recorded review does not match the current tree
+  + actual - expected
+  
+  + [
+  +   'new, removed or changed/unreviewed computed loader',
+  +   'reviewed input/guard changed: packages/extension-host/src/host.ts',
+  +   'reviewed input/guard changed: packages/hub/src/plant.ts',
+  +   'reviewed input/guard changed: packages/hub/src/core.ts',
+  +   'reviewed input/guard changed: packages/hub/src/server.ts',
+  +   'reviewed input/guard changed: packages/hub/src/core-worker.ts'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/i5540-blind/tests/acceptance/5540/ac1-review-recorded.test.mjs:16:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'new, removed or changed/unreviewed computed loader', 'reviewed input/guard changed: packages/extension-host/src/host.ts', 'reviewed input/guard changed: packages/hub/src/plant.ts', 'reviewed input/guard changed: packages/hub/src/core.ts', 'reviewed input/guard changed: packages/hub/src/server.ts', 'reviewed input/guard changed: packages/hub/src/core-worker.ts' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5540/ac1-review-recorded.test.mjs:19:1
+✖ #5540.637d9c91 the recorded review rejects plant.ts without the four live-picture plant names and server.ts without the live.release role entry (6236.926967ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'reviewed input/guard changed: packages/hub/src/plant.ts'
+  - ]
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/i5540-blind/tests/acceptance/5540/ac1-review-recorded.test.mjs:28:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'reviewed input/guard changed: packages/hub/src/plant.ts' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5540/ac2-completeness-and-oracle.test.mjs:20:1
+✖ #5540.82ac9ad8 the unchanged #1687 AC3 completeness test and its planted loader oracle both pass (5168.429674ms)
+  AssertionError [ERR_ASSERTION]: the #1687 AC3 completeness test and loader oracle must both pass:
+  TAP version 13
+  # Subtest: AC3 completeness: every computed loader matches its independently reviewed input and boundary
+  not ok 1 - AC3 completeness: every computed loader matches its independently reviewed input and boundary
+    ---
+    duration_ms: 1.352771
+    type: 'test'
+    location: '/var/tmp/prq/i5540-blind/tests/acceptance/1687/ac3-redraft/ac3.test.mjs:128:1'
+    failureType: 'testCodeFailure'
+    error: |-
+      BLOCKED: computed loader review is incomplete or its contract changed
+      + actual - expected
+      
+      + [
+      +   'new, removed or changed/unreviewed computed loader',
+      +   'reviewed input/guard changed: packages/extension-host/src/host.ts',
+      +   'reviewed input/guard changed: packages/hub/src/plant.ts',
+      +   'reviewed input/guard changed: packages/hub/src/core.ts',
+      +   'reviewed input/guard changed: packages/hub/src/server.ts',
+      +   'reviewed input/guard changed: packages/hub/src/core-worker.ts'
+      + ]
+      - []
+      
+    code: 'ERR_ASSERTION'
+    name: 'AssertionError'
+    expected:
+    actual:
+      0: 'new, removed or changed/unreviewed computed loader'
+      1: 'reviewed input/guard changed: packages/extension-host/src/host.ts'
+      2: 'reviewed input/guard changed: packages/hub/src/plant.ts'
+      3: 'reviewed input/guard changed: packages/hub/src/core.ts'
+      4: 'reviewed input/guard changed: packages/hub/src/server.ts'
+      5: 'reviewed input/guard changed: packages/hub/src/core-worker.ts'
+    operator: 'deepStrictEqual'
+    stack: |-
+      completeReview (file:///var/tmp/prq/i5540-blind/tests/acceptance/1687/ac3-redraft/reviewed-loaders.mjs:68:10)
+      TestContext.<anonymous> (file:///var/tmp/prq/i5540-blind/tests/acceptance/1687/ac3-redraft/ac3.test.mjs:130:3)
+      Test.runInAsyncScope (node:async_hooks:227:14)
+      Test.run (node:internal/test_runner/test:1402:25)
+      Test.start (node:internal/test_runner/test:1262:17)
+      startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+    ...
+  # external dependency edges (not traversed): 1261; reviewed computed loaders: 10
+  # Subtest: oracle: reviewed loaders reject unreviewed, mutated, escaping and core-hidden paths
+  not ok 2 - oracle: reviewed loaders reject unreviewed, mutated, escaping and core-hidden paths
+    ---
+    duration_ms: 0.226256
+    type: 'test'
+    location: '/var/tmp/prq/i5540-blind/tests/acceptance/1687/ac3-redraft/ac3.test.mjs:133:1'
+    failureType: 'testCodeFailure'
+    error: |-
+      BLOCKED: computed loader review is incomplete or its contract changed
+      + actual - expected
+      
+      + [
+      +   'new, removed or changed/unreviewed computed loader',
+      +   'reviewed input/guard changed: packages/extension-host/src/host.ts',
+      +   'reviewed input/guard changed: packages/hub/src/plant.ts',
+      +   'reviewed input/guard changed: packages/hub/src/core.ts',
+      +   'reviewed input/guard changed: packages/hub/src/server.ts',
+      +   'reviewed input/guard changed: packages/hub/src/core-worker.ts'
+      + ]
+      - []
+      
+    code: 'ERR_ASSERTION'
+    name: 'AssertionError'
+    expected:
+    actual:
+      0: 'new, removed or changed/unreviewed computed loader'
+      1: 'reviewed input/guard changed: packages/extension-host/src/host.ts'
+      2: 'reviewed input/guard changed: packages/hub/src/plant.ts'
+      3: 'reviewed input/guard changed: packages/hub/src/core.ts'
+      4: 'reviewed input/guard changed: packages/hub/src/server.ts'
+      5: 'reviewed input/guard changed: packages/hub/src/core-worker.ts'
+    operator: 'deepStrictEqual'
+    stack: |-
+      completeReview (file:///var/tmp/prq/i5540-blind/tests/acceptance/1687/ac3-redraft/reviewed-loaders.mjs:68:10)
+      TestContext.<anonymous> (file:///var/tmp/prq/i5540-blind/tests/acceptance/1687/ac3-redraft/ac3.test.mjs:134:3)
+      Test.runInAsyncScope (node:async_hooks:227:14)
+      Test.run (node:internal/test_runner/test:1402:25)
+      Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      Test.postRun (node:internal/test_runner/test:1542:19)
+      Test.run (node:internal/test_runner/test:1467:12)
+      async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+    ...
+  1..2
+  # tests 2
+  # suites 0
+  # pass 0
+  # fail 2
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 5128.675846
+  
+  
+  + actual - expected
+  
+  + []
+  - [
+  -   'AC3 completeness: every computed loader matches its independently reviewed input and boundary',
+  -   'oracle: reviewed loaders reject unreviewed, mutated, escaping and core-hidden paths'
+  - ]
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/i5540-blind/tests/acceptance/5540/ac2-completeness-and-oracle.test.mjs:22:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'AC3 completeness: every computed loader matches its independently reviewed input and boundary', 'oracle: reviewed loaders reject unreviewed, mutated, escaping and core-hidden paths' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5540/ac2-completeness-and-oracle.test.mjs:25:1
+✖ #5540.82ac9ad8 against the recorded review the current tree passes, while each frozen input changed or removed and an unreviewed loader added are rejected (3396.043776ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the recorded review does not match the current tree
+  + actual - expected
+  
+  + [
+  +   'new, removed or changed/unreviewed computed loader',
+  +   'reviewed input/guard changed: packages/extension-host/src/host.ts',
+  +   'reviewed input/guard changed: packages/hub/src/plant.ts',
+  +   'reviewed input/guard changed: packages/hub/src/core.ts',
+  +   'reviewed input/guard changed: packages/hub/src/server.ts',
+  +   'reviewed input/guard changed: packages/hub/src/core-worker.ts'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/i5540-blind/tests/acceptance/5540/ac2-completeness-and-oracle.test.mjs:27:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'new, removed or changed/unreviewed computed loader', 'reviewed input/guard changed: packages/extension-host/src/host.ts', 'reviewed input/guard changed: packages/hub/src/plant.ts', 'reviewed input/guard changed: packages/hub/src/core.ts', 'reviewed input/guard changed: packages/hub/src/server.ts', 'reviewed input/guard changed: packages/hub/src/core-worker.ts' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1

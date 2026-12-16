@@ -19,6 +19,9 @@ sha2 = "0.10"
 image = { package = "deep-pixels", path = "../deep-pixels" }
 # #1488: a still converted at intake is written as a PNG tagged sRGB.
 png = "0.18"
+# #2380: a still's ICC profile or PNG gamma converted to sRGB at intake, relative colorimetric;
+# `extended_range` lets a color past sRGB's range be counted before it is clipped.
+moxcms = { version = "=0.8.1", features = ["extended_range"] }
 # Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker.
 # #4380: a pure-Rust port of the reference transcoder, byte for byte the same output, pinned
 # because maps.rs transcodes a UASTC level's rows in bands through its per-block entry; ruzstd
@@ -44,6 +47,11 @@ deep-canvas-cells = { path = "../deep-canvas-cells" }
 # reader the table probe shares.
 deep-catalog = { path = "../deep-catalog" }
 
+# Issue #5297: the wrong transcoders DEEP_CODECS_PLANT selects (#4380), read only in a build with this feature, so no
+# shipped binary bends on the variable. It builds in release, where #4380's transcode is timed.
+[features]
+env-plants = []
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 
@@ -53,11 +61,22 @@ libc = "0.2"
 rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 rav1e = { version = "0.8.1", default-features = false }
 
+# Issue #230: H.264 off macOS through Cisco's OpenH264 library, loaded at run time from the file its ask
+# fetched (bzip2 as Cisco ships it), so no H.264 encoder is built into a binary.
+[target.'cfg(target_os = "linux")'.dependencies]
+openh264 = { version = "0.9.10", default-features = false, features = ["libloading"] }
+bzip2 = "0.6.1"
+
 [dev-dependencies]
 rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 rav1e = { version = "0.8.1", default-features = false }
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+# Issue #1996: the transcoder a map's key names is the basisu Cargo.lock pins (build.rs), written blind in tests/acceptance/1996.
+[[test]]
+name = "acceptance_1996_transcoder_key"
+path = "../../tests/acceptance/1996/transcoder_key.rs"
+
 [[test]]
 name = "acceptance_1414_helper_reply"
 path = "../../tests/acceptance/1414/helper_reply.rs"
@@ -65,3 +84,24 @@ path = "../../tests/acceptance/1414/helper_reply.rs"
 [[test]]
 name = "acceptance_1414_helper_waits"
 path = "../../tests/acceptance/1414/helper_waits.rs"
+
+# Issue #2663: a proxy holds one picture at a time and a decode hands its picture over, written blind in tests/acceptance/2663.
+[[test]]
+name = "acceptance_2663_proxy_peak"
+path = "../../tests/acceptance/2663/proxy_peak.rs"
+
+[[test]]
+name = "acceptance_2663_proxy_bytes"
+path = "../../tests/acceptance/2663/proxy_bytes.rs"
+
+[[test]]
+name = "acceptance_2663_decode_allocs"
+path = "../../tests/acceptance/2663/decode_allocs.rs"
+
+[[test]]
+name = "acceptance_2663_redraft_ac2b_proxy_bytes"
+path = "../../tests/acceptance/2663-redraft-ac2b/proxy_bytes.rs"
+
+[[test]]
+name = "acceptance_2663_redraft_ac2a_proxy_bytes"
+path = "../../tests/acceptance/2663-redraft-ac2a/proxy_bytes.rs"

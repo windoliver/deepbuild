@@ -58,7 +58,7 @@ impl Hub<'_> {
             Err(why) => return refused("no_window", why),
         };
         if !self.sessions.contains_key(&s.doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&self.shared[&s.doc].doc);
             self.sessions.insert(s.doc.clone(), fresh);
         }
         // The board as shown before the first patch: its first frame, uncounted.

@@ -203,7 +203,8 @@ fn blurred(px: vec2<f32>) -> f32 {
 
 fn tone_at(px: vec2<f32>, c: vec4<f32>) -> f32 {
     if ((u.kind.w & 2u) != 0u) {
-        return clamp(luma(c.rgb) / max(luma(u.color.rgb), 0.02), 0.0, 1.0);
+        let own = select(luma(u.color.rgb), u.press.y, u.press.y > 0.0);
+        return clamp(luma(c.rgb) * max(u.ground.a, 1e-6) / max(own, 0.02), 0.0, 1.0);
     }
     let q = (px - u.box_.xy - u.box_.zw * 0.5) / max(u.box_.zw * 0.5, vec2<f32>(1.0));
     return clamp(0.5 + 0.5 * dot(q, u.light.xy), 0.0, 1.0);
@@ -629,24 +630,28 @@ fn medium3(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     if (textureLoad(object_ids, ix, 0).r != v.ids.x) {
         discard;
     }
+    let k = max(u.ground.a, 1e-6);
     if (u.kind.x == 8u) {
         let view = normalize(v.eye.xyz - w);
         let edge = pow(1.0 - abs(dot(n, view)), 3.0);
         let toward = max(dot(n, v.rim.xyz), 0.0);
-        return vec4<f32>(mix(lit3.rgb, v.rim_color.rgb, clamp(edge * toward * v.rim.w, 0.0, 1.0)), 1.0);
+        return vec4<f32>(mix(lit3.rgb, v.rim_color.rgb / k, clamp(edge * toward * v.rim.w, 0.0, 1.0)), 1.0);
     }
     let p = on_surface(w, n);
-    let s = shade(at.xy, lit3, p);
+    let z = log2(max(length(world_at(at.xy + vec2<f32>(1.0, 0.0), textureLoad(depth3, ix, 0)) - w) * U_PER_METER / max(u.m.x, 1e-6), 1e-6));
+    let octave = floor(z);
+    let f = z - octave;
+    let s = max(shade(at.xy, lit3, p / exp2(octave)) * (1.0 - smoothstep(0.5, 1.0, f)), shade(at.xy, lit3, p / exp2(octave + 1.0)) * smoothstep(0.0, 0.5, f));
 
-    let light = luma(lit3.rgb) / max(luma(u.color.rgb), 0.02);
+    let light = luma(lit3.rgb) * k / max(luma(u.color.rgb), 0.02);
     let bare = u.ground.rgb * (1.0 - 0.35 * (1.0 - select(1.0, tooth_at(p), (u.kind.w & 1u) != 0u)));
     if (u.kind.x == 6u) {
-        return vec4<f32>(lit3.rgb * (1.0 - s.a) + s.rgb * min(light, 1.5), 1.0);
+        return vec4<f32>(lit3.rgb * (1.0 - s.a) + s.rgb * min(light, 1.5) / k, 1.0);
     }
     if (u.kind.x == 0u) {
-        return vec4<f32>(bare * min(light, 1.5) * (1.0 - s.a) + s.rgb, 1.0);
+        return vec4<f32>((bare * min(light, 1.5) * (1.0 - s.a) + s.rgb) / k, 1.0);
     }
-    return vec4<f32>((bare * (1.0 - s.a) + s.rgb) * min(light, 1.5), 1.0);
+    return vec4<f32>((bare * (1.0 - s.a) + s.rgb) * min(light, 1.5) / k, 1.0);
 }
 
 @fragment

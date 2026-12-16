@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts runs benchmarks/canvas.mjs print, every print@1 look playing the 1080p test scene on Metal in 2D and 3D and the pack check timed, and judges each with judgeLimit on each run's idle cores", "timed": ["budgets.test.ts"] }

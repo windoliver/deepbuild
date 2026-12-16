@@ -25,6 +25,8 @@ pub(crate) struct Args {
     pub(crate) selection: Vec<String>,
     pub(crate) from: u64,
     pub(crate) timings: bool,
+    pub(crate) trail: bool,
+    pub(crate) one_sample: bool,
     pub(crate) size: [u32; 2],
     pub(crate) frames: u64,
     pub(crate) fps: u64,
@@ -46,6 +48,7 @@ pub(crate) struct Args {
     pub(crate) ground_points: Option<Points>,
     pub(crate) cover_points: Option<Points>,
     pub(crate) assets: BTreeMap<String, PathBuf>,
+    pub(crate) after_status: Option<std::sync::Arc<deep_canvas_marks::color_transform::Transform>>,
     pub(crate) paper: Map<String, Value>,
     pub(crate) uris: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) licenses: BTreeMap<String, Value>,
@@ -60,6 +63,7 @@ pub(crate) struct Args {
     pub(crate) states: BTreeMap<String, String>,
     pub(crate) cold: bool,
     pub(crate) theme: String,
+    pub(crate) drawn_in: &'static str,
     pub(crate) status: Option<Status>,
     pub(crate) surface: Surface,
     pub(crate) packs: Vec<(Option<String>, PathBuf)>,
@@ -287,7 +291,8 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         v => v.clone(),
     };
     let look_json = status::themed(&look_def, &theme);
-    let look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let assets = crate::color_transform::assets_of(call);
+    let mut look = crate::color_transform::look_of(&look_json, &assets, "look", planted)?;
     let status = status::status_of(&look_json)?;
     let states = status::states(call).ok_or_else(|| bad("states maps handles to states"))?;
     let pixel_scale = match &call["pixel_scale"] {
@@ -372,6 +377,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "reflection"
                 | "foam"
                 | "normal"
+                | "reflection_hit"
                 | "coc"
                 | "checks"
                 | "surface"
@@ -382,7 +388,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow, shafts and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     let export = match call["class"].as_str() {
@@ -486,17 +492,16 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
-    let assets: BTreeMap<String, PathBuf> = call["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(sha, p)| Some((sha.clone(), PathBuf::from(p.as_str()?))))
-        .collect();
+    let after_status = match planted {
+        Some(Planted::TransformAfterStatusMarks) => look.color_transform.take(),
+        _ => None,
+    };
     let dirt = match look_json["bloom"]["dirt"]["texture"].as_str() {
         Some("seeded") | None => None,
         Some(sha) => Some(sha.to_string()),
     };
     Ok(Args {
+        after_status,
         axes: call["axes"].as_bool().unwrap_or(false),
         world: world.ok_or_else(|| bad("world lists item IDs"))?,
         packs,
@@ -517,6 +522,12 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .collect(),
         from: call["from"].as_u64().unwrap_or(0),
         timings: call["timings"].as_bool().unwrap_or(false),
+        trail: call["trail"].as_bool().unwrap_or(false),
+        one_sample: match call.get("msaa") {
+            None => false,
+            Some(n) if n == 1 => true,
+            Some(_) => return Err(refused("bad_input", "msaa is 1")),
+        },
         size,
         frames,
         fps,
@@ -588,6 +599,11 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             .map_or(3, |m| m.min(64) as i64),
         cutaway: call.get("cutaway").filter(|c| !c.is_null()).cloned(),
         states,
+        drawn_in: if theme == "dark" && planted != Some(Planted::StatusColorsInDark) {
+            "dark"
+        } else {
+            "light"
+        },
         theme,
         status,
         cold: call["cold"].as_bool().unwrap_or(false),
@@ -1188,4 +1204,33 @@ fn determinism_of(
         rows.push(json!({"t": t, "play": {"pixel_hash": play}, "seek": {"pixel_hash": seek}}));
     }
     Ok(json!({"result": if pass { "PASS" } else { "FAIL" }, "frames": rows}))
+}
+
+impl Args {
+    pub(crate) fn apply_cutaway(
+        &self,
+        scene: &mut Scene,
+        composed: &Value,
+    ) -> Result<(), crate::refusal::Refusal> {
+        if let Some(c) = &self.cutaway {
+            let look = &self.look;
+            let mut cut = deep_canvas_scene3d::cut::cutaway(
+                "view",
+                c,
+                "cutaway",
+                |r| {
+                    look.role(r)
+                        .map(|c| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0)))
+                },
+                look.basis == deep_canvas_scene3d::look::Basis::Physical,
+            )
+            .map_err(|r| crate::refusal::Refusal::new(r.code, r.path))?;
+            if let Some(doc) = composed.as_object() {
+                cut.resolve(doc, "cutaway")
+                    .map_err(|r| crate::refusal::Refusal::new(r.code, r.path))?;
+            }
+            scene.set_cutaway(Some(cut));
+        }
+        Ok(())
+    }
 }

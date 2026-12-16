@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas/src/scope/nav.rs": [
+    {
+      "find": [
+        "        let [yaw, pitch] = self.nav.anchor.amount(&self.spec.user, t, self.nav.reduced);"
+      ],
+      "wrong": [
+        "        let goal = self.nav.anchor.velocity.map(|v| v * self.spec.user.fling.unwrap_or(0.0));",
+        "        let reached = [self.offsets.azimuth - from.azimuth, self.offsets.elevation - from.elevation];",
+        "        let [yaw, pitch] = [0, 1].map(|k| reached[k] + (goal[k] - reached[k]) * 0.05);"
+      ]
+    }
+  ]
+}

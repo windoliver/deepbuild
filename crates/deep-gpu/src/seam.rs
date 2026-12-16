@@ -368,7 +368,8 @@ fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlag
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
-    let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
+    let platform =
+        futures::executor::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
     #[cfg(target_os = "linux")]
     let (instance, platform) =
         crate::software::unless_hardware_answers(instance, platform, instance_flags)?;
@@ -433,7 +434,10 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                 & (wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
                     | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);
         }
-        request |= raw.features() & wgpu::Features::FLOAT32_BLENDABLE;
+        request |= raw.features()
+            & (wgpu::Features::FLOAT32_BLENDABLE
+                | wgpu::Features::FLOAT32_FILTERABLE
+                | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
         let better = best.as_ref().is_none_or(|(n, b)| {
             !startup.picks_first && (granted.len(), adapter.memory) > (*n, b.adapter.memory)
         });

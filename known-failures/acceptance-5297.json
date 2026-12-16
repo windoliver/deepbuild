@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5297/ac1-release-plants.test.mjs › #5297.fcb6a357 a release build of this checkout stages, and its deep-show names no planted program's variable › #5297.fcb6a357 planted twin: a release deep-show built with deep-threads/env-plants,deep-codecs/env-plants names DEEP_CODECS_PLANT and DEEP_THREADS_PLANT, so the judge fails it",
+      "note": "",
+      "reason": "disputed by #5297's work: the planted release deep-show does name both variables, but strings prints them as adjacent literals (DEEP_THREADSDEEP_THREADS_PLANT), and this twin's lazy DEEP_[A-Z0-9_]+?_PLANT captures the whole run, so its exact-name check never sees DEEP_THREADS_PLANT on the right program. Two blind redrafts of the twin, tests/acceptance/5297-redraft-twin-a/ and -b/, build the same planted deep-show and judge it with release-stage's DEEP_[A-Z]+_PLANT; both pass on the work. It still runs and reads as LISTED.",
+      "approval": "Dogfooding: two blind redrafts that pass on the work decide against the test; approved by the merge",
+      "redraft": "tests/acceptance/5297-redraft-twin-a/"
+    }
+  ]
+}

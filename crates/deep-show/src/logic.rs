@@ -13,6 +13,23 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 
+pub(crate) fn pack_program(revision: &crate::query::Revision, id: &str) -> Value {
+    let hash = &revision.drawn["items"][id]["params"]["program"];
+    let made = revision
+        .expansions
+        .iter()
+        .find(|e| e.derived.contains_key(id));
+    let Some(manifest) = made.and_then(|e| crate::packs::manifest_of(&e.pack)) else {
+        return Value::Null;
+    };
+    let programs = manifest["programs"].as_object().into_iter().flatten();
+    programs
+        .filter(|(_, p)| &p["asset"] == hash)
+        .map(|(name, _)| json!({"name": format!("{}.{name}", manifest["name"].as_str().unwrap_or_default()), "hash": hash}))
+        .next()
+        .unwrap_or(Value::Null)
+}
+
 /// #548's planted deep_query: its region map lays the reads out by name, not in declaration order.
 pub(crate) const MAP_READS_BY_NAME: &str = "region_map_reads_by_name";
 
@@ -80,6 +97,14 @@ impl Hub<'_> {
                 form, outlines, fills, planted,
             ));
         }
+        let pictures = deep_images::Store::split(&self.scenario.evidence);
+        issues.extend(deep_canvas_marks::nine_patch::check(
+            form.get("items").and_then(Value::as_object),
+            |sha| {
+                let hash = deep_images::hash_of(sha)?;
+                deep_images::shared().size(&pictures, &hash).ok()
+            },
+        ));
         let (unfit, ms) = copy_fit(form);
         issues.extend(unfit);
         // #297: entry texts' widest, with a seat's number, in every locale alike.
@@ -154,24 +179,7 @@ impl Hub<'_> {
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
         self.plant_colliders(form, track)?;
-        // #194: what the items fire, baked before the worlds that take it.
-        let mut rows = Vec::new();
-        for _ in 0..TURNS_MOST {
-            if deep_play::fires::any(form) {
-                if let Some(p) = self.logic_piece(form, track)? {
-                    let planted = self.scenario.logic_planted.unwrap_or_default();
-                    let with_rows = [track, &rows[..]].concat();
-                    deep_play::fires::inline(form, p, &with_rows, planted)?;
-                }
-            }
-            self.inline_worlds(form, track)?;
-            let read = deep_play::worlds::rows_read_by_logic(form);
-            let settled = read == rows;
-            rows = read;
-            if settled {
-                break;
-            }
-        }
+        let rows = self.bake_until_rows_settle(form, track)?;
         let piece = self.logic_piece(form, track)?;
         let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
         // #182: the values the items' world reads take, as entries beside the track's.
@@ -185,6 +193,31 @@ impl Hub<'_> {
         let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
         self.compares.borrow_mut().extend(compares);
         Ok(())
+    }
+
+    pub(crate) fn bake_until_rows_settle(
+        &self,
+        form: &mut Value,
+        track: &[Value],
+    ) -> Result<Vec<Value>, Box<Issue>> {
+        let mut rows = Vec::new();
+        for _ in 0..TURNS_MOST {
+            if deep_play::fires::any(form) {
+                if let Some(p) = self.logic_piece(form, track)? {
+                    let planted = self.scenario.logic_planted.unwrap_or_default();
+                    let with_rows = [track, &rows[..]].concat();
+                    deep_play::fires::inline(form, p, &with_rows, planted)?;
+                }
+            }
+            self.inline_worlds(form, track)?;
+            let read = deep_logic::track::rows_read_by_logic(form);
+            let settled = read == rows;
+            rows = read;
+            if settled {
+                break;
+            }
+        }
+        Ok(rows)
     }
 
     /// `form`'s logic items as one piece, checked by the logic module, each program read from the
@@ -335,7 +368,7 @@ impl Hub<'_> {
             Ok(read) => entries.extend(read.iter().filter_map(Entry::parse)),
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         }
-        let rows = deep_play::worlds::rows_read_by_logic(form);
+        let rows = deep_logic::track::rows_read_by_logic(form);
         entries.extend(rows.iter().filter_map(Entry::parse));
         let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
             .unwrap_or(0)

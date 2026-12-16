@@ -24,6 +24,7 @@ impl Hub<'_> {
     ) -> Value {
         let drawn = crate::packs::drawn(doc, expansions);
         let mut form = crate::verdict::without(&drawn, skipped);
+        issues.extend(self.unresolved_look(doc));
         if let Err(r) = self.inline_tables(&mut form) {
             issues.push(unfit_issue(r.code, r.path));
         }
@@ -39,6 +40,7 @@ impl Hub<'_> {
         issues.extend(deep_canvas_input::point::check(&form));
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
+        issues.extend(self.pad_check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
         let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
         let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());
@@ -91,7 +93,7 @@ impl Hub<'_> {
     /// The checked revision that draws `form` becomes `doc`'s session's current one, shown at `t`.
     pub(crate) fn make_current(&mut self, doc: &str, form: Value, t: i64) {
         if !self.sessions.contains_key(doc) {
-            let fresh = self.new_session();
+            let fresh = self.new_session(&form);
             self.sessions.insert(doc.to_string(), fresh);
         }
         // #1967: a recording this revision's cell grids play, converted at its probe.
@@ -108,7 +110,7 @@ impl Hub<'_> {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.
             let startup = self.startup;
             self.sched = Scheduler::new(&startup.sealed, self.options());
-            let fresh = self.new_session();
+            let fresh = self.new_session(&self.forms[doc]);
             self.sessions.insert(doc.to_string(), fresh);
         }
         self.replay(doc, t);

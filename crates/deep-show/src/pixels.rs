@@ -76,8 +76,11 @@ impl Hub<'_> {
     /// render.exposure's own measure on the reduction its check runs (#2513): `{clipped,
     /// crushed, key_ev}`, readings that pass or fail nothing; `None` where it keeps no subject,
     /// or the frame shows none of it.
-    pub(crate) fn light3d(&mut self, doc: &Value, t: i64) -> Option<Value> {
-        let posed = crate::film::posed(doc, t);
+    pub(crate) fn light3d(&mut self, doc: &Value, t: i64, size: Option<[u16; 2]>) -> Option<Value> {
+        let size = size.unwrap_or_else(|| {
+            crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
+        });
+        let posed = self.posed3d(doc, t, size).0;
         let doc = posed.as_ref().unwrap_or(doc);
         let look = self.look3(doc).ok()?.look;
         let exposure = deep_play::scene::exposed(doc, look).exposure;
@@ -280,8 +283,7 @@ impl Hub<'_> {
                     .prepare(
                         doc.as_object()?,
                         t,
-                        &hub.look.light,
-                        hub.look.status.as_ref(),
+                        &hub.look,
                         &hub.record(),
                         &hub.scenario.evidence,
                     )

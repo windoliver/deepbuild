@@ -28,7 +28,7 @@ The guest refuses a tree over 1 MiB, more than 65,535 ops or children on one nod
 
 ## What it may import
 
-`serde_json` for the bench's report, plus `cc` and `flate2` in the build script. It links wasm2c's runtime from `vendor/wasm2c` (Apache-2.0, `vendor/wasm2c/LICENSE`); QuickJS's MIT notice is `guest/LICENSE-quickjs`. It imports no GPUI crate.
+`deep-canvas-marks` for the look and contrast checks, `serde_json` for the bench's report, plus `cc` and `flate2` in the build script. It links wasm2c's runtime from `vendor/wasm2c` (Apache-2.0, `vendor/wasm2c/LICENSE`); QuickJS's MIT notice is `guest/LICENSE-quickjs`. It imports no GPUI crate.
 
 ## Deviations
 

@@ -484,10 +484,26 @@ pub fn settings(
         }
     }
     roles.insert("selection".into(), role(look, Some("selection"), "accent"));
+    let edges = look.edges.as_ref().map(|e| {
+        roles.insert("edges".into(), role(look, Some(&e.role), "ink"));
+        BTreeMap::from([
+            ("edges.width".to_string(), json!(e.width)),
+            (
+                "edges.cos".to_string(),
+                json!(ops::cos(e.angle * ops::PI / 180.0)),
+            ),
+        ])
+    });
     let bloom = look_json["bloom"].as_object().map(|b| {
-        b.iter()
+        let mut bloom = b
+            .iter()
             .map(|(k, v)| (format!("bloom.{k}"), v.clone()))
-            .collect::<BTreeMap<_, _>>()
+            .collect::<BTreeMap<_, _>>();
+        bloom.insert(
+            "bloom.exposure".into(),
+            json!(scene.exposure.unwrap_or(look.exposure)),
+        );
+        bloom
     });
     let dirt = bloom
         .as_ref()
@@ -503,6 +519,7 @@ pub fn settings(
         overdraw: false,
         selection: selection.to_vec(),
         outline_width: 2,
+        edges,
         bloom,
         dirt,
         roles,

@@ -91,7 +91,7 @@ export function drawnRowFailures(s: Snapshot, rows: readonly Row[]): string[] {
       const many = sessions.filter((x) => x.word === 'quiet' && (x.project ?? null) === project).length;
       if (!folded) { out.push(`${named(r)} reads quiet, and no quiet row (quiet:…) under project ${said(project)}'s heading folds it`); continue; }
       const text = textOf(folded);
-      if (!new RegExp(`\\b${many} quiet sessions?\\b`).test(text)) out.push(`${named(r)} is one of ${many} quiet sessions of project ${said(project)}, and its folded row ${String(folded.id)} reads ${said(text.trim())}`);
+      if (!new RegExp(`\\b${many} quiet agents?\\b`).test(text)) out.push(`${named(r)} is one of ${many} quiet sessions of project ${said(project)}, and its folded row ${String(folded.id)} reads ${said(text.trim())}`);
       if ((slot(String(folded.id), 'word')?.name ?? '') !== 'quiet') out.push(`${named(r)}'s folded row ${String(folded.id)} doesn't read quiet in its state-word slot`);
       continue;
     }

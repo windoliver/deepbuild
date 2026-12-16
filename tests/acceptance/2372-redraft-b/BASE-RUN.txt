@@ -1,0 +1,38 @@
+#2372 blind redraft b, AC6 #2372.844a7868 (per-frame work), at base 2a831022ca on arm64-darwin, Dec 12.
+deep-show built at the base into this worktree's target/debug (scripts/lease cargo build --locked -q -p deep-show).
+
+Final suite: PASS (1 test, 1 passed)
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2372-redraft-b --testTimeout=1800000
+  Test Files  1 passed (1); Tests  1 passed (1); Duration 5.24s
+  Rerun once with --silent=false on the same tree, since a passing test's log line is hidden; it passed again and read:
+  AC6 #2372.844a7868: from rows (44e8e0df2610): first pass ran 2–9 (sum 127), allocs 603–4854 (sum 40444),
+    second pass ran 2–2 (sum 120), allocs 603–604 (sum 36181);
+    from a sheet file (b8ac570cafd8): first pass ran 2–9 (sum 127), allocs 603–4852 (sum 40443),
+    second pass ran 2–2 (sum 120), allocs 603–604 (sum 36181)
+
+The first draft of this test, run first at the base: FAIL
+  It compared allocations on frames 1 to 59 of the first pass alone. It read:
+  AC6 #2372.844a7868: from rows (44e8e0df2610): frame 0 ran 9, allocs 4854; frames 1–59 ran 2–2 (sum 118),
+    allocs 603–607 (sum 35590); from a sheet file (b8ac570cafd8): frame 0 ran 9, allocs 4852; frames 1–59 ran 2–2
+    (sum 118), allocs 603–608 (sum 35591)
+  and failed on four frames, each one allocation over the file's:
+    "frame 2: from rows ran 2, allocs 605; from the file ran 2, allocs 604",
+    "frame 3: from rows ran 2, allocs 604; from the file ran 2, allocs 603",
+    "frame 7: from rows ran 2, allocs 604; from the file ran 2, allocs 603",
+    "frame 17: from rows ran 2, allocs 605; from the file ran 2, allocs 604",
+  while over all of frames 1 to 59 the walk from rows allocated one less than the file's.
+
+Why the test now reads a second pass (probes in this job's scratchpad, deep-show run directly under the test grant):
+  Each piece run twice in fresh processes gave the same first-pass allocations frame for frame, so the
+  differences are not noise between runs. The two atlases hold the same 72 x 72 pixels (checked pixel by pixel,
+  transparent pixels equal whatever their color) in different bytes (285 B from atlas.pack, 217 B from this suite's
+  encoder). Through about frame 33 of the first pass each piece's count steps between 603 and 604 in a pattern of its
+  own; both settle at 603 after it. A second `frames` pass over the same 60 frames read, for both pieces alike, ran 2
+  and 603 allocations on every frame but frame 5, which read 604 on both. So the first pass's counts follow the atlas
+  file's bytes past its first frame, as the brief's base fact says of the first frame: that pass is the load. The
+  second pass is what each frame costs.
+
+Mutant (probe, not in the suite; deep-show run directly under the test grant, after about 25 minutes' wait for it):
+  The walk from rows drawn by a piece that does more work each frame: the same document with a second animated
+  marks@1 row over the same atlas. Its second pass read ran up to 3 (the file's: 2) and 92341 allocations over the
+  60 frames (the file's: 36181), so the test's verdict fails it, on ran alone at the least.

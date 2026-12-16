@@ -27,6 +27,8 @@ use crate::hub::Hub;
 use crate::played::class_of;
 use crate::points::Gesture;
 
+pub(crate) mod pad;
+
 /// What a panel holds of its text and scroll controls, all viewer state.
 #[derive(Default)]
 pub(crate) struct Viewer {
@@ -36,6 +38,7 @@ pub(crate) struct Viewer {
     steps: BTreeMap<String, Steps>,
     /// Where the trackpad gesture under way goes.
     router: Router,
+    pads: BTreeMap<String, pad::Grid>,
 }
 
 /// The document's controls of `kind`.
@@ -105,6 +108,24 @@ pub(crate) fn admits(c: &Value, value: &Value) -> bool {
 impl Hub<'_> {
     fn field_planted(&self, name: &str) -> bool {
         self.scenario.module_planted.as_deref() == Some(name)
+    }
+
+    pub(crate) fn with_derived_controls(&self, panel: &str, mut doc: Value) -> Value {
+        let Some(form) = self.panel_doc(panel).and_then(|d| self.forms.get(&d)) else {
+            return doc;
+        };
+        for (id, c) in form["controls"].as_object().into_iter().flatten() {
+            if doc["controls"].get(id).is_some() {
+                continue;
+            }
+            if let Some(area) = c.pointer("/scroll/area").and_then(Value::as_str) {
+                if doc["items"].get(area).is_none() && form["items"].get(area).is_some() {
+                    doc["items"][area] = form["items"][area].clone();
+                }
+            }
+            doc["controls"][id] = c.clone();
+        }
+        doc
     }
 
     /// A page point (u) of panel point `pos` (px), through the scope's flat camera.
@@ -213,6 +234,9 @@ impl Hub<'_> {
         g: &Gesture,
         serial: u64,
     ) -> Result<(bool, Vec<Value>), Value> {
+        if matches!(event, Event::Pad) {
+            return self.pad_input(panel, doc, id, g, serial);
+        }
         let Some(spec) = TextSpec::of(c) else {
             return Ok((false, Vec::new()));
         };
@@ -276,6 +300,13 @@ impl Hub<'_> {
             }
             _ => (false, Did::Edited),
         };
+        let leaves = matches!(event, Event::Key { key, .. } if key == "Tab")
+            || (matches!(event, Event::Down { .. }) && !on_field);
+        if leaves || matches!(did, Did::Commit(_) | Did::Discarded) {
+            if let Some(s) = self.scopes.get_mut(panel) {
+                s.fields.pads.remove(id);
+            }
+        }
         let mut appended = Vec::new();
         // #297: a commit the range refuses (a blank name among them) writes nothing.
         let did = match did {
@@ -357,7 +388,10 @@ impl Hub<'_> {
         for p in to {
             appended.extend(self.enter_quiet(&doc, id, json!(p), self.now, serial)?);
         }
-        self.replay(&doc, self.now);
+        let read = (self.forms.get(&doc)).is_some_and(|f| crate::picks::read_by_logic(f, id));
+        if !(read && self.rebake(&doc, self.now)) {
+            self.replay(&doc, self.now);
+        }
         Ok(appended)
     }
 
@@ -488,6 +522,7 @@ impl Hub<'_> {
                 (id.clone(), text)
             })
             .collect();
+        let pad_items = self.pad_items(panel, form);
         let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
@@ -521,6 +556,9 @@ impl Hub<'_> {
                     "params": {"text": text, "font": "mono", "size": 12, "box": {"w": b[2] - 12.0, "h": b[3] - 12.0}}}),
                 );
             }
+        }
+        for (id, item) in pad_items {
+            put(id, item);
         }
     }
 }

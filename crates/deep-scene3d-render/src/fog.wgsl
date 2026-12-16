@@ -20,7 +20,12 @@ fn aerial(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     return c * mix(1.0, a.a, k) + a.rgb * env.air_light.rgb * k;
 }
 
+override CLEAR_CUT: bool = false;
+
 fn fogged(lit: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    if CLEAR_CUT {
+        return lit;
+    }
     let c = aerial(lit, world);
     if froxels_on() {
         let f = froxel_world(world);

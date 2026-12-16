@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "spends plan usage: each test starts a real claude -p or codex exec session on your sign-in, against a real hub in a temp home that installs deepbuild/meshgen and an image model served by a loopback fixture",
+  "timed": [],
+  "slow": ["ac1-agents.live.test.ts"]
+}

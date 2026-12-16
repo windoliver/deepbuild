@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/builders.rs": [
+    {
+      "find": [
+        "        SlabShape::Levels(levels, y) => layered(&levels, |q, l| [q[0], y[l], q[1]]),"
+      ],
+      "wrong": [
+        "        SlabShape::Levels(levels, y) => layered(&levels, |q, l| [q[0], y[l] + l as f64 * 0.1 * q[0] * q[1], q[1]]),"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "  const names = Object.keys(files).sort(inCodePoints);"
+      ],
+      "wrong": [
+        "  const names = Object.keys(files);"
+      ]
+    }
+  ]
+}

@@ -122,7 +122,7 @@ impl Hub<'_> {
                     .filter(|i| i["slot"] == interface)
                     .map(|i| {
                         let mut f = json!({"name": i["fill"], "kit": i["kit"]});
-                        for k in ["codes", "params"] {
+                        for k in ["codes", "params", "outputs"] {
                             if let Some(v) = i.get(k) {
                                 f[k] = v.clone();
                             }
@@ -184,7 +184,7 @@ impl Hub<'_> {
             .get(doc)?
             .iter()
             .find(|x| x.state == "current")
-            .map(|r| r.doc.clone())
+            .map(|r| Value::clone(&r.doc))
     }
 
     /// `{"call": "resolve", "doc", "registry", "name", "runs"?}`: the entry through the document's

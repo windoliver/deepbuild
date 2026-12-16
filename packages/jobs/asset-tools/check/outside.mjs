@@ -92,6 +92,33 @@ function listedHolds(json, report, expect) {
   return found;
 }
 
+function setsOf(json, prefix) {
+  return Math.max(0, ...(json.meshes ?? []).flatMap((m) => (m.primitives ?? []).map((p) => Object.keys(p.attributes ?? {}).filter((k) => k.startsWith(prefix)).length)));
+}
+
+function curveTangents(json) {
+  const count = (i) => json.accessors?.[i]?.count ?? 0;
+  return (json.animations ?? []).flatMap((a) => a.samplers ?? []).filter((s) => s.interpolation === 'CUBICSPLINE')
+    .filter((s) => count(s.output) === 3 * count(s.input)).reduce((sum, s) => sum + count(s.input), 0);
+}
+
+function channelHolds(json, report, expect) {
+  const meshes = Array.isArray(report.meshes) ? report.meshes : [];
+  const most = (k) => Math.max(0, ...meshes.map((m) => (Number.isInteger(m?.[k]) ? m[k] : NaN)));
+  const keys = [
+    ['uv_sets', setsOf(json, 'TEXCOORD_'), most('uv_sets')],
+    ['vertex_colors', setsOf(json, 'COLOR_'), most('vertex_colors')],
+    ['curve_tangents', curveTangents(json), report.curve_tangents],
+  ];
+  const found = [];
+  for (const [key, file, theirs] of keys) {
+    if (!Number.isInteger(expect[key])) continue;
+    if (file !== expect[key]) found.push(`${key}: expected ${expect[key]}, the file holds ${file}`);
+    if (theirs !== expect[key]) found.push(`${key}: expected ${expect[key]}, the report reads ${theirs ?? 'none'}`);
+  }
+  return found;
+}
+
 export function importHolds(file, reportBytes, logBytes, expect) {
   let report;
   try { report = JSON.parse(Buffer.from(reportBytes).toString('utf8')); } catch { return ['the importer\'s report isn\'t JSON']; }
@@ -103,7 +130,7 @@ export function importHolds(file, reportBytes, logBytes, expect) {
   for (const e of Array.isArray(report.errors) ? report.errors : []) found.push(`${who} reports the error: ${String(e).slice(0, 300)}`);
   const theirs = reported(report);
   for (const [name, value] of Object.entries(own)) if (theirs[name] !== value) found.push(`${who} imported ${theirs[name] ?? 'no count of'} ${name}, where the file holds ${value}`);
-  if (expect) found.push(...listedHolds(readGltf(file).json, report, expect));
+  if (expect) found.push(...listedHolds(readGltf(file).json, report, expect), ...channelHolds(readGltf(file).json, report, expect));
   return found;
 }
 
@@ -485,7 +512,8 @@ export function unitsHold(params, outputs) {
   return [`convert.units: the converted ${what} is ${shown(measured)} m against expect.size ${shown(expect.size)} m, a factor of 10 or more apart; ${fix}. The convert never rescales on its own, so nothing was kept`];
 }
 
-const CONTENT_KINDS = ['object', 'material', 'clip', 'image'];
+const CONTENT_KINDS = ['object', 'material', 'clip', 'image', 'attribute'];
+const GLTF_ATTRIBUTES = { uv: 'TEXCOORD_0', N: 'NORMAL', Cd: 'COLOR_0' };
 const STATES = ['kept', 'dropped', 'refused'];
 const stem = (p) => String(p).split(/[\\/]/).at(-1).replace(/\.[^.]*$/, '');
 
@@ -522,6 +550,12 @@ function probed(json, kind, path) {
   const indexed = (list, word) => { const m = new RegExp(`^${word} (\\d+)$`).exec(path); return m ? (list ?? [])[Number(m[1])] !== undefined : false; };
   if (kind === 'object') return (json.nodes ?? []).some((n) => n.name === path || (n.mesh !== undefined && json.meshes?.[n.mesh]?.name === path)) || indexed(json.nodes, 'node');
   if (kind === 'material') return (json.materials ?? []).some((m) => m.name === path) || indexed(json.materials, 'material');
+  if (kind === 'attribute') {
+    const cut = path.lastIndexOf('/');
+    const name = path.slice(cut + 1);
+    const key = GLTF_ATTRIBUTES[name] ?? `_${name.replace(/^\.+/, '').toUpperCase()}`;
+    return (json.nodes ?? []).some((n) => n.name === path.slice(0, cut) && (json.meshes?.[n.mesh]?.primitives ?? []).some((p) => p.attributes?.[key] !== undefined));
+  }
   if (kind === 'clip') return (json.animations ?? []).some((a) => a.name === path) || indexed(json.animations, 'animation');
   return (json.images ?? []).some((m) => [m.name, m.uri].some((n) => n !== undefined && (n === path || stem(n) === stem(path)))) || indexed(json.images, 'image');
 }
@@ -536,7 +570,7 @@ export function contentsHold(params, inputs, outputs) {
   const seen = new Map();
   rows.forEach((r, i) => {
     if (typeof r?.path !== 'string' || !CONTENT_KINDS.includes(r.kind) || !STATES.includes(r.state) || typeof r.why !== 'string') {
-      found.push(`the receipt's contents row ${i} isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why}`);
+      found.push(`the receipt's contents row ${i} isn't {path, kind: object | material | clip | image | attribute, state: kept | dropped | refused, why}`);
       return;
     }
     const at = `${r.kind} ${r.path}`;

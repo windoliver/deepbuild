@@ -10,81 +10,6 @@ use serde_json::{json, Map, Value};
 /// What a collection target's `op` starts with (Effect and GPU operator: collection targets).
 pub const COLLECTION: &str = "collection:";
 
-/// A refusal, named by its code and by the step, field or source position it's about.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Issue {
-    pub code: &'static str,
-    pub step: Option<String>,
-    /// The operator item an issue is about, by its ID.
-    pub item: Option<String>,
-    /// A field's path in the operator, `/`-separated (`wgsl`, `inputs/n`).
-    pub path: Option<String>,
-    /// A WGSL-subset source's line and column (1-based) and the construct there.
-    pub line: Option<u32>,
-    pub column: Option<u32>,
-    pub construct: Option<String>,
-    /// Why a kind rule refuses it, as a word (`derivative_in_divergent_flow`).
-    pub reason: Option<&'static str>,
-    pub op: Option<String>,
-    pub input: Option<String>,
-    pub message: String,
-}
-
-impl Issue {
-    pub fn new(code: &'static str, message: impl Into<String>) -> Issue {
-        Issue {
-            code,
-            message: message.into(),
-            ..Issue::default()
-        }
-    }
-
-    pub fn at_step(code: &'static str, step: &str, message: impl Into<String>) -> Issue {
-        Issue {
-            step: Some(step.into()),
-            ..Issue::new(code, message)
-        }
-    }
-
-    pub fn at_path(code: &'static str, path: &str, message: impl Into<String>) -> Issue {
-        Issue {
-            path: Some(path.into()),
-            ..Issue::new(code, message)
-        }
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut o = Map::new();
-        o.insert("code".into(), json!(self.code));
-        o.insert("severity".into(), json!("error"));
-        for (k, v) in [
-            ("step", &self.step),
-            ("item", &self.item),
-            ("path", &self.path),
-            ("construct", &self.construct),
-            ("op", &self.op),
-            ("input", &self.input),
-        ] {
-            if let Some(v) = v {
-                o.insert(k.into(), json!(v));
-            }
-        }
-        if let Some(r) = self.reason {
-            o.insert("reason".into(), json!(r));
-            if self.code == "operator.value" {
-                o.insert("why".into(), json!(r));
-            }
-        }
-        for (k, v) in [("line", self.line), ("column", self.column)] {
-            if let Some(v) = v {
-                o.insert(k.into(), json!(v));
-            }
-        }
-        o.insert("message".into(), json!(self.message));
-        Value::Object(o)
-    }
-}
-
 /// The three kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -291,6 +216,12 @@ pub enum From {
     /// A light response's input, which the core's light loop hands it (#485): `n`, `l`,
     /// `radiance` and the rest.
     Port,
+    Array {
+        source: String,
+        as_: String,
+        count: u32,
+    },
+    Layers(Vec<String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -937,6 +868,12 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
                 }
             } else if let Some(p) = f.get("channel").and_then(Value::as_str) {
                 From::Channel(p.into())
+            } else if let Some(a) = f.get("array") {
+                arrays::array_from(a)
+            } else if let Some(layers) = f.get("texture").and_then(|t| t["layers"].as_array()) {
+                arrays::layers_from(layers)
+                    .map_err(|m| bad(issues, m))
+                    .ok()?
             } else if let Some(sha) = f.get("texture").and_then(Value::as_str) {
                 if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
                     bad(
@@ -1035,6 +972,10 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
         }
     };
     let ty = match (&from, ty, v.get("type").and_then(Value::as_str)) {
+        (From::Array { as_, count, .. }, declared, _) => arrays::array_ty(as_, *count, declared)
+            .map_err(|m| bad(issues, m))
+            .ok()?,
+        (From::Layers(_), None | Some(Ty::Tex(Tex::Float)), _) => Ty::Tex(Tex::Float),
         (From::Storage { .. } | From::Column { .. } | From::Attribute { .. }, _, Some(t)) => {
             match Ty::parse(t) {
                 Some(Ty::V(sc, n)) if n == 1 || matches!(from, From::Attribute { .. }) => {
@@ -1070,15 +1011,18 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
     })
 }
 
+mod arrays;
 mod blend;
+mod issue;
 pub use blend::{blend_in, frame_color};
+pub use issue::Issue;
 mod read;
 pub use read::*;
 mod spline;
 pub use spline::{spline_input, spline_slots};
 mod uses;
 pub use uses::called_from;
-use uses::{function_kind_misses, kind_word};
+use uses::{function_kind_misses, kind_word, past_written};
 
 /// A pack's step functions by name (`<pack>.<fn>@major`), each `{about, ports: {in: {name →
 /// type}, out: {name → type}}, steps}` (Shipped operators and composed graphs: pack graphs and
@@ -1351,6 +1295,14 @@ fn inline_with(
                 ));
                 continue;
             };
+            if let Some(message) = past_written(name, &f["steps"]) {
+                let at = Issue::at_step("operator_limit", &id, message);
+                issues.push(Issue {
+                    function: Some(name.to_string()),
+                    ..at
+                });
+                continue;
+            }
             if depth >= USE_DEPTH {
                 issues.push(Issue::at_step(
                     "operator_limit",
@@ -1447,6 +1399,9 @@ fn inline_with(
             Value::Object(o) => o.values_mut().for_each(|x| rewrite(x, renames)),
             _ => {}
         }
+    }
+    if let Some(message) = past_written(op["id"].as_str().unwrap_or("the operator"), &op["steps"]) {
+        return Err(vec![Issue::at_path("operator_limit", "steps", message)]);
     }
     let mut op = op.clone();
     let mut renames = Vec::new();

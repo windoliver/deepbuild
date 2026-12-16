@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the process's HOME, which the test binary sets, and a deep-app test build with the env-plants feature, which no other deep-app run of the lane builds; acceptance.test.mjs builds deep-app's acceptance_5014 with cargo and its planted twins run that binary again", "timed": [], "slow": ["acceptance.test.mjs"] }

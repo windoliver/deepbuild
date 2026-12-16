@@ -31,15 +31,25 @@
 //! binds status, which the marks check judges ([`resolve_in`], [`clash_of`]), so an art film played
 //! on its own keeps any palette.
 
+mod color;
 mod drawn;
+mod increased;
 mod lit;
+mod pairs;
+mod palette;
+mod refusal;
+mod unguarded;
 
+pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
+use color::{delta, encode, lab, luminance, ratio};
+use increased::increased;
+pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
+pub use pairs::status_pairs;
+pub use unguarded::unguarded;
 
 use std::collections::BTreeMap;
 
-use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
-use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
 use crate::path;
@@ -246,6 +256,13 @@ pub struct Look {
     pub increased: Option<Increased>,
 }
 
+pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
+    match doc.get("look").and_then(|l| l.get("theme")) {
+        Some(Value::String(t)) if t == "dark" => "dark",
+        _ => "light",
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Increased {
     pub roles: BTreeMap<String, String>,
@@ -434,10 +451,10 @@ impl Refusal {
     pub fn to_json(&self) -> Value {
         match self {
             Refusal::GlyphShared(pair) => {
-                json!({"ok": false, "code": "status_glyph_shared", "pair": pair})
+                json!({"ok": false, "code": self.code(), "pair": pair})
             }
             Refusal::MarkShared { pair, share } => json!({
-                "ok": false, "code": "status_mark_shared", "pair": pair, "share": share,
+                "ok": false, "code": self.code(), "pair": pair, "share": share,
                 "message": format!(
                     "the status marks of {} and {} can't be told apart with color off: only one covers {:.1}% of what either covers, under {}%",
                     pair[0], pair[1], share * 100.0, TOLD_APART * 100.0
@@ -449,11 +466,11 @@ impl Refusal {
                 state,
                 distance,
             } => json!({
-                "ok": false, "code": "status_distance", "theme": theme, "role": role, "state": state,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "state": state,
                 "distance": distance,
             }),
             Refusal::NotInk { theme, role } => {
-                json!({"ok": false, "code": "chrome_not_ink", "theme": theme, "role": role})
+                json!({"ok": false, "code": self.code(), "theme": theme, "role": role})
             }
             Refusal::InkContrast {
                 theme,
@@ -461,13 +478,13 @@ impl Refusal {
                 on,
                 ratio,
             } => json!({
-                "ok": false, "code": "ink_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "on": on, "ratio": ratio,
             }),
             Refusal::FocusContrast { theme, on, ratio } => json!({
-                "ok": false, "code": "focus_contrast", "theme": theme, "role": "focus", "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": "focus", "on": on, "ratio": ratio,
             }),
             Refusal::AccentContrast { theme, on, ratio } => json!({
-                "ok": false, "code": "accent_contrast", "theme": theme, "role": "accent", "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": "accent", "on": on, "ratio": ratio,
             }),
             Refusal::IncreasedContrast {
                 theme,
@@ -475,30 +492,30 @@ impl Refusal {
                 on,
                 ratio,
             } => json!({
-                "ok": false, "code": "increased_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "on": on, "ratio": ratio,
             }),
             Refusal::StatusPair {
                 theme,
                 pair,
                 distance,
             } => json!({
-                "ok": false, "code": "status_pair_distance", "theme": theme, "pair": pair, "distance": distance,
+                "ok": false, "code": self.code(), "theme": theme, "pair": pair, "distance": distance,
             }),
             Refusal::TerminalContrast { theme, role, ratio } => json!({
-                "ok": false, "code": "terminal_contrast", "theme": theme, "role": role, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "ratio": ratio,
             }),
             Refusal::Contrast {
                 theme,
                 state,
                 against,
             } => json!({
-                "ok": false, "code": "status_contrast", "theme": theme, "state": state, "against": against,
+                "ok": false, "code": self.code(), "theme": theme, "state": state, "against": against,
             }),
-            Refusal::Font(font) => json!({"ok": false, "code": "font_unshippable", "font": font}),
-            Refusal::Bad(path) => json!({"ok": false, "code": "bad_look", "path": path}),
-            Refusal::Range(path) => json!({"ok": false, "code": "out_of_range", "path": path}),
+            Refusal::Font(font) => json!({"ok": false, "code": self.code(), "font": font}),
+            Refusal::Bad(path) => json!({"ok": false, "code": self.code(), "path": path}),
+            Refusal::Range(path) => json!({"ok": false, "code": self.code(), "path": path}),
             Refusal::LitFixedRole(role) => {
-                json!({"ok": false, "code": "lit_fixed_role", "role": role})
+                json!({"ok": false, "code": self.code(), "role": role})
             }
         }
     }
@@ -709,107 +726,6 @@ fn derive(
     } else {
         [1.0 - l, -a, -b]
     }))
-}
-
-/// An OKLab color as sRGB-encoded bytes, each channel clamped to the gamut and rounded.
-fn encode([l, a, b]: [f64; 3]) -> Rgb {
-    let c = oklab_to_srgb(Oklab { l, a, b });
-    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    [byte(c.r), byte(c.g), byte(c.b)]
-}
-
-/// An sRGB-encoded color in OKLab.
-fn lab(c: Rgb) -> Oklab {
-    srgb_to_oklab(Srgb {
-        r: f64::from(c[0]) / 255.0,
-        g: f64::from(c[1]) / 255.0,
-        b: f64::from(c[2]) / 255.0,
-    })
-}
-
-/// OKLab ΔE between two colors already in OKLab.
-fn delta(p: Oklab, q: Oklab) -> f64 {
-    ops::sqrt((p.l - q.l) * (p.l - q.l) + (p.a - q.a) * (p.a - q.a) + (p.b - q.b) * (p.b - q.b))
-}
-
-/// OKLab ΔE between two sRGB-encoded colors.
-pub fn distance(a: Rgb, b: Rgb) -> f64 {
-    delta(lab(a), lab(b))
-}
-
-/// Machado, Oliveira and Fernandes 2009's simulation matrices at full severity, applied in linear
-/// sRGB: protanopia, deuteranopia and tritanopia.
-const MACHADO_100: [(&str, [[f64; 3]; 3]); 3] = [
-    (
-        "protanopia",
-        [
-            [0.152286, 1.052583, -0.204868],
-            [0.114503, 0.786281, 0.099216],
-            [-0.003882, -0.048116, 1.051998],
-        ],
-    ),
-    (
-        "deuteranopia",
-        [
-            [0.367322, 0.860646, -0.227968],
-            [0.280085, 0.672501, 0.047413],
-            [-0.011820, 0.042940, 0.968881],
-        ],
-    ),
-    (
-        "tritanopia",
-        [
-            [1.255528, -0.076749, -0.178779],
-            [-0.078411, 0.930809, 0.147602],
-            [0.004733, 0.691367, 0.303900],
-        ],
-    ),
-];
-
-/// The nearest two colors come as seen or under a simulated deficiency: the vision and its
-/// OKLab ΔE.
-pub fn nearest_vision(a: Rgb, b: Rgb) -> (&'static str, f64) {
-    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
-    let oklab = |[r, g, b]: [f64; 3]| {
-        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
-    };
-    let (la, lb) = (lin(a), lin(b));
-    let mut nearest = ("seen", delta(oklab(la), oklab(lb)));
-    for (vision, m) in MACHADO_100 {
-        let sim = |c: [f64; 3]| m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
-        let d = delta(oklab(sim(la)), oklab(sim(lb)));
-        if d < nearest.1 {
-            nearest = (vision, d);
-        }
-    }
-    nearest
-}
-
-pub fn deuteranopia_distance(a: Rgb, b: Rgb) -> f64 {
-    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
-    let m = MACHADO_100[1].1;
-    let seen = |c: Rgb| {
-        let c = lin(c);
-        let [r, g, b] = m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
-        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
-    };
-    delta(seen(a), seen(b))
-}
-
-/// WCAG 2.x relative luminance of an sRGB-encoded color.
-fn luminance(c: Rgb) -> f64 {
-    let lin = |v: u8| deep_canvas::color::srgb_decode(f64::from(v) / 255.0);
-    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-}
-
-/// WCAG 2.x contrast ratio of two relative luminances.
-fn ratio(x: f64, y: f64) -> f64 {
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
-/// WCAG 2.x contrast ratio of two colors.
-pub fn contrast(a: Rgb, b: Rgb) -> f64 {
-    ratio(luminance(a), luminance(b))
 }
 
 /// Every font entry names a bundled face file (`bundled`), may be embedded and carries a license;
@@ -1211,6 +1127,19 @@ pub fn resolve(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
     resolve_in(def, bundled, Distance::Everywhere)
 }
 
+fn drawn_fields(def: &Map<String, Value>) -> Result<(), Refusal> {
+    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
+    let mut drawn = Value::Object(def.clone());
+    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
+    match &drawn {
+        Value::Object(drawn) => deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
+            "out_of_range" => Refusal::Range(r.path),
+            _ => Refusal::Bad(r.path),
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// [`resolve`], with the status distance held `where` the look is shown (#417).
 pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, Refusal> {
     let Value::Object(def) = def else {
@@ -1219,15 +1148,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     if def.get("legend").is_some_and(|l| l != "auto") {
         return Err(Refusal::Bad("legend".into()));
     }
-    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
-    let mut drawn = Value::Object(def.clone());
-    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
-    if let Value::Object(drawn) = &drawn {
-        deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
-            "out_of_range" => Refusal::Range(r.path),
-            _ => Refusal::Bad(r.path),
-        })?;
-    }
+    drawn_fields(def)?;
     let status = status_map(def)?;
     lit::lit(def)?;
     let fonts = fonts(def, bundled)?;
@@ -1330,22 +1251,8 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     let everywhere = (at == Distance::Everywhere)
         .then_some(look.status.as_ref())
         .flatten();
-    let themed = |theme: &str| def.get("themes").and_then(|t| t.get(theme)?.get("status")).is_some();
-    if let Some(status) = everywhere.filter(|_| themed("light") || themed("dark")) {
-        for theme in ["light", "dark"] {
-            if let Some((pair, distance)) = status
-                .nearest_pair(theme)
-                .filter(|(_, d)| *d < status.min_distance)
-            {
-                return Err(Refusal::StatusPair {
-                    theme,
-                    pair,
-                    distance,
-                });
-            }
-        }
-    }
     if let Some(status) = everywhere {
+        status_pairs(status)?;
         for (name, palette) in [("light", &look.light), ("dark", &look.dark)] {
             for (role, color) in palette.iter().filter(|(r, _)| *r != "ground") {
                 if let Some((state, distance)) = clash_in(*color, status, name) {
@@ -1379,14 +1286,25 @@ pub fn light_roles(def: &Value, bundled: &[&str]) -> Result<Palette, Refusal> {
         return Err(Refusal::Bad(String::new()));
     };
     fonts(def, bundled)?;
-    let (light, ..) = theme(def, "light")?;
+    let (light, alpha, ..) = theme(def, "light")?;
     for role in ["ground", "ink"] {
         if !light.contains_key(role) {
             return Err(Refusal::Bad(format!("roles/{role}")));
         }
     }
-    Ok(light)
+    Ok(over_ground(&light, &alpha))
 }
+
+pub fn light_type(def: &Value, bundled: &[&str]) -> Result<Type, Refusal> {
+    let Value::Object(def) = def else {
+        return Err(Refusal::Bad(String::new()));
+    };
+    let fonts = fonts(def, bundled)?;
+    let (.., font_roles) = theme(def, "light")?;
+    type_of(def, &fonts, &font_roles)
+}
+
+pub use palette::over_ground;
 
 /// The first role of `look` within the status distance of a status color (`min`, or the look's
 /// own): an opaque role but the ground, which sits behind them, or a role at an alpha over the
@@ -1425,7 +1343,7 @@ pub fn clash_of(look: &Look, min: Option<f64>) -> Option<Refusal> {
     }
     None
 }
-/// The chrome's half of the guard for one theme (#882): a role at an alpha is the one ink's color,
+/// The chrome's half of the guard for one theme (#882): where status shows, a role at an alpha is the one ink's color,
 /// and keeps the status distance (`status`, where it holds) over the ground and the raised ground; each ink tier keeps its
 /// contrast floor on the ground, the raised ground and hover over either. A look without chrome
 /// roles or a focus ring has nothing here to hold.
@@ -1441,7 +1359,7 @@ fn chrome(
     let raised = palette.get("raised").copied().unwrap_or(ground);
     let color = |role: &str| role_color(palette, alpha, role);
     for (role, c) in alpha {
-        if c[..3] != ink {
+        if status.is_some() && c[..3] != ink {
             return Err(Refusal::NotInk {
                 theme,
                 role: role.clone(),
@@ -1491,106 +1409,6 @@ fn chrome(
                 let ratio = contrast(over(accent, *surface), *surface);
                 if ratio < ACCENT_FLOOR {
                     return Err(Refusal::AccentContrast { theme, on, ratio });
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn increased(
-    def: &Map<String, Value>,
-    themes: [(&Palette, &BTreeMap<String, Rgba>); 2],
-) -> Result<Option<Increased>, Refusal> {
-    let Some(given) = object(def.get("increase_contrast"), "increase_contrast")? else {
-        return Ok(None);
-    };
-    let bad = |path: &str| Refusal::Bad(format!("increase_contrast/{path}"));
-    if let Some(key) = given
-        .keys()
-        .find(|k| !["roles", "edge", "ring"].contains(&k.as_str()))
-    {
-        return Err(bad(key));
-    }
-    let given_role = |role: &str| {
-        themes
-            .iter()
-            .all(|(palette, alpha)| role_color(palette, alpha, role).is_some())
-    };
-    let mut roles = BTreeMap::new();
-    for (role, drawn) in object(given.get("roles"), "increase_contrast/roles")?
-        .into_iter()
-        .flatten()
-    {
-        match drawn.as_str() {
-            Some(drawn) if given_role(role) && given_role(drawn) => {
-                roles.insert(role.clone(), drawn.to_owned());
-            }
-            _ => return Err(bad(&format!("roles/{role}"))),
-        }
-    }
-    let edge = given
-        .get("edge")
-        .and_then(Value::as_str)
-        .filter(|edge| given_role(edge))
-        .ok_or_else(|| bad("edge"))?
-        .to_owned();
-    let ring = given
-        .get("ring")
-        .and_then(Value::as_f64)
-        .filter(|r| r.is_finite() && *r > 0.0)
-        .ok_or_else(|| bad("ring"))?;
-    Ok(Some(Increased { roles, edge, ring }))
-}
-
-/// Every ink tier's contrast on every fill a row is drawn on, in light then dark: the pairs the guard holds (#1458).
-pub fn ink_pairs(look: &Look) -> Vec<(&'static str, &'static str, &'static str, f64)> {
-    let mut out = Vec::new();
-    for (theme, palette, alpha) in [
-        ("light", &look.light, &look.light_alpha),
-        ("dark", &look.dark, &look.dark_alpha),
-    ] {
-        let surfaces = surfaces(palette, alpha);
-        for (role, ..) in INK_TIERS {
-            let Some(ink) = role_color(palette, alpha, role) else {
-                continue;
-            };
-            for (on, surface) in &surfaces {
-                out.push((theme, role, *on, contrast(over(ink, *surface), *surface)));
-            }
-        }
-    }
-    out
-}
-
-pub fn increased_contrast(look: &Look) -> Result<(), Refusal> {
-    let text = INK_TIERS
-        .iter()
-        .filter(|(_, floor, _)| *floor > 0.0)
-        .map(|(role, ..)| *role);
-    for (theme, palette, alpha) in [
-        ("light", &look.light, &look.light_alpha),
-        ("dark", &look.dark, &look.dark_alpha),
-    ] {
-        let surfaces = surfaces(palette, alpha);
-        for role in std::iter::once("ink").chain(text.clone()) {
-            let drawn = look
-                .increased
-                .as_ref()
-                .and_then(|i| i.roles.get(role))
-                .map_or(role, String::as_str);
-            let Some(tier) = role_color(palette, alpha, drawn) else {
-                continue;
-            };
-            for (on, surface) in &surfaces {
-                let ratio = contrast(over(tier, *surface), *surface);
-                if ratio < INCREASED_FLOOR {
-                    return Err(Refusal::IncreasedContrast {
-                        theme,
-                        role,
-                        on,
-                        ratio,
-                    });
                 }
             }
         }
