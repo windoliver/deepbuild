@@ -6,6 +6,36 @@
     "commit": "c71751cca89a288b0bde71b4f76d61c387d346d2"
   },
   {
+    "name": "final-frame30.png",
+    "bytes": 2248054,
+    "sha256": "197df29b18cc19c1107752176500f132e6dca6fd390236b3f453bc27a7c00cc4",
+    "commit": "b0aab3b0093c2008bc5db9ec8152facf1fa7fe8a"
+  },
+  {
+    "name": "final-frame46-normal-edge.png",
+    "bytes": 13955,
+    "sha256": "8fd2e0e787b690322e0ee80c90f628fe2909f3bb647a1636b5512859ddd3b7a9",
+    "commit": "b0aab3b0093c2008bc5db9ec8152facf1fa7fe8a"
+  },
+  {
+    "name": "final-frames-0-58.mp4",
+    "bytes": 817383,
+    "sha256": "fa02661453e0acd7a9ea4e07c6fef6a368fa8e92905f90a3a2b24861f0e8fe2a",
+    "commit": "b0aab3b0093c2008bc5db9ec8152facf1fa7fe8a"
+  },
+  {
+    "name": "final-planted.png",
+    "bytes": 1465004,
+    "sha256": "f151a4f4639cfd2525979be3db7591ca56fe923a65dccbd54cf007f6c59b12e1",
+    "commit": "b0aab3b0093c2008bc5db9ec8152facf1fa7fe8a"
+  },
+  {
+    "name": "final-refusals.png",
+    "bytes": 476834,
+    "sha256": "3a8a0a086a7d3d0222fd7dbf4c57803e34a330b086df5464fc994c355360953d",
+    "commit": "b0aab3b0093c2008bc5db9ec8152facf1fa7fe8a"
+  },
+  {
     "name": "rectangle-final.png",
     "bytes": 1728243,
     "sha256": "2884103f6aaa85ed179b6e173f5bb6969c5d12f0872477decafa8e0f8ba15084",
