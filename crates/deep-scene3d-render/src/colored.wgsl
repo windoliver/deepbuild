@@ -8,6 +8,7 @@ const AREA_AS_POINT: u32 = 16u;
 const FOUR_FIXED_TAPS: u32 = 64u;
 const AREA_UNCLIPPED: u32 = 128u;
 const NEAREST_LEVEL: u32 = 256u;
+const COARSEST_PAST_LAST: u32 = 512u;
 override COLORED_PLANT: u32 = 0u;
 
 fn colored_planted(bit: u32) -> bool {
@@ -16,6 +17,25 @@ fn colored_planted(bit: u32) -> bool {
 
 fn mip_level(level: f32) -> f32 {
     return select(level, round(level), colored_planted(NEAREST_LEVEL));
+}
+
+fn frosted(uv: vec2<f32>, lod: f32) -> vec3<f32> {
+    if colored_planted(COARSEST_PAST_LAST) {
+        return textureSampleLevel(opaque, env_sampler, uv, lod).rgb;
+    }
+    let size = vec2<f32>(textureDimensions(opaque));
+    let level = max(-log2(exp2(-lod) + 2.0 / max(size.x, size.y)), 0.0);
+    if level == 0.0 {
+        return textureSampleLevel(opaque, env_sampler, uv, 0.0).rgb;
+    }
+    let apart = (exp2(level) - 1.0) * 0.375 / size;
+    var sum = vec3<f32>(0.0);
+    for (var k = 0; k < 9; k++) {
+        let o = vec2<f32>(f32(k % 3) - 1.0, f32(k / 3) - 1.0);
+        let w = (2.0 - abs(o.x)) * (2.0 - abs(o.y));
+        sum += w * textureSampleLevel(opaque, env_sampler, uv + o * apart, max(level - 2.0, 0.0)).rgb;
+    }
+    return sum / 16.0;
 }
 
 fn transmittance(in: MeshOut) -> vec3<f32> {

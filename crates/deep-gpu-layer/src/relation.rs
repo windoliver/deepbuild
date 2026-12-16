@@ -14,7 +14,7 @@ use crate::{refused, view3d_args, view3d_reply, App};
 mod light;
 
 /// Each relation's sides and the targets it returns, by the reply's names.
-const RELATIONS: [(&str, &[&str], &[&str]); 11] = [
+const RELATIONS: [(&str, &[&str], &[&str]); 13] = [
     ("exposure-doubles", &["base", "up"], &["exposed"]),
     ("lights-add", &["a", "b", "ab"], &["linear"]),
     ("ortho-shift", &["base", "moved"], &["linear"]),
@@ -34,6 +34,8 @@ const RELATIONS: [(&str, &[&str], &[&str]); 11] = [
     ("penumbra", &["ground"], &["linear"]),
     ("surface-back", &["look", "raised"], &["exposed", "ids"]),
     ("blur-ramp", &["pane"], &["linear"]),
+    ("blur-tail", &["pane"], &["linear"]),
+    ("blur-span", &["pane"], &["linear"]),
 ];
 /// Two steps of a 16-bit float: what "equals" holds within on the linear targets.
 const STEP16: f64 = 1.0 / 512.0;
@@ -68,7 +70,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let name = call["relation"].as_str().unwrap_or_default();
     let Some((name, sides, targets)) = RELATIONS.iter().find(|r| r.0 == name).copied() else {
-        return Err(bad("relation is one of the eleven the full lane holds"));
+        return Err(bad("relation is one of the thirteen the full lane holds"));
     };
     let size: [u32; 2] =
         serde_json::from_value(call["size"].clone()).map_err(|_| bad("size is [w, h]"))?;

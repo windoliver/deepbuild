@@ -1259,7 +1259,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
 // The light a transmissive part lets through at a pixel (#428; KHR_materials_transmission,
 // _volume and _dispersion, as the glTF Sample Viewer draws them): the view ray refracted at
 // `ior` through the part's thickness (times its scale), the opaque scene's copy read where it
-// leaves, trilinearly at level log2(its larger side) × roughness × clamp(2·ior − 2, 0, 1),
+// leaves, blurred by `frosted` at level log2(its larger side) × roughness × clamp(2·ior − 2, 0, 1),
 // attenuated by Beer-Lambert along that path, times what the surface's Fresnel at n·v lets in
 // (its film's by weight) and base color on its dielectric share; with dispersion, at each channel's IOR.
 fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32> {
@@ -1284,7 +1284,7 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
                 uv = (exit.xy / exit.w) * vec2<f32>(0.5, -0.5) + 0.5;
             }
         }
-        let seen = textureSampleLevel(opaque, env_sampler, uv, lod).rgb;
+        let seen = frosted(uv, lod);
         if channels == 1u {
             out = seen;
         } else {

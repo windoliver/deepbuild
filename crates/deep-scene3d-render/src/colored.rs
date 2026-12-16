@@ -9,7 +9,7 @@ use crate::{air, Job};
 
 pub use deep_canvas_scene3d::module::COLORED_PASS as PASS;
 
-pub const PLANTED: [&str; 11] = [
+pub const PLANTED: [&str; 12] = [
     "colored_into_depth",
     "colored_no_depth",
     "colored_key_omits_color",
@@ -21,6 +21,7 @@ pub const PLANTED: [&str; 11] = [
     "penumbra_four_fixed_taps",
     "area_light_skips_horizon_clip",
     "transmission_nearest_level",
+    "transmission_coarsest_past_last",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,6 +54,7 @@ impl Planted {
             ("penumbra_four_fixed_taps", 64),
             ("area_light_skips_horizon_clip", 128),
             ("transmission_nearest_level", 256),
+            ("transmission_coarsest_past_last", 512),
         ]
         .iter()
         .filter(|(n, _)| self.has(n))

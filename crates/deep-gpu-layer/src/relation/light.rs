@@ -28,6 +28,8 @@ pub(super) fn read(
         "penumbra" => Some(penumbra(&red("ground"), size, softened(&given["ground"]))),
         "surface-back" => Some(surface_back(drawn, size)),
         "blur-ramp" => Some(blur_ramp(&red("pane"), size)),
+        "blur-tail" => Some(blur_tail(&red("pane"), size)),
+        "blur-span" => Some(blur_span(&red("pane"), size)),
         _ => None,
     }
 }
@@ -257,5 +259,100 @@ fn blur_ramp(red: &[f64], [w, h]: [u32; 2]) -> Reading {
             first: Some(json!({"target": "linear", "pixel": [x, halves[x]], "column": x})),
             ..reading("FAIL", fields)
         },
+    }
+}
+
+fn tail_row(column: &[f64], share: f64) -> usize {
+    let h = column.len();
+    let flipped = column[h - 1] < column[0];
+    let at = |i: usize| {
+        if flipped {
+            column[h - 1 - i]
+        } else {
+            column[i]
+        }
+    };
+    let low = column.iter().copied().fold(f64::INFINITY, f64::min);
+    let level = low + share * (column.iter().copied().fold(f64::NEG_INFINITY, f64::max) - low);
+    let i = (0..h).find(|&i| at(i) >= level).unwrap_or(0);
+    if flipped {
+        h - 1 - i
+    } else {
+        i
+    }
+}
+
+fn blur_tail(red: &[f64], [w, h]: [u32; 2]) -> Reading {
+    let columns: Vec<Vec<f64>> = (0..w)
+        .map(|x| (0..h).map(|y| red[(y * w + x) as usize]).collect())
+        .collect();
+    let rows = |share: f64| -> Vec<usize> { columns.iter().map(|c| tail_row(c, share)).collect() };
+    let (rows1, rows5) = (rows(0.01), rows(0.05));
+    let mut fields = Map::new();
+    fields.insert("columns".into(), json!(w));
+    fields.insert("rows1".into(), json!(rows1));
+    fields.insert("rows5".into(), json!(rows5));
+    let flat = |c: &Vec<f64>| c.iter().all(|v| *v == c[0]);
+    if columns.iter().all(flat) {
+        return Reading {
+            reason: Some("blur-tail: every column's step is 0, so the frame shows no edge".into()),
+            ..reading("BLOCKED", fields)
+        };
+    }
+    let moved = (1..w as usize).find_map(|x| {
+        [(1, &rows1), (5, &rows5)]
+            .into_iter()
+            .find_map(|(percent, rows)| {
+                let (a, b) = (rows[x - 1], rows[x]);
+                (a.abs_diff(b) > 3).then_some((x, percent, a, b))
+            })
+    });
+    match moved {
+        None => reading("PASS", fields),
+        Some((x, percent, a, b)) => {
+            let n = a.abs_diff(b);
+            Reading {
+                reason: Some(format!(
+                    "blur-tail: column {x}: the {percent}% row moves {n} rows, from {a} at column {} to {b}, more than 3",
+                    x - 1
+                )),
+                first: Some(json!({"target": "linear", "pixel": [x, b], "column": x, "share": f64::from(percent) / 100.0, "rows": n})),
+                ..reading("FAIL", fields)
+            }
+        }
+    }
+}
+
+fn blur_span(red: &[f64], [w, h]: [u32; 2]) -> Reading {
+    let ends: Vec<(f64, f64)> = (0..w)
+        .map(|x| (red[x as usize], red[((h - 1) * w + x) as usize]))
+        .collect();
+    let spans: Vec<f64> = ends
+        .iter()
+        .map(|(top, bottom)| (bottom - top).abs())
+        .collect();
+    let full = spans.iter().copied().fold(0.0, f64::max);
+    let mut fields = Map::new();
+    fields.insert("full".into(), json!(full));
+    fields.insert("spans".into(), json!(spans));
+    if full == 0.0 {
+        return Reading {
+            reason: Some("blur-span: every column's top and bottom read the same, so the frame shows no edge".into()),
+            ..reading("BLOCKED", fields)
+        };
+    }
+    match spans.iter().position(|s| *s < 0.9 * full) {
+        None => reading("PASS", fields),
+        Some(x) => {
+            let (top, bottom) = ends[x];
+            Reading {
+                reason: Some(format!(
+                    "blur-span: column {x}: its top reads {top} and its bottom {bottom}, a span of {}, under 90% of the full step {full}",
+                    spans[x]
+                )),
+                first: Some(json!({"target": "linear", "pixel": [x, 0], "column": x, "top": top, "bottom": bottom})),
+                ..reading("FAIL", fields)
+            }
+        }
     }
 }
