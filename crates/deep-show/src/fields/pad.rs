@@ -153,7 +153,7 @@ pub(crate) fn layout(rect: [f64; 4], rows: &Rows) -> (Layout, Vec<(usize, usize,
     let span = |k: f64| k * (1.0 + gap_share) - gap_share;
     let by_width = (safe[2] - 2.0 * inset) / span(cols);
     let by_height = (0.55 * safe[3] - 2.0 * inset) / (span(n) + 1.0 + gap_share + 0.6);
-    let cell = by_width.min(by_height).min(LARGEST_CELL).max(1.0);
+    let cell = by_width.min(by_height).clamp(1.0, LARGEST_CELL);
     let gap = gap_share * cell;
     let hinted = cell >= HINT_FROM;
     let hint_h = if hinted { 0.6 * cell } else { 0.0 };
