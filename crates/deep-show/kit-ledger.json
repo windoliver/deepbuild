@@ -19,9 +19,9 @@
   "building": {
     "version": "1.0.0",
     "digest": "ca9da49e2eacf3851c74a7f6177ede7bb89ac2b7e059f4720540e6936f111483",
-    "verdict": "FAIL",
+    "verdict": "PASS",
     "parts": {
-      "fixtures": "FAIL",
+      "fixtures": "PASS",
       "clean_rebuild": "PASS",
       "patch_fuzz": "PASS",
       "read_set": "PASS",
@@ -30,7 +30,7 @@
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS",
-      "references": "FAIL"
+      "references": "PASS"
     }
   },
   "cells": {
@@ -277,11 +277,11 @@
   "popup": {
     "version": "1.0.0",
     "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
-    "verdict": "FAIL",
+    "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
       "clean_rebuild": "PASS",
-      "patch_fuzz": "FAIL",
+      "patch_fuzz": "PASS",
       "read_set": "PASS",
       "order": "PASS",
       "schedule": "PASS",
