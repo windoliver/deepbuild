@@ -45,6 +45,32 @@ pub struct Window {
     pub inputs: u32,
 }
 
+impl Window {
+    pub(crate) fn new(
+        rect: deep_scene3d_render::rect::Rect,
+        size: [u32; 2],
+        views: &[wgpu::TextureView],
+        framed: &[wgpu::TextureView],
+        clamped: bool,
+    ) -> Window {
+        let inputs = (views.iter().enumerate())
+            .filter(|(_, v)| framed.contains(v))
+            .fold(0, |mask, (i, _)| mask | 1 << i);
+        let ([x, y], [w, h]) = (rect.at.map(|n| n as f32), size.map(|n| n as f32));
+        let target = rect.target.map(|n| n as f32);
+        let keep = match clamped {
+            true => [0.5, 0.5, target[0] - 0.5, target[1] - 0.5],
+            false => [x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5],
+        };
+        Window {
+            at: [x, y, w, h],
+            keep,
+            size: target,
+            inputs,
+        }
+    }
+}
+
 impl Frame {
     fn bytes(&self, size: [u32; 2]) -> Vec<u8> {
         let mut b = Vec::with_capacity(192);

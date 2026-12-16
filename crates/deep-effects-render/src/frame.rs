@@ -17,7 +17,7 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
-use crate::reference::{target, upload, Camera};
+use crate::reference::{target, texture, upload, Camera};
 use crate::runner::{Frame, Groups, Runner, Window, LINEAR};
 use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
@@ -50,6 +50,8 @@ pub struct Planted {
     pub haze_feeds_check_readback: bool,
     pub kept_after_resize: bool,
     pub bloom_clamps_to_target: bool,
+    pub edges_ignores: Option<&'static str>,
+    pub edges_previous_ids: bool,
 }
 
 /// A pass of the frame, for the view's reply: its name, the targets it reads and writes, and the
@@ -108,6 +110,15 @@ pub fn stage(id: &str, karis: bool, options: Options) -> Compiled {
         .find(|o| o["id"] == id)
         .expect("a shipped stage");
     compile_with(&json, &BTreeMap::new(), options).expect("every shipped operator passes its check")
+}
+
+fn planted_edges(ignored: &str, options: Options) -> Compiled {
+    let kept: Vec<&str> = shipped::EDGE_SIGNALS
+        .into_iter()
+        .filter(|s| *s != ignored)
+        .collect();
+    compile_with(&shipped::edges_reading(&kept), &BTreeMap::new(), options)
+        .expect("every shipped operator passes its check")
 }
 
 /// #508: a film effect's emission pass's name in the frame.
@@ -186,6 +197,7 @@ impl Effects {
             sparked: Vec::new(),
             strokes: None,
             stroked: None,
+            previous_ids: None,
             upsampled: Vec::new(),
             checked: None,
             closed: None,
@@ -234,14 +246,15 @@ impl Effects {
             windowed,
             ..Options::default()
         };
+        let ignored = self.planted.edges_ignores.filter(|_| id == "ink.edges@1");
         self.runners
             .entry(stage_key(id, windowed))
             .or_insert_with(|| {
-                Arc::new(Runner::new(
-                    &device.device,
-                    stage(id, karis, options),
-                    LINEAR,
-                ))
+                let compiled = match ignored {
+                    Some(ignored) => planted_edges(ignored, options),
+                    None => stage(id, karis, options),
+                };
+                Arc::new(Runner::new(&device.device, compiled, LINEAR))
             })
             .clone()
     }
@@ -278,7 +291,11 @@ impl Effects {
             ));
         }
         if s.edges.is_some() {
-            out.push(chain(EDGES, "ink.edges@1", vec!["linear", "depth", "ids"]));
+            out.push(chain(
+                EDGES,
+                "ink.edges@1",
+                vec!["linear", "depth", "normal", "ids"],
+            ));
         }
         if !s.sparks.is_empty() {
             out.push(chain(SPARKS, "particles.sparks@1", vec!["linear", "depth"]));
@@ -353,23 +370,9 @@ impl Effects {
             })
             .collect();
         let refs: Vec<&wgpu::TextureView> = views.iter().collect();
-        let window = self.window.as_ref().map(|(rect, size, framed)| {
-            let inputs = (views.iter().enumerate())
-                .filter(|(_, v)| framed.contains(v))
-                .fold(0, |mask, (i, _)| mask | 1 << i);
-            let ([x, y], [w, h]) = (rect.at.map(|n| n as f32), size.map(|n| n as f32));
-            let target = rect.target.map(|n| n as f32);
-            let keep = match self.planted.bloom_clamps_to_target && &*label == GLOW {
-                true => [0.5, 0.5, target[0] - 0.5, target[1] - 0.5],
-                false => [x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5],
-            };
-            Window {
-                at: [x, y, w, h],
-                keep,
-                size: target,
-                inputs,
-            }
-        });
+        let clamped = self.planted.bloom_clamps_to_target && &*label == GLOW;
+        let window = (self.window.as_ref())
+            .map(|(rect, size, framed)| Window::new(*rect, *size, &views, framed, clamped));
         let values = self.uniforms.values(&runner, of, &self.settings);
         // The run at this place in the frame binds what it bound last frame, while its stage is
         // the same.
@@ -1002,8 +1005,12 @@ impl Post for Effects {
         let mut next = 1usize;
         self.used = 0;
         self.crop = frame.crop;
-        let framed = [frame.linear, frame.depth, frame.ids].map(Clone::clone);
-        self.window = frame.rect.map(|r| (r, size, framed.to_vec()));
+        let framed = [frame.linear, frame.depth, frame.ids]
+            .into_iter()
+            .chain(frame.core.iter().map(|(_, v)| *v))
+            .cloned()
+            .collect();
+        self.window = frame.rect.map(|r| (r, size, framed));
         self.passes = 0;
         self.uniforms.begin();
         self.wrote.clear();
@@ -1080,13 +1087,19 @@ impl Post for Effects {
             self.wrote
                 .push((crate::strokes::STROKES, cur.texture().clone()));
         }
-        if s.edges.is_some() {
+        let normal = frame.core.iter().find(|(n, _)| *n == "normal");
+        if let (Some(_), Some((_, normal))) = (&s.edges, normal) {
             let out = self.target(device, next, size);
             next += 1;
+            let ids = match (self.planted.edges_previous_ids, &self.previous_ids) {
+                (true, Some(p)) => p.counted_view(&Default::default()),
+                _ => frame.ids.clone(),
+            };
             let tex = BTreeMap::from([
                 ("color", cur.clone()),
                 ("depth", frame.depth.clone()),
-                ("ids", frame.ids.clone()),
+                ("normal", (*normal).clone()),
+                ("ids", ids),
             ]);
             jobs.push((
                 EDGES.into(),
@@ -1102,6 +1115,23 @@ impl Post for Effects {
                 ),
             ));
             cur = out;
+            self.wrote.push((EDGES, cur.texture().clone()));
+            if self.planted.edges_previous_ids {
+                let from = frame.ids.texture().clone();
+                let usage = wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING;
+                let to = texture(&device.device, "ids", size, from.format(), usage);
+                self.previous_ids = Some(to.clone());
+                jobs.push((
+                    EDGES.into(),
+                    Box::new(move |e: &mut wgpu::CommandEncoder| {
+                        e.copy_texture_to_texture(
+                            from.as_image_copy(),
+                            to.as_image_copy(),
+                            to.size(),
+                        )
+                    }),
+                ));
+            }
         }
         if s.overdraw {
             jobs.push((SPARKS.into(), self.counts_job(device, size)));

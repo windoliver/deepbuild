@@ -700,6 +700,7 @@ pub struct Snapshot {
     pending: Map<String, Value>,
     /// #211: its world pages, their written versions' bytes with them.
     pages: Option<Value>,
+    mirrors: Vec<Pending>,
 }
 
 impl std::fmt::Debug for Snapshot {
@@ -747,6 +748,7 @@ impl World {
                     (Some(p), Some(st)) => Some(st.json(p)),
                     _ => None,
                 },
+                mirrors: l.mirrors.clone(),
             })
             .collect()
     }
@@ -761,6 +763,9 @@ impl World {
                            "arrays": hex(&s.arrays), "pending": s.pending});
                     if let Some(p) = &s.pages {
                         v["pages"] = p.clone();
+                    }
+                    if !s.mirrors.is_empty() {
+                        v["mirrors"] = json!(s.mirrors);
                     }
                     v
                 })

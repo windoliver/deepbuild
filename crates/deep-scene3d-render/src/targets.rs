@@ -16,6 +16,25 @@ pub mod lens;
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+pub const PLANTED: [&str; 2] = [
+    "normal_hidden_face_through_bias",
+    "emission_hidden_face_through_bias",
+];
+
+pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
+    let mut source = source.to_string();
+    for (on, name) in [
+        (planted.normal_through_bias, "NORMAL_THROUGH_BIAS"),
+        (planted.emission_through_bias, "EMISSION_THROUGH_BIAS"),
+    ] {
+        if on {
+            let off = format!("const {name}: bool = false;");
+            source = source.replace(&off, &format!("const {name}: bool = true;"));
+        }
+    }
+    source
+}
+
 /// #431's planted emission target: the color target's excess over 1, as a bloom threshold would
 /// make it, never the emitted radiance.
 const THRESHOLD: &str = "
@@ -63,6 +82,7 @@ pub struct Core {
     emission_pipe: Option<wgpu::RenderPipeline>,
     normal_pipe: Option<wgpu::RenderPipeline>,
     threshold_pipe: Option<wgpu::RenderPipeline>,
+    shown: Option<(wgpu::BindGroupLayout, wgpu::PipelineLayout)>,
 }
 
 /// One solid set's emission draw: its vertices, indices, index count, instances, instance count
@@ -84,6 +104,7 @@ pub enum EmissionFrame {
         pipe: wgpu::RenderPipeline,
         binds: [wgpu::BindGroup; 3],
         draws: Vec<EmissionDraw>,
+        shown: wgpu::BindGroup,
     },
     /// The planted threshold of the color target.
     Threshold {
@@ -113,16 +134,68 @@ fn made(
 }
 
 impl Core {
+    fn shown_layout(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        groups: &[wgpu::BindGroupLayout; 4],
+    ) -> &(wgpu::BindGroupLayout, wgpu::PipelineLayout) {
+        self.shown.get_or_insert_with(|| {
+            let depth = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("scene3d.shown depth"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                }],
+            });
+            let [frame, lights, ao, maps] = groups;
+            let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("scene3d.shown"),
+                bind_group_layouts: &[
+                    Some(frame),
+                    Some(lights),
+                    Some(ao),
+                    Some(maps),
+                    Some(&depth),
+                ],
+                immediate_size: 0,
+            });
+            (depth, layout)
+        })
+    }
+
+    pub fn shown_bind(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        groups: &[wgpu::BindGroupLayout; 4],
+        depth: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        let layout = &self.shown_layout(d, groups).0;
+        d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("scene3d.shown depth"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(depth),
+            }],
+        })
+    }
+
     /// Makes the wanted targets at `size` and drops the others, so an unread target holds no
     /// memory.
-    pub fn ensure(&mut self, d: &deep_gpu::counted::Wgpu, size: [u32; 2]) {
+    pub fn ensure(&mut self, d: &deep_gpu::counted::Wgpu, size: [u32; 2], look_reads_normal: bool) {
         if size != self.size {
             self.velocity = None;
             self.emission = None;
             self.normal = None;
             self.size = size;
         }
-        if !self.want.normal {
+        if !self.want.normal && !look_reads_normal {
             self.normal = None;
         } else if self.normal.is_none() {
             self.normal = Some(deep_gpu::alloc::outside(|| {
@@ -152,6 +225,7 @@ impl Core {
         [
             ("velocity", self.velocity.as_ref(), 4),
             ("emission", self.emission.as_ref(), 8),
+            ("normal", self.normal.as_ref(), 8),
         ]
         .into_iter()
         .filter_map(|(name, t, b)| Some((name, t?, px * b)))
@@ -163,7 +237,7 @@ impl Core {
         &mut self,
         device: &Device,
         module: &wgpu::ShaderModule,
-        layout: &wgpu::PipelineLayout,
+        (groups, depth): (&[wgpu::BindGroupLayout; 4], &wgpu::TextureView),
         binds: [wgpu::BindGroup; 3],
         draws: Vec<EmissionDraw>,
         threshold_of: Option<&wgpu::TextureView>,
@@ -199,13 +273,15 @@ impl Core {
             });
             return Some(EmissionFrame::Threshold { pipe, bind });
         }
+        let shown = self.shown_bind(d, groups, depth);
+        let layout = self.shown_layout(d, groups).1.clone();
         let pipe = self
             .emission_pipe
             .get_or_insert_with(|| {
                 pipeline(
                     d,
                     "scene3d.emission",
-                    Some(layout),
+                    Some(&layout),
                     module,
                     ("mesh_vs", &crate::mesh_buffers()),
                     Some(("emission_fs", &[target(EMISSION, None)])),
@@ -227,7 +303,12 @@ impl Core {
                 )
             })
             .clone();
-        Some(EmissionFrame::Draws { pipe, binds, draws })
+        Some(EmissionFrame::Draws {
+            pipe,
+            binds,
+            draws,
+            shown,
+        })
     }
 }
 
@@ -237,6 +318,7 @@ impl Core {
 pub struct NormalFrame {
     pub pipe: wgpu::RenderPipeline,
     pub binds: [wgpu::BindGroup; 4],
+    pub shown: wgpu::BindGroup,
     pub instances: wgpu::Buffer,
     /// Each solid's vertices, indices and index count, at its instance.
     pub draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32)>,
@@ -249,17 +331,18 @@ impl Core {
         &mut self,
         device: &Device,
         module: &wgpu::ShaderModule,
-        layout: &wgpu::PipelineLayout,
+        groups: &[wgpu::BindGroupLayout; 4],
     ) -> wgpu::RenderPipeline {
+        let layout = self.shown_layout(&device.device, groups).1.clone();
         self.normal_pipe
             .get_or_insert_with(|| {
                 pipeline(
                     &device.device,
                     "scene3d.normal",
-                    Some(layout),
+                    Some(&layout),
                     module,
                     ("mesh_vs", &crate::mesh_buffers()),
-                    Some(("ao_normal_fs", &[target(EMISSION, None)])),
+                    Some(("normal_fs", &[target(EMISSION, None)])),
                     Some(wgpu::DepthStencilState {
                         format: DEPTH,
                         depth_write_enabled: Some(false),
@@ -299,10 +382,7 @@ impl NormalFrame {
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: None,
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -312,6 +392,7 @@ impl NormalFrame {
         for (i, b) in self.binds.iter().enumerate() {
             pass.set_bind_group(i as u32, b, &[]);
         }
+        pass.set_bind_group(4, &self.shown, &[]);
         pass.set_vertex_buffer(1, self.instances.slice(..));
         for (k, (vertices, indices, count)) in self.draws.iter().enumerate() {
             pass.set_vertex_buffer(0, vertices.slice(..));
@@ -351,16 +432,18 @@ impl EmissionFrame {
                 pass.set_bind_group(0, bind, &[]);
                 pass.draw(0..3, 0..1);
             }
-            EmissionFrame::Draws { pipe, binds, draws } => {
+            EmissionFrame::Draws {
+                pipe,
+                binds,
+                draws,
+                shown,
+            } => {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("scene3d.emission"),
                     color_attachments: &[Some(color)],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        }),
+                        depth_ops: None,
                         stencil_ops: None,
                     }),
                     ..Default::default()
@@ -370,6 +453,7 @@ impl EmissionFrame {
                 for (i, b) in binds.iter().enumerate() {
                     pass.set_bind_group(i as u32, b, &[]);
                 }
+                pass.set_bind_group(4, shown, &[]);
                 for (vertices, indices, count, instances, len, maps) in draws {
                     pass.set_bind_group(3, maps, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));

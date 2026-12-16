@@ -194,7 +194,7 @@ const IDS_BY_ROW: &str = "const IDS_BY_PLACE: bool = false;";
 
 /// The scene shader, with #425's planted masks when asked.
 fn shader(planted: &Planted) -> String {
-    let mut source = SHADER.to_string();
+    let mut source = targets::planted_source(SHADER, planted);
     if planted.band_masks_independent {
         source = source.replace(MASKS_SHARED, "const MASKS_INDEPENDENT: bool = true;");
     }
@@ -3420,7 +3420,7 @@ impl Renderer {
                     origin,
                 )
             });
-        self.prepare_core(device, scene);
+        self.prepare_core(device, scene, look.edges.is_some());
         // #465: the mirror's view at t, drawn whole each frame.
         self.mirroring = match &scene.mirror {
             Some(m) => {
@@ -3615,16 +3615,16 @@ impl Renderer {
         self.maps.set_views(pictures);
     }
 
-    fn prepare_core(&mut self, device: &Device, scene: &Scene) {
-        let Some((size, linear)) = self
+    fn prepare_core(&mut self, device: &Device, scene: &Scene, edges: bool) {
+        let Some((size, linear, depth)) = self
             .targets
             .as_ref()
-            .map(|t| (t.size, t.linear_view.clone()))
+            .map(|t| (t.size, t.linear_view.clone(), t.depth_view.clone()))
         else {
             return;
         };
         self.core
-            .ensure(&device.device, self.rect.map_or(size, |r| r.target));
+            .ensure(&device.device, self.rect.map_or(size, |r| r.target), edges);
         let wanted = self.core.velocity.is_some();
         let skip_elements = self.planted.instanced_skips_velocity;
         self.velocity_frame =
@@ -3656,8 +3656,6 @@ impl Renderer {
             self.ao.shade().clone(),
         ];
         self.normal_frame = self.core.normal.is_some().then(|| {
-            // #458: each opaque solid's own record, so the target reads what the geometry drew;
-            // the planted path leaves out an instancer's elements, `<instancer>#<id>`.
             let skip = self.planted.instances_skip_normal;
             let winding = !self.planted.winding_ignores_determinant;
             let (mut records, mut draws) = (Vec::new(), Vec::new());
@@ -3688,9 +3686,8 @@ impl Renderer {
                 buffer
             });
             targets::NormalFrame {
-                pipe: self
-                    .core
-                    .normal_pipe(device, &self.scene_module, &self.solid_layout),
+                pipe: (self.core).normal_pipe(device, &self.scene_module, &self.row_groups),
+                shown: (self.core).shown_bind(&device.device, &self.row_groups, &depth),
                 binds: [
                     self.frame_bind.clone(),
                     self.lights_bind.clone(),
@@ -3705,7 +3702,7 @@ impl Renderer {
         self.emission_frame = self.core.emission_frame(
             device,
             &self.scene_module,
-            &self.solid_layout,
+            (&self.row_groups, &depth),
             binds,
             draws,
             threshold,
@@ -3855,6 +3852,7 @@ impl Renderer {
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),
             "emission" => self.core.emission.as_ref().map(|t| &t.view),
+            "normal" => self.core.normal.as_ref().map(|t| &t.view),
             _ => None,
         }
     }
@@ -6714,7 +6712,7 @@ impl Renderer {
                 near: self.camera.2,
                 light_clip: self.shadow.clip,
                 picks: &self.picks,
-                core: ["velocity", "emission"]
+                core: ["velocity", "emission", "normal"]
                     .into_iter()
                     .filter_map(|n| Some((n, self.core_target(n)?)))
                     .collect(),
