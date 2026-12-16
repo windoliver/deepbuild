@@ -83,6 +83,7 @@ impl DocOps {
             eye: [0.0; 4],
             t: t as f32,
             seed: 0,
+            window: None,
         };
         let params = self.channel_values(t);
         let parts = self.steps(device, &frame, &params, &BTreeMap::new());

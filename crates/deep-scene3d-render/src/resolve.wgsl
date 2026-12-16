@@ -7,6 +7,7 @@
 
 @group(0) @binding(0) var ids_ms: texture_multisampled_2d<u32>;
 @group(0) @binding(1) var depth_ms: texture_depth_multisampled_2d;
+@group(0) @binding(4) var<uniform> origin: vec4<i32>;
 
 // The targets' sample count; the single-sample variant reads 1.
 const SAMPLES: i32 = 4;
@@ -25,7 +26,7 @@ fn resolve_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn resolve_fs(@builtin(position) p: vec4<f32>) -> Resolved {
-    let at = vec2<i32>(p.xy);
+    let at = vec2<i32>(p.xy) - origin.xy;
     var s = 0;
     for (var i = 0; i < SAMPLES; i++) {
         if any(textureLoad(ids_ms, at, i).xy != vec2<u32>(0u)) {
@@ -50,7 +51,7 @@ fn previous_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
 
 @fragment
 fn first_sample_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-    return textureLoad(color_ms, vec2<i32>(p.xy), 0);
+    return textureLoad(color_ms, vec2<i32>(p.xy) - origin.xy, 0);
 }
 
 const SHARE: f32 = 1.0 / f32(SAMPLES);
@@ -69,7 +70,7 @@ fn half_away(x: f32) -> f32 {
 fn color_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     var sum = vec4<f32>(0.0);
     for (var i = 0; i < SAMPLES; i++) {
-        sum += textureLoad(color_ms, vec2<i32>(p.xy), i);
+        sum += textureLoad(color_ms, vec2<i32>(p.xy) - origin.xy, i);
     }
     let mean = sum * SHARE;
     return vec4<f32>(half_away(mean.r), half_away(mean.g), half_away(mean.b), half_away(mean.a));

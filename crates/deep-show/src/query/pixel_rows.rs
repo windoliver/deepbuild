@@ -362,7 +362,7 @@ impl Hub<'_> {
         let colors = match palette {
             Value::String(id) if is_name(id) => self.held_palette(id)?,
             Value::String(name) => deep_canvas_marks::pixel::palette(name)
-                .and_then(|c| listed(c, true))
+                .and_then(|c| listed(&c, true))
                 .ok_or_else(|| {
                     refusal(
                         "ref_unresolved",

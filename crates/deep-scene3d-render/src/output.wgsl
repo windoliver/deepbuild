@@ -30,6 +30,7 @@ struct Tone {
     power: vec4<f32>,
     lut_lo: vec4<f32>,
     lut_hi: vec4<f32>,
+    place: vec4<i32>,
 };
 
 @group(0) @binding(0) var linear_target: texture_2d<f32>;
@@ -133,13 +134,16 @@ fn dither(p: vec2<u32>) -> f32 {
 
 @fragment
 fn out_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-    var encoded = finish(textureLoad(linear_target, vec2<i32>(p.xy), 0).rgb, tone.top);
+    let px = vec2<i32>(p.xy);
+    let own = px - tone.place.xy;
+    let whole = any(vec2<i32>(textureDimensions(linear_target)) != tone.place.zw);
+    var encoded = finish(textureLoad(linear_target, select(own, px, whole), 0).rgb, tone.top);
     if tone.deband > 0.0 {
         let dims = textureDimensions(covered);
-        let at = min(vec2<u32>(p.xy), dims - vec2<u32>(1u));
+        let at = min(vec2<u32>(own), dims - vec2<u32>(1u));
         let under = select(0.0, textureLoad(covered, at, 0).r, all(dims > vec2<u32>(1u)));
         if under == 0.0 {
-            encoded = encoded + vec3<f32>(dither(vec2<u32>(p.xy)) / 255.0);
+            encoded = encoded + vec3<f32>(dither(vec2<u32>(own)) / 255.0);
         }
     }
     return vec4<f32>(encoded, 1.0);

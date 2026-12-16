@@ -4,8 +4,42 @@ use super::{atomic_bufs, input_ident, slot, uses_noise, Options, FRAME, HASH, NO
 use crate::check::Checked;
 use crate::graph::{From, Ty};
 
+const WINDOW: &str = "fn deep_window_on(i: u32) -> bool {
+    return (frame.window_inputs.x & (1u << i)) != 0u;
+}
+fn deep_window_uv(i: u32, uv: vec2<f32>) -> vec2<f32> {
+    if !deep_window_on(i) {
+        return uv;
+    }
+    let at = frame.window_at.xy + uv * frame.window_at.zw;
+    return clamp(at, frame.window_keep.xy, frame.window_keep.zw) / frame.window_size.xy;
+}
+fn deep_window_px(i: u32, at: vec2<i32>) -> vec2<i32> {
+    if !deep_window_on(i) {
+        return at;
+    }
+    let lo = vec2<i32>(frame.window_keep.xy);
+    return clamp(at + vec2<i32>(frame.window_at.xy), lo, vec2<i32>(frame.window_keep.zw));
+}
+fn deep_window_dims(i: u32, dims: vec2<u32>) -> vec2<u32> {
+    return select(dims, vec2<u32>(frame.window_at.zw), deep_window_on(i));
+}
+";
+
+const WINDOW_FIELDS: &str = "    seed: vec4<u32>,
+    window_at: vec4<f32>,
+    window_keep: vec4<f32>,
+    window_size: vec4<f32>,
+    window_inputs: vec4<u32>,
+";
+
 pub(super) fn bindings(c: &Checked, options: Options, m: &mut String) {
-    m.push_str(FRAME);
+    if options.windowed {
+        m.push_str(&FRAME.replace("    seed: vec4<u32>,\n", WINDOW_FIELDS));
+        m.push_str(WINDOW);
+    } else {
+        m.push_str(FRAME);
+    }
     m.push_str(HASH);
     if uses_noise(&c.op.steps) || c.responses.values().any(|r| uses_noise(&r.op.steps)) {
         m.push_str(NOISE);

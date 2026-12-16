@@ -161,7 +161,7 @@ pub(super) fn overrides() -> P {
         "",
         Value::Null,
         G,
-        Value::Null,
-        Value::Null,
+        json!({"0": {"roughness": 0.5}}),
+        json!({"0": {"roughness": 0.2}}),
     )
 }

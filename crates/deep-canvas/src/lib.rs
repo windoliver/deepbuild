@@ -33,6 +33,7 @@ pub mod horizon;
 pub mod interval;
 pub mod kinds;
 pub mod lengths;
+pub mod nav;
 pub mod ops;
 pub mod outline;
 pub mod plate;

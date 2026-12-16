@@ -23,12 +23,23 @@ pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTr
 fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Option<Map<String, Value>> {
     let drawn: std::collections::BTreeSet<String> =
         deep_play::access::draws(doc).into_iter().collect();
-    let mut out = doc.as_object()?.clone();
-    let items = out.get_mut("items").and_then(Value::as_object_mut)?;
-    items.retain(|id, item| {
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-        drawn.contains(id) && keep(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
-    });
+    let Value::Object(out) =
+        deep_canvas_marks::scene::items_2d(doc, |id| drawn.contains(id) && keep(id))
+    else {
+        return None;
+    };
+    #[cfg(feature = "canvas-fixture")]
+    let out = {
+        let mut out = out;
+        if let Some(controls) = doc
+            .get("controls")
+            .filter(|_| crate::canvas_fixture::drops_camera_from_shot_items())
+        {
+            out.insert("controls".into(), controls.clone());
+        }
+        out
+    };
+    let items = out.get("items").and_then(Value::as_object)?;
     (!items.is_empty()).then_some(out)
 }
 

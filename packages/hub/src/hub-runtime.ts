@@ -6,6 +6,7 @@ import { cwdOf, openArchive } from '@deepbuild/archive';
 import { answers, composeKind, downStack, environmentOf, keysOf, leaseKinds, newRun, portKind, SESSION_KINDS, upStack, WarmStack } from '@deepbuild/env-local';
 import { forgeFetch, gateTokens, openGitHub, repoOf, revoke, sessionToken } from '@deepbuild/github';
 import { evidence, judge, resolverDecisions } from '@deepbuild/resolver-decisions';
+import type { Launcher } from '@deepbuild/config-eval';
 import type { Host } from '@deepbuild/supervisor';
 import { writtenOf } from '@deepbuild/wiki';
 import { renamedSince } from '@deepbuild/workspaces';
@@ -25,6 +26,11 @@ import { liveFetch, liveGraphql } from './github-source.js';
 import { Numbers } from './numbers.js';
 
 const RECEIVER_CLOSE_MS = 5000;
+
+const testLauncher = async (): Promise<{ launcher?: Launcher }> => {
+  const module = process.env.DEEP_HUB_TEST_LAUNCHER;
+  return module ? { launcher: ((await import(pathToFileURL(module).href)) as { default: () => Launcher }).default() } : {};
+};
 
 /** Synchronous construction; started() still waits for the original ordered asynchronous initialization. */
 export function createCore(
@@ -67,7 +73,12 @@ export function createCore(
       removal: async (reader, read, change) => {
         const { removalPlan, runEval } = await import('@deepbuild/config-eval');
         const input = await removalPlan(reader, read, change);
-        return { plan: input.plan, evaluate: ({ folder, ...context }) => runEval({ ...input, ...context, root: folder }) };
+        return { plan: input.plan, evaluate: async ({ folder, ...context }) => runEval({ ...input, ...context, root: folder, ...(await testLauncher()) }) };
+      },
+      addition: async (reader, read, change) => {
+        const { additionPlan, runEval } = await import('@deepbuild/config-eval');
+        const input = await additionPlan(reader, read, change);
+        return { plan: input.plan, evaluate: async ({ folder, ...context }) => runEval({ ...input, ...context, root: folder, ...(await testLauncher()) }) };
       },
       archive: ({ plant, ...o }) => openArchive({
         ...o, adapters: registry(), transcripts: MEMORY_TRANSCRIPTS,

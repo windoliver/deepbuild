@@ -18,6 +18,7 @@ pub mod address;
 mod agents;
 pub mod answer;
 pub mod arming;
+mod axes;
 pub mod bound;
 pub mod canvas;
 #[cfg(feature = "canvas-fixture")]
@@ -115,6 +116,7 @@ pub mod spike;
 pub mod states;
 pub mod text;
 pub mod title_bar;
+mod viewer;
 pub mod views;
 pub mod welcome;
 pub mod words;
