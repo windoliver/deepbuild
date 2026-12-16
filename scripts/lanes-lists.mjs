@@ -810,6 +810,7 @@ redrafted['tests/acceptance/3979/ac2-trap-past-max.test.ts'] = 'tests/acceptance
 byHand.push('tests/acceptance/3979/ac2-trap-past-max.test.ts');
 redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
+redrafted['tests/acceptance/4388/thin.rs'] = 'tests/acceptance/4388-redraft-1927/';
 redrafted['tests/acceptance/4402/ac1-heavy-load.test.mjs'] = 'tests/acceptance/4402-redraft-overhead/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
