@@ -34,7 +34,9 @@ pub fn offered(doc: &Value) -> bool {
 }
 
 pub fn most(doc: &Value) -> usize {
-    let max = doc.pointer("/viewer_tools/goto/max").and_then(Value::as_u64);
+    let max = doc
+        .pointer("/viewer_tools/goto/max")
+        .and_then(Value::as_u64);
     max.map_or(MOST, |m| m as usize)
 }
 
@@ -88,7 +90,9 @@ fn labelled(doc: &Value, flat: bool) -> Vec<Place> {
     let mut out = Vec::new();
     for (id, item) in items.into_iter().flatten() {
         let params = member(item, "params");
-        let text = params.and_then(|p| member(p, "text")).and_then(Value::as_str);
+        let text = params
+            .and_then(|p| member(p, "text"))
+            .and_then(Value::as_str);
         let on = match member(item, "kind").and_then(Value::as_str) {
             Some("text@1") => Some(id.as_str()),
             Some("label@1") => params
