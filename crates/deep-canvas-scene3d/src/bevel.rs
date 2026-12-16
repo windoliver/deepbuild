@@ -286,7 +286,11 @@ pub fn bevel_with(p: &Poly, b: &Bevel, finish: &Finish, part_of: &[Option<u32>])
         let n = normal[h.face[c] as usize];
         let s = dot(cross(dt, db), n);
         if finish.plants.corner_by_sum || (s > 0.0 && wi == wo) {
-            let w = if finish.plants.corner_by_sum { width } else { wi };
+            let w = if finish.plants.corner_by_sum {
+                width
+            } else {
+                wi
+            };
             return add(pt(v), scale(add(db, dt), w / sin_at[c].max(1e-9)));
         }
         if s.abs() < 1e-9 {
