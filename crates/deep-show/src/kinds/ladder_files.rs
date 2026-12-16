@@ -684,6 +684,54 @@ const FILES: &[(&str, &[u8])] = &[
         "effects_04_aurora.wasm",
         include_bytes!("../../gallery/effects_04_aurora.wasm"),
     ),
+    (
+        "net_01_tug.json",
+        include_bytes!("../../gallery/net_01_tug.json"),
+    ),
+    (
+        "net_01_tug.wat",
+        include_bytes!("../../gallery/net_01_tug.wat"),
+    ),
+    (
+        "net_01_tug.wasm",
+        include_bytes!("../../gallery/net_01_tug.wasm"),
+    ),
+    (
+        "net_02_sprint.json",
+        include_bytes!("../../gallery/net_02_sprint.json"),
+    ),
+    (
+        "net_02_sprint.wat",
+        include_bytes!("../../gallery/net_02_sprint.wat"),
+    ),
+    (
+        "net_02_sprint.wasm",
+        include_bytes!("../../gallery/net_02_sprint.wasm"),
+    ),
+    (
+        "net_03_buzz.json",
+        include_bytes!("../../gallery/net_03_buzz.json"),
+    ),
+    (
+        "net_03_buzz.wat",
+        include_bytes!("../../gallery/net_03_buzz.wat"),
+    ),
+    (
+        "net_03_buzz.wasm",
+        include_bytes!("../../gallery/net_03_buzz.wasm"),
+    ),
+    (
+        "net_04_vault.json",
+        include_bytes!("../../gallery/net_04_vault.json"),
+    ),
+    (
+        "net_04_vault.wat",
+        include_bytes!("../../gallery/net_04_vault.wat"),
+    ),
+    (
+        "net_04_vault.wasm",
+        include_bytes!("../../gallery/net_04_vault.wasm"),
+    ),
 ];
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {

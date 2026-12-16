@@ -112,6 +112,10 @@ enum Mode {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("decode-worker") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(deep_codecs::serve(deep_codecs::DECODE_WORKER, &args));
+    }
     // Issue #1434: `--chrome <fixture> (--snapshot <png> | --idle <s> | --frames <n>)`, in a chrome-fixture build.
     #[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
     if std::env::args().nth(1).as_deref() == Some("--chrome") {
