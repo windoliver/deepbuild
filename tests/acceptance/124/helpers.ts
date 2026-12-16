@@ -52,7 +52,6 @@ export const ACTION_MS = 50;
 export const SNAPSHOT_MS = 20;
 export const SNAPSHOT_NODES = 2000;
 export const MEMORY_BYTES = 500_000_000;
-export const REPLICAS_PER_MACHINE = 2;
 /** The look's ink role, the mask's default fill: brand/palette.json's ink, opaque. */
 export const INK: [number, number, number, number] = [...(JSON.parse(readFileSync(join(REPO, 'brand', 'palette.json'), 'utf8')).ink.rgb as [number, number, number]), 255];
 /** The fixture field's fill (fixtures/panels/save-form/main.js, FIELD), drawn nowhere else. */
