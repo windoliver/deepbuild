@@ -102,8 +102,14 @@ impl Views {
 
     pub(super) fn hold(&mut self, held: &Held) {
         self.doc = held.doc.clone();
+        let fresh = self.session != held.session;
         self.session = held.session.clone();
-        self.open.values_mut().for_each(|sub| sub.held = None);
+        for sub in self.open.values_mut() {
+            sub.held = None;
+            if fresh {
+                sub.painter = Painter::default();
+            }
+        }
     }
 
     pub(super) fn draw(

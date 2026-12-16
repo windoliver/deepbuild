@@ -653,6 +653,7 @@ fn render(
     let mut scene: Result<Held, Reason> = Err(String::new().into());
     let mut labels = Labels::new();
     let mut painter = Painter::default();
+    let mut drawn_in: Option<Look> = None;
     let mut maps = maps::Worker::new(evidence.clone());
     let mut frame = 0;
     #[cfg(feature = "canvas-fixture")]
@@ -664,9 +665,17 @@ fn render(
                 let session = (look.as_deref())
                     .and_then(|sha| serde_json::from_slice::<Value>(&read(sha)?).ok())
                     .and_then(|def| session_look(&def));
-                scene = doc
-                    .ok_or_else(|| Reason::from("asset_missing: the revision's document"))
-                    .and_then(|doc| load(doc, session.as_ref(), &read));
+                if session != drawn_in {
+                    painter = Painter::default();
+                    drawn_in = session.clone();
+                }
+                scene = match (doc, &session, look) {
+                    (None, ..) => Err(Reason::from("asset_missing: the revision's document")),
+                    (Some(_), None, Some(_)) => {
+                        Err(Reason::from("asset_missing: the session's look"))
+                    }
+                    (Some(doc), ..) => load(doc, session.as_ref(), &read),
+                };
                 if let Ok(held) = &scene {
                     views.hold(held);
                 }
@@ -823,7 +832,7 @@ mod tests {
         assert_ne!(
             drawn(None).0,
             roles,
-            "the clean look's roles are the session look's"
+            "with no session look the frame keeps the clean look's roles"
         );
     }
 
@@ -952,6 +961,56 @@ mod tests {
         }
         let told = super::lock(&view.told);
         (told.items.as_ref()).and_then(|i| i.as_bytes(0).map(<[u8]>::to_vec))
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn a_session_look_the_store_lacks_is_the_views_reason_and_no_clean_frame() {
+        let dir = std::env::temp_dir().join(format!("deep-app-5868-gone-{}", std::process::id()));
+        let mut view = lesson(&dir, json!({}));
+        view.show(&"b".repeat(64), Some(&"d".repeat(64)));
+        ask(&view, 0);
+        let _ = items_after(&view, 1);
+        let reason = view.reason().map(|r| r.recorded);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(reason.as_deref(), Some("asset_missing: the session's look"));
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    #[test]
+    fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_look() {
+        let dir = std::env::temp_dir().join(format!("deep-app-5868-{}", std::process::id()));
+        let title = json!({"items": {"title": {"id": "title", "kind": "text@1", "layer": "main", "name": "title",
+            "order": "a1", "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body",
+                "paint": {"fill": {"role": "ink"}}}}}});
+        let mut view = lesson(&dir, title);
+        ask(&view, 0);
+        let clean =
+            items_after(&view, 1).unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()));
+        let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+        let look = "c".repeat(64);
+        let kept = dir.join(&look[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&look[2..]), chalk.to_string()).expect("the look is kept");
+        let scene = "b".repeat(64);
+        view.show(&scene, Some(&look));
+        ask(&view, 0);
+        let again =
+            items_after(&view, 2).unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()));
+        let mut fresh = super::SceneView::new(dir.clone());
+        fresh.show(&scene, Some(&look));
+        ask(&fresh, 0);
+        let first =
+            items_after(&fresh, 1).unwrap_or_else(|| panic!("no 2D items: {:?}", fresh.reason()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_ne!(
+            again, clean,
+            "the 2D items keep the picture drawn in the clean look"
+        );
+        assert_eq!(
+            again, first,
+            "the view draws what a new view in the session look draws"
+        );
     }
 
     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
