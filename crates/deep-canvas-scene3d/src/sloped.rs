@@ -37,7 +37,7 @@ pub fn ground<'a>(
             })
     };
     let ([x0, x1], [low, top], [z0, z1]) = (span(0), span(1), span(2));
-    if !(top - low > FLAT) {
+    if (top - low).partial_cmp(&FLAT) != Some(std::cmp::Ordering::Greater) {
         return None;
     }
     let export = doc
