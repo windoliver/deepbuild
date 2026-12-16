@@ -1,8 +1,8 @@
-// The app's surface inventory (#882): one row per panel the app's Rust source registers (`register_panel`), with
-// its entry (the file and view that draw it), the look's roles it draws with (`chrome.<role>`) and any
-// color literal left in it, written to crates/deep-app/inventory.json. `--check` writes nothing and fails, one
-// `FAIL inventory: <panel> ...` line each, for every panel whose committed row differs from a fresh one, is missing
-// or is extra; regenerate with `node scripts/app-inventory.mjs`. `--root <dir>` reads another checkout's app.
+// The app's surface inventory (#882, #1465): one row per panel the app's Rust source registers (`register_panel`), with
+// its entry, the look's roles it draws with (`chrome.<role>`) and any color literal left in it, and one per page file in
+// src/pages/ with a row in crates/deep-app/pages.json, written to crates/deep-app/inventory.json. `--check` writes nothing
+// and fails, one `FAIL inventory:` line each, for a row that differs from a fresh one, is missing or is extra, and one
+// `FAIL pages:` line each against the page table's rules. `--root <dir>` reads another checkout's app.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -118,14 +118,17 @@ function pageFindings(table) {
   if (!table) return [`FAIL pages: no readable ${PAGES}`];
   const rows = table.pages ?? [];
   const names = rows.map((page) => page.name);
+  const words = JSON.parse(readFileSync(join(root, 'crates/deep-app/copy/en.json'), 'utf8'));
+  const twice = [...new Set(names.filter((name, i) => names.indexOf(name) !== i))].map((name) => `FAIL pages: ${name} has more than one row in ${PAGES}`);
   const fileFindings = sources.map(({ path }) => pageOf(path)).filter((name) => name && !names.includes(name))
     .map((name) => `FAIL pages: ${name} has its file in ${PAGE_FILES} but no row in ${PAGES}`);
   const rowFindings = rows.flatMap((page) => [
     ...(Number.isInteger(page.issue) && page.issue > 0 ? [] : [`FAIL pages: ${page.name} has a row in ${PAGES} that no issue requires`]),
     ...Object.entries(EMPTIES).filter(([empty]) => !page.empties?.[empty]?.trim()).map(([empty, says]) => `FAIL pages: ${page.name} has no ${empty} empty (${says}) in ${PAGES}`),
-    ...(page.reach?.length ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),
+    ...(page.reach?.length && page.reach.every((place) => ['view', 'commands'].includes(place)) ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),
+    ...(page.words === undefined || page.words in words ? [] : [`FAIL pages: ${page.name}'s words ${page.words} are not in the app's copy`]),
   ]);
-  return [...fileFindings, ...rowFindings];
+  return [...twice, ...fileFindings, ...rowFindings];
 }
 
 function differences(key, fresh, committed) {
@@ -156,7 +159,7 @@ if (!process.argv.includes('--check')) {
   const pages = pageFindings(table);
   for (const line of [...drift, ...pages]) console.log(line);
   if (drift.length) console.log('  Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it');
-  if (pages.length) console.log(`  Fix: give each page one row in ${PAGES}, with the issue that requires it, its three empties' words and and where a person finds it`);
+  if (pages.length) console.log(`  Fix: give each page one row in ${PAGES}, with the issue that requires it, its three empties' words and where a person finds it`);
   if (!drift.length && !pages.length) console.log(`PASS inventory: ${INVENTORY} matches the app's ${fresh.panels.length} panels and ${fresh.pages.length} pages`);
   process.exitCode = drift.length || pages.length ? 1 : 0;
 }
