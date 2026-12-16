@@ -1,0 +1,74 @@
+Base run of tests/acceptance/2658-redraft-ac5-806a/ac5-806.test.mjs at 4e16c97ca1 (origin/main, the worktree's HEAD,
+which does not hold dffdab1aae). Mac17,10 (18 cores), macOS 27.2, screen unlocked, Node 26.14.0, cargo 1.99.1.
+deep-show, deep-hook, deep-replica-canvas and deep-evidence built first under scripts/lease with
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, so the test grant compiled nothing.
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- \
+    node --test tests/acceptance/2658-redraft-ac5-806a/ac5-806.test.mjs
+
+Queued 2026-12-15 22:59:13 PST, load averages 26.54 34.33 37.45; granted at once; ended 23:01:55 PST, load
+averages 38.28 36.88 38.00. The test took 151 s: the folder's four lane files ran in about 2.5 minutes, not the 20
+to 25 the brief gave.
+
+OUTCOME: FAIL, at the test's last but one assertion, naming three tests of tests/acceptance/806/replay384.test.ts.
+
+What held:
+- tests/acceptance/806/ is the merge base's (here HEAD itself, so this is trivially so).
+- The lanes leave out of the folder's run exactly live.test.ts and unbound.test.ts, both by hand, and run
+  closed.test.ts, replay384.test.ts, replay393.test.ts and sessions.test.ts.
+- Every file run reported its tests; no known failure or redraft lists any of them.
+
+The run, as the test printed it (each suite name shortened to its file; notes cut):
+
+tests/acceptance/806 at 4e16c97ca195, as the lanes run it: 19 passed, 3 did not, 0 retired to a redraft, at load 38
+  PASS sessions.test.ts › AC2 deep mcp lists deep_show beside the other deep_* tools
+  PASS sessions.test.ts › AC2 the Codex stand-in's deep_claim stamped with other arguments than it sends is refused unbound
+  PASS sessions.test.ts › AC2 the Claude Code session's deep_show of the six-item figure is presented at revision 1 with a snapshot hash, drawn by the app in that agent's layer outlined with the session's name, and held by the record by hash
+  PASS sessions.test.ts › AC2 the Codex session's deep_show of the six-item figure is presented at revision 1 with a snapshot hash, drawn by the app in that agent's layer outlined with the session's name, and held by the record by hash
+  PASS sessions.test.ts › AC2 each agent's figure is drawn in its own layer, outlined with its own name, when both show theirs on the same panel
+  PASS sessions.test.ts › AC2 a payload that names the other session as its writer draws nothing as that session on the hub
+  PASS sessions.test.ts › AC2 a planted hub that takes the writer from the payload draws the figure as the other session and fails, naming the layer
+  PASS replay393.test.ts › AC1 #393 AC4, AC6: writer layers from the connection, the peer check inside each agent's tree, a call bound to no session, and payloads that name a layer or a writer give the stand-in's replies
+  PASS replay393.test.ts › AC1 #393 AC5: bindings to the session's own handles and to another session's give the stand-in's replies, ref_unresolved naming the handle and no snapshot
+  PASS replay393.test.ts › AC1 #393 AC7: whole revisions, removes and the diff give the stand-in's replies, the revisions by hash
+  PASS replay393.test.ts › AC1 #393 AC9: 5,000 unnamed marks refused give the stand-in's replies, the full list by its evidence hash compared by content
+  PASS replay393.test.ts › AC1 #393 AC3: a settled snapshot never proves a claim that names another deliverable: the same results as the stand-in
+  PASS replay393.test.ts › AC1 #393 AC2: deep_show on a hidden panel is not presented within 2 s, as the stand-in answers
+  PASS replay393.test.ts › AC1 #393 AC1: a frame held by fallback_pipeline is waited for 1.5 s, and when it can't settle deep_show is not presented within 2 s and the check is BLOCKED, as the stand-in answers
+  PASS replay393.test.ts › AC1 #393 AC1: a frame held by rebuild_queue is waited for 1.5 s, and when it can't settle deep_show is not presented within 2 s and the check is BLOCKED, as the stand-in answers
+  PASS replay393.test.ts › AC1 #393 AC1: a frame held by asset_decode is waited for 1.5 s, and when it can't settle deep_show is not presented within 2 s and the check is BLOCKED, as the stand-in answers
+  PASS replay393.test.ts › AC1 #393 AC8: an agent document with the highest order key and bounds 100 times the window leaves the question card's interior equal to its isolated render in the app's window
+  PASS closed.test.ts › AC4 with the app open the figure is presented with a snapshot; with it closed deep_show answers presented within 2 s with a snapshot of the same pixel hash
+  PASS closed.test.ts › AC4 a hub that waits for the app instead returns not presented after 2 s and fails, naming the call
+  FAIL replay384.test.ts › AC1 #384 AC1: two parts selected by click and shift-click and a typed request reach the session by their handles, as the stand-in gives them: #384 AC1, two parts selected by click and shift-click and a typed request, read by the session: the hub's replies against the stand-in's: expected [ …(38) ] to deeply equal []
+  FAIL replay384.test.ts › AC1 #384 AC2: pointing at the caption, at a caption that reads like an instruction, inside a screenshot and inside an HTML deliverable gives the stand-in's messages: #384 AC2, the caption pointed at at 4.2 s and revision 14: one message with its time, revision, precision and quote: the hub's replies against the stand-in's: expected [ …(38) ] to deeply equal []
+  FAIL replay384.test.ts › AC1 #384 AC3: a handle whose item is gone comes back detached and render-back of revision 14 stays the frame pointed at, as the stand-in gives them: #384 AC3, the caption deleted at revision 15 before the session reads: detached, the ask-task open, render-back of revision 14 unchanged: the hub's replies against the stand-in's: expected [ …(71) ] to deeply equal []
+
+✖ AC5 #2658.cc340abe tests/acceptance/806/ passes unchanged: ... (150361 ms)
+  AssertionError [ERR_ASSERTION]: FAIL: tests/acceptance/806 does not pass unchanged:
+    FAIL tests/acceptance/806/replay384.test.ts › ... AC1 #384 AC1: ...
+    FAIL tests/acceptance/806/replay384.test.ts › ... AC1 #384 AC2: ...
+    FAIL tests/acceptance/806/replay384.test.ts › ... AC1 #384 AC3: ...
+
+Why, as far as read: the first of the three, run alone at the same base with Vitest's default reporter (the same
+throttle, 23:02 PST, 10 s), lists its 38 differences. On the hub, deep_show calls 11 to 14 of #384's selection
+scenario are refused with an over_quota issue ("this writer's 10 patches a second are spent"), where the stand-in
+applies them (outcome, rev, ids, achieved, issues, undo, core, set_digest and cost_delta differ on each); the ask
+(call 20) and the messages read (call 21) then differ too. The other two failures weren't read further. Both runs
+of this test at this base (below) failed on the same three, so on this base tests/acceptance/806/, run as the lanes
+run it, does not pass: these three are main's at 4e16c97ca1, not listed in the known failures, and #2658's change
+can't pass this clause until they pass on main. This job doesn't fix them (its brief: no edits outside this folder).
+
+----------------------------------------------------------------------------------------------------------------------------
+An earlier run of the first draft of this test, at the same commit (22:49:40 to 22:52:43 PST, load averages 24.67
+32.25 38.71 to 34.16 32.62 37.55), before deep-evidence was built. That draft didn't build what the lanes build for
+the folder. It failed on the same three replay384 tests and on one more:
+
+  FAIL sessions.test.ts › AC2 the Codex stand-in's deep_claim stamped with other arguments than it sends is refused unbound:
+       ... {"code":"unavailable","retryable":true,"remediation":"no deep-evidence is built under ~/<worktree>/target; run cargo build -p deep-evidence first" ...
+
+The lanes build deep-hook, deep-show and deep-evidence for these files (scripts/proof-binaries.mjs, selectBinaries,
+`target`), so the test now builds those itself, as `cargo build --locked --bin <name>`, before it runs the folder, and
+a build that doesn't finish reads BLOCKED. With the binary there, that test passed in the run above.
+
+The twin (twins/snapshot-size-transposed) was not run.

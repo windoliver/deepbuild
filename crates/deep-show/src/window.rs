@@ -151,11 +151,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                         BorderStyle::Solid,
                     ));
                     let label = Label::new(name.clone());
-                    let width = deep_shell::ui::label::measure(&label).width + px(12.);
-                    let tab = Bounds {
-                        origin: panel.origin,
-                        size: size(width, px(NAME_TAB)),
-                    };
+                    let tab = name_tab(panel, &label);
                     w.paint_quad(deep_shell::ui::fill(tab, hsla(scene.muted)));
                     deep_shell::ui::label::paint_label(
                         panel.origin + point(px(6.), px(1.)),
@@ -224,6 +220,39 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             }
         }
     }
+}
+
+fn name_tab(panel: Bounds<Pixels>, label: &Label) -> Bounds<Pixels> {
+    let width = deep_shell::ui::label::measure(label).width + px(12.);
+    Bounds {
+        origin: panel.origin,
+        size: size(width, px(NAME_TAB)),
+    }
+}
+
+fn readout_boxes(scene: &deep_canvas_scene3d::scene::Scene) -> Vec<(String, [f64; 4])> {
+    let mut out: Vec<(String, [f64; 4])> = Vec::new();
+    for label in &scene.readouts {
+        let Some([x, y, _]) = scene.camera.project(label.pos) else {
+            continue;
+        };
+        let [w, h] = label.quad;
+        let b = [x - w / 2., y - h / 2., w, h];
+        match out.iter_mut().find(|(id, _)| *id == label.id) {
+            Some((_, a)) => {
+                let (x1, y1) = (
+                    (a[0] + a[2]).max(b[0] + b[2]),
+                    (a[1] + a[3]).max(b[1] + b[3]),
+                );
+                a[0] = a[0].min(b[0]);
+                a[1] = a[1].min(b[1]);
+                a[2] = x1 - a[0];
+                a[3] = y1 - a[1];
+            }
+            None => out.push((label.id.clone(), b)),
+        }
+    }
+    out
 }
 
 /// The app's own prompt over a panel (#552's Join, #278's Start), never the piece's: a ground
@@ -373,6 +402,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     let mut keyed: Vec<(String, Entry)> = Vec::new();
     let mut items = Vec::new();
     let mut placeholders = Vec::new();
+    let mut badges = Vec::new();
     for row in hub.bands() {
         let Some(doc) = row.doc.as_ref() else {
             keyed.push((CARD_ORDER.into(), Entry::Card));
@@ -436,6 +466,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             _ => (stamped, t, unshared),
         };
         let mut reason = None;
+        let device = scale;
         let rgba = if deep_canvas_scene3d::scene::has_3d(&Value::Object(stamped.clone())) {
             // A 3D writer layer draws natively on the GPU (#378), its frame scaled to fit the
             // panel from the top left as a 2D layer's is.
@@ -459,7 +490,15 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
             hub.lens_into(&panel_id, &mut live, t);
-            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|frame| {
+            let named = row.band == Band::Agent && row.outline && row.name.is_some();
+            let badge = named
+                && hub.scenario.module_planted.as_deref()
+                    != Some(crate::screen::BADGE_OVER_READOUT);
+            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|mut frame| {
+                if badge {
+                    let edge = f64::from(NAME_TAB) * device;
+                    frame.staged.scene.stack_below(&live, edge);
+                }
                 let unsupported = || Unfit {
                     code: "unsupported_platform",
                     path: String::new(),
@@ -477,15 +516,33 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 }
                 Ok((frame, mut drawn)) => {
                     let scene = frame.staged.scene;
-                    for (id, b) in scene.boxes() {
-                        let b = b.map(|v| v / scale);
+                    for (id, b) in scene.boxes().into_iter().chain(readout_boxes(&scene)) {
+                        let b = b.map(|v| v / device);
                         let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
                         items.push(json!({"id": id, "layer": row.layer, "box": at}));
                     }
-                    // Its 2D items over the 3D frame, as render-back draws them.
-                    if let Some(d) = &session_drawn {
-                        let over = hub.renderer.raster(d, drawn_size, None);
-                        crate::snapshot::over(&mut drawn, &over);
+                    if session_drawn.is_some() {
+                        let as_session = hub.scenario.module_planted.as_deref()
+                            == Some(crate::screen::SESSION_ITEMS);
+                        let form = (!as_session)
+                            .then(|| hub.window_form(doc, &panel_id, t))
+                            .flatten()
+                            .map(|(form, _)| hub.with_outputs(doc, &form));
+                        let own = form.and_then(|f| hub.items2d(&f, t).ok().flatten());
+                        let over = match as_session {
+                            true => session_drawn.as_ref(),
+                            false => own.as_ref(),
+                        };
+                        if let Some(d) = over {
+                            let over = hub.renderer.raster(d, drawn_size, None);
+                            crate::snapshot::over(&mut drawn, &over);
+                            let to_points = d.scale(drawn_size) / device;
+                            for (id, b) in d.boxes() {
+                                let b = b.map(|v| v * to_points);
+                                let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                                items.push(json!({"id": id, "layer": row.layer, "box": at}));
+                            }
+                        }
                         // #903: then the tour's pointer.
                         if let Some(form) = hub.played_form(doc) {
                             hub.pointer_over(&form, t, &mut drawn, drawn_size);
@@ -554,6 +611,13 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         let name = (row.band == Band::Agent && row.outline)
             .then(|| row.name.clone())
             .flatten();
+        if let Some(name) = &name {
+            let tab = name_tab(bounds(panel), &Label::new(name.clone()));
+            let at = [tab.origin.x, tab.origin.y, tab.size.width, tab.size.height];
+            badges.push(
+                json!({"doc": doc, "layer": row.layer, "name": name, "box": at.map(f32::from)}),
+            );
+        }
         // The app's own prompt, its button in window points: #552's Join while no one has
         // clicked it, or #278's Start while the first player may press it.
         let prompt = hub.window_prompt(&panel_id).map(|(text, word, b)| {
@@ -638,6 +702,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         "height": image.height(),
         "replies": replies,
         "items": items,
+        "badges": badges,
     });
     if !placeholders.is_empty() {
         reply["placeholders"] = json!(placeholders);

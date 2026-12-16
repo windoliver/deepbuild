@@ -20,6 +20,7 @@ mod gltf;
 mod guards;
 mod gzip;
 mod lottie;
+mod mattes;
 mod page;
 mod paths;
 mod pdf;
@@ -195,6 +196,12 @@ pub enum Guard {
     ShareReadsAiField,
     ExrWritesToneMapped,
     ExrDepthHalf,
+    MatteFromIdLayer,
+    MatteIgnoresFront,
+    MatteAtShutterCentre,
+    MatteSrgbCurve,
+    ManifestByDocumentOrder,
+    ManifestLacksValue,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
     Gltf(&'static str),
@@ -337,6 +344,12 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
         "exr_writes_tone_mapped" => Planted::Export(G::ExrWritesToneMapped),
         "exr_depth_half" => Planted::Export(G::ExrDepthHalf),
+        "matte_from_id_layer" => Planted::Export(G::MatteFromIdLayer),
+        "matte_ignores_front" => Planted::Export(G::MatteIgnoresFront),
+        "matte_at_shutter_centre" => Planted::Export(G::MatteAtShutterCentre),
+        "matte_srgb_curve" => Planted::Export(G::MatteSrgbCurve),
+        "manifest_by_document_order" => Planted::Export(G::ManifestByDocumentOrder),
+        "manifest_lacks_value" => Planted::Export(G::ManifestLacksValue),
         other => Planted::Export(match gltf::PLANTS.iter().find(|p| **p == other) {
             Some(p) => G::Gltf(p),
             None => G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?),
@@ -622,6 +635,7 @@ pub struct Job {
     pub gif: Value,
     pub sheet: Value,
     pub gltf: Value,
+    pub mattes: Option<Value>,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
     pub share: Value,
@@ -673,6 +687,7 @@ impl Default for Job {
             gif: Value::Null,
             sheet: Value::Null,
             gltf: Value::Null,
+            mattes: None,
             web: Value::Null,
             share: Value::Null,
             draft: false,
@@ -890,6 +905,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .cloned()
             .unwrap_or(Value::Null),
         gltf: c.get("gltf").cloned().unwrap_or(Value::Null),
+        mattes: c.get("mattes").cloned(),
         web: c
             .get("web")
             .or_else(|| video.and_then(|v| v.get("web")))

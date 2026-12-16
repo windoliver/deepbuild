@@ -1052,7 +1052,7 @@ impl Hub<'_> {
             patch: None,
             hash,
             state: "current",
-            doc: baked,
+            doc: baked.into(),
             back: None,
         };
         self.push_row(id, row);

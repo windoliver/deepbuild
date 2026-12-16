@@ -157,6 +157,7 @@ struct View {
     compare: Option<u64>,
     /// The transport's playhead, paused at this time in flicks; playing without one.
     playhead: Option<i64>,
+    rate: Option<f64>,
 }
 
 /// How each item differs between two revisions, by ID.
@@ -821,6 +822,10 @@ impl Scope {
             ("playhead", v) if v.as_i64().is_some_and(|t| t >= 0) => {
                 self.view.playhead = v.as_i64()
             }
+            ("rate", Value::Null) => self.view.rate = None,
+            ("rate", v) if v.as_f64().is_some_and(|r| r.is_finite() && r > 0.0) => {
+                self.view.rate = v.as_f64().filter(|r| *r != 1.0)
+            }
             _ => return false,
         }
         true
@@ -1450,6 +1455,7 @@ impl Scope {
                 "time": view.time,
                 "compare": view.compare,
                 "playhead": view.playhead,
+                "rate": view.rate.unwrap_or(1.0),
             },
             "hidden": hidden,
             "changed": changed,
