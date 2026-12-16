@@ -1,8 +1,8 @@
-# Blind redraft: #5816 criterion 2, as amended on 2026-12-16
+# Blind redraft: #5816 criterion 2, as amended on 2026-12-15
 
 | Criterion | Text (its ID is the first 8 hex digits of the SHA-256 of the text, trimmed, white space collapsed: `scripts/proof-change.mjs`) |
 | --- | --- |
-| `#5816.702bc75c` (AC2) | "`exposure-doubles`, `surface-back` and the other relations of the full lane keep their results, and a frame the app shows keeps its pixel hash, except a frame with bloom at an exposure scale other than 1, which may take a new one (amended 2026-12-16 by the owner's call)" |
+| `#5816.702bc75c` (AC2) | "`exposure-doubles`, `surface-back` and the other relations of the full lane keep their results, and a frame the app shows keeps its pixel hash, except a frame with bloom at an exposure scale other than 1, which may take a new one (amended 2026-12-15 by the owner's call)" |
 
 Written at base `ca92cdb4a4` (main's merge of #5770) by a job that saw no implementation, no other worktree, branch
 or pull request, and not the issue's first draft of this criterion, which the issue's comment retires (AGENTS.md,
