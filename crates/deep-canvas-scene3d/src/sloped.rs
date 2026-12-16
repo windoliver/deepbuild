@@ -30,9 +30,11 @@ pub fn ground<'a>(
         .flat_map(crate::scene::corners_of)
         .collect();
     let span = |k: usize| {
-        corners.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], c| {
-            [lo.min(c[k]), hi.max(c[k])]
-        })
+        corners
+            .iter()
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], c| {
+                [lo.min(c[k]), hi.max(c[k])]
+            })
     };
     let ([x0, x1], [low, top], [z0, z1]) = (span(0), span(1), span(2));
     if !(top - low > FLAT) {
@@ -45,7 +47,8 @@ pub fn ground<'a>(
         .and_then(Class::parse)
         == Some(Class::Export);
     solids().find_map(|s| {
-        let item = get(&s.id).filter(|i| i.get("kind").and_then(Value::as_str) == Some("plate@1"))?;
+        let item =
+            get(&s.id).filter(|i| i.get("kind").and_then(Value::as_str) == Some("plate@1"))?;
         let params = item.get("params")?;
         crate::terrain::of_params(params)?;
         let centre = [s.model[0][3], s.model[1][3], s.model[2][3]];

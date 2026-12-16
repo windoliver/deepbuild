@@ -1038,9 +1038,12 @@ impl Waterer {
                 1 | (2 * u32::from(frame.planted.planar_mirror)),
             ]
         });
-        let sky = scene.sky.as_ref().map_or([crate::v4(l.ambient, 0.0); 2], |s| {
-            [crate::v4(s.top, 0.0), crate::v4(s.low, 0.0)]
-        });
+        let sky = scene
+            .sky
+            .as_ref()
+            .map_or([crate::v4(l.ambient, 0.0); 2], |s| {
+                [crate::v4(s.top, 0.0), crate::v4(s.low, 0.0)]
+            });
         self.draws.clear();
         // The parts' world box at rest, grown by the waves' summed amplitude: no vertex moves
         // further. A sea moves its vertices by the waves the vertex stage draws.
