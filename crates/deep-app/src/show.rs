@@ -250,6 +250,8 @@ pub struct CanvasPanel {
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
     outline: Vec<[f32; 4]>,
     pressing: bool,
+    viewer: crate::viewer::Viewer,
+    focus: Option<FocusHandle>,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
     found: Option<[f32; 4]>,
     scale: Option<f32>,
@@ -300,6 +302,8 @@ impl CanvasPanel {
             area: Rc::new(Cell::new(None)),
             outline: Vec::new(),
             pressing: false,
+            viewer: Default::default(),
+            focus: None,
             found: None,
             scale: None,
         }
@@ -315,7 +319,13 @@ impl CanvasPanel {
 
     /// #1498: your pointer on the session's page, to the core in the panel's px: the view it presents again takes the
     /// panel's place, and its text selection's outline is drawn over the pictures.
-    fn pointer(&mut self, kind: &str, at: Point<Pixels>, mods: &Modifiers, cx: &mut Context<Self>) {
+    fn pointer(
+        &mut self,
+        (kind, button): (&str, &str),
+        at: Point<Pixels>,
+        mods: &Modifiers,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(session), Some(area)) = (self.session.clone(), self.area.get()) else {
             return;
         };
@@ -325,6 +335,12 @@ impl CanvasPanel {
         let frame = (self.page().into_iter())
             .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
             .find_map(|v| v.view.borrow().shown_t());
+        let now = self.now();
+        if let Some(delta) = self.viewer.moved().filter(|_| kind == "move") {
+            let event = json!({"type": "motion", "delta": delta, "at": now});
+            self.send(session, on, event, cx);
+            return;
+        }
         let panel = bounds(rect, area);
         if kind == "down" {
             if !panel.contains(&at) {
@@ -347,14 +363,27 @@ impl CanvasPanel {
             (mods.control, "ctrl"),
         ];
         let mods: Vec<&str> = held.iter().filter(|(on, _)| *on).map(|(_, k)| *k).collect();
-        let mut event = json!({"type": kind, "pos": [x, y], "mods": mods});
+        let mut event = json!({"type": kind, "pos": [x, y], "mods": mods, "button": button});
         if let Some(t) = frame {
             event["t"] = json!(t);
         }
-        let Some(reply) = crate::select::input(&crate::select::Surface::Page(session, on), event)
-        else {
-            return;
-        };
+        if let Some(now) = now {
+            event["at"] = json!(now);
+        }
+        let sent = self.send(session, on.clone(), event, cx);
+        if sent.is_some() && kind == "down" && now.is_some() {
+            self.viewer.hold(crate::viewer::held(on.as_deref()));
+        }
+    }
+
+    fn send(
+        &mut self,
+        session: String,
+        on: Option<String>,
+        event: Value,
+        cx: &mut Context<Self>,
+    ) -> Option<Value> {
+        let reply = crate::select::input(&crate::select::Surface::Page(session, on), event)?;
         self.took(&reply);
         if let Some(p) = Presented::from_json(&reply["presented"]) {
             self.present(p, cx);
@@ -363,6 +392,29 @@ impl CanvasPanel {
             self.outline = outline.iter().filter_map(rect_of).collect();
         }
         cx.notify();
+        Some(reply)
+    }
+
+    fn now(&self) -> Option<i64> {
+        let p = self.page()?;
+        let mut views = p.layers.iter().filter_map(|l| self.view_of(p.rect, l));
+        views.next().map(|v| v.view.borrow().now())
+    }
+
+    fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
+        let Some((code, name)) = crate::viewer::code(&key.key) else {
+            return;
+        };
+        let (Some(session), Some(now)) = (self.session.clone(), self.now()) else {
+            return;
+        };
+        let Some(on) = self.page().map(|p| p.panel.clone()) else {
+            return;
+        };
+        let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
+        if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {
+            self.viewer.hold(crate::viewer::held(on.as_deref()));
+        }
     }
 
     /// Whether `session` has anything to show, as its page asks.
@@ -372,6 +424,7 @@ impl CanvasPanel {
 
     /// The session whose page draws the panel.
     pub fn show_session(&mut self, session: &str) -> &mut Self {
+        self.viewer.again();
         self.session = Some(session.to_owned());
         self
     }
@@ -391,6 +444,7 @@ impl CanvasPanel {
     /// Takes one presented revision: the pictures the panel doesn't hold yet are decoded in the background, and once
     /// they are its panel shows it, replacing what it showed before, which stays on the panel until then.
     pub fn present(&mut self, p: Presented, cx: &mut Context<Self>) {
+        self.viewer.again();
         let missing: Vec<String> = (p.layers.iter())
             .filter_map(|l| l.picture.clone())
             .filter(|sha| !self.pictures.iter().any(|h| &h.sha == sha))
@@ -574,6 +628,7 @@ impl CanvasPanel {
     }
 
     pub(crate) fn took(&mut self, reply: &Value) {
+        self.viewer.took(&reply["state"]);
         let Some(session) = crate::scene_view::Session::of(&reply["state"]) else {
             return;
         };
@@ -780,31 +835,44 @@ impl Render for CanvasPanel {
             )
         });
         let (outline, focus, area) = (self.outline.clone(), chrome.focus, self.area.clone());
+        let viewer = self.viewer.clone();
+        let reading = self.page().map(|p| (self.session.clone().unwrap_or_default(), p.panel.clone()));
         let found = self.found;
         let listed = page.clone();
+        let keys = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        let press = |button: &'static str| {
+            cx.listener(move |this: &mut Self, e: &MouseDownEvent, window, cx| {
+                if let Some(focus) = &this.focus {
+                    window.focus(focus, cx);
+                }
+                this.pointer(("down", button), e.position, &e.modifiers, cx)
+            })
+        };
+        let release = |button: &'static str| {
+            cx.listener(move |this: &mut Self, e: &MouseUpEvent, _, cx| {
+                this.pointer(("up", button), e.position, &e.modifiers, cx)
+            })
+        };
         div()
             .size_full()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                    this.pointer("down", e.position, &e.modifiers, cx)
-                }),
-            )
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
-                this.pointer("move", e.position, &e.modifiers, cx)
+            .track_focus(&keys)
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if !e.is_held {
+                    this.key(&e.keystroke, "down", cx)
+                }
             }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseUpEvent, _, cx| {
-                    this.pointer("up", e.position, &e.modifiers, cx)
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseUpEvent, _, cx| {
-                    this.pointer("up", e.position, &e.modifiers, cx)
-                }),
-            )
+            .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| {
+                this.key(&e.keystroke, "up", cx)
+            }))
+            .on_mouse_down(MouseButton::Left, press("primary"))
+            .on_mouse_down(MouseButton::Right, press("secondary"))
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                this.pointer(("move", "primary"), e.position, &e.modifiers, cx)
+            }))
+            .on_mouse_up(MouseButton::Left, release("primary"))
+            .on_mouse_up(MouseButton::Right, release("secondary"))
+            .on_mouse_up_out(MouseButton::Left, release("primary"))
+            .on_mouse_up_out(MouseButton::Right, release("secondary"))
             .child(
                 canvas(
                     move |area, window, cx| {
@@ -833,7 +901,11 @@ impl Render for CanvasPanel {
                             window.with_content_mask(Some(ContentMask { bounds: *panel }), |w| {
                                 // #2494: a 3D layer's slot, painted in place, or why its view draws nothing.
                                 if let Some((view, why, _layer)) = &views[i] {
+                                    if let Some((session, on)) = &reading {
+                                        viewer.read((session, on.as_deref()), view, w, cx);
+                                    }
                                     view.borrow_mut().paint(*panel, w, cx);
+                                    crate::axes::paint(&viewer.markers(), *rect, *panel, chrome, w);
                                     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
                                     crate::canvas_fixture::painted_slot(_layer, &view.borrow());
                                     if let Some(why) = why {

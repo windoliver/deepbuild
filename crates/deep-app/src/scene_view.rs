@@ -248,6 +248,10 @@ impl SceneView {
         self.fresh = true;
     }
 
+    pub fn now(&self) -> i64 {
+        self.t()
+    }
+
     fn t(&self) -> i64 {
         let (since, from) = self.clock;
         let played = from + (since.elapsed().as_nanos() * FLICKS / 1_000_000_000) as i64;
