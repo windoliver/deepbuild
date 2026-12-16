@@ -151,14 +151,13 @@ reached by no environment variable, flag or name the shipped program takes.
   the panel's handlers. A program that fed `inputs` straight to the hub, past the panel, would pass AC2's and AC4's
   sends; the README's contract rules it out, the tests can't.
 - The OS cursor's lock is not read (above).
-- **The base run (`BASE-FAILURE.txt`).** AC5 ran once under a test grant and fails at its assertion: the hub's view
-  draws the six markers and the window picture draws none. AC1 to AC4 are **unrun**: the screen read locked from the
-  moment the builds finished and on every check after, and the brief rules out real-app runs then. Their expected
-  base failures are read from the base's code (no `inputs`, `calls` or `slots[].camera` in the fixture mode; no
-  markers in the panel), and probes of the hub path at the base confirmed what the tests read before those
-  assertions (each fixture presented; `scope`, `input` and `pointer_lock` through `canvas.user` as the app; the
-  secondary drag's 30° and the walk's 2.8 m in 2 s). No twin has been tried, and no test has run against an
-  implementation.
+- **The base run (`BASE-FAILURE.txt`).** All five tests fail at an assertion, each run once under a test grant. AC5:
+  the hub's view draws the six markers and the window picture draws none. AC1, AC2 and AC4: the base's fixture mode
+  takes no `inputs`, so the app sent the hub nothing and its report lists no `calls`. AC3: the app's captured window
+  shows the sky where each of the six markers belongs. The screen read locked from 21:05 to 21:36; no real-app test
+  ran while it did. Probes of the hub path at the base confirmed what the tests read before their assertions (each
+  fixture presented; `scope`, `input` and `pointer_lock` through `canvas.user` as the app; the secondary drag's 30°
+  and the walk's 2.8 m in 2 s). No twin has been tried, and no test has run against an implementation.
 - The worktree had no `node_modules`; `npm ci --prefer-offline --ignore-scripts` installed them (not committed). The
   builds ran under one `scripts/lease` grant into a scratch `CARGO_TARGET_DIR`, with `deep-show` and `deep-hook`
   copied to `<checkout>/target/debug` for the hub. `tsc` on this folder exits 0; `node scripts/alone-lint.mjs`,
