@@ -135,6 +135,21 @@ pub fn named(kind: &str) -> bool {
     row(kind).is_some()
 }
 
+fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {
+    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+    write(&mut h);
+    let key = h.finish().0;
+    u64::from_le_bytes([
+        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
+    ])
+}
+
+pub fn asset_shape(source: &str) -> crate::scene::Shape {
+    crate::scene::Shape::Built(mesh_hash(|h| {
+        h.text(source);
+    }))
+}
+
 /// What a deform reads besides its points: the fills, any item at the frame's time, the
 /// document's channels and the planted name.
 pub(crate) struct Ask<'a> {
@@ -148,7 +163,7 @@ pub(crate) struct Ask<'a> {
 impl Ask<'_> {
     pub(crate) fn shape(&self, id: &str, kind: &str, mesh: &Mesh, shared: Option<&str>) -> u64 {
         let hash = || {
-            crate::scene::mesh_hash(|h| match shared {
+            mesh_hash(|h| match shared {
                 Some(name) => {
                     h.text(name);
                 }

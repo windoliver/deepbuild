@@ -70,21 +70,6 @@ pub enum Shape {
     Built(u64),
 }
 
-pub(crate) fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {
-    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-    write(&mut h);
-    let key = h.finish().0;
-    u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ])
-}
-
-pub fn asset_shape(source: &str) -> Shape {
-    Shape::Built(mesh_hash(|h| {
-        h.text(source);
-    }))
-}
-
 /// An object: one instance record, a 3×4 world matrix (rows), its paint and its item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solid {

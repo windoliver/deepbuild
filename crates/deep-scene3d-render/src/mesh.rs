@@ -38,7 +38,10 @@ fn made() -> &'static Made {
 }
 
 pub fn packed(source: &str) -> Option<Arc<Packed>> {
-    let key = (deep_canvas_scene3d::scene::asset_shape(source), MESHOPT);
+    let key = (
+        deep_canvas_scene3d::contributed::asset_shape(source),
+        MESHOPT,
+    );
     made().lock().ok()?.get(&key).cloned()
 }
 
