@@ -87,7 +87,9 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
     let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
                                   "t": view.time_of(frame), "view_t": view.latched_at});
     let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
-        draws.last_mut().map(|(_, slots)| slots.push(slot));
+        if let Some((_, slots)) = draws.last_mut() {
+            slots.push(slot);
+        }
         draws.len().saturating_sub(1)
     });
     NEW_FRAMES.with_borrow_mut(|n| {
