@@ -149,8 +149,8 @@ pub(crate) fn play(
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
     let resamples = args.trail && app.planted == Some(Planted::TrailReadbackResamples);
-    let samples = ((upscales && !args.export) || resamples).then_some(1);
-    let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
+    let sampling = ((upscales && !args.export) || resamples, args.one_sample);
+    let opened = session3::open_doc(app, size, timings, shows, (&operators, images), sampling)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);

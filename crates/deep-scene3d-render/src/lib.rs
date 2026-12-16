@@ -189,7 +189,7 @@ const IDS_BY_ROW: &str = "const IDS_BY_PLACE: bool = false;";
 
 /// The scene shader, with #425's planted masks when asked.
 fn shader(planted: &Planted) -> String {
-    let mut source = SHADER.to_string();
+    let mut source = targets::planted_source(SHADER, planted);
     if planted.band_masks_independent {
         source = source.replace(MASKS_SHARED, "const MASKS_INDEPENDENT: bool = true;");
     }
@@ -3935,10 +3935,10 @@ impl Renderer {
     }
 
     fn prepare_core(&mut self, device: &Device, scene: &Scene, edges: bool) {
-        let Some((size, linear)) = self
+        let Some((size, linear, depth)) = self
             .targets
             .as_ref()
-            .map(|t| (t.size, t.linear_view.clone()))
+            .map(|t| (t.size, t.linear_view.clone(), t.depth_view.clone()))
         else {
             return;
         };
@@ -4004,9 +4004,8 @@ impl Renderer {
                 buffer
             });
             targets::NormalFrame {
-                pipe: self
-                    .core
-                    .normal_pipe(device, &self.scene_module, &self.solid_layout),
+                pipe: (self.core).normal_pipe(device, &self.scene_module, &self.row_groups),
+                shown: (self.core).shown_bind(&device.device, &self.row_groups, &depth),
                 binds: [
                     self.frame_bind.clone(),
                     self.lights_bind.clone(),
@@ -4021,7 +4020,7 @@ impl Renderer {
         self.emission_frame = self.core.emission_frame(
             device,
             &self.scene_module,
-            &self.solid_layout,
+            (&self.row_groups, &depth),
             binds,
             draws,
             threshold,
