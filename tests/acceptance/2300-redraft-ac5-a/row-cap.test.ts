@@ -33,9 +33,9 @@ const graphemes = (s: string): string[] => [...new Intl.Segmenter('en', { granul
 const LETTERS = [
   ...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
   ...Array.from({ length: 0x100 - 0xc0 }, (_, i) => String.fromCodePoint(0xc0 + i)).filter((c) => c !== '×' && c !== '÷'),
-  'Ā', 'ā',
+  ...Array.from({ length: 4 }, (_, i) => String.fromCodePoint(0x100 + i)),
 ];
-const EXTRA = 'Ă';
+const EXTRA = String.fromCodePoint(0x104);
 const GRID: string[] = Array.from({ length: 8 }, (_, r) => LETTERS.slice(r * 16, r * 16 + 16).join(''));
 const LONG_ROW = 5;
 const LONG: string[] = GRID.map((row, r) => (r === LONG_ROW ? row + EXTRA : row));

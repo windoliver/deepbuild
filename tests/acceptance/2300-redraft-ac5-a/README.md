@@ -40,7 +40,7 @@ The three documents are one figure with one text control, `initials` (`kind: tex
 
 1. with no `pad`;
 2. with `pad: {rows}`, 8 rows of 16 graphemes, 128 distinct Latin letters and digits;
-3. the same `pad` with row 5 (counting from 0) holding a 17th grapheme, Ă.
+3. the same `pad` with row 5 (counting from 0) holding a 17th grapheme, Ą (U+0104).
 
 ## What it asserts
 
@@ -60,7 +60,7 @@ The three documents are one figure with one text control, `initials` (`kind: tex
 - **The row is new to the 17-grapheme document**: an error the 16-grapheme document raises too doesn't count. Without
   that, a check that refuses every `pad` would pass.
 - **Refused at check**: `deep_show`'s outcome isn't `presented`, as #297's suite reads it. The base answers `refused`.
-- **The graphemes**: A to Z, a to z, 0 to 9, U+00C0 to U+00FF without × and ÷, Ā and ā, then Ă as the 17th. All are
+- **The graphemes**: A to Z, a to z, 0 to 9, U+00C0 to U+00FF without × and ÷, U+0100 to U+0103 (Ā ā Ă ă): 128 in all; then Ą (U+0104) as the 17th. All are
   letters or digits, one code point and one grapheme each, so no font or input-method rule bears on them. The grid's
   size is the criterion's own, 8 by 16.
 - Either of the issue's two refusals passes this test, the 16-grapheme cap or a grid that doesn't fit the view, as long
@@ -87,3 +87,9 @@ and builds nothing. If cargo can't run, the result is `BLOCKED`, never a pass. I
 run`, and waits for each. Its evidence store and binary copy are temporary and deleted afterwards. There are no twins,
 because the test fails on the base, and no `lane.json`, because the binary comes from `DEEP_BIN_DIR` when the run
 supplies one.
+
+## Redraft after the base run
+
+The first base run of this folder failed at the fixture's own check ("8 rows of 16 graphemes": the last row held 14),
+not on the feature: the grapheme list held 126, not 128. It now adds U+0102 and U+0103 to the grid and takes U+0104 as
+the 17th grapheme. Counted with Node's `Intl.Segmenter`: 128 distinct, 8 rows of 16, and row 5 of the long pad 17.
