@@ -576,7 +576,7 @@ fn of_building(kind: &str) -> Option<Spec> {
                         json!({"bar": [[0, 0], [590.551, 0]], "length": 5}),
                     ),
                     p("origin", "[px, px]", "px", json!([0, 0]), G, json!([0, 0]), json!([100, 100])),
-                    p("level", "level ID", "", Value::Null, G, json!("l1"), json!("l1")),
+                    p("level", "level ID", "", Value::Null, G, json!("l1"), json!("l2")),
                     ranged(
                         p("ink_below", "0..1", "", json!(0.5), G, json!(0.5), json!(0.4)),
                         0.0,
@@ -586,6 +586,7 @@ fn of_building(kind: &str) -> Option<Spec> {
                 reads: Some(&["refs"]),
                 fixture: json!({
                     "l1": item("arch.level@1", json!({"elevation": 0, "height": 2.7})),
+                    "l2": item("arch.level@1", json!({"elevation": 3, "height": 2.7})),
                     "it": item("plan.sheet@1", json!({"image": a, "calibrate": {"a": [0, 0], "b": [590.551, 0], "length": 5}, "level": "l1"})),
                 }),
             }
