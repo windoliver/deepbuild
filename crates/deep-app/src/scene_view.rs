@@ -472,9 +472,13 @@ fn missing(module: &str) -> Reason {
 
 /// The reason for a part of the frame the view doesn't draw.
 fn absent(what: &str) -> Reason {
+    refused("views.feature_absent", what)
+}
+
+fn refused(key: &'static str, at: &str) -> Reason {
     Reason {
-        recorded: crate::copy::english("views.feature_absent", &[&what]),
-        shown: crate::copy::fill("views.feature_absent", &[&what]),
+        recorded: crate::copy::english(key, &[&at]),
+        shown: crate::copy::fill(key, &[&at]),
     }
 }
 
@@ -604,10 +608,12 @@ fn evaluated(
     }
     let over = frame3(doc, &frame.look, &Map::new(), &frame.scene, false, false).map_err(|r| {
         let reason = r["reason"].as_str().unwrap_or_default();
-        let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
         match r["code"].as_str() {
-            Some("fill_unresolved") => format!("fill_unresolved: {at}"),
-            _ => format!("bad_look: {}", &ASSET[1..]),
+            Some("fill_unresolved") => refused(
+                "views.fill_unresolved",
+                reason.split_once(": ").map_or(reason, |(at, _)| at),
+            ),
+            _ => refused("views.bad_look", &ASSET[1..]),
         }
     })?;
     deep_scene3d_render::readouts_as_labels(&mut frame.scene);

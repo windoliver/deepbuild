@@ -10,3 +10,5 @@ pub mod relay;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod suite;
 pub mod wire;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ws;

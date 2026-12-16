@@ -785,7 +785,7 @@ pub fn pixel_hash() -> Value {
         "steps": g.done(),
         "outputs": {"out": {"storage": {"type": "u32", "count": HASH_FIXTURE}}},
         "elements": HASH_FIXTURE, "workgroup": 64,
-        "determinism": "exact", "cost": {"ns_per_element": 0.01},
+        "determinism": "exact", "cost": {"ns_per_element": 0.016},
     })
 }
 
@@ -1392,7 +1392,12 @@ mod tests {
         );
     }
 
-    fn inked(op: &Value, angle: f64, depth: impl Fn(u32, u32) -> f64, id: impl Fn(u32) -> f64) -> Vec<u32> {
+    fn inked(
+        op: &Value,
+        angle: f64,
+        depth: impl Fn(u32, u32) -> f64,
+        id: impl Fn(u32) -> f64,
+    ) -> Vec<u32> {
         let (w, h) = (16u32, 6u32);
         let mut d = interp::Image::new(w, h);
         let mut ids = interp::Image::new(w, h);
@@ -1410,7 +1415,10 @@ mod tests {
         ]);
         let params = BTreeMap::from([
             ("edges.width".to_string(), json!(1)),
-            ("edges.cos".to_string(), json!(deep_canvas::ops::cos(angle * deep_canvas::ops::PI / 180.0))),
+            (
+                "edges.cos".to_string(),
+                json!(deep_canvas::ops::cos(angle * deep_canvas::ops::PI / 180.0)),
+            ),
         ]);
         let px = run(op, &params, &tex, 0.0, 0, [w, h]);
         let row = &px[(3 * w) as usize..(4 * w) as usize];
@@ -1453,6 +1461,13 @@ mod tests {
             "the twin that never compares IDs still draws the seam"
         );
         let card = |x: u32, _| if (4..12).contains(&x) { 0.5 } else { 0.0 };
-        assert_eq!(inked(&op, 30.0, card, |x| if (4..12).contains(&x) { 3.0 } else { 0.0 }), vec![4, 11]);
+        assert_eq!(
+            inked(&op, 30.0, card, |x| if (4..12).contains(&x) {
+                3.0
+            } else {
+                0.0
+            }),
+            vec![4, 11]
+        );
     }
 }
