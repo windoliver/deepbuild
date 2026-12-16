@@ -6,7 +6,7 @@ use deep_canvas_input::pads::Reading;
 use deep_canvas_input::ui::scroll::Scroll;
 use deep_canvas_input::ui::tabs::{self, pane_box, Tabs};
 use deep_canvas_input::ui::tree::{self, Tree};
-use deep_canvas_input::ui::{self, inside, label, rect, Nav};
+use deep_canvas_input::ui::{self, clip, inside, label, rect, Nav};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
@@ -297,35 +297,12 @@ impl Viewer {
         let mut out = Vec::new();
         for (n, c) in all.iter().enumerate() {
             let from = out.len();
-            let [back, bar, text, ring] = [0, 1, 2, 3].map(|tier| format!("zy{n:04}{tier}"));
+            let tiers = [0, 1, 2, 3].map(|tier| format!("zy{n:04}{tier}"));
+            let [back, _, text, ring] = &tiers;
             let id = |part: &str| format!("{}-ui-{part}", c.id);
             match (&c.kind, self.held.get(&c.id)) {
                 (Kind::Scroll(s), Some(Held::Scroll { offset, focus })) => {
-                    for i in s.drawn(*offset).into_iter().flat_map(|[a, b]| a..=b) {
-                        let b = clip(s.row_box(*offset, i), s.frame);
-                        if i % 2 == 1 {
-                            out.push(rect(id(&format!("row-{i}")), &back, b, "raised", false));
-                        }
-                        out.push(label(
-                            id(&format!("label-{i}")),
-                            &text,
-                            b,
-                            &format!("Row {i}"),
-                        ));
-                        if *focus == Some(i) {
-                            out.push(rect(id("focus"), &ring, b, "focus", true));
-                        }
-                    }
-                    for (k, (track, thumb)) in s.bar_boxes(*offset).into_iter().enumerate() {
-                        out.push(rect(
-                            id(&format!("track-{k}")),
-                            &back,
-                            track,
-                            "raised",
-                            false,
-                        ));
-                        out.push(rect(id(&format!("thumb-{k}")), &bar, thumb, "muted", false));
-                    }
+                    out.extend(s.drawing(*offset, *focus, &c.id, &tiers));
                 }
                 (Kind::Tree(t), Some(Held::Tree(h))) => {
                     let shown = t.shown(&h.open);
@@ -335,12 +312,12 @@ impl Viewer {
                         let [mark, words] = t.zones(k, row.depth);
                         if row.children {
                             let sign = if h.open.contains(&r.id) { "-" } else { "+" };
-                            out.push(label(id(&format!("mark-{k}")), &text, mark, sign));
+                            out.push(label(id(&format!("mark-{k}")), text, mark, sign));
                         }
                         let named = r.label.as_deref().unwrap_or(&r.id);
-                        out.push(label(id(&format!("label-{k}")), &text, words, named));
+                        out.push(label(id(&format!("label-{k}")), text, words, named));
                         if h.focus.as_ref() == Some(&r.id) {
-                            out.push(rect(id("focus"), &ring, b, "focus", true));
+                            out.push(rect(id("focus"), ring, b, "focus", true));
                         }
                     }
                 }
@@ -348,10 +325,10 @@ impl Viewer {
                     for (k, b) in t.headers().into_iter().enumerate() {
                         let shown = h.index == Some(k);
                         let role = if shown { "raised" } else { "ground" };
-                        out.push(rect(id(&format!("header-{k}")), &back, b, role, false));
-                        out.push(label(id(&format!("title-{k}")), &text, b, &t.tabs[k]));
+                        out.push(rect(id(&format!("header-{k}")), back, b, role, false));
+                        out.push(label(id(&format!("title-{k}")), text, b, &t.tabs[k]));
                         if shown {
-                            out.push(rect(id("shown"), &ring, b, "accent", true));
+                            out.push(rect(id("shown"), ring, b, "accent", true));
                         }
                     }
                 }
@@ -365,14 +342,6 @@ impl Viewer {
         }
         out
     }
-}
-
-fn clip(b: [f64; 4], to: [f64; 4]) -> [f64; 4] {
-    let x0 = b[0].max(to[0]);
-    let y0 = b[1].max(to[1]);
-    let x1 = (b[0] + b[2]).min(to[0] + to[2]);
-    let y1 = (b[1] + b[3]).min(to[1] + to[3]);
-    [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
 }
 
 fn without(doc: &mut Value, gone: &BTreeSet<String>) {

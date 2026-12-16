@@ -1,9 +1,9 @@
 export const lessonTools = ['deep_show', 'deep_kinds', 'deep_claim', 'deep_run'];
 
 const outcomes = ['presented', 'applied', 'refused', 'passed', 'failed', 'running', 'ran_nothing', 'invalid', 'inconclusive', 'blocked'];
-const refusals = ['unavailable', 'not_found', 'unconfirmed', 'invalid_arguments', 'ref_unresolved', 'out_of_range', 'unknown_tool', 'too_large', 'timeout'];
+const refusals = ['unavailable', 'not_found', 'unconfirmed', 'invalid_arguments', 'ref_unresolved', 'out_of_range', 'unknown_tool', 'too_large', 'timeout', 'unbound', 'type', 'unlisted_field', 'no_session'];
 
-export function lessonCalls(entries, enabled) {
+export function lessonCalls(entries, allowed) {
   const calls = new Map();
   for (const { type, message } of entries) {
     if (!Array.isArray(message?.content)) continue;
@@ -11,8 +11,7 @@ export function lessonCalls(entries, enabled) {
       if (type === 'assistant' && block?.type === 'tool_use' && typeof block.id === 'string') {
         const tool = lessonTools.find(name => block.name === 'mcp__deep__' + name);
         if (!tool) continue;
-        const call = { tool, outcome: 'unanswered' };
-        if (tool === 'deep_show' && typeof block.input?.document === 'string') call.documentBytes = Buffer.byteLength(block.input.document);
+        const call = { tool, outcome: 'unanswered', inputBytes: Buffer.byteLength(JSON.stringify(block.input ?? {})) };
         calls.set(block.id, call);
       }
       if (type !== 'user' || block?.type !== 'tool_result') continue;
@@ -28,5 +27,5 @@ export function lessonCalls(entries, enabled) {
       else if (!block.is_error && outcomes.includes(reply?.outcome)) call.outcome = reply.outcome;
     }
   }
-  return { enabled, calls: [...calls.values()] };
+  return { allowed, calls: [...calls.values()] };
 }
