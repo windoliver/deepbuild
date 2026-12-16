@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{frame, inside, number, split, Nav, Span};
+use super::{clip, frame, inside, label, number, rect, split, Nav, Span};
 
 pub const BAR: f64 = 8.0;
 
@@ -172,6 +172,50 @@ impl Scroll {
         if h {
             let track = split(self.frame, false, &[Span::Fill, Span::Fixed(BAR)])[1];
             out.push((track, thumb(track, 0)));
+        }
+        out
+    }
+
+    pub fn drawing(
+        &self,
+        o: [f64; 2],
+        focus: Option<u32>,
+        id: &str,
+        tiers: &[String; 4],
+    ) -> Vec<(String, Value)> {
+        let [back, bar, text, ring] = tiers;
+        let part = |p: &str| format!("{id}-ui-{p}");
+        let mut out = Vec::new();
+        for i in self.drawn(o).into_iter().flat_map(|[a, b]| a..=b) {
+            let b = clip(self.row_box(o, i), self.frame);
+            if i % 2 == 1 {
+                out.push(rect(part(&format!("row-{i}")), back, b, "raised", false));
+            }
+            out.push(label(
+                part(&format!("label-{i}")),
+                text,
+                b,
+                &format!("Row {i}"),
+            ));
+            if focus == Some(i) {
+                out.push(rect(part("focus"), ring, b, "focus", true));
+            }
+        }
+        for (k, (track, thumb)) in self.bar_boxes(o).into_iter().enumerate() {
+            out.push(rect(
+                part(&format!("track-{k}")),
+                back,
+                track,
+                "raised",
+                false,
+            ));
+            out.push(rect(
+                part(&format!("thumb-{k}")),
+                bar,
+                thumb,
+                "muted",
+                false,
+            ));
         }
         out
     }
