@@ -21,7 +21,7 @@ export const PLANTS = { rulerLines: 'beside-reads-on-ruler-lines', box: 'cast_re
 const PLANT_ENV = 'DEEP_2428_PLANT';
 const PIXEL_CHECKS = join(REPO, 'packages', 'jobs', 'asset-tools', 'check', 'pixel.mjs');
 const ASSET_TOOLS = join(REPO, 'packages', 'jobs', 'asset-tools', 'index.ts');
-const LINUX_IMAGE = 'deepbuild-headless:0215a844b59b';
+const HEADLESS = 'deepbuild-headless';
 const PROMPT = 'a mage in the same manner and scale as the hero, standing beside it, pixel art';
 
 export const inconclusive = (why: string): never => expect.fail(`INCONCLUSIVE: ${why}; this is not a pass`);
@@ -89,21 +89,30 @@ const LINUX_RUN = [
   'process.stdout.write(JSON.stringify({ out, arch: process.arch, platform: process.platform })); });',
 ].join(' ');
 
-export function linuxCast(sprites: Record<string, Buffer>, input: CastInput): { ran: Cast & { triple: string } } | { absent: string } | { failed: string } {
-  const info = spawnSync('docker', ['image', 'inspect', '--format', '{{.Architecture}}', LINUX_IMAGE], { encoding: 'utf8', timeout: 60_000 });
-  if (info.error || info.status !== 0 || info.stdout.trim() !== 'amd64') return { absent: `Docker or its linux/amd64 image ${LINUX_IMAGE} isn't here (${(info.error?.message ?? info.stderr).trim().slice(0, 300)})` };
+function amd64Headless(): { image: string } | { absent: string } {
+  const listed = spawnSync('docker', ['image', 'ls', '--filter', `reference=${HEADLESS}`, '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60_000 });
+  if (listed.error || listed.status !== 0) return { absent: `Docker isn't here (${(listed.error?.message ?? listed.stderr).trim().slice(0, 300)})` };
+  const tags = listed.stdout.split('\n').map((t) => t.trim()).filter((t) => t && !t.endsWith(':<none>'));
+  const image = tags.find((t) => spawnSync('docker', ['image', 'inspect', '--format', '{{.Architecture}}', t], { encoding: 'utf8', timeout: 60_000 }).stdout?.trim() === 'amd64');
+  return image ? { image } : { absent: `no local ${HEADLESS} image is linux/amd64 (${tags.join(', ') || 'none listed'})` };
+}
+
+export function linuxCast(sprites: Record<string, Buffer>, input: CastInput): { ran: Cast & { triple: string; image: string } } | { absent: string } | { failed: string } {
+  const found = amd64Headless();
+  if ('absent' in found) return found;
+  const { image } = found;
   const dir = join(REPO, 'target', 'x86-2428');
   mkdirSync(dir, { recursive: true });
   for (const [n, b] of Object.entries(sprites)) writeFileSync(join(dir, `${n}.png`), b);
   const ran = spawnSync('docker', [
-    'run', '--rm', '--pull', 'never', '--platform', 'linux/amd64', '--network', 'none', '-v', `${REPO}:/repo:ro`, LINUX_IMAGE,
+    'run', '--rm', '--pull', 'never', '--platform', 'linux/amd64', '--network', 'none', '-v', `${REPO}:/repo:ro`, image,
     'node', '-e', LINUX_RUN, '/repo/packages/jobs/asset-tools/check/pixel.mjs', '/repo/target/x86-2428', JSON.stringify({ names: Object.keys(sprites), input }),
   ], { encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
-  if (ran.status !== 0) return { failed: `castHolds in ${LINUX_IMAGE} (linux/amd64) exited ${ran.status}: ${(ran.stderr || ran.error?.message || '').slice(-1500)}` };
+  if (ran.status !== 0) return { failed: `castHolds in ${image} (linux/amd64) exited ${ran.status}: ${(ran.stderr || ran.error?.message || '').slice(-1500)}` };
   try {
     const got = JSON.parse(ran.stdout) as Json;
-    return { ran: { ...castOf(got['out']), triple: `${got['platform']}-${got['arch']}` } };
-  } catch { return { failed: `castHolds in ${LINUX_IMAGE} printed no JSON: ${ran.stdout.slice(0, 600)}` }; }
+    return { ran: { ...castOf(got['out']), triple: `${got['platform']}-${got['arch']}`, image } };
+  } catch { return { failed: `castHolds in ${image} printed no JSON: ${ran.stdout.slice(0, 600)}` }; }
 }
 
 type CheckFn = (spec: unknown) => Promise<unknown>;

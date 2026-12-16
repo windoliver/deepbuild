@@ -38,10 +38,10 @@ describe(`${AC[6]} feet 6 cells wide, and two sets of one character placed by th
     if ('absent' in linux) unrun.push(`Linux x86_64 wasn't run: ${linux.absent}`);
     else if ('failed' in linux) failures.push(linux.failed);
     else {
-      if (linux.ran.triple !== 'linux-x64') failures.push(`the Linux run reports ${linux.ran.triple}, not linux-x64`);
-      if (show({ failures: linux.ran.failures, cast: linux.ran.cast }) !== show(mac)) failures.push(`castHolds on linux-x64 reads ${show(linux.ran)}, and on this host ${show(mac)}`);
+      if (linux.ran.triple !== 'linux-x64') failures.push(`the Linux run in ${linux.ran.image} reports ${linux.ran.triple}, not linux-x64`);
+      if (show({ failures: linux.ran.failures, cast: linux.ran.cast }) !== show(mac)) failures.push(`castHolds on linux-x64 in ${linux.ran.image} reads ${show(linux.ran)}, and on this host ${show(mac)}`);
     }
-    console.log(`${AC[6]}: castHolds ${show(mac)}`);
+    console.log(`${AC[6]}: castHolds ${show(mac)}${'ran' in linux ? `; linux-x64 in ${linux.ran.image}` : ''}`);
     none(failures, 'the anchors of the two sets');
     if (unrun.length) inconclusive(unrun.join('; '));
   });

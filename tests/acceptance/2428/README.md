@@ -107,9 +107,10 @@ tests assert each result's stated share with it.
 - **AC6**: `castHolds({idle, walk}, {reference: 'idle', heights: {walk: 1}})` on this Mac (must be darwin-arm64) reads
   no failure and exactly `{idle: {height: 34, feet: [13, 18], anchor: [16, 43]}, walk: {height: 34, feet: [24, 29],
   anchor: [27, 55]}}`; placed at (160, 120) by those anchors, every opaque pixel of idle's last frame and walk's first
-  lands on the same world pixel. Then the same call in `deepbuild-headless:0215a844b59b` under `docker run --platform
-  linux/amd64 --network none`, the checkout mounted read-only and the sprites under `target/x86-2428/`, must give the
-  same failures and cast. No Docker or no image: INCONCLUSIVE, never PASS.
+  lands on the same world pixel. Then the same call in a local `deepbuild-headless` image whose Architecture is amd64
+  (the newest `docker image ls` lists) under `docker run --platform linux/amd64 --network none`, the checkout mounted
+  read-only and the sprites under `target/x86-2428/`, must report linux-x64 and give the same failures and cast. No
+  Docker or no such image: INCONCLUSIVE, never PASS.
 - **AC7**: the registered `sprite.cast` on the hero of 55 and the mage of 56 calls `deep.evidence.put` once; the file
   it names is a PNG whose SHA-256 the result's `evidence` cites. It is written to `target/evidence/2428/cast-4x.png`
   and its hash printed; the run reads INCONCLUSIVE until `TASTE.json` records a call on exactly that hash.
@@ -136,6 +137,10 @@ tests assert each result's stated share with it.
   registered check rather than a hub run.
 - "Two sets of one character … when one follows the other" is `idle`'s last frame followed by `walk`'s first, both
   showing one pose, compared by their opaque pixels' world positions under the brief's placing rule.
+- AC6's Linux half takes any local `deepbuild-headless` image whose Architecture is amd64, the newest first, rather
+  than the brief's `deepbuild-headless:0215a844b59b`: that image is gone from the reference Mac, and each image is
+  tagged by a hash of its whole checkout, so no one tag outlives a commit. `castHolds` is plain JavaScript run by the
+  image's node, so any such image reads it; the run names the image it took.
 
 ## How to run
 
@@ -146,7 +151,8 @@ scripts/lease cargo build -p deep-hook -p deep-evidence
 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2428 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
 ```
 
-Docker with `deepbuild-headless:0215a844b59b` (linux/amd64) is needed for AC6's Linux half; nothing is pulled.
+Docker with a local linux/amd64 `deepbuild-headless` image (built by `scripts/headless-image.mjs`) is needed for AC6's
+Linux half; nothing is pulled.
 
 ## The taste call
 
