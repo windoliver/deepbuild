@@ -329,6 +329,7 @@ pub fn seen_into(s: &mut Scene, scene: &Scene, v: &View) {
     s.light_cut = None;
     s.overlays.clear();
     s.readouts.clear();
+    s.readout_lines.clear();
     s.motion = None;
     s.velocity = None;
     crate::refresh::same(&mut s.mirror, &scene.mirror);

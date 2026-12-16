@@ -193,6 +193,7 @@ pub enum Planted {
     ProbeNearestItem,
     /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
     RenderBack2dOnly,
+    RenderBackDrawsUnplayed,
     /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
     SkipsMissingMeshAsset,
     /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
