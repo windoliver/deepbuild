@@ -103,12 +103,16 @@ fn carried(map: &Map<String, Value>, program: &Program, derived: &str, value: f6
     if let Some(read) = bound_array(map, program, derived) {
         return read.integral(start, t);
     }
-    if value_at(program, derived, t).is_none() {
+    let keyed = program.scalar_keys(derived, &VALUE);
+    if keyed.is_none() && value_at(program, derived, t).is_none() {
         return value * (t - start).max(0) as f64;
     }
     let (num, den) = program.motion.frame_rate;
     let step = (FLICKS_PER_SECOND * i64::from(den) / i64::from(num.max(1))).max(1);
-    let at = |t: i64| value_at(program, derived, t).unwrap_or(value);
+    let at = |t| match &keyed {
+        Some(sample) => sample(t),
+        None => value_at(program, derived, t).unwrap_or(value),
+    };
     let (mut sum, mut a, mut va) = (0.0, start, at(start));
     while a < t {
         let b = (a + step).min(t);

@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-logic --test acceptance_5408_unchanged › every_seeded_program_without_a_unary_integer_instruction_the_scope_names_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel",
+      "note": "",
+      "reason": "retired by #5365: its 300 seeded programs leave out popcnt and ctz but some hold an i32x4.splat and an i32x4.extract_lane, and it compares them with base.json, recorded on #5408's merge base at ADR 0094's vector units; since #5365 (ADR 0100) a vector instruction charges 1 to 16 fuel units by its class: i32x4.splat and i32x4.extract_lane 5 each, not ADR 0094's 3, so those programs rewrite to other bytes and charge more fuel (92 of 300 differ), and the test fails on that, not on popcnt or ctz; tests/acceptance/5408-redraft-5365/ redrafts its criterion at these units",
+      "approval": "#5365, whose scope recalibrates ADR 0094's vector classes against the metering record (ADR 0100) and so contradicts this test's recording of vector instructions at ADR 0094's units; the merge of the PR that adds this entry approves it",
+      "retired": true,
+      "redraft": "tests/acceptance/5408-redraft-5365/unchanged.rs"
+    }
+  ]
+}

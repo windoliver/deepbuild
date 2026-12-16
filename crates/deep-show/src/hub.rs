@@ -55,6 +55,8 @@ pub enum Planted {
     ChargesEveryPass,
     /// #544: a start_on run starts at its session's first frame at or after the occurrence.
     StartOnAtFirstFrame,
+    ProveReadsCurrentChoice,
+    HatchSeedFollowsPlayback,
     PresentsUnnamedRemoval,
     DiffsItemsOnly,
     InlinesEveryIssue,
@@ -678,7 +680,6 @@ pub struct Show {
     pub claim: Option<String>,
 }
 
-/// What a patch call carries: a patch, or the undo of an earlier one.
 pub enum Body {
     Patch(Value),
     Undo { patch: String, of: String },
@@ -715,7 +716,6 @@ use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
 pub use shipped_look::shipped_look;
 
-/// One revision of a document (Revision).
 pub struct Row {
     pub rev: u64,
     pub base_rev: u64,
@@ -733,7 +733,6 @@ pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> O
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
 
-/// The hub's state while a scenario runs.
 pub struct Hub<'a> {
     pub scenario: &'a Scenario,
     pub startup: &'a Startup,
@@ -1677,12 +1676,9 @@ impl<'a> Hub<'a> {
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
-        let stamped = stamp(
-            show.document.clone(),
-            &show.doc.to_ascii_lowercase(),
-            &writer,
-            &title,
-        );
+        let stamped = self
+            .gallery_document(&show.document)
+            .and_then(|document| stamp(document, &show.doc.to_ascii_lowercase(), &writer, &title));
         // #1721: the layers other writers hold there stay as they are.
         let mut probe_issues = Vec::new();
         let mut beside = None;
@@ -1770,6 +1766,7 @@ impl<'a> Hub<'a> {
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
+                issues.extend(crate::over3d::inset_refusals(&built));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,

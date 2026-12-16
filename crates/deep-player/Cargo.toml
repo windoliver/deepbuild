@@ -29,6 +29,7 @@ deep-canvas-media = { path = "../deep-canvas-media" }
 deep-canvas-effects = { path = "../deep-canvas-effects", optional = true }
 deep-canvas-loop = { path = "../deep-canvas-loop", optional = true }
 deep-canvas-physics = { path = "../deep-canvas-physics", optional = true }
+deep-canvas-popup = { path = "../deep-canvas-popup", optional = true }
 deep-physics-rapier = { path = "../deep-physics-rapier", optional = true }
 deep-canvas-sandbox = { path = "../deep-canvas-sandbox", optional = true }
 deep-logic = { path = "../deep-logic", optional = true }
@@ -56,7 +57,7 @@ sha2 = "0.10"
 default = ["full"]
 figure = []
 game2d = ["figure", "dep:deep-canvas-physics", "dep:deep-physics-rapier", "dep:deep-canvas-sandbox", "dep:deep-logic", "deep-play/logic"]
-full = ["game2d", "dep:deep-gpu", "dep:deep-codecs", "dep:deep-canvas-graph", "dep:deep-canvas-record", "dep:deep-canvas-sheet", "dep:deep-canvas-cells", "dep:deep-canvas-vector", "dep:deep-canvas-scene3d", "dep:deep-canvas-effects", "dep:deep-canvas-loop", "dep:deep-scene3d-render", "dep:deep-effects-render", "deep-play/scene3d", "deep-play/cells", "deep-play/vector", "dep:deep-net", "dep:deep-relay", "deep-play/net"]
+full = ["game2d", "dep:deep-gpu", "dep:deep-codecs", "dep:deep-canvas-graph", "dep:deep-canvas-record", "dep:deep-canvas-sheet", "dep:deep-canvas-cells", "dep:deep-canvas-vector", "dep:deep-canvas-scene3d", "dep:deep-canvas-effects", "dep:deep-canvas-loop", "dep:deep-canvas-popup", "dep:deep-scene3d-render", "dep:deep-effects-render", "deep-play/scene3d", "deep-play/cells", "deep-play/vector", "dep:deep-net", "dep:deep-relay", "deep-play/net"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "=0.3.106"

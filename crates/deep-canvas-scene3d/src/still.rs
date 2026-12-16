@@ -140,23 +140,45 @@ fn strings<'v>(value: &'v Value, out: &mut BTreeSet<&'v str>) {
     }
 }
 
-type Inputs = (Key, Option<String>, Option<Edits>);
+type Inputs = (Key, Option<Key>, Option<String>, Option<Edits>);
 
 #[derive(Default)]
 struct Seen(Option<(Inputs, Val)>);
 
+fn inputs(v: &mut View<'_>, own: &str) -> Result<Option<Inputs>, OpError> {
+    let Some(item) = v.item_key()? else {
+        return Ok(None);
+    };
+    let mut edits = v.typed::<Edits>("motion.fields")?.as_deref().cloned();
+    let document = if own == "scene3d.built" {
+        let raw = v.item()?;
+        if raw.pointer("/params/terrain").is_some() {
+            return Ok(None);
+        }
+        if let Some(fields) = &mut edits {
+            fields
+                .0
+                .retain(|edit| !edit.path.first().is_some_and(|part| part == "at"));
+        }
+        Some(v.document_key()?)
+    } else {
+        None
+    };
+    Ok(Some((
+        item,
+        document,
+        v.planted().map(str::to_string),
+        edits,
+    )))
+}
+
 pub(crate) fn unchanged(v: &mut View<'_>, own: &str) -> Result<Option<Val>, OpError> {
-    let item = v.item_key()?;
-    let edits = v.typed::<Edits>("motion.fields")?;
-    let planted = v.planted();
+    let current = inputs(v, own)?;
     let seen: Seen = v.retained();
     let last = v.last(own);
-    let same = match (&seen.0, item, &last) {
-        (Some(((k, p, e), out)), Some(i), Some(last)) => {
-            *k == i
-                && p.as_deref() == planted
-                && e.as_ref() == edits.as_deref()
-                && matches!((out, last), (Val::Typed(a), Val::Typed(b)) if Arc::ptr_eq(a, b))
+    let same = match (&seen.0, &current, &last) {
+        (Some((old, out)), Some(now), Some(last)) => {
+            old == now && matches!((out, last), (Val::Typed(a), Val::Typed(b)) if Arc::ptr_eq(a, b))
         }
         _ => false,
     };
@@ -165,16 +187,8 @@ pub(crate) fn unchanged(v: &mut View<'_>, own: &str) -> Result<Option<Val>, OpEr
 }
 
 pub(crate) fn write_seen(v: &mut View<'_>, own: &str, out: Val) -> Result<(), OpError> {
-    let item = v.item_key()?;
-    let edits = v.typed::<Edits>("motion.fields")?;
-    let inputs = item.map(|i| {
-        (
-            i,
-            v.planted().map(str::to_string),
-            edits.as_deref().cloned(),
-        )
-    });
-    v.retain(Seen(inputs.map(|i| (i, out.clone()))));
+    let key = inputs(v, own)?;
+    v.retain(Seen(key.map(|i| (i, out.clone()))));
     v.write(own, out)
 }
 

@@ -1,0 +1,22 @@
+{
+  "issue": 687,
+  "criterion": "#687.b78765b2",
+  "maker": {
+    "agent": {
+      "model": "Codex",
+      "session": null,
+      "inputs": [
+        "693e98dce965f47d601a4ea2425e2a175f1a12829f73e7e64994d74380a95bc0",
+        "1154dbb7d9c2ef67575c374c8d7fd359b49c3bf44e6d40344d57fec57ad9327a",
+        "944b34b0d0f73c11521f496a104459111b18926e49856011aaafdf0f8e38dd49"
+      ]
+    }
+  },
+  "when": "2026-12-15T06:57:46.660Z",
+  "verdict": "looks_right",
+  "screenshots": {
+    "lesson-reading.png": "944b34b0d0f73c11521f496a104459111b18926e49856011aaafdf0f8e38dd49"
+  },
+  "evidence": "https://github.com/windoliver/deepbuild/blob/2cea03c6c08ee583455ba8c518a91377d47bc4c3/docs/evidence/687/lesson-reading.png?raw=true",
+  "note": "I reviewed the 0.8 kg lesson for the owner. Ink edges separate the shelf, mug and jars from the paper. The steam, hatched objects and open battery read clearly in close-up. The recap connects the drop to the heat gained. The initial instruction stays inside the mat during the turn. Jar labels still look small in the wide shot."
+}

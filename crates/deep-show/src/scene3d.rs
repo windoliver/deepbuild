@@ -809,15 +809,16 @@ pub fn scene_at(
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
 ) -> Result<Scene, Unfit> {
-    scene_reading(doc, t, palette, sealed, planted, None)
+    scene_with(doc, t, palette, sealed, planted, &mut Labels::new(), None)
 }
 
-pub fn scene_reading(
+pub fn scene_with(
     doc: &Value,
     t: i64,
     palette: &Palette,
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
+    labels: &mut Labels,
     assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
 ) -> Result<Scene, Unfit> {
     let named = doc.get("camera").and_then(Value::as_str);
@@ -840,17 +841,7 @@ pub fn scene_reading(
     };
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_beside(
-        doc,
-        &beside,
-        None,
-        t,
-        &look,
-        &mut Labels::new(),
-        assets,
-        fills,
-    )
-    .map_err(|r| Unfit {
+    evaluate_beside(doc, &beside, None, t, &look, labels, assets, fills).map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })
@@ -874,4 +865,54 @@ impl crate::hub::Hub<'_> {
             })
             .as_mut()
     }
+}
+
+pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
+    let Some(items) = doc["items"].as_object() else {
+        return false;
+    };
+    let Some(camera) = doc["camera"]
+        .as_str()
+        .and_then(|id| items.get(id))
+        .map(|c| &c["params"])
+    else {
+        return false;
+    };
+    if doc.get("card").is_some()
+        || !camera["position"].is_array()
+        || !camera["target"].is_array()
+        || items.values().any(|item| {
+            item.get("modifiers").is_some()
+                || item.get("skin").is_some()
+                || deep_canvas_scene3d::vars::reads(item)
+                || item.pointer("/params/reveal").is_some()
+                || !matches!(
+                    item["kind"].as_str(),
+                    Some(
+                        "camera@1"
+                            | "group@1"
+                            | "overlay.text@1"
+                            | "spread@1"
+                            | "inset@1"
+                            | "light.sun@1"
+                            | "sky@1"
+                            | "material@1"
+                            | "gpu.material@1"
+                            | "cutaway@1"
+                            | "puff@1"
+                            | "mark.box@1"
+                            | "mark.cylinder@1"
+                            | "mark.sphere@1"
+                            | "slab@1"
+                            | "lathe@1"
+                            | "ball@1"
+                            | "coil@1"
+                            | "tube@1"
+                    )
+                )
+        })
+    {
+        return false;
+    }
+    true
 }
