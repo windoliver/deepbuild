@@ -115,6 +115,47 @@ fn a_frame_draws_only_the_strokes_its_build_has_reached() {
     assert_eq!(moves(0.0), 0);
 }
 
+#[test]
+fn a_path_draws_its_fill_and_its_stroke_each_in_its_own_role() {
+    let doc = json!({
+        "size": [100, 100],
+        "layers": {"main": {"order": "a0"}},
+        "items": {"mill": {"id": "mill", "kind": "path@1", "layer": "main", "params": {
+            "d": "M 10 90 L 90 90 L 70 10 L 30 10 Z",
+            "paint": {"fill": {"role": "ground"}, "stroke": {"role": "ink", "width": 4}}}}},
+    });
+    let doc = doc.as_object().unwrap();
+    let f = frame(
+        doc,
+        doc["items"].as_object().unwrap(),
+        &palette(),
+        &Record::default(),
+        1.0,
+    )
+    .unwrap();
+    let painted: Vec<(&str, Fill)> = f
+        .layers
+        .iter()
+        .flat_map(|l| &l.marks)
+        .flat_map(|m| match &m.mark {
+            Mark::Shape { fill, stroke, .. } => fill
+                .iter()
+                .map(|(p, _)| ("fill", p.clone()))
+                .chain(stroke.iter().map(|l| ("stroke", l.paint.clone())))
+                .collect(),
+            Mark::Path { color, .. } => vec![("path", Fill::Solid(*color))],
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(
+        painted,
+        [
+            ("fill", Fill::Solid([255, 255, 255])),
+            ("stroke", Fill::Solid([0, 0, 0]))
+        ]
+    );
+}
+
 fn board(items: Value) -> Value {
     json!({
         "size": [200, 100],
@@ -464,6 +505,86 @@ fn marks_draw_by_z_then_by_the_tree_not_by_flat_order_keys() {
         .map(|m| m.mark.item().to_string())
         .collect();
     assert_eq!(marks, ["d", "c", "r"]);
+}
+
+fn text_glyphs(params: Value) -> Result<Vec<deep_text::Glyph>, Refused> {
+    let f = draw(&board(
+        json!({"t": {"kind": "text@1", "layer": "main", "params": params}}),
+    ))?;
+    let Mark::Text { spec, .. } = &f.layers[0].marks[0].mark else {
+        panic!("a text mark")
+    };
+    let shaper_spec = spec.shaper_spec().expect("a bundled family");
+    Ok(deep_text::Shaper::new().shape(&shaper_spec).glyphs.clone())
+}
+
+#[test]
+fn a_text_in_the_serif_or_hand_role_is_set_in_source_serif_4_or_caveat() {
+    for (font, family) in [("serif", "Source Serif 4"), ("hand", "Caveat")] {
+        let glyphs = text_glyphs(json!({"text": "Ink", "font": font})).unwrap();
+        assert!(!glyphs.is_empty(), "{font}");
+        for g in &glyphs {
+            assert_eq!(
+                deep_text::face_of(&g.font).map(|f| f.family),
+                Some(family),
+                "{font}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_italic_text_is_slanted_and_a_normal_run_inside_it_stays_upright() {
+    let skews = |params: Value| -> Vec<bool> {
+        let glyphs = text_glyphs(params).unwrap();
+        glyphs.iter().map(|g| g.skew != 0.0).collect()
+    };
+    assert_eq!(skews(json!({"text": "Ink"})), [false; 3]);
+    assert_eq!(skews(json!({"text": "Ink", "style": "normal"})), [false; 3]);
+    assert_eq!(skews(json!({"text": "Ink", "style": "italic"})), [true; 3]);
+    assert_eq!(
+        skews(json!({"text": "Ink", "style": "italic",
+            "runs": [{"from": 0, "to": 1, "style": "normal"}]})),
+        [false, true, true]
+    );
+    assert_eq!(
+        text_glyphs(json!({"text": "Ink", "style": "oblique"})).unwrap_err(),
+        Refused {
+            code: "bad_doc",
+            path: "items/t/params/style".into()
+        }
+    );
+}
+
+fn text_lines(params: Value, data: Value) -> usize {
+    let mut doc = board(json!({"t": {"kind": "text@1", "layer": "main", "params": params}}));
+    doc["data"] = data;
+    let f = draw(&doc).unwrap();
+    let Mark::Text { spec, .. } = &f.layers[0].marks[0].mark else {
+        panic!("a text mark")
+    };
+    let shaper_spec = spec.shaper_spec().expect("a bundled family");
+    deep_text::Shaper::new().shape(&shaper_spec).lines
+}
+
+#[test]
+fn a_template_of_words_wraps_at_its_box_and_one_showing_a_number_stays_on_one_line() {
+    let words = "The book falls: gravitational to kinetic, then thermal.";
+    let params = json!({"template": "{data/c}", "font": "serif", "size": 14, "box": {"w": 120}});
+    assert_eq!(
+        [
+            text_lines(
+                params.clone(),
+                json!({"c": {"source": "story", "value": words}})
+            ),
+            text_lines(
+                params,
+                json!({"c": {"source": "story", "value": 1234567890123.5}})
+            ),
+        ],
+        [4, 1],
+        "lines a template of words and one of a number take in a 120 u box"
+    );
 }
 
 #[test]

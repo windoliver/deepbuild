@@ -26,6 +26,7 @@ struct Out {
 @group(0) @binding(0) var<uniform> screen: vec4<f32>;
 @group(0) @binding(1) var atlas: texture_2d_array<f32>;
 @group(0) @binding(2) var linear: sampler;
+@group(0) @binding(3) var paths: texture_2d_array<f32>;
 @group(1) @binding(0) var picture: texture_2d<f32>;
 
 const QUAD: f32 = 0.0;
@@ -33,6 +34,7 @@ const SHADOW: f32 = 1.0;
 const GLYPH: f32 = 2.0;
 const IMAGE: f32 = 3.0;
 const GRADIENT: f32 = 4.0;
+const PATH: f32 = 5.0;
 const PI: f32 = 3.14159265358979;
 
 @vertex
@@ -133,6 +135,11 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         let coverage = textureSampleLevel(atlas, linear, in.uv, i32(in.params.w), 0.0).r;
         return premultiplied(vec4<f32>(in.color.rgb, in.color.a * coverage));
     }
+    if kind == PATH {
+        let texel = vec2<i32>(in.at - in.rect.xy + in.to.xy);
+        let coverage = textureLoad(paths, texel, i32(in.params.w), 0).r;
+        return premultiplied(in.color) * coverage;
+    }
     if kind == IMAGE {
         var c = textureSampleLevel(picture, linear, in.uv, 0.0);
         if in.params.z > 0.5 {
@@ -173,31 +180,23 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
 
 struct PathIn {
     @location(0) at: vec2<f32>,
-    @location(1) color: vec4<f32>,
-    @location(2) clip: vec4<f32>,
+    @location(1) inside: f32,
 }
 
 struct PathOut {
     @builtin(position) position: vec4<f32>,
-    @location(0) at: vec2<f32>,
-    @location(1) @interpolate(flat) color: vec4<f32>,
-    @location(2) @interpolate(flat) clip: vec4<f32>,
+    @location(0) inside: f32,
 }
 
 @vertex
 fn path_vs(v: PathIn) -> PathOut {
     var out: PathOut;
-    out.position = vec4<f32>(v.at.x / screen.x * 2.0 - 1.0, 1.0 - v.at.y / screen.y * 2.0, 0.0, 1.0);
-    out.at = v.at;
-    out.color = v.color;
-    out.clip = v.clip;
+    out.position = vec4<f32>(v.at, 0.0, 1.0);
+    out.inside = v.inside;
     return out;
 }
 
 @fragment
 fn path_fs(in: PathOut) -> @location(0) vec4<f32> {
-    if clip_coverage(in.at, in.clip) == 0.0 {
-        discard;
-    }
-    return premultiplied(in.color);
+    return vec4<f32>(clamp(in.inside + 0.5, 0.0, 1.0));
 }

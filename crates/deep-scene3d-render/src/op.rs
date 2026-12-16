@@ -28,6 +28,7 @@ const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
 pub(crate) enum TexIn {
     Asset(String),
     Backdrop,
+    Layers(Vec<String>),
 }
 
 /// One material operator on the GPU: its pipeline, and its group's layout and inputs, which
@@ -60,6 +61,8 @@ pub(crate) struct MatOp {
     pub offset_max: Option<f64>,
     clocked: bool,
     clamped: Option<wgpu::Buffer>,
+    id: String,
+    arrays: Vec<(String, wgpu::Buffer, bool)>,
 }
 
 impl MatOp {
@@ -81,7 +84,14 @@ impl MatOp {
                 resource: wgpu::BindingResource::TextureView(v),
             });
         }
-        let at = INPUTS_BINDING + 2 + self.textures.len() as u32;
+        let mut at = INPUTS_BINDING + 2 + self.textures.len() as u32;
+        for (_, b, _) in &self.arrays {
+            out.push(wgpu::BindGroupEntry {
+                binding: at,
+                resource: b.as_entire_binding(),
+            });
+            at += 1;
+        }
         for (k, b) in [&self.range, &self.clamped].into_iter().enumerate() {
             if let Some(b) = b {
                 out.push(wgpu::BindGroupEntry {
@@ -91,6 +101,28 @@ impl MatOp {
             }
         }
         out
+    }
+
+    pub fn write_arrays(
+        &mut self,
+        queue: &wgpu::Queue,
+        arrays: &BTreeMap<String, deep_canvas_scene3d::scene::OpArray>,
+    ) {
+        for (name, buffer, written) in &mut self.arrays {
+            let Some(a) = arrays.get(&format!("{}/{name}", self.id)) else {
+                continue;
+            };
+            let whole = [[0, a.words.len() as u32]];
+            let ranges = if *written { &a.ranges[..] } else { &whole[..] };
+            *written = true;
+            for &[start, end] in ranges {
+                let words = &a.words[start as usize..(end as usize).min(a.words.len())];
+                let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+                deep_gpu::alloc::outside(|| {
+                    queue.write_buffer(buffer, u64::from(start) * 4, &bytes)
+                });
+            }
+        }
     }
 
     pub fn reports(&self) -> bool {
@@ -141,6 +173,8 @@ impl MatOp {
         forward_z: bool,
         share: bool,
     ) -> bool {
+        let programs = d.programs();
+        let d = &programs;
         if share && self.share.is_none() {
             self.share = Some(crate::sss::share_pipeline(
                 d,
@@ -193,10 +227,11 @@ pub struct FragmentBindings {
 }
 
 impl FragmentBindings {
-    fn with(textures: usize, flags: [bool; 2]) -> FragmentBindings {
+    fn with(textures: usize, arrays: usize, flags: [bool; 2]) -> FragmentBindings {
         FragmentBindings {
             sampled_textures: SCENE_FRAGMENT_SAMPLED_TEXTURES + textures as u32,
             storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS
+                + arrays as u32
                 + flags.map(u32::from).iter().sum::<u32>(),
         }
     }
@@ -209,9 +244,23 @@ impl FragmentBindings {
 
 pub fn fragment_bindings(op: &SolidOp) -> Option<FragmentBindings> {
     let item = module::operator_of(&op.id, &op.item)?;
-    let checked = graph::read(&item).and_then(|o| check::check(&o)).ok()?;
-    (checked.op.kind == graph::Kind::Material)
-        .then(|| FragmentBindings::with(checked.textures.len(), flags(&checked)))
+    let checked = graph::read(&item)
+        .and_then(|o| check::check_with(&o, check_options(op)))
+        .ok()?;
+    (checked.op.kind == graph::Kind::Material).then(|| {
+        FragmentBindings::with(
+            checked.textures.len(),
+            checked.storage_inputs.len(),
+            flags(&checked),
+        )
+    })
+}
+
+fn check_options(op: &SolidOp) -> check::CheckOptions {
+    check::CheckOptions {
+        wide_fetches: op.wide_fetches,
+        ..Default::default()
+    }
 }
 
 fn flags(c: &check::Checked) -> [bool; 2] {
@@ -227,6 +276,7 @@ pub(crate) fn key(op: &SolidOp) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     op.id.hash(&mut h);
     op.item.to_string().hash(&mut h);
+    op.wide_fetches.hash(&mut h);
     h.finish() | 1
 }
 
@@ -358,6 +408,8 @@ pub(crate) fn compile(
     samples: u32,
     op: &SolidOp,
 ) -> Result<MatOp, String> {
+    let programs = d.programs();
+    let d = &programs;
     let forward_z = planted.forward_z;
     let item = module::operator_of(&op.id, &op.item).ok_or("not a gpu.material@1 item")?;
     let refused = |issues: Vec<graph::Issue>| {
@@ -367,7 +419,7 @@ pub(crate) fn compile(
         format!("the operator check refuses it: {first}")
     };
     let checked = graph::read(&item)
-        .and_then(|o| check::check(&o))
+        .and_then(|o| check::check_with(&o, check_options(op)))
         .map_err(refused)?;
     if checked.op.kind != graph::Kind::Material {
         return Err("not a material operator".into());
@@ -376,13 +428,15 @@ pub(crate) fn compile(
     // targets land with the 3D frame's targets.
     let texture_of = |from: &From| match from {
         From::Asset(sha) => Some(TexIn::Asset(sha.clone())),
+        From::Layers(shas) => Some(TexIn::Layers(shas.clone())),
         From::Target { op, output } if op == "core" && output == "backdrop" => {
             Some(TexIn::Backdrop)
         }
         _ => None,
     };
     if let Some((name, _)) = checked.op.inputs.iter().find(|(_, i)| {
-        matches!(i.ty, Ty::Storage(..) | Ty::Tex3(_))
+        (matches!(i.ty, Ty::Storage(..)) && !matches!(i.from, From::Array { .. }))
+            || matches!(i.ty, Ty::Tex3(_))
             || matches!(i.from, From::Storage { .. })
             || (matches!(i.from, From::Target { .. }) && texture_of(&i.from).is_none())
     }) {
@@ -402,7 +456,8 @@ pub(crate) fn compile(
         .filter_map(|n| texture_of(&checked.op.inputs[n].from).map(|t| lobe_key(n, t)))
         .collect();
     let [responds, moves] = flags(&checked);
-    let needs = FragmentBindings::with(textures.len(), [responds, moves]);
+    let arrays = &checked.storage_inputs;
+    let needs = FragmentBindings::with(textures.len(), arrays.len(), [responds, moves]);
     let limits = d.limits();
     if needs.past(&limits) {
         return Err(format!(
@@ -426,6 +481,7 @@ pub(crate) fn compile(
         "var op_smp".to_string(),
     ];
     decls.extend(checked.textures.iter().map(|n| format!("var in_{n}")));
+    decls.extend(arrays.iter().map(|n| format!("var<storage, read> in_{n}")));
     for (k, decl) in decls.iter().enumerate() {
         let at = format!("@group({INPUTS_GROUP}) @binding({k}) {decl}");
         if !snippet.contains(&at) {
@@ -441,7 +497,7 @@ pub(crate) fn compile(
     }
     // Its light responses beside its own function, in place of the defaults' stubs (#485).
     let answers = emit::responses(&checked, options, &snippet);
-    let range_at = INPUTS_BINDING + 2 + textures.len() as u32;
+    let range_at = INPUTS_BINDING + 2 + (textures.len() + arrays.len()) as u32;
     let scene = answering(scene, &checked, range_at)?;
     let moved = match emit::vertex::offset(&checked, options) {
         Some(f) => format!(
@@ -473,17 +529,27 @@ pub(crate) fn compile(
         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         count: None,
     });
-    for k in 0..textures.len() as u32 {
+    for (k, t) in textures.iter().enumerate() {
         entries.push(wgpu::BindGroupLayoutEntry {
-            binding: INPUTS_BINDING + 2 + k,
+            binding: INPUTS_BINDING + 2 + k as u32,
             visibility: seen,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
+                view_dimension: match t {
+                    TexIn::Layers(_) => wgpu::TextureViewDimension::D2Array,
+                    _ => wgpu::TextureViewDimension::D2,
+                },
                 multisampled: false,
             },
             count: None,
         });
+    }
+    for k in 0..arrays.len() {
+        entries.push(buffer_entry(
+            INPUTS_BINDING + 2 + (textures.len() + k) as u32,
+            seen,
+            wgpu::BufferBindingType::Storage { read_only: true },
+        ));
     }
     for (k, on) in [responds, moves].into_iter().enumerate() {
         if on {
@@ -588,7 +654,28 @@ pub(crate) fn compile(
             })
         })
     };
+    let arrays = arrays
+        .iter()
+        .map(|n| {
+            let words = match &checked.op.inputs[n] {
+                graph::Input {
+                    from: From::Array { count, .. },
+                    ..
+                } => (*count as u64) * u64::from(checked.op.inputs[n].from.lanes()),
+                _ => 1,
+            };
+            let buffer = d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("scene3d material operator array"),
+                size: words.max(1) * 4,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            (n.clone(), buffer, false)
+        })
+        .collect();
     Ok(MatOp {
+        id: op.id.clone(),
+        arrays,
         range: flag(responds),
         clamped: flag(moves),
         offset_max: checked.op.offset_max.filter(|_| moves),

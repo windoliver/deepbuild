@@ -78,6 +78,8 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
+    'tests/acceptance/5369-gaps/', 'tests/acceptance/55-redraft-gate-a/',
+    'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
     'tests/acceptance/1425-redraft-4375/', 'tests/acceptance/337-redraft-4375/', 'tests/acceptance/338-redraft-4375/', 'tests/acceptance/2386/', 'tests/acceptance/2086-redraft-2047/', 'tests/acceptance/172-redraft-ac4/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/192/packs-redraft-2892/', 'tests/acceptance/2386-redraft-ac6-hashes/', 'tests/acceptance/1456-redraft-ac2-ac4/', 'tests/acceptance/323-redraft-2171/', 'tests/acceptance/2896/',
     'tests/acceptance/2700/heap.test.mjs', 'tests/acceptance/2700/equal.test.mjs', 'tests/acceptance/2700/data-row.test.mjs', 'tests/acceptance/2700/as-given.test.mjs', 'tests/acceptance/2700/reached.test.mjs',
     'tests/acceptance/1523/', 'tests/acceptance/84/', 'tests/acceptance/994/hub.test.ts', 'tests/acceptance/994/deadline-redraft/', 'tests/acceptance/20/', 'tests/acceptance/65/', 'tests/acceptance/1581/proposal.test.ts',
@@ -199,6 +201,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1518-redraft-ac1/',
   ],
   'shared: the GPU': [
+    'tests/acceptance/517/molecule/',
     'tests/acceptance/1297-redraft-2047/', 'tests/acceptance/959/', 'tests/acceptance/278/', 'tests/acceptance/2892/', 'tests/acceptance/172-redraft-2892/', 'tests/acceptance/210-redraft-2892/', 'tests/acceptance/2053/',
     'tests/acceptance/149/', 'tests/acceptance/149-redraft-ac5/', 'tests/acceptance/149-redraft-ac10/', 'tests/acceptance/390/', 'tests/acceptance/391/', 'tests/acceptance/392/',
     'tests/acceptance/393/', 'tests/acceptance/854/', 'tests/acceptance/495/', 'tests/acceptance/417/', 'tests/acceptance/418/', 'tests/acceptance/464/', 'tests/acceptance/1646/',
@@ -242,6 +245,7 @@ for (const [reason, entries] of Object.entries({
   ],
   "shared: the checkout's built packages": ['tests/acceptance/2696/'],
   'shared: the sandbox log stream': [
+    'tests/acceptance/2429/',
     'tests/acceptance/3570/',
     'packages/checks/test/jumper.test.ts',
     'tests/acceptance/67/', 'tests/acceptance/66/', 'tests/acceptance/103/', 'tests/acceptance/363/', 'tests/acceptance/365/', 'tests/acceptance/262/', 'tests/acceptance/366/',
@@ -260,6 +264,7 @@ for (const [reason, entries] of Object.entries({
   'shared: memory': ['tests/acceptance/2645/'],
   'shared: the cores': ['tests/acceptance/2227/'],
   'shared: the screen': [
+    'tests/acceptance/5225/',
     'tests/acceptance/1172/', 'tests/acceptance/1454/', 'tests/acceptance/1459/', 'tests/acceptance/1002/first-screen-redraft/', 'tests/acceptance/994/first-screen-redraft/',
     'tests/acceptance/2494/', 'tests/acceptance/1455/', 'tests/acceptance/1462/', 'tests/acceptance/1462-redraft-ac2/', 'tests/acceptance/539/', 'tests/acceptance/542/',
     'tests/acceptance/903/', 'tests/acceptance/548/', 'tests/acceptance/1808/', 'tests/acceptance/1431/', 'tests/acceptance/2403/',
@@ -357,7 +362,8 @@ export const checks = [
   // #458: the parity suite's quick lane, the kit's fixtures and their planted-fault twins on Vello CPU and the noop
   // backend, no GPU, after the fixture scan over every canvas fixture and its evidence. What can't run reads BLOCKED
   // in its row, for the release bar to weigh; the lane fails on what ran and didn't hold.
-  { name: 'parity suite quick', commands: [['cargo', 'build', '--locked', '--bin', 'deep-show'], [process.execPath, 'scripts/fixture-scan.mjs'], [process.execPath, 'scripts/parity-suite.mjs', 'run', 'quick']], fix: 'Remove or redact what each fixture scan line names; repair the fixture each FAIL line names, give a fixture an INVALID line names a planted-fault twin that fails, and read both results of an INCONCLUSIVE one before running it again on a new commit.' },
+  { name: 'parity suite quick', commands: [['cargo', 'build', '--locked', '--bin', 'deep-show'], [process.execPath, 'scripts/fixture-scan.mjs'], [process.execPath, 'scripts/parity-scan.mjs'], [process.execPath, 'scripts/parity-suite.mjs', 'run', 'quick']], fix: 'Remove or redact what each fixture scan line names, and move out of parity/ whatever a parity scan line names; repair the fixture each FAIL line names, give a fixture an INVALID line names a planted-fault twin that fails, and read both results of an INCONCLUSIVE one before running it again on a new commit.' },
+  { name: 'lane cases', commands: [[process.execPath, 'scripts/lane-cases.mjs', 'check']], fix: 'Give each name a BLOCKED line names a case that covers it in its lane\'s parity/lanes/<lane>.cases.json, and remove or correct each covers entry an INVALID line names.' },
   // Build first, so a broken build fails this lane instead of comparing a stale binary.
   { name: 'parity quick', commands: [['cargo', 'build', '--workspace', '--locked'], [process.execPath, 'scripts/parity.mjs']], fix: 'Repair the Rust build, the CLI behavior or the cross-binary help/version mismatch.' },
   // The proof lanes (#569): the test guard, fails before on the merge base, the trace lane, and the

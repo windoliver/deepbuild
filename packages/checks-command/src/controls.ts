@@ -12,8 +12,9 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
-import { focusesTests, type Listed } from './listing.js';
-import { CONTROL, isControl, type Ran } from './report.js';
+import { CONTROL, controlBlocks, withoutControls } from '@deepbuild/gate';
+import { focusesTests, isControl, type Listed } from './listing.js';
+import type { Ran } from './report.js';
 
 /** Replaces a file whose approved bytes the hub keeps read-only, in one step and with its mode: a run reading it while another plants reads it whole. */
 function rewrite(path: string, text: string): void {
@@ -54,39 +55,16 @@ function testFiles(root: string, dir = root, out: string[] = []): string[] {
   return out;
 }
 
-const blocks = (name: string, draw: string) => {
-  const n = JSON.stringify(name);
-  const [d, t, e] = [`__deepSuite${draw}`, `__deepControl${draw}`, `__deepCheck${draw}`];
-  // node:test runs focused tests alone only under --test-only, which a script the command runs may give it.
-  const only = "{ only: process.execArgv.includes('--test-only') }";
-  // Vitest can't be required, and takes an import in a CommonJS file too.
-  const vitest = (focus: string) => `\nimport { test as ${t}, expect as ${e} } from 'vitest';\n${t}${focus}(${n}, () => { ${e}(0).toBe(1); });\n`;
-  // In a suite of its own: node:test takes a todo test that fails at the top of a file as why the file's process failed.
-  return {
-    vitest: vitest(''), focused: vitest('.only'),
-    esm: `\nimport { describe as ${d}, test as ${t} } from 'node:test';\nimport ${e} from 'node:assert';\n${d}(${n}, ${only}, () => { ${t}(${n}, { todo: true }, () => { ${e}.strictEqual(0, 1); }); });\n`,
-    cjs: `\nrequire('node:test').describe(${n}, ${only}, () => { require('node:test').test(${n}, { todo: true }, () => { require('node:assert').strictEqual(0, 1); }); });\n`,
-  };
-};
-
 /** The control block for a file, by the tool and module form its own text uses, and whether the tool is node:test; null for a file of another tool. Its names carry the run's draw, so two runs' controls in one file never clash. */
 async function blockFor(text: string, file: string, name: string, draw: string): Promise<{ block: string; node: boolean } | null> {
-  const made = blocks(name, draw);
+  const made = controlBlocks(name, draw);
   // The listing reads the file as planted, so it sees in this focus one the source states as `{ only: true }`.
   if (/['"]vitest['"]/.test(text)) return { node: false, block: (await focusesTests(text, file)) ? made.focused : made.vitest };
   if (/['"]node:test['"]/.test(text)) return { node: true, block: /^\s*(import|export)\s/m.test(text) ? made.esm : made.cjs };
   return null;
 }
 
-export function withoutControls(text: string): string {
-  for (const draw of new Set([...text.matchAll(new RegExp(`${CONTROL}([0-9a-f]{12})`, 'g'))].map((m) => m[1]!))) {
-    for (const block of Object.values(blocks(`${CONTROL}${draw}`, draw))) {
-      const at = text.lastIndexOf(block);
-      if (at >= 0) { text = text.slice(0, at) + text.slice(at + block.length); break; }
-    }
-  }
-  return text;
-}
+export { withoutControls };
 
 const held = new Map<string, { going: Set<Control[]>; ended: Control[] }>();
 

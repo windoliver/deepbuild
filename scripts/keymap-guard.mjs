@@ -55,10 +55,12 @@ const fail = (key, why) => findings.push(`FAIL keymap: ${key}: ${why}`);
 const byChord = new Map();
 for (const action of table) {
   if (!action.key) continue;
-  const c = chord(action.key);
-  const other = byChord.get(c.canon);
-  if (other) fail(action.key, `"${other.name}" and "${action.name}" are both on it`);
-  else byChord.set(c.canon, action);
+  const { canon } = chord(action.key);
+  for (const claimed of new Set([canon, canon.replace(/\+$/, '=')])) {
+    const other = byChord.get(claimed);
+    if (other) fail(action.key, `"${other.name}" and "${action.name}" are both on it`);
+    else byChord.set(claimed, action);
+  }
 }
 
 for (const action of table) {

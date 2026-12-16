@@ -273,6 +273,10 @@ impl Baked {
         &self.settled
     }
 
+    pub(crate) fn array(&self, form: &str) -> Option<&baked::Baked> {
+        self.arrays.get(form)
+    }
+
     /// Settles each baked array as a frame at `t` reads it: one step holding every row as the
     /// steps through t's left it, so scene3d's readers fold it at t as they would the whole bake.
     /// From the rows a frame at an earlier t of this session settled, only the steps since apply;

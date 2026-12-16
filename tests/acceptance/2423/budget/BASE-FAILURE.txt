@@ -1,0 +1,17 @@
+Base 2a831022ca, Dec 12 11:06, macOS arm64, load about 137: run under a test grant.
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 45 -- npx vitest run --root tests/acceptance/2423/budget --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+ ❯ ac6-budget.test.ts (3 tests | 3 failed) 244ms
+     × AC6 #2423.df230c78 budget task pixel-reduce-1024 names the criterion and holds reduce_ms to 100 ms; one reading here judged by judgeLimit, FAIL failing and anything off the reference Mac INCONCLUSIVE
+     × AC6 #2423.df230c78 budget task pixel-snap-1024, the drawing job's grid snap as the merge base times it, names the criterion too; one reading here, and its comparison with the merge base is the local preflight's
+     × AC6 #2423.df230c78 planted reduce_slow, a reduce that waits 150 ms before it answers, reads every one of the five runs of pixel-reduce-1024 over 100 ms
+
+AssertionError: one budget task pixel-reduce-1024 naming #2423.df230c78: []: expected +0 to be 1
+AssertionError: one budget task pixel-snap-1024 naming #2423.df230c78: []: expected +0 to be 1
+AssertionError: one budget task pixel-reduce-1024 naming #2423.df230c78: []: expected +0 to be 1
+
+      Tests  3 failed (3)
+
+Each fails for the expected reason: the base has no task timing the flat reduce, and #2373's pixel-snap-1024 names no
+#2423 criterion. No reading was taken, so nothing here says how fast the base's grid snap is.

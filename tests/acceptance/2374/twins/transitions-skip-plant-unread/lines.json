@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/index.ts": [
+    {
+      "find": [
+        "    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges', ...(process.env.DEEP_2374_PLANT === 'transitions_skip_seams' ? [] : ['tiles.seams'])],"
+      ],
+      "wrong": [
+        "    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges', 'tiles.seams'],"
+      ]
+    }
+  ]
+}

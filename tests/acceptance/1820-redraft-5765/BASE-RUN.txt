@@ -1,0 +1,38 @@
+Base 82c5afe74073c49b1d6209f11f1383ca3193f9b6, JS built at that commit (scripts/lease npm run build --workspaces), target/debug/deep-show, deep-hook and deep-evidence linked from a build of a byte-identical tree of that commit.
+Asked 2026-12-15 09:42:42, load averages 30.67 41.39 31.47; granted and started 10:16:20. The temp folders' volume: 514Gi free.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose --testTimeout=600000 --hookTimeout=600000 tests/acceptance/1820-redraft-5765
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5751-14b46d/agent-a38e3888d5cf63e15
+
+stdout | tests/acceptance/1820-redraft-5765/ask.test.ts > #1820.09114f60 With no network, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS, and no fetch starts without an answered ask or a standing rule; a planted hub that fetches under another pack's standing rule fails, naming the pack > no fetch starts without an answered ask: left unanswered, no request reaches the server
+before the fetch of chimes/held.wav: the record holds 1 asks {"unblock":1}
+
+ ✓ tests/acceptance/1820-redraft-5765/ask.test.ts > #1820.09114f60 With no network, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS, and no fetch starts without an answered ask or a standing rule; a planted hub that fetches under another pack's standing rule fails, naming the pack > no fetch starts without an answered ask: left unanswered, no request reaches the server 8582ms
+stdout | tests/acceptance/1820-redraft-5765/ask.test.ts > #1820.09114f60 With no network, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS, and no fetch starts without an answered ask or a standing rule; a planted hub that fetches under another pack's standing rule fails, naming the pack > a standing rule for one pack lets that pack fetch with no ask, and covers no other pack: the other holds on its own ask, naming it, with no request
+before the fetches of bells/ruled.wav and drums/other.wav: the record holds 2 asks {"unblock":1,"authority":1}
+
+ ✓ tests/acceptance/1820-redraft-5765/ask.test.ts > #1820.09114f60 With no network, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS, and no fetch starts without an answered ask or a standing rule; a planted hub that fetches under another pack's standing rule fails, naming the pack > a standing rule for one pack lets that pack fetch with no ask, and covers no other pack: the other holds on its own ask, naming it, with no request 8239ms
+stdout | tests/acceptance/1820-redraft-5765/resume.test.ts > #1820 (supplement) resume and the whole-file check > a download cut midway resumes from the offset, lands by its sha256, and one ask covers it
+before the fetch of tapes/cut.bin: the record holds 1 asks {"unblock":1}
+
+ ✓ tests/acceptance/1820-redraft-5765/resume.test.ts > #1820 (supplement) resume and the whole-file check > a download cut midway resumes from the offset, lands by its sha256, and one ask covers it 726ms
+stdout | tests/acceptance/1820-redraft-5765/resume.test.ts > #1820 (supplement) resume and the whole-file check > a resumed download whose rest does not match is refused as a whole, naming the asset, and kept nowhere
+before the fetch of reels/spliced.bin: the record holds 2 asks {"unblock":1,"authority":1}
+
+ ✓ tests/acceptance/1820-redraft-5765/resume.test.ts > #1820 (supplement) resume and the whole-file check > a resumed download whose rest does not match is refused as a whole, naming the asset, and kept nowhere 754ms
+stdout | tests/acceptance/1820-redraft-5765/mismatch.test.ts > #1820.34edde87 A pack asset fetched on first use, after its one ask, lands in the store by its sha256, and a second use fetches nothing; a fetched file whose bytes don't match its listed sha256 is refused and removed, naming the asset, and a planted fetch that keeps it fails > refuses a file whose bytes don't match its listed sha256, removes it, and names the asset
+before the fetch of takes/bad-take.wav: the record holds 1 asks {"unblock":1}
+
+ ✓ tests/acceptance/1820-redraft-5765/mismatch.test.ts > #1820.34edde87 A pack asset fetched on first use, after its one ask, lands in the store by its sha256, and a second use fetches nothing; a fetched file whose bytes don't match its listed sha256 is refused and removed, naming the asset, and a planted fetch that keeps it fails > refuses a file whose bytes don't match its listed sha256, removes it, and names the asset 741ms
+
+ Test Files  3 passed (3)
+      Tests  5 passed (5)
+   Start at  10:16:20
+   Duration  32.11s (tests 99%)
+
+exit 0
+
+Each world's record held the doctor's unblock ask before its first test's first step (one in each world of this reading; a fresh hub raises one or three), and the second test of a file also saw the first test's authority ask: every count is of asks raised after the step's mark that name the test's own pack, so neither moved a count.
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1820-redraft-5765/tsconfig.json -> 0 errors.

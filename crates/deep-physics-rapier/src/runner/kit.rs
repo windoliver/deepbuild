@@ -74,6 +74,15 @@ const NO_ARTICULATIONS_CAPS: Caps = Caps {
     ..TEST_CAPS
 };
 
+const STALL_CAPS: Caps = Caps {
+    claims: &["ccd", "stall_motors"],
+    ..RAPIER3D
+};
+const NO_STALL_CAPS: Caps = Caps {
+    backend: "no_stall_motors",
+    ..TEST_CAPS
+};
+
 /// A test backend: Rapier running `twin`, under `caps`, declaring `tolerances` of its own.
 pub struct TestBackend {
     pub name: &'static str,
@@ -93,7 +102,7 @@ const fn test(name: &'static str, twin: Twin, caps: &'static Caps) -> TestBacken
 
 /// #191's test backends by name, and #251's, #182's, #2241's, #2243's, #2308's, #2310's and
 /// #1931's.
-pub const TEST_BACKENDS: [TestBackend; 24] = [
+pub const TEST_BACKENDS: [TestBackend; 27] = [
     test("friction_average", Twin::FrictionAverage, &TEST_CAPS),
     test("no_joint_limits", Twin::NoJointLimits, &TEST_CAPS),
     test("restitution_min", Twin::RestitutionMin, &TEST_CAPS),
@@ -136,6 +145,13 @@ pub const TEST_BACKENDS: [TestBackend; 24] = [
         Twin::SensorDropsSleeping,
         &TEST_CAPS,
     ),
+    test("stall_as_cap", Twin::StallAsCap, &STALL_CAPS),
+    test(
+        "slope_scales_with_inertia",
+        Twin::SlopeByInertia,
+        &STALL_CAPS,
+    ),
+    test("no_stall_motors", Twin::None, &NO_STALL_CAPS),
 ];
 
 /// The test backend named `name`, in a `test-backends` build only.
@@ -179,6 +195,7 @@ const HALVED_CAPS: Caps = Caps {
         ("bounce_min", 240, "4.7% under its answer"),
         ("bounce_multiply", 240, "6.1% under its answer"),
         ("ccd/bounce_min", 60, "half its bounce"),
+        ("contact_pair_bounce_a_f", 60, "half its bounce"),
         ("first_contact_time", 240, "1.6 steps late"),
         ("first_contact_time", 480, "1.3 steps late"),
         ("turntable", 60, "0.10 m off its circle"),

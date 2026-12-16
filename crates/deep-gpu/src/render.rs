@@ -66,7 +66,7 @@ pub enum Determinism {
 
 /// A pass a render module adds to the frame: into one of the frame's places at an order key, with
 /// the targets it reads and writes, its resolution, its cost and its determinism class.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pass {
     pub name: String,
     pub place: &'static str,
@@ -180,4 +180,7 @@ pub trait RenderModule: Send {
     }
     /// The frame's encodes, each named by the pass it records.
     fn layers(&mut self, device: &Device, target: &Target) -> Vec<(String, Job)>;
+    fn written(&self, _pass: &str, _target: &str) -> Option<crate::trail::Written> {
+        None
+    }
 }

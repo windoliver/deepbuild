@@ -411,6 +411,9 @@ impl Incremental {
             b: self.rect(b),
             a_side,
             b_side,
+            a_at: None,
+            b_at: None,
+            net: None,
         };
         let style = Style {
             clearance: self.layout.edge / 2.0,

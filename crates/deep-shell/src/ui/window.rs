@@ -657,6 +657,7 @@ impl Window {
         let refreshing = std::mem::take(&mut self.refreshing);
         super::test::frame_counts::begin_frame(self.id, refreshing);
         self.drawing = true;
+        cx.drawing = Some(self.id);
         std::mem::swap(&mut self.global_ids, &mut self.last_global_ids);
         self.global_ids.clear();
         let access_ids = self.access_ids.get_mut();
@@ -732,6 +733,7 @@ impl Window {
         self.dirty_views.clear();
         self.dirty = false;
         self.drawing = false;
+        cx.drawing = None;
         self.update_hit_test();
         if self.pointer_inside {
             let position = self.mouse_position;

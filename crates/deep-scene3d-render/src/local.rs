@@ -55,6 +55,8 @@ pub struct Planted {
     pub filter_in_texels: bool,
     pub sun_acne: bool,
     pub sun_dropped_grazing: bool,
+    pub binds_first_sun: bool,
+    pub swaps_shadow_ids: bool,
     /// #2034: slots fill in the order the scene holds its lights.
     pub tile_arrival_order: bool,
     /// #2034: every shaded light keeps the fixed rule's 2 spots, past them dropped, tiles or not.
@@ -246,7 +248,8 @@ pub fn bytes(scene: &Scene) -> u64 {
         .clone()
         .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
     let scores = light::scores(&scene.lights, &scene.camera);
-    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores).kept;
+    let key = scene.sun.as_ref().map(|s| s.id.as_str());
+    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores, key).kept;
     let texel = u64::from(FORMAT.block_copy_size(None).unwrap_or(4));
     let local = |&&(i, _): &&(usize, f64)| scene.lights[i].kind != LightKind::Sun;
     // Shadow tiles hold one atlas, whatever they hold (#2034).

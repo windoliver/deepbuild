@@ -2,7 +2,6 @@
 // held to hook.request@3, mapped through its agent's adapter to its event, and kept to that kind's catalogue
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
 import { ADAPTERS, FOREIGN, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
@@ -11,7 +10,7 @@ import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js'
 import { prCommands } from './pr-commands.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
-import { isPrCreate, prUrlIn } from './forge.js';
+import { isPrCreate, prUrlIn } from './pr-links.js';
 import { countMcp } from './mcp-servers.js';
 import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
 
@@ -312,7 +311,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const load = loadEventOf(facts, newest(name));
   let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : load?.hook === request.event ? 'session.loaded' : undefined;
   if (!kind) return { kind: 'hook', drafts: [], meta };
-  const read = kind === 'session.loaded' ? { events: [], readings: [] } : registry().mapHook({ ...request, agent: name }, newest(name));
+  const read = registry().mapHook({ ...request, agent: name }, newest(name));
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
@@ -504,10 +503,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       v = 2;
       break;
     case 'session.loaded': {
-      const path = str(at(payload, load!.file));
-      if (!isAbsolute(path)) return { kind: 'hook', drafts: [], meta };
-      const reason = load!.reason ? scrub(str(at(payload, load!.reason))).slice(0, 8192) : '';
-      data = { files: [{ path, ...(reason ? { reason } : {}) }] };
+      const file = (Array.isArray(mapped.files) ? mapped.files : []).find(isObj);
+      if (!file) return { kind: 'hook', drafts: [], meta };
+      const reason = scrub(str(file.reason)).slice(0, 8192);
+      data = { files: [{ path: str(file.path), ...(reason ? { reason } : {}) }] };
       v = 2;
       break;
     }

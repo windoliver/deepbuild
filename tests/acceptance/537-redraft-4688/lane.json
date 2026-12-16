@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: tanks.test.ts times the GPU of 2,000 three-part tanks at 1080p in five deep-gpu runs, judged with each run's cores left idle, so another suite beside it would take the cores and the GPU it times", "timed": ["tanks.test.ts"] }

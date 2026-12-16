@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen, since answer.test.ts launches the real deep-app window, brings it forward and presses its card through the Accessibility API; it also builds deep-app with cargo into this checkout's target and starts a real hub" }

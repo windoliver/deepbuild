@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-marks/src/scene/placed.rs": [
+    {
+      "find": ["                    .is_some_and(|(f, s)| f.get(\"role\") != s.get(\"role\"))"],
+      "wrong": ["                    .is_some_and(|(f, s)| f.get(\"role\") == s.get(\"role\"))"]
+    }
+  ]
+}

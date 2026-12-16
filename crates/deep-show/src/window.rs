@@ -423,6 +423,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         // #552: a copy `match` put on the panel draws through its own match.me, as it stood
         // after the match's last step; a shared piece no match has put there draws this copy
         // played alone, its logic baked on its own track.
+        let unshared = hub.shown(doc).is_none();
         let shown = hub.scopes.get(&panel_id).and_then(|s| s.join.shown.clone());
         let mut alone = || {
             let net = deep_net::Config::of(&Value::Object(stamped.clone())).is_some();
@@ -430,9 +431,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             net.then(|| hub.copy_form(doc, &track, &Value::Null).ok())
                 .flatten()
         };
-        let (stamped, t) = match shown.or_else(|| alone().map(|f| (f, t))) {
-            Some((Value::Object(form), at)) => (form, at),
-            _ => (stamped, t),
+        let (stamped, t, current) = match shown.or_else(|| alone().map(|f| (f, t))) {
+            Some((Value::Object(form), at)) => (form, at, false),
+            _ => (stamped, t, unshared),
         };
         let mut reason = None;
         let rgba = if deep_canvas_scene3d::scene::has_3d(&Value::Object(stamped.clone())) {
@@ -448,7 +449,10 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 return refused("unsupported_platform");
             }
             // #1729: its assets and maps from the evidence store, as render-back reads them.
-            let mut live = Value::Object(stamped.clone());
+            let mut live = match current {
+                true => hub.with_outputs(doc, &Value::Object(stamped.clone())),
+                false => Value::Object(stamped.clone()),
+            };
             hub.settle_camera(&panel_id, t);
             let viewed = hub.scopes.get(&panel_id).filter(|s| s.scope.moved());
             if let Some(pose) = viewed.map(|s| s.scope.pose()) {
@@ -527,6 +531,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             if let Some(form) = toured {
                 hub.pointer_over(&form, t, &mut rgba, size);
             }
+            hub.camera_over(&panel_id, doc, &mut rgba, size);
             rgba
         };
         let Some(picture) = picture(rgba, size) else {

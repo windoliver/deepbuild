@@ -29,6 +29,7 @@ mod program;
 mod qualify;
 mod reuse;
 mod share;
+pub(crate) mod sheet;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -97,6 +98,8 @@ pub enum Guard {
     PptxReceiptFewer,
     /// #169: the page keys each state by its picture and its controls alone.
     PageKeysByPicture,
+    SheetCropsEachFrame,
+    SheetDropsBeats,
     /// #169: the page draws its targets only as boxes on each still.
     PageTargetsOnImage,
     /// #468: the glTF export drops a camera's lens shift without a warning.
@@ -121,6 +124,8 @@ pub enum Guard {
     WebRequestsAdapterLimits,
     /// #172: the web player writes a fragment `control.<ID>=<value>` as an input entry.
     WebFragmentWritesEntry,
+    WebViewPushesHistory,
+    WebViewSetsControl,
     /// #1041: the web player keys its saves by the page's origin alone.
     WebSavesKeyedByOrigin,
     /// #1041: the web player never asks the browser to keep the origin's storage persistent.
@@ -200,7 +205,7 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 23] = [
+const CODEC_PLANTS: [&str; 28] = [
     "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
@@ -225,6 +230,11 @@ const CODEC_PLANTS: [&str; 23] = [
     "decoder_ignores_orientation",
     "hdr_tags_bt709",
     "hdr_video_clamps",
+    "intake_keeps_profile_bytes",
+    "intake_converts_every_tagged",
+    "intake_ignores_gamma",
+    "intake_raises_no_notice",
+    "probe_decodes_for_tag",
 ];
 
 /// #501's wrong programs, #1897's and #157's, by the names their acceptance suites give them.
@@ -261,6 +271,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "export_without_disk_gate" => Planted::Export(G::NoDiskGate),
         "export_stores_raw_frames" => Planted::Export(G::StoresRawFrames),
         "fidelity_keeps_frames" => Planted::Export(G::FidelityKeepsFrames),
+        "sheet_crops_each_frame" => Planted::Export(G::SheetCropsEachFrame),
+        "sheet_drops_beats" => Planted::Export(G::SheetDropsBeats),
         "blank_counts_dark_only" => Planted::Export(G::BlankDarkOnly),
         "wrap_compares_second_frame" => Planted::Export(G::WrapAgainstSecond),
         "pdf_writer_skips_stage_4" => Planted::Export(G::PdfSkipsStage4),
@@ -282,6 +294,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_probe_test_variant" => Planted::Export(G::WebProbeTestVariant),
         "web_requests_adapter_limits" => Planted::Export(G::WebRequestsAdapterLimits),
         "web_fragment_writes_entry" => Planted::Export(G::WebFragmentWritesEntry),
+        "web_view_pushes_history" => Planted::Export(G::WebViewPushesHistory),
+        "web_view_sets_control" => Planted::Export(G::WebViewSetsControl),
         "web_saves_keyed_by_origin" => Planted::Export(G::WebSavesKeyedByOrigin),
         "web_saves_never_ask_persistence" => Planted::Export(G::WebSavesNeverAskPersistence),
         "web_carry_import_skips_hash" => Planted::Export(G::WebCarryImportSkipsHash),
@@ -538,6 +552,15 @@ impl Hub<'_> {
 }
 
 pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
+pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
+pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
+pub const WEB_SHIPS_IMAGE_MARKS_ALONE: &str = "web_ships_image_marks_alone";
+pub const WEB_PLANTED: [&str; 4] = [
+    WEB_SYSTEMS_SWAPPED,
+    WEB_LIVE_DRAWS_TRACK,
+    WEB_TRANSFORM_DROPPED,
+    WEB_SHIPS_IMAGE_MARKS_ALONE,
+];
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
@@ -597,6 +620,7 @@ pub struct Job {
     pub pins: Vec<String>,
     /// #1250: `gif: {scale}` (or `video.gif`), an indexed look's GIF's options.
     pub gif: Value,
+    pub sheet: Value,
     pub gltf: Value,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
@@ -647,6 +671,7 @@ impl Default for Job {
             tool: None,
             pins: Vec::new(),
             gif: Value::Null,
+            sheet: Value::Null,
             gltf: Value::Null,
             web: Value::Null,
             share: Value::Null,
@@ -857,6 +882,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         gif: c
             .get("gif")
             .or_else(|| video.and_then(|v| v.get("gif")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        sheet: c
+            .get("sheet")
+            .or_else(|| video.and_then(|v| v.get("sheet")))
             .cloned()
             .unwrap_or(Value::Null),
         gltf: c.get("gltf").cloned().unwrap_or(Value::Null),

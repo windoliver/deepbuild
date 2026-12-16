@@ -363,3 +363,18 @@ pub(super) fn scopes_of(
     }
     Ok(out)
 }
+
+pub(super) fn clip_of(scopes: &[Scope]) -> Option<[f64; 4]> {
+    scopes.iter().fold(None, |acc, s| {
+        let Scope::Clip { rect, .. } = s else {
+            return acc;
+        };
+        let Some([ax, ay, aw, ah]) = acc else {
+            return Some(*rect);
+        };
+        let [bx, by, bw, bh] = *rect;
+        let (x0, y0) = (ax.max(bx), ay.max(by));
+        let (x1, y1) = ((ax + aw).min(bx + bw), (ay + ah).min(by + bh));
+        Some([x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)])
+    })
+}

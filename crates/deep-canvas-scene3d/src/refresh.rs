@@ -257,7 +257,9 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         motion: _,
         velocity: _,
         readouts: _,
+        readout_lines: _,
         texels,
+        op_arrays,
         jitter: _,
         light_cut: _,
         cutaway: _,
@@ -307,6 +309,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     if !held {
         dst.texels.clone_from(texels);
     }
+    dst.op_arrays.clone_from(op_arrays);
     same(&mut dst.painted, painted);
     dst.distributions.clone_from(distributions);
     same(&mut dst.shadowing, shadowing);

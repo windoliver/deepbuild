@@ -9,7 +9,9 @@ import { createRequire } from 'node:module';
 import type { Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isControl } from './controls.js';
+import { CONTROL } from '@deepbuild/gate';
+
+export const isControl = (test: string): boolean => test.includes(CONTROL);
 
 /** `names`: a node:test test's suites' names and its own, which its report gives it by, at its line. */
 export interface Listed { test: string; file: string; line: number; tagged: boolean; names?: string[] }

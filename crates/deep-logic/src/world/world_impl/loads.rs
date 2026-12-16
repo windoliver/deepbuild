@@ -66,6 +66,17 @@ impl World {
                 live.paged =
                     Some(crate::pages::State::from_json(p, store, &s["pages"]).ok_or_else(bad)?);
             }
+            if !item.mirrors.is_empty() {
+                let runs: Vec<Pending> =
+                    serde_json::from_value(s["mirrors"].clone()).map_err(|_| bad())?;
+                let fits = |(p, m): (&Pending, &mirrors::Mirror)| {
+                    p.iter().flatten().all(|[a, z]| a <= z && *z <= m.count)
+                };
+                if runs.len() != item.mirrors.len() || !runs.iter().zip(&item.mirrors).all(fits) {
+                    return Err(bad());
+                }
+                live.mirrors = runs;
+            }
             for (k, q) in s["pending"].as_object().into_iter().flatten() {
                 let q: VecDeque<Entry> = q
                     .as_array()

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
 
-fn file_of(root: &Path, sha: &str) -> PathBuf {
+pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
 }
 
@@ -59,10 +59,24 @@ impl crate::hub::Hub<'_> {
     }
 
     pub(crate) fn stored(&self, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+        self.stored_or_installed(sha, || None)
+    }
+
+    pub(crate) fn stored_or_installed(
+        &self,
+        sha: &str,
+        installed: impl FnOnce() -> Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
         if self.planted_as(READ_REFUSES_EVERY_NAME) {
             return Err(deep_canvas::stored::Unread::Missing);
         }
-        checked(&self.scenario.evidence, sha)
+        deep_canvas::stored::read(sha, |name| {
+            match fs::read(file_of(&self.scenario.evidence, name)) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => installed(),
+                Err(_) => None,
+            }
+        })
     }
 
     pub(crate) fn tables_store(&self) -> Option<&Path> {

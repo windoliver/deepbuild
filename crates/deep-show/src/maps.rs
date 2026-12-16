@@ -31,6 +31,15 @@ fn unfit(code: &'static str, path: impl Into<String>) -> Unfit {
     }
 }
 
+fn drawn_refusal(r: Value) -> Unfit {
+    let reason = r["reason"].as_str().unwrap_or_default();
+    let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
+    match r["code"].as_str() {
+        Some("fill_unresolved") => unfit("fill_unresolved", at),
+        _ => unfit("bad_look", "look/asset"),
+    }
+}
+
 impl Hub<'_> {
     /// #1719: `doc` with each recipe instance's derived items in its place (#306), as its 2D frames
     /// and `deep-gpu`'s view draw it; `None` for one with no instance left to expand.
@@ -78,6 +87,10 @@ impl Hub<'_> {
         })
         .map_err(|r| unfit(r.code, r.path))?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
+        let gpu = self
+            .gpu3()
+            .ok_or_else(|| unfit("unsupported_platform", ""))?;
+        gpu.paint(doc, t, &staged.look, &mut staged.scene)?;
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
         let lens = open.map(|open| open.staged(doc, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
@@ -88,7 +101,7 @@ impl Hub<'_> {
         }
         let Staged { scene, look, .. } = &staged;
         let drawn = deep_groups_render::drawn::frame3(doc, look, &Map::new(), scene, None)
-            .map_err(|r| unfit("bad_look", r["path"].as_str().unwrap_or("look/asset")))?;
+            .map_err(drawn_refusal)?;
         Ok(Frame3d {
             staged,
             drawn,

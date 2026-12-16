@@ -19,9 +19,11 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
+mod certainty;
 mod changes;
 mod missing;
-use missing::{missing_packs, missing_rows};
+mod stylized;
+use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -117,14 +119,6 @@ fn done(mut row: Map<String, Value>, result: &str, blocked: Vec<Value>) -> Value
 
 fn list_of(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
-}
-
-/// Why checks are BLOCKED, one row per kind the build doesn't know with the items of that kind.
-fn blocked_rows(by_kind: BTreeMap<String, Vec<String>>) -> Vec<Value> {
-    by_kind
-        .into_iter()
-        .map(|(kind, ids)| json!({"code": "unknown_kind", "kind": kind, "ids": ids}))
-        .collect()
 }
 
 impl<'a> Hub<'a> {
@@ -294,6 +288,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
@@ -415,6 +410,7 @@ impl<'a> Hub<'a> {
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
+        self.ask_stylized_once(&mut rows);
         self.returned(claim, &revisions, &mut rows);
         // A deliverable the hub doesn't hold is INVALID; a definition with no requirement checks
         // nothing, so it never passes.
@@ -864,6 +860,9 @@ impl<'a> Hub<'a> {
             row.insert("issues".into(), Value::Array(raised));
             return done(row, if failed { "FAIL" } else { "PASS" }, Vec::new());
         }
+        if let Some(judged) = self.material_plausible(r, docs, &row) {
+            return judged;
+        }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
         if !core && registered.is_none() {
@@ -922,7 +921,7 @@ impl<'a> Hub<'a> {
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
         // #1183: each length mapping with the ratio it is drawn at, and whether any went unread.
-        let (mut lengths, mut unchecked) = (Vec::new(), false);
+        let (mut lengths, mut unchecked, mut marks) = (Vec::new(), false, Vec::new());
         let mut results: Vec<Value> = Vec::new();
         let mut timing = Map::new();
         // #1938: pixels that hold on another machine than the run's.
@@ -1217,6 +1216,10 @@ impl<'a> Hub<'a> {
                 numbers.extend(found.numbers);
                 raised.extend(found.issues);
                 blocked.extend(found.blocked);
+                let m = self.certainty_marks(doc, cur.doc, read);
+                marks.extend(m.record);
+                raised.extend(m.issues);
+                blocked.extend(m.blocked);
             }
             for i in &mut raised {
                 i["doc"] = json!(doc);
@@ -1287,6 +1290,7 @@ impl<'a> Hub<'a> {
         row.insert("issues".into(), Value::Array(issues));
         if honest {
             row.insert("numbers".into(), Value::Array(numbers));
+            row.extend((!marks.is_empty()).then(|| ("certainty".into(), Value::Array(marks))));
             if !lengths.is_empty() {
                 row.insert("lengths".into(), Value::Array(lengths));
             }
@@ -1346,7 +1350,7 @@ impl<'a> Hub<'a> {
 
     /// The bytes of every asset a lowered document's items name by hash that the evidence store
     /// holds, in base64 by hash (#453).
-    fn assets_of(&self, lowered: &Value) -> Value {
+    pub(crate) fn assets_of(&self, lowered: &Value) -> Value {
         let mut out = Map::new();
         for item in lowered
             .get("items")

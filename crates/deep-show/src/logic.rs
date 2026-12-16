@@ -99,6 +99,14 @@ impl Hub<'_> {
                 form, outlines, fills, planted,
             ));
         }
+        let pictures = deep_images::Store::split(&self.scenario.evidence);
+        issues.extend(deep_canvas_marks::nine_patch::check(
+            form.get("items").and_then(Value::as_object),
+            |sha| {
+                let hash = deep_images::hash_of(sha)?;
+                deep_images::shared().size(&pictures, &hash).ok()
+            },
+        ));
         let (unfit, ms) = copy_fit(form);
         issues.extend(unfit);
         // #297: entry texts' widest, with a seat's number, in every locale alike.

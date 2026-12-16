@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Item } from './doctor.js';
+import type { Item } from './doctor-item.js';
 import { activePlant } from './plant.js';
 import { rootOf } from './paths.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -130,12 +130,16 @@ async function exportItem(target: string, inUse: boolean): Promise<Item> {
       const why = isObj(plan.blocked) && Array.isArray(plan.blocked.issues) && isObj(plan.blocked.issues[0]) ? String(plan.blocked.issues[0].what) : 'no GPU adapter answers';
       return item('gpu_unsupported', 'fail', `an export would be BLOCKED: ${why}`, 'Put the bundled software adapter back beside the canvas core, or run the export on a machine with a GPU, then `deep doctor` again.');
     }
+    const waits = (tool: unknown): Obj | undefined => (isObj(tool) && isObj(tool.waits) && isObj(tool.waits.download) ? tool.waits.download : undefined);
     const by = (codec: string): string => {
       const tool = (plan.encoders as Obj)[codec];
-      return isObj(tool) ? `${codec} by ${String(tool.name)}@${String(tool.version)}${tool.hardware === true ? ', in hardware' : ''}` : `${codec} by no encode tool on this machine`;
+      const waiting = waits(tool);
+      return isObj(tool) ? `${codec} by ${String(tool.name)}@${String(tool.version)}${tool.hardware === true ? ', in hardware' : ''}${waiting ? `, waiting on its download ${String(waiting.url)}` : ''}` : `${codec} by no encode tool on this machine`;
     };
     const adapter = `${String(plan.adapter.name)}${plan.adapter.software === true ? ', a software adapter beside the core' : ''} through ${String(plan.adapter.backend)}`;
-    const evidenceLine = `an export would draw on ${adapter}; ${by('h264')}, ${by('png_seq')}`;
+    const evidenceLine = `an export would draw on ${adapter}; ${by('h264')}, ${by('png_seq')}, ${by('aac')}`;
+    const download = waits(plan.encoders.h264);
+    if (download) return item('binary_missing', 'warn', evidenceLine, `Fetch ${String(download.url)} (${String(download.bytes)} bytes, SHA-256 ${String(download.sha256)}) to ${String(download.to)}, or export as a PNG sequence (\`video.codec: png_seq\`).`);
     return isObj(plan.encoders.h264)
       ? item('healthy', 'ok', evidenceLine, 'Nothing to do.')
       : item('binary_missing', 'warn', evidenceLine, 'Export as a PNG sequence (`video.codec: png_seq`), or run the export on a machine with an H.264 encode tool.');

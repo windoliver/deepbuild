@@ -22,6 +22,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::drawn::{Frame3, Post3};
 use deep_scene3d_render::exposure::{Kept, Reducer};
+use deep_scene3d_render::inset::paint;
 use deep_scene3d_render::targets::Want;
 use deep_scene3d_render::{draw_offscreen, Planted, Post, Renderer};
 use serde_json::{json, Value};
@@ -111,11 +112,17 @@ pub const BEFORE_CUTAWAY: &str = "visible_picks_before_cutaway";
 pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
 pub const NO_GPU: &str = "gpu_absent";
 pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
-pub const PLANTED: [&str; 10] = [
+pub const IGNORES_RAISED: &str = "export_ignores_raised_errors";
+pub const PLANTED: [&str; 15] = [
     RAISES_VALIDATION,
+    IGNORES_RAISED,
     NO_GPU,
     ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
+    look::KEEPS_LOOK,
+    look::PATCH_IN_HELD,
+    look::BACK_IN_HELD,
+    look::EXPORT_IN_HELD,
     AS_BOXES,
     "visible_px_from_box",
     "visible_at_box_centre",
@@ -298,6 +305,7 @@ pub struct Gpu3 {
     planted: Option<String>,
     /// #1561: Vello GPU and the compositor a drawn look's 2D frames draw through, on this GPU.
     pub(crate) frames2: Option<deep_groups_render::frame2::Frames2>,
+    painting: Option<(String, paint::Paint)>,
 }
 
 impl Gpu3 {
@@ -350,6 +358,7 @@ impl Gpu3 {
             fills: sealed.fills.clone(),
             planted,
             frames2: None,
+            painting: None,
         })
     }
 
@@ -379,12 +388,7 @@ impl Gpu3 {
         // keeps for `targets`, `picks` and `light` are the frame's own, not its labels'.
         let plain = self.offscreen(scene, look, true)?;
         if self.planted.as_deref() == Some(RAISES_VALIDATION) {
-            drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(RAISES_VALIDATION),
-                size: 4,
-                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
-                mapped_at_creation: false,
-            }));
+            self.raise(RAISES_VALIDATION);
         }
         let bytes = over.unwrap_or(plain);
         // #463: the look's operator finish, over the finished frame.
@@ -394,6 +398,63 @@ impl Gpu3 {
             .ok()?;
         deep_gpu::surface::swap_red_blue(&mut bytes);
         Some(bytes)
+    }
+
+    pub(crate) fn paint(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        look: &Look3,
+        scene: &mut Scene,
+    ) -> Result<(), Unfit> {
+        let refused = |r: paint::Refusal| Unfit {
+            code: r.code,
+            path: r.reason,
+        };
+        let items = doc["items"].as_object().into_iter().flatten();
+        let layers: Vec<&Value> = items
+            .map(|(_, item)| item)
+            .filter(|item| item["kind"] == deep_canvas_effects::paint::KIND)
+            .collect();
+        if layers.is_empty() {
+            self.painting = None;
+            return Ok(());
+        }
+        let key = json!([layers, doc["occurrences"]]).to_string();
+        if self.painting.as_ref().is_none_or(|(k, _)| *k != key) {
+            let opened = paint::Paint::open(doc, &Value::Null, None).map_err(refused)?;
+            self.painting = opened.map(|p| (key, p));
+        }
+        let Some((_, painting)) = self.painting.as_mut() else {
+            return Ok(());
+        };
+        let at = paint::At {
+            n: t.max(0) as u64,
+            t,
+            fresh: false,
+            jump: false,
+            read: false,
+            keys: Vec::new(),
+            pictures: true,
+            window: false,
+            timings: false,
+        };
+        let device = self.device.clone();
+        let on_gpu = &mut |job: paint::GpuCall| Ok(job(&device));
+        let write = |_: &[u8]| Err(String::new());
+        painting
+            .frame(on_gpu, &at, look, scene, &write)
+            .map_err(refused)?;
+        Ok(())
+    }
+
+    pub(crate) fn raise(&self, label: &str) {
+        drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: 4,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+            mapped_at_creation: false,
+        }));
     }
 
     pub fn raised(&self) -> Result<(), Unfit> {
@@ -799,15 +860,16 @@ pub fn scene_at(
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
 ) -> Result<Scene, Unfit> {
-    scene_reading(doc, t, palette, sealed, planted, None)
+    scene_with(doc, t, palette, sealed, planted, &mut Labels::new(), None)
 }
 
-pub fn scene_reading(
+pub fn scene_with(
     doc: &Value,
     t: i64,
     palette: &Palette,
     sealed: &deep_canvas::registry::Sealed,
     planted: Option<&str>,
+    labels: &mut Labels,
     assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
 ) -> Result<Scene, Unfit> {
     let mut doc = doc.clone();
@@ -827,7 +889,7 @@ pub fn scene_reading(
     }
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_any(&doc, t, &look, &mut Labels::new(), assets, fills).map_err(|r| Unfit {
+    evaluate_any(&doc, t, &look, labels, assets, fills).map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })
@@ -851,4 +913,54 @@ impl crate::hub::Hub<'_> {
             })
             .as_mut()
     }
+}
+
+pub(crate) fn slot_driven(doc: &serde_json::Value) -> bool {
+    let Some(items) = doc["items"].as_object() else {
+        return false;
+    };
+    let Some(camera) = doc["camera"]
+        .as_str()
+        .and_then(|id| items.get(id))
+        .map(|c| &c["params"])
+    else {
+        return false;
+    };
+    if doc.get("card").is_some()
+        || !camera["position"].is_array()
+        || !camera["target"].is_array()
+        || items.values().any(|item| {
+            item.get("modifiers").is_some()
+                || item.get("skin").is_some()
+                || deep_canvas_scene3d::vars::reads(item)
+                || item.pointer("/params/reveal").is_some()
+                || !matches!(
+                    item["kind"].as_str(),
+                    Some(
+                        "camera@1"
+                            | "group@1"
+                            | "overlay.text@1"
+                            | "spread@1"
+                            | "inset@1"
+                            | "light.sun@1"
+                            | "sky@1"
+                            | "material@1"
+                            | "gpu.material@1"
+                            | "cutaway@1"
+                            | "puff@1"
+                            | "mark.box@1"
+                            | "mark.cylinder@1"
+                            | "mark.sphere@1"
+                            | "slab@1"
+                            | "lathe@1"
+                            | "ball@1"
+                            | "coil@1"
+                            | "tube@1"
+                    )
+                )
+        })
+    {
+        return false;
+    }
+    true
 }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts a real hub and an agent stand-in with its deep mcp under /tmp/dh26-*, as suite 26 does, and the second holds about 150 tool calls open at once, deep_ask and deep_propose among them waiting up to 40 s", "slow": ["tools.test.ts"] }

@@ -18,6 +18,30 @@ use vello_cpu::kurbo::Affine;
 use crate::hub::Hub;
 use crate::snapshot::{self, Drawn, Unfit};
 
+pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
+    deep_canvas_scene3d::inset::refusals(doc)
+        .into_iter()
+        .map(|r| {
+            let code = match r["code"].as_str() {
+                Some("over_budget") => "over_budget",
+                Some("nested_view") => "nested_view",
+                _ => "bad_input",
+            };
+            let ids = r["ids"].as_array().into_iter().flatten();
+            deep_canvas::document::Issue {
+                ids: ids.filter_map(Value::as_str).map(str::to_string).collect(),
+                ..deep_canvas::document::Issue::envelope(
+                    code,
+                    text(&r, "path"),
+                    Value::Null,
+                    &text(&r, "what"),
+                )
+            }
+        })
+        .collect()
+}
+
 /// `doc` with only the 2D items `keep` says: what the 2D raster draws over the 3D frame.
 pub(crate) fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Value {
     let mut out = doc.clone();
@@ -153,13 +177,56 @@ impl Hub<'_> {
         let doc = edged.as_ref().unwrap_or(doc);
         let posed = crate::film::posed(doc, t);
         let doc = posed.as_ref().unwrap_or(doc);
-        let frame = self.evaluate3d(doc, t, size)?;
-        self.gpu3()
-            .and_then(|g| g.draw_layers(frame))
-            .ok_or_else(|| Unfit {
-                code: "gpu_unavailable",
-                path: String::new(),
-            })
+        self.raising_on_export(|hub| {
+            let frame = hub.evaluate3d(doc, t, size)?;
+            #[allow(unused_mut)]
+            let mut layers = hub
+                .gpu3()
+                .and_then(|g| g.draw_layers(frame))
+                .ok_or_else(|| Unfit {
+                    code: "gpu_unavailable",
+                    path: String::new(),
+                })?;
+            #[cfg(feature = "test-export-guards")]
+            if hub.faults(doc, t, "layers") {
+                crate::export::test_guards::magenta(&mut layers.toned);
+                crate::export::test_guards::linear_magenta(&mut layers.color);
+            }
+            Ok(layers)
+        })
+    }
+
+    fn raising<T>(&mut self, draw: impl FnOnce(&mut Self) -> Result<T, Unfit>) -> Result<T, Unfit> {
+        if let Some(gpu) = self.gpu3() {
+            let _ = gpu.raised();
+        }
+        let drawn = draw(self)?;
+        if let Some(gpu) = self.gpu3() {
+            gpu.raised()?;
+        }
+        Ok(drawn)
+    }
+
+    fn raising_on_export<T>(
+        &mut self,
+        draw: impl FnOnce(&mut Self) -> Result<T, Unfit>,
+    ) -> Result<T, Unfit> {
+        match self.scenario.module_planted.as_deref() == Some(crate::scene3d::IGNORES_RAISED) {
+            true => draw(self),
+            false => self.raising(draw),
+        }
+    }
+
+    #[cfg(feature = "test-export-guards")]
+    fn faults(&mut self, doc: &Value, t: i64, draw: &str) -> bool {
+        use crate::export::test_guards::{validation_error_at, VALIDATION_ERROR};
+        let Some(k) = validation_error_at(doc, t) else {
+            return false;
+        };
+        if let Some(gpu) = self.gpu3() {
+            gpu.raise(&format!("{VALIDATION_ERROR} frame {k} {draw}"));
+        }
+        true
     }
 
     /// #231: `doc`'s frame at `t` as the GPU texture its 3D frame is drawn into (BGRA8), for an
@@ -203,8 +270,16 @@ impl Hub<'_> {
         }
         let posed = crate::film::posed(doc, t);
         let doc = posed.as_ref().unwrap_or(doc);
-        let frame = self.evaluate3d(doc, t, size)?;
-        let texture = self.gpu3().and_then(|g| g.draw_texture(&frame));
+        let texture = self.raising_on_export(|hub| {
+            let frame = hub.evaluate3d(doc, t, size)?;
+            let texture = hub.gpu3().and_then(|g| g.draw_texture(&frame));
+            #[cfg(feature = "test-export-guards")]
+            if let Some(texture) = texture.as_ref().filter(|_| hub.faults(doc, t, "texture")) {
+                let gpu = hub.gpu3().expect("it drew the texture");
+                crate::export::test_guards::clear_magenta(gpu.device(), texture);
+            }
+            Ok(texture)
+        })?;
         Ok(texture.map(|texture| (texture, size)))
     }
 
@@ -238,13 +313,7 @@ impl Hub<'_> {
         use crate::scene3d::{Shown, AS_BOXES, BEFORE_CUTAWAY};
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
-        if let Some(gpu) = self.gpu3() {
-            let _ = gpu.raised();
-        }
-        let (rgba, scene) = self.painted3d(doc, t, size)?;
-        if let Some(gpu) = self.gpu3() {
-            gpu.raised()?;
-        }
+        let (rgba, scene) = self.raising(|hub| hub.painted3d(doc, t, size))?;
         self.keep_settled(doc);
         let plant = self.scenario.module_planted.clone();
         let plant = plant.as_deref();
@@ -303,8 +372,28 @@ impl Hub<'_> {
         size: [u16; 2],
         drawing: Option<&crate::frames::Painted>,
     ) -> Result<Vec<u8>, Unfit> {
+        self.raising(|hub| {
+            #[allow(unused_mut)]
+            let mut rgba = hub.framed3d(doc, t, size, drawing)?;
+            #[cfg(feature = "test-export-guards")]
+            if hub.faults(doc, t, "bytes") {
+                crate::export::test_guards::magenta(&mut rgba);
+            }
+            Ok(rgba)
+        })
+    }
+
+    fn framed3d(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+        drawing: Option<&crate::frames::Painted>,
+    ) -> Result<Vec<u8>, Unfit> {
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
+        let disclosed = self.disclosed(doc, t, size)?;
+        let doc = disclosed.as_ref().map_or(doc, |(d, _)| d);
         let (mut rgba, scene) = self.painted3d(doc, t, size)?;
         let shown = crate::shared::drawable(doc);
         let overlays = deep_canvas_scene3d::views::framed(doc);
@@ -375,7 +464,7 @@ impl Hub<'_> {
             let mut sub = deep_canvas_scene3d::views::document(doc, &p);
             sub["size"] = json!([p.rect[2], p.rect[3]]);
             let rect = [p.rect[2], p.rect[3]].map(|v| v.min(u32::from(u16::MAX)) as u16);
-            let picture = self.frame3d(&sub, t, rect, None)?;
+            let picture = self.framed3d(&sub, t, rect, None)?;
             let [r, g, b] = p.border;
             deep_canvas_scene3d::views::lay(&p, &picture, &mut rgba, [w, h], [r, g, b, 255]);
         }

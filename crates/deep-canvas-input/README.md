@@ -15,7 +15,7 @@ The input module, `input@1` (#308; design: Control and input track): controls an
 
 ## What it may import
 
-A canvas module crate. It reaches the core through `deep-canvas` and motion's follow through `deep-canvas-motion`, by crate name only, plus `serde_json`. Its name puts it under `scripts/canvas-lint.mjs`. No GPU crate, no app.
+A canvas module crate. It reaches the core through `deep-canvas` and motion's follow and eases through `deep-canvas-motion`, which its manifest names as optional, by crate name only, plus `serde_json`. Its name puts it under `scripts/canvas-lint.mjs`. No GPU crate, no app.
 
 ## Deviations
 

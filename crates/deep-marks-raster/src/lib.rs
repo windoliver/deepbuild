@@ -451,6 +451,7 @@ pub struct Painted {
     pub status: Option<Arc<StatusDrawing>>,
     pub size: [f64; 2],
     pub camera: Option<deep_canvas_marks::drawn::View>,
+    pub evaluated: Option<(Arc<deep_canvas_motion::program::Program>, i64)>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -653,8 +654,28 @@ impl Renderer {
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
         let theme = deep_canvas_marks::look::document_theme(doc);
-        let palette = look.palette(theme);
-        let status = look.status.as_ref();
+        let palette = &look.palette(theme);
+        let ty = look.type_of(theme);
+        self.prepare_typed(
+            doc,
+            t,
+            (palette, ty),
+            look.status.as_ref(),
+            record,
+            evidence,
+        )
+    }
+
+    pub fn prepare_typed(
+        &mut self,
+        doc: &Map<String, Value>,
+        t: i64,
+        (palette, ty): (&scene::Palette, &scene::Type),
+        status: Option<&deep_canvas_marks::look::Status>,
+        record: &Record,
+        evidence: &(impl Source + ?Sized),
+    ) -> Result<Drawn, Unfit> {
+        let theme = deep_canvas_marks::look::document_theme(doc);
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
@@ -662,8 +683,15 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
-        let frame =
-            scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
+        let frame = scene::frame_planted(
+            doc,
+            &items,
+            (palette, ty),
+            record,
+            1.0,
+            scene::Planted::None,
+        )
+        .or_else(|r| unfit(r.code, r.path))?;
         let marks = scene::status_marks(doc, &items, record, (status, theme), palette)
             .or_else(|r| unfit(r.code, r.path))?;
         let status = Arc::new(modules::status_drawing(
@@ -1053,9 +1081,9 @@ impl Renderer {
                 };
                 let shaped = self.shaper.shape(&Spec {
                     text: &spec.text,
-                    family: role.family(),
-                    fallback: &[],
-                    lang: None,
+                    family: spec.family.unwrap_or(role.family()),
+                    fallback: &spec.fallback,
+                    lang: spec.lang.as_deref(),
                     size: spec.size as f32,
                     weight: spec.weight,
                     line_height: spec.columns_line_height(),
@@ -1108,6 +1136,12 @@ impl Renderer {
                     .keys
                     .get(item)
                     .zip(drawn.pictures.store.as_ref());
+                let whole = match (drawn.images.get(item), still) {
+                    (Some(frame), _) => [u32::from(frame.width()), u32::from(frame.height())],
+                    (None, Some((key, _))) => [key.crop[2], key.crop[3]],
+                    (None, None) => [0, 0],
+                };
+                let tile = (*tile).map(|t| t.sized(whole));
                 // #2039: a nine-part frame draws each part of its cell; any other image, itself.
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
                     let (source, shown, cut) = match (drawn.images.get(item), still) {
@@ -1159,15 +1193,7 @@ impl Renderer {
                     };
                     // #499: a crop (image px) is the part of the picture the box shows.
                     let to = fit.fitted(part.to, shown);
-                    image_at(
-                        ctx,
-                        pixmap.clone(),
-                        sampler,
-                        cut,
-                        to,
-                        part.over,
-                        part.repeat,
-                    );
+                    image_at(ctx, pixmap.clone(), sampler, cut, to, &part);
                 }
                 ctx.set_transform(at);
             }

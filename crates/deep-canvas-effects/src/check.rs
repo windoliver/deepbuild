@@ -38,9 +38,14 @@ pub fn max_fetches(kind: Kind) -> u32 {
     }
 }
 
-/// ns per unit of op weight and per fetch, on the reference Mac (estimates until calibrated).
-pub const NS_PER_UNIT: f64 = 0.0002;
-pub const NS_PER_FETCH: f64 = 0.003;
+/// ns on the reference Mac per op weight unit, fetch, byte a pass writes and compute element run.
+pub const NS_PER_UNIT: f64 = 0.000002;
+pub const NS_PER_FETCH: f64 = 0.00235;
+pub const NS_PER_BYTE: f64 = 0.00148;
+pub const PASS_BYTES_PER_PX: f64 = 8.0;
+pub const NS_PER_ELEMENT_RUN: f64 = 0.0143;
+pub const FBM_OCTAVES_AT_FULL_SPEED: u32 = 2;
+pub const FBM_LATER_OCTAVE_FACTOR: f64 = 3.6;
 
 /// An operator that passed: its steps in evaluation order with every value's type, its class
 /// and its estimate.
@@ -357,25 +362,6 @@ pub fn cell_fields(s: &Step) -> Result<(f64, deep_canvas::steps::Metric), String
             .ok_or("metric is euclidean, manhattan or chebyshev")?,
     };
     Ok((jitter, metric))
-}
-
-/// A `homography@1`'s literal quad: four finite `[x, y]` corners, in the unit square's order
-/// (0, 0), (1, 0), (1, 1), (0, 1).
-pub fn quad_of(v: &Value) -> Result<[[f64; 2]; 4], String> {
-    let corners: Vec<[f64; 2]> = v
-        .as_array()
-        .filter(|a| a.len() == 4)
-        .ok_or("quad is four [x, y] corners")?
-        .iter()
-        .map(|p| {
-            p.as_array()
-                .filter(|a| a.len() == 2)
-                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-                .filter(|p| p.iter().all(|x| x.is_finite()))
-                .ok_or("quad is four [x, y] corners")
-        })
-        .collect::<Result<_, _>>()?;
-    Ok([corners[0], corners[1], corners[2], corners[3]])
 }
 
 fn pick_lane(c: char) -> Option<u8> {
@@ -813,6 +799,7 @@ impl Ctx<'_> {
                 Ty::F32
             }
             "sample" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -832,6 +819,7 @@ impl Ctx<'_> {
             }
             // The level from the gradients given, never from the quad's.
             "sample_grad" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -858,6 +846,7 @@ impl Ctx<'_> {
                 Ty::V(Sc::F32, 4)
             }
             "load" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 let tex = need("tex")?;
                 match lanes(&need("ixy")?) {
                     Some((sc, 2)) if sc.is_int() => {}
@@ -1020,13 +1009,7 @@ impl Ctx<'_> {
                 }
                 int_of("i")?;
                 // An attribute reads whole elements at its packed stride.
-                let lanes = match s.args.get("buf") {
-                    Some(Arg::Ref(b, None)) => match self.op.inputs.get(b).map(|i| &i.from) {
-                        Some(From::Attribute { lanes, .. }) => *lanes,
-                        _ => 1,
-                    },
-                    _ => 1,
-                };
+                let lanes = self.input_of(s, "buf").map_or(1, |i| i.from.lanes());
                 Ty::V(sc, lanes)
             }
             "discard_if" => {
@@ -1051,7 +1034,8 @@ impl Ctx<'_> {
         } else {
             1
         };
-        self.cost(id, def, &args, &out, trips * octaves);
+        let def = self.costed(name, s, def);
+        self.cost(id, &def, &args, &out, trips * octaves);
         self.track_affine(id, name, s);
         Ok(vec![(None, out)])
     }
@@ -1432,9 +1416,6 @@ impl Ctx<'_> {
         trips: u32,
         divergent: bool,
     ) -> Result<Vec<String>, Issue> {
-        if let Some(why) = step_limit(steps.keys()) {
-            return Err(Issue::at_path("operator_limit", "steps", why));
-        }
         let accs = self.accs.last().cloned().unwrap_or_default();
         // What a step reads among these steps: an accumulator's name means the accumulator.
         let reads = |s: &Step| -> BTreeSet<String> {
@@ -1537,7 +1518,9 @@ fn input_class(from: &From) -> Class {
         | From::Asset(_)
         | From::Storage { .. }
         | From::Column { .. }
-        | From::Attribute { .. } => Class::Exact,
+        | From::Attribute { .. }
+        | From::Array { .. }
+        | From::Layers(_) => Class::Exact,
     }
 }
 
@@ -1579,7 +1562,10 @@ fn reads_of(
 
 mod inner;
 pub use inner::*;
+mod layers;
 mod procedural;
+mod quad;
+pub use quad::quad_of;
 
 /// Reads and checks an operator's JSON.
 pub fn read_and_check(v: &Value) -> Result<Checked, Vec<Issue>> {

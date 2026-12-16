@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/export/page.rs": [
+    {
+      "find": [
+        "        files.insert(\"player/player.js\".into(), write::PLAYER_JS.into());"
+      ],
+      "wrong": [
+        "        files.insert(\"player/player.js\".into(), [write::PLAYER_JS, \" \".repeat(100_000).as_str()].concat().into_bytes());"
+      ]
+    }
+  ]
+}

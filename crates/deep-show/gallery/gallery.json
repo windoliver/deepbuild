@@ -15,6 +15,25 @@
       ]
     },
     {
+      "file": "energy-book.json",
+      "hash": "c7dedeafef3b121b1c4e2f721bf7a28ce1a219ead2d4ae429437577924f116e8",
+      "title": "Every Joule: an illustrated 3D pop-up book about energy with a prediction, a falling book and eight glass jars",
+      "steps": 1680,
+      "words": [
+        "book",
+        "interactive",
+        "pop-up",
+        "energy",
+        "lesson",
+        "stores",
+        "classroom",
+        "science",
+        "physics",
+        "kids",
+        "experiment"
+      ]
+    },
+    {
       "file": "data-story.json",
       "hash": "45eb70120d12261cb5210c96c398f31b031ae3d1d5cb8b899dd3ac18fdedbf5b",
       "title": "Data story: three bars",
@@ -57,6 +76,83 @@
         "game"
       ],
       "source": "net-rally.wat"
+    },
+    {
+      "file": "arena-controller.json",
+      "hash": "21d64600e6180ad74e2b8171ec53568d2f21f38dd85d37b311d568e0caddc82b",
+      "title": "Logic: an arena controller over the level's static shapes",
+      "steps": 480,
+      "words": [
+        "arena",
+        "controller",
+        "character",
+        "capsule",
+        "static",
+        "shapes",
+        "climb",
+        "wall",
+        "coyote",
+        "buffer",
+        "jump",
+        "arc",
+        "logic",
+        "game"
+      ],
+      "source": "arena-controller.wat"
+    },
+    {
+      "file": "paint-stamp.json",
+      "hash": "1d9a3a5ba4ef9fb4bca4b20614b5492a155103e526632497ba2d25b6936327e4",
+      "title": "Logic: a paint stamp that claims its cells in rings",
+      "steps": 120,
+      "words": [
+        "paint",
+        "stamp",
+        "rings",
+        "grid",
+        "split",
+        "steps",
+        "ceiling",
+        "share",
+        "logic",
+        "game"
+      ],
+      "source": "paint-stamp.wat"
+    },
+    {
+      "file": "arena-match.json",
+      "hash": "1b166e7fdcc70d900a85729726e757b482732644460a106f7dba9990c53f7963",
+      "title": "Net: a two-seat arena match at its rollback window",
+      "steps": 1200,
+      "words": [
+        "rollback",
+        "window",
+        "lockstep",
+        "net.budget",
+        "match",
+        "arena",
+        "two-seat",
+        "net",
+        "game"
+      ],
+      "source": "arena-match.wat"
+    },
+    {
+      "file": "shot-spread.json",
+      "hash": "63eaec2607aab6e224cc7cf59319db424a195a85c58ba6af9648b957d2ffad81",
+      "title": "Logic: each shot's spread keyed by its seat and number",
+      "steps": 240,
+      "words": [
+        "shot",
+        "spread",
+        "rolls",
+        "seat",
+        "seed",
+        "random",
+        "logic",
+        "game"
+      ],
+      "source": "shot-spread.wat"
     },
     {
       "file": "figure.json",
@@ -974,7 +1070,7 @@
     },
     {
       "file": "logic_19_dash.json",
-      "hash": "9eca446ad28ab0b45962caac885a9e0bddbe1a326105012d2d2b9a3a77771304",
+      "hash": "b08ab0311eeae651458894a2e2187c690c0d164555ab8c5d11f97335fb001531",
       "title": "Dash: run the corridor round its corner",
       "steps": 720,
       "words": [
@@ -990,7 +1086,7 @@
       "golden": {
         "step": 300,
         "deep_hash": {
-          "game": "e7d4bfbdaec9b1e7"
+          "game": "02d23ba8b2f5240f"
         },
         "frame": "d7ac391a66c88ff9391179a4f57a72ca3cda5ac60ccd89a9989846f201589f8c",
         "regression_only": true
@@ -1057,6 +1153,86 @@
             "noise": [
               [
                 3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_21_volts.json",
+      "hash": "4440e1cac1e76219bdbc85b081e1bbe1aeba3b2e538952fe7f5242560177d647",
+      "title": "Volts: put the mains on the landing",
+      "steps": 720,
+      "words": [
+        "volts",
+        "phasor",
+        "board",
+        "changeover",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_21_volts.wat",
+      "name": "logic_21_volts",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "1a535032e3e405bc"
+        },
+        "frame": "8aaf98311c8524963f08576e5b34ad2c802f112269616bdd8489e52b00916e48",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "lit",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stairs": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "logic_22_dig.json",
+      "hash": "1f08e4f573c3d9b022728941b02de05ab2968b79fc457bd568f7e7fcad27b2a2",
+      "title": "Dig: cut a channel from the lake",
+      "steps": 720,
+      "words": [
+        "dig",
+        "channel",
+        "tiles",
+        "terrain",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_22_dig.wat",
+      "name": "logic_22_dig",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "448a5413785f2bcd"
+        },
+        "frame": "044f7c7f5b10a5cddf0dffc9eeec3ab13ea5dffcac3ff2258068b53e259ebbd6",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far side",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dig": [
+              [
+                1,
                 1
               ]
             ]
@@ -1397,6 +1573,1427 @@
           }
         }
       }
+    },
+    {
+      "file": "marks2d_07_panel.json",
+      "hash": "1e712516537f3992bb422ef49b4d5f70fbe603002c36d4b94876e906118fc513",
+      "title": "Panel: snap when the frame fills its mark",
+      "steps": 720,
+      "words": [
+        "panel",
+        "frame",
+        "nine",
+        "patch",
+        "stretch",
+        "game",
+        "ladder"
+      ],
+      "source": "marks2d_07_panel.wat",
+      "name": "marks2d_07_panel",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "3b24d684c53fc27f"
+        },
+        "frame": "94eed326c72757010b0a4dd8f3d7444b22f1136f2840df37b357acd57088ddc1",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "snap": [
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_01_greenhouse.json",
+      "hash": "d069176d4b0963ef7cbf9e6b7fa8bfff36400da958ce305213859a5c35e305d4",
+      "title": "Greenhouse: grow the vine along the trellis",
+      "steps": 720,
+      "words": [
+        "greenhouse",
+        "toggle",
+        "choice",
+        "stages",
+        "slider",
+        "ladder"
+      ],
+      "source": "input_01_greenhouse.wat",
+      "name": "input_01_greenhouse",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "93824929edb553a8"
+        },
+        "frame": "5f84baf6dcaff59d6c75b3fc486a1e2f6529eea6ae9f20ae6d3e79c74cfb93c3",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "lamp": [
+              [
+                1,
+                1
+              ]
+            ],
+            "water": [
+              [
+                1.5,
+                5
+              ]
+            ],
+            "crop": [
+              [
+                2,
+                2
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_02_safe.json",
+      "hash": "881251c79adada0d9b40f305fcbe551f4dd923e49868f9f4f17a7ece682a1761",
+      "title": "Safe: turn the dial to the notch, slide the bolt, open",
+      "steps": 720,
+      "words": [
+        "safe",
+        "dial",
+        "turn",
+        "drag",
+        "hover",
+        "ladder"
+      ],
+      "source": "input_02_safe.wat",
+      "name": "input_02_safe",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "7ee7e2a040edf25a"
+        },
+        "frame": "8147456efd27ad96bf6e20903b5933568b973eb7b7861276def87e6842907fa6",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dial": [
+              [
+                1,
+                210
+              ]
+            ],
+            "bolt": [
+              [
+                2,
+                1
+              ]
+            ],
+            "open": [
+              [
+                3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_03_rover.json",
+      "hash": "c5ee8931db89fe39604df8ab6d0503fefe3db5ae0340ada2e4589e1f59808d65",
+      "title": "Rover: drive to the flag with a stick and a gearbox",
+      "steps": 720,
+      "words": [
+        "rover",
+        "stick",
+        "actions",
+        "scroll",
+        "transport",
+        "ladder"
+      ],
+      "source": "input_03_rover.wat",
+      "name": "input_03_rover",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "4329e8abc93f9b31"
+        },
+        "frame": "724d1a6737276cef245b57ae6f4d11bfb1fbb5b3b37da994f5a7d246db403b3b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "gear": [
+              [
+                0.5,
+                4
+              ]
+            ],
+            "drive": [
+              [
+                1,
+                {
+                  "stick": "left",
+                  "x": 64,
+                  "y": 0
+                }
+              ],
+              [
+                3,
+                {
+                  "stick": "left",
+                  "x": 0,
+                  "y": 0
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "input_04_signal.json",
+      "hash": "e89d24991fa8c55c431e239c452edbf0653cff051c8a572880431c87ded568f8",
+      "title": "Signal: power the gate and type the word",
+      "steps": 720,
+      "words": [
+        "signal",
+        "text",
+        "device",
+        "midi",
+        "point",
+        "ladder"
+      ],
+      "source": "input_04_signal.wat",
+      "name": "input_04_signal",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "23993998fde0896d"
+        },
+        "frame": "a76218fbaadfb5ce8dbf7d120cf49badd15ab837a345b174b72336e1dfd2ead5",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "level": [
+              [
+                1,
+                110
+              ]
+            ],
+            "word": [
+              [
+                2,
+                "open"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_01_harvest.json",
+      "hash": "b8b9318265fb2e562a420f6cc706f63590929850888dc1c371e441da0b3f83cc",
+      "title": "Harvest: water the three rows until all are ripe",
+      "steps": 720,
+      "words": [
+        "harvest",
+        "bars",
+        "scale",
+        "axis",
+        "chart",
+        "ladder"
+      ],
+      "source": "data_01_harvest.wat",
+      "name": "data_01_harvest",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "35a73baaf3ff16db"
+        },
+        "frame": "1396d081ed4a8a61368649c62633cf6652dc6043dcdbc2f789266e49be53c5c2",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "beans": [
+              [
+                1,
+                1
+              ],
+              [
+                1.2,
+                1
+              ],
+              [
+                1.4,
+                1
+              ],
+              [
+                1.6,
+                1
+              ]
+            ],
+            "corn": [
+              [
+                2,
+                1
+              ],
+              [
+                2.2,
+                1
+              ],
+              [
+                2.4,
+                1
+              ],
+              [
+                2.6,
+                1
+              ]
+            ],
+            "peas": [
+              [
+                3,
+                1
+              ],
+              [
+                3.2,
+                1
+              ],
+              [
+                3.4,
+                1
+              ],
+              [
+                3.6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_02_hexes.json",
+      "hash": "89f141b2b51e0811555ee6bc9576b1ad5d2afee12663d81b877984ec98a8224f",
+      "title": "Hexes: claim the whole board with two seeds",
+      "steps": 720,
+      "words": [
+        "hexes",
+        "hex",
+        "board",
+        "tiles",
+        "atlas",
+        "ladder"
+      ],
+      "source": "data_02_hexes.wat",
+      "name": "data_02_hexes",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "6e56ea10b66256e1"
+        },
+        "frame": "4b77cf1902524939edeb360879a227b593839c98cecb0962c69ab1f2451109a5",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "next": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.7,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.1,
+                1
+              ],
+              [
+                1.7,
+                1
+              ],
+              [
+                1.9,
+                1
+              ]
+            ],
+            "plant": [
+              [
+                1.4,
+                1
+              ],
+              [
+                2.2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_03_spread.json",
+      "hash": "dd71782b18f569f012ce8137d1ca70094f49e3631b9cf88d3a6ef236fa37bc23",
+      "title": "Spread: plant the meadow before the weeds take it",
+      "steps": 720,
+      "words": [
+        "spread",
+        "territory",
+        "grid",
+        "minimap",
+        "cells",
+        "ladder"
+      ],
+      "source": "data_03_spread.wat",
+      "name": "data_03_spread",
+      "golden": {
+        "step": 360,
+        "deep_hash": {
+          "game": "7fb084a7727034de"
+        },
+        "frame": "b3164bad9754e813bd0ce45302b2e1fc6fd514dbae46fda8c11778b1ae8a89bb",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spot": [
+              [
+                0.4,
+                3
+              ],
+              [
+                0.9,
+                8
+              ],
+              [
+                1.4,
+                13
+              ]
+            ],
+            "plant": [
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                1.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_04_whirl.json",
+      "hash": "b0bef1d494f9665b4f79e7c0b54da4733e28272b894329b27d20940dcd2f196d",
+      "title": "Whirl: row out of the whirlpool to the dock",
+      "steps": 720,
+      "words": [
+        "whirl",
+        "current",
+        "vector",
+        "field",
+        "flow",
+        "ladder"
+      ],
+      "source": "data_04_whirl.wat",
+      "name": "data_04_whirl",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "277dfb6c83813871"
+        },
+        "frame": "9c0b8021eb921a7e399f4ae883bf443791deed416a6782b52be39505ed52b926",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "row": [
+              [
+                5,
+                1
+              ],
+              [
+                5.1,
+                1
+              ],
+              [
+                5.2,
+                1
+              ],
+              [
+                5.3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "data_05_saddle.json",
+      "hash": "b5aca644ca7edab523ef0a6df079cdfdf205c1a4929abd89e36089ec067c4be8",
+      "title": "Saddle: walk down to where the slope goes flat",
+      "steps": 720,
+      "words": [
+        "saddle",
+        "axes",
+        "slope",
+        "surface",
+        "ladder"
+      ],
+      "source": "data_05_saddle.wat",
+      "name": "data_05_saddle",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "c273a15ce090c733"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "left": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.7,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.1,
+                1
+              ],
+              [
+                1.3,
+                1
+              ],
+              [
+                1.5,
+                1
+              ]
+            ],
+            "ahead": [
+              [
+                2,
+                1
+              ],
+              [
+                2.2,
+                1
+              ],
+              [
+                2.4,
+                1
+              ],
+              [
+                2.6,
+                1
+              ],
+              [
+                2.8,
+                1
+              ],
+              [
+                3,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_01_hop.json",
+      "hash": "f3ef3309d431a10309cce0b135a692cbb5854be366ec13ceb4e818a5c549dd4d",
+      "title": "Hop: cross the pond pad by pad",
+      "steps": 720,
+      "words": [
+        "hop",
+        "frog",
+        "clip",
+        "ease",
+        "spring",
+        "occurrence",
+        "ladder"
+      ],
+      "source": "motion_01_hop.wat",
+      "name": "motion_01_hop",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "8287944e414d9822"
+        },
+        "frame": "a15c12d6976807dbbe609b3bf8842a21d7bfe702c3f74f562e9b0af55139be08",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "hop": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_02_lanterns.json",
+      "hash": "8593a4905f4c7f77f08afc0a81567556b962a650e35014497ff17a0118e473ee",
+      "title": "Lanterns: light the festival line",
+      "steps": 720,
+      "words": [
+        "lanterns",
+        "cues",
+        "stagger",
+        "sway",
+        "glow",
+        "ladder"
+      ],
+      "source": "motion_02_lanterns.wat",
+      "name": "motion_02_lanterns",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "3667c281eb0d08dd"
+        },
+        "frame": "931bc14b22b1b8757d7fa2ff3332da7cbbc55af4ddb78ea2da98cc25bf686600",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "light": [
+              [
+                4,
+                1
+              ],
+              [
+                4.6,
+                1
+              ],
+              [
+                5.2,
+                1
+              ],
+              [
+                5.8,
+                1
+              ],
+              [
+                6.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_03_crane.json",
+      "hash": "6ac8517dd1c2a663d1eb20713ab4abaf92462f470451956706e8bfff210caff3",
+      "title": "Crane: stack the crates on the pallet",
+      "steps": 720,
+      "words": [
+        "crane",
+        "crates",
+        "arrange",
+        "bounce",
+        "shake",
+        "ladder"
+      ],
+      "source": "motion_03_crane.wat",
+      "name": "motion_03_crane",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "72d28c0250a849a4"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "drop": [
+              [
+                1.5,
+                1
+              ],
+              [
+                2.25,
+                1
+              ],
+              [
+                3.75,
+                1
+              ],
+              [
+                5.25,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "motion_04_bloom.json",
+      "hash": "5b70062b58fcf1857ea168d45a9b6ff2fae8646ea7fb3f0e970deae22fe6474f",
+      "title": "Bloom: water the seed into a flower",
+      "steps": 720,
+      "words": [
+        "bloom",
+        "flower",
+        "morph",
+        "path",
+        "rain",
+        "ladder"
+      ],
+      "source": "motion_04_bloom.wat",
+      "name": "motion_04_bloom",
+      "golden": {
+        "step": 420,
+        "deep_hash": {
+          "game": "257f1dc46e8026ed"
+        },
+        "frame": "c33a0d4c701482dfe8457b2670122b029ed18ffb306851bd7ca13887897bd768",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "water": [
+              [
+                1,
+                1
+              ],
+              [
+                1.3,
+                1
+              ],
+              [
+                1.6,
+                1
+              ],
+              [
+                1.9,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                4.3,
+                1
+              ],
+              [
+                4.6,
+                1
+              ],
+              [
+                4.9,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_01_dungeon.json",
+      "hash": "e00c6ed2dfd5896d0b632a1747f2b668fd38a84245b410fb6819941a1388a2f2",
+      "title": "Dungeon: run the corridors down to the stairs",
+      "steps": 900,
+      "words": [
+        "dungeon",
+        "roguelike",
+        "glyphs",
+        "grid",
+        "cells",
+        "game",
+        "ladder"
+      ],
+      "source": "cells_01_dungeon.wat",
+      "name": "cells_01_dungeon",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "f8ec9f7b07f5bcf3"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "right": [
+              [
+                1.0,
+                1
+              ],
+              [
+                3.8,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7.4,
+                1
+              ],
+              [
+                8.5,
+                1
+              ]
+            ],
+            "down": [
+              [
+                2.0,
+                1
+              ],
+              [
+                3.3,
+                1
+              ],
+              [
+                6.8,
+                1
+              ],
+              [
+                10.0,
+                1
+              ]
+            ],
+            "left": [
+              [
+                2.5,
+                1
+              ],
+              [
+                10.8,
+                1
+              ]
+            ],
+            "up": [
+              [
+                4.8,
+                1
+              ],
+              [
+                7.9,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_02_garden.json",
+      "hash": "864b2353add78dd1aeed0ad3cc9b3ce91db13b7e519d41635d65202895e89f41",
+      "title": "Garden: seed the Life field until the colony thrives",
+      "steps": 900,
+      "words": [
+        "life",
+        "automaton",
+        "colony",
+        "grid",
+        "cells",
+        "simulation",
+        "ladder"
+      ],
+      "source": "cells_02_garden.wat",
+      "name": "cells_02_garden",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "6880e58d1475fb68"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spot": [
+              [
+                0.5,
+                10
+              ],
+              [
+                1.5,
+                34
+              ]
+            ],
+            "plant": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_03_snake.json",
+      "hash": "829ddcfda6d39d6aa58ca8b8c1f07ab4537bd4bafb9456fc4c5e607814b39004",
+      "title": "Snake: steer the snake to the fruit and grow",
+      "steps": 720,
+      "words": [
+        "snake",
+        "fruit",
+        "grid",
+        "cells",
+        "arcade",
+        "game",
+        "ladder"
+      ],
+      "source": "cells_03_snake.wat",
+      "name": "cells_03_snake",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "a6e749e815f9331a"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "up": [
+              [
+                2.067,
+                1
+              ],
+              [
+                4.333,
+                1
+              ]
+            ],
+            "right": [
+              [
+                2.333,
+                1
+              ],
+              [
+                3.933,
+                1
+              ]
+            ],
+            "down": [
+              [
+                3.4,
+                1
+              ],
+              [
+                8.067,
+                1
+              ]
+            ],
+            "left": [
+              [
+                5.0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_04_flood.json",
+      "hash": "af5d203108a6994078e41c0e56e640dabe0d82a2251368418a177e5aa1d56bbb",
+      "title": "Flood: fill the board with one color from the corner",
+      "steps": 720,
+      "words": [
+        "flood",
+        "fill",
+        "colors",
+        "puzzle",
+        "grid",
+        "cells",
+        "ladder"
+      ],
+      "source": "cells_04_flood.wat",
+      "name": "cells_04_flood",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "135881aeb7200951"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "blue": [
+              [
+                1.0,
+                1
+              ],
+              [
+                6.0,
+                1
+              ]
+            ],
+            "yellow": [
+              [
+                1.5,
+                1
+              ],
+              [
+                4.0,
+                1
+              ],
+              [
+                7.5,
+                1
+              ]
+            ],
+            "magenta": [
+              [
+                2.0,
+                1
+              ],
+              [
+                3.0,
+                1
+              ],
+              [
+                5.0,
+                1
+              ],
+              [
+                8.0,
+                1
+              ]
+            ],
+            "green": [
+              [
+                2.5,
+                1
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7.0,
+                1
+              ]
+            ],
+            "red": [
+              [
+                3.5,
+                1
+              ],
+              [
+                6.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_01_forge.json",
+      "hash": "6ce0c4525a3a6189169a7970e5208f084794e22a4a6310839cf35def4ca998a0",
+      "title": "Forge: pump the bellows until the ingot glows",
+      "steps": 720,
+      "words": [
+        "forge",
+        "bellows",
+        "ingot",
+        "material",
+        "ladder"
+      ],
+      "source": "effects_01_forge.wat",
+      "name": "effects_01_forge",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "da024d4b9b90c390"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "pump": [
+              [
+                1,
+                1
+              ],
+              [
+                1.4,
+                1
+              ],
+              [
+                1.8,
+                1
+              ],
+              [
+                2.2,
+                1
+              ],
+              [
+                2.6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_02_dusk.json",
+      "hash": "679fdb6f24814927842007e5e1f2a67137edb318b51e01972d3737d7d5cfb8dc",
+      "title": "Dusk: herd the sheep into the pen before night falls",
+      "steps": 720,
+      "words": [
+        "dusk",
+        "sheep",
+        "pen",
+        "pass",
+        "night"
+      ],
+      "source": "effects_02_dusk.wat",
+      "name": "effects_02_dusk",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "35c242e29b958bfe"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "herd": [
+              [
+                1,
+                1
+              ],
+              [
+                1.8,
+                1
+              ],
+              [
+                2.6,
+                1
+              ],
+              [
+                3.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_03_graffiti.json",
+      "hash": "7ac07ab3bad782b8f66e95848af8c5fcacdb6e4eba43d14c2578b728bd0caec8",
+      "title": "Graffiti: spray every stretch of the wall",
+      "steps": 720,
+      "words": [
+        "graffiti",
+        "spray",
+        "wall",
+        "paint",
+        "splat"
+      ],
+      "source": "effects_03_graffiti.wat",
+      "name": "effects_03_graffiti",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "e71e5ad33452b0b5"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spray_key": [
+              [
+                0.3,
+                1
+              ],
+              [
+                0.6,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.2,
+                1
+              ],
+              [
+                1.6,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                2.4,
+                1
+              ],
+              [
+                2.8,
+                1
+              ],
+              [
+                3.3,
+                1
+              ],
+              [
+                3.8,
+                1
+              ],
+              [
+                4.3,
+                1
+              ],
+              [
+                4.8,
+                1
+              ],
+              [
+                5.4,
+                1
+              ],
+              [
+                6,
+                1
+              ],
+              [
+                6.6,
+                1
+              ],
+              [
+                7.2,
+                1
+              ],
+              [
+                7.8,
+                1
+              ],
+              [
+                8.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_04_aurora.json",
+      "hash": "d702bfef89b7cb6e51c0a4c392abf71c5340066b346b25e66cc4fcf1fcda5c9e",
+      "title": "Aurora: photograph the northern lights at their brightest",
+      "steps": 720,
+      "words": [
+        "aurora",
+        "night",
+        "photo",
+        "compute",
+        "pass"
+      ],
+      "source": "effects_04_aurora.wat",
+      "name": "effects_04_aurora",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "20fa534e18651aa4"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "shutter": [
+              [
+                2,
+                1
+              ],
+              [
+                6,
+                1
+              ],
+              [
+                10,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [
@@ -1429,6 +3026,11 @@
       "file": "tiles.md",
       "name": "tiles",
       "title": "Tiles: an atlas tile set's cells by number, and the mode that shows them"
+    },
+    {
+      "file": "lesson.md",
+      "name": "lesson",
+      "title": "Interactive 3D pop-up book lesson on energy with shots and taps"
     }
   ],
   "batches": {

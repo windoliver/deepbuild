@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "  const keep = params.keep === undefined ? undefined : keptOf(params.keep, inputs.keep);"
+      ],
+      "wrong": [
+        "  const keep = undefined;"
+      ]
+    }
+  ]
+}

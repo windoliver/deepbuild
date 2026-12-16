@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bones, coverage, hulls } from './check/mesh.mjs';
+import { inventory } from './check/inventory.mjs';
 import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
@@ -8,7 +11,8 @@ import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 import { drainageHolds, volumeHolds } from './check/erode.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
-import { coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds } from './check/pixel.mjs';
+import { plausibleHolds } from './check/material.mjs';
+import { atlasTiles, coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds, seamsHold, type Seams, type Tile } from './check/pixel.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -327,7 +331,7 @@ const CONVERT_FIXTURES = [
   { name: 'lwo-cube', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('cube.lwo') }, expect: {}, rows: contents(['object', 'cube'], ['material', 'Red'], ['material', 'Blue']) },
   { name: 'mdd-block', params: { from: 'mdd', to: 'glb', onto: sha('block.glb') }, inputs: { file: at('block.mdd'), onto: [fixture('block.glb')] }, expect: {}, rows: contents(['clip', 'mdd']) },
   { name: 'vtk-sheet', params: { from: 'vtk', to: 'glb' }, inputs: { file: at('sheet.vtk') }, expect: {}, rows: contents(['object', 'sheet']) },
-  { name: 'abc-cloth', params: { from: 'abc', to: 'glb' }, inputs: { file: at('cloth.abc') }, expect: {}, rows: contents(['object', '/cloth/clothShape'], ['object', '/strand'], ['object', '/dust']) },
+  { name: 'abc-cloth', params: { from: 'abc', to: 'glb' }, inputs: { file: at('cloth.abc') }, expect: {}, rows: contents(['object', '/cloth/clothShape'], ['attribute', '/cloth/clothShape/uv'], ['object', '/strand'], ['object', '/dust']) },
   { name: 'dae-robot-arm', params: { from: 'dae', to: 'glb' }, inputs: { file: at('robot-arm.dae') }, expect: {}, rows: unheld('kinematics_model arm_kinematics', 'articulated_system arm_system', 'joint shoulder') },
   { name: 'kmz-crate', params: { from: 'kmz', to: 'glb' }, inputs: { file: at('crate.kmz') }, expect: {} },
   { name: '3mf-cube', params: { from: '3mf', to: 'glb' }, inputs: { file: at('cube.3mf') }, expect: {}, rows: unheld('print setting Metadata/print_profile.config') },
@@ -357,6 +361,7 @@ async function outsideJobs(deep: any): Promise<void> {
   await deep.registerCheck('convert.units', meshCheck('convert.units', (p, s) => unitsHold(p, outputs(s))));
   await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
   await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
+  await deep.registerCheck('asset.inventory', meshCheck('asset.inventory', (_p, s) => inventory(bytes(s.job?.inputs?.file), bytes(s.outputs?.report))));
   await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {
     let found: string[];
     try { found = imports(spec); } catch (e) { found = [`asset.import: the check can't read the import: ${e instanceof Error ? e.message : String(e)}`]; }
@@ -413,6 +418,7 @@ const ATLAS = object({
   cell: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4096 }, minItems: 2, maxItems: 2 },
   padding: { type: 'integer', minimum: 0, maximum: 64, default: 1 },
   size: { type: 'integer', minimum: 1, maximum: 4096 },
+  keep: SHA,
 }, ['inputs', 'cell', 'size']);
 const TRANSITIONS = object({
   bases: { type: 'object', propertyNames: { pattern: CLASS.pattern }, additionalProperties: SHA },
@@ -429,13 +435,23 @@ const SPRITE = object({
   frames: { type: 'integer', minimum: 1, maximum: 255, default: 1 },
   seed: U64,
 }, ['kind', 'cell', 'palette', 'seed']);
+const ROWS = object({
+  palette: PALETTE,
+  cell: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2 },
+  legend: { type: 'object', propertyNames: { pattern: '^[ -~]$' }, additionalProperties: { oneOf: [{ type: 'integer', minimum: 0, maximum: 255 }, { type: 'string', enum: ['none'] }] } },
+  frames: { type: 'array', minItems: 1, items: { type: 'array', items: { type: 'string' } } },
+  ground: { oneOf: [{ type: 'string', enum: ['all', 'none'] }, { type: 'array', items: { type: 'integer', minimum: 1, maximum: 65535 } }] },
+}, ['palette', 'cell', 'legend', 'frames']);
+const KEY_ROWS = { palette: 'dawn16', cell: [8, 8], legend: { '.': 'none', o: 9, '#': 1 }, frames: [['..ooo...', '.o...o..', '.o...o..', '..ooo...', '...o....', '...oo...', '...o....', '...oo#..']] };
 const PNG = { media: 'image/png' };
+const PALETTES = { palette: { ...JSON_FILE, many: true } };
 const isPng = (b: Buffer): boolean => b.subarray(1, 4).toString('latin1') === 'PNG';
 const jsonOf = (v: unknown): any => JSON.parse(bytes(v).toString('utf8'));
 
 function pixelAssets(s: Spec): { name: string; bytes: Buffer; frame?: number }[] {
   const frame = (n: string): number | undefined => (/^frame\.\d+$/.test(n) ? Number(n.slice(6)) + 1 : undefined);
-  return Object.entries(s.outputs ?? {}).map(([name, v]) => ({ name, bytes: bytes(v), frame: frame(name) })).filter((a) => isPng(a.bytes))
+  const pngs = Object.entries(s.outputs ?? {}).map(([name, v]) => ({ name, bytes: bytes(v), frame: frame(name) })).filter((a) => isPng(a.bytes));
+  return (pngs.some((a) => a.frame !== undefined) ? pngs.filter((a) => a.frame !== undefined) : pngs)
     .sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map(({ frame: f, ...a }) => (f === undefined ? a : { ...a, frame: f }));
 }
@@ -445,33 +461,82 @@ function basesOf(p: Record<string, unknown>, s: Spec): Record<string, Buffer> {
   return Object.fromEntries(Object.entries(p.bases as Record<string, string>).map(([c, h]) => [c, bySha.get(h) ?? Buffer.alloc(0)]));
 }
 
+function seamsOf(p: Record<string, unknown>, s: Spec): Seams {
+  if (typeof p.atlas === 'string') {
+    const tiles = atlasTiles(bytes(s.job?.inputs?.atlas), jsonOf(s.job?.inputs?.index), { cell: p.cell as [number, number], padding: Number(p.padding ?? 1) });
+    return seamsHold(tiles, { bases: p.bases as string[], wrap: p.wrap ?? 'both', pairs: (p.pairs ?? []) as string[][], rules: p.rules });
+  }
+  const bases = basesOf(p, s);
+  const rows = s.outputs?.tiles ? jsonOf(s.outputs.tiles) as { name: string }[] : [];
+  const tiles: Record<string, Tile> = { ...bases, ...Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])) };
+  return seamsHold(tiles, { bases: Object.keys(bases), wrap: 'both', pairs: p.pairs as string[][], rules: p.rules });
+}
+
+async function stored(deep: any, images: Record<string, Buffer>): Promise<void> {
+  if (!Object.keys(images).length) return;
+  const dir = mkdtempSync(join(fileURLToPath(new URL('.', import.meta.url)), '.seams-'));
+  try {
+    for (const [hash, png] of Object.entries(images)) {
+      writeFileSync(join(dir, `${hash}.png`), png);
+      await deep.evidence.put(join(dir, `${hash}.png`));
+    }
+  } catch {
+    return;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function seamsCheck(deep: any) {
+  return async (spec: Spec) => {
+    let held: Seams;
+    try {
+      if (!spec?.job?.params) throw Error('the job\'s params are missing');
+      held = seamsOf(spec.job.params, spec);
+    } catch (e) {
+      held = { failures: [`tiles.seams: the check can't read the job: ${e instanceof Error ? e.message : String(e)}`], notices: [], readings: {}, evidence: {} };
+    }
+    await stored(deep, held.evidence);
+    return { ...verdict('tiles.seams', held.failures, held.readings), evidence: Object.keys(held.evidence), readout: held.notices };
+  };
+}
+
 async function pixelJobs(deep: any): Promise<void> {
   await deep.registerCheck('pixel.grid', meshCheck('pixel.grid', (p, s) => {
     const grid = (p.pixel ?? p) as { palette: unknown; cell: number };
-    return gridHolds(pixelAssets(s), grid.palette, grid.cell);
+    return gridHolds(pixelAssets(s), grid.palette, grid.cell, all(s.job?.inputs?.palette ?? []));
   }));
-  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1 })));
+  await deep.registerCheck('sprite.frames', meshCheck('sprite.frames', (p, s) => framesHold(bytes(s.outputs?.sprite), p.palette, { loop: Number(p.frames ?? 1) > 1, palettes: all(s.job?.inputs?.palette ?? []), ground: s.outputs?.clip ? jsonOf(s.outputs.clip).ground : undefined, blink_max: 1 })));
   await deep.registerCheck('tiles.coverage', meshCheck('tiles.coverage', (p, s) => coverageHolds(jsonOf(s.outputs?.tiles), p.rules, p.pairs as string[][])));
+  await deep.registerCheck('tiles.seams', seamsCheck(deep));
   await deep.registerCheck('tiles.transitions.edges', meshCheck('tiles.transitions.edges', (p, s) => {
     const rows = jsonOf(s.outputs?.tiles) as { name: string }[];
     return edgesHold(basesOf(p, s), Object.fromEntries(rows.map((r) => [r.name, bytes(s.outputs?.[`tile.${r.name}`])])), rows);
   }));
   await deep.registerCheck('atlas.pack.padding', meshCheck('atlas.pack.padding', (p, s) => paddingHolds(bytes(s.outputs?.atlas), jsonOf(s.outputs?.index), { cell: p.cell, padding: p.padding ?? 1, size: p.size })));
   const kinds = [
-    { kind: 'atlas.pack', tool: 'deep-atlas@1.0.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
+    { kind: 'atlas.pack', tool: 'deep-atlas@1.1.0', entry: 'run-atlas.mjs', triples: ['arm64-darwin', 'arm64-linux', 'x64-linux'], params: ATLAS, inputs: { tiles: { ...PNG, many: true }, keep: { ...JSON_FILE, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
       fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
-    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true } }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges'],
+    { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges', ...(process.env.DEEP_2374_PLANT === 'transitions_skip_seams' ? [] : ['tiles.seams'])],
       fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
-    { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: {}, outputs: { sprite: PNG }, checks: ['pixel.grid', 'sprite.frames'],
+    { kind: 'sprite.procedural', tool: 'deep-sprite@1.0.0', entry: 'run-procedural.mjs', params: SPRITE, inputs: PALETTES, outputs: { sprite: PNG, clip: JSON_FILE }, checks: ['pixel.grid', 'sprite.frames'],
       fixtures: [{ name: 'seed-195', params: { kind: 'hero', cell: 16, palette: 'dawn16', frames: 4, seed: 195 }, inputs: {}, expect: { sprite: fixture('pixel/seed-195.png') } }] },
+    { kind: 'sprite.rows', tool: 'deep-rows@1.0.0', entry: 'run-rows.mjs', params: ROWS, inputs: PALETTES, outputs: { 'frame.*': PNG, clip: JSON_FILE }, checks: ['pixel.grid'],
+      fixtures: [{ name: 'key', params: KEY_ROWS, inputs: {}, expect: { 'frame.0': fixture('pixel/rows-key.png') } }] },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
-    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'pixel', entry: k.entry }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'pixel', entry: k.entry }, qualification: { same_bytes: true, triples: 'triples' in k ? k.triples : ['arm64-darwin', 'x64-linux'] } });
   }
 }
 
 export default async function (deep: any): Promise<void> {
+  await deep.registerCheck('material.plausible', async (spec: unknown) => {
+    let judged: ReturnType<typeof plausibleHolds>;
+    try { judged = plausibleHolds(spec); } catch (e) { judged = { found: [`material.plausible: the check can't read the material: ${e instanceof Error ? e.message : String(e)}`], readings: {}, stylized: [] }; }
+    const evidence = judged.stylized.length ? [`pbr: stylized, so these are readings for the look's items and fail none: ${judged.stylized.join('; ')}`.slice(0, 8000)] : [];
+    return { ...verdict('material.plausible', judged.found, judged.readings), evidence };
+  });
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
     try {

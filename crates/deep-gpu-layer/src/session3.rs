@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::interp::Image;
+use deep_canvas_scene3d::light;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
@@ -60,6 +61,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             _ => deep_scene3d_render::ao::Planted::None,
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
+        normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
+        emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -170,6 +173,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             filter_in_texels: p == Some(Planted::CascadeFilterInTexels),
             sun_acne: p == Some(Planted::SunShadowAcne),
             sun_dropped_grazing: p == Some(Planted::SunShadowDroppedAtGrazing),
+            binds_first_sun: p == Some(Planted::Named(light::BINDS_FIRST_SUN)),
+            swaps_shadow_ids: p == Some(Planted::Named(light::SWAPS_SHADOW_IDS)),
             tile_arrival_order: p == Some(Planted::TileArrivalOrder),
             tile_keeps_fixed_caps: p == Some(Planted::TileKeepsFixedCaps),
             tile_hysteresis: p == Some(Planted::TileHysteresis),
@@ -254,6 +259,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             .iter()
             .position(|&q| p == Some(Planted::Named(q)))
             .map_or(0, |k| k as u32 + 1),
+        cascade_2_bias_doubled: p == Some(Planted::ShadowBiasDoubledCascade2),
+        tone_map_changed: p == Some(Planted::ToneMapChanged),
         ..msaa_planted(p)
     }
 }
@@ -319,23 +326,23 @@ pub fn open(
 }
 
 /// [`open`] for a document whose composed operators (#429) the effects chain runs: their passes
-/// are the view's from its first frame; with `samples`, its geometry pass draws that many a
-/// pixel (#173: one under frame history's temporal upscale).
+/// are the view's from its first frame; with `first_sample`, its geometry pass draws one a pixel
+/// (#173: under frame history's temporal upscale), and with `one_sample` every pass draws one.
 pub fn open_doc(
     app: &mut App,
     size: [u32; 2],
     timings: bool,
     with_stage: bool,
-    doc: &Value,
-    images: BTreeMap<String, Image>,
-    samples: Option<u32>,
+    (doc, images): (&Value, BTreeMap<String, Image>),
+    (first_sample, one_sample): (bool, bool),
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
     let hooks = effects::operator_hooks(app.planted);
     let sky = holds_sky(doc);
     let doc = doc.clone();
     let on = On::of(app);
-    let opened = open_with(&on, size, timings, with_stage, samples, move |fx| {
+    let sampling = (first_sample.then_some(1), one_sample);
+    let opened = open_with(&on, size, timings, with_stage, sampling, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
         fx.op_images = images;
@@ -374,7 +381,7 @@ impl On<'_> {
 
 /// [`open`] on `on`.
 pub fn open_on(on: &On, size: [u32; 2], timings: bool, with_stage: bool) -> Result<Opened, Value> {
-    open_with(on, size, timings, with_stage, None, |_| {})
+    open_with(on, size, timings, with_stage, (None, false), |_| {})
 }
 
 fn open_with(
@@ -382,10 +389,12 @@ fn open_with(
     size: [u32; 2],
     timings: bool,
     with_stage: bool,
-    samples: Option<u32>,
+    (samples, one_sample): (Option<u32>, bool),
     setup: impl FnOnce(&mut Effects) + Send + 'static,
 ) -> Result<Opened, Value> {
-    let planted = planted3(on.planted);
+    let mut planted = planted3(on.planted);
+    planted.single_sample |= one_sample;
+    let reports_last_encoded = on.planted == Some(Planted::ReportsLastEncoded);
     let path = on.path;
     let fx_planted = effects::planted_fx(on.planted);
     let timings = timings && on.backend != Backend::Noop;
@@ -429,12 +438,15 @@ fn open_with(
                 size,
                 upload_bytes_per_frame: 64 << 20,
             };
-            let view = View::new(
+            let mut view = View::new(
                 state.gpu.clone(),
                 config,
                 Box::new(module),
                 Pool::new(WORKERS),
             )?;
+            if reports_last_encoded {
+                view.plant_reports_last_encoded();
+            }
             let ui = view.ui();
             state.scene3d = Some(Scene3Session {
                 view,
@@ -842,6 +854,7 @@ pub struct Drawn {
     pub velocity: Option<Vec<u8>>,
     /// #458: the solids' world normals while the frame builds that target, f32 RGBA.
     pub geometry_normal: Option<Vec<u8>>,
+    pub trail: Option<(Vec<deep_gpu::trail::Row>, std::time::Duration)>,
 }
 
 /// Draws frame `n` of `scene` under `look`: the frame is rendered into a free slot and waited
@@ -969,6 +982,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         coc: None,
         velocity: None,
         geometry_normal: None,
+        trail: None,
     })
 }
 
@@ -997,6 +1011,7 @@ pub fn draw_on(
                 |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
+                .filter(|_| !s.view.trailed())
                 .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
@@ -1065,6 +1080,7 @@ pub fn draw_on(
                     .map(|r| fx::timings(&r))
                     .unwrap_or_default()
             });
+            let trail = s.view.take_trail(drawn.slot);
             let bytes = (!noop).then(|| s.view.read(drawn.slot)).flatten();
             let moved = match (&stage, read_moved && !noop) {
                 (Some(stage), true) => lock(stage).moved(&device),
@@ -1151,7 +1167,22 @@ pub fn draw_on(
                 }),
                 declared: r.declared_ms(),
                 moved,
+                trail,
             })
         })
         .map_err(|e| refused("render_failed", e))
+}
+
+pub fn trail(app: &App, on: bool) {
+    app.worker.run(move |state| {
+        if let Some(s) = state.scene3d.as_mut() {
+            s.view.trail(on);
+        }
+    });
+}
+
+pub fn passes(app: &App, slot: usize) -> Vec<String> {
+    app.worker.run(move |state| {
+        (state.scene3d.as_ref()).map_or_else(Vec::new, |s| s.view.passes(slot).to_vec())
+    })
 }

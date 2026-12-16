@@ -313,6 +313,28 @@ fn device_texture(device: &deep_gpu::counted::Wgpu, size: wgpu::Extent3d) -> wgp
 /// #2053: each lit image's normal page read from a store, as the GPU layer's light pass reads it.
 pub use crate::asset::{paged, pages};
 
+fn paint_knocking_out<'d>(
+    p: &mut Painter<'_, Gpu<'_>>,
+    marks: impl IntoIterator<Item = &'d Drawn>,
+    knocks: &dyn Fn(&str) -> bool,
+    each: bool,
+) -> Result<(), Value> {
+    let marks: Vec<&Drawn> = marks.into_iter().collect();
+    let mut under = false;
+    for run in marks.chunk_by(|a, b| !each && knocks(a.mark.item()) == knocks(b.mark.item())) {
+        if !knocks(run[0].mark.item()) {
+            p.marks(run.iter().copied())?;
+            under = true;
+        } else if under {
+            let out = BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestOut);
+            p.ctx.push_layer(None, Some(out), None, None);
+            p.marks(run.iter().copied())?;
+            p.ctx.pop_layer();
+        }
+    }
+    Ok(())
+}
+
 /// The first mark of `marks` Vello GPU can't draw yet, as the live view's refusal naming its
 /// item: one inside an alpha or luminance mask, until Vello GPU's mask layers draw.
 pub fn refusal<'a>(marks: impl IntoIterator<Item = &'a Drawn>) -> Option<Value> {
@@ -365,6 +387,7 @@ pub struct Options {
     pub mask_skips_feather: bool,
     pub mask_luminance_as_alpha: bool,
     pub allocates_each_frame: bool,
+    pub knocks_out_each_mark: bool,
 }
 
 impl Default for Options {
@@ -381,6 +404,7 @@ impl Default for Options {
             mask_skips_feather: false,
             mask_luminance_as_alpha: false,
             allocates_each_frame: false,
+            knocks_out_each_mark: false,
         }
     }
 }
@@ -401,6 +425,7 @@ pub struct Vello2d {
     grid_frame: crate::grid_gpu::GridFrame,
     uploaded_bytes: u64,
     cut: Option<u32>,
+    moving: Arc<crate::formulas::Moving>,
 }
 
 impl Vello2d {
@@ -418,6 +443,7 @@ impl Vello2d {
             grid_frame: Default::default(),
             uploaded_bytes: 0,
             cut: None,
+            moving: Arc::default(),
         }
     }
 
@@ -462,6 +488,10 @@ impl Vello2d {
 
     pub fn set_store(&mut self, store: Option<PathBuf>) {
         self.store = store;
+    }
+
+    pub fn set_moving(&mut self, moving: Arc<crate::formulas::Moving>) {
+        self.moving = moving;
     }
 
     /// A frame is drawn: the images and pixmaps none of its drawings painted are let go.
@@ -517,6 +547,37 @@ impl Vello2d {
         view: &wgpu::TextureView,
         options: Options,
     ) -> Result<(), Value> {
+        self.draw_knocking(device, queue, encoder, marks, None, size, view, options)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn coverage<'d>(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        marks: impl IntoIterator<Item = &'d Drawn> + Clone,
+        knocks: &dyn Fn(&str) -> bool,
+        size: [u32; 2],
+        view: &wgpu::TextureView,
+        options: Options,
+    ) -> Result<(), Value> {
+        let knocks = Some(knocks);
+        self.draw_knocking(device, queue, encoder, marks, knocks, size, view, options)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_knocking<'d>(
+        &mut self,
+        device: &deep_gpu::counted::Wgpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        marks: impl IntoIterator<Item = &'d Drawn> + Clone,
+        knocks: Option<&dyn Fn(&str) -> bool>,
+        size: [u32; 2],
+        view: &wgpu::TextureView,
+        options: Options,
+    ) -> Result<(), Value> {
         if let Some(r) = refusal(marks.clone()) {
             return Err(r);
         }
@@ -545,6 +606,7 @@ impl Vello2d {
         };
         let mut p = Painter::on(gpu);
         p.zoom = options.zoom;
+        p.moving = self.moving.clone();
         p.store = self.store.as_deref();
         p.kept = Some(&self.kept);
         p.scopes
@@ -553,7 +615,10 @@ impl Vello2d {
         let origin = (options.at[0] + m, options.at[1] + m);
         p.ctx
             .set_transform(Affine::translate(origin) * Affine::scale(options.zoom));
-        let painted = p.marks(marks);
+        let painted = match knocks {
+            Some(knocks) => paint_knocking_out(&mut p, marks, knocks, options.knocks_out_each_mark),
+            None => p.marks(marks),
+        };
         let mut gpu = p.ctx;
         if gpu.per_draw {
             gpu.uploaded.clear();

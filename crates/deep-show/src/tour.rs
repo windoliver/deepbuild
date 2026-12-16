@@ -194,6 +194,7 @@ impl Hub<'_> {
             status: None,
             size: frame,
             camera: None,
+            evaluated: None,
         };
         let evidence = &self.scenario.evidence;
         if let Ok(drawn) = self.renderer.prepare_drawing(&painted, evidence) {

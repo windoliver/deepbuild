@@ -220,7 +220,7 @@ pub fn run_on(
         if slot.as_ref().is_none_or(|(epoch, _)| *epoch != d.epoch) {
             *slot = Some((
                 d.epoch,
-                Runner::new(device, (*stage.compiled).clone(), format),
+                Runner::new(&device.programs(), (*stage.compiled).clone(), format),
             ));
         }
         let target = texture(

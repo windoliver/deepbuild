@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac7-budget.test.ts takes one reading of the tiles.seams and atlas-piece budget tasks with the machine's load", "timed": ["ac7-budget.test.ts"], "slow": ["ac7-budget.test.ts"] }

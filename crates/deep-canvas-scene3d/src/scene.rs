@@ -20,6 +20,7 @@ use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use deep_text::Role;
 use serde_json::{Map, Value};
 
+use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
@@ -147,6 +148,7 @@ pub struct SolidOp {
     /// The document's seed, which with the solid's ID keys its `seed@1`.
     pub doc_seed: u64,
     pub lobe_inputs: bool,
+    pub wide_fetches: bool,
 }
 
 /// An object's outline: its silhouette drawn `width` device px wide in `color`, which a status
@@ -420,7 +422,7 @@ pub struct Camera {
 mod vec3;
 use vec3::{add, dot, mul, normalize, sub};
 mod adjusted;
-use adjusted::{pivoted, sheared};
+use adjusted::adjusted_local;
 
 impl Camera {
     /// A point in the view's frame: right, up, and depth along the forward axis from the eye,
@@ -587,57 +589,6 @@ pub struct Cascades {
     pub fade: bool,
 }
 
-impl Default for Cascades {
-    fn default() -> Self {
-        Cascades {
-            count: 3,
-            split: 0.5,
-            far: None,
-            fade: true,
-        }
-    }
-}
-
-/// A sun's `cascades`, `split`, `shadow_far` and `fade`; more than four cascades is refused.
-fn cascades(params: &Value, path: &str) -> Result<Cascades, Refused> {
-    let mut c = Cascades::default();
-    if let Some(v) = params.get("cascades") {
-        c.count = v
-            .as_u64()
-            .filter(|n| (1..=4).contains(n))
-            .ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/cascades"),
-            })? as u32;
-    }
-    if let Some(v) = params.get("split") {
-        c.split = num(Some(v))
-            .filter(|s| (0.0..=1.0).contains(s))
-            .ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/split"),
-            })?;
-    }
-    match params.get("shadow_far") {
-        None => {}
-        Some(Value::String(s)) if s == "auto" => {}
-        Some(v) => {
-            // #1381: 0 sets the cascades to zero range, so past them the horizon alone shades.
-            c.far = Some(num(Some(v)).filter(|f| *f >= 0.0).ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/shadow_far"),
-            })?)
-        }
-    }
-    if let Some(v) = params.get("fade") {
-        c.fade = v.as_bool().ok_or_else(|| Refused {
-            code: "out_of_range",
-            path: format!("{path}/fade"),
-        })?;
-    }
-    Ok(c)
-}
-
 /// An item of a kind another canvas module draws (particles@1 among them), as evaluated at t:
 /// its params and its world position.
 #[derive(Clone, Debug, PartialEq)]
@@ -671,6 +622,12 @@ pub struct MotionSolid {
     pub meshes: Option<(Arc<crate::geom::Mesh>, Arc<crate::geom::Mesh>)>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OpArray {
+    pub words: Arc<Vec<u32>>,
+    pub ranges: Vec<[u32; 2]>,
+}
+
 /// A document at t, as the GPU layer draws it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
@@ -701,9 +658,11 @@ pub struct Scene {
     /// Each `overlay.text@1` readout (#419): drawn by the view after the frame's samples and
     /// motion blur resolve, over the frame, never into the frame itself.
     pub readouts: Vec<Label>,
+    pub readout_lines: Vec<Line>,
     /// The texels of every map the solids sample, by the map's key, as the host had the decode
     /// worker make them (#423); a map whose texels aren't here draws without it.
     pub texels: BTreeMap<String, Arc<crate::light::Texels>>,
+    pub op_arrays: BTreeMap<String, OpArray>,
     /// The frame's sub-pixel offset, px right and down (#423: Look: samples).
     pub jitter: [f64; 2],
     /// The light cut to draw in place of the policy's at this view: only #425's planted session
@@ -1033,7 +992,7 @@ impl<'a> Items<'a> {
     fn placed(&self, id: &str) -> Option<(&'a Value, Affine3)> {
         let &(item, _) = self.entries.get(id)?;
         let (pos, rot, sc) = self.at_of(id)?;
-        Some((item, pivoted(sheared(local_of(pos, rot, sc, [1.0; 3]), rot, sc, item), item)))
+        Some((item, adjusted_local(item, pos, rot, sc)))
     }
 
     /// The item's own position, rotation and scale as evaluated: from its slots, or from its
@@ -1165,6 +1124,7 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
                 path: format!("items/{id}/adjust/opacity"),
             })?;
     }
+    out.alpha *= groups_opacity(items, id);
     let Some(material) = item.get("material").filter(|m| !m.is_null()) else {
         return Ok(out);
     };
@@ -1422,12 +1382,16 @@ pub use scattered::*;
 mod adjust;
 pub use adjust::Adjust3;
 mod air;
+mod cascades;
 mod chunked;
 mod probes;
 mod puff;
+use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
+
+use texts::data_at;
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
@@ -1561,7 +1525,7 @@ fn evaluate_one(
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
     let (mut bounds, mut placed) = fed_kept.lend();
-    let mut sun = None;
+    let mut suns = Vec::new();
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
     let mut sky = None;
@@ -1787,15 +1751,13 @@ fn evaluate_one(
                             axes(m),
                             1.0,
                         ));
-                        if sun.is_none() {
-                            sun = Some(Sun {
-                                id: lid,
-                                toward: normalize(turn(m, [0.0, 0.0, 1.0])),
-                                illuminance: num(p.get("illuminance")).unwrap_or(1.0),
-                                shadow: false,
-                                cascades: cascades(&p, &path)?,
-                            });
-                        }
+                        suns.push(Sun {
+                            id: lid,
+                            toward: normalize(turn(m, [0.0, 0.0, 1.0])),
+                            illuminance: num(p.get("illuminance")).unwrap_or(1.0),
+                            shadow: false,
+                            cascades: cascades(&p, &path)?,
+                        });
                     }
                 }
                 "mesh.sequence@1" if assets.is_none() => {}
@@ -1855,55 +1817,47 @@ fn evaluate_one(
                     || k == "fixture.skin@1" =>
                 {
                     let (mesh, shared) = match (k, assets) {
-                        ("mesh.asset@1", Some(read)) => asset_mesh(read, id, params, item)?,
+                        ("mesh.asset@1", Some(read)) => {
+                            let (mesh, key) = asset_mesh(read, id, params, item)?;
+                            (mesh.into(), key)
+                        }
                         // #419's stand-ins: a pre-skin per time, and a sequence's frame at t.
-                        ("fixture.skin@1", _) => (crate::fixtures::skin(params, &path)?, None),
-                        ("mesh.sequence@1", Some(read)) => {
-                            (crate::fixtures::sequence(params, t, &path, read)?, None)
+                        ("fixture.skin@1", _) => {
+                            (crate::fixtures::skin(params, &path)?.into(), None)
                         }
-                        _ => {
-                            let mesh = crate::contributed::built(
-                                &ask,
-                                (doc, id, item),
-                                seconds,
-                                outlines,
-                            )?;
-                            (mesh, None)
-                        }
+                        ("mesh.sequence@1", Some(read)) => (
+                            crate::fixtures::sequence(params, t, &path, read)?.into(),
+                            None,
+                        ),
+                        _ => (
+                            crate::contributed::built(&ask, (doc, id, item), seconds, outlines)?,
+                            None,
+                        ),
                     };
                     if mesh.triangles() == 0 {
                         continue;
                     }
                     // #224: a surface's per-vertex colors through the look.
-                    let mesh = match k {
-                        "surface@1" => crate::surface::tinted(mesh, params, look, &path)?,
-                        _ => mesh,
+                    let mesh = if k == "surface@1" {
+                        crate::surface::tinted(
+                            Arc::unwrap_or_clone(mesh.mesh),
+                            params,
+                            look,
+                            &path,
+                        )?
+                        .into()
+                    } else {
+                        mesh
                     };
                     let model = world(&items, id);
-                    let [lo, hi] = mesh.bounds();
-                    for c in 0..8 {
-                        let p = [
-                            if c & 1 == 0 { lo[0] } else { hi[0] },
-                            if c & 2 == 0 { lo[1] } else { hi[1] },
-                            if c & 4 == 0 { lo[2] } else { hi[2] },
-                        ];
-                        bounds.push(apply(&model, p));
-                    }
+                    bounds.extend(bounds_corners(&model, mesh.bounds()));
                     // Equal meshes, and items naming one asset and node, share one mesh.
-                    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-                    match &shared {
-                        Some(name) => h.text(name),
-                        None => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
-                    };
+                    let unswayed = ask.shape(id, k, &mesh, shared.as_deref());
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
                         t: seconds,
                         seed: deep_canvas::document::seed(map),
                     });
-                    let key = h.finish().0;
-                    let unswayed = u64::from_le_bytes([
-                        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-                    ]);
                     let swayed = |h: u64| match sway {
                         Some(_) => swaying_shape(h, id),
                         None => h,
@@ -1913,10 +1867,9 @@ fn evaluate_one(
                     // part's material, #1636), over `mesh` drawn as `hash`; none when it covers
                     // nothing.
                     let solid_of = |holder: &Value,
-                                    mesh: crate::geom::Mesh,
+                                    mesh: SharedMesh,
                                     hash: u64|
                      -> Result<Option<Solid>, Refused> {
-                        let mesh = Arc::new(mesh);
                         let mut material = light::material(holder, |m| items.get(m), look, id)?;
                         // #224: a surface is two-sided unless it says not.
                         if k == "surface@1" && params.get("two_sided") != Some(&Value::Bool(false))
@@ -1949,8 +1902,8 @@ fn evaluate_one(
                                 Shape::Built(hash),
                                 &path,
                             )?,
-                            lod: lod_of(item, &path, mesh.bounds(), Some((&mesh, hash)), map)?,
-                            mesh: Some(mesh),
+                            lod: lod_of(item, &path, mesh.bounds(), Some((&mesh.mesh, hash)), map)?,
+                            mesh: Some(mesh.mesh),
                             mask: None,
                             cast_only: false,
                             receiver_sets: 0,
@@ -1984,7 +1937,7 @@ fn evaluate_one(
                             for (holder, part, h) in
                                 by_material(&items, id, item, named, &mesh, unswayed)?
                             {
-                                let Some(s) = solid_of(&holder, part, swayed(h))? else {
+                                let Some(s) = solid_of(&holder, part.into(), swayed(h))? else {
                                     continue;
                                 };
                                 let mid = holder.get("material").and_then(Value::as_str);
@@ -1992,7 +1945,7 @@ fn evaluate_one(
                                     .insert((id.clone(), s.shape), mid.unwrap_or("").to_string());
                                 layer.solids.push(s);
                             }
-                            Some(Arc::new(mesh))
+                            Some(mesh.mesh)
                         }
                     };
                     if layer.solids.len() == before {
@@ -2133,7 +2086,7 @@ fn evaluate_one(
                         .push(puff(id, params, origin(&m), &path, outlines.planted)?);
                     puffs += 1;
                 }
-                "light.sun@1" if sun.is_none() => {
+                "light.sun@1" => {
                     // A light shines along its local −Z, glTF's convention for lights.
                     let m = world(&items, id);
                     let dir = normalize(turn(&m, [0.0, 0.0, -1.0]));
@@ -2155,7 +2108,7 @@ fn evaluate_one(
                         &mut tables,
                         (assets, &kept),
                     )?;
-                    sun = Some(Sun {
+                    suns.push(Sun {
                         id: id.clone(),
                         toward: normalize(turn(&m, [0.0, 0.0, 1.0])),
                         illuminance: num(params.get("illuminance")).unwrap_or(10_000.0),
@@ -2229,7 +2182,7 @@ fn evaluate_one(
                     flare.get_or_insert_with(|| Arc::new(f));
                 }
                 "cutaway@1" if cutaway.is_none() => {
-                    cutaway = Some(crate::cut::cutaway(
+                    let mut cut = crate::cut::cutaway(
                         id,
                         params,
                         &path,
@@ -2239,7 +2192,9 @@ fn evaluate_one(
                             })
                         },
                         look.basis == crate::look::Basis::Physical,
-                    )?);
+                    )?;
+                    cut.resolve(map, &path)?;
+                    cutaway = Some(cut);
                 }
                 "cutaway@1" => {}
                 crate::volume::KIND => {
@@ -2252,7 +2207,7 @@ fn evaluate_one(
                     let clock = (&timeline, program.motion.transport.start);
                     probe_items.push(crate::probe::read(id, params, pos, &path, clock)?);
                 }
-                k if crate::contributed::draws(k) => crate::contributed::drawn(
+                k if crate::contributed::drawn_as_marks(&ask, k) => crate::contributed::drawn(
                     &ask,
                     (&items, id, item),
                     (look, labels, (map, t)),
@@ -2437,6 +2392,13 @@ fn evaluate_one(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
+    for l in &mut layers {
+        l.solids.retain(|s| {
+            s.mesh
+                .as_ref()
+                .is_none_or(|m| !m.positions.is_empty() && !m.indices.is_empty())
+        });
+    }
     layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2456,7 +2418,7 @@ fn evaluate_one(
     // resolves (#424).
     for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
         let owner = s.id.split('#').next().unwrap_or(&s.id);
-        s.adjust = items.get(owner).and_then(|i| adjust3(look, i));
+        s.adjust = faded3(look, &items, owner);
         let item = items.get(owner);
         s.per_pixel =
             item.and_then(|i| i.get("resolve")).and_then(Value::as_str) == Some("per_pixel");
@@ -2469,6 +2431,7 @@ fn evaluate_one(
             }
         }
     }
+    adjust::fade_lines(look, &items, &mut layers);
     crate::hidden::read(look, &items, &mut layers, (map, t))?;
     // The class's GPU memory, at 16 B a fragment (Object: see-through order).
     let budget = Value::Object(
@@ -2522,6 +2485,7 @@ fn evaluate_one(
     // #506: the insets: their windows join the layers; their pictures, views and casts, the scene.
     let get = |k: &str| items.get(k);
     let world_of = |k: &str| world(&items, k);
+    let data = data_at(map, program, &state);
     let mut insets = crate::inset::evaluate(
         &crate::inset::Ctx {
             doc: map,
@@ -2530,6 +2494,7 @@ fn evaluate_one(
             bounds: (&bounds, &placed),
             camera: &camera,
             planted: outlines.planted,
+            data: &data,
         },
         look,
         &mut layers,
@@ -2557,6 +2522,7 @@ fn evaluate_one(
     let texts::Laid {
         mut readouts,
         mut overlays,
+        faces: readout_lines,
     } = texts::laid(
         &items,
         (map, shown.as_ref()),
@@ -2620,6 +2586,7 @@ fn evaluate_one(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
+    let mut sun = light::key_sun_of(&suns, &lights, outlines.planted);
     let doc = (map, &*kept);
     air::settle(sky.as_mut(), sun.as_mut(), &mut lights, camera.eye[1], doc)?;
     let probes = probes(map, probe_items, (&lights, &layers), sky.as_ref(), t)?;
@@ -2644,7 +2611,9 @@ fn evaluate_one(
         motion: None,
         velocity: None,
         readouts,
+        readout_lines,
         texels: BTreeMap::new(),
+        op_arrays: crate::arrays::operator_inputs(map, outlines.logic, t),
         jitter: [0.0; 2],
         cutaway: None,
         crop: None,
@@ -2781,27 +2750,7 @@ fn shown(items: &Items<'_>, id: &str) -> bool {
     true
 }
 
-/// An item's adjust (Item and kind: adjust), `None` at the identity (#424).
-fn adjust3(look: &Look3, item: &Value) -> Option<Adjust3> {
-    let m = item.get("adjust")?.as_object()?;
-    let n = |k: &str, d: f64| num(m.get(k)).unwrap_or(d);
-    let a = Adjust3 {
-        opacity: n("opacity", 1.0).clamp(0.0, 1.0),
-        tint: m
-            .get("tint")
-            .and_then(|t| t.as_str().or_else(|| t.get("role").and_then(Value::as_str)))
-            .and_then(|r| look.role(r))
-            .map(|c| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0))),
-        hue: n("hue", 0.0),
-        saturation: n("saturation", 1.0),
-        brightness: n("brightness", 1.0),
-        contrast: n("contrast", 1.0),
-        exposure: n("exposure", 0.0),
-        gamma: n("gamma", 1.0),
-        invert: m.get("invert") == Some(&Value::Bool(true)),
-    };
-    (a.colors() || a.opacity < 1.0).then_some(a)
-}
+use adjust::{faded3, groups_opacity};
 
 fn xy(v: Option<&Value>) -> Option<[f64; 2]> {
     let a = v?.as_array()?;

@@ -26,7 +26,7 @@ use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
 };
-use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
 use serde_json::{json, Map, Value};
 
@@ -53,9 +53,10 @@ pub enum Planted {
     CostWithoutSharedAssets,
     PricesPixelsAlone,
     ChargesEveryPass,
-    /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
-    /// evaluates at or after the occurrence.
+    /// #544: a start_on run starts at its session's first frame at or after the occurrence.
     StartOnAtFirstFrame,
+    ProveReadsCurrentChoice,
+    HatchSeedFollowsPlayback,
     PresentsUnnamedRemoval,
     DiffsItemsOnly,
     InlinesEveryIssue,
@@ -192,6 +193,7 @@ pub enum Planted {
     ProbeNearestItem,
     /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
     RenderBack2dOnly,
+    RenderBackDrawsUnplayed,
     /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
     SkipsMissingMeshAsset,
     /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
@@ -497,6 +499,7 @@ pub enum Planted {
     WakerIgnoresScheduleFrame,
     /// #1551: a restarted link sits out a full refresh before its first callback.
     LinkRestartsARefreshLate,
+    LadderPinnedTop,
     /// #1901: the fingerprint kept output is keyed by leaves out the source digest.
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
@@ -677,7 +680,6 @@ pub struct Show {
     pub claim: Option<String>,
 }
 
-/// What a patch call carries: a patch, or the undo of an earlier one.
 pub enum Body {
     Patch(Value),
     Undo { patch: String, of: String },
@@ -687,7 +689,7 @@ mod back;
 mod bands;
 mod call;
 mod claim;
-mod dry_run;
+pub(crate) mod dry_run;
 mod flicks;
 mod job;
 mod machine;
@@ -699,6 +701,7 @@ mod revise;
 mod schedule_options;
 mod session;
 mod settle;
+mod shipped_look;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
@@ -711,8 +714,8 @@ pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
+pub use shipped_look::shipped_look;
 
-/// One revision of a document (Revision).
 pub struct Row {
     pub rev: u64,
     pub base_rev: u64,
@@ -721,7 +724,6 @@ pub struct Row {
     pub patch: Option<String>,
     pub hash: String,
     pub state: &'static str,
-    /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
     pub(crate) back: Option<back::Back>,
 }
@@ -730,7 +732,6 @@ pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> O
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
 
-/// The hub's state while a scenario runs.
 pub struct Hub<'a> {
     pub scenario: &'a Scenario,
     pub startup: &'a Startup,
@@ -864,13 +865,6 @@ pub enum PressPhase {
     Down,
     Up,
     Repeat,
-}
-
-/// The look render-back draws in: the shipped clean look, light.
-pub fn shipped_look() -> Look {
-    let def = look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    look::resolve(&def, &bundled).expect("the clean look resolves")
 }
 
 impl<'a> Hub<'a> {
@@ -1162,18 +1156,6 @@ impl<'a> Hub<'a> {
             .collect()
     }
 
-    /// Mark set columns that read the agent's table, inlined from the evidence store as
-    /// `deep-canvas-render` reads them (#397, #1162): what every frame of a revision draws.
-    pub(crate) fn inline_tables(
-        &self,
-        form: &mut Value,
-    ) -> Result<(), deep_marks_vello::tables::Refused> {
-        match form {
-            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
-            _ => Ok(()),
-        }
-    }
-
     /// Each provider's output by its hash (#192), then each `logic@1` item's program inlined from
     /// the evidence store as `params.wasm` (base64) for the logic module's steps (#533, #172).
     pub(crate) fn inline_programs(&self, form: &mut Value) {
@@ -1322,7 +1304,7 @@ impl<'a> Hub<'a> {
         if self.shared.contains_key(&show.doc) {
             return crate::seams::named(self.show_shared(show));
         }
-        let reply = crate::seams::named(self.show(show));
+        let reply = crate::seams::named(self.show_or_dry_run(show));
         let rev = self.current(&show.doc).map(|r| r.rev);
         let seen = self.shown_at.entry(show.doc.clone()).or_default();
         if let Some(rev) = rev.filter(|r| seen.last().is_none_or(|(_, l)| l != r)) {
@@ -1382,14 +1364,14 @@ impl<'a> Hub<'a> {
             Call::History { doc, item } => self.as_shared(doc, |hub| hub.history(doc, item)),
             Call::ByWriter(doc) => self.as_shared(doc, |hub| hub.by_writer(doc)),
             Call::Registry => self.registry_reply(),
-            Call::Geometry(g) => self.geometry(g),
+            Call::Geometry(_) | Call::Projected(_) => self.geometry_reply(call),
             Call::KindSchemas => self.kind_schemas_reply(),
             Call::Spatial(s) => self.spatial(s),
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
             Call::Steps(s) => self.steps_call(s),
-            Call::SceneQuery(q) => self.scene_query(q),
+            Call::SceneQuery(_) | Call::Pixels(_) => self.query_reply(call),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
                 self.install_pack(id, dir, session.as_deref())
@@ -1593,6 +1575,7 @@ impl<'a> Hub<'a> {
             } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
+            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
@@ -1689,12 +1672,9 @@ impl<'a> Hub<'a> {
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
-        let stamped = stamp(
-            show.document.clone(),
-            &show.doc.to_ascii_lowercase(),
-            &writer,
-            &title,
-        );
+        let stamped = self
+            .gallery_document(&show.document)
+            .and_then(|document| stamp(document, &show.doc.to_ascii_lowercase(), &writer, &title));
         // #1721: the layers other writers hold there stay as they are.
         let mut probe_issues = Vec::new();
         let mut beside = None;
@@ -1718,9 +1698,8 @@ impl<'a> Hub<'a> {
             probe_issues.extend(self.stages_in_narration(&doc));
             self.stored_atlases(doc)
         });
-        // The document's look (Document envelope: `look: {asset: look@major}`), read from the
-        // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
-        if let (Ok(doc), false) = (&stamped, show.dry_run) {
+        // The document's look (Document envelope: `look: {asset: look@major}`), from the store.
+        if let (Ok(doc), true) = (&stamped, self.takes_look(show)) {
             self.take_look(doc);
         }
         let mut notices = Vec::new();
@@ -1783,6 +1762,7 @@ impl<'a> Hub<'a> {
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
+                issues.extend(crate::over3d::inset_refusals(&built));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,

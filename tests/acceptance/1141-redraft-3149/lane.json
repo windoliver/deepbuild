@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file is deep-app's cargo test target acceptance_1141_redraft_3149, built into this checkout's target/, and its twin rebuilds deep-app there with --features plant-drops-close; a run judges 12 seeded streams of 1,200 records against the merge base's whole-list reads, about a minute of one core in a dev build", "timed": [], "slow": [] }

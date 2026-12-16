@@ -1,4 +1,5 @@
 use super::*;
+use crate::scene3d::look::EXPORT_IN_HELD;
 
 impl Hub<'_> {
     /// `export` with an `out`: the job checked, the readiness gate passed before anything is
@@ -16,6 +17,17 @@ impl Hub<'_> {
 
     /// [`Hub::export_run`] of a given document, under `job.doc` as its ID.
     pub(crate) fn export_doc(&mut self, job: &Job, doc: Value) -> Value {
+        let Some(own) = self.own_look(&doc, EXPORT_IN_HELD) else {
+            return self.export_in_held_look(job, doc);
+        };
+        let held = (self.look.clone(), self.look_def.clone());
+        (self.look, self.look_def) = own;
+        let reply = self.export_in_held_look(job, doc);
+        (self.look, self.look_def) = held;
+        reply
+    }
+
+    fn export_in_held_look(&mut self, job: &Job, doc: Value) -> Value {
         // #157: the export's scratch (its PCM and the encoded parts) sits beside its output, on the
         // volume the disk gate reads; nothing of it outlives the export.
         let out = PathBuf::from(&job.out);
@@ -32,6 +44,7 @@ impl Hub<'_> {
         let began = self.began();
         self.media.readings = job.readings.clone();
         self.begin_render();
+        self.media.handed = None;
         let mut result = self.export_inner(job, doc, &scratch, began);
         let encoded = result
             .as_ref()
@@ -54,7 +67,8 @@ impl Hub<'_> {
                 let _ = std::fs::remove_dir_all(&p);
             }
         }
-        match result {
+        let handed = self.media.handed.take();
+        let mut reply = match result {
             Ok(mut receipt) => {
                 // #525: the receipt names the runtime digest, so two backends' evidence never mixes.
                 if self.scenario.planted != Some(Planted::ReceiptOmitsRuntimeDigest) {
@@ -78,7 +92,11 @@ impl Hub<'_> {
                 }
                 why
             }
+        };
+        if let Some(rows) = handed {
+            reply["handed"] = json!(rows);
         }
+        reply
     }
 
     /// #169: on a track whose path holds or jumps, a marker's still is the frame where the
@@ -161,6 +179,9 @@ impl Hub<'_> {
         // BLOCKED, naming the codec, before a frame is drawn.
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {
             return Err(tools::undecodable(&job.codec));
+        }
+        if let Some(t) = &tool {
+            tools::ready(job, t)?;
         }
         if self.gpu3().is_none() {
             if let Some(blocked) = bundled_adapter_removed() {
@@ -296,6 +317,9 @@ impl Hub<'_> {
                 k..k + 1
             }
         };
+        if target == "sheet" {
+            return self.export_sheet(job, &doc, ((p, q), frame), frames);
+        }
         // Written under a temporary name beside `out`, renamed only when whole.
         let out = PathBuf::from(&job.out);
         let temp = temp_of(&out);
@@ -654,7 +678,10 @@ impl Hub<'_> {
             return Ok(receipt);
         }
         for shard in &shards {
-            self.export_frames(&doc, shard, &mut run, &mut sink)?;
+            if let Err(why) = self.export_frames(&doc, shard, &mut run, &mut sink) {
+                self.media.handed = run.handed_before_failing(frames.start);
+                return Err(why);
+            }
         }
         // #169: film.wrap holds an export of whole passes of the loop, not a part of one.
         let passes = doc_span(&doc)
@@ -671,6 +698,7 @@ impl Hub<'_> {
                 &format!("the GPU device was lost at frame {}", frames.end - 1),
             )
         })?;
+        self.media.handed = Some(run.handed(&hashes, frames.start));
         // #157: frames.finite, film.blank and film.wrap, from what the GPU read of each frame.
         let guarded = std::time::Instant::now();
         let mut issues = std::mem::take(&mut run.nonfinite);

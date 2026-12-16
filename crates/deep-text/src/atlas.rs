@@ -671,6 +671,10 @@ pub fn slant(skew: f32) -> Affine {
     Affine::skew(-deep_canvas::ops::tan(f64::from(skew).to_radians()), 0.)
 }
 
+pub fn to_row(baseline: f64) -> f64 {
+    baseline.round() - baseline
+}
+
 /// #1215: a glyph's transform about its pen position: its slant, then, for a glyph a vertical
 /// run turns, a quarter turn clockwise (y down), so its baseline runs down the column and its
 /// ascent faces the column's start side.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: dismiss.test.ts builds deep-drive with cargo and env-plants into this checkout's target/ (../124/helpers.ts), starts real replicas from it and draws their windows on the Metal GPU", "timed": [], "slow": ["dismiss.test.ts"] }

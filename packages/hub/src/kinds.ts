@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import type { NumbersSpec, StatedNumber } from '@deepbuild/checks-numbers';
 import type { ChangeSession, PassFinding, PostClosePass, PostCloseReport, ReviewerAnswer, ReviewSpec, Site } from '@deepbuild/checks-review';
 import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec } from '@deepbuild/conformance';
+import { PLUGIN_KINDS } from '@deepbuild/extension-host';
 import { admitKind } from '@deepbuild/gate';
 import type { JobRecord } from '@deepbuild/runner';
 import { checkHost } from '@deepbuild/supervisor';
@@ -42,16 +43,6 @@ const ROUTES = {
 type Route = keyof typeof ROUTES;
 
 interface Held { fill: CheckRunnerFill; routes: Route[] }
-/**
- * The check kinds a first-party plug-in holds, by the plug-in (#184): a definition reaches each through the extension
- * host, and with its plug-in off the check is BLOCKED, naming the plug-in, never run as a command.
- */
-const PLUGIN_KINDS: Record<string, string> = {
-  playtest: 'deepbuild/playtest',
-  'lipsync.video': 'deepbuild/lipsync',
-  'asset.import': 'deepbuild/asset-tools',
-  ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
-};
 /** #194: the spec field each catalog kind's input sits in, which names its catalog by asset ID (#832: dominance too). */
 const CATALOG_FIELDS = ['refs', 'reach', 'economy', 'bounds', 'copy', 'scenario', 'dominance'] as const;
 /**

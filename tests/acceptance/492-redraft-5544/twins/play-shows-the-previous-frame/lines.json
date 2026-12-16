@@ -1,0 +1,13 @@
+{
+  "crates/deep-motion/src/main.rs": [
+    {
+      "find": [
+        "        let mut f = frame_with(doc, &program, t, Validity::Full, &mut state);"
+      ],
+      "wrong": [
+        "        let mut f = frame_with(doc, &program, previous.unwrap_or(t), Validity::Full, &mut state);",
+        "        f.t = t;"
+      ]
+    }
+  ]
+}

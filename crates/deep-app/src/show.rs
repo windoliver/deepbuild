@@ -68,6 +68,7 @@ pub struct Item {
 pub struct Presented {
     pub doc: String,
     pub rev: u64,
+    pub panel: Option<String>,
     pub rect: [f32; 4],
     pub layers: Vec<Layer>,
     /// The session that drew it, none when it's yours.
@@ -128,6 +129,7 @@ impl Presented {
         Some(Presented {
             doc: v["doc"].as_str()?.to_string(),
             rev: v["rev"].as_u64()?,
+            panel: v["panel"].as_str().map(str::to_string),
             rect: rect_of(&v["rect"])?,
             layers,
             session: v["session"].as_str().map(str::to_string),
@@ -317,9 +319,12 @@ impl CanvasPanel {
         let (Some(session), Some(area)) = (self.session.clone(), self.area.get()) else {
             return;
         };
-        let Some(rect) = self.page().map(|p| p.rect) else {
+        let Some((rect, on)) = self.page().map(|p| (p.rect, p.panel.clone())) else {
             return;
         };
+        let frame = (self.page().into_iter())
+            .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
+            .find_map(|v| v.view.borrow().shown_t());
         let panel = bounds(rect, area);
         if kind == "down" {
             if !panel.contains(&at) {
@@ -342,8 +347,11 @@ impl CanvasPanel {
             (mods.control, "ctrl"),
         ];
         let mods: Vec<&str> = held.iter().filter(|(on, _)| *on).map(|(_, k)| *k).collect();
-        let event = json!({"type": kind, "pos": [x, y], "mods": mods});
-        let Some(reply) = crate::select::input(&crate::select::Surface::Page(session), event)
+        let mut event = json!({"type": kind, "pos": [x, y], "mods": mods});
+        if let Some(t) = frame {
+            event["t"] = json!(t);
+        }
+        let Some(reply) = crate::select::input(&crate::select::Surface::Page(session, on), event)
         else {
             return;
         };
@@ -678,6 +686,11 @@ fn bounds(r: [f32; 4], area: Bounds<Pixels>) -> Bounds<Pixels> {
     let fit = (w / (r[0] + r[2]).max(1.))
         .min(h / (r[1] + r[3]).max(1.))
         .min(1.);
+    let fit = if crate::plain::planted("canvas-zooms-with-scale") {
+        fit * f32::from(crate::chrome::scale()) / f32::from(crate::chrome::ACTUAL)
+    } else {
+        fit
+    };
     Bounds {
         origin: area.origin + point(px(r[0] * fit), px(r[1] * fit)),
         size: size(px(r[2] * fit), px(r[3] * fit)),
@@ -828,13 +841,18 @@ impl Render for CanvasPanel {
                                         let at = point(s.space(0), s.body.line + s.hairline);
                                         paint_label(
                                             panel.origin + at,
-                                            &Label::new(why.shown.clone()),
+                                            &crate::text::body(why.shown.clone()),
                                             muted,
                                             w,
                                         );
                                     }
                                 }
-                                let whole = !matches!(&views[i], Some((_, Some(_), _)));
+                                let whole = match &views[i] {
+                                    Some((view, why, _)) => {
+                                        why.is_none() && !view.borrow().draws_items()
+                                    }
+                                    None => true,
+                                };
                                 if let Some(picture) = picture.as_ref().filter(|_| whole) {
                                     let _ = w.paint_image(
                                         *panel,
@@ -855,7 +873,7 @@ impl Render for CanvasPanel {
                                         BorderStyle::Solid,
                                     ));
                                     // The name's tab: the label with a step of space each side, a line tall.
-                                    let label = Label::new(name.clone());
+                                    let label = crate::text::body(name.clone());
                                     let tab = Bounds {
                                         origin: panel.origin,
                                         size: size(measure(&label).width + s.space(1), s.body.line),
@@ -898,16 +916,21 @@ impl Render for CanvasPanel {
                                 crate::find::bring(at(found), window, cx);
                             }
                             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {
-                                for r in outline.iter().chain(&found) {
-                                    w.paint_quad(quad(
+                                let ring = |r: &[f32; 4]| {
+                                    let solid = BorderStyle::Solid;
+                                    quad(
                                         at(*r),
                                         px(0.),
                                         transparent_black(),
                                         s.hairline,
                                         focus,
-                                        BorderStyle::Solid,
-                                    ));
-                                }
+                                        solid,
+                                    )
+                                };
+                                w.paint_private(|w| {
+                                    outline.iter().for_each(|r| w.paint_quad(ring(r)))
+                                });
+                                found.iter().for_each(|r| w.paint_quad(ring(r)));
                             });
                         }
                         for node in &mut sourced {

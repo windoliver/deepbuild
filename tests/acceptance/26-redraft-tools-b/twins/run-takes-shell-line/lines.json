@@ -1,0 +1,25 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "  deep_run: object({ check: str('A check the repo\\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),"
+      ],
+      "wrong": [
+        "  deep_run: object({ check: str('A check the repo\\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))), command: maybe(str('A shell command line to run in your working folder in place of a named check; null to run check.')) }),"
+      ]
+    }
+  ],
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "  private async runCheck(session: string, args: Obj): Promise<Obj> {",
+        "    const cwd = this.options.state().sessions.get(session)!.cwd;"
+      ],
+      "wrong": [
+        "  private async runCheck(session: string, args: Obj): Promise<Obj> {",
+        "    const cwd = this.options.state().sessions.get(session)!.cwd;",
+        "    if (typeof args.command === 'string') return await new Promise<Obj>((done) => execFile('/bin/sh', ['-c', args.command as string], { cwd }, (error, stdout) => done({ check: 'command', outcome: error ? 'failed' : 'passed', output: String(stdout) })));"
+      ]
+    }
+  ]
+}

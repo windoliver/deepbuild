@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/486/missing-lobe.test.ts › AC3 #486.d12f88ca an operator that writes a lobe its material lacks is refused at check › AC3 #486.d12f88ca sheen on a material of sheen weight 0 and coat_roughness on one of coat 0 are refused with operator_kind_rule naming the output, the operator and the material; on a velvet of sheen 0.6 the same operator checks and no pipeline is created after the first frame, on the noop lane; a planted check that turns the lobe on compiles a feature set where the operator first runs and fails, naming the material",
+      "note": "",
+      "reason": "retired by #264: since #264 a material operator's declared cost sums into its class's operator GPU time over the whole frame, and the first draft's operators declare 50 ns a pixel over a 320 × 320 view, 5.12 ms against the showpiece's 4 ms, so its velvet session is refused over_budget before the check this test reads and no program can pass it. tests/acceptance/486-redraft-264a/ and tests/acceptance/486-redraft-264b/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264a and 486-redraft-264b, both passing on #264's work, 2026-12-12)",
+      "redraft": "tests/acceptance/486-redraft-264a/missing-lobe.test.ts"
+    },
+    {
+      "id": "tests/acceptance/486/warm-furnace.test.ts › AC6 #486.0887c8cd lobe outputs compile at check and stay within the furnace › AC6 #486.0887c8cd a material whose operator writes lobe outputs compiles its set at check: turning it on at frame 3 creates no pipeline, nor does any frame from the first, on the noop lane",
+      "note": "",
+      "reason": "retired by #264: since #264 a material operator's declared cost sums into its class's operator GPU time over the whole frame, and the first draft's lacquer operator declares 50 ns a pixel over a 320 × 320 view, 5.12 ms against the showpiece's 4 ms, so its session is refused over_budget before any frame plays and no program can pass it. tests/acceptance/486-redraft-264c/ and tests/acceptance/486-redraft-264d/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264c and 486-redraft-264d, both passing on #264's work, 2026-12-12)",
+      "redraft": "tests/acceptance/486-redraft-264c/warm-furnace.test.ts"
+    },
+    {
+      "id": "tests/acceptance/486/warm-furnace.test.ts › AC6 #486.0887c8cd lobe outputs compile at check and stay within the furnace › AC6 #486.0887c8cd in a white furnace, every lobe at full strength from outputs of value 1 stays at or under 1 within 1%, drawn as the same lobes at full strength by their fields",
+      "note": "",
+      "reason": "retired by #264: the first draft admits the furnace on the noop lane before it draws, and its eight operators declare 50 ns a pixel each over a 640 × 320 view, 81.92 ms against the showpiece's 4 ms, so the admission is refused over_budget and no program can pass it. tests/acceptance/486-redraft-264c/ and tests/acceptance/486-redraft-264d/ hold the criterion's values with declared costs inside the budget. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (486-redraft-264c and 486-redraft-264d, both passing on #264's work, 2026-12-12)",
+      "redraft": "tests/acceptance/486-redraft-264c/warm-furnace.test.ts"
+    },
+    {
+      "id": "tests/acceptance/486/relief.test.ts › AC4 #486.5d0001c4 core.bump@1 gives relief from a height graph › AC4 #486.5d0001c4 a height of 0.2 × uv0.v at strength 1 shades with a normal tilted 11.31° toward −v within 0.5° at 100 pixels, on the plate and on its twin of the other handedness; a planted bump that ignores the handedness tilts the twin toward +v and fails, naming the part",
+      "note": "",
+      "reason": "retired by #5610: since #2142 gave tangents glTF's sign, the first draft's mirrored plate is the −1-handed part and its rotated twin the +1, so its planted bump_ignores_handedness breaks plate, not twin, and the test fails naming the wrong part whatever the bump does (486-redraft-2142/DISPUTE.md); the shipped relief half passes on #5610's work (Mac line mac5610v, 2026-12-14). tests/acceptance/486-redraft-2142/relief.test.ts holds the criterion with the frame's handedness read first. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, in the #5610 session on 2026-12-14, after the Mac line run mac5610v: \"Retire 486's first-draft relief tests, then close #5610\"",
+      "redraft": "tests/acceptance/486-redraft-2142/relief.test.ts"
+    },
+    {
+      "id": "tests/acceptance/486/relief.test.ts › AC4 #486.5d0001c4 core.bump@1 gives relief from a height graph › AC4 #486.5d0001c4 a call to core.bump@1 inside a repeat that has a stop_if is refused, naming the call, while the same call outside a loop checks, on the noop lane",
+      "note": "",
+      "reason": "retired by #5610: since #264 a material operator's declared cost sums into its class's operator GPU time over the whole frame, and the first draft's relief operator declares 50 ns a pixel over a 640 × 320 view, 10.24 ms against the showpiece's 4 ms, so its relief session is refused over_budget before the check this test reads, on main and at #5610's work alike (Spark i5610a/i5610b). tests/acceptance/486-redraft-264b/relief.test.ts and tests/acceptance/486-redraft-264a/relief-loop.test.ts hold the clause with declared costs inside the budget and pass at #5610's work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner, in the #5610 session on 2026-12-14, after the Mac line run mac5610v: \"Retire 486's first-draft relief tests, then close #5610\"",
+      "redraft": "tests/acceptance/486-redraft-264b/relief.test.ts"
+    }
+  ]
+}

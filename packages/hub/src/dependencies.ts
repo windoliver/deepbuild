@@ -46,7 +46,7 @@ const git = async (cwd: string, args: string[]): Promise<string | undefined> => 
   return r && !r.error ? r.stdout : undefined;
 };
 /** The base a session's changes are read against: where its HEAD left the default branch, else its HEAD. */
-async function baseOf(top: string): Promise<string | undefined> {
+export async function baseOf(top: string): Promise<string | undefined> {
   for (const ref of ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master']) {
     const base = (await git(top, ['merge-base', 'HEAD', ref]))?.trim();
     if (base) return base;

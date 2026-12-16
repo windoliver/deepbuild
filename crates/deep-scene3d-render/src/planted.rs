@@ -21,6 +21,8 @@ pub struct Planted {
     pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,
+    pub normal_through_bias: bool,
+    pub emission_through_bias: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
     /// #2657: `ensure_casters` makes nothing once either caster kind's pipeline exists.
@@ -189,6 +191,8 @@ pub struct Planted {
     pub shaded_count_skips_depth_test: bool,
     pub cutout_spread: u32,
     pub skins: crate::skins::Planted,
+    pub cascade_2_bias_doubled: bool,
+    pub tone_map_changed: bool,
 }
 
 impl Planted {

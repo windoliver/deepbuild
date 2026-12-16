@@ -25,6 +25,7 @@ impl App {
             Some("frames") => frames::call(self, out, call),
             Some("surface") => self.surface(),
             Some("resources") => self.resources(),
+            Some("gpu_counts") => self.gpu_counts(),
             Some("health") => self.health(),
             Some("buffer") => self.buffer(call),
             Some("conformance") => conformance::call(self, out, call),
@@ -99,6 +100,10 @@ impl App {
             Some("replay_frame") => crate::saved_frame::replay(self, out, call),
             Some("passes") => passes::passes(),
             Some("kept_targets") => crate::kept::call(self),
+            Some("footprint") => {
+                serde_json::json!({"reading": deep_gpu::footprint::read(deep_gpu::footprint::SYSTEM).json()})
+            }
+            Some("test_adapter") => crate::pass_trail::test_adapter(self, call),
             Some("pass_fixture") => passes::fixture(self, call),
             #[cfg(feature = "test-meter")]
             Some("allocate") => allocations::allocate(self, call),

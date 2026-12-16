@@ -5,7 +5,7 @@ import type { Runner } from '@deepbuild/runner';
 import type { Plant } from './plant.js';
 import type { Row } from './rows.js';
 import type { SignedIn } from './sign-in.js';
-import type { WorkspaceService } from './workspaces-port.js';
+import type { WorkspaceService } from './workspace-service.js';
 
 type Obj = Record<string, unknown>;
 export interface IntakeDeps {
@@ -19,6 +19,7 @@ export interface IntakeDeps {
   appendCore(kind: string, data: Obj, extra?: { subject?: string; v?: number }): Promise<void>;
   /** Kept as evidence: its SHA-256. */
   keep(bytes: Uint8Array, source: string): Promise<string>;
+  evidence(sha256: string): Promise<Uint8Array>;
   /** Where the research job runs. */
   runner(): Runner;
   /** The agent's sign-in probe, on the recorded login PATH (#1349). */
@@ -32,7 +33,7 @@ export interface IntakeDeps {
 }
 export interface IntakeService {
   /** Your words, with the files and links you added: one row now, the card once the research is done. */
-  say(words: string, files: readonly string[]): Promise<Obj>;
+  say(words: string, files: readonly string[], key?: string): Promise<Obj>;
   /** Your answer to a brief's card: true when it was one. A yes applies it. */
   answered(delivery: Delivery): boolean;
   /** Each pass of the work runs: briefs a restart left half done carry on, and held steps that are due ask. */

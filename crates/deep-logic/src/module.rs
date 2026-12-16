@@ -49,7 +49,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 33] = [
+const PARAMS: [(&str, &str); 36] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -98,6 +98,11 @@ const PARAMS: [(&str, &str); 33] = [
         "{reads?: [control ID | path], writes?: {name → {type, count?: u32}}}",
     ),
     ("services", "{service@major → {max_per_step: u16}}"),
+    (
+        "live",
+        "{name → {template: text, slots: {name → [text] | {min: number, max: number}}, per_minute: u16, size: [integer, integer], fallback: asset ID}}",
+    ),
+    ("images", "{name → {live: name, request: path}}"),
     ("mirrors", "[{array: path, at: name}]"),
     // #552: courtesy fog beyond rows (Net: this copy's player).
     (
@@ -117,6 +122,10 @@ const PARAMS: [(&str, &str); 33] = [
     ("process", "{kinds: [name]}"),
     // circuit@1's nodes and parts, which the check builds into its table and its kind rules read (#1181).
     ("circuit", "{nodes: [name], parts: [{id, kind, …}]}"),
+    (
+        "tiles",
+        "{grid: {shape: square | hex, size: [cols, rows], hex?}, rules: sides | corners | corners_and_sides | edges_6, precedence?: [name], seed, terrains: [name], tiles: [{tile: index, terrain: name, labels?: [name], edges?: [name]}]}",
+    ),
     (
         "behave",
         "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
@@ -163,13 +172,29 @@ pub fn implementation(version: Semver) -> Module {
             name: "logic".into(),
             version: Semver::parse("1.0.0").expect("a version"),
             core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "sandbox".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
+            depends_on: [
+                (
+                    "sandbox".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: false,
+                    },
+                ),
+                (
+                    "marks2d".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
+                (
+                    "physics".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
+            ]
             .into_iter()
             .collect(),
             feature: "logic".into(),
@@ -222,6 +247,7 @@ fn register(r: &mut Registrar) {
         Decl::new("params/reads", Holds::Control, refs::kind::CONTROL),
         Decl::new("params/preview/reads", Holds::Control, refs::kind::CONTROL),
     ]);
+    r.elements("logic", crate::wiring::elements);
     r.array(STATE, "logic.state", "document", "time", "simulate");
     r.carried("checkpoint", STATE, 4 << 20);
     r.operator("step", "simulate", &["refs"], &[STATE])
@@ -309,6 +335,7 @@ fn register(r: &mut Registrar) {
     for (kind, description) in [
         ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
         ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+        ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
     }
@@ -578,6 +605,8 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     // The document's controls, so an item that reads one reads its input entries (#544's Fire).
     let controls = doc.get("controls").cloned().unwrap_or(json!({}));
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
+    crate::play::budget_class(doc, &mut piece);
+    crate::play::image_slots(&mut piece);
     if let Some(libraries) = doc.get("libraries") {
         piece["packs"] = libraries.clone();
     }
@@ -945,9 +974,10 @@ pub fn baked_with(
             )
         })
         .collect();
-    let line = json!({"seed": deep_canvas::document::seed(doc) as i64,
+    let mut line = json!({"seed": deep_canvas::document::seed(doc) as i64,
         "controls": doc.get("controls").cloned().unwrap_or(json!({})), "items": items,
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
+    crate::play::budget_class(doc, &mut line);
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;
     let entries: Vec<Entry> = doc
         .get("track")
@@ -1208,5 +1238,39 @@ mod tests {
             let (a, b) = (on.array(0, &w.name), restored.array(0, &w.name));
             assert!(a.is_some() && a == b, "{}: {a:?} against {b:?}", w.name);
         }
+    }
+
+    #[test]
+    fn logic_budget_holds_a_documents_steps_to_its_own_budget_classs_ceiling() {
+        use deep_canvas::budget::Class;
+        let [tight, loose] = [Class::DataView, Class::WorkProduct]
+            .map(|class| crate::budget::ceiling(class, STEP, "app"));
+        let turns = (tight + loose) / 2 / 8;
+        let program = wat::parse_str(format!(
+            r#"(module (memory (export "memory") 1 1) (global (export "reads_at") i32 (i32.const 0))
+            (global (export "writes_at") i32 (i32.const 1024)) (func (export "init") (param i64)) (func (export "step") (param i64)
+            (local $i i32) (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const {turns}))))))"#
+        ))
+        .expect("the loop assembles");
+        let sha = deep_canvas_sandbox::rewrite::hash(&program);
+        let judged = |class: Class| {
+            let doc = json!({"seed": 1, "transport": {"span": "0.1s", "frame_rate": [60, 1]}, "budget": {"class": class.name()},
+                "items": {"rules": {"kind": INTERFACE, "params": {"program": sha, "writes": {"n": {"type": "i32"}}, "budget": {"fuel": 10_000_000}}}}});
+            let input = json!({"assets": {(sha.as_str()): B64.encode(&program)}, "fuel_share": 1, "on": ["app"]});
+            let out = budget(&doc, &input);
+            assert!(out.blocked.is_empty(), "{:?}", out.blocked);
+            let fuel = out.results[0]["report"]["items"]["rules"]["fuel"].as_i64();
+            assert!(
+                fuel.is_some_and(|f| tight < f && f < loose),
+                "{fuel:?} between {tight} and {loose}"
+            );
+            let mut rules: Vec<String> = (out.raised.iter())
+                .map(|(_, _, f)| f["rule"].to_string())
+                .collect();
+            rules.dedup();
+            rules
+        };
+        assert_eq!(judged(Class::WorkProduct), [""; 0]);
+        assert!(judged(Class::DataView).contains(&json!("ceiling").to_string()));
     }
 }

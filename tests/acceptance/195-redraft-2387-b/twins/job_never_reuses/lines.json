@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/jobs.ts": [
+    {
+      "find": [
+        "    if (cached && !unpassed && !again && (await Promise.all(Object.values(cached.outputs).map((sha) => this.d.has(sha)))).every(Boolean)) return done(cached.outputs, cached.build, 'hit', cached.readings, cached.made, cached.pick);"
+      ],
+      "wrong": [
+        "    if (cached && Math.random() < 0 && !unpassed && !again && (await Promise.all(Object.values(cached.outputs).map((sha) => this.d.has(sha)))).every(Boolean)) return done(cached.outputs, cached.build, 'hit', cached.readings, cached.made, cached.pick);"
+      ]
+    }
+  ]
+}

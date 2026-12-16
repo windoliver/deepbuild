@@ -50,6 +50,7 @@ impl PatchCall {
 pub enum Call {
     /// #411: deep_query, and deep.canvas.read for a check plug-in.
     SceneQuery(Box<crate::query::Query>),
+    Pixels(Box<crate::query::pixel_rows::Pixels>),
     /// #411: a deep_show or deep show call in a diagnostic mode; #412: from its readings' cursor.
     Mode(Box<Show>, Box<crate::modes::ModeArgs>),
     /// #379: the cost model's micro-benchmark.
@@ -106,6 +107,7 @@ pub enum Call {
     Registry,
     /// #420: an item's built mesh, or its count from its params.
     Geometry(Box<crate::geometry::Geometry>),
+    Projected(Box<crate::geometry::projected::Projected>),
     /// #420: every kind's schema, dirty map, reads, fixture and sweep.
     KindSchemas,
     /// #421: the spatial index's bounds and the answers to its queries.
@@ -359,6 +361,7 @@ pub enum Call {
     Manifest,
     /// The check catalog (#138).
     Catalog,
+    Formula(String, Vec<Vec<f64>>),
     /// Judges a claim on its deliverables' current revisions and records the verdict (#403);
     /// with a verdict another run made on it, as that verdict reads here (#1938).
     Verdict(String, Option<Value>),

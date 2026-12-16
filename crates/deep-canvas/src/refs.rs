@@ -178,6 +178,10 @@ const ENVELOPE_FIELDS: &[Decl] = &[Decl::new("camera", Item, kind::TARGET)];
 const CORE_KINDS: &[(&str, &[Decl])] = &[
     ("image@1", &[Decl::new("params/asset", Asset, kind::ASSET)]),
     (
+        "nine_patch@1",
+        &[Decl::new("params/asset", Asset, kind::ASSET)],
+    ),
+    (
         "text@1",
         &[Decl::new("params/text/copy", CopyKey, kind::COPY_KEY)],
     ),
