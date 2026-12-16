@@ -380,3 +380,24 @@ fn the_view_document_hides_what_the_view_hides_and_paints_the_lens_and_saves_not
     );
     assert_eq!(doc, board(), "the document itself is unchanged");
 }
+
+#[test]
+fn the_palette_flies_to_a_place_the_piece_names_when_no_item_has_that_name() {
+    let mut doc = board();
+    doc["viewer_tools"] = json!({"goto": {"places": [
+        {"name": "Café Row", "point": [500.0, 150.0]},
+        {"name": "Harbour Square", "bounds": [210.0, 110.0, 80.0, 60.0]},
+    ]}});
+    let mut s = board_scope(&doc);
+    let key = |key: &str, cmd: bool| Event::Key {
+        key: key.into(),
+        cmd,
+        alt: false,
+    };
+    s.input(&doc, 0, 1, &key("k", true));
+    s.input(&doc, 0, 2, &Event::Text("harb".into()));
+    s.input(&doc, 0, 3, &key("Return", false));
+    s.settle(&doc, 1000 * MS);
+    let pose = s.pose();
+    assert_eq!([pose.target[0], pose.target[1]], [250.0, 140.0]);
+}

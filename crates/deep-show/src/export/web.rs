@@ -43,6 +43,7 @@ use crate::hub::{Hub, Planted};
 const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/figure.js"),
     include_str!("../../../deep-player/web/refusals.js"),
+    include_str!("../../../deep-player/web/view.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -608,7 +609,11 @@ fn index_html(
 <style>html,body{{margin:0;background:#101012;color:#e8e8ec;font:14px system-ui,sans-serif}}deep-player{{display:block;position:relative}}\
 deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain}}[data-deep-notice],[data-deep-unstarted],[data-deep-reading]{{margin:8px 12px}}\
 [data-deep-notice=stopped],[data-deep-notice=gpu_error]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
-[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}</style>\n\
+[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-view]{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 12px}}[data-deep-view] button,[data-deep-view] input{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-share-link]{{min-width:24em}}[data-deep-goto-box]{{position:relative;margin-left:auto}}[data-deep-goto]{{width:16em}}\
+[data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
+[data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
 <deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
@@ -676,6 +681,13 @@ fn element(guard: Option<Guard>) -> String {
         Some(Guard::WebElementLeavesLine) => ELEMENT.replace(
             "    this.querySelector('[data-deep-unstarted]')?.remove();\n",
             "",
+        ),
+        Some(Guard::WebViewPushesHistory) => ELEMENT
+            .replace("    timer = setTimeout(write, STILL_MS);", "    write();")
+            .replace("history.replaceState(", "history.pushState("),
+        Some(Guard::WebViewSetsControl) => ELEMENT.replace(
+            "      const clamps = JSON.parse(player.view_read(text));\n",
+            "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
         ),
         _ => ELEMENT.to_string(),
     }
@@ -831,6 +843,8 @@ impl Hub<'_> {
             Guard::WebProbeTestVariant,
             Guard::WebRequestsAdapterLimits,
             Guard::WebFragmentWritesEntry,
+            Guard::WebViewPushesHistory,
+            Guard::WebViewSetsControl,
             Guard::WebSavesKeyedByOrigin,
             Guard::WebSavesNeverAskPersistence,
             Guard::WebCarryImportSkipsHash,
