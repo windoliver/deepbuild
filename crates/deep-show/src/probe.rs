@@ -175,13 +175,18 @@ impl Hub<'_> {
             None => None,
         };
         match self.items2d(&doc, t) {
-            Ok(Some(d)) => {
+            Ok(Some(mut d)) => {
+                crate::over3d::unpin(Some(&mut d), &doc);
                 let over = self.renderer.raster(&d, size, None);
                 crate::snapshot::over(&mut rgba, &over);
                 shown.over(d.boxes(), d.scale(size), size);
             }
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
+        }
+        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
+            return json!({"code": u.code, "path": u.path});
         }
         let light = self.light3d(&doc, t);
         let blank = crate::snapshot::blank(&rgba);

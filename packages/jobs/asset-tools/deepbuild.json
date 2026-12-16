@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:a08d24bed8a55ffa6a3eb4fc5bba01e2649886a5778766ab34efe1b7415a3ea5",
+  "digest": "d1:9f8ca273f404208e20e4e0059d26b7a715d4fd53b4ea711c63a29778cfe14bc3",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -28,6 +28,7 @@
     "erode.drainage",
     "pixel.grid",
     "sprite.frames",
+    "sprite.cast",
     "tiles.coverage",
     "tiles.transitions.edges",
     "atlas.pack.padding",

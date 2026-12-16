@@ -86,6 +86,26 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-net-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "net" {
+            m.register = |r| {
+                (deep_net::kind::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "net",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
     out.extend(modules());
 }
 
