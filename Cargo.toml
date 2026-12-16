@@ -7,16 +7,13 @@ resolver = "2"
 # member either: clippy then lints it as a dependency, not with the scope's forbidden lints.
 exclude = ["vendor/naga", "crates/deep-fonts"]
 
-# Issue #4382: the stripped shipped deep-app at most 25 MB; fat LTO in one unit, tuned for size, takes it from
-# 39.1 MiB to 24.8 MiB, and the canvas schedule's catch_unwind keeps panics unwinding. Only what ships builds
-# so (#4457, docs/adr/0101): release keeps cargo's defaults.
+# Issue #4382: the stripped shipped deep-app at most 25 MB; fat LTO in one unit, tuned for size ("z", #5809: 22.2 MiB
+# where "s" had grown to 28.6 MiB), and the canvas schedule's catch_unwind keeps panics unwinding. Only what ships
+# builds so (#4457, docs/adr/0101): release keeps cargo's defaults.
 [profile.dist]
 inherits = "release"
 lto = "fat"
 codegen-units = 1
-opt-level = "s"
-
-[profile.dist.package.naga]
 opt-level = "z"
 
 # Issue #518: the test AV1 tool encodes the 60 s fixture film in the dev binary the tests run.
