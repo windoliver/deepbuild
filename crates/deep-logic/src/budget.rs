@@ -26,27 +26,34 @@ const FRAME: i64 = 705_600_000 / 60;
 const EMPTY: &str = r#"(module (memory (export "memory") 1 1)
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64)) (func (export "step") (param i64)))"#;
-/// The metering benchmark (Logic: work across steps): the record is its reading when every
-/// instruction charged one unit (ADR 0095, 0096). Each iteration's load from 2 MiB of memory,
-/// 64-bit divide, square root and f64 divide feed the next, so neither engine can overlap them;
-/// ITER iterations a step, and its one-iteration twin takes away a step's fixed cost.
-const METER: &str = r#"(module (memory (export "memory") 32 32)
+/// The metering benchmark (Logic: work across steps): a dependent chain of `i64.add`, an
+/// instruction that charges one unit, so its fuel stays as the record read it whatever units the
+/// calibrated instructions take (ADR 0104). LEVEL nests DEPTH deep each iteration; ITER iterations
+/// a step, and its one-iteration twin takes away a step's fixed cost.
+const METER: &str = r#"(module (memory (export "memory") 1 1) (global $out (mut i64) (i64.const 0))
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64))
-  (func (export "step") (param i64) (local $n i32) (local $p i32) (local $q i64) (local $x f64)
-    (local.set $n (i32.const ITER)) (local.set $x (f64.const 2))
+  (func (export "step") (param i64) (local $n i32) (local $x i64) (local $y i64)
+    (local.set $n (i32.const ITER)) (local.set $x (local.get 0)) (local.set $y (local.get 0))
     (loop $l
-      (local.set $q (i64.add (i64.add (i64.mul (local.get $q) (i64.const 6364136223846793005))
-        (i64.load (local.get $p))) (i64.const 1442695040888963407)))
-      (local.set $x (f64.div (f64.sqrt (f64.add (f64.mul (local.get $x) (local.get $x))
-        (f64.convert_i64_u (i64.div_u (local.get $q)
-          (i64.or (i64.shr_u (local.get $q) (i64.const 60)) (i64.const 3))))))
-        (f64.const 1.0000001)))
-      (i64.store (local.tee $p (i32.and (i32.wrap_i64 (i64.shr_u
-        (i64.reinterpret_f64 (local.get $x)) (i64.const 8))) (i32.const 0x1ffff8))) (local.get $q))
-      (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))))"#;
-/// The benchmark's iterations a step: about 9.3M fuel, under the 10M fuel budget.
-const METER_ITER: u32 = 100_000;
+      (local.set $x CHAIN)
+      (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+    (global.set $out (local.get $x))))"#;
+const METER_LEVEL: [&str; 2] = ["(i64.add (local.get $y) ", ")"];
+const METER_DEPTH: usize = 64;
+/// The benchmark's iterations a step: about 9.5M fuel, under the 10M fuel budget.
+const METER_ITER: u32 = 70_000;
+
+fn meter_program(iterations: u32) -> String {
+    let chain = format!(
+        "{}(local.get $x){}",
+        METER_LEVEL[0].repeat(METER_DEPTH),
+        METER_LEVEL[1].repeat(METER_DEPTH)
+    );
+    METER
+        .replace("ITER", &iterations.to_string())
+        .replace("CHAIN", &chain)
+}
 
 /// One calibration program as a piece of one item `e` with `fuel`.
 fn calibration(wat: &str, fuel: i64) -> Value {
@@ -59,7 +66,7 @@ fn calibration(wat: &str, fuel: i64) -> Value {
 
 /// The metering benchmark's piece and its one-iteration twin's.
 pub fn meter() -> [Value; 2] {
-    [METER_ITER, 1].map(|n| calibration(&METER.replace("ITER", &n.to_string()), 10_000_000))
+    [METER_ITER, 1].map(|n| calibration(&meter_program(n), 10_000_000))
 }
 
 /// One calibration piece's item, checked.

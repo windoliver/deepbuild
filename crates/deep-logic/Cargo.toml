@@ -210,5 +210,17 @@ path = "../../tests/acceptance/5367-redraft-5365/unchanged.rs"
 name = "acceptance_5408_redraft_5365_unchanged"
 path = "../../tests/acceptance/5408-redraft-5365/unchanged.rs"
 
+[[test]]
+name = "acceptance_5364_fuel"
+path = "../../tests/acceptance/5364/fuel.rs"
+
+[[test]]
+name = "acceptance_5364_reading"
+path = "../../tests/acceptance/5364/reading.rs"
+
+[[test]]
+name = "acceptance_5364_chains"
+path = "../../tests/acceptance/5364/chains.rs"
+
 [target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
 sha2 = { version = "0.10", features = ["asm"] }
