@@ -1,0 +1,14 @@
+[
+  {
+    "name": "first-launch-after-dist-z.png",
+    "bytes": 217820,
+    "sha256": "efa1a28d62b3a85adbaee0ffa3ef5f536ccc3574b6697f01b2a45efdc2a3d18b",
+    "commit": "5443c8f6f461c28b81bddbe96652c0c2abae83c8"
+  },
+  {
+    "name": "first-launch-before-dist-s.png",
+    "bytes": 217820,
+    "sha256": "efa1a28d62b3a85adbaee0ffa3ef5f536ccc3574b6697f01b2a45efdc2a3d18b",
+    "commit": "5443c8f6f461c28b81bddbe96652c0c2abae83c8"
+  }
+]
