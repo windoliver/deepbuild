@@ -4,10 +4,8 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 struct Page {
-    #[serde(borrow)]
-    words: Option<&'static str>,
-    #[serde(borrow)]
-    address: Option<&'static str>,
+    words: Option<String>,
+    address: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -29,7 +27,7 @@ fn table() -> &'static [Page] {
 pub fn listed() -> impl Iterator<Item = (&'static str, &'static str)> {
     table()
         .iter()
-        .filter_map(|page| Some((page.words?, page.address?)))
+        .filter_map(|page| Some((page.words.as_deref()?, page.address.as_deref()?)))
 }
 
 #[cfg(test)]
