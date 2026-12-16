@@ -1,0 +1,111 @@
+Runs of tests/acceptance/4388-redraft-1927/thin.rs at the base 85163f49e1e1a774a9bf6b5a04d7416e88696be8 (main's head), criterion #4388.7604b288 (AC2).
+Machine: Mac17,10, macOS 27.2, 18 cores. Load is `sysctl -n vm.loadavg` (1-, 5- and 15-minute), read just before the
+throttle command was started and just after it ended. Each run was built first under the lease:
+
+  CARGO_TARGET_DIR=<tmp>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-scene3d-render --test acceptance_4388_redraft_1927_thin --no-run
+
+## 1. At the base: passes
+
+Command, from the worktree root:
+
+  CARGO_TARGET_DIR=<tmp>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-scene3d-render --test acceptance_4388_redraft_1927_thin
+
+start 2026-12-16T05:14:17Z, end 2026-12-16T05:14:18Z, exit 0
+load before { 17.71 29.02 31.92 }, after { 17.71 29.02 31.92 }
+
+        Finished `test` profile [unoptimized] target(s) in 0.18s
+         Running ../../tests/acceptance/4388-redraft-1927/thin.rs (<tmp>/target/debug/deps/acceptance_4388_redraft_1927_thin-7d27b68ed4e80155)
+
+    running 1 test
+    test ac2_uv_map_of_and_at_give_a_finite_uv_at_every_vertex_of_a_beveled_quad_of_aspect_1e9_to_1 ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## 2. With the twin unguarded-gram-determinant laid: fails, as the twin plants
+
+twins/unguarded-gram-determinant/lines.json was laid over crates/deep-canvas-scene3d/src/bevel.rs (its one find matched
+once, at line 768), the test built and run with the same two commands, and bevel.rs then copied back from a copy taken
+before: `git diff --quiet -- crates/deep-canvas-scene3d/src/bevel.rs` exited 0 and its SHA-256 was the base's again
+(aff9e99625a7770bcfedd92e9db5b55ace472c383857cc159c7bfe38fc93219c).
+
+start 2026-12-16T05:21:17Z (the command queued for its test grant for about 3 minutes), end 2026-12-16T05:24:25Z, exit 101
+load before { 19.77 29.05 31.85 }, after { 32.47 27.88 30.59 }
+
+It fails for the reason the twin plants: UvMap::at gives NaN. On the two beveled thin faces, faces 0 and 1, the three
+corners UvMap::of fits meet at about 3e-10 rad, uu, vv and uv round to one value, and det = uu * vv - uv * uv is 0.
+Ten bevel faces beside them give NaN as well: 52 of the 168 face corners in all.
+
+        Finished `test` profile [unoptimized] target(s) in 0.31s
+         Running ../../tests/acceptance/4388-redraft-1927/thin.rs (<tmp>/target/debug/deps/acceptance_4388_redraft_1927_thin-7d27b68ed4e80155)
+
+    running 1 test
+    test ac2_uv_map_of_and_at_give_a_finite_uv_at_every_vertex_of_a_beveled_quad_of_aspect_1e9_to_1 ... FAILED
+
+    failures:
+
+    ---- ac2_uv_map_of_and_at_give_a_finite_uv_at_every_vertex_of_a_beveled_quad_of_aspect_1e9_to_1 stdout ----
+
+    thread 'ac2_uv_map_of_and_at_give_a_finite_uv_at_every_vertex_of_a_beveled_quad_of_aspect_1e9_to_1' (490840369) panicked at crates/deep-scene3d-render/../../tests/acceptance/4388-redraft-1927/thin.rs:74:5:
+    #4388.7604b288: UvMap::of and UvMap::at give a finite uv at every vertex of a quad 1e9 long and 1 wide once beveled, but 52 of its 168 face corners have none:
+    face 0, vertex 0 at [0.10000000002500001, 0.1, 0.0]: UvMap::at gave [NaN, NaN]
+    face 0, vertex 1 at [0.349999999975, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 0, vertex 2 at [0.650000000025, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 0, vertex 3 at [0.899999999975, 0.1, 0.0]: UvMap::at gave [NaN, NaN]
+    face 1, vertex 4 at [0.10000000002500001, 0.1, 1.0]: UvMap::at gave [NaN, NaN]
+    face 1, vertex 5 at [0.899999999975, 0.1, 1.0]: UvMap::at gave [NaN, NaN]
+    face 1, vertex 6 at [0.650000000025, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 1, vertex 7 at [0.349999999975, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 7, vertex 24 at [0.1000000000125, 0.02928932188134524, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 7, vertex 0 at [0.10000000002500001, 0.1, 0.0]: UvMap::at gave [NaN, NaN]
+    face 7, vertex 3 at [0.899999999975, 0.1, 0.0]: UvMap::at gave [NaN, NaN]
+    face 7, vertex 25 at [0.8999999999875, 0.02928932188134524, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 8, vertex 0 at [0.10000000002500001, 0.1, 0.0]: UvMap::at gave [NaN, NaN]
+    face 8, vertex 26 at [0.029289321906345256, 0.10000000000517767, 0.02928932188134524]: UvMap::at gave [NaN, NaN]
+    face 8, vertex 27 at [0.27928932185634525, 999999999.9, 0.02928932188134524]: UvMap::at gave [NaN, NaN]
+    face 8, vertex 1 at [0.349999999975, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 13, vertex 30 at [0.9707106780936549, 0.10000000000517767, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 13, vertex 3 at [0.899999999975, 0.1, 0.0]: UvMap::at gave [NaN, NaN]
+    face 13, vertex 2 at [0.650000000025, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 13, vertex 31 at [0.7207106781436549, 999999999.9, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 17, vertex 34 at [0.6500000000125, 999999999.9707106, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 17, vertex 2 at [0.650000000025, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 17, vertex 1 at [0.349999999975, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 17, vertex 35 at [0.3499999999875, 999999999.9707106, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 22, vertex 4 at [0.10000000002500001, 0.1, 1.0]: UvMap::at gave [NaN, NaN]
+    face 22, vertex 40 at [0.1000000000125, 0.029289321881345254, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 22, vertex 41 at [0.8999999999875, 0.029289321881345254, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 22, vertex 5 at [0.899999999975, 0.1, 1.0]: UvMap::at gave [NaN, NaN]
+    face 25, vertex 42 at [0.029289321906345242, 0.10000000000517767, 0.9707106781186547]: UvMap::at gave [NaN, NaN]
+    face 25, vertex 4 at [0.10000000002500001, 0.1, 1.0]: UvMap::at gave [NaN, NaN]
+    face 25, vertex 7 at [0.349999999975, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 25, vertex 43 at [0.27928932185634525, 999999999.9, 0.9707106781186547]: UvMap::at gave [NaN, NaN]
+    face 26, vertex 5 at [0.899999999975, 0.1, 1.0]: UvMap::at gave [NaN, NaN]
+    face 26, vertex 44 at [0.9707106780936547, 0.10000000000517767, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 26, vertex 45 at [0.7207106781436547, 999999999.9, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 26, vertex 6 at [0.650000000025, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 28, vertex 6 at [0.650000000025, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 28, vertex 46 at [0.6500000000125, 999999999.9707106, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 28, vertex 47 at [0.3499999999875, 999999999.9707106, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 28, vertex 7 at [0.349999999975, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 32, vertex 2 at [0.650000000025, 999999999.9, 0.0]: UvMap::at gave [NaN, NaN]
+    face 32, vertex 34 at [0.6500000000125, 999999999.9707106, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 32, vertex 16 at [0.65, 1000000000.0, 0.1]: UvMap::at gave [NaN, NaN]
+    face 32, vertex 36 at [0.7207106781259771, 999999999.9707106, 0.1]: UvMap::at gave [NaN, NaN]
+    face 32, vertex 13 at [0.750000000025, 999999999.9, 0.1]: UvMap::at gave [NaN, NaN]
+    face 32, vertex 31 at [0.7207106781436549, 999999999.9, 0.029289321881345254]: UvMap::at gave [NaN, NaN]
+    face 36, vertex 6 at [0.650000000025, 999999999.9, 1.0]: UvMap::at gave [NaN, NaN]
+    face 36, vertex 45 at [0.7207106781436547, 999999999.9, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    face 36, vertex 14 at [0.750000000025, 999999999.9, 0.9]: UvMap::at gave [NaN, NaN]
+    face 36, vertex 37 at [0.7207106781259771, 999999999.9707106, 0.9]: UvMap::at gave [NaN, NaN]
+    face 36, vertex 19 at [0.65, 1000000000.0, 0.9]: UvMap::at gave [NaN, NaN]
+    face 36, vertex 46 at [0.6500000000125, 999999999.9707106, 0.9707106781186549]: UvMap::at gave [NaN, NaN]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+    failures:
+        ac2_uv_map_of_and_at_give_a_finite_uv_at_every_vertex_of_a_beveled_quad_of_aspect_1e9_to_1
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_4388_redraft_1927_thin`
+exit 101

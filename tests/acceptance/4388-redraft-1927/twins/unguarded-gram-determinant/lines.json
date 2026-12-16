@@ -1,0 +1,21 @@
+{
+  "crates/deep-canvas-scene3d/src/bevel.rs": [
+    {
+      "find": [
+        "        let n = cross(self.u, self.v);",
+        "        let nn = dot(n, n);",
+        "        let (s, t) = if nn <= 1e-24 * dot(self.u, self.u) * dot(self.v, self.v) {",
+        "            (0.0, 0.0)",
+        "        } else {",
+        "            (dot(cross(d, self.v), n) / nn, dot(cross(self.u, d), n) / nn)",
+        "        };"
+      ],
+      "wrong": [
+        "        let (uu, uv, vv) = (dot(self.u, self.u), dot(self.u, self.v), dot(self.v, self.v));",
+        "        let (du, dv) = (dot(d, self.u), dot(d, self.v));",
+        "        let det = uu * vv - uv * uv;",
+        "        let (s, t) = ((du * vv - dv * uv) / det, (dv * uu - du * uv) / det);"
+      ]
+    }
+  ]
+}
