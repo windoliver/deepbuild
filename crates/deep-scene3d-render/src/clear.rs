@@ -1,6 +1,5 @@
 use crate::{
-    culled, mesh_buffers, Planted, ADD, CLEAR_NAMES, DEPTH, FADE, GLASS, IDS, IDS_MS, LINEAR,
-    PER_PIXEL,
+    culled, mesh_buffers, Planted, ADD, CLEAR_NAMES, DEPTH, FADE, GLASS, IDS, IDS_MS, PER_PIXEL,
 };
 
 const KEPT_BY_CONSTANT: wgpu::BlendState = wgpu::BlendState {
@@ -19,6 +18,7 @@ const KEPT_BY_CONSTANT: wgpu::BlendState = wgpu::BlendState {
 pub(crate) fn fade_pipelines(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -29,13 +29,14 @@ pub(crate) fn fade_pipelines(
         ..Planted::default()
     };
     [usize::from(FADE), usize::from(FADE) + 1]
-        .map(|k| shaded_clear_pipeline(d, samples, module, layout, &planted, k, false, fs))
+        .map(|k| shaded_clear_pipeline(d, samples, linear, module, layout, &planted, k, false, fs))
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn shaded_clear_pipeline(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     planted: &Planted,
@@ -91,7 +92,7 @@ pub(crate) fn shaded_clear_pipeline(
     };
     let targets = [
         Some(wgpu::ColorTargetState {
-            format: LINEAR,
+            format: linear,
             blend: (!glass).then_some(blend),
             write_mask: if per_pixel {
                 wgpu::ColorWrites::empty()

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-keep builds deep-gpu with cargo in this checkout's target/ when no DEEP_BIN_DIR is given, then runs the full lane three times and draws 14 frames each time on the GPU", "timed": [] }
