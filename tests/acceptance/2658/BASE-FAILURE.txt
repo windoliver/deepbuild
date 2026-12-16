@@ -64,7 +64,8 @@ AC4 #2658.08f9c9a3  presented_faces.rs
 AC4's pictures in base.json were recorded by the pure base binary through the same sequence (scratch script under a
 test grant, DEEP_SHOW_RASTER_LOG set): rasters +1 a show, then the presented call drew 20 layers, 20 rastered.
 
-AC5 #2658.cc340abe  ac5.test.mjs, pure base  INCONCLUSIVE: no base reading recorded
+AC5 #2658.cc340abe  ac5.test.mjs, pure base  recorded (second run); the first run counted nothing
+  First run:
   release deep-show built first: node scripts/throttle.mjs build --wait 120 -- cargo build --locked --release -p deep-show
   (21 min, load 11.86 at the start, 26.75 at the end)
   node scripts/throttle.mjs test --wait 120 -- node --test --test-name-pattern=retires tests/acceptance/2658/ac5.test.mjs
@@ -72,8 +73,23 @@ AC5 #2658.cc340abe  ac5.test.mjs, pure base  INCONCLUSIVE: no base reading recor
     AC5 #2658.cc340abe: INCONCLUSIVE: canvas-scene-read's round 1 counted no instructions retired on this host
   ✖ AC5 #2658.cc340abe canvas-patch-settled in benchmarks/budgets.json retires no more instructions than on the merge base
     AC5 #2658.cc340abe: INCONCLUSIVE: canvas-patch-settled's round 1 counted no instructions retired on this host
-  Both commands exited 0; scripts/benchmark.mjs's measureOnce, following every child, returned no instruction count on
-  this Mac, so base.json holds no ac5.instructions and the two budget tests stay BLOCKED until a host that counts
-  records the base's readings there (base.json, "ac5": {"instructions": {"canvas-scene-read": [...],
-  "canvas-patch-settled": [...]}}, each the counts of three rounds at 8e14a71eb6). Load at the end 20.21 (16:03).
+  Both commands exited 0, but measureOnce, following every child, returned no instruction count. Load at the end
+  20.21 (16:03).
+  Why: the `cargo` /opt/homebrew/opt/rustup/bin puts first on PATH is a bash script, and both canvas commands run
+  `cargo build --release` (an up-to-date check), so measureOnce lists a child of that script as uncounted and reports
+  `instructions` null. Rustup's own Mach-O proxy sits beside the script, which only sets one variable before exec'ing
+  it. With that proxy first on PATH and that variable set, nothing is uncounted; scripts/benchmark.mjs's bare() passes
+  the caller's environment through.
+  Second run, with
+    PATH=/opt/homebrew/Cellar/rustup/1.29.3/libexec/bin:/opt/homebrew/opt/rustup/bin:$PATH
+    RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS=/opt/homebrew/etc/rustup/settings.toml
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+  (cargo: /opt/homebrew/Cellar/rustup/1.29.3/libexec/bin/cargo, a Mach-O arm64 executable):
+  scripts/lease cargo build --locked --release -p deep-show --bin deep-show
+    Finished in 0.86s: the 15:29 base build was current, so neither measured command rebuilt. Load 18.02 (17:01).
+  node scripts/throttle.mjs test --wait 120 -- node --test --test-name-pattern=retires tests/acceptance/2658/ac5.test.mjs
+    canvas-scene-read: instructions retired on this checkout [31783371095,32141869097,32167807229], on the merge base null
+    canvas-patch-settled: instructions retired on this checkout [60457389309,60530711434,60591243183], on the merge base null
+    Both tests failed BLOCKED (base.json held no reading yet), each naming the three counts above, which base.json now
+    holds as ac5.instructions. Load 17.22 at the start (17:01), 21.37 at the end (17:02).
   tests/acceptance/393/ and 806/ are the base's own files there; they were not run here (main's suites).

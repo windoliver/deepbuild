@@ -25,6 +25,17 @@
     }
   },
   "ac5": {
-    "instructions": {}
+    "instructions": {
+      "canvas-scene-read": [
+        31783371095,
+        32141869097,
+        32167807229
+      ],
+      "canvas-patch-settled": [
+        60457389309,
+        60530711434,
+        60591243183
+      ]
+    }
   }
 }

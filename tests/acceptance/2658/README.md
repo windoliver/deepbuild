@@ -154,8 +154,18 @@ node scripts/throttle.mjs test --wait 120 -- cargo test --locked -p deep-scene3d
 node scripts/throttle.mjs test --wait 120 -- cargo test --locked -p deep-show --test acceptance_2658_render_back_heap \
   --test acceptance_2658_motion_program --test acceptance_2658_presented_faces
 npm ci   # once, if node_modules is missing
-node scripts/throttle.mjs test --wait 120 -- node --test tests/acceptance/2658/ac5.test.mjs
+PATH=/opt/homebrew/Cellar/rustup/1.29.3/libexec/bin:$PATH \
+  RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS=/opt/homebrew/etc/rustup/settings.toml \
+  scripts/lease cargo build --locked --release -p deep-show --bin deep-show
+PATH=/opt/homebrew/Cellar/rustup/1.29.3/libexec/bin:$PATH \
+  RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS=/opt/homebrew/etc/rustup/settings.toml \
+  node scripts/throttle.mjs test --wait 120 -- node --test tests/acceptance/2658/ac5.test.mjs
 ```
+
+On this Mac the `cargo` that `/opt/homebrew/opt/rustup/bin` puts first is a bash script, and a child of it is one
+`measureOnce` can't count, so its instruction count is missing and AC5's budget tests read `INCONCLUSIVE`. Rustup's
+own Mach-O proxy beside it, first on PATH with that one variable set, is counted. The release build first leaves the
+tasks' own `cargo build --release` an up-to-date check.
 
 `render_back_heap.rs` and `motion_program.rs` draw on this Mac's GPU (Metal), as `tests/acceptance/1414/render_back.rs`
 does, each process with its own temporary HOME. `presented_faces.rs` draws 2D layers on the CPU. `ac5.test.mjs` builds
@@ -169,6 +179,5 @@ folder has no vitest file, so it has no `lane.json`.
 one-line `include!` files in the crates' `tests/`, since deleted. The base has none of the three count calls, so AC1, AC2
 and AC4 were read with a probe that laid only those calls over the base, uncommitted and reverted: AC1 25,166,058 bytes
 more with the text, AC2 21 compiles for the ten render-backs and 3 for the other size, AC3 (pure base) 4,194,304 bytes
-more, AC4 20 font collections for the 20-layer revision. AC5's instruction counts could not be read on this Mac
-(`measureOnce` returned none), so `base.json` holds no `ac5.instructions` yet and the two budget tests stay `BLOCKED`
-until a host that counts records the base's three rounds of each task there.
+more, AC4 20 font collections for the 20-layer revision. AC5's three rounds of each task, read with the
+environment above, are `base.json`'s `ac5.instructions`.
