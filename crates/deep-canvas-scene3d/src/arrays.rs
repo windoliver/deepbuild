@@ -158,10 +158,12 @@ pub(crate) fn operator_inputs(
     out
 }
 
-fn operator_read(as_: &str, ty: &str) -> Option<(Read, usize, fn(f64) -> u32)> {
+type Word = fn(f64) -> u32;
+
+fn operator_read(as_: &str, ty: &str) -> Option<(Read, usize, Word)> {
     let of = |a: &str| Read::of(&json!({ "as": a }), ty);
     let whole = || Read::whole(&json!({"as": "f32"}), ty);
-    let f32_bits: fn(f64) -> u32 = |v| (v as f32).to_bits();
+    let f32_bits: Word = |v| (v as f32).to_bits();
     match (as_, ty) {
         ("f32", "f64") => Some((of("f32")?, 1, f32_bits)),
         ("i32", "i32") => Some((of("i32")?, 1, |v| (v as i32) as u32)),
