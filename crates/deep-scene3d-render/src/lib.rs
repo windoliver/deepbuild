@@ -355,84 +355,6 @@ const PLANT_SSS_ACROSS: u32 = 8192;
 /// lights the policy cut too, as many times as it left out.
 const PLANT_CALLS_CUT: u32 = 4_194_304;
 
-/// The most distinct lobe sets a frame shades with (#428): its lobe table's entries.
-const LOBE_ENTRIES: usize = 512;
-
-deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry;
-/// scene3d.wgsl's `LobeEntry` (#428): a material's extra lobes, as [`lobe_entry`] packs them.
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct LobeEntry {
-    v: [[f32; 4]; 8],
-}
-}
-
-/// A material's lobes as the shader reads them; `seed` its flake seed, the pattern seed's hash.
-/// With `apart` (a material operator writes its sheen, #486) the sheen's color is unweighted, and
-/// its weight is in the last row's w either way.
-fn lobe_entry(l: &light::Lobes, seed: u32, scale: f64, apart: bool) -> LobeEntry {
-    let c = |v: [f64; 3], w: f64| [v[0] as f32, v[1] as f32, v[2] as f32, w as f32];
-    LobeEntry {
-        v: [
-            c(
-                if apart { l.sheen_color } else { l.sheen },
-                l.sheen_roughness,
-            ),
-            [
-                l.anisotropy as f32,
-                l.anisotropy_rotation as f32,
-                l.diffuse_roughness as f32,
-                l.retroreflection as f32,
-            ],
-            c(l.translucency, l.wrap.unwrap_or(-1.0)),
-            [
-                l.transmission as f32,
-                l.ior as f32,
-                l.dispersion as f32,
-                (l.thickness * scale) as f32,
-            ],
-            c(l.attenuation, l.iridescence),
-            [
-                l.film_ior as f32,
-                l.film_nm as f32,
-                l.flake_weight as f32,
-                l.flake_size as f32,
-            ],
-            c(l.flakes, l.flake_cos_tilt),
-            [
-                f32::from_bits(seed),
-                l.amount as f32,
-                l.subsurface as f32,
-                l.sheen_weight as f32,
-            ],
-        ],
-    }
-}
-
-/// A subsurface part's second entry (#481), right after its [`lobe_entry`]: the lobe's color
-/// (w 1 when set, 0 for the base color), its mean free paths in m and whether it's thin.
-fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
-    let c = |v: [f64; 3], w: f32| [v[0] as f32, v[1] as f32, v[2] as f32, w];
-    (l.subsurface > 0.0).then(|| {
-        let mut v = [[0.0; 4]; 8];
-        v[0] = c(
-            l.subsurface_color.unwrap_or([0.0; 3]),
-            f32::from(u8::from(l.subsurface_color.is_some())),
-        );
-        v[1] = c(l.subsurface_radius, f32::from(u8::from(l.subsurface_thin)));
-        LobeEntry { v }
-    })
-}
-
-/// Where a material's entries sit in the lobe table: its [`lobe_entry`], with its
-/// [`subsurface_entry`] right after it when it has one.
-fn lobes_at(table: &[LobeEntry], e: &LobeEntry, sub: Option<&LobeEntry>) -> Option<usize> {
-    let same = |a: &LobeEntry, b: &LobeEntry| bytemuck::bytes_of(a) == bytemuck::bytes_of(b);
-    (0..table.len()).find(|&k| {
-        same(&table[k], e) && sub.is_none_or(|s| table.get(k + 1).is_some_and(|t| same(t, s)))
-    })
-}
-
 deep_gpu::paired! { lights_uniform: "scene3d.wgsl", Lights;
 /// scene3d.wgsl's `Lights`: the view, the light count and the lights the policy shades (#421).
 #[repr(C)]
@@ -913,7 +835,7 @@ pub(crate) fn texture2d(
 }
 
 /// `texture2d` with `samples` samples a pixel (#1173).
-fn multisampled(
+pub(crate) fn multisampled(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
     label: &str,
@@ -1283,6 +1205,8 @@ struct Uniforms {
     lobes: Written,
 }
 
+mod lobe_table;
+use lobe_table::{lobe_entry, lobes_at, subsurface_entry, LobeEntry, LOBE_ENTRIES};
 mod renderer;
 use cascades::{cascade_stub, Cascaded};
 pub(crate) use clear::{fade_pipelines, shaded_clear_pipeline};
@@ -2256,6 +2180,7 @@ impl Renderer {
             reflection: None,
             foam: None,
             normal: None,
+            reflection_hit: None,
             resolve,
             accumulate,
             compiled: 2 + u32::from(color_resolve.is_some()),
@@ -3328,6 +3253,21 @@ impl Renderer {
                     "scene3d normal",
                     internal,
                     water::NORMAL,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                );
+                let view = texture.counted_view(&Default::default());
+                Some((texture, view, internal))
+            }
+            _ => None,
+        };
+        self.reflection_hit = match self.reflection_hit.take() {
+            Some(h) if scene.read_reflection_hit && h.2 == internal => Some(h),
+            _ if scene.read_reflection_hit => {
+                let texture = texture2d(
+                    &device.device,
+                    "scene3d reflection_hit",
+                    internal,
+                    water::HIT,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
                 let view = texture.counted_view(&Default::default());
@@ -6394,10 +6334,11 @@ impl Renderer {
         let reflection = self.reflection.as_ref().map(|r| r.1.clone());
         let foam = self.foam.as_ref().map(|f| f.1.clone());
         let normal = self.normal.as_ref().map(|n| n.1.clone());
+        let hit = self.reflection_hit.as_ref().map(|h| h.1.clone());
         let geometry: Job = Box::new(move |encoder| {
             // #166: the `reflection` target starts each frame at 0, as #268's `foam` and #968's
             // `normal` do.
-            for view in reflection.iter().chain(&foam).chain(&normal) {
+            for view in reflection.iter().chain(&foam).chain(&normal).chain(&hit) {
                 drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(GEOMETRY_PASS),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -6630,6 +6571,7 @@ impl Renderer {
                 reflection: self.reflection.as_ref().map(|r| r.1.clone()),
                 foam: self.foam.as_ref().map(|f| f.1.clone()),
                 normal: self.normal.as_ref().map(|n| n.1.clone()),
+                hit: self.reflection_hit.as_ref().map(|h| h.1.clone()),
                 resolve: Box::new(move |encoder, timestamps| {
                     resolve_ids(encoder, &drawn, clear, Some(rect), timestamps)
                 }),
@@ -7528,6 +7470,11 @@ impl Renderer {
                 .flat_map(|p| p[..12].to_vec())
                 .collect(),
         )
+    }
+
+    pub fn read_reflection_hit(&self, device: &Device) -> Option<Vec<u8>> {
+        let h = self.reflection_hit.as_ref()?;
+        read_texture(device, &h.0, h.2, 16)
     }
 
     /// #458: the normal target, f32 RGBA a pixel (the world normal, 1 where a solid shows), rows

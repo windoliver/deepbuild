@@ -1,4 +1,4 @@
-use deep_canvas::camera::{Pose, Vec3};
+use deep_canvas::camera::{dot, screen_basis, Pose, Vec3};
 use deep_canvas::scope::follow::Sighting;
 use deep_canvas::scope::Scope;
 use serde_json::{json, Value};
@@ -69,6 +69,14 @@ pub fn step(scope: &mut Scope, scene: &Scene, t: i64) {
     scope.follow_seen(t, seen, &boxes);
 }
 
+fn turned_roll(pose: &Pose) -> f64 {
+    let Some(up) = pose.up else {
+        return 0.0;
+    };
+    let (right, level) = screen_basis(pose.basis().2);
+    (-dot(up, right)).atan2(dot(up, level)).to_degrees()
+}
+
 pub fn posed(form: &mut Value, pose: &Pose) {
     let Some(cam) = form
         .get("camera")
@@ -86,7 +94,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
     p.remove("orbit");
     p.insert("position".into(), json!(pose.position));
     p.insert("target".into(), json!(pose.target));
-    p.insert("roll".into(), json!(pose.roll));
+    p.insert("roll".into(), json!(pose.roll + turned_roll(pose)));
     if pose.fov > 0.0 {
         p.insert("fov".into(), json!(pose.fov));
     } else {

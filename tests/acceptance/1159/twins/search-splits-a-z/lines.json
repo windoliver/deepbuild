@@ -1,0 +1,12 @@
+{
+  "packages/record/src/archive.ts": [
+    {
+      "find": [
+        "export const queryWords = (text: string): string[] => text.normalize('NFC').toLowerCase().split(/[^\\p{L}\\p{M}\\p{N}]+/u).filter(Boolean);"
+      ],
+      "wrong": [
+        "export const queryWords = (text: string): string[] => text.normalize('NFC').toLowerCase().split(/[^a-z]+/).filter(Boolean);"
+      ]
+    }
+  ]
+}

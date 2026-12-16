@@ -42,18 +42,6 @@ pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
         .collect()
 }
 
-/// `doc` with only the 2D items `keep` says: what the 2D raster draws over the 3D frame.
-pub(crate) fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Value {
-    let mut out = doc.clone();
-    if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
-        items.retain(|id, item| {
-            let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-            keep(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
-        });
-    }
-    out
-}
-
 pub(crate) type Over = (Value, Scene);
 
 fn viewed(doc: &Value) -> bool {
@@ -393,7 +381,7 @@ impl Hub<'_> {
         if !has_2d {
             return Ok(None);
         }
-        let flat = only(&crate::shared::drawable(doc), |_| true);
+        let flat = deep_canvas_marks::scene::items_2d(&crate::shared::drawable(doc), |_| true);
         let record = self.record();
         let named = self.look_of(doc);
         let look = named.as_ref().unwrap_or(&self.look);
@@ -455,7 +443,7 @@ impl Hub<'_> {
                 drawn
             }
             None => {
-                let part = only(&shown, |id| !inside.contains(id));
+                let part = deep_canvas_marks::scene::items_2d(&shown, |id| !inside.contains(id));
                 let map: &Map<String, Value> = part.as_object().expect("a document is an object");
                 let evidence = &self.scenario.evidence;
                 self.renderer
@@ -531,7 +519,7 @@ impl Hub<'_> {
                 continue;
             };
             let shown = shown.get_or_insert_with(|| crate::shared::drawable(doc));
-            let part = only(shown, |i| f.items.contains(i));
+            let part = deep_canvas_marks::scene::items_2d(shown, |i| f.items.contains(i));
             let part = part.as_object().expect("a document is an object");
             let evidence = &self.scenario.evidence;
             let mut drawn = self.renderer.prepare(part, t, look, &record, evidence)?;

@@ -20,16 +20,13 @@ use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
 
-use crate::frames::hex;
-use crate::levels::Levels;
 use crate::particles::evaluate_sourced;
 use crate::refusal::Refusal;
 use crate::regions::{self, Key, Seen};
 use crate::session3::{self, lock};
-use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
 use crate::view3d_reply::{self, Counted, Edges, Notice, Played, Row};
-use crate::{blur, effects, App, Planted};
+use crate::{blur, effects, frames::hex, levels::Levels, status, App, Planted};
 use deep_scene3d_render::surface;
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
@@ -211,6 +208,7 @@ pub(crate) fn play(
         "reflection",
         "foam",
         "normal",
+        "reflection_hit",
         "coc",
         "checks",
         "velocity",
@@ -564,6 +562,7 @@ pub(crate) fn play(
             scene.read_foam = args.targets.contains("foam");
             // #968: the water's shaded normal, read back as the `normal` target.
             scene.read_normal = args.targets.contains("normal");
+            scene.read_reflection_hit = args.targets.contains("reflection_hit");
             let shore = (args.shore)
                 .then(|| {
                     let w = scene.water.as_ref()?;

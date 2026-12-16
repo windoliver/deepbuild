@@ -401,3 +401,79 @@ fn the_palette_flies_to_a_place_the_piece_names_when_no_item_has_that_name() {
     let pose = s.pose();
     assert_eq!([pose.target[0], pose.target[1]], [250.0, 140.0]);
 }
+
+#[test]
+fn a_view_typed_while_the_camera_turns_idle_holds_until_the_idle_wait_runs_again() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["user"] = json!({"idle_turn": {"after": 1, "rate": 10}});
+    let mut s = scope(&doc);
+    let second = 1000 * MS;
+    s.settle(&doc, 3 * second);
+    let turned = s.offsets.azimuth;
+    s.read_view(&doc, "0, 0, 0, 45, 10, 10")
+        .expect("six numbers read as a 3D view");
+    let put = s.offsets;
+    s.settle(&doc, 3 * second + 500 * MS);
+    assert_ne!(turned, 0.0);
+    assert_eq!(s.offsets, put);
+}
+
+#[test]
+fn the_axis_markers_sit_in_the_drawn_frame_when_the_panel_is_another_shape() {
+    let mut doc = scene();
+    doc["size"] = json!([480, 240]);
+    doc["items"]["cam"]["params"]["user"] = json!({"turn": 0.25});
+    for (panel, frame) in [
+        ([0.0, 0.0, 960.0, 540.0], [0.0, 0.0, 960.0, 480.0]),
+        ([10.0, 20.0, 960.0, 300.0], [10.0, 20.0, 600.0, 300.0]),
+    ] {
+        let s = Scope::new(&doc, panel, [1600.0, 900.0], Planted::default())
+            .expect("the scene's camera reads");
+        assert_eq!(s.drawn(), frame);
+        let outside: Vec<String> = s
+            .markers()
+            .into_iter()
+            .filter(|m| {
+                !(frame[0]..frame[0] + frame[2]).contains(&m.pos[0])
+                    || !(frame[1]..frame[1] + frame[3]).contains(&m.pos[1])
+            })
+            .map(|m| format!("{} at {:?}", m.axis, m.pos))
+            .collect();
+        assert_eq!(outside, Vec::<String>::new(), "in the panel {panel:?}");
+    }
+}
+
+#[test]
+fn the_camera_says_when_it_next_moves_on_its_own() {
+    let mut doc = scene();
+    assert_eq!(scope(&doc).moves_at(), None);
+    doc["items"]["cam"]["params"]["user"] = json!({"idle_turn": {"after": 1, "rate": 10}});
+    let mut s = scope(&doc);
+    s.settle(&doc, 500 * MS);
+    assert_eq!(s.moves_at(), Some(1000 * MS));
+    s.settle(&doc, 1500 * MS);
+    assert_eq!(s.moves_at(), Some(1500 * MS));
+}
+
+#[test]
+fn a_release_a_frame_after_the_last_move_at_its_place_keeps_the_fling() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["user"] = json!({"fling": {"decay": 0.3}});
+    let mut s = scope(&doc);
+    let down = Event::Down {
+        pos: [700.0, 300.0],
+        toggle: false,
+        alt: false,
+    };
+    s.input(&doc, 0, 1, &down);
+    s.input(&doc, 16 * MS, 2, &Event::Move([730.0, 300.0]));
+    s.input(&doc, 32 * MS, 3, &Event::Move([760.0, 300.0]));
+    s.input(&doc, 34 * MS, 4, &Event::Up([760.0, 300.0]));
+    let released = s.pose();
+    s.settle(&doc, 534 * MS);
+    assert_ne!(
+        s.pose().azimuth,
+        released.azimuth,
+        "the view coasts on after the release"
+    );
+}

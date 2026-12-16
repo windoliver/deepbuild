@@ -10,6 +10,7 @@ import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 import { drainageHolds, volumeHolds } from './check/erode.mjs';
+import { descends, grounded } from './check/hydro.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
 import { plausibleHolds } from './check/material.mjs';
 import { atlasTiles, castHolds, coverageHolds, edgesHold, framesHold, gridHolds, paddingHolds, seamsHold, type Seams, type Tile } from './check/pixel.mjs';
@@ -409,6 +410,28 @@ async function erodeJob(deep: any): Promise<void> {
   await deep.registerJobTool('erode', { tool: 'deep-erode@1.0.0', params: ERODE, run: { dir: 'erode', entry: 'run-erode.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
 }
 
+const HYDRO = object({
+  threshold: { type: 'number', exclusiveMinimum: 0 },
+  width: object({ a: { type: 'number', exclusiveMinimum: 0, default: 2 }, b: { type: 'number', minimum: 0, default: 0.5 } }, []),
+  freeboard: { type: 'number', exclusiveMinimum: 0 },
+  range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+  spacing: { type: 'number', exclusiveMinimum: 0 },
+}, ['threshold', 'freeboard']);
+const BASIN = { kind: 'plate@1', params: { terrain: { height: '0.02 * position.x + 10 - max(0, 3 - 0.1 * sqrt((position.x - 20) * (position.x - 20) + position.z * position.z))', size: [120, 80], spacing: 2 } } };
+
+async function hydroJob(deep: any): Promise<void> {
+  await deep.registerCheck('hydro.descent', meshCheck('hydro.descent', (_p, s) => descends(bytes(s.outputs?.rivers))), { outputs: ['rivers'] });
+  await deep.registerCheck('hydro.ground', meshCheck('hydro.ground', (p, s) => grounded(p, bytes(s.job?.inputs?.heights), bytes(s.outputs?.['bed.f64']), bytes(s.outputs?.rivers), bytes(s.outputs?.surface))), { outputs: ['bed.f64', 'rivers', 'surface'] });
+  await deep.registerJob('hydro', {
+    schema: { params: HYDRO, inputs: { heights: {} } },
+    outputs: { surface: { media: 'model/gltf-binary' }, bed: GREY16, 'bed.f64': { media: 'application/octet-stream' }, rivers: JSON_FILE, lakes: JSON_FILE, receipt: JSON_FILE },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: ['hydro.descent', 'hydro.ground'],
+    qualification: { fixtures: [{ name: 'basin-120', params: { threshold: 0.001, freeboard: 1 }, inputs: { heights: JSON.stringify(BASIN) }, expect: { lakes: expected('basin-120.hydro.json') } }] },
+  });
+  await deep.registerJobTool('hydro', { tool: 'deep-hydro@1.0.0', params: HYDRO, run: { dir: 'erode', entry: 'run-hydro.mjs' }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+}
+
 const pixelPack: { cells: number[]; rules: Record<string, number[]> } = JSON.parse(readFileSync(new URL('./pixel/pixel.json', import.meta.url), 'utf8'));
 const PALETTE = { oneOf: [{ type: 'string', minLength: 1 }, { type: 'array', items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, minItems: 1, maxItems: 32 }] };
 const U64 = { oneOf: [{ type: 'integer', minimum: 0 }, { type: 'string', pattern: '^[0-9]{1,20}$' }] };
@@ -602,5 +625,6 @@ export default async function (deep: any): Promise<void> {
   await cadJob(deep);
   await outsideJobs(deep);
   await erodeJob(deep);
+  await hydroJob(deep);
   await pixelJobs(deep);
 }

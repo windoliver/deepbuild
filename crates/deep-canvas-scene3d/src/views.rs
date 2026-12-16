@@ -337,6 +337,7 @@ pub fn seen_into(s: &mut Scene, scene: &Scene, v: &View) {
     s.read_reflection = false;
     s.read_foam = false;
     s.read_normal = false;
+    s.read_reflection_hit = false;
     crate::refresh::same(&mut s.cutaway, &scene.cutaway);
     if let Some(e) = &v.eye {
         clip(s, e.plane, format!("{}#window", v.id));
