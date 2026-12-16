@@ -1,0 +1,24 @@
+{
+  "format": 1, "profile": "figure", "title": "Sprint: race your runner to the line at a rollback window of 8",
+  "description": "A net@1 match for two with a rollback window of 8 and a delay of 2: a copy runs ahead on its own entries, predicts the other player's, and steps again from its checkpoint when a late stride arrives, so a stride counts at its step, never on arrival. A Stride moves the presser's own runner; one within 6 steps of that player's last is refused on every copy. First over the line wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1", "net": "^1"}},
+  "controls": {"stride": {"kind": "press", "class": "document", "label": "Stride", "role": "button", "keys": {"Space": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Press Stride to race your runner to the line."}},
+    "lane1": {"id": "lane1", "kind": "rect@1", "name": "Player 1's lane", "order": "a1", "params": {"box": [24, 40, 272, 36], "paint": {"stroke": {"role": "ink", "width": 1}}}},
+    "lane2": {"id": "lane2", "kind": "rect@1", "name": "Player 2's lane", "order": "a2", "params": {"box": [24, 84, 272, 36], "paint": {"stroke": {"role": "ink", "width": 1}}}},
+    "line": {"id": "line", "kind": "rect@1", "name": "Finish line", "order": "a3", "params": {"box": [278, 36, 4, 88], "paint": {"fill": {"role": "ink"}}}},
+    "runner1": {"id": "runner1", "kind": "rect@1", "name": "Player 1's runner", "order": "a4", "params": {"box": [28, 46, 24, 24], "paint": {"fill": {"role": "accent"}}}},
+    "runner2": {"id": "runner2", "kind": "rect@1", "name": "Player 2's runner", "order": "a5", "params": {"box": [28, 90, 24, 24], "paint": {"fill": {"role": "raised"}, "stroke": {"role": "ink", "width": 2}}}},
+    "match": {"id": "match", "kind": "net@1", "name": "Match", "order": "a8", "params": {"relay": "https://relay.example", "players": 2, "step_rate": 60, "delay": 2, "window": 8, "hash_every": 60, "timeout": 5}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "b814f57e4afd261368e39853276ff660af5b494e913d9c08aa3ef7e68044b097", "reads": ["stride"], "writes": {"x": {"type": "f64", "count": 2}, "last": {"type": "i32", "count": 2}, "refused": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "runner1_x": {"target": "items/runner1/at/pos/0", "expr": "x", "vars": {"x": "game.x[0]"}},
+    "runner2_x": {"target": "items/runner2/at/pos/0", "expr": "x", "vars": {"x": "game.x[1]"}}
+  },
+  "assets": {"game_program": {"sha256": "b814f57e4afd261368e39853276ff660af5b494e913d9c08aa3ef7e68044b097", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}
