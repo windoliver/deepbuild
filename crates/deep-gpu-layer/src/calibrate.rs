@@ -1,12 +1,13 @@
 //! `calibrate` (issue #429; tests/acceptance/429/README.md, New calls; canvas primitives:
 //! Operator cost and limits): the release preflight's calibration run. It times every shipped
 //! operator and the fixture graphs on this GPU, each graph in passes of its own bracketed by
-//! their timestamp writes, one warm-up run and then five runs of at least [`RUN_NS`] of GPU time
-//! each (from [`FRAMES`] frames up to what one query set holds), and holds
-//! each graph's estimate from the op table to the largest of the five runs' 95th percentiles:
-//! the run passes only when every estimate is within 25% of it, and only then do composed graphs
-//! ship. Times are in ns per pixel (a pass, at [`SIZE`]) or per element (a compute operator, at
-//! [`ELEMENTS`]); a frame's time is its stages' charges, as the meter reads a frame (#2889).
+//! their timestamp writes, a sizing run of [`FRAMES`] frames, a warm-up run as long as a timed
+//! run (the first graph's until the GPU has worked [`WARM_UP_NS`]), then five runs of at least
+//! [`RUN_NS`] of GPU time each (up to what one query set holds), and holds each graph's estimate
+//! from the op table to the largest of the five runs' 95th percentiles: the run passes only when
+//! every estimate is within 25% of it, and only then do composed graphs ship. Times are in ns per
+//! pixel (a pass, at [`SIZE`]) or per element (a compute operator, at [`ELEMENTS`]); a frame's
+//! time is its stages' charges, as the meter reads a frame (#2889).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,7 +29,7 @@ use crate::{refused, App, Planted};
 pub const SIZE: [u32; 2] = [1920, 1080];
 /// A compute operator's elements.
 pub const ELEMENTS: u32 = 1 << 20;
-/// Frames the warm-up runs, and the fewest a timed run takes.
+/// Frames the sizing run takes, and the fewest a timed run takes.
 pub const FRAMES: u32 = 64;
 /// The GPU time a timed run spans at least, so other work on the GPU (the compositor, say)
 /// spreads over its frames as it does over any second of use, rather than landing in one run.
@@ -36,6 +37,7 @@ pub const RUN_NS: f64 = 250e6;
 /// Timestamps one query set holds.
 const QUERIES: u32 = 4096;
 pub const RUNS: usize = 5;
+pub const WARM_UP_NS: f64 = 20e9;
 /// How far an estimate may be from its measured 95th percentile.
 pub const BOUND: f64 = 0.25;
 
@@ -718,6 +720,7 @@ pub fn calibrate(app: &mut App, call: &Value) -> Value {
         }
         let mut rows = Vec::new();
         let mut outside = Outside::default();
+        let mut worked = 0.0;
         for g in &graphs {
             let mut stages = Vec::new();
             let (mut estimate, mut noise, mut names) = (0.0, false, BTreeSet::new());
@@ -755,9 +758,11 @@ pub fn calibrate(app: &mut App, call: &Value) -> Value {
             }
             let n = stages.len() as u32;
             let mut clock = Clock::new(&device.device, n, FRAMES);
-            // One warm-up run, then the five timed, each sized from the warm-up's frames.
             let mut readings = Readings::default();
-            for run in 0..=RUNS {
+            for run in 0.. {
+                if readings.charged.len() == RUNS {
+                    break;
+                }
                 let Some(intervals) = clock.run(&device, &stages, period) else {
                     return refused(
                         "no_timestamps",
@@ -765,15 +770,19 @@ pub fn calibrate(app: &mut App, call: &Value) -> Value {
                     );
                 };
                 let r = read_both_ways(&intervals, stages.len(), planted);
-                if run > 0 {
-                    readings.push(r, per);
-                } else {
-                    let mut t = r.charged;
-                    t.sort_by(f64::total_cmp);
-                    let frame_ns = t[t.len() / 2].max(1.0);
-                    let frames =
-                        ((RUN_NS / frame_ns).ceil() as u32).clamp(FRAMES, QUERIES / (2 * n));
-                    clock = Clock::new(&device.device, n, frames);
+                worked += r.extent;
+                match run {
+                    0 => {
+                        let mut t = r.charged;
+                        t.sort_by(f64::total_cmp);
+                        let frame_ns = t[t.len() / 2].max(1.0);
+                        let frames =
+                            ((RUN_NS / frame_ns).ceil() as u32).clamp(FRAMES, QUERIES / (2 * n));
+                        clock = Clock::new(&device.device, n, frames);
+                    }
+                    1 => {}
+                    _ if worked < WARM_UP_NS => {}
+                    _ => readings.push(r, per),
                 }
             }
             let judged = Judged {

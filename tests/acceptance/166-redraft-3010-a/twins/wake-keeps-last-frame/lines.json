@@ -1,0 +1,14 @@
+{
+  "crates/deep-gpu-layer/src/trails.rs": [
+    {
+      "find": [
+        "    if planted != Some(Planted::WakeKeepsLastFrame) {",
+        "        return;",
+        "    }"
+      ],
+      "wrong": [
+        "    let _ = planted;"
+      ]
+    }
+  ]
+}
