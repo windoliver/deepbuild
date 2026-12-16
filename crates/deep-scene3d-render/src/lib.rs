@@ -1204,6 +1204,7 @@ struct Drawn {
     )>,
     color_resolve: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
     at: Option<[u32; 4]>,
+    alone: Option<rect::Alone>,
 }
 
 /// The key light's shadow map and what draws it.
@@ -2421,6 +2422,7 @@ impl Renderer {
             (p, bind, previous, Arc::new(AtomicBool::new(false)))
         });
         let drawn = Drawn {
+            alone: at.map(|_| rect::Alone::new(device, size, &self.resolve, [&ids_ms, &depth_ms])),
             color,
             ids_ms,
             depth_ms,
@@ -3619,12 +3621,12 @@ impl Renderer {
         let Some((size, linear, depth)) = self
             .targets
             .as_ref()
-            .map(|t| (t.size, t.linear_view.clone(), t.depth_view.clone()))
+            .map(|t| (t.size, t.linear_view.clone(), t.drawn.core_depth().clone()))
         else {
             return;
         };
-        self.core
-            .ensure(&device.device, self.rect.map_or(size, |r| r.target), edges);
+        let target = self.rect.map(|r| r.target);
+        self.core.ensure(&device.device, (size, target), edges);
         let wanted = self.core.velocity.is_some();
         let skip_elements = self.planted.instanced_skips_velocity;
         self.velocity_frame =
@@ -3710,32 +3712,19 @@ impl Renderer {
     }
 
     /// The core targets' draws, after the frame's geometry.
-    fn core_draws(&self, device: &Device) -> Option<CoreDraws> {
+    fn core_draws(&self) -> Option<CoreDraws> {
         let t = self.targets.as_ref()?;
-        let velocity = self
-            .velocity_frame
-            .as_ref()
-            .zip(self.core.velocity.as_ref())
-            .map(|(f, v)| (f.clone(), v.view.clone()));
-        let emission = self
-            .emission_frame
-            .as_ref()
-            .zip(self.core.emission.as_ref())
-            .map(|(f, e)| (f.clone(), e.view.clone()));
-        let normal = self
-            .normal_frame
-            .as_ref()
-            .zip(self.core.normal.as_ref())
-            .map(|(f, n)| (f.clone(), n.view.clone()));
-        let at = t.drawn.at;
-        let zeros = at.map_or(Vec::new(), |at| self.core.zeros(&device.device, at));
+        let [velocity, emission, normal] = self.core.drawn();
+        let velocity = self.velocity_frame.clone().zip(velocity);
+        let emission = self.emission_frame.clone().zip(emission);
+        let normal = self.normal_frame.clone().zip(normal);
+        let places = t.drawn.at.map_or(Vec::new(), |at| self.core.places(at));
         (velocity.is_some() || emission.is_some() || normal.is_some()).then(|| CoreDraws {
             velocity,
             emission,
             normal,
-            depth: t.depth_view.clone(),
-            at,
-            zeros,
+            depth: t.drawn.core_depth().clone(),
+            places,
         })
     }
 
@@ -6413,7 +6402,7 @@ impl Renderer {
             ];
             (sub, binds, self.share_draws())
         });
-        let core = self.core_draws(device);
+        let core = self.core_draws();
         let linear_texture = t.linear.clone();
         let motion = self.motion_frame.take().map(|m| (m, t.linear.clone()));
         let reflection = self.reflection.as_ref().map(|r| r.1.clone());
@@ -7349,7 +7338,7 @@ impl Renderer {
             timestamps,
             None,
         );
-        if let Some(core) = self.core_draws(device) {
+        if let Some(core) = self.core_draws() {
             core.record(encoder);
         }
         if let Some(h) = &hidden {
@@ -7516,23 +7505,22 @@ struct CoreDraws {
     emission: Option<(targets::EmissionFrame, wgpu::TextureView)>,
     normal: Option<(targets::NormalFrame, wgpu::TextureView)>,
     depth: wgpu::TextureView,
-    at: Option<[u32; 4]>,
-    zeros: Vec<rect::Zeros>,
+    places: Vec<rect::Place>,
 }
 
 impl CoreDraws {
     fn record(&self, encoder: &mut wgpu::CommandEncoder) {
-        for z in &self.zeros {
-            z.record(encoder);
-        }
         if let Some((f, view)) = &self.velocity {
-            f.record(encoder, view, &self.depth, self.at);
+            f.record(encoder, view, &self.depth);
         }
         if let Some((f, view)) = &self.emission {
-            f.record(encoder, view, &self.depth, self.at);
+            f.record(encoder, view, &self.depth);
         }
         if let Some((f, view)) = &self.normal {
-            f.record(encoder, view, &self.depth, self.at);
+            f.record(encoder, view, &self.depth);
+        }
+        for p in &self.places {
+            p.record(encoder);
         }
     }
 }

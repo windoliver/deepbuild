@@ -788,7 +788,6 @@ impl TargetFrame {
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         depth: &wgpu::TextureView,
-        rect: Option<[u32; 4]>,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d.velocity"),
@@ -797,7 +796,7 @@ impl TargetFrame {
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: crate::rect::cleared(rect),
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -811,7 +810,6 @@ impl TargetFrame {
             }),
             ..Default::default()
         });
-        crate::rect::place(&mut pass, rect);
         pass.uses(&self.pipe);
         pass.set_bind_group(0, &self.bind, &[]);
         pass.set_vertex_buffer(3, self.instances.slice(..));

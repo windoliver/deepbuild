@@ -10,7 +10,7 @@ use deep_gpu::device::Device;
 
 use crate::env::f32_to_f16;
 use crate::module::Shared;
-use crate::{pipeline, read_texture, texture2d, After, Post, Renderer, DEPTH};
+use crate::{pipeline, read_texture, texture2d, After, Post, Renderer, DEPTH, IDS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
@@ -152,48 +152,19 @@ pub fn seed_depth(device: &Device, view: &wgpu::TextureView, seed: u32, layer: u
     device.queue.submit([encoder.finish()]);
 }
 
-pub(crate) struct Zeros {
-    buffer: wgpu::Buffer,
-    row: u32,
-    texture: wgpu::Texture,
-    bounds: [u32; 4],
+pub(crate) struct Place {
+    pub(crate) from: wgpu::Texture,
+    pub(crate) into: wgpu::Texture,
+    pub(crate) at: [u32; 4],
 }
 
-impl Zeros {
-    pub(crate) fn new(
-        d: &deep_gpu::counted::Wgpu,
-        texture: &wgpu::Texture,
-        bounds: [u32; 4],
-    ) -> Zeros {
-        let bytes = texture.format().block_copy_size(None).unwrap_or(4);
-        let row = (bounds[2] * bytes).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let buffer = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene3d zeros"),
-            size: u64::from(row * bounds[3]),
-            usage: wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        Zeros {
-            buffer,
-            row,
-            texture: texture.clone(),
-            bounds,
-        }
-    }
-
+impl Place {
     pub(crate) fn record(&self, encoder: &mut wgpu::CommandEncoder) {
-        let [x, y, width, height] = self.bounds;
-        encoder.copy_buffer_to_texture(
-            wgpu::TexelCopyBufferInfo {
-                buffer: &self.buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(self.row),
-                    rows_per_image: Some(height),
-                },
-            },
+        let [x, y, width, height] = self.at;
+        encoder.copy_texture_to_texture(
+            self.from.as_image_copy(),
             wgpu::TexelCopyTextureInfo {
-                texture: &self.texture,
+                texture: &self.into,
                 mip_level: 0,
                 origin: wgpu::Origin3d { x, y, z: 0 },
                 aspect: wgpu::TextureAspect::All,
@@ -204,6 +175,62 @@ impl Zeros {
                 depth_or_array_layers: 1,
             },
         );
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Alone {
+    pub(crate) ids: wgpu::TextureView,
+    pub(crate) depth: wgpu::TextureView,
+    pub(crate) resolve: wgpu::BindGroup,
+}
+
+impl Alone {
+    pub(crate) fn new(
+        device: &Device,
+        size: [u32; 2],
+        resolve: &wgpu::RenderPipeline,
+        [ids_ms, depth_ms]: [&wgpu::TextureView; 2],
+    ) -> Alone {
+        let d = &device.device;
+        let made = |label, format, usage| {
+            let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | usage;
+            texture2d(d, label, size, format, usage).counted_view(&Default::default())
+        };
+        let ids = made("scene3d ids alone", IDS, wgpu::TextureUsages::empty());
+        let depth = made(
+            "scene3d depth alone",
+            DEPTH,
+            wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        let origin = origin(device, None);
+        let view = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let resolve = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("scene3d resolve alone"),
+            layout: &resolve.get_bind_group_layout(0),
+            entries: &[
+                view(0, ids_ms),
+                view(1, depth_ms),
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: origin.as_entire_binding(),
+                },
+            ],
+        });
+        Alone {
+            ids,
+            depth,
+            resolve,
+        }
+    }
+}
+
+impl crate::Drawn {
+    pub(crate) fn core_depth(&self) -> &wgpu::TextureView {
+        self.alone.as_ref().map_or(&self.depth, |a| &a.depth)
     }
 }
 
@@ -239,16 +266,6 @@ pub(crate) fn origin(device: &Device, at: Option<[u32; 4]>) -> wgpu::Buffer {
 impl crate::Targets {
     pub(crate) fn whole(&self) -> [u32; 2] {
         self.rect.map_or(self.size, |r| r.target)
-    }
-}
-
-impl crate::targets::Core {
-    pub(crate) fn zeros(&self, d: &deep_gpu::counted::Wgpu, at: [u32; 4]) -> Vec<Zeros> {
-        [&self.velocity, &self.emission, &self.normal]
-            .into_iter()
-            .flatten()
-            .map(|t| Zeros::new(d, &t.texture, at))
-            .collect()
     }
 }
 
