@@ -25,6 +25,12 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **The 3D example draws on its sky, and its walker is an arrow.** `data_05_saddle` is a scene, so its stage is a `sky@1` and it has no caption. The corpus run's object-ID frame is drawn by the 2D renderer, which can't draw scene3d's point marks, so the walker is a second `vector_field@1` on the axes, one upright arrow, beside the slope's field across the plane. scene3d draws a kind as marks wherever its module sealed a marks fill, so a field on 3D axes draws without being named in the core's list of filled kinds.
 - **A sources list with no fetched file lists nothing.** `data_01_harvest`'s `sources@1` names the bars, whose numbers are the game's own, so the list has no row.
 
+## The cells examples
+
+- **Four cells examples, each a game whose rules write the grid.** `cells_01` to `cells_04` (#1979): a dungeon run to the stairs, a Life field seeded from a slider, a snake that eats fruit and a board flooded from its corner. The cells module has one kind, `cells@1`, and each example draws it as a logic grid: one i32 a cell, glyph and roles packed in the value. `deep_kinds coverage` with `part: cells` counts it; the build feature `test-cells-ladder-kind` adds `cells.unused@1`, which no example uses.
+- **What must read as a block is a background.** The hero, the stairs, the snake and the fruit fill their cells with a role, and their glyphs sit on top, so each still reads where a glyph is small.
+- **The golden frame doesn't see the grid.** The corpus run's object-ID frame is drawn by the 2D renderer, which has no cell grid, so each cells example's frame holds the stage and the caption only and the four frames hash alike. The golden's deep hash carries the grid's values.
+
 ## The motion examples
 
 - **Four motion examples, the game's occurrences starting the motion.** `motion_01` to `motion_04` (#1977): clips placed `start_on` a logic item's occurrences, eased keys and drivers, a spring, a `cues@1` opening, a ping-pong placement, an `arrange@1` set and clips whose path keys grow a stem, its leaves and a flower. `deep_kinds coverage` with `part: motion` counts motion's two `kind@1` entries, `arrange@1` and `cues@1`; the build feature `test-motion-ladder-kind` adds `motion.unused@1`, which no example uses.

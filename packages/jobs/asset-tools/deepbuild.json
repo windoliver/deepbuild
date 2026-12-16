@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:85b82bddc3ccfc18d94fda4d70147a8d67509ec9c338c9236556cfa8408f6391",
+  "digest": "d1:a08d24bed8a55ffa6a3eb4fc5bba01e2649886a5778766ab34efe1b7415a3ea5",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -23,6 +23,7 @@
     "preview.video",
     "bake.occlusion.map",
     "asset.import",
+    "asset.inventory",
     "erode.volume",
     "erode.drainage",
     "pixel.grid",

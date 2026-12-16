@@ -675,14 +675,14 @@ fn a_point_the_cover_finds_covered_is_one_some_triangle_covers() {
                 .iter()
                 .map(|t| t.map(|i| proj(mesh.positions[i as usize])))
                 .collect();
-            let cover = renderer::Cover::of(&flat);
+            let cover = outlines::Cover::of(&flat);
             let (mut hits, mut misses) = (0, 0);
             for _ in 0..4000 {
                 let q = [next() * 1200.0 - 600.0, next() * 1200.0 - 600.0];
-                let all = flat.iter().any(|t| renderer::inside(t, q));
+                let all = flat.iter().any(|t| outlines::inside(t, q));
                 let near = cover
                     .near(q)
-                    .any(|t| renderer::inside(&flat[t as usize], q));
+                    .any(|t| outlines::inside(&flat[t as usize], q));
                 assert_eq!(near, all, "{q:?} from {eye:?}");
                 if all {
                     hits += 1
@@ -708,7 +708,7 @@ fn a_fine_meshs_contour_takes_a_frames_share_of_time() {
     ];
     let cam = camera([1.2, 0.8, 1.5]);
     let start = std::time::Instant::now();
-    let edges = renderer::contour(&mesh, &model, &cam);
+    let edges = outlines::contour(&mesh, &model, &cam);
     let took = start.elapsed();
     eprintln!(
         "contour of {} triangles: {} edges in {took:?}",
@@ -893,7 +893,7 @@ fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again(
 #[test]
 fn a_refitted_outline_cover_only_reports_triangles_of_the_current_solid() {
     let face = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
-    let mut cover = renderer::Cover::of(&[face; 9]);
+    let mut cover = outlines::Cover::of(&[face; 9]);
     for count in [1, 4, 9, 2] {
         cover.refit(&vec![face; count]);
         let mut found = cover.near([0.25, 0.25]).collect::<Vec<_>>();
