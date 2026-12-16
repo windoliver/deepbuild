@@ -32,6 +32,7 @@ pub use step_ops::section_of;
 use step_ops::STEP_OPS;
 
 mod aliases;
+mod captured;
 pub mod census;
 pub mod deps;
 mod driven;
@@ -396,15 +397,7 @@ fn run_check(
             "not a string",
         ));
     }
-    // A pack's name is a kind family of its own: one a canvas module registers, or a module's
-    // name, would capture that module's kinds.
-    if sealed.module(&id.name).is_some()
-        || sealed
-            .kinds_ref()
-            .entries()
-            .iter()
-            .any(|e| e.family == id.name)
-    {
+    if captured::by_name(sealed, &id.name, fields) {
         issues.push(bad(
             "name",
             json!(id.name),
