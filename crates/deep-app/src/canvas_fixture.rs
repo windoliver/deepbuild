@@ -459,13 +459,13 @@ mod live {
             displays,
             ..
         } = scenario;
+        takes_no_os_input();
         open_window(options, cx, move |window, cx| {
             window.on_next_frame(|window, _| {
                 if let Some(native) = window_view(window).and_then(|view| view.window()) {
                     native.setIgnoresMouseEvents(true);
                     native.orderFrontRegardless();
                 }
-                takes_no_os_input();
             });
             let panel = cx.new(|_| CanvasPanel::new(evidence));
             if follow {
