@@ -1,5 +1,17 @@
 [
   {
+    "name": "2658-app-before-after.mp4",
+    "bytes": 21784,
+    "sha256": "3d08cd9c1c9180fddcadcec947556d570fd90723093ad85812abb96e1ef57ca9",
+    "commit": "e75fe0db9d8ce5e4e9131b6f0b1fd7de4b8ecccd"
+  },
+  {
+    "name": "2658-app-overview-closeup-same-bytes.png",
+    "bytes": 39655,
+    "sha256": "4faad92a695042dc81ae26e7aad907583f7d3834c1139c8ec3fb16798bc15610",
+    "commit": "e75fe0db9d8ce5e4e9131b6f0b1fd7de4b8ecccd"
+  },
+  {
     "name": "2658-closeup-216x576-before-after.png",
     "bytes": 19872,
     "sha256": "0dfffbc032b31cf00280f42d8eaa02a6399cb9657b3d2694f7f487809e01aead",
