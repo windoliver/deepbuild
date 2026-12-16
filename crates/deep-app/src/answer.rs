@@ -44,10 +44,10 @@ pub fn used(rows: Vec<Value>) {
     });
 }
 
-type Untaken = Option<(String, Map<String, Value>, String)>;
+type Untaken = (String, Map<String, Value>, String);
 
 // cache: entries 1, bytes one write's params
-static UNTAKEN: Mutex<Untaken> = Mutex::new(None);
+static UNTAKEN: Mutex<Option<Untaken>> = Mutex::new(None);
 
 /// Signs `params` with a request ID drawn once (#2354), and sends them again once if a dropped connection cut the reply.
 fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
