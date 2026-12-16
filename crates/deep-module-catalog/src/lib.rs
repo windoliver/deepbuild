@@ -1,13 +1,13 @@
 use deep_canvas::registry::Module;
 
-struct Set {
-    name: &'static str,
-    on: Option<&'static str>,
-    adds: &'static [&'static str],
-    why: &'static str,
+pub struct Set {
+    pub name: &'static str,
+    pub on: Option<&'static str>,
+    pub adds: &'static [&'static str],
+    pub why: &'static str,
 }
 
-const SETS: &[Set] = &[
+pub const SETS: &[Set] = &[
     Set {
         name: "core",
         on: None,
