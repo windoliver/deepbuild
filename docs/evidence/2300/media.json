@@ -1,0 +1,20 @@
+[
+  {
+    "name": "grid-closed.png",
+    "bytes": 2997,
+    "sha256": "c218718d5278616049be333353f8c70eb5167542b2d322fbeb98a131765d2ae1",
+    "commit": "f06744d45119dbb7bb53437ebc2c88ea88f4dbb2"
+  },
+  {
+    "name": "grid-open.png",
+    "bytes": 11585,
+    "sha256": "7220feb1db27428010d16c90c28d2fbcf71f7bd9c242e40bb759ba517a71c919",
+    "commit": "f06744d45119dbb7bb53437ebc2c88ea88f4dbb2"
+  },
+  {
+    "name": "grid-two-letters.png",
+    "bytes": 12638,
+    "sha256": "3e5373647907e14f5a66f807502becb41da4c4a67fe9d8f5c1843a811016e04b",
+    "commit": "f06744d45119dbb7bb53437ebc2c88ea88f4dbb2"
+  }
+]

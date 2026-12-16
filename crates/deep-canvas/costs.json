@@ -382,6 +382,11 @@
       "source": "declared",
       "ns_per_px": 0.05
     },
+    "effects.edges": {
+      "source": "declared",
+      "ns_per_px": 0.14,
+      "bytes_per_px": 8
+    },
     "effects.wave_field": {
       "source": "declared",
       "ns_per_px": 0.53,
@@ -395,11 +400,6 @@
     "effects.checks": {
       "source": "declared",
       "ns_per_px": 0.01,
-      "bytes_per_px": 8
-    },
-    "effects.edges": {
-      "source": "declared",
-      "ns_per_px": 0.1,
       "bytes_per_px": 8
     },
     "effects.haze": {

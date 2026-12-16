@@ -1077,13 +1077,10 @@ pub fn haze() -> Value {
     )
 }
 
-/// The glow's stages, in chain order: the first downsample (a Karis average unless `karis` is
-/// off), a downsample, an upsample and the mix.
 pub fn glow_stages(karis: bool) -> Vec<Value> {
     vec![down(karis), down(false), up(), mix()]
 }
 
-/// The shipped library, as the `operators` call lists it.
 pub fn library(karis: bool) -> Vec<Shipped> {
     vec![
         Shipped {
@@ -1128,7 +1125,6 @@ pub fn library(karis: bool) -> Vec<Shipped> {
             noise: true,
             stages: vec![particles()],
         },
-        // #508: the film effects' passes.
         Shipped {
             name: "wave_field@1",
             effect: Some("wave_field"),
@@ -1150,7 +1146,6 @@ pub fn library(karis: bool) -> Vec<Shipped> {
             noise: true,
             stages: vec![haze()],
         },
-        // #503: a depth video's frame as a 3D point set's records.
         Shipped {
             name: "points.video@1",
             effect: None,
@@ -1168,7 +1163,6 @@ pub fn library(karis: bool) -> Vec<Shipped> {
     ]
 }
 
-/// Every shipped graph, each stage of a chain on its own.
 pub fn all() -> Vec<Value> {
     library(true).into_iter().flat_map(|s| s.stages).collect()
 }
@@ -1240,7 +1234,7 @@ mod tests {
 
     /// A pass graph run by the CPU reference at `t` with `seed`, over `size`, its params and
     /// textures given.
-    fn run(
+    pub(super) fn run(
         op: &Value,
         params: &BTreeMap<String, Value>,
         textures: &BTreeMap<String, &interp::Image>,
@@ -1392,69 +1386,5 @@ mod tests {
             haze_holds(&op, &params(4.0, [0.0, 0.0, 48.0, 40.0]), 4.0, rect).is_some(),
             "the unmasked twin passes"
         );
-    }
-
-    fn inked(op: &Value, angle: f64, depth: impl Fn(u32, u32) -> f64, id: impl Fn(u32) -> f64) -> Vec<u32> {
-        let (w, h) = (16u32, 6u32);
-        let mut d = interp::Image::new(w, h);
-        let mut ids = interp::Image::new(w, h);
-        let mut color = interp::Image::new(w, h);
-        for (i, p) in d.px.iter_mut().enumerate() {
-            let (x, y) = (i as u32 % w, i as u32 / w);
-            *p = [depth(x, y), 0.0, 0.0, 1.0];
-            ids.px[i] = [id(x), 0.0, 0.0, 1.0];
-            color.px[i] = [0.2, 0.2, 0.2, 1.0];
-        }
-        let tex = BTreeMap::from([
-            ("color".to_string(), &color),
-            ("depth".to_string(), &d),
-            ("ids".to_string(), &ids),
-        ]);
-        let params = BTreeMap::from([
-            ("edges.width".to_string(), json!(1)),
-            ("edges.cos".to_string(), json!(deep_canvas::ops::cos(angle * deep_canvas::ops::PI / 180.0))),
-        ]);
-        let px = run(op, &params, &tex, 0.0, 0, [w, h]);
-        let row = &px[(3 * w) as usize..(4 * w) as usize];
-        (0..w).filter(|&x| row[x as usize][0] == 1.0).collect()
-    }
-
-    fn with_ids_compared_to_themselves(op: &Value) -> Value {
-        let mut o = op.clone();
-        for v in o["steps"].as_object_mut().expect("steps").values_mut() {
-            if v["op"] == "ne@1" {
-                let a = v["args"]["a"].clone();
-                v["args"]["b"] = a;
-            }
-        }
-        o
-    }
-
-    #[test]
-    fn ink_edges_draw_a_fold_past_the_angle_and_never_a_flat_tilted_plane() {
-        let op = edges();
-        let one = |_| 1.0;
-        let ridge = |x: u32, _| 0.5 + 0.05 * (f64::from(x) - 8.0).abs();
-        assert_eq!(inked(&op, 30.0, ridge, one), vec![8]);
-        assert_eq!(inked(&op, 60.0, ridge, one), Vec::<u32>::new());
-        let tilted = |x: u32, _| 0.2 + 0.04 * f64::from(x);
-        assert_eq!(inked(&op, 30.0, tilted, one), Vec::<u32>::new());
-        let step = |x: u32, _| if x < 8 { 0.3 } else { 0.7 };
-        assert_eq!(inked(&op, 30.0, step, one), vec![7, 8]);
-    }
-
-    #[test]
-    fn ink_edges_draw_an_object_seam_and_a_silhouette_but_nothing_on_empty_pixels() {
-        let op = edges();
-        let flat = |_, _| 0.5;
-        let halves = |x: u32| if x < 8 { 1.0 } else { 2.0 };
-        assert_eq!(inked(&op, 30.0, flat, halves), vec![7, 8]);
-        assert_eq!(
-            inked(&with_ids_compared_to_themselves(&op), 30.0, flat, halves),
-            Vec::<u32>::new(),
-            "the twin that never compares IDs still draws the seam"
-        );
-        let card = |x: u32, _| if (4..12).contains(&x) { 0.5 } else { 0.0 };
-        assert_eq!(inked(&op, 30.0, card, |x| if (4..12).contains(&x) { 3.0 } else { 0.0 }), vec![4, 11]);
     }
 }

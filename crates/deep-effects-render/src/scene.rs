@@ -488,7 +488,10 @@ pub fn settings(
         roles.insert("edges".into(), role(look, Some(&e.role), "ink"));
         BTreeMap::from([
             ("edges.width".to_string(), json!(e.width)),
-            ("edges.cos".to_string(), json!(ops::cos(e.angle * ops::PI / 180.0))),
+            (
+                "edges.cos".to_string(),
+                json!(ops::cos(e.angle * ops::PI / 180.0)),
+            ),
         ])
     });
     let bloom = look_json["bloom"].as_object().map(|b| {

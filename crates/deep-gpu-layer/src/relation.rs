@@ -11,8 +11,10 @@ use serde_json::{json, Map, Value};
 
 use crate::{refused, view3d_args, view3d_reply, App};
 
+mod light;
+
 /// Each relation's sides and the targets it returns, by the reply's names.
-const RELATIONS: [(&str, &[&str], &[&str]); 8] = [
+const RELATIONS: [(&str, &[&str], &[&str]); 13] = [
     ("exposure-doubles", &["base", "up"], &["exposed"]),
     ("lights-add", &["a", "b", "ab"], &["linear"]),
     ("ortho-shift", &["base", "moved"], &["linear"]),
@@ -29,6 +31,11 @@ const RELATIONS: [(&str, &[&str], &[&str]); 8] = [
     ),
     ("translation", &["base", "moved"], &["final", "ids"]),
     ("light-level", &["base", "scaled"], &["exposed"]),
+    ("penumbra", &["ground"], &["linear"]),
+    ("surface-back", &["look", "raised"], &["exposed", "ids"]),
+    ("blur-ramp", &["pane"], &["linear"]),
+    ("blur-tail", &["pane"], &["linear"]),
+    ("blur-span", &["pane"], &["linear"]),
 ];
 /// Two steps of a 16-bit float: what "equals" holds within on the linear targets.
 const STEP16: f64 = 1.0 / 512.0;
@@ -71,7 +78,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let name = call["relation"].as_str().unwrap_or_default();
     let Some((name, sides, targets)) = RELATIONS.iter().find(|r| r.0 == name).copied() else {
-        return Err(bad("relation is one of the eight the full lane holds"));
+        return Err(bad("relation is one of the thirteen the full lane holds"));
     };
     let size: [u32; 2] =
         serde_json::from_value(call["size"].clone()).map_err(|_| bad("size is [w, h]"))?;
@@ -92,13 +99,19 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         let s = draw(app, out, call, &given[*side], size, (frame, fps), targets)?;
         drawn.insert(side, s);
     }
-    let broke = judge(name, &drawn, size, call);
+    let read = light::read(name, &drawn, size, given);
+    let broke = read
+        .is_none()
+        .then(|| judge(name, &drawn, size, call))
+        .flatten();
     let mut reply = Map::new();
     reply.insert("relation".into(), json!(name));
-    reply.insert(
-        "result".into(),
-        json!(if broke.is_some() { "FAIL" } else { "PASS" }),
-    );
+    let result = match &read {
+        Some(r) => r.result,
+        None if broke.is_some() => "FAIL",
+        None => "PASS",
+    };
+    reply.insert("result".into(), json!(result));
     let files = |s: &Side| -> Value {
         Value::Object(
             targets
@@ -135,6 +148,15 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         };
         reply.insert("hashes".into(), of(&hashes));
         reply.insert("picks".into(), of(&|s: &Side| s.picks.clone()));
+    }
+    if let Some(r) = read {
+        reply.extend(r.fields);
+        if let Some(reason) = r.reason {
+            reply.insert("reason".into(), json!(reason));
+        }
+        if let Some(first) = r.first {
+            reply.insert("first".into(), first);
+        }
     }
     if let Some(b) = broke {
         let mut first = json!({"target": b.target, "pixel": b.pixel});

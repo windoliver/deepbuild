@@ -9,6 +9,15 @@
   ],
   "seed": 687,
   "camera": "cam",
+  "look": {
+    "asset": "energy_book@1"
+  },
+  "assets": {
+    "energy_book": {
+      "sha256": "1d8f5334062a74098603839e38d4d4f1f16d3a0830805e6a4b159e29d4446b0d",
+      "license": "Apache-2.0"
+    }
+  },
   "transport": {
     "span": "140s",
     "frame_rate": [
