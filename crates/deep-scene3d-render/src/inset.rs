@@ -6,6 +6,8 @@
 //! (inset_lit.wgsl); the unlit ones draw in a pass of their own after tone mapping and the grade
 //! (inset_unlit.wgsl), before the status colors.
 
+pub mod paint;
+
 use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::inset::{Projected, MAX_PROJECTED};

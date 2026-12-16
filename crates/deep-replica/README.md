@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The replica (#338): a headless copy of the app on deep-shell's virtual clock that checks run in, and the live capture that reads the real app's accessibility tree. Its binaries are `deep-replica` (a view's text snapshot and screenshot), `deep-live` (the live capture), `deep-drive` (#124, one replica an agent drives, started by packages/hub/src/drive.ts) and `deep-replica-canvas` (#806, the app's canvas panel connected to the hub). The render proof binaries and deep-show take their headless deep-shell context from its library.
+The replica (#338): a headless copy of the app on deep-shell's virtual clock that checks run in, and the live capture that reads the real app's accessibility tree. Its binaries are `deep-replica` (a view's text snapshot and screenshot), `deep-live` (the live capture), `deep-drive` (#124, one replica an agent drives, started by packages/hub/src/drive.ts) and `deep-replica-canvas` (#806, the app's canvas panel connected to the hub). deep-show takes its headless context, with the app initialized, from its library; the render proof binaries take theirs from deep-shell, without the app.
 
 ## Where new code goes
 

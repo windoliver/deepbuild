@@ -67,7 +67,6 @@ skrifa = { version = "0.44", default-features = false, features = ["autohint_sha
 [target.'cfg(target_os = "macos")'.dependencies]
 # #4454: the facade's deep-shell frames and captures, only where the window is.
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["shell"] }
-deep-replica = { path = "../deep-replica" }
 # Issue #499: a video item's frames, decoded in a decode worker (this binary started as one) and
 # converted by the probe's matrix and range.
 deep-codecs = { path = "../deep-codecs" }

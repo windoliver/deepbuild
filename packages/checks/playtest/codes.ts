@@ -130,16 +130,24 @@ export const CODES = {
     fix: 'Give the screen named a way back to the screen that opened it, and send back in a level to pause first.',
   },
   'shell.focus': {
-    meaning: 'After a key or pad input on a screen, focus wasn\'t on exactly one enabled control at a step.',
-    fix: 'Hand focus to the next enabled control the step the focused one is disabled.',
+    meaning: 'After a key or pad input on a screen, focus wasn\'t on exactly one enabled control at a step, was on a control under the top modal layer, or wasn\'t handed back to the control that opened a layer when back closed it.',
+    fix: 'Hand focus to the next enabled control the step the focused one is disabled, keep it among the top modal layer\'s own controls, and give it back to the opener when the layer closes.',
   },
   'prompt.agree': {
     meaning: 'A prompt on a shell screen didn\'t show the glyph of the device that wrote the last entry by the next step.',
     fix: 'Draw the prompt named from the device that wrote last, never from one device\'s labels.',
   },
   'ui.layout': {
-    meaning: 'On a shell screen at a size, two controls overlap past 1 px, a control\'s text runs outside it, a control lies outside the frame or one is under 24 × 24 px.',
+    meaning: 'On a shell screen at a size, two controls overlap past 1 px, a control\'s text runs outside it, a control lies outside the frame or one is under 24 × 24 px; on a modal screen, a control\'s text is under 4.5:1 contrast on its fill.',
     fix: 'Move or size the items named on the screen named so each control fits the frame, keeps its text and leaves the others clear.',
+  },
+  'ui.modal_depth': {
+    meaning: 'A shell control would open a ninth nested modal layer while eight are open.',
+    fix: 'Close a layer before opening another from the control named, or open the screen it goes to as a screen, not a modal.',
+  },
+  'ui.focus_trap': {
+    meaning: 'A modal shell screen has no control that can take focus and its back is none, so nothing leaves it.',
+    fix: 'Give the screen named a control that can take focus, such as one that does back, or let back close it.',
   },
   'wired': {
     meaning: 'A control a shell screen lists as enabled changed neither the full-state hash nor the screen within its step budget once activated.',

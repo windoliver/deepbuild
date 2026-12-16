@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 use sha2::Digest as _;
 
-use super::{Does, Kind, Shell, DEPTH, GAME_OVER, IN_LEVEL, LEVELS, PAUSE, TITLE};
+use super::{Does, Kind, Shell, DEPTH, GAME_OVER, IN_LEVEL, LAYERS, LEVELS, PAUSE, TITLE};
 
 /// The shown screen while a level plays, and after quit.
 pub const PLAYING: i32 = -1;
@@ -26,14 +26,17 @@ pub struct State {
     pub toggle: Vec<bool>,
     pub done: Vec<bool>,
     pub custom: Vec<f64>,
+    pub focus_stack: [i32; LAYERS * 2],
 }
 
-/// What a rule asks of the run beyond the arrays: a level to load or to leave.
 #[derive(Debug, PartialEq)]
 pub enum Then {
     Nothing,
     Load(usize),
     Leave,
+    Opened,
+    Closed(usize),
+    Refused(usize),
 }
 
 /// A key's or a pad button's code in `bindings`: its place in this list, pad buttons from 1000.
@@ -93,6 +96,51 @@ impl State {
             toggle: vec![false; shell.settings.toggle.len()],
             done: vec![false; n],
             custom: shell.settings.custom.iter().map(|c| c.default).collect(),
+            focus_stack: [-1; LAYERS * 2],
+        }
+    }
+
+    pub fn depth(&self) -> usize {
+        self.focus_stack
+            .chunks(2)
+            .take_while(|p| p[0] != -1)
+            .count()
+    }
+
+    pub fn layers(&self) -> Vec<i32> {
+        let mut out: Vec<i32> = self.focus_stack[..self.depth() * 2]
+            .iter()
+            .step_by(2)
+            .copied()
+            .collect();
+        out.push(self.screen);
+        out
+    }
+
+    fn open(&mut self, to: usize, control: usize) -> Then {
+        let d = self.depth();
+        if d == LAYERS {
+            return Then::Refused(to);
+        }
+        self.focus_stack[d * 2] = self.screen;
+        self.focus_stack[d * 2 + 1] = control as i32;
+        self.screen = to as i32;
+        Then::Opened
+    }
+
+    fn close(&mut self) -> Then {
+        let d = self.depth();
+        let (screen, control) = (self.focus_stack[d * 2 - 2], self.focus_stack[d * 2 - 1]);
+        self.focus_stack[d * 2 - 2] = -1;
+        self.focus_stack[d * 2 - 1] = -1;
+        self.screen = screen;
+        Then::Closed(control.max(0) as usize)
+    }
+
+    fn close_all(&mut self) {
+        if self.depth() > 0 {
+            self.screen = self.focus_stack[0];
+            self.focus_stack = [-1; LAYERS * 2];
         }
     }
 
@@ -112,6 +160,7 @@ impl State {
             ("toggle", json!(self.toggle)),
             ("done", json!(self.done)),
             ("custom", json!(self.custom)),
+            ("focus_stack", json!(self.focus_stack)),
         ]
     }
 
@@ -169,6 +218,12 @@ impl State {
     /// it was entered from; elsewhere it returns through `opened_by`, unless the screen's own `back` says otherwise;
     /// on the title it does nothing.
     pub fn back(&mut self, shell: &Shell) -> Then {
+        if self.depth() > 0 && self.screen >= 0 {
+            return match shell.screens[self.screen as usize].back {
+                super::Back::Nothing => Then::Nothing,
+                _ => self.close(),
+            };
+        }
         match self.screen {
             PLAYING => {
                 self.pause();
@@ -222,6 +277,7 @@ impl State {
         if self.level < 0 {
             return;
         }
+        self.close_all();
         while let Some(s) = self.pop() {
             if s == IN_LEVEL {
                 break;
@@ -236,13 +292,16 @@ impl State {
         &mut self,
         shell: &Shell,
         control: &super::Control,
+        index: usize,
         value: Option<f64>,
     ) -> Then {
         let Some(does) = &control.does else {
             return Then::Nothing;
         };
         match does {
+            Does::Go(s) if shell.screens[*s].modal => self.open(*s, index),
             Does::Go(s) => {
+                self.close_all();
                 self.go(*s as i32);
                 Then::Nothing
             }
@@ -251,6 +310,7 @@ impl State {
                 if !self.unlocked.get(l).copied().unwrap_or(false) {
                     return Then::Nothing;
                 }
+                self.close_all();
                 if self.level >= 0 {
                     // Starting again from pause leaves the level that was playing first.
                     self.screen = self.leave_level();
@@ -277,6 +337,7 @@ impl State {
                 self.level = -1;
                 self.paused = false;
                 self.opened_by = [-1; DEPTH];
+                self.focus_stack = [-1; LAYERS * 2];
                 self.screen = QUIT;
                 if leaving {
                     Then::Leave

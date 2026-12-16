@@ -16,7 +16,7 @@ The [strip renderer](src/gpu.rs) also runs as a library. It cuts marks into stri
 
 ## What it may import
 
-This binary uses the canvas crates, deep-marks-vello, deep-text and deep-fonts. The crate deep-replica provides the headless context, deep-shell paints marks and labels, and deep-gpu supplies the device for the strip renderer (#4368). Pictures use deep-images and deep-pixels. On macOS deep-codecs supplies video frames (#499). The canvas text rules in `scripts/text-lint.mjs` apply here.
+This binary uses the canvas crates, deep-marks-vello, deep-text and deep-fonts. deep-shell provides the headless context and paints marks and labels, and deep-gpu supplies the device for the strip renderer (#4368). Pictures use deep-images and deep-pixels. On macOS deep-codecs supplies video frames (#499). The canvas text rules in `scripts/text-lint.mjs` apply here.
 
 ## Deviations
 

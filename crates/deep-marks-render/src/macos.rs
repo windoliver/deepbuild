@@ -802,7 +802,7 @@ use status_drawn::status_draws;
 impl Renderer {
     pub fn new() -> Self {
         Renderer {
-            cx: deep_replica::headless_context(),
+            cx: deep_shell::ui::headless_context(),
             gate: crate::gpu::Gate::shipped(),
             vello: None,
         }
@@ -2392,7 +2392,7 @@ impl Renderer {
         let image = self
             .cx
             .capture_screenshot(main.handle)
-            .map(deep_replica::picture)
+            .map(image::shell::picture)
             .map_err(|_| refused("no_capture", ""))?;
         image.save(out).map_err(|_| refused("not_written", out))
     }
@@ -2525,7 +2525,7 @@ impl Renderer {
             Err(refusal) => refusal,
             Ok(_) => {
                 let main = session.main.as_ref().map(|m| m.handle);
-                match main.map(|h| self.cx.capture_screenshot(h).map(deep_replica::picture)) {
+                match main.map(|h| self.cx.capture_screenshot(h).map(image::shell::picture)) {
                     Some(Ok(image)) => match image.save(out) {
                         Ok(()) => json!({
                             "ok": true, "width": image.width(), "height": image.height(),

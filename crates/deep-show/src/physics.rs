@@ -776,9 +776,10 @@ impl Hub<'_> {
     pub(crate) fn with_outputs(&self, doc: &str, document: &Value) -> Value {
         let mut out = document.clone();
         let form = self.forms.get(doc);
-        let channels = form.and_then(|f| f.get("channels"));
-        if let (Some(channels), Some(map)) = (channels, out.as_object_mut()) {
-            map.insert("channels".into(), channels.clone());
+        for key in ["channels", "occurrences"] {
+            if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
+                map.insert(key.into(), held.clone());
+            }
         }
         // #524: and the arrays its skins draw from, which the frame writes at its own time.
         let skins = form.filter(|f| deep_canvas_physics::skin::writes(f));

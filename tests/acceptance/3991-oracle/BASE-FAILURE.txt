@@ -1,0 +1,36 @@
+The #3991 Oracle lane run at the base commit a1ac3cb9b43024b82f37ce94a27385a5708cc02a plus this folder (no
+implementation of #3991), on macOS 27.2 arm64 (Darwin 27.2.0, rustc 1.99.1, Node v26.14.0, vitest 5.0.5), from
+<checkout>, after `scripts/lease npm run build --workspaces` (exit 0) and, beside it, `scripts/lease cargo build
+--locked -p deep-replica --bin deep-drive --features env-plants` (exit 0), under a test grant of the throttle:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    CARGO_TARGET_DIR=target NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- \
+    npx vitest run --root tests/acceptance/3991-oracle --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Queued 2026-12-15 01:15 PST at load average 24.44 / 29.34 / 26.91; the grant came at 01:30 PST; ended 01:30 PST.
+Duration 10.70 s. 3 of 3 tests fail (2 files), exit 1; none BLOCKED, none in the harness: each built deep-drive,
+started its replica, opened the hub with the playtest plug-in installed and loaded, ran shell.journeys through
+runCheck, and failed at its first assertion, that the check passed, for the expected reason: the base's shell check
+refuses the inventory screen's list rows as controls, so every journey of every device fails with the refusal's code.
+
+- scroll-container.test.ts
+    AC2 #3991.97e2dae9 (Default behavior):
+      "the layout journey on the inventory fixture shell: failed, testsRun 1; failures: [layout with keys at
+      1512 × 982] shell.control: the inventory screen lists 101 controls, past 32: expected 'failed' to be 'passed'"
+    AC1 #3991.c809fa9e (ensure_control_visible and follow_focus):
+      "the layout and moves journeys to slot 37: failed, testsRun 4; failures: [layout with keys at 1512 × 982]
+      shell.control: the inventory screen lists 101 controls, past 32: expected 'failed' to be 'passed'"
+- tab-container.test.ts
+    AC1 #3991.c809fa9e (set current tab; change current tab by changing visibility of children):
+      "the moves journey into Inventory and Item Inspect and back out: failed, testsRun 3; failures: [moves with keys
+      at 1512 × 982] shell.control: the inventory screen lists 101 controls, past 32: expected 'failed' to be
+      'passed'"
+
+The check lists each distinct failure message once, so the pad's and touches' runs, refused the same way, add no
+line. Because the base refuses the shell at its check, no run reaches a modal layer: this run shows that the base has
+no list rows as controls; it doesn't show, on its own, that it has no modal layers. The base's shell code
+(`crates/deep-logic/src/shell.rs` and `src/shell/`) names no `modal`, `layers`, `focus_stack` or `focus_screen`
+(a grep for them finds nothing), which the tests read once the check passes.
+
+The type check, `node node_modules/typescript/bin/tsc -p tests/acceptance/3991-oracle/tsconfig.json`, exits 0.
+`node scripts/alone-lint.mjs 2>&1 | grep 3991` prints nothing.

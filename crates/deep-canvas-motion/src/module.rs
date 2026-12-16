@@ -28,7 +28,15 @@ pub fn module() -> Module {
                 patch: 0,
             },
             core: deep_canvas::registry::Range::parse("*").expect("a range"),
-            depends_on: Default::default(),
+            depends_on: [(
+                "marks2d".to_string(),
+                deep_canvas::registry::Dependency {
+                    range: deep_canvas::registry::Range::parse("^1").expect("a range"),
+                    optional: true,
+                },
+            )]
+            .into_iter()
+            .collect(),
             feature: "motion".into(),
             license: "Apache-2.0".into(),
             implements: "motion@1".into(),
