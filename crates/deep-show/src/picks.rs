@@ -923,6 +923,19 @@ impl Hub<'_> {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn window_form(&mut self, doc: &str, panel: &str, t: i64) -> Option<(Value, bool)> {
+        self.settle_camera(panel, t);
+        let mut form = self.played_form(doc)?;
+        let before = form.clone();
+        self.viewer_into(panel, &mut form);
+        self.lens_into(panel, &mut form, t);
+        // #548: the live frame's logic previews, of the state at `t`.
+        self.preview_into(doc, panel, t, &mut form);
+        let viewed = form != before;
+        Some((form, viewed))
+    }
+
     /// A 2D frame of `doc` for the window at `t`: its session's, with the panel's viewer state.
     #[cfg(target_os = "macos")]
     pub(crate) fn window_drawn(
@@ -931,14 +944,8 @@ impl Hub<'_> {
         panel: &str,
         t: i64,
     ) -> Option<crate::snapshot::Drawn> {
-        self.settle_camera(panel, t);
-        let mut form = self.played_form(doc)?;
-        let before = form.clone();
-        self.viewer_into(panel, &mut form);
-        self.lens_into(panel, &mut form, t);
-        // #548: the live frame's logic previews, of the state at `t`.
-        self.preview_into(doc, panel, t, &mut form);
-        if form == before {
+        let (form, viewed) = self.window_form(doc, panel, t)?;
+        if !viewed {
             return self.live_drawn(doc, t);
         }
         let held = self.sessions.get(doc)?.document().cloned();

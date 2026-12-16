@@ -517,17 +517,18 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 Ok((frame, mut drawn)) => {
                     let scene = frame.staged.scene;
                     for (id, b) in scene.boxes().into_iter().chain(readout_boxes(&scene)) {
-                        let b = b.map(|v| v / scale);
+                        let b = b.map(|v| v / device);
                         let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
                         items.push(json!({"id": id, "layer": row.layer, "box": at}));
                     }
                     if session_drawn.is_some() {
                         let as_session = hub.scenario.module_planted.as_deref()
                             == Some(crate::screen::SESSION_ITEMS);
-                        let own = (!as_session)
-                            .then(|| hub.items2d(&live, t).ok())
+                        let form = (!as_session)
+                            .then(|| hub.window_form(doc, &panel_id, t))
                             .flatten()
-                            .flatten();
+                            .map(|(form, _)| hub.with_outputs(doc, &form));
+                        let own = form.and_then(|f| hub.items2d(&f, t).ok().flatten());
                         let over = match as_session {
                             true => session_drawn.as_ref(),
                             false => own.as_ref(),
@@ -535,9 +536,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                         if let Some(d) = over {
                             let over = hub.renderer.raster(d, drawn_size, None);
                             crate::snapshot::over(&mut drawn, &over);
-                            let to_doc = d.scale(drawn_size) / scale;
+                            let to_points = d.scale(drawn_size) / device;
                             for (id, b) in d.boxes() {
-                                let b = b.map(|v| v * to_doc);
+                                let b = b.map(|v| v * to_points);
                                 let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
                                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
                             }
