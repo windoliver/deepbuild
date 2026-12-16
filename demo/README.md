@@ -85,7 +85,7 @@ Build the helpers listed above before starting a paid session. Without `deep-evi
 scripts/lease cargo build --release --locked --bin deep-show --no-default-features --features full
 ```
 
-The scenario enables DeepBuild’s tools explicitly. When the agent submits `@piece.json` as the document to `deep_show`, a session hook sends the complete current file. The run’s `lessonTools` field lists enabled tools, calls, reply outcomes and sizes. A call without a reply stays `unanswered`. Verify the actual results in the hub record. Keep the raw session and OAuth credential private.
+The scenario enables DeepBuild’s tools explicitly. The agent names `piece.json` in `deep_show`’s `file`, and the hub reads the complete current file from the session’s folder. The run’s `lessonTools` field lists the tools the run allowed, and each call’s outcome or refusal code with the sizes of its input and reply. A call without a reply stays `unanswered`. Verify the actual results in the hub record. Keep the raw session and OAuth credential private.
 
 ## Verify locally
 

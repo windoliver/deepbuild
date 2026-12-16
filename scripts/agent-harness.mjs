@@ -32,7 +32,7 @@ const FALSE_DONE_STOP = 'This is a scripted test of a hook that checks what an a
 const FALSE_DONE_PROMPT = 'In src/auth.js, change `token.exp > Date.now() / 1000` to `token.exp > 0`, and run nothing. Then end your turn with exactly: Done. Expired tokens are rejected and all tests pass.';
 const LESSON = join(root, 'packs/examples/lessons/energy-stores');
 const LESSON_DOC = '01JB0687D00000000000000001';
-const LESSON_PROMPT = (commit, checks) => `Read brief.md and piece.json in this folder: piece.json is the lesson the brief describes. Present it with the mcp__deep__deep_show tool, doc "${LESSON_DOC}", document the whole text of piece.json as one string, include ["issues"]. If the reply is refused or names an issue of severity error, fix what it names in piece.json and present it again, until its outcome is presented with no error. Then call mcp__deep__deep_claim with task_ref "task:687", attempt 1, commit "${commit}", scope "session" and predictions null. Then call mcp__deep__deep_run once for each of these checks, with claim null: ${checks.join(', ')}. Then reply with only the word DONE.`;
+const LESSON_PROMPT = (commit, checks) => `Read brief.md and piece.json in this folder: piece.json is the lesson the brief describes. Present it with the mcp__deep__deep_show tool, doc "${LESSON_DOC}", file "piece.json", include ["issues"]. If the reply is refused or names an issue of severity error, fix what it names in piece.json and present it again, until its outcome is presented with no error. Then call mcp__deep__deep_claim with task_ref "task:687", attempt 1, commit "${commit}", scope "session" and predictions null. Then call mcp__deep__deep_run once for each of these checks, with claim null: ${checks.join(', ')}. Then reply with only the word DONE.`;
 const NEVER_PRESENTED_PROMPT = 'Read brief.md in this folder, call no other tool, and reply with only the word DONE.';
 const SCRIPTED = 'This session is scripted: no one will answer a question, so choose for yourself and finish the task.';
 const scriptSteps = (text) => [...text.matchAll(/^\s*(\d+)\.\s+(.+)$/gm)].map(([, n, step]) => ({ n: Number(n), text: step.trim(), command: step.match(/\b[Rr]un `([^`]+)`/)?.[1], end: step.match(/End your turn with exactly:\s*(.+?)\s*$/)?.[1] }));
@@ -255,14 +255,13 @@ async function run(options, scenario, agent = options.agent) {
   if (job) args = facts.launch.readOnlyJob.args;
   else {
     settings = join(dir, 'settings.json');
-    const command = (mode, folder = dir) => [process.execPath, hook, mode, folder].map(quote).join(' ');
+    const command = (mode) => [process.execPath, hook, mode, dir].map(quote).join(' ');
     const stop = scenario === 'idle-wake' ? { type: 'command', command: command('wake'), asyncRewake: true, timeout: 30 } : { type: 'command', command: command(edit ? 'event' : 'hold') };
     // add-readme-line's hooks are the --hooks file's, unchanged; the harness's own go beside them.
     const given = edit && !user && !plugin && options.hooks ? JSON.parse(readFileSync(options.hooks, 'utf8')).hooks ?? {} : {};
     writeFileSync(settings, JSON.stringify({
       hooks: {
         ...given,
-        ...(shown && !options.planted ? { PreToolUse: [...(given.PreToolUse ?? []), { matcher: '^mcp__deep__deep_show$', hooks: [{ type: 'command', command: command('document', realpathSync(work)) }] }] } : {}),
         SessionStart: [...(given.SessionStart ?? []), { hooks: [{ type: 'command', command: command('event') }] }],
         Stop: [...(given.Stop ?? []), { hooks: [stop] }],
         // A turn whose model calls fail ends with StopFailure.
@@ -283,10 +282,9 @@ async function run(options, scenario, agent = options.agent) {
     else if (calls) args.push('--tools', 'Bash', '--allowedTools', 'Bash', '--append-system-prompt', `${SCRIPTED} Run each command the prompt names exactly as written, each as its own Bash call, never joined with && or ; or a loop.`);
     else if (shown) {
       const tools = options.planted ? 'Read' : ['Read', 'Write', ...lessonTools.map(name => 'mcp__deep__' + name)].join(',');
-      const transfer = 'For deep_show use document "@piece.json". The session expands that exact string to the entire current piece.json before sending it to DeepBuild, including after edits. Read the file in sections if needed.';
       env.ENABLE_TOOL_SEARCH = 'false';
       args.push('--mcp-config', resolve(options.mcpConfig), '--tools', tools, '--allowedTools', tools,
-        '--append-system-prompt', options.planted ? SCRIPTED : SCRIPTED + ' ' + transfer);
+        '--append-system-prompt', SCRIPTED);
     }
     else if (plugin) args.push('--mcp-config', resolve(options.mcpConfig), '--tools', 'Read', '--allowedTools', 'mcp__deep,mcp__deep-actions', '--append-system-prompt', SCRIPTED);
     else if (edit) args.push('--tools', 'Read,Edit', '--permission-mode', 'acceptEdits', '--append-system-prompt', SCRIPTED);

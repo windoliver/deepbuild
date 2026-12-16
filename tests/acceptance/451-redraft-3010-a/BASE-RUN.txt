@@ -1,0 +1,22 @@
+The run at the base: commit 3568465da1 ("Design: a logic-moved source is read from the logic bake, only a live drag is
+refused, and the oldest-step rule (#3010)"), with this folder added and nothing else changed. deep-gpu was built by
+the file's own `cargo build --locked --bin deep-gpu` (default features) into a shared CARGO_TARGET_DIR holding a build of
+a tree byte-identical under crates/; macOS, Apple silicon, Metal.
+
+$ export PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<shared target> NO_COLOR=1
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/451-redraft-3010-a --testTimeout=600000 --reporter=verbose
+
+Both tests pass (an earlier run with the default reporter passed both too, 2 passed in 171 s).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3010-4e44f2/agent-a6dbcd80818e89262/tests/acceptance/451-redraft-3010-a
+
+ ✓ world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and at every sought frame its particles sit where the logic bake had the anchor at each one's birth bucket, as drawing reads the array then 2150ms
+ ✓ world-anchor-refusal.test.ts > #451.6846b36f a world-space emitter's anchor moved by a logic array is read from the bake, and one a live drag moves is refused > #451.6846b36f a world-space emitter whose anchor a live drag moves is refused at check, naming the anchor, while the same emitter on the undragged anchor is checked 21ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  12:15:31
+   Duration  113.28s (tests 100%)
+
+exit 0
