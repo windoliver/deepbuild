@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFil
 import { dirname, join } from 'node:path';
 import {
   ACCOUNT, COVERED, NODE, REPO, cargoBuild, childEnv, claims, deep, installFake, jsonLines, makeHome, newSession, ours, parseObject, payload, readsDone, rootOf, run,
-  sleep, windows, type Claim, type Claude, type Fired, type Home, type Line, type Ran, type Session,
+  windows, type Claim, type Claude, type Fired, type Home, type Line, type Ran, type Session,
 } from '../356/helpers.ts';
 
 export { Claude, cleanup, firedShown, onMac, shown } from '../356/helpers.ts';
@@ -120,7 +120,6 @@ export async function startInCheckout(w: World, claude: Claude, tries = 10): Pro
     fired.push(f);
     const context = contextOf(f);
     if (context || i === tries) return { session, context, fired };
-    await sleep(1000);
   }
 }
 
