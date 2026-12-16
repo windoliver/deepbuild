@@ -587,7 +587,7 @@ fn probed(
     Ok(report)
 }
 
-fn past_first_set(prim: &Value, rows: &[Vec<Vec<f64>>], v: usize) -> Option<String> {
+fn past_first_set(prim: &Value, rows: &[Rows], v: usize) -> Option<String> {
     let attributes = prim.get("attributes").and_then(Value::as_object)?;
     attributes
         .iter()
