@@ -349,7 +349,11 @@ impl CanvasPanel {
         let panel = bounds(rect, area);
         let k = f64::from(f32::from(panel.size.width) / rect[2].max(1.));
         let pointed = [f64::from(f32::from(at.x)), f64::from(f32::from(at.y))];
-        if let Some([dx, dy]) = self.viewer.moved(pointed).filter(|_| kind == "move") {
+        let travel = self.viewer.moved(pointed);
+        if kind == "move" && self.viewer.locked() {
+            let Some([dx, dy]) = travel else {
+                return;
+            };
             let event = json!({"type": "motion", "delta": [dx / k, dy / k], "at": now});
             self.send(session, on, event, cx);
             return;
@@ -383,9 +387,9 @@ impl CanvasPanel {
             event["at"] = json!(now);
         }
         let sent = self.send(session, on.clone(), event, cx);
-        if sent.is_some() && kind == "down" && now.is_some() {
+        if let (Some(_), "down", Some(now)) = (sent, kind, now) {
             self.viewer
-                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE));
+                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE), now);
         }
     }
 
@@ -427,7 +431,7 @@ impl CanvasPanel {
         let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
         if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {
             self.viewer
-                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE));
+                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE), now);
         }
     }
 

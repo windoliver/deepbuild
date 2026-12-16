@@ -369,7 +369,7 @@ mod live {
 
     use deep_shell::ui::layer_colorspace;
     use deep_shell::ui::*;
-    use objc2_app_kit::{NSView, NSWindowOcclusionState};
+    use objc2_app_kit::{NSEvent, NSEventMask, NSView, NSWindowOcclusionState};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use serde_json::{json, Value};
 
@@ -405,6 +405,7 @@ mod live {
         replies: VecDeque<(f64, Value)>,
         inputs: VecDeque<(f64, Value)>,
         pointer: (Point<Pixels>, Option<MouseButton>),
+        follows: bool,
         displays: VecDeque<(f64, f64)>,
         moved: Vec<Value>,
     }
@@ -468,9 +469,12 @@ mod live {
                     native.setIgnoresMouseEvents(true);
                     native.orderFrontRegardless();
                 }
+                takes_no_os_input();
             });
             let panel = cx.new(|_| CanvasPanel::new(evidence));
             if follow {
+                let socket = crate::hub::address();
+                crate::record::install(crate::record::RecordReader::unopened_folded(&socket));
                 crate::show::follow(panel.clone(), cx);
             }
             let run = Run {
@@ -487,6 +491,7 @@ mod live {
                 replies: replies.into(),
                 inputs: inputs.into(),
                 pointer: (point(px(0.), px(0.)), None),
+                follows: follow,
                 read_every: read_every_ms,
                 read_next: 0.0,
                 readings: Vec::new(),
@@ -501,16 +506,17 @@ mod live {
                 });
                 return panel;
             }
-            visible(window, 0, move |window, cx| {
-                let mut run = Run {
-                    start: Instant::now(),
-                    last: (0.0, thread_cpu_ms(), crate::scene_view::readback_buffers()),
-                    ..run
-                };
-                super::calls_from(run.start);
-                run.arm(0.0);
-                let _ = cx;
-                next(window, run, 1);
+            visible(window, 0, move |window, _| {
+                answered(window, 0, follow, move |window, _| {
+                    let mut run = Run {
+                        start: Instant::now(),
+                        last: (0.0, thread_cpu_ms(), crate::scene_view::readback_buffers()),
+                        ..run
+                    };
+                    super::calls_from(run.start);
+                    run.arm(0.0);
+                    next(window, run, 1);
+                });
             });
             panel
         })
@@ -670,6 +676,29 @@ mod live {
         })
     }
 
+    fn takes_no_os_input() {
+        let mask = NSEventMask::MouseMoved
+            | NSEventMask::LeftMouseDragged
+            | NSEventMask::RightMouseDragged
+            | NSEventMask::OtherMouseDragged
+            | NSEventMask::LeftMouseDown
+            | NSEventMask::LeftMouseUp
+            | NSEventMask::RightMouseDown
+            | NSEventMask::RightMouseUp
+            | NSEventMask::OtherMouseDown
+            | NSEventMask::OtherMouseUp
+            | NSEventMask::MouseEntered
+            | NSEventMask::MouseExited
+            | NSEventMask::ScrollWheel
+            | NSEventMask::KeyDown
+            | NSEventMask::KeyUp
+            | NSEventMask::FlagsChanged;
+        let swallow = block2::RcBlock::new(|_: std::ptr::NonNull<NSEvent>| std::ptr::null_mut());
+        let monitor =
+            unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &swallow) };
+        std::mem::forget(monitor);
+    }
+
     fn window_view(window: &Window) -> Option<&NSView> {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -698,11 +727,31 @@ mod live {
         });
     }
 
+    fn answered(
+        window: &mut Window,
+        frames: u32,
+        follows: bool,
+        then: impl FnOnce(&mut Window, &mut App) + 'static,
+    ) {
+        window.refresh();
+        window.on_next_frame(move |window, cx| {
+            let up = crate::record::read(std::time::Duration::ZERO);
+            if !follows || up || frames > 600 {
+                then(window, cx);
+            } else {
+                answered(window, frames + 1, follows, then);
+            }
+        });
+    }
+
     /// Frame `k` starts: the revisions due are handed over after frame `k - 1`, whose record ends here, then the run
     /// asks for frame `k + 1`, or reports once `run_ms` has passed.
     fn next(window: &mut Window, mut run: Run, k: usize) {
         window.refresh();
         window.on_next_frame(move |window, cx| {
+            if run.follows {
+                crate::record::read(std::time::Duration::ZERO);
+            }
             let (at, cpu, readbacks) = run.last;
             while run.revisions.front().is_some_and(|(due, _)| *due <= at) {
                 let (_, p) = run.revisions.pop_front().expect("one is due");

@@ -14,6 +14,7 @@ pub(crate) struct Viewer {
     locked: bool,
     pinned: bool,
     pointer: Option<[f64; 2]>,
+    moves: u32,
 }
 
 impl Default for Viewer {
@@ -26,6 +27,7 @@ impl Default for Viewer {
             locked: false,
             pinned: false,
             pointer: None,
+            moves: 0,
         }
     }
 }
@@ -96,8 +98,11 @@ impl Viewer {
         self.locked
     }
 
-    pub(crate) fn hold(&mut self, panel: &str) {
-        let reply = crate::record::call("canvas.user", json!({"call": {"call": "pointer_lock"}}));
+    pub(crate) fn hold(&mut self, panel: &str, at: i64) {
+        let reply = crate::record::call(
+            "canvas.user",
+            json!({"call": {"call": "pointer_lock", "at": at}}),
+        );
         let held = reply.as_ref().and_then(|r| r["held"]["panel"].as_str()) == Some(panel);
         self.locked = held;
         #[cfg(feature = "canvas-fixture")]
@@ -114,8 +119,10 @@ impl Viewer {
             return None;
         }
         match self.pinned {
-            true => Some(lock::delta()),
-            false => last.map(|[x, y]| [at[0] - x, at[1] - y]),
+            true => lock::delta(&mut self.moves),
+            false => last
+                .map(|[x, y]| [at[0] - x, at[1] - y])
+                .filter(|travel| *travel != [0.0, 0.0]),
         }
     }
 }
@@ -129,7 +136,11 @@ mod lock {
         fn CGDisplayHideCursor(display: u32) -> i32;
         fn CGDisplayShowCursor(display: u32) -> i32;
         fn CGGetLastMouseDelta(x: *mut i32, y: *mut i32);
+        fn CGEventSourceCounterForEventType(state: i32, event: u32) -> u32;
     }
+
+    const COMBINED_SESSION: i32 = 0;
+    const MOVES: [u32; 4] = [5, 6, 7, 27];
 
     pub(super) fn pointer(held: bool) {
         unsafe {
@@ -141,10 +152,16 @@ mod lock {
         }
     }
 
-    pub(super) fn delta() -> [f64; 2] {
+    pub(super) fn delta(seen: &mut u32) -> Option<[f64; 2]> {
+        let count = (MOVES.iter())
+            .map(|&kind| unsafe { CGEventSourceCounterForEventType(COMBINED_SESSION, kind) })
+            .fold(0, u32::wrapping_add);
+        if std::mem::replace(seen, count) == count {
+            return None;
+        }
         let (mut x, mut y) = (0, 0);
         unsafe { CGGetLastMouseDelta(&mut x, &mut y) };
-        [f64::from(x), f64::from(y)]
+        Some([f64::from(x), f64::from(y)])
     }
 }
 
@@ -152,7 +169,7 @@ mod lock {
 mod lock {
     pub(super) fn pointer(_: bool) {}
 
-    pub(super) fn delta() -> [f64; 2] {
-        [0.0, 0.0]
+    pub(super) fn delta(_: &mut u32) -> Option<[f64; 2]> {
+        None
     }
 }

@@ -248,6 +248,16 @@ impl SceneView {
         }
         self.session = session;
         self.fresh = true;
+        if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
+            self.ask(self.t(), self.room);
+        }
+    }
+
+    fn ask(&mut self, t: i64, room: [u32; 2]) {
+        (self.fresh, self.room) = (false, room);
+        self.asked.set(self.asked.get() + 1);
+        let offsets = self.session.offsets;
+        let _ = self.asks.send(Ask::Frame { t, room, offsets });
     }
 
     pub fn now(&self) -> i64 {
@@ -317,10 +327,7 @@ impl SceneView {
         };
         let due = self.fresh || room != self.room || stale;
         if due && !under_way {
-            (self.fresh, self.room) = (false, room);
-            self.asked.set(self.asked.get() + 1);
-            let offsets = self.session.offsets;
-            let _ = self.asks.send(Ask::Frame { t, room, offsets });
+            self.ask(t, room);
         }
         let draws_again = due || under_way || shown.unwrap_or(0) != told.drawn;
         #[cfg(feature = "canvas-fixture")]
