@@ -2997,7 +2997,7 @@
     },
     {
       "file": "net_01_tug.json",
-      "hash": "9119e89de5004ec1ab17a461594a027e499871283c2b1213b6fd426d073a42ed",
+      "hash": "c469222d2eb64e42193aa12785e13869135b98973839926440517a5d05eaf13a",
       "title": "Tug: pull the knot past your post, one rope for two players",
       "steps": 720,
       "words": [
@@ -3016,7 +3016,7 @@
         "deep_hash": {
           "game": "e139775054d765d7"
         },
-        "frame": "564d8c957b1949bf22a103975438c0b0f1ca31c35e7a96421d47104873602260",
+        "frame": "0957e780abf521d26c77827b0fbbbe915d87c4fdfd4b553ef101e682d1a39ee3",
         "regression_only": true
       },
       "goal": {
@@ -3070,7 +3070,7 @@
     },
     {
       "file": "net_02_sprint.json",
-      "hash": "769b6c2088118b38024f2478dd16d562b8181464b84580c96b756b18941d024f",
+      "hash": "c16f708f1a04f20db5fa9c8f46e04dd69b99d036234aa53bdc1e6f091c6e89b3",
       "title": "Sprint: race your runner to the line at a rollback window of 8",
       "steps": 720,
       "words": [
@@ -3089,7 +3089,7 @@
         "deep_hash": {
           "game": "83f8836b20c8b0af"
         },
-        "frame": "1591c55026d990d04307ffe62a4187aa79f7273b134d9502a91eea50aa3415c4",
+        "frame": "f0215e88d71fbdfee1ed1bfba9385afa156eeedb212d6f2410e0536245085ae3",
         "regression_only": true
       },
       "goal": {
@@ -3171,7 +3171,7 @@
     },
     {
       "file": "net_03_buzz.json",
-      "hash": "a51c0a6883544690118ff6fb2691e4d4b8a0dc3f9b250dc37692915d6a9eb2ee",
+      "hash": "ee4dab637f8ac60b0c0e1bd7001404e90a22b91df48c55ff2a42367fcb32fd0c",
       "title": "Buzz: a room of one to four, open until the first point, over at five",
       "steps": 720,
       "words": [
@@ -3190,7 +3190,7 @@
         "deep_hash": {
           "game": "adf48274b1de4745"
         },
-        "frame": "4520e28efe78363dc8881c05b550c03dc08f2d85c703b1143484f2427a103c47",
+        "frame": "32e93ee65a1f4f75ba0f4b542f3cc61d56d655808c75e6cebe17068c24074f7a",
         "regression_only": true
       },
       "goal": {

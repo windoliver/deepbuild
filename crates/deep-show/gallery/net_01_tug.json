@@ -7,7 +7,7 @@
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
     "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
-    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Pull the knot past your post; your pulls drag it left."}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 8, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Pull the knot past your post; your pulls drag it left."}},
     "post1": {"id": "post1", "kind": "rect@1", "name": "Player 1's post", "order": "a1", "params": {"box": [56, 40, 8, 80], "paint": {"fill": {"role": "accent"}}}},
     "post2": {"id": "post2", "kind": "rect@1", "name": "Player 2's post", "order": "a2", "params": {"box": [256, 40, 8, 80], "paint": {"fill": {"role": "raised"}, "stroke": {"role": "ink", "width": 2}}}},
     "rope": {"id": "rope", "kind": "rect@1", "name": "Rope", "order": "a3", "params": {"box": [16, 78, 288, 4], "paint": {"fill": {"role": "ink"}}}},
