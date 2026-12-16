@@ -134,7 +134,7 @@ pub(crate) fn readback_buffers() -> u64 {
 
 enum Ask {
     /// A revision's canonical document, by its hash in the evidence store.
-    Scene(String),
+    Scene(String, Option<String>),
     Frame {
         t: i64,
         room: [u32; 2],
@@ -217,8 +217,10 @@ impl SceneView {
     }
 
     /// Takes a revision: its canonical document, by its hash.
-    pub fn show(&mut self, scene: &str) {
-        let _ = self.asks.send(Ask::Scene(scene.to_owned()));
+    pub fn show(&mut self, scene: &str, look: Option<&str>) {
+        let _ = self
+            .asks
+            .send(Ask::Scene(scene.to_owned(), look.map(str::to_owned)));
         self.fresh = true;
     }
 
@@ -501,10 +503,11 @@ struct Held {
     items: Option<Map<String, Value>>,
     parts: Vec<painter::Part>,
     read_assemblies: std::collections::BTreeSet<String>,
+    session: Option<Look>,
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
 }
 
-fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
+fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Reason> {
     if let Some(why) = lacks(&doc, held()?) {
         return Err(why);
     }
@@ -517,7 +520,8 @@ fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
             .ok_or("out_of_range: the revision's document")?,
     )
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
-    let (look, dirt) = dressed(&doc, read)?;
+    let (look, dirt) = dressed(&doc, session, read)?;
+    let session = session.cloned();
     let items = flat(&doc);
     let parts = painter::parts(&doc);
     let shown = items.iter().chain(parts.iter().map(|(_, part)| part));
@@ -530,6 +534,7 @@ fn load(doc: Value, read: Assets<'_>) -> Result<Held, Reason> {
         items,
         parts,
         read_assemblies,
+        session,
         memo: Default::default(),
     })
 }
@@ -589,7 +594,7 @@ fn evaluated(
 }
 
 pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
-    let held = match load(doc, read) {
+    let held = match load(doc, None, read) {
         Ok(held) => held,
         Err(why) => return Some(why),
     };
@@ -606,7 +611,8 @@ mod dressed;
 mod hosted;
 mod maps;
 mod painter;
-use dressed::{dressed, Dirt};
+use deep_canvas_marks::look::Look;
+use dressed::{dressed, session_look, Dirt};
 use painter::{assemblies_read, flat, Painter};
 
 /// The render thread: the view, its renderer and each frame's evaluation, off the UI thread, until the panel lets
@@ -638,13 +644,16 @@ fn render(
     let mut slots: Vec<(u64, usize, [u32; 2])> = Vec::new();
     for ask in asks {
         let (t, room, offsets) = match ask {
-            Ask::Scene(sha) => {
+            Ask::Scene(sha, look) => {
                 let doc = read(&sha).and_then(|b| serde_json::from_slice(&b).ok());
+                let session = (look.as_deref())
+                    .and_then(|sha| serde_json::from_slice::<Value>(&read(sha)?).ok())
+                    .and_then(|def| session_look(&def));
                 scene = doc
                     .ok_or_else(|| Reason::from("asset_missing: the revision's document"))
-                    .and_then(|doc| load(doc, &read));
+                    .and_then(|doc| load(doc, session.as_ref(), &read));
                 if let Ok(held) = &scene {
-                    views.hold(&held.doc);
+                    views.hold(held);
                 }
                 labels = Labels::new();
                 lock(&told).reason = scene.as_ref().err().cloned();
@@ -758,6 +767,52 @@ mod tests {
     }
 
     #[test]
+    fn a_document_naming_no_look_draws_in_the_session_look_it_is_handed() {
+        let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+        let session = super::session_look(&chalk).expect("the chalk look resolves");
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+        let doc = json!({"size": [320, 240], "camera": "cam",
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": item("cam", "camera@1", json!({"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40})),
+            "above": item("above", "camera@1", json!({"position": [0.01, 12, 0], "target": [0, 0, 0], "fov": 40})),
+            "box": item("box", "mark.box@1", json!({"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}})),
+            "from-above": item("from-above", "overlay.view@1",
+                json!({"camera": "above", "size": [0.4, 0.4], "border": "ink"})),
+        }});
+        let drawn = |session| {
+            let held = super::load(doc.clone(), session, &|_| None)
+                .unwrap_or_else(|why| panic!("{why:?}"));
+            let placed =
+                super::hosted::placed(&held, [320, 240]).expect("the view overlay is placed");
+            (
+                held.look.look.roles.clone(),
+                held.look.ty.clone(),
+                placed[0].border,
+            )
+        };
+        let (roles, ty, border) = drawn(Some(&session));
+        assert_eq!(
+            roles, session.light,
+            "the frame's roles are the session look's"
+        );
+        assert_eq!(
+            ty, session.light_type,
+            "the frame's type is the session look's"
+        );
+        assert_eq!(
+            Some(&border),
+            session.light.get("ink"),
+            "the view's border is the session look's ink"
+        );
+        assert_ne!(
+            drawn(None).0,
+            roles,
+            "the clean look's roles are the session look's"
+        );
+    }
+
+    #[test]
     fn a_frame_fits_its_room_at_the_documents_own_shape() {
         assert_eq!(fitted(&json!({"size": [480, 360]}), [960, 720]), [960, 720]);
         assert_eq!(fitted(&json!({"size": [960, 540]}), [800, 600]), [800, 450]);
@@ -817,7 +872,7 @@ mod tests {
             std::fs::create_dir_all(&kept).expect("a folder");
             std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
             let mut view = super::SceneView::new(dir.clone());
-            view.show(&sha);
+            view.show(&sha, None);
             let frame = super::Ask::Frame {
                 t: 705_600_000,
                 room: [160, 120],
@@ -860,7 +915,7 @@ mod tests {
         std::fs::create_dir_all(&kept).expect("a folder");
         std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
         let mut view = super::SceneView::new(dir.to_path_buf());
-        view.show(&sha);
+        view.show(&sha, None);
         view
     }
 
@@ -952,7 +1007,7 @@ mod tests {
             "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
             "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
             "drivers": {"fade": {"target": "items/label_0/adjust/opacity", "expr": "min(1, t)", "vars": {"t": "time"}}}});
-        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let held = super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
         let evidence = std::env::temp_dir();
         let mut painter = super::Painter::default();
         let mut draw = |t: i64| {
@@ -994,7 +1049,7 @@ mod tests {
         }
         items["highlight"] = json!({"id":"highlight","kind":"rect@1","layer":"main","name":"Highlight","order":"a4",
             "params":{"box":[110,520,416,32],"paint":{"fill":{"role":"accent"}}},"adjust":{"opacity":0.35}});
-        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let held = super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
         let mut painter = super::Painter::default();
         let draw = |p: &mut super::Painter, t: i64| {
             let image = p
@@ -1105,7 +1160,7 @@ mod tests {
             "say": {"target": "data/caption", "type": "enum", "keys": {
                 "k0": {"t": "0s", "value": "Before"}, "k1": {"t": "2s", "value": "After"}}}
         });
-        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let held = super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
         let mut painter = super::Painter::default();
         let mut draw = |second: i64| {
             painter
@@ -1128,8 +1183,8 @@ mod tests {
 
     #[test]
     fn a_turning_assembly_no_2d_item_reads_leaves_the_2d_items_picture_as_it_was() {
-        let held =
-            super::load(turning_leaf("Energy"), &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let held = super::load(turning_leaf("Energy"), None, &|_| None)
+            .unwrap_or_else(|why| panic!("{why:?}"));
         let evidence = std::env::temp_dir();
         let mut painter = super::Painter::default();
         let mut draw = |t: i64| {
@@ -1147,7 +1202,7 @@ mod tests {
 
     #[test]
     fn a_turning_assembly_a_caption_reads_draws_the_2d_items_again() {
-        let held = super::load(turning_leaf("{assemblies/leaf/value}"), &|_| None)
+        let held = super::load(turning_leaf("{assemblies/leaf/value}"), None, &|_| None)
             .unwrap_or_else(|why| panic!("{why:?}"));
         let evidence = std::env::temp_dir();
         let mut painter = super::Painter::default();
@@ -1177,7 +1232,7 @@ mod tests {
             "shots": {"close": {"camera": "cam", "move": "hold", "target": [0, 0.5, 0]}},
             "controls": {"beat": {"kind": "stages", "default": "wide",
                 "stages": {"wide": {}, "close": {"shot": "close"}}}}});
-        let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+        let held = super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
         assert!(held.items.is_some(), "the 2D items are left out");
     }
 
@@ -1233,7 +1288,7 @@ mod tests {
         let _panel = crate::show::CanvasPanel::new(dir.clone());
         let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
         let mut view = super::SceneView::on(dir.clone(), Some(gpu));
-        view.show(&sha);
+        view.show(&sha, None);
         let (room, offsets) = ([160, 120], Default::default());
         let frame = super::Ask::Frame {
             t: 0,
@@ -1296,7 +1351,7 @@ mod tests {
         let kept = dir.join(&sha[..2]);
         std::fs::create_dir_all(&kept).expect("a folder");
         std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
-        view.show(sha);
+        view.show(sha, None);
         let asked = super::lock(&view.told).answered;
         let frame = super::Ask::Frame {
             t: 0,
@@ -1394,7 +1449,7 @@ mod tests {
         std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
         let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
         let mut view = super::SceneView::on(dir.clone(), Some(gpu.clone()));
-        view.show(&sha);
+        view.show(&sha, None);
         let room = [0, 1].map(|i| doc["size"][i].as_u64().expect("its size") as u32);
         let counted = || gpu.device().device.counts().read();
         let device = gpu.device();
