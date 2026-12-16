@@ -219,7 +219,6 @@ const IDLE_FLOOR_MS = 100;
 
 export const idleMark = () => ({ at: performance.now(), ticks: coreTicks() });
 
-// A reading asked for under 100 ms from its mark waits the window out first, so take the timing before it (#1121).
 export function idleSince(mark) {
   for (let left; (left = IDLE_FLOOR_MS - (performance.now() - mark.at)) > 0;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, left);
   const ticks = coreTicks();
@@ -255,7 +254,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
       ? { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs, detached: true }
       : { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, detached: true });
     const elapsedMs = performance.now() - started;
-    const idle = elapsedMs < IDLE_FLOOR_MS ? null : idleSince(mark); // a measured command under 100 ms stays unread (#4609)
+    const idle = elapsedMs < IDLE_FLOOR_MS ? null : idleSince(mark);
     const loadEnd = loadavg()[0];
     if (result.error) {
       const stopped = watch && result.pid > 0 ? watch.stop(result.pid) : null;
