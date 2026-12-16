@@ -1,0 +1,20 @@
+[
+  {
+    "name": "commandk-after.png",
+    "bytes": 275891,
+    "sha256": "de26a399f3c683597145899dafd94e17af2787426f420d085416647a4e8f94de",
+    "commit": "330c1587dc982a2f3284c027c089291109c2c3de"
+  },
+  {
+    "name": "commandk-before.png",
+    "bytes": 276487,
+    "sha256": "c105be574ffab252e8a2a243a710bf1974af73624bbd484e3beb52a4488257ba",
+    "commit": "330c1587dc982a2f3284c027c089291109c2c3de"
+  },
+  {
+    "name": "window-unchanged.png",
+    "bytes": 253958,
+    "sha256": "2b73e91c8c34984f11db488365c6e42b941c89350ef63e3f4f6beffb7ec3946b",
+    "commit": "330c1587dc982a2f3284c027c089291109c2c3de"
+  }
+]
