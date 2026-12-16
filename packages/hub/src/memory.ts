@@ -11,6 +11,7 @@ import type { Connection, Message, RecordStore } from '@deepbuild/record';
 import { ulid } from '@deepbuild/record/ids';
 import { startOf } from './wire.js';
 import { call, notAnswered, withPrompt, type Reply } from './client.js';
+import { write } from './write.js';
 import { hubControl, repoOf } from './paths.js';
 import { dropEntries, writeRejected } from './guards.js';
 
@@ -236,7 +237,7 @@ export async function memoryCommand(args: readonly string[], setUp: () => Promis
     const { path: socket, token } = hubControl();
     const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
     reply = overruling
-      ? await withPrompt(() => call(socket, token, 'decision.overrule', { decision: args[1] }, peer))
+      ? await withPrompt(() => write(socket, token, 'decision.overrule', { decision: args[1] }, peer))
       : acting
       ? await withPrompt(() => call(socket, token, 'memory.act', { verb: args[0], lesson: args[1] }, peer))
       : await call(socket, token, 'memory.list', {});

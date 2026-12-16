@@ -1,0 +1,15 @@
+{
+  "issue": 1471,
+  "criterion": "#1471.91ff50e6",
+  "verdict": "looks_right",
+  "who": "The #1471 implementing session (Claude), as the owner's delegate under AGENTS.md Delivery (\"A taste criterion is delegated\"); not the owner's own words. The owner overrules by reopening.",
+  "when": "2026-12-16T07:20:00Z",
+  "maker": {
+    "agent": "the #1471 implementing session, by delegation"
+  },
+  "screenshots": {
+    "radial-4.png": "1fe19feaf15cd4fd83d73b13f75f8d84ffa2ea8caf708a366ff4e2eae7fbd14d",
+    "radial-8.png": "e3793b7f804d7117909d1c641e9e3007a784231f020d2168b5c7cdf75ad87161"
+  },
+  "note": "The two stills of check run d1471h (refs/evidence/1471 3236668c), shown at the top of PR #5836 beside two stills after a real click. Judged against the issue's scope: the options sit W, E, S, N at four (Blade, Bow, Shield, Spear) and the diagonals fill NE, SE, SW, NW at eight; the sectors are separate and even; every label fits its sector at both counts; the picked sector is light with a dark label and cannot be mistaken; a wheel asked for at a corner stood wholly on the page in a probe still. What the stills do not show: the 12 px dead zone has no mark of its own (the hub disc is 18 px), and an idle wheel has no hover state."
+}

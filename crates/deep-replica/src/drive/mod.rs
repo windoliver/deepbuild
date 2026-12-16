@@ -967,7 +967,7 @@ impl Replica {
         self.watch_hub(now);
         // What the replica's copy of the hub recorded reaches the app's reader as the hub's stream would (#1462).
         for mut event in self.hub_copy.take_pending(now) {
-            let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
+            let log_pos = self.next_log_pos();
             event["log_pos"] = json!(log_pos);
             event["ts"] = json!(now);
             if event["id"].is_null() {
@@ -1646,15 +1646,14 @@ impl Replica {
         }
     }
 
-    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped`, `slow`, `refusing` or `failing`.
+    /// `hub`: how the hub the app reads answers from now on, one of the copy's states.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow", "refusing", "failing"].contains(&state) {
+        if !hubcopy::STATES.contains(&state) {
+            let states = hubcopy::STATES.join(", ");
             return Err(fail(
                 "refused",
-                format!(
-                    "hub.state is answering, stopped, slow, refusing or failing, not {state:?}"
-                ),
+                format!("hub.state is one of {states}, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1668,7 +1667,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = ["answering", "refusing", "failing"].contains(&self.hub_state.as_str());
+        let answering = self.hub_state != "stopped";
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),

@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use super::{Affect, Bevel, Limit, Miter, Plants};
+use super::{Affect, Bevel, Finish, Limit, Miter, Plants};
 use crate::geom::V2;
 use crate::stack::{number, truth, word};
 
@@ -12,6 +12,7 @@ const EPS: f64 = 1e-9;
 
 pub struct Params {
     pub bevel: Bevel,
+    pub finish: Finish,
     pub parts: Vec<String>,
     pub weight: Option<String>,
 }
@@ -176,6 +177,8 @@ pub fn parse(p: &Value, plants: Plants) -> Result<Params, String> {
             limit,
             clamp: truth(p, "clamp", true)?,
             harden: truth(p, "harden", true)?,
+        },
+        finish: Finish {
             profile,
             affect,
             miter: miter(p)?,
