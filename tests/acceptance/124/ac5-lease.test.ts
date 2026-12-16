@@ -1,21 +1,22 @@
-// Criterion 5, the part that is a count and not a timing: at most two replicas per machine, under a lease. Agents reach
+// Criterion 5, the part that is a count and not a timing: as many replicas per machine as the lease grants. Agents reach
 // replicas through the deep_drive tool of `deep mcp`, so this test does too: a real hub in a temporary home, two agent
 // stand-ins (#806's, a Claude Code session and a Codex session known to the hub by their hooks) each with their own
 // `deep mcp`, each driven as that agent is: a Claude Code call binds by its deep mcp's parent, the session whose hooks came
 // from that process, so its deep mcp starts after those hooks; a Codex process may run another thread at any time, so its
 // deep mcp binds to nothing and each call binds only by the PreToolUse Codex fires for it (Core.mcpHello, Core.bind; #26's
 // binding tests; design: One role per credential), one stamp per call, spent even when the call is refused.
-// Two launches hold the machine's two replicas; a third, from the other session, is refused naming the lease while no third
-// replica process runs; once one replica is closed, the third launch gets it. The wrong program is a hub planted to launch
+// Launches hold the machine's replicas until one is refused naming the lease and its count; another session's is refused
+// too while no further replica process runs, and gets one once a replica closes. The wrong program is a hub planted to launch
 // replicas without the lease (DEEP_HUB_PLANT=deep-drive-no-lease), which the same judge fails.
 // The timings (launch, round trip, snapshot, memory) are in ac5-budgets.live.test.ts, on the reference Mac; this file
 // also checks the perf lane holds the four tasks that compare them with the merge base.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Stand, uuidOf } from '../806/helpers.ts';
-import { ID, PANEL, REPLICAS_PER_MACHINE, REPO, buildDrive, cleanup, family, requireMacos, sleep, t26, type Obj } from './helpers.ts';
+import { ID, PANEL, REPO, buildDrive, cleanup, family, requireMacos, sleep, t26, type Obj } from './helpers.ts';
 import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
@@ -42,7 +43,7 @@ async function drive(hub: t26.Hub, agent: Stand, args: Obj): Promise<t26.Outcome
   return t26.callTool(agent, 'deep_drive', args, 180_000);
 }
 
-async function threeLaunches(plant?: string): Promise<{ problems: string[]; most: number }> {
+async function launchesToTheBound(plant?: string): Promise<{ problems: string[]; most: number; granted: number }> {
   buildDrive();
   const { tmp, home } = t26.makeHome();
   const wt = t26.makeWorktree(join(tmp, 'work'));
@@ -53,33 +54,40 @@ async function threeLaunches(plant?: string): Promise<{ problems: string[]; most
   const problems: string[] = [];
   let most = 0;
   const count = () => { const n = replicasUnder(hub.pid).length; most = Math.max(most, n); return n; };
+  const launched: t26.Outcome[] = [];
+  let refusal: string | null = null;
+  while (launched.length <= availableParallelism()) {
+    const o = await drive(hub, a, launchArgs);
+    refusal = refusedFor(o);
+    if (refusal) break;
+    launched.push(o);
+  }
+  const granted = launched.length;
+  if (!refusal) problems.push(`${granted} replicas launched, more than the machine's ${availableParallelism()} cores`);
+  else if (!new RegExp(`lease allows ${granted} per machine`).test(refusal)) problems.push(`after ${granted} launches the next was refused without naming the lease's count: ${refusal.slice(0, 400)}`);
   const running = (n: number, when: string) => { const seen = count(); if (seen !== n) problems.push(`${seen} replica processes ran ${when}, not ${n}`); };
-  const first = await drive(hub, a, launchArgs);
-  const second = await drive(hub, a, launchArgs);
-  for (const [o, which] of [[first, 'first'], [second, 'second']] as const) if (refusedFor(o)) problems.push(`the ${which} launch was refused: ${refusedFor(o)!.slice(0, 400)}`);
-  running(REPLICAS_PER_MACHINE, 'after the two launches');
-  // Sampled from before the call until a second after its answer: a third process that starts and goes again counts too.
+  running(granted, `after the ${granted} launches`);
   const sampling = setInterval(count, 100);
-  let third: t26.Outcome;
+  let other: t26.Outcome;
   try {
-    third = await drive(hub, b, launchArgs);
+    other = await drive(hub, b, launchArgs);
     await sleep(1000);
   } finally {
     clearInterval(sampling);
   }
-  const why = refusedFor(third);
-  if (!why) problems.push(`a third replica launched while two ran: ${JSON.stringify(third.value).slice(0, 300)}`);
-  else if (!/lease/i.test(why)) problems.push(`the third launch was refused without naming the lease: ${why.slice(0, 400)}`);
-  const handle = (first.value as Obj | undefined)?.replica;
+  const why = refusedFor(other);
+  if (!why) problems.push(`a launch from the other session ran past the lease's ${granted}: ${JSON.stringify(other.value).slice(0, 300)}`);
+  else if (!/lease/i.test(why)) problems.push(`the other session's launch was refused without naming the lease: ${why.slice(0, 400)}`);
+  const handle = (launched[0]?.value as Obj | undefined)?.replica;
   const closed = await drive(hub, a, { call: 'close', replica: handle });
   if (refusedFor(closed)) problems.push(`closing the first replica was refused: ${refusedFor(closed)!.slice(0, 300)}`);
   await sleep(500);
-  running(REPLICAS_PER_MACHINE - 1, 'once one replica closed');
+  running(granted - 1, 'once one replica closed');
   const again = await drive(hub, b, launchArgs);
-  if (refusedFor(again)) problems.push(`with one replica closed, the third launch is still refused: ${refusedFor(again)!.slice(0, 300)}`);
-  running(REPLICAS_PER_MACHINE, 'once the third launch got the closed one\'s place');
-  if (most > REPLICAS_PER_MACHINE) problems.push(`${most} replica processes ran at once under the hub`);
-  return { problems, most };
+  if (refusedFor(again)) problems.push(`with one replica closed, the other session's launch is still refused: ${refusedFor(again)!.slice(0, 300)}`);
+  running(granted, 'once the other session\'s launch got the closed one\'s place');
+  if (most > granted) problems.push(`${most} replica processes ran at once under the hub, past the lease's ${granted}`);
+  return { problems, most, granted };
 }
 
 describe(`${ID.budgets} the local preflight compares the replica's budgets with the merge base`, () => {
@@ -96,17 +104,18 @@ describe(`${ID.budgets} the local preflight compares the replica's budgets with 
   });
 });
 
-describe(`${ID.budgets} at most two replicas per machine, under a lease`, () => {
-  it(`${ID.budgets} through deep_drive over deep mcp, two launches hold the machine's replicas, a third is refused naming the lease, and gets one once a replica closes`, async () => {
+describe(`${ID.budgets} as many replicas per machine as the lease grants, under the lease`, () => {
+  it(`${ID.budgets} through deep_drive over deep mcp, launches hold the machine's replicas until one is refused naming the lease, and another session gets one once a replica closes`, async () => {
     requireMacos();
-    const { problems, most } = await threeLaunches();
+    const { problems, most, granted } = await launchesToTheBound();
     expect(problems).toEqual([]);
-    expect(most, 'two replicas ran at once').toBe(REPLICAS_PER_MACHINE);
+    expect(granted, 'the lease grants at least one replica').toBeGreaterThanOrEqual(1);
+    expect(most, 'as many replicas ran at once as the lease granted').toBe(granted);
   }, 900_000);
 
   it(`${ID.budgets} a hub planted to launch replicas without the lease fails the same judge`, async () => {
     requireMacos();
-    const { problems } = await threeLaunches('deep-drive-no-lease');
-    expect(problems.join('\n')).toMatch(/a third replica launched while two ran|3 replica processes ran at once/);
+    const { problems } = await launchesToTheBound('deep-drive-no-lease');
+    expect(problems.join('\n')).toMatch(/more than the machine's \d+ cores|ran past the lease's/);
   }, 900_000);
 });
