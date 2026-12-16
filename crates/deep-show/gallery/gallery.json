@@ -2410,6 +2410,592 @@
       }
     },
     {
+      "file": "cells_01_dungeon.json",
+      "hash": "e00c6ed2dfd5896d0b632a1747f2b668fd38a84245b410fb6819941a1388a2f2",
+      "title": "Dungeon: run the corridors down to the stairs",
+      "steps": 900,
+      "words": [
+        "dungeon",
+        "roguelike",
+        "glyphs",
+        "grid",
+        "cells",
+        "game",
+        "ladder"
+      ],
+      "source": "cells_01_dungeon.wat",
+      "name": "cells_01_dungeon",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "f8ec9f7b07f5bcf3"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "right": [
+              [
+                1.0,
+                1
+              ],
+              [
+                3.8,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7.4,
+                1
+              ],
+              [
+                8.5,
+                1
+              ]
+            ],
+            "down": [
+              [
+                2.0,
+                1
+              ],
+              [
+                3.3,
+                1
+              ],
+              [
+                6.8,
+                1
+              ],
+              [
+                10.0,
+                1
+              ]
+            ],
+            "left": [
+              [
+                2.5,
+                1
+              ],
+              [
+                10.8,
+                1
+              ]
+            ],
+            "up": [
+              [
+                4.8,
+                1
+              ],
+              [
+                7.9,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_02_garden.json",
+      "hash": "864b2353add78dd1aeed0ad3cc9b3ce91db13b7e519d41635d65202895e89f41",
+      "title": "Garden: seed the Life field until the colony thrives",
+      "steps": 900,
+      "words": [
+        "life",
+        "automaton",
+        "colony",
+        "grid",
+        "cells",
+        "simulation",
+        "ladder"
+      ],
+      "source": "cells_02_garden.wat",
+      "name": "cells_02_garden",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "6880e58d1475fb68"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spot": [
+              [
+                0.5,
+                10
+              ],
+              [
+                1.5,
+                34
+              ]
+            ],
+            "plant": [
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_03_snake.json",
+      "hash": "829ddcfda6d39d6aa58ca8b8c1f07ab4537bd4bafb9456fc4c5e607814b39004",
+      "title": "Snake: steer the snake to the fruit and grow",
+      "steps": 720,
+      "words": [
+        "snake",
+        "fruit",
+        "grid",
+        "cells",
+        "arcade",
+        "game",
+        "ladder"
+      ],
+      "source": "cells_03_snake.wat",
+      "name": "cells_03_snake",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "a6e749e815f9331a"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "up": [
+              [
+                2.067,
+                1
+              ],
+              [
+                4.333,
+                1
+              ]
+            ],
+            "right": [
+              [
+                2.333,
+                1
+              ],
+              [
+                3.933,
+                1
+              ]
+            ],
+            "down": [
+              [
+                3.4,
+                1
+              ],
+              [
+                8.067,
+                1
+              ]
+            ],
+            "left": [
+              [
+                5.0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "cells_04_flood.json",
+      "hash": "af5d203108a6994078e41c0e56e640dabe0d82a2251368418a177e5aa1d56bbb",
+      "title": "Flood: fill the board with one color from the corner",
+      "steps": 720,
+      "words": [
+        "flood",
+        "fill",
+        "colors",
+        "puzzle",
+        "grid",
+        "cells",
+        "ladder"
+      ],
+      "source": "cells_04_flood.wat",
+      "name": "cells_04_flood",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "135881aeb7200951"
+        },
+        "frame": "9bdbc09f79538990e28918c1f0c57fe7ec6945446da48fc2219383a3f8333c6c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "blue": [
+              [
+                1.0,
+                1
+              ],
+              [
+                6.0,
+                1
+              ]
+            ],
+            "yellow": [
+              [
+                1.5,
+                1
+              ],
+              [
+                4.0,
+                1
+              ],
+              [
+                7.5,
+                1
+              ]
+            ],
+            "magenta": [
+              [
+                2.0,
+                1
+              ],
+              [
+                3.0,
+                1
+              ],
+              [
+                5.0,
+                1
+              ],
+              [
+                8.0,
+                1
+              ]
+            ],
+            "green": [
+              [
+                2.5,
+                1
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7.0,
+                1
+              ]
+            ],
+            "red": [
+              [
+                3.5,
+                1
+              ],
+              [
+                6.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_01_forge.json",
+      "hash": "6ce0c4525a3a6189169a7970e5208f084794e22a4a6310839cf35def4ca998a0",
+      "title": "Forge: pump the bellows until the ingot glows",
+      "steps": 720,
+      "words": [
+        "forge",
+        "bellows",
+        "ingot",
+        "material",
+        "ladder"
+      ],
+      "source": "effects_01_forge.wat",
+      "name": "effects_01_forge",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "da024d4b9b90c390"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "pump": [
+              [
+                1,
+                1
+              ],
+              [
+                1.4,
+                1
+              ],
+              [
+                1.8,
+                1
+              ],
+              [
+                2.2,
+                1
+              ],
+              [
+                2.6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_02_dusk.json",
+      "hash": "679fdb6f24814927842007e5e1f2a67137edb318b51e01972d3737d7d5cfb8dc",
+      "title": "Dusk: herd the sheep into the pen before night falls",
+      "steps": 720,
+      "words": [
+        "dusk",
+        "sheep",
+        "pen",
+        "pass",
+        "night"
+      ],
+      "source": "effects_02_dusk.wat",
+      "name": "effects_02_dusk",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "35c242e29b958bfe"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "herd": [
+              [
+                1,
+                1
+              ],
+              [
+                1.8,
+                1
+              ],
+              [
+                2.6,
+                1
+              ],
+              [
+                3.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_03_graffiti.json",
+      "hash": "7ac07ab3bad782b8f66e95848af8c5fcacdb6e4eba43d14c2578b728bd0caec8",
+      "title": "Graffiti: spray every stretch of the wall",
+      "steps": 720,
+      "words": [
+        "graffiti",
+        "spray",
+        "wall",
+        "paint",
+        "splat"
+      ],
+      "source": "effects_03_graffiti.wat",
+      "name": "effects_03_graffiti",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "e71e5ad33452b0b5"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "spray_key": [
+              [
+                0.3,
+                1
+              ],
+              [
+                0.6,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.2,
+                1
+              ],
+              [
+                1.6,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                2.4,
+                1
+              ],
+              [
+                2.8,
+                1
+              ],
+              [
+                3.3,
+                1
+              ],
+              [
+                3.8,
+                1
+              ],
+              [
+                4.3,
+                1
+              ],
+              [
+                4.8,
+                1
+              ],
+              [
+                5.4,
+                1
+              ],
+              [
+                6,
+                1
+              ],
+              [
+                6.6,
+                1
+              ],
+              [
+                7.2,
+                1
+              ],
+              [
+                7.8,
+                1
+              ],
+              [
+                8.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "effects_04_aurora.json",
+      "hash": "d702bfef89b7cb6e51c0a4c392abf71c5340066b346b25e66cc4fcf1fcda5c9e",
+      "title": "Aurora: photograph the northern lights at their brightest",
+      "steps": 720,
+      "words": [
+        "aurora",
+        "night",
+        "photo",
+        "compute",
+        "pass"
+      ],
+      "source": "effects_04_aurora.wat",
+      "name": "effects_04_aurora",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "20fa534e18651aa4"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "shutter": [
+              [
+                2,
+                1
+              ],
+              [
+                6,
+                1
+              ],
+              [
+                10,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "physics_01_ferry.json",
       "hash": "8eb23b8a2b4f052a79f8657443cc432b5949017f4e529254b134ab2afe6685be",
       "title": "Ferry: drop the crate on the moving deck",

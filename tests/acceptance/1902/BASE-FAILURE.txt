@@ -1,0 +1,97 @@
+Both tests on the base 8e14a71eb6366292428ebe78337f94dd69dea66a with this folder's tests added, in a worktree of its own.
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/1902/renderers-tree.test.mjs
+✖ cargo tree -p deep-marks-render lists neither deep-replica nor deep-app (393.544042ms)
+✖ cargo tree -p deep-text-render lists neither deep-replica nor deep-app (189.968959ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 700.29725
+
+✖ failing tests:
+
+test at tests/acceptance/1902/renderers-tree.test.mjs:19:3
+✖ cargo tree -p deep-marks-render lists neither deep-replica nor deep-app (393.544042ms)
+  AssertionError [ERR_ASSERTION]: deep-marks-render still reaches the app:
+  ├── deep-replica v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-replica)
+  │   ├── deep-app v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-app)
+  + actual - expected
+  
+  + [
+  +   '├── deep-replica v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-replica)',
+  +   '│   ├── deep-app v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-app)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<the base checkout, 8e14a71eb6>/tests/acceptance/1902/renderers-tree.test.mjs:21:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ '├── deep-replica v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-replica)', '│   ├── deep-app v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-app)' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1902/renderers-tree.test.mjs:19:3
+✖ cargo tree -p deep-text-render lists neither deep-replica nor deep-app (189.968959ms)
+  AssertionError [ERR_ASSERTION]: deep-text-render still reaches the app:
+  ├── deep-replica v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-replica)
+  │   ├── deep-app v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-app)
+  + actual - expected
+  
+  + [
+  +   '├── deep-replica v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-replica)',
+  +   '│   ├── deep-app v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-app)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<the base checkout, 8e14a71eb6>/tests/acceptance/1902/renderers-tree.test.mjs:21:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ '├── deep-replica v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-replica)', '│   ├── deep-app v0.0.0 (<the base checkout, 8e14a71eb6>/crates/deep-app)' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1
+
+$ node scripts/throttle.mjs test --wait 120 -- cargo test -p deep-show --test acceptance_1902_manifests
+
+running 1 test
+test every_module_manifest_names_a_module_of_each_module_crate_its_crate_links ... FAILED
+
+failures:
+
+---- every_module_manifest_names_a_module_of_each_module_crate_its_crate_links stdout ----
+
+thread 'every_module_manifest_names_a_module_of_each_module_crate_its_crate_links' (480991226) panicked at crates/deep-show/../../tests/acceptance/1902/manifests.rs:139:5:
+the crate graph and the module manifests disagree:
+motion (deep-canvas-motion) links deep-canvas-marks, and its manifest names none of deep-canvas-marks's modules (text, look, marks2d, data)
+scene3d (deep-canvas-scene3d) links deep-canvas-marks, and its manifest names none of deep-canvas-marks's modules (text, look, marks2d, data)
+building (deep-canvas-scene3d) links deep-canvas-marks, and its manifest names none of deep-canvas-marks's modules (text, look, marks2d, data)
+input (deep-canvas-input) links deep-canvas-motion, and its manifest names none of deep-canvas-motion's modules (motion)
+logic (deep-logic) links deep-canvas-marks, and its manifest names none of deep-canvas-marks's modules (text, look, marks2d, data)
+logic (deep-logic) links deep-canvas-physics, and its manifest names none of deep-canvas-physics's modules (physics)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_module_manifest_names_a_module_of_each_module_crate_its_crate_links
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+exit 101

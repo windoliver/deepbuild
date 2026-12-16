@@ -1,0 +1,1091 @@
+{
+ "commit": "edc7c9e67c639d230715049ee31f9a96a6babbbe",
+ "folders": {
+  "ABeautifulGame/glTF": {
+   "state": "imported"
+  },
+  "ABeautifulGame/glTF-Binary": {
+   "state": "imported"
+  },
+  "ABeautifulGame/glTF-Binary-KTX-ETC1S-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "AlphaBlendModeTest/glTF": {
+   "state": "imported"
+  },
+  "AlphaBlendModeTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnimatedColorsCube/glTF": {
+   "state": "imported"
+  },
+  "AnimatedColorsCube/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnimatedCube/glTF": {
+   "state": "imported"
+  },
+  "AnimatedMorphCube/glTF": {
+   "state": "imported"
+  },
+  "AnimatedMorphCube/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnimatedMorphCube/glTF-Quantized": {
+   "state": "imported"
+  },
+  "AnimatedTriangle/glTF": {
+   "state": "imported"
+  },
+  "AnimatedTriangle/glTF-Embedded": {
+   "state": "imported"
+  },
+  "AnimationPointerUVs/glTF": {
+   "state": "imported"
+  },
+  "AnimationPointerUVs/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnisotropyBarnLamp/glTF": {
+   "state": "imported"
+  },
+  "AnisotropyBarnLamp/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnisotropyBarnLamp/glTF-KTX-BasisU": {
+   "state": "imported"
+  },
+  "AnisotropyDiscTest/glTF": {
+   "state": "imported"
+  },
+  "AnisotropyDiscTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnisotropyRotationTest/glTF": {
+   "state": "imported"
+  },
+  "AnisotropyRotationTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "AnisotropyStrengthTest/glTF": {
+   "state": "imported"
+  },
+  "AnisotropyStrengthTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "AntiqueCamera/glTF": {
+   "state": "imported"
+  },
+  "AntiqueCamera/glTF-Binary": {
+   "state": "imported"
+  },
+  "AttenuationTest/glTF": {
+   "state": "imported"
+  },
+  "AttenuationTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "Avocado/glTF": {
+   "state": "imported"
+  },
+  "Avocado/glTF-Binary": {
+   "state": "imported"
+  },
+  "Avocado/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "Avocado/glTF-Quantized": {
+   "state": "imported"
+  },
+  "BarramundiFish/glTF": {
+   "state": "imported"
+  },
+  "BarramundiFish/glTF-Binary": {
+   "state": "imported"
+  },
+  "BarramundiFish/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "BoomBox/glTF": {
+   "state": "imported"
+  },
+  "BoomBox/glTF-Binary": {
+   "state": "imported"
+  },
+  "BoomBox/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "BoomBoxWithAxes/glTF": {
+   "state": "imported"
+  },
+  "Box/glTF": {
+   "state": "imported"
+  },
+  "Box/glTF-Binary": {
+   "state": "imported"
+  },
+  "Box/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "Box/glTF-Embedded": {
+   "state": "imported"
+  },
+  "Box With Spaces/glTF": {
+   "state": "imported"
+  },
+  "BoxAnimated/glTF": {
+   "state": "imported"
+  },
+  "BoxAnimated/glTF-Binary": {
+   "state": "imported"
+  },
+  "BoxAnimated/glTF-Embedded": {
+   "state": "imported"
+  },
+  "BoxInterleaved/glTF": {
+   "state": "imported"
+  },
+  "BoxInterleaved/glTF-Binary": {
+   "state": "imported"
+  },
+  "BoxInterleaved/glTF-Embedded": {
+   "state": "imported"
+  },
+  "BoxTextured/glTF": {
+   "state": "imported"
+  },
+  "BoxTextured/glTF-Binary": {
+   "state": "imported"
+  },
+  "BoxTextured/glTF-Embedded": {
+   "state": "imported"
+  },
+  "BoxTexturedNonPowerOfTwo/glTF": {
+   "state": "imported"
+  },
+  "BoxTexturedNonPowerOfTwo/glTF-Binary": {
+   "state": "imported"
+  },
+  "BoxTexturedNonPowerOfTwo/glTF-Embedded": {
+   "state": "imported"
+  },
+  "BoxVertexColors/glTF": {
+   "state": "imported"
+  },
+  "BoxVertexColors/glTF-Binary": {
+   "state": "imported"
+  },
+  "BoxVertexColors/glTF-Embedded": {
+   "state": "imported"
+  },
+  "BrainStem/glTF": {
+   "state": "imported"
+  },
+  "BrainStem/glTF-Binary": {
+   "state": "imported"
+  },
+  "BrainStem/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "BrainStem/glTF-Embedded": {
+   "state": "imported"
+  },
+  "BrainStem/glTF-Meshopt": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_meshopt_compression, which the convert job decodes"
+  },
+  "BrainStem/glTF-Meshopt-EXT": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires EXT_meshopt_compression, which the convert job decodes"
+  },
+  "Cameras/glTF": {
+   "state": "imported"
+  },
+  "Cameras/glTF-Embedded": {
+   "state": "imported"
+  },
+  "CarConcept/glTF": {
+   "state": "imported"
+  },
+  "CarConcept/glTF-Binary": {
+   "state": "imported"
+  },
+  "CarConcept/glTF-JPG": {
+   "state": "imported"
+  },
+  "CarConcept/glTF-KTX-BasisU-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "CarConcept/glTF-WEBP": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires EXT_texture_webp, which the convert job decodes"
+  },
+  "CarbonFibre/glTF": {
+   "state": "imported"
+  },
+  "CarbonFibre/glTF-Binary": {
+   "state": "imported"
+  },
+  "CesiumMan/glTF": {
+   "state": "imported"
+  },
+  "CesiumMan/glTF-Binary": {
+   "state": "imported"
+  },
+  "CesiumMan/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "CesiumMan/glTF-Embedded": {
+   "state": "imported"
+  },
+  "CesiumMilkTruck/glTF": {
+   "state": "imported"
+  },
+  "CesiumMilkTruck/glTF-Binary": {
+   "state": "imported"
+  },
+  "CesiumMilkTruck/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "CesiumMilkTruck/glTF-Embedded": {
+   "state": "imported"
+  },
+  "ChairDamaskPurplegold/glTF": {
+   "state": "imported"
+  },
+  "ChairDamaskPurplegold/glTF-Binary": {
+   "state": "imported"
+  },
+  "ChronographWatch/glTF": {
+   "state": "imported"
+  },
+  "ChronographWatch/glTF-Binary": {
+   "state": "imported"
+  },
+  "ChronographWatch/glTF-KTX-BasisU": {
+   "state": "imported"
+  },
+  "ChronographWatch/glTF-WEBP": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires EXT_texture_webp, which the convert job decodes"
+  },
+  "ClearCoatCarPaint/glTF": {
+   "state": "imported"
+  },
+  "ClearCoatCarPaint/glTF-Binary": {
+   "state": "imported"
+  },
+  "ClearCoatTest/glTF": {
+   "state": "imported"
+  },
+  "ClearCoatTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "ClearcoatWicker/glTF": {
+   "state": "imported"
+  },
+  "ClearcoatWicker/glTF-Binary": {
+   "state": "imported"
+  },
+  "CommercialRefrigerator/glTF": {
+   "state": "imported"
+  },
+  "CommercialRefrigerator/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareAlphaCoverage/glTF": {
+   "state": "imported"
+  },
+  "CompareAlphaCoverage/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareAmbientOcclusion/glTF": {
+   "state": "imported"
+  },
+  "CompareAmbientOcclusion/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareAnisotropy/glTF": {
+   "state": "imported"
+  },
+  "CompareAnisotropy/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareBaseColor/glTF": {
+   "state": "imported"
+  },
+  "CompareBaseColor/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareClearcoat/glTF": {
+   "state": "imported"
+  },
+  "CompareClearcoat/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareDispersion/glTF": {
+   "state": "imported"
+  },
+  "CompareDispersion/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareEmissiveStrength/glTF": {
+   "state": "imported"
+  },
+  "CompareEmissiveStrength/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareIor/glTF": {
+   "state": "imported"
+  },
+  "CompareIor/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareIridescence/glTF": {
+   "state": "imported"
+  },
+  "CompareIridescence/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareMetallic/glTF": {
+   "state": "imported"
+  },
+  "CompareMetallic/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareNormal/glTF": {
+   "state": "imported"
+  },
+  "CompareNormal/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareRoughness/glTF": {
+   "state": "imported"
+  },
+  "CompareRoughness/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareSheen/glTF": {
+   "state": "imported"
+  },
+  "CompareSheen/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareSpecular/glTF": {
+   "state": "imported"
+  },
+  "CompareSpecular/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareTransmission/glTF": {
+   "state": "imported"
+  },
+  "CompareTransmission/glTF-Binary": {
+   "state": "imported"
+  },
+  "CompareVolume/glTF": {
+   "state": "imported"
+  },
+  "CompareVolume/glTF-Binary": {
+   "state": "imported"
+  },
+  "Corset/glTF": {
+   "state": "imported"
+  },
+  "Corset/glTF-Binary": {
+   "state": "imported"
+  },
+  "Corset/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "Cube/glTF": {
+   "state": "imported"
+  },
+  "CubeVisibility/glTF": {
+   "state": "refused",
+   "code": "extension_required",
+   "why": "requires KHR_node_visibility, which neither the import nor the convert job reads"
+  },
+  "CubeVisibility/glTF-Binary": {
+   "state": "refused",
+   "code": "extension_required",
+   "why": "requires KHR_node_visibility, which neither the import nor the convert job reads"
+  },
+  "DamagedHelmet/glTF": {
+   "state": "imported"
+  },
+  "DamagedHelmet/glTF-Binary": {
+   "state": "imported"
+  },
+  "DamagedHelmet/glTF-Embedded": {
+   "state": "imported"
+  },
+  "DiffuseTransmissionPlant/glTF": {
+   "state": "imported"
+  },
+  "DiffuseTransmissionPlant/glTF-Binary": {
+   "state": "imported"
+  },
+  "DiffuseTransmissionTeacup/glTF": {
+   "state": "imported"
+  },
+  "DiffuseTransmissionTeacup/glTF-Binary": {
+   "state": "imported"
+  },
+  "DiffuseTransmissionTest/glTF": {
+   "state": "imported"
+  },
+  "DiffuseTransmissionTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "DirectionalLight/glTF": {
+   "state": "imported"
+  },
+  "DirectionalLight/glTF-Binary": {
+   "state": "imported"
+  },
+  "DispersionTest/glTF": {
+   "state": "imported"
+  },
+  "DispersionTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "DragonAttenuation/glTF": {
+   "state": "imported"
+  },
+  "DragonAttenuation/glTF-Binary": {
+   "state": "imported"
+  },
+  "DragonAttenuation/glTF-Meshopt": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_meshopt_compression, which the convert job decodes"
+  },
+  "DragonAttenuation/glTF-Meshopt-EXT": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires EXT_meshopt_compression, which the convert job decodes"
+  },
+  "DragonDispersion/glTF": {
+   "state": "imported"
+  },
+  "DragonDispersion/glTF-Binary": {
+   "state": "imported"
+  },
+  "Duck/glTF": {
+   "state": "imported"
+  },
+  "Duck/glTF-Binary": {
+   "state": "imported"
+  },
+  "Duck/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "Duck/glTF-Embedded": {
+   "state": "imported"
+  },
+  "Duck/glTF-Quantized": {
+   "state": "imported"
+  },
+  "EmissiveStrengthTest/glTF": {
+   "state": "imported"
+  },
+  "EmissiveStrengthTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "EnvironmentTest/glTF": {
+   "state": "imported"
+  },
+  "EnvironmentTest/glTF-IBL": {
+   "state": "imported"
+  },
+  "FlightHelmet/glTF": {
+   "state": "imported"
+  },
+  "FlightHelmet/glTF-KTX-BasisU": {
+   "state": "imported"
+  },
+  "Fox/glTF": {
+   "state": "imported"
+  },
+  "Fox/glTF-Binary": {
+   "state": "imported"
+  },
+  "GlamVelvetSofa/glTF": {
+   "state": "imported"
+  },
+  "GlamVelvetSofa/glTF-Binary": {
+   "state": "imported"
+  },
+  "GlassBrokenWindow/glTF": {
+   "state": "imported"
+  },
+  "GlassBrokenWindow/glTF-Binary": {
+   "state": "imported"
+  },
+  "GlassHurricaneCandleHolder/glTF": {
+   "state": "imported"
+  },
+  "GlassHurricaneCandleHolder/glTF-Binary": {
+   "state": "imported"
+  },
+  "GlassVaseFlowers/glTF": {
+   "state": "imported"
+  },
+  "GlassVaseFlowers/glTF-Binary": {
+   "state": "imported"
+  },
+  "IORTestGrid/glTF": {
+   "state": "imported"
+  },
+  "IORTestGrid/glTF-Binary": {
+   "state": "imported"
+  },
+  "InterpolationTest/glTF": {
+   "state": "imported"
+  },
+  "InterpolationTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "IridescenceAbalone/glTF": {
+   "state": "imported"
+  },
+  "IridescenceAbalone/glTF-Binary": {
+   "state": "imported"
+  },
+  "IridescenceDielectricSpheres/glTF": {
+   "state": "imported"
+  },
+  "IridescenceLamp/glTF": {
+   "state": "imported"
+  },
+  "IridescenceLamp/glTF-Binary": {
+   "state": "imported"
+  },
+  "IridescenceMetallicSpheres/glTF": {
+   "state": "imported"
+  },
+  "IridescenceSuzanne/glTF": {
+   "state": "imported"
+  },
+  "IridescenceSuzanne/glTF-Binary": {
+   "state": "imported"
+  },
+  "IridescentDishWithOlives/glTF": {
+   "state": "imported"
+  },
+  "IridescentDishWithOlives/glTF-Binary": {
+   "state": "imported"
+  },
+  "Lantern/glTF": {
+   "state": "imported"
+  },
+  "Lantern/glTF-Binary": {
+   "state": "imported"
+  },
+  "Lantern/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "Lantern/glTF-Quantized": {
+   "state": "imported"
+  },
+  "LightVisibility/glTF": {
+   "state": "refused",
+   "code": "extension_required",
+   "why": "requires KHR_node_visibility, which neither the import nor the convert job reads"
+  },
+  "LightVisibility/glTF-Binary": {
+   "state": "refused",
+   "code": "extension_required",
+   "why": "requires KHR_node_visibility, which neither the import nor the convert job reads"
+  },
+  "LightsPunctualLamp/glTF": {
+   "state": "imported"
+  },
+  "LightsPunctualLamp/glTF-Binary": {
+   "state": "imported"
+  },
+  "MandarinOrange/glTF": {
+   "state": "imported"
+  },
+  "MaterialsVariantsShoe/glTF": {
+   "state": "imported"
+  },
+  "MaterialsVariantsShoe/glTF-Binary": {
+   "state": "imported"
+  },
+  "MeshPrimitiveModes/glTF": {
+   "state": "refused",
+   "code": "mode_unread",
+   "why": "primitive 0/0 is mode/points, and its mesh holds no triangles"
+  },
+  "MeshPrimitiveModes/glTF-Embedded": {
+   "state": "refused",
+   "code": "mode_unread",
+   "why": "primitive 0/0 is mode/points, and its mesh holds no triangles"
+  },
+  "MeshoptCubeTest/glTF": {
+   "state": "imported"
+  },
+  "MeshoptCubeTest/glTF-Meshopt": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_meshopt_compression, which the convert job decodes"
+  },
+  "MetalRoughSpheres/glTF": {
+   "state": "imported"
+  },
+  "MetalRoughSpheres/glTF-Binary": {
+   "state": "imported"
+  },
+  "MetalRoughSpheres/glTF-Embedded": {
+   "state": "imported"
+  },
+  "MetalRoughSpheresNoTextures/glTF": {
+   "state": "imported"
+  },
+  "MetalRoughSpheresNoTextures/glTF-Binary": {
+   "state": "imported"
+  },
+  "MorphPrimitivesTest/glTF": {
+   "state": "imported"
+  },
+  "MorphPrimitivesTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "MorphPrimitivesTest/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "MorphStressTest/glTF": {
+   "state": "imported"
+  },
+  "MorphStressTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "MosquitoInAmber/glTF": {
+   "state": "imported"
+  },
+  "MosquitoInAmber/glTF-Binary": {
+   "state": "imported"
+  },
+  "MultiUVTest/glTF": {
+   "state": "imported"
+  },
+  "MultiUVTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "MultiUVTest/glTF-Embedded": {
+   "state": "imported"
+  },
+  "MultipleScenes/glTF": {
+   "state": "imported"
+  },
+  "MultipleScenes/glTF-Embedded": {
+   "state": "imported"
+  },
+  "NegativeScaleTest/glTF": {
+   "state": "imported"
+  },
+  "NegativeScaleTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "NodePerformanceTest/glTF": {
+   "state": "imported"
+  },
+  "NodePerformanceTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "NodeVisibilityTest/glTF": {
+   "state": "imported"
+  },
+  "NodeVisibilityTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "NormalTangentMirrorTest/glTF": {
+   "state": "imported"
+  },
+  "NormalTangentMirrorTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "NormalTangentTest/glTF": {
+   "state": "imported"
+  },
+  "NormalTangentTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "OrientationTest/glTF": {
+   "state": "imported"
+  },
+  "OrientationTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "OrientationTest/glTF-Embedded": {
+   "state": "imported"
+  },
+  "PlaysetLightTest/glTF": {
+   "state": "imported"
+  },
+  "PlaysetLightTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "PointLightIntensityTest/glTF": {
+   "state": "imported"
+  },
+  "PointLightIntensityTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "PotOfCoals/glTF": {
+   "state": "imported"
+  },
+  "PotOfCoals/glTF-Binary": {
+   "state": "imported"
+  },
+  "PotOfCoalsAnimationPointer/glTF": {
+   "state": "imported"
+  },
+  "PotOfCoalsAnimationPointer/glTF-Binary": {
+   "state": "imported"
+  },
+  "PrimitiveModeNormalsTest/glTF": {
+   "state": "refused",
+   "code": "mode_unread",
+   "why": "primitive 0/0 is mode/points, and its mesh holds no triangles"
+  },
+  "RecursiveSkeletons/glTF": {
+   "state": "imported"
+  },
+  "RecursiveSkeletons/glTF-Binary": {
+   "state": "imported"
+  },
+  "RiggedFigure/glTF": {
+   "state": "imported"
+  },
+  "RiggedFigure/glTF-Binary": {
+   "state": "imported"
+  },
+  "RiggedFigure/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "RiggedFigure/glTF-Embedded": {
+   "state": "imported"
+  },
+  "RiggedSimple/glTF": {
+   "state": "imported"
+  },
+  "RiggedSimple/glTF-Binary": {
+   "state": "imported"
+  },
+  "RiggedSimple/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "RiggedSimple/glTF-Embedded": {
+   "state": "imported"
+  },
+  "ScatteringSkull/glTF": {
+   "state": "imported"
+  },
+  "ScatteringSkull/glTF-Binary": {
+   "state": "imported"
+  },
+  "SciFiHelmet/glTF": {
+   "state": "imported"
+  },
+  "SheenChair/glTF": {
+   "state": "imported"
+  },
+  "SheenChair/glTF-Binary": {
+   "state": "imported"
+  },
+  "SheenCloth/glTF": {
+   "state": "imported"
+  },
+  "SheenTestGrid/glTF": {
+   "state": "imported"
+  },
+  "SheenTestGrid/glTF-Binary": {
+   "state": "imported"
+  },
+  "SheenWoodLeatherSofa/glTF": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires EXT_texture_webp, which the convert job decodes"
+  },
+  "SheenWoodLeatherSofa/glTF-Binary": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires EXT_texture_webp, which the convert job decodes"
+  },
+  "SimpleInstancing/glTF": {
+   "state": "imported"
+  },
+  "SimpleInstancing/glTF-Binary": {
+   "state": "imported"
+  },
+  "SimpleMaterial/glTF": {
+   "state": "imported"
+  },
+  "SimpleMaterial/glTF-Embedded": {
+   "state": "imported"
+  },
+  "SimpleMeshes/glTF": {
+   "state": "imported"
+  },
+  "SimpleMeshes/glTF-Embedded": {
+   "state": "imported"
+  },
+  "SimpleMorph/glTF": {
+   "state": "imported"
+  },
+  "SimpleMorph/glTF-Embedded": {
+   "state": "imported"
+  },
+  "SimpleSkin/glTF": {
+   "state": "imported"
+  },
+  "SimpleSkin/glTF-Embedded": {
+   "state": "imported"
+  },
+  "SimpleSparseAccessor/glTF": {
+   "state": "imported"
+  },
+  "SimpleSparseAccessor/glTF-Embedded": {
+   "state": "imported"
+  },
+  "SimpleTexture/glTF": {
+   "state": "imported"
+  },
+  "SimpleTexture/glTF-Embedded": {
+   "state": "imported"
+  },
+  "SpecGlossVsMetalRough/glTF": {
+   "state": "refused",
+   "code": "extension_required",
+   "why": "requires KHR_materials_pbrSpecularGlossiness, which neither the import nor the convert job reads"
+  },
+  "SpecGlossVsMetalRough/glTF-Binary": {
+   "state": "refused",
+   "code": "extension_required",
+   "why": "requires KHR_materials_pbrSpecularGlossiness, which neither the import nor the convert job reads"
+  },
+  "SpecularSilkPouf/glTF": {
+   "state": "imported"
+  },
+  "SpecularSilkPouf/glTF-Binary": {
+   "state": "imported"
+  },
+  "SpecularTest/glTF": {
+   "state": "imported"
+  },
+  "SpecularTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "Sponza/glTF": {
+   "state": "imported"
+  },
+  "StainedGlassLamp/glTF": {
+   "state": "imported"
+  },
+  "StainedGlassLamp/glTF-JPG-PNG": {
+   "state": "imported"
+  },
+  "StainedGlassLamp/glTF-KTX-BasisU": {
+   "state": "imported"
+  },
+  "SunglassesKhronos/glTF": {
+   "state": "imported"
+  },
+  "SunglassesKhronos/glTF-Binary": {
+   "state": "imported"
+  },
+  "SunglassesKhronos/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, EXT_texture_webp, which the convert job decodes"
+  },
+  "Suzanne/glTF": {
+   "state": "imported"
+  },
+  "TextureCoordinateTest/glTF": {
+   "state": "imported"
+  },
+  "TextureCoordinateTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TextureCoordinateTest/glTF-Embedded": {
+   "state": "imported"
+  },
+  "TextureEncodingTest/glTF": {
+   "state": "imported"
+  },
+  "TextureEncodingTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TextureLinearInterpolationTest/glTF": {
+   "state": "imported"
+  },
+  "TextureLinearInterpolationTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TextureSettingsTest/glTF": {
+   "state": "imported"
+  },
+  "TextureSettingsTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TextureSettingsTest/glTF-Embedded": {
+   "state": "imported"
+  },
+  "TextureTransformMultiTest/glTF": {
+   "state": "imported"
+  },
+  "TextureTransformMultiTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TextureTransformTest/glTF": {
+   "state": "imported"
+  },
+  "ToyCar/glTF": {
+   "state": "imported"
+  },
+  "ToyCar/glTF-Binary": {
+   "state": "imported"
+  },
+  "TrafficCone/glTF": {
+   "state": "imported"
+  },
+  "TrafficCone/glTF-Binary": {
+   "state": "imported"
+  },
+  "TransmissionOrderTest/glTF": {
+   "state": "imported"
+  },
+  "TransmissionOrderTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TransmissionRoughnessTest/glTF": {
+   "state": "imported"
+  },
+  "TransmissionRoughnessTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TransmissionTest/glTF": {
+   "state": "imported"
+  },
+  "TransmissionTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "TransmissionThinwallTestGrid/glTF": {
+   "state": "imported"
+  },
+  "TransmissionThinwallTestGrid/glTF-Binary": {
+   "state": "imported"
+  },
+  "Triangle/glTF": {
+   "state": "imported"
+  },
+  "Triangle/glTF-Embedded": {
+   "state": "imported"
+  },
+  "TriangleWithoutIndices/glTF": {
+   "state": "imported"
+  },
+  "TriangleWithoutIndices/glTF-Embedded": {
+   "state": "imported"
+  },
+  "TwoSidedPlane/glTF": {
+   "state": "imported"
+  },
+  "USDShaderBallForGltf/glTF": {
+   "state": "imported"
+  },
+  "USDShaderBallForGltf/glTF-Binary": {
+   "state": "imported"
+  },
+  "Unicode❤♻Test/glTF": {
+   "state": "imported"
+  },
+  "Unicode❤♻Test/glTF-Binary": {
+   "state": "imported"
+  },
+  "UnlitTest/glTF": {
+   "state": "imported"
+  },
+  "UnlitTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "VertexColorTest/glTF": {
+   "state": "imported"
+  },
+  "VertexColorTest/glTF-Binary": {
+   "state": "imported"
+  },
+  "VertexColorTest/glTF-Embedded": {
+   "state": "imported"
+  },
+  "VirtualCity/glTF": {
+   "state": "imported"
+  },
+  "VirtualCity/glTF-Binary": {
+   "state": "imported"
+  },
+  "VirtualCity/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "VirtualCity/glTF-Embedded": {
+   "state": "imported"
+  },
+  "WaterBottle/glTF": {
+   "state": "imported"
+  },
+  "WaterBottle/glTF-Binary": {
+   "state": "imported"
+  },
+  "WaterBottle/glTF-Draco": {
+   "state": "converted_in",
+   "code": "extension_required",
+   "why": "requires KHR_draco_mesh_compression, which the convert job decodes"
+  },
+  "XmpMetadataRoundedCube/glTF": {
+   "state": "imported"
+  },
+  "XmpMetadataRoundedCube/glTF-Binary": {
+   "state": "imported"
+  }
+ }
+}

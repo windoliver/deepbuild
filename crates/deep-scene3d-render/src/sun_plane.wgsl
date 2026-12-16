@@ -71,3 +71,20 @@ fn receiver_plane_filter(i: u32, t: Tap, n: vec3<f32>, size: f32, wide: bool) ->
     }
     return lit;
 }
+
+fn sun_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<f32>, curved: bool) -> f32 {
+    if !colored_planted(FOUR_FIXED_TAPS) {
+        return cascade_pcss(i, p, n, t, size, px, curved);
+    }
+    let ray = -frame.light.xyz;
+    let b = onb(ray);
+    let most = lights.soft.w * lights.texels[i];
+    let g = receiver_depth_per_texel(i, n, size);
+    var lit = 0.0;
+    for (var j = 0u; j < 4u; j++) {
+        let v = vogel(j, 4u, 0.0) * most;
+        let q = cascade_tap(i, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
+        lit += plane_lit(i, t, g, vec2<i32>(floor(q.uv * size)), size);
+    }
+    return lit * 0.25;
+}

@@ -108,6 +108,10 @@ pub fn moved(scene: &Scene) -> Option<Scene> {
     s.lights.iter_mut().for_each(|l| point(&mut l.pos));
     s.others.iter_mut().for_each(|p| point(&mut p.pos));
     s.readouts.iter_mut().for_each(|p| point(&mut p.pos));
+    for s in s.readout_lines.iter_mut().flat_map(|l| &mut l.segments) {
+        point(&mut s.a);
+        point(&mut s.b);
+    }
     s.probes.iter_mut().for_each(|p| point(&mut p.pos));
     s.curves.values_mut().flatten().for_each(point);
     s.volumes.values_mut().for_each(|(_, m)| rows(m));
