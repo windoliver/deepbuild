@@ -25,12 +25,24 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **The 3D example draws on its sky, and its walker is an arrow.** `data_05_saddle` is a scene, so its stage is a `sky@1` and it has no caption. The corpus run's object-ID frame is drawn by the 2D renderer, which can't draw scene3d's point marks, so the walker is a second `vector_field@1` on the axes, one upright arrow, beside the slope's field across the plane. scene3d draws a kind as marks wherever its module sealed a marks fill, so a field on 3D axes draws without being named in the core's list of filled kinds.
 - **A sources list with no fetched file lists nothing.** `data_01_harvest`'s `sources@1` names the bars, whose numbers are the game's own, so the list has no row.
 
+## The cells examples
+
+- **Four cells examples, each a game whose rules write the grid.** `cells_01` to `cells_04` (#1979): a dungeon run to the stairs, a Life field seeded from a slider, a snake that eats fruit and a board flooded from its corner. The cells module has one kind, `cells@1`, and each example draws it as a logic grid: one i32 a cell, glyph and roles packed in the value. `deep_kinds coverage` with `part: cells` counts it; the build feature `test-cells-ladder-kind` adds `cells.unused@1`, which no example uses.
+- **What must read as a block is a background.** The hero, the stairs, the snake and the fruit fill their cells with a role, and their glyphs sit on top, so each still reads where a glyph is small.
+- **The golden frame doesn't see the grid.** The corpus run's object-ID frame is drawn by the 2D renderer, which has no cell grid, so each cells example's frame holds the stage and the caption only and the four frames hash alike. The golden's deep hash carries the grid's values.
+
 ## The motion examples
 
 - **Four motion examples, the game's occurrences starting the motion.** `motion_01` to `motion_04` (#1977): clips placed `start_on` a logic item's occurrences, eased keys and drivers, a spring, a `cues@1` opening, a ping-pong placement, an `arrange@1` set and clips whose path keys grow a stem, its leaves and a flower. `deep_kinds coverage` with `part: motion` counts motion's two `kind@1` entries, `arrange@1` and `cues@1`; the build feature `test-motion-ladder-kind` adds `motion.unused@1`, which no example uses.
 - **The arrange example is a scene.** `arrange@1` places solids, items with a three-number `size`, so `motion_03_crane` draws `mark.box@1` items on a `sky@1`, with no caption. The corpus run's object-ID frame leaves out every kind the 2D renderer refuses as `module_missing`, and what hangs from those items, so a scene's golden frame holds what 2D draws.
 - **A driver may call `ease` by name.** `crates/deep-canvas-motion/src/view.rs`, `steps`. Motion's own driver ops read every name as a var, so `ease(in_out_cubic, x)` was refused; a driver that calls `ease` or `table` compiles through the core's expressions.
 - **A clip's path keys draw.** `crates/deep-canvas-motion/src/program.rs`, the placements' writes. A document's path channel gave its field the keys' structure and a clip's didn't, so a placed clip wrote flat points no renderer drew; a placement now gives it, and a second clip on the same path whose keys differ in points is refused as `bad_type`. A placement wrote at most four numbers of a channel, through a four-wide buffer, so a clip's path moved its first two points only; it writes the channel's whole width.
+
+## The effects examples
+
+- **Four effects examples, one or more for each kind of effects.** `effects_01` to `effects_04` (#1071): a `gpu.material@1` operator reading a logic array colors the forge's ingot, a `gpu.pass@1` grades the dusk frame toward night by the clock, a `paint.layer@1` folds the graffiti game's splats onto its wall, and a `gpu.compute@1` writes the aurora's band heights that a second `gpu.pass@1` reads as storage. `deep_kinds coverage` with `part: effects` counts the effects module's four `kind@1` entries; the build feature `test-effects-ladder-kind` adds `effects.unused@1`, which no example uses.
+- **A material operator reads its logic array in every frame scene3d evaluates.** `crates/deep-canvas-scene3d/src/arrays.rs`, `operator_inputs`. Only the GPU layer's view filled a scene's `op_arrays`, so deep-show's frames and exports drew an array input at its default; scene evaluation now reads each `from.array` input of a material operator from the logic bake at the frame's time.
+- **Paint layers draw wherever scene3d draws.** `crates/deep-scene3d-render/src/inset/paint.rs`. The fold lived in the GPU layer's proof binary, so no frame deep-show drew showed paint; it moved to the scene3d render crate beside the insets it draws as, the GPU layer's view calls it as before, and deep-show folds a document's layers over each 3D frame it evaluates (`Gpu3::paint`), opening them again when the layers or their stamps change.
 
 ## The physics examples
 
@@ -59,4 +71,5 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 
 - Twenty-seven examples, `logic_01` to `logic_21` and `marks2d_01` to `marks2d_06`, the first six of each module the first twelve; the pack `references@1.0.0`; the planted programs `ladder_grade_as_written`, `corpus_plays_nothing`, `ladder_smallest_by_number` and `web_systems_swapped`, and the build feature `test-ladder-kind`. Proof: `tests/acceptance/945/`.
 - #1977: four motion examples, `motion_01_hop` to `motion_04_bloom`, and the build feature `test-motion-ladder-kind`. Proof: `tests/acceptance/1977/`.
+- #1071: four effects examples, `effects_01_forge` to `effects_04_aurora`, and the build feature `test-effects-ladder-kind`. Proof: `tests/acceptance/1071/`.
 - #1075: four physics examples, `physics_01_ferry` to `physics_04_breakout`, and the build feature `test-physics-ladder-kind`. Proof: `tests/acceptance/1075/`.

@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Dusk: herd the sheep into the pen before night falls",
+  "description": "Each press of Herd sends the next sheep trotting into the pen. A gpu.pass@1 operator grades the whole frame from day toward deep blue night as the clock runs, so the field darkens while you work. All four penned wins.",
+  "size": [320, 180],
+  "seed": 11,
+  "camera": "cam",
+  "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"effects": "^1", "input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "herd": {"kind": "press", "class": "document", "role": "button", "label": "Herd", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0, 2.3, 5.4], "target": [0, 0.3, 0], "fov": 58, "near": 0.1, "far": 100}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.2, 0.4, 0.8, 1], "low": [0.95, 0.7, 0.45, 1], "ambient_top": [0.6, 0.65, 0.75], "ambient_low": [0.3, 0.28, 0.25]}},
+    "grass": {"id": "grass", "kind": "material@1", "name": "Grass", "order": "a02", "params": {"base_color": [0.3, 0.55, 0.22, 1]}},
+    "wool": {"id": "wool", "kind": "material@1", "name": "Wool", "order": "a03", "params": {"base_color": [0.95, 0.93, 0.88, 1]}},
+    "wood": {"id": "wood", "kind": "material@1", "name": "Wood", "order": "a04", "params": {"base_color": [0.45, 0.3, 0.18, 1]}},
+    "sunlit": {"id": "sunlit", "kind": "material@1", "name": "Sunlight", "order": "a05", "params": {"base_color": [1, 0.8, 0.35, 1], "unlit": true}},
+    "field": {"id": "field", "kind": "mark.box@1", "name": "Field", "order": "a06", "params": {"size": [12, 0.2, 6]}, "at": {"pos": [0, -0.1, -0.5]}, "material": "grass"},
+    "sun": {"id": "sun", "kind": "mark.box@1", "name": "Sun", "order": "a07", "params": {"size": [0.9, 0.9, 0.1]}, "at": {"pos": [-2.6, 2.2, -2.6]}, "material": "sunlit"},
+    "rail_back": {"id": "rail_back", "kind": "mark.box@1", "name": "Rail back", "order": "a08", "params": {"size": [1.8, 0.12, 0.08]}, "at": {"pos": [1.7, 0.25, -0.9]}, "material": "wood"},
+    "rail_front": {"id": "rail_front", "kind": "mark.box@1", "name": "Rail front", "order": "a09", "params": {"size": [1.8, 0.12, 0.08]}, "at": {"pos": [1.7, 0.25, 0.9]}, "material": "wood"},
+    "rail_side": {"id": "rail_side", "kind": "mark.box@1", "name": "Rail side", "order": "a10", "params": {"size": [0.08, 0.12, 1.8]}, "at": {"pos": [2.6, 0.25, 0]}, "material": "wood"},
+    "sheep0": {"id": "sheep0", "kind": "mark.box@1", "name": "Sheep 1", "order": "a11", "params": {"size": [0.6, 0.42, 0.36]}, "at": {"pos": [-2.6, 0.21, -0.4]}, "material": "wool"},
+    "sheep1": {"id": "sheep1", "kind": "mark.box@1", "name": "Sheep 2", "order": "a12", "params": {"size": [0.6, 0.42, 0.36]}, "at": {"pos": [-2.0, 0.21, 0.5]}, "material": "wool"},
+    "sheep2": {"id": "sheep2", "kind": "mark.box@1", "name": "Sheep 3", "order": "a13", "params": {"size": [0.6, 0.42, 0.36]}, "at": {"pos": [-1.4, 0.21, -0.2]}, "material": "wool"},
+    "sheep3": {"id": "sheep3", "kind": "mark.box@1", "name": "Sheep 4", "order": "a14", "params": {"size": [0.6, 0.42, 0.36]}, "at": {"pos": [-0.8, 0.21, 0.6]}, "material": "wool"},
+    "dusk": {"id": "dusk", "kind": "gpu.pass@1", "name": "Dusk", "order": "a15", "params": {"about": "Day turns to night over the frame as the clock runs: the frame's color darkened toward deep blue.", "origin": "composed", "inputs": {"src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}}}, "steps": {"uv": {"op": "screen_uv@1"}, "c": {"op": "sample@1", "args": {"tex": "src", "uv": "uv", "lod": 0}}, "rgb": {"op": "split@1", "args": {"x": "c", "pick": "rgb"}}, "a": {"op": "split@1", "args": {"x": "c", "pick": "a"}}, "now": {"op": "t@1"}, "night": {"op": "smoothstep@1", "args": {"lo": 2, "hi": 11, "x": "now"}}, "tint": {"op": "const@1", "args": {"value": [0.18, 0.22, 0.5], "type": "vec3"}}, "dark": {"op": "mul@1", "args": {"a": "rgb", "b": "tint"}}, "graded": {"op": "mix@1", "args": {"a": "rgb", "b": "dark", "t": "night"}}, "out": {"op": "compose@1", "args": {"x": "graded", "y": "a"}}}, "outputs": {"color": "out"}, "chain": "effects", "order": "a0", "resolution": "full", "cost": {"ns_per_px": 2}, "fallback": "look"}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "bac0ec538cde0b32d33da4277cdfba21d03cd646948961ba3172f33516d0fa0e", "reads": ["herd"], "writes": {"s": {"type": "f64", "count": 4}, "penned": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "channels": {
+    "sunset": {"target": "items/sun/at/pos/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 2.2, "interp": "linear"}, "k1": {"t": "12s", "value": -0.5, "interp": "linear"}}}
+  },
+  "drivers": {
+    "sheep0_x": {"target": "items/sheep0/at/pos/0", "expr": "-2.6 + 3.9 * s", "vars": {"s": "game.s[0]"}},
+    "sheep0_z": {"target": "items/sheep0/at/pos/2", "expr": "-0.4 + 0.0 * s", "vars": {"s": "game.s[0]"}},
+    "sheep1_x": {"target": "items/sheep1/at/pos/0", "expr": "-2.0 + 4.1 * s", "vars": {"s": "game.s[1]"}},
+    "sheep1_z": {"target": "items/sheep1/at/pos/2", "expr": "0.5 + -0.9 * s", "vars": {"s": "game.s[1]"}},
+    "sheep2_x": {"target": "items/sheep2/at/pos/0", "expr": "-1.4 + 2.7 * s", "vars": {"s": "game.s[2]"}},
+    "sheep2_z": {"target": "items/sheep2/at/pos/2", "expr": "-0.2 + 0.6 * s", "vars": {"s": "game.s[2]"}},
+    "sheep3_x": {"target": "items/sheep3/at/pos/0", "expr": "-0.8 + 2.9 * s", "vars": {"s": "game.s[3]"}},
+    "sheep3_z": {"target": "items/sheep3/at/pos/2", "expr": "0.6 + -0.2 * s", "vars": {"s": "game.s[3]"}}
+  },
+  "assets": {"game_program": {"sha256": "bac0ec538cde0b32d33da4277cdfba21d03cd646948961ba3172f33516d0fa0e", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

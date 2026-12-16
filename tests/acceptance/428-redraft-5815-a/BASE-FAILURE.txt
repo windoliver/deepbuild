@@ -1,0 +1,67 @@
+The base run of tests/acceptance/428-redraft-5815-a, once, at base commit 13e19d351a1250d4416f8aead34965d59add4946
+("Design, Material: the blur's level eases toward log2(the larger side) − 1 instead of stopping at a cap (#5815)"),
+on this Mac's Metal device, Dec 15 2026.
+
+Commands, from the worktree root:
+
+  scripts/lease npm ci --ignore-scripts
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH scripts/lease cargo build --locked --bin deep-gpu
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/428-redraft-5815-a --testTimeout=1800000 --no-file-parallelism
+
+Result: test 1 FAILS on the CPU reference of the nine-tap mip blur alone, naming frost_030 (57 code values off) and
+frost_060 (70 code values off): the base reads a rough part's copy once, trilinearly, at level l = log2(512) × roughness
+× clamp(2·ior − 2, 0, 1), not at nine taps at level max(L − 2, 0). Its other checks hold at the base: 4 cm ÷ 2 cm is
+[0.5, 0.8, 1] within 0.03%; the edge widens 0.80 < 5.68 < 32.33 px; frost_000's edge is at 256.00 px, the bare edge's
+256.00 px; frost_000 is 0 code values off the reference. Test 2 PASSES: --planted absorption_ignores_thickness fails
+naming glass_4cm and --planted transmission_ignores_roughness fails naming frost_030 and frost_060 (Vitest printed no
+console lines for the passing test).
+
+Output (the worktree path written from ~):
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/wonderful-fermi-a79a97/agent-a557b3b0e3498b770/tests/acceptance/428-redraft-5815-a
+
+stdout | transmission.test.ts > AC3 #428.1870c341 thickness and roughness through transmission > AC3 #428.1870c341 the 4 cm slab reads [0.5, 0.8, 1] times the 2 cm slab within 1%; panes of roughness 0, 0.3 and 0.6 widen a black-to-white edge in that order, the roughness 0 edge within 1 px of the edge with no pane, each pane within 2 code values of the CPU reference of the nine-tap mip blur
+AC3 #428.1870c341: the 2 cm slab reads 0.4800, 0.7676, 0.9600; 4 cm ÷ 2 cm worst 0.03% off at (274, 71) channel 1: 0.8003, want 0.8
+AC3 #428.1870c341: frost_000: edge at 256.00 px, 10–90% over 0.80 px (bare: 256.00, 0.80); transmittance 0.9600, 0.9600, 0.9600; worst 0 code values off the nine-tap reference (L 0.00: nine taps 0.00 px apart, each at level 0.00) over 14076 px
+AC3 #428.1870c341: frost_030: edge at 256.00 px, 10–90% over 5.68 px (bare: 256.00, 0.80); transmittance 0.9600, 0.9600, 0.9600; worst 57 code values off the nine-tap reference (L 2.66: nine taps 2.00 px apart, each at level 0.66) over 13800 px
+AC3 #428.1870c341: frost_060: edge at 255.99 px, 10–90% over 32.33 px (bare: 256.00, 0.80); transmittance 0.9600, 0.9600, 0.9600; worst 70 code values off the nine-tap reference (L 5.18: nine taps 13.22 px apart, each at level 3.18) over 14076 px
+
+ ❯ transmission.test.ts (2 tests | 1 failed) 4329ms
+   ❯ AC3 #428.1870c341 thickness and roughness through transmission (2)
+     × AC3 #428.1870c341 the 4 cm slab reads [0.5, 0.8, 1] times the 2 cm slab within 1%; panes of roughness 0, 0.3 and 0.6 widen a black-to-white edge in that order, the roughness 0 edge within 1 px of the edge with no pane, each pane within 2 code values of the CPU reference of the nine-tap mip blur 1987ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  transmission.test.ts > AC3 #428.1870c341 thickness and roughness through transmission > AC3 #428.1870c341 the 4 cm slab reads [0.5, 0.8, 1] times the 2 cm slab within 1%; panes of roughness 0, 0.3 and 0.6 widen a black-to-white edge in that order, the roughness 0 edge within 1 px of the edge with no pane, each pane within 2 code values of the CPU reference of the nine-tap mip blur
+AssertionError: the slabs and the panes:
+  frost_030: off the CPU reference of the nine-tap mip blur (L 2.66: nine taps 2.00 px apart, each at level 0.66) by 57 code values at (252, 231) channel 0: drawn 57, reference 0
+  frost_060: off the CPU reference of the nine-tap mip blur (L 5.18: nine taps 13.22 px apart, each at level 3.18) by 70 code values at (234, 301) channel 0: drawn 70, reference 0: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "frost_030: off the CPU reference of the nine-tap mip blur (L 2.66: nine taps 2.00 px apart, each at level 0.66) by 57 code values at (252, 231) channel 0: drawn 57, reference 0",
++   "frost_060: off the CPU reference of the nine-tap mip blur (L 5.18: nine taps 13.22 px apart, each at level 3.18) by 70 code values at (234, 301) channel 0: drawn 70, reference 0",
++ ]
+
+ ❯ none helpers.ts:37:60
+     35|
+     36| export function none(failures: readonly string[], what: string): void {
+     37|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     38| }
+     39| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ transmission.test.ts:112:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  21:13:28
+   Duration  4.56s (tests 98%, transform 1%)
+
+exit 1

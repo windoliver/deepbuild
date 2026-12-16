@@ -87,6 +87,10 @@ impl Hub<'_> {
         })
         .map_err(|r| unfit(r.code, r.path))?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
+        let gpu = self
+            .gpu3()
+            .ok_or_else(|| unfit("unsupported_platform", ""))?;
+        gpu.paint(doc, t, &staged.look, &mut staged.scene)?;
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
         let lens = open.map(|open| open.staged(doc, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.

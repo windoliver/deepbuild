@@ -79,9 +79,8 @@ pub fn open_held(
             w
         });
     }
-    let paged = |i: usize| piece.items.get(i).is_some_and(|it| it.pages.is_some());
     let at = bytes.iter().position(|b| *b == b'\n').map_or(0, |n| n + 1);
-    let (states, machine) = decode(&bytes[at..], piece.items.len(), &paged)
+    let (states, machine) = decode(&bytes[at..], &piece.items)
         .ok_or_else(|| json!({"code": "save_refused", "differs": [{"what": "state"}]}))?;
     let seen = machine.first().map_or(0, |(_, n)| *n);
     let states = states.into_iter().map(|(_, s)| s).collect();
@@ -101,8 +100,7 @@ pub fn open_held(
 pub fn differs(piece: &Piece, old: &[u8], new: &[u8]) -> Option<Option<String>> {
     let state = |b: &[u8]| {
         let n = b.iter().position(|x| *x == b'\n')?;
-        let paged = |i: usize| piece.items.get(i).is_some_and(|it| it.pages.is_some());
-        decode(&b[n + 1..], piece.items.len(), &paged)
+        decode(&b[n + 1..], &piece.items)
     };
     let (Some((a, am)), Some((b, bm))) = (state(old), state(new)) else {
         return Some(None);

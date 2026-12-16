@@ -1,0 +1,191 @@
+Base failure of tests/acceptance/1071, run on the reference Mac (macOS arm64; the Spark isn't reachable from it) on
+2026-12-15, at base 85163f49e1 with only this folder added. deep-show and deep-logic built first with
+scripts/lease cargo build --locked --bin deep-show --bin deep-logic (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0).
+Command: node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1071
+--no-file-parallelism --testTimeout=600000. All 8 tests fail at their first assertion that the installed ladder holds
+effects examples ("the ladder holds 0 examples in effects, fewer than 4" and each missing number effects_0N_<idea>),
+before the part's report, the planted build, Chrome or an export runs; the judges' planted checks before it pass.
+
+The base's own listing, read by a probe of the built deep-show (deep_kinds list, kind@1, module "effects"):
+gpu.material@1, gpu.pass@1, gpu.compute@1 and paint.layer@1, each available and stable; effect@1 is listed under
+scene3d. deep_kinds coverage with part "effects" answers part "effects", issue 1071, verdict FAIL, uncovered all four;
+#945's report lists effects as {"name": "effects", "state": "part", "issue": 1071}.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1071-0e8d63/agent-a528c55349c108d88/tests/acceptance/1071
+
+ ❯ taste.test.ts (1 test | 1 failed) 5925ms
+   ❯ AC3 #1071.bd584338 a frame and a recording of each effects example, and the one taste call on them (1)
+     × AC3 #1071.bd584338 the check run takes one frame of each effects example from the canvas's own frames and a recording of it playing, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS 5909ms
+ ❯ proof.test.ts (2 tests | 2 failed) 5337ms
+   ❯ AC1 #1071.8b4680d4 each effects example passes #945's proof on this core (2)
+     × AC1 #1071.8b4680d4 each effects example plays its declared steps, its seeks to steps 150, 300 and 600 equal play by full-state hash, and its golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash 5333ms
+     × AC1 #1071.8b4680d4 each effects example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed in its row and its run as #945 lists them, never FAIL 2ms
+ ❯ coverage.test.ts (2 tests | 2 failed) 4927ms
+   ❯ AC1 #1071.8b4680d4 every available kind of effects is used by at least one effects example, and coverage fails a kind no example uses (2)
+     × AC1 #1071.8b4680d4 every available kind of effects this core lists is used by at least one effects example, by its stored document, and the effects part's coverage report says so 4911ms
+     × AC1 #1071.8b4680d4 a planted kind added to effects with no example fails coverage, naming the kind 1ms
+ ❯ web.test.ts (1 test | 1 failed) 5817ms
+   ❯ AC2 #1071.e01a1221 the effects examples play in the web player with the app's step hashes (1)
+     × AC2 #1071.e01a1221 each effects example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's 5801ms
+ ❯ examples.test.ts (2 tests | 2 failed) 25249ms
+   ❯ AC1 #1071.8b4680d4 at least 4 examples in effects, each within the ladder's rules (2)
+     × AC1 #1071.8b4680d4 the installed ladder holds at least 4 examples named effects_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core 25230ms
+     × AC1 #1071.8b4680d4 each effects example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash, and declares its span, golden, end state and first-party bot 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  coverage.test.ts > AC1 #1071.8b4680d4 every available kind of effects is used by at least one effects example, and coverage fails a kind no example uses > AC1 #1071.8b4680d4 every available kind of effects this core lists is used by at least one effects example, by its stored document, and the effects part's coverage report says so
+ FAIL  coverage.test.ts > AC1 #1071.8b4680d4 every available kind of effects is used by at least one effects example, and coverage fails a kind no example uses > AC1 #1071.8b4680d4 a planted kind added to effects with no example fails coverage, naming the kind
+AssertionError: the installed ladder's effects examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in effects, fewer than 4",
++   "the ladder holds 0 examples named effects_01_<idea>, not one",
++   "the ladder holds 0 examples named effects_02_<idea>, not one",
++   "the ladder holds 0 examples named effects_03_<idea>, not one",
++   "the ladder holds 0 examples named effects_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:124
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(effectsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage.test.ts:19:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  examples.test.ts > AC1 #1071.8b4680d4 at least 4 examples in effects, each within the ladder's rules > AC1 #1071.8b4680d4 the installed ladder holds at least 4 examples named effects_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core
+ FAIL  examples.test.ts > AC1 #1071.8b4680d4 at least 4 examples in effects, each within the ladder's rules > AC1 #1071.8b4680d4 each effects example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash, and declares its span, golden, end state and first-party bot
+AssertionError: the installed ladder's effects examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in effects, fewer than 4",
++   "the ladder holds 0 examples named effects_01_<idea>, not one",
++   "the ladder holds 0 examples named effects_02_<idea>, not one",
++   "the ladder holds 0 examples named effects_03_<idea>, not one",
++   "the ladder holds 0 examples named effects_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:124
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(effectsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ examples.test.ts:14:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  proof.test.ts > AC1 #1071.8b4680d4 each effects example passes #945's proof on this core > AC1 #1071.8b4680d4 each effects example plays its declared steps, its seeks to steps 150, 300 and 600 equal play by full-state hash, and its golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash
+ FAIL  proof.test.ts > AC1 #1071.8b4680d4 each effects example passes #945's proof on this core > AC1 #1071.8b4680d4 each effects example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed in its row and its run as #945 lists them, never FAIL
+AssertionError: the installed ladder's effects examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in effects, fewer than 4",
++   "the ladder holds 0 examples named effects_01_<idea>, not one",
++   "the ladder holds 0 examples named effects_02_<idea>, not one",
++   "the ladder holds 0 examples named effects_03_<idea>, not one",
++   "the ladder holds 0 examples named effects_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:124
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(effectsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:12:20
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:38:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  taste.test.ts > AC3 #1071.bd584338 a frame and a recording of each effects example, and the one taste call on them > AC3 #1071.bd584338 the check run takes one frame of each effects example from the canvas's own frames and a recording of it playing, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS
+AssertionError: the installed ladder's effects examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in effects, fewer than 4",
++   "the ladder holds 0 examples named effects_01_<idea>, not one",
++   "the ladder holds 0 examples named effects_02_<idea>, not one",
++   "the ladder holds 0 examples named effects_03_<idea>, not one",
++   "the ladder holds 0 examples named effects_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:124
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(effectsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ taste.test.ts:51:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  web.test.ts > AC2 #1071.e01a1221 the effects examples play in the web player with the app's step hashes > AC2 #1071.e01a1221 each effects example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's
+AssertionError: the installed ladder's effects examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in effects, fewer than 4",
++   "the ladder holds 0 examples named effects_01_<idea>, not one",
++   "the ladder holds 0 examples named effects_02_<idea>, not one",
++   "the ladder holds 0 examples named effects_03_<idea>, not one",
++   "the ladder holds 0 examples named effects_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:47:124
+     45|   const rows = ladderOf(world(), 'the installed gallery');
+     46|   const names = rows.map((row) => row.name);
+     47|   expect(effectsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     48|   return rows.filter((row) => row.ladder.module === MODULE);
+     49| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:51:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ web.test.ts:58:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  19:45:05
+   Duration  48.52s (tests 99%)
+

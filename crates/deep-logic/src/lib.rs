@@ -615,7 +615,7 @@ impl Logic {
         }
         let profiles = profile::reply(&mut world);
         let saves = saves::written(&mut world)?;
-        let frames = frames(&piece, line.get("frames"), &rec, None)?;
+        let frames = frames(&piece, line.get("frames"), &rec, None, &self.planted)?;
         let budgets = self.budgets(&piece, &entries, &rec)?;
         let keys = keys(&piece, &entries);
         Ok(json!({

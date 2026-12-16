@@ -110,7 +110,7 @@ fn picture_of(
         cx.present_frame(handle);
         cx.capture_screenshot(handle)
             .ok()
-            .map(deep_replica::picture)
+            .map(image::shell::picture)
     };
     let black = capture(cx);
     *draws.borrow_mut() = over_white;

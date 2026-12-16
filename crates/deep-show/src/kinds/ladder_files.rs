@@ -493,6 +493,54 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/data_05_saddle.wasm"),
     ),
     (
+        "cells_01_dungeon.json",
+        include_bytes!("../../gallery/cells_01_dungeon.json"),
+    ),
+    (
+        "cells_01_dungeon.wat",
+        include_bytes!("../../gallery/cells_01_dungeon.wat"),
+    ),
+    (
+        "cells_01_dungeon.wasm",
+        include_bytes!("../../gallery/cells_01_dungeon.wasm"),
+    ),
+    (
+        "cells_02_garden.json",
+        include_bytes!("../../gallery/cells_02_garden.json"),
+    ),
+    (
+        "cells_02_garden.wat",
+        include_bytes!("../../gallery/cells_02_garden.wat"),
+    ),
+    (
+        "cells_02_garden.wasm",
+        include_bytes!("../../gallery/cells_02_garden.wasm"),
+    ),
+    (
+        "cells_03_snake.json",
+        include_bytes!("../../gallery/cells_03_snake.json"),
+    ),
+    (
+        "cells_03_snake.wat",
+        include_bytes!("../../gallery/cells_03_snake.wat"),
+    ),
+    (
+        "cells_03_snake.wasm",
+        include_bytes!("../../gallery/cells_03_snake.wasm"),
+    ),
+    (
+        "cells_04_flood.json",
+        include_bytes!("../../gallery/cells_04_flood.json"),
+    ),
+    (
+        "cells_04_flood.wat",
+        include_bytes!("../../gallery/cells_04_flood.wat"),
+    ),
+    (
+        "cells_04_flood.wasm",
+        include_bytes!("../../gallery/cells_04_flood.wasm"),
+    ),
+    (
         "motion_01_hop.json",
         include_bytes!("../../gallery/motion_01_hop.json"),
     ),
@@ -587,6 +635,54 @@ const FILES: &[(&str, &[u8])] = &[
     (
         "physics_04_breakout.wasm",
         include_bytes!("../../gallery/physics_04_breakout.wasm"),
+    ),
+    (
+        "effects_01_forge.json",
+        include_bytes!("../../gallery/effects_01_forge.json"),
+    ),
+    (
+        "effects_01_forge.wat",
+        include_bytes!("../../gallery/effects_01_forge.wat"),
+    ),
+    (
+        "effects_01_forge.wasm",
+        include_bytes!("../../gallery/effects_01_forge.wasm"),
+    ),
+    (
+        "effects_02_dusk.json",
+        include_bytes!("../../gallery/effects_02_dusk.json"),
+    ),
+    (
+        "effects_02_dusk.wat",
+        include_bytes!("../../gallery/effects_02_dusk.wat"),
+    ),
+    (
+        "effects_02_dusk.wasm",
+        include_bytes!("../../gallery/effects_02_dusk.wasm"),
+    ),
+    (
+        "effects_03_graffiti.json",
+        include_bytes!("../../gallery/effects_03_graffiti.json"),
+    ),
+    (
+        "effects_03_graffiti.wat",
+        include_bytes!("../../gallery/effects_03_graffiti.wat"),
+    ),
+    (
+        "effects_03_graffiti.wasm",
+        include_bytes!("../../gallery/effects_03_graffiti.wasm"),
+    ),
+    (
+        "effects_04_aurora.json",
+        include_bytes!("../../gallery/effects_04_aurora.json"),
+    ),
+    (
+        "effects_04_aurora.wat",
+        include_bytes!("../../gallery/effects_04_aurora.wat"),
+    ),
+    (
+        "effects_04_aurora.wasm",
+        include_bytes!("../../gallery/effects_04_aurora.wasm"),
     ),
 ];
 

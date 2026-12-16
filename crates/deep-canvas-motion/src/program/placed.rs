@@ -31,3 +31,9 @@ impl Program {
         widest.unwrap_or(0)
     }
 }
+
+impl Write {
+    pub(super) fn slots(&self) -> std::ops::Range<usize> {
+        self.slot..self.slot + self.width
+    }
+}
