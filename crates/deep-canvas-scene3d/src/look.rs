@@ -64,7 +64,10 @@ impl Edges {
         };
         let role = match o.get("role") {
             None => "ink".to_string(),
-            Some(v) => v.as_str().ok_or(format!("edges.role: {v} is not a role"))?.to_string(),
+            Some(v) => v
+                .as_str()
+                .ok_or(format!("edges.role: {v} is not a role"))?
+                .to_string(),
         };
         let width = match o.get("width") {
             None => 1,
@@ -74,11 +77,15 @@ impl Edges {
         };
         let angle = match o.get("angle") {
             None => 30.0,
-            Some(v) => v.as_f64().filter(|a| (1.0..=89.0).contains(a)).ok_or(format!(
-                "edges.angle: {v} is outside [1, 89] degrees"
-            ))?,
+            Some(v) => v
+                .as_f64()
+                .filter(|a| (1.0..=89.0).contains(a))
+                .ok_or(format!("edges.angle: {v} is outside [1, 89] degrees"))?,
         };
-        if let Some(k) = o.keys().find(|k| !["role", "width", "angle"].contains(&k.as_str())) {
+        if let Some(k) = o
+            .keys()
+            .find(|k| !["role", "width", "angle"].contains(&k.as_str()))
+        {
             return Err(format!("edges.{k} is not role, width or angle"));
         }
         Ok(Some(Edges { role, width, angle }))
