@@ -1,0 +1,18 @@
+{
+  "format": 1, "profile": "figure", "title": "Garden: seed the Life field until the colony thrives",
+  "description": "A cells@1 logic grid shows a Life field the rules write each generation, one i32 a cell, a live cell filled green. The slider picks a column and the button sows a small seed there; every tenth of a second each cell lives on with two or three live neighbours and is born with three. A colony that once holds a hundred and ten cells wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "15s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"cells": "^1", "input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "spot": {"kind": "slider", "class": "document", "label": "Spot", "role": "slider", "range": [0, 47], "default": 24, "increment": 1},
+    "plant": {"kind": "press", "class": "document", "role": "button", "label": "Plant", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Pick a column, sow a seed, and grow the colony."}},
+    "board": {"id": "board", "kind": "cells@1", "name": "Garden", "order": "a1", "at": {"pos": [16, 12, 0]}, "params": {"size": {"cols": 48, "rows": 20, "cell": [6, 6]}, "font": {"family": "mono", "size": 6, "fallback": [], "ligatures": false}, "palette": {"fg": "ink", "bg": "ground", "ansi": ["term_black", "term_red", "term_green", "term_yellow", "term_blue", "term_magenta", "term_cyan", "term_white", "term_bright_black", "term_bright_red", "term_bright_green", "term_bright_yellow", "term_bright_blue", "term_bright_magenta", "term_bright_cyan", "term_bright_white"], "truecolor": true}, "grid": {"array": "game.board", "size": [48, 20], "glyphs": [" "], "roles": ["ground", "term_green"]}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "2440800af4c573e7cb2f5f5df5abc20e9a79b2e373edcfa646872e1fa82b44b6", "reads": ["spot", "plant"], "writes": {"board": {"type": "i32", "count": 960}, "won": {"type": "i32"}}}}
+  },
+  "assets": {"game_program": {"sha256": "2440800af4c573e7cb2f5f5df5abc20e9a79b2e373edcfa646872e1fa82b44b6", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

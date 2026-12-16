@@ -534,6 +534,7 @@
     "other": "{0} asks need you"
   },
   "views.asks_with_a_deadline": "Asks with a deadline",
+  "views.bad_look": "bad_look: {0}",
   "views.by_handle": " · {0} by handle",
   "views.call_unseen": "“{0}” answered unseen",
   "views.cant_reach": "Its sessions can't reach DeepBuild: {0}",
@@ -545,6 +546,7 @@
   "views.enforced_by": "Enforced by",
   "views.every_repo": "every repo",
   "views.feature_absent": "feature_absent: {0}",
+  "views.fill_unresolved": "fill_unresolved: {0}",
   "views.hours": "{0} h",
   "views.hours_to_each_deadline": "Hours to each deadline: {0}",
   "views.how_each_agent_reaches": "How agents connect",
