@@ -487,7 +487,7 @@ impl Hub<'_> {
                 document = self.with_outputs(doc, &document).into();
             }
             if current && self.planted(Planted::RenderBackDrawsUnplayed) {
-                if let Some(map) = document.to_mut().as_object_mut() {
+                if let Some(map) = std::sync::Arc::make_mut(&mut document).as_object_mut() {
                     map.remove("occurrences");
                 }
             }
