@@ -1,0 +1,88 @@
+Base run of tests/acceptance/5805 at a0a8bc8d105dbd7f289740cde567a8bd5b1d2d2a, written blind, before any implementation of #5805.
+
+Builds: scripts/lease (one grant) into a scratch CARGO_TARGET_DIR: npm ci, npm run build --workspaces,
+cargo build --locked --bin deep-show, cargo build --locked -p deep-hook --bin deep-hook (both copied to
+<checkout>/target/debug, where the hub looks), cargo build --locked --release -p deep-app --bin deep-app --features
+canvas-fixture. All built. node node_modules/typescript/bin/tsc -p tests/acceptance/5805/tsconfig.json exits 0.
+This Mac is a reference model (Mac17,10, M5 Max, 64 GB).
+
+AC5 (ac5-window-picture.test.ts): run once under a test grant, with no screen needed:
+  node scripts/throttle.mjs test --wait 30 -- env CARGO_TARGET_DIR=<tmp>/blind-5805/target node node_modules/vitest/vitest.mjs run --root tests/acceptance/5805 ac5-window-picture --no-file-parallelism --reporter=verbose
+FAIL at its assertion: the hub's scope places six markers and the hub's view draws all six (that check passes at
+the base), and the window picture draws none of them: within 6 px of each marker every pixel is the sky's.
+
+AC1 to AC4 (ac1-fling, ac2-walk-and-look, ac3-axis-widget, ac4-secondary-drag): NOT RUN. The screen read locked
+(ioreg CGSSessionScreenIsLocked <true/>) from the moment the builds finished, 21:05, and on every check until this
+file was written; the brief rules out real-app runs on a locked screen. Run on a locked screen they would read
+INCONCLUSIVE (the window probe draws no frame), which proves nothing either way.
+
+What each of AC1 to AC4 is expected to fail on at the base, read from the base's code and from probes of the hub
+path (not a run of the tests):
+  - The base's deep-app --canvas ignores the scenario's `inputs`, and its report has no `calls` and no
+    `slots[].camera`. AC1, AC2 and AC4 fail at their first read of what the app sent: "the app's report lists no
+    call it made on the hub's canvas (calls ...)". AC3 fails first at the markers: the panel paints the scene's
+    slot and no marker, so "the app's window at <ms> ms draws no marker at +x ..." for each of the six.
+  - Probes at the base (node scripts under the scratchpad, under test grants) confirmed the parts the tests rely
+    on before those assertions: each fixture is presented with no issue by deep-show run and by deep show through
+    a hub; through canvas.user as the app, scope answers state.camera and state.axes.markers, an input answers
+    state, and pointer_lock answers {held, transcript} with a lock taken by a press in the walked room; a
+    secondary drag of 120 px with drag: "pan" turns the hub's camera from 30 to 60 degrees about the same target;
+    W held 2 s walks the eye from z = 5 to z = 2.2 (2.8 m); the view draws the six markers and the window picture
+    none.
+
+The AC5 run, verbatim but for paths:
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/5805
+
+ × ac5-window-picture.test.ts > AC5 #5805.37162eed the axis widget in the hub's window picture > AC5 #5805.37162eed the window picture of a crate whose camera has a written user block draws the six markers where state.axes.markers places them, as the hub's view does 3507ms
+   → AC5 the window picture draws the six markers where state.axes.markers places them:
+  the hub's window picture draws no marker at -z (58.0, 307.7): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at -x (19.8, 311.2): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at -y (44.0, 342.3): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at +y (44.0, 289.7): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at +x (68.2, 320.8): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at +z (30.0, 324.3): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180): expected [ …(6) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-window-picture.test.ts > AC5 #5805.37162eed the axis widget in the hub's window picture > AC5 #5805.37162eed the window picture of a crate whose camera has a written user block draws the six markers where state.axes.markers places them, as the hub's view does
+AssertionError: AC5 the window picture draws the six markers where state.axes.markers places them:
+  the hub's window picture draws no marker at -z (58.0, 307.7): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at -x (19.8, 311.2): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at -y (44.0, 342.3): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at +y (44.0, 289.7): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at +x (68.2, 320.8): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)
+  the hub's window picture draws no marker at +z (30.0, 324.3): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the hub's window picture draws no marker at -z (58.0, 307.7): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)",
++   "the hub's window picture draws no marker at -x (19.8, 311.2): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)",
++   "the hub's window picture draws no marker at -y (44.0, 342.3): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)",
++   "the hub's window picture draws no marker at +y (44.0, 289.7): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)",
++   "the hub's window picture draws no marker at +x (68.2, 320.8): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)",
++   "the hub's window picture draws no marker at +z (30.0, 324.3): within 6 px of it every pixel is within 0 levels of the sky's (63, 89, 149) at (12, 180)",
++ ]
+
+ ❯ none helpers.ts:78:73
+     76| }
+     77| export function none(failures: readonly string[], what: string): void {
+     78|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     79| }
+     80| export const blocked = (why: string): Error => Error(`BLOCKED: ${why}`…
+ ❯ ac5-window-picture.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:05:12
+   Duration  4.98s (tests 99%, transform 1%)
+
+EXIT 1
