@@ -1,0 +1,62 @@
+The suite run on the base, e0c1bba5b6 ("Merge pull request #5817 ..."), which does not contain dffdab1aae.
+
+Command, from the checkout, with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 and /opt/homebrew/opt/rustup/bin on PATH:
+
+  node scripts/throttle.mjs test --wait 120 -- <scratchpad>/granted-run.sh
+
+where granted-run.sh, inside the grant, checks `ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked` (stops if
+`<true/>`), prints `uptime`, then runs
+`npx vitest run --root tests/acceptance/806-redraft-ac1-384b --no-file-parallelism --reporter=verbose`.
+
+Built before it, each under scripts/lease: npm ci, npm run build --workspaces, cargo build --locked --bin deep-show,
+cargo build --locked --bin deep-replica-canvas, cargo build --locked -p deep-hook. The files' own beforeAll builds were
+no-ops. Type check: npx tsc -p tests/acceptance/806-redraft-ac1-384b/tsconfig.json, no output, exit 0.
+
+Queued 2026-12-16T07:22:44Z, granted and started 07:32:46Z, ended 07:34:03Z (UTC).
+Screen: unlocked at the start. Load at the start: 1-minute 83.66, 5-minute 55.03, 15-minute 40.99.
+macOS, Node v26.14.0, vitest 5.0.5.
+
+Output (home folder as ~):
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2658-43ccef/agent-a3efbf165c43dbc2f/tests/acceptance/806-redraft-ac1-384b
+
+ ✓ attachment.test.ts > AC1 #384's attachment scenarios played against the hub and the app instead of the deep-show stand-in > AC1 pointing at the caption, the injected note, the screenshot and the HTML deliverable and reading the messages gets the stand-in's replies field for field, evidence compared by content 34776ms
+ ✓ detached.test.ts > AC1 #384's detached scenario played against the hub and the app instead of the deep-show stand-in > AC1 asking about the caption, rendering back, deleting it at revision 15, reading the messages and rendering back again gets the stand-in's replies field for field, snapshots compared by their pixels 1ms
+ ✓ detached.test.ts > AC1 #384's detached scenario played against the hub and the app instead of the deep-show stand-in > AC1 the comparison reports a hub reply with one field changed, naming the call and the field 23ms
+ ✓ selection.test.ts > AC1 #384's selection scenario played against the hub and the app instead of the deep-show stand-in > AC1 clicking API, shift-clicking Postgres, asking about the selection and reading the messages gets the stand-in's replies field for field, evidence compared by content 14782ms
+
+ Test Files  3 passed (3)
+      Tests  4 passed (4)
+   Start at  23:32:49
+   Duration  73.94s (tests 99%, import 1%)
+
+exit=0
+
+Outcomes:
+
+- selection: PASS. #384 AC1's 21 calls give the stand-in's 21 replies, field for field.
+- attachment: PASS. #384 AC2's four unplanted scenarios (caption, injected note, screenshot, HTML deliverable), each
+  in a world of its own, give the stand-in's replies, field for field.
+- detached, the replay: PASS. #384 AC3's 22 calls give the stand-in's 22 replies, field for field; the replay itself
+  runs in the file's beforeAll, so the test's own time (1 ms) is only the comparison's assertion.
+- detached, the wrong program: PASS. Each of the four one-field changes to a hub reply (the ask's
+  `message.attachment.doc_rev`, the messages reply's `messages[0].resolved[0].state`, the delete's `rev`, the second
+  render-back's `snapshots[0].sha256`) is reported, the difference starting with that call's label and naming that
+  field.
+
+Why it passes: on the base the hub's canvas core is target/debug/deep-show, the binary the stand-in is, so its replies
+match: in a scratch dump of one scenario (the caption's ask, a render-back, the delete, messages) every field of every
+reply was equal to the stand-in's, the ask-task handle, `t`, the snapshot hashes and `set_digest` included, except the
+patch replies' `arrived`, `checked` and `current`, which are on the hub's own display clock (patch 1: 58,800,000
+flicks on the hub, 141,120,000 on the scenario's clock). Every patch applied under the quota at the 150 ms pacing.
+
+Earlier runs of this job, not the record above:
+
+- The first full run failed all files BLOCKED before any hub reply: the hub refused to start, "no deep-hook is built
+  under <checkout>/target; run cargo build -p deep-hook first". deep-hook was then built under the lease.
+- A full run after that passed 4 of 4 with a first draft of the comparison that compared less: it renamed the
+  ask-task handle, skipped `t` on render-back and read `handles`, `context` and `selection` as sets. After the scratch
+  dump above, those three allowances were removed, since the criterion says field for field; nothing was loosened
+  after seeing the hub's replies. The record above is the run of the comparison as committed.
+- One run was queued while `ioreg` read the screen as locked; it was stopped by its PID while it still waited for
+  its grant, before it ran anything, and the check was moved inside the grant.

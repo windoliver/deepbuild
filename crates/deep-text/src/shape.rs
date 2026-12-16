@@ -95,6 +95,12 @@ struct At {
     newlines: usize,
 }
 
+static FONT_COLLECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn font_collections() -> u64 {
+    FONT_COLLECTIONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// #1430: whether a text's base direction is right to left as parley finds it for a whole text
 /// (UAX #9 P2 and P3: its first strong character outside isolates). Each of its paragraphs is
 /// shaped in it, so splitting a text into paragraphs turns none of them around.
@@ -496,6 +502,7 @@ impl Default for Shaper {
 impl Shaper {
     /// A shaper over the bundled fonts and nothing else: no system fonts are loaded.
     pub fn new() -> Self {
+        FONT_COLLECTIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Shaper {
             fonts: FontContext {
                 collection: Collection::new(CollectionOptions {

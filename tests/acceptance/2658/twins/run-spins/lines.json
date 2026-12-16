@@ -1,0 +1,15 @@
+{
+  "crates/deep-show/src/main.rs": [
+    {
+      "find": [
+        "                _ => answer(&command, startup, &line),"
+      ],
+      "wrong": [
+        "                _ => {",
+        "                    std::hint::black_box((0..std::hint::black_box(4_000_000_000u64)).fold(0u64, |a, k| a ^ k.rotate_left(7)));",
+        "                    answer(&command, startup, &line)",
+        "                }"
+      ]
+    }
+  ]
+}

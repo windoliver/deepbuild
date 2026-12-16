@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show and deep-replica-canvas with cargo, starts a hub per #384 scenario whose canvas core is target/debug/deep-show, and opens the app's canvas panel on the screen, as tests/acceptance/806/ does", "slow": ["attachment.test.ts", "detached.test.ts", "selection.test.ts"] }

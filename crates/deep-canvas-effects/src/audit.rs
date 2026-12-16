@@ -226,9 +226,9 @@ fn times(doc: &Value, items: &[(&String, &Value)]) -> Option<Vec<f64>> {
 }
 
 fn moves(doc: &Value, items: &[(&String, &Value)], flicks: &[i64]) -> bool {
-    let Some(map) = doc.as_object() else {
+    if !doc.is_object() {
         return true;
-    };
+    }
     let moved = |id: &str| {
         let p = &doc["items"][id]["params"];
         let along = &p["motion"]["along"];
@@ -244,7 +244,7 @@ fn moves(doc: &Value, items: &[(&String, &Value)], flicks: &[i64]) -> bool {
             return false;
         }
         let source = anchor.unwrap_or(id);
-        deep_canvas_scene3d::trail::places(map, source, flicks)
+        deep_canvas_scene3d::trail::places(doc, source, flicks)
             .map_or(true, |at| at.windows(2).any(|w| w[0] != w[1]))
     };
     items.iter().any(|(id, _)| {
