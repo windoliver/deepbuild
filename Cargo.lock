@@ -2082,6 +2082,7 @@ dependencies = [
  "skera",
  "unicode-normalization",
  "vello_cpu",
+ "wat",
  "wgpu",
 ]
 

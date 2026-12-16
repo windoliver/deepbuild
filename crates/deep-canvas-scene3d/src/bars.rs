@@ -6,7 +6,7 @@ use crate::icons::{Unit, Units};
 use crate::image::ImagePick;
 use crate::look::Look3;
 use crate::scene::{Camera, Facing, Image, Layer3, Refused, Scene};
-use crate::spec::{p, Spec, G, S};
+use crate::spec::{feed, p, Spec, G, S};
 
 pub const KIND: &str = "mark.bar@1";
 
@@ -31,8 +31,7 @@ pub struct Bar {
 }
 
 pub(crate) fn spec() -> Spec {
-    let none =
-        |name, ty, unit, class| p(name, ty, unit, Value::Null, class, Value::Null, Value::Null);
+    let fill = |name| feed::column(name, "f64");
     let number = |name, unit, default: f64, to: f64| {
         p(
             name,
@@ -48,8 +47,25 @@ pub(crate) fn spec() -> Spec {
         kind: KIND,
         module: "scene3d",
         params: vec![
-            none("anchor", "ID", "", G),
-            none("fill", "f64 column", "", S).takes("{array: <logic>.<name>, as, part, range}"),
+            p(
+                "anchor",
+                "ID",
+                "",
+                Value::Null,
+                G,
+                json!("units"),
+                json!("units2"),
+            ),
+            p(
+                "fill",
+                "f64 column",
+                "",
+                Value::Null,
+                S,
+                fill("levels"),
+                fill("levels2"),
+            )
+            .takes("{array: <logic>.<name>, as, part, range}"),
             number("offset", "px", OFFSET_PX, 16.0),
             number("hide_at", "", HIDE_AT, 0.5),
             p(
@@ -63,8 +79,19 @@ pub(crate) fn spec() -> Spec {
             ),
         ],
         reads: None,
-        fixture: json!({}),
+        fixture: json!({
+            feed::LOGIC: feed::logic(),
+            "unit": {"kind": "mark.box@1", "visible": false, "params": {"size": [0.2, 0.2, 0.2]}},
+            "units": instancer("places"),
+            "units2": instancer("places2"),
+            "it": {"kind": KIND, "params": {"anchor": "units", "fill": fill("levels")}},
+        }),
     }
+}
+
+fn instancer(pos: &str) -> Value {
+    json!({"kind": "instance@1", "params": {"of": ["unit"], "live": feed::column("flags", "bool"),
+           "gen": feed::column("gens", "u32"), "pos": feed::column(pos, "f32")}})
 }
 
 pub(crate) fn readers(id: &str, item: &Value) -> Vec<Reader> {

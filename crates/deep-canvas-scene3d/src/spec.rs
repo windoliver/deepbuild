@@ -273,6 +273,8 @@ fn of_scene3d(kind: &str) -> Option<Spec> {
 
 mod extras;
 use extras::{extras, overrides};
+pub(crate) mod feed;
+pub use feed::{fixture_rig, fixture_wat, PROGRAM as FIXTURE_PROGRAM, RIG as FIXTURE_RIG};
 /// `mesh.asset@1 {sha256 (glTF), node}`: a glTF node's mesh from the asset store, one mesh for
 /// every item naming the same asset and node.
 fn mesh_asset() -> Spec {
@@ -1292,8 +1294,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    json!(["seed", "seed2"]),
-                    json!(["seed2", "seed"]),
+                    json!(["seed", feed::RIG_ID]),
+                    json!([feed::RIG_ID, "seed"]),
                 ),
                 // A column is written, one row per element (`cut::elements`), or reads a logic
                 // array (`slots::readers`).
@@ -1303,8 +1305,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    json!([0, 0]),
-                    json!([0, 1]),
+                    feed::column("gens", "u16"),
+                    feed::column("gens2", "u16"),
                 )
                 .takes("[u16] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1323,8 +1325,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "m",
                     Value::Null,
                     G,
-                    json!([[0, 0, 0], [1, 0, 0]]),
-                    json!([[0, 0, 0], [2, 0, 0]]),
+                    feed::column("places", "f32"),
+                    feed::column("places2", "f32"),
                 )
                 .takes("[[x, y, z]] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1333,8 +1335,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    json!([[0, 0, 0, 1], [0, 0, 0, 1]]),
-                    json!([[0, 0, 0, 1], [0, 1, 0, 0]]),
+                    feed::column("turns", "f32"),
+                    feed::column("turns2", "f32"),
                 )
                 .takes("[[x, y, z, w]] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1343,8 +1345,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "deg",
                     Value::Null,
                     G,
-                    json!([0, 0]),
-                    json!([0, 90]),
+                    feed::column("levels", "f32"),
+                    feed::column("levels2", "f32"),
                 )
                 .takes("[deg] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1363,8 +1365,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    json!({"heat": [0, 1]}),
-                    json!({"heat": [1, 0]}),
+                    json!({"heat": feed::column("levels", "f32")}),
+                    json!({"heat": feed::column("levels2", "f32")}),
                 )
                 .takes("{name → [f32 | [f32]] | {array: <logic>.<name>, as, part, range}}"),
                 p(
@@ -1373,8 +1375,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    json!([0, 0]),
-                    json!([0, 1]),
+                    Value::Null,
+                    feed::column("flags2", "bool"),
                 )
                 .takes("[u32] | {array: <logic>.<name>, as, part, range}"),
                 // #2013: its rows from a scatter, in place of written columns.
@@ -1391,9 +1393,10 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             ]),
             reads: None,
             fixture: json!({
+                feed::LOGIC: feed::logic(),
+                feed::RIG_ID: feed::rig(),
                 "seed": item("mark.box@1", json!({"size": [0.2, 0.2, 0.2]})),
-                "seed2": item("mark.sphere@1", json!({"size": [0.2, 0.2, 0.2]})),
-                "it": item("instance@1", json!({"of": ["seed", "seed2"], "ids": [0, 1], "pos": [[0, 0, 0], [1, 0, 0]]})),
+                "it": item("instance@1", json!({"of": ["seed", feed::RIG_ID], "live": feed::column("flags", "bool"), "gen": feed::column("gens", "u32"), "pos": feed::column("places", "f32")})),
             }),
         },
         "puff@1" => Spec {

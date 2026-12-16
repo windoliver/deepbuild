@@ -58,11 +58,14 @@ pub fn row(spec: &Spec, planted: Option<&str>) -> Value {
         v["name"] = json!(id);
         v["order"] = json!(format!("a{k:03}"));
     }
-    let modules = if spec.module == "building" {
+    let mut modules = if spec.module == "building" {
         json!({"scene3d": "^1", "building": "^1"})
     } else {
         json!({"scene3d": "^1"})
     };
+    if items.values().any(|i| i["kind"] == "logic@1") {
+        modules["logic"] = json!("^1");
+    }
     let mut document = json!({
         "format": 1, "profile": "scene", "title": format!("The {} fixture", spec.kind),
         "description": format!("One {} for the sweep of its paths.", spec.kind),
