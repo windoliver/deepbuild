@@ -79,3 +79,51 @@ fn render_back_draws_a_body_where_its_world_puts_it() {
     assert_ne!(start, moved, "at 0.5 s the ball has moved three metres from its kick spot, so the frame differs from 0 s");
     assert_eq!(moved, shown, "render-back at 0.5 s draws the frame deep_show draws at 0.5 s, the ball where its world puts it");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_window_draws_a_body_where_render_back_draws_it() {
+    let root = std::env::temp_dir().join(format!("deep-show-window-world-{}", std::process::id()));
+    let half = 705_600_000 / 2;
+    let scenario = json!({
+        "evidence": root.join("evidence"),
+        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
+        "display": [320, 180],
+        "window": [320, 180],
+        "panels": {"main": {"rect": [0, 0, 320, 180]}},
+        "docs": {DOC: {"panel": "main"}},
+        "calls": [
+            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": scene(), "include": ["issues"]},
+            {"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": half, "rev": 1, "size": [320, 180]},
+        ],
+        "out": root.join("screen.png"),
+        "t": half,
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("screen")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-show starts");
+    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
+    let out = child.wait_with_output().expect("deep-show exits");
+    let _ = std::fs::remove_dir_all(&root);
+    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    assert_eq!(answer["ok"], json!(true), "the window is drawn: {answer}");
+    let ball = |rows: &Value, what: &str| -> Vec<f64> {
+        let row = (rows.as_array().into_iter().flatten())
+            .find(|r| r["id"] == "ball")
+            .unwrap_or_else(|| panic!("{what} lists the ball: {rows}"));
+        (row["box"].as_array().into_iter().flatten())
+            .filter_map(Value::as_f64)
+            .collect()
+    };
+    let window = ball(&answer["items"], "the window");
+    let back = ball(&answer["replies"][1]["visible"], "render_back at 0.5 s");
+    assert!(
+        window.len() == 4 && window.iter().zip(&back).all(|(a, b)| (a - b).abs() <= 1.0),
+        "at 0.5 s the window draws the ball at {window:?}, render_back at {back:?}: the window must draw it where its world puts it"
+    );
+}

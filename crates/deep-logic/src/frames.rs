@@ -1,14 +1,18 @@
 use serde_json::{json, Map, Value};
 
+use crate::bake::Player;
 use crate::piece::Piece;
-use crate::world::Record;
-use crate::{bad, F};
+use crate::world::{drawn, Record};
+use crate::{bad, Planted, F};
+
+pub(crate) type RegionsBeforeAndAfterStep = Vec<(Vec<u8>, Vec<u8>)>;
 
 pub(crate) fn frames(
     piece: &Piece,
     spans: Option<&Value>,
     rec: &Record,
-    opened: Option<(i64, &Map<String, Value>)>,
+    opened: Option<(i64, &RegionsBeforeAndAfterStep)>,
+    planted: &Planted,
 ) -> Result<Value, Value> {
     let Some(spans) = spans else {
         return Ok(json!([]));
@@ -34,19 +38,9 @@ pub(crate) fn frames(
             .map(Value::as_str)
             .collect::<Option<_>>()
             .ok_or_else(|| bad("frames"))?;
-        let linear = piece.items.iter().flat_map(|i| {
-            i.writes
-                .iter()
-                .filter(|w| w.linear)
-                .map(move |w| format!("{}.{}", i.id, w.name))
-        });
-        if let Some(n) = linear.into_iter().find(|n| names.contains(&n.as_str())) {
-            return Err(what(format!(
-                "{n} is a linear write, whose frames a bake doesn't give yet (#2099)"
-            )));
-        }
+        let mut players: Vec<Player> = piece.items.iter().map(|i| Player::new(rec, i)).collect();
         let mut list = Vec::new();
-        let mut at: Option<(i64, Option<Map<String, Value>>)> = None;
+        let mut at: Option<(i64, Option<RegionsBeforeAndAfterStep>)> = None;
         for j in 0..count {
             let t = j
                 .checked_mul(F / 60)
@@ -54,16 +48,27 @@ pub(crate) fn frames(
                 .ok_or_else(|| bad("frames"))?;
             let k = t.div_euclid(len);
             if at.as_ref().is_none_or(|(s, _)| *s != k) {
-                let row = match opened {
-                    Some((s, arrays)) if k == s - 1 => Some(arrays.clone()),
-                    _ => rec.rows().contains_key(&k).then(|| rec.arrays_at(piece, k)),
+                let shown = match opened {
+                    Some((s, held)) if k == s - 1 => Some(held.clone()),
+                    _ if rec.rows().contains_key(&k) => players
+                        .iter_mut()
+                        .map(|p| {
+                            let before = (k > 0).then(|| p.at(k - 1).map(<[u8]>::to_vec));
+                            Some((before.flatten().unwrap_or_default(), p.at(k)?.to_vec()))
+                        })
+                        .collect(),
+                    _ => None,
                 };
-                at = Some((k, row));
+                at = Some((k, shown));
             }
-            let row = at.as_ref().and_then(|(_, r)| r.as_ref());
+            let shown = at.as_ref().and_then(|(_, r)| r.as_ref());
+            let all = shown.map(|r| {
+                let regions = r.iter().map(|(b, a)| (k, b.as_slice(), a.as_slice()));
+                drawn(piece, regions, t, planted)
+            });
             let arrays: Map<String, Value> = names
                 .iter()
-                .map(|n| Some((n.to_string(), row?.get(*n)?.clone())))
+                .map(|n| Some((n.to_string(), all.as_ref()?.get(*n)?.clone())))
                 .collect::<Option<_>>()
                 .ok_or_else(|| {
                     what(format!(
