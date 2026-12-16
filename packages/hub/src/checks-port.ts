@@ -14,6 +14,7 @@ export interface CommandCheck {
   spec: CheckSpec;
   checkout: string;
   deadline: number;
+  memory_mb?: number;
   env?: Record<string, string>;
   secrets?: Record<string, string>;
   hosts?: string[];
@@ -39,6 +40,7 @@ export interface CommandRun extends CheckResult {
   timing: { repeat: number; flushed: boolean }[] | null;
   clock: number;
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
+  cause?: { cause: 'signal'; report: { text: string; sha256: string } | null; key: string | null } | { cause: 'memory' | 'deadline' };
 }
 export interface ReviewOf {
   claim: string; task: string; agent: string; transcript: string | undefined; pr?: string | undefined; route: SessionRoute | null;

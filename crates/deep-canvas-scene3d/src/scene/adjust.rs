@@ -64,7 +64,7 @@ pub(super) fn fade_lines(look: &Look3, items: &Items<'_>, layers: &mut [Layer3])
     for l in layers {
         let opacity = |id: &str| {
             let owner = id.split('#').next().unwrap_or(id);
-            faded3(look, &items, owner).map_or(1.0, |a| a.opacity)
+            faded3(look, items, owner).map_or(1.0, |a| a.opacity)
         };
         l.lines.retain(|line| opacity(&line.id) > 0.0);
         for line in &l.lines {
