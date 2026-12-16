@@ -422,7 +422,8 @@ impl Hub<'_> {
                 let part = only(&shown, |id| !inside.contains(id));
                 let map: &Map<String, Value> = part.as_object().expect("a document is an object");
                 let evidence = &self.scenario.evidence;
-                self.renderer.prepare(map, t, &self.look, &record, evidence)?
+                self.renderer
+                    .prepare(map, t, &self.look, &record, evidence)?
             }
         };
         base.view = None;
