@@ -27,7 +27,7 @@
   "item": {
     "kind": "logic@1",
     "params": {
-      "program": "3cb7841ba0089a7b620e3277aab3efa46898b751f2400c805ee7908b192c1f83",
+      "program": "1c637bd7b120e8219accc291303b06530761929a52982f852be0e415f15ed62a",
       "step_rate": 60,
       "reads": [
         "choice",
@@ -98,8 +98,8 @@
         "phase": "press",
         "button": "primary",
         "cell": [
-          524278,
-          28
+          1699504118,
+          105316380
         ]
       },
       "writer": "you",
@@ -113,8 +113,8 @@
         "phase": "release",
         "button": "primary",
         "cell": [
-          524189,
-          -99
+          1699504029,
+          105316253
         ]
       },
       "writer": "you",

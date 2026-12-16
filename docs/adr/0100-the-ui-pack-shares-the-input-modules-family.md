@@ -15,7 +15,8 @@ Status: accepted (#1471). The design states the outcome under Packs (`docs/canva
 
 ## The wheel's program
 
-- **The option count rides the pointer's cell.** A logic item reads entries only, never an input's value, and the pick rule depends on how many places are filled. The point control's grid sits 65,536 px × the count to the left of the centre, so a cell's x is dx + 65,536 × n. A view is under 32,768 px, so dx and n come apart exactly.
+- **The recipe owns the wheel's layout and hands it to the program in the pointer's cell.** A logic item reads entries only, never an input's value, and the pick rule needs each eighth's option, how many options there are and the dead zone. The point control's grid sits to the upper left of the centre by 8,192 px × a code on each axis, so a cell is the pointer's offset plus 8,192 × the code. x carries the options at N, NE, E, SE, S and SW, 3 bits each; y carries those at W and NW, the count in 4 bits and the dead zone in px above them. A cell is 32 bits, so the pointer must stay within 4,096 px of the centre.
+- **The program holds no layout.** It picks among the eighths whose option is under the count, so each of the four planted twins is a wrong line of the recipe.
 - **A digit past the wheel's options writes −2**, which the program reads as no pick. Escape writes −1, which closes the wheel.
 - **Nearest by bearing is the whole pick rule.** A place within 22.5° is always nearest. Between 22.5° and 45° it loses to the adjacent eighth place exactly when that place is filled.
 - **The highlight is drawn from the program's arrays.** `on0` to `on7` are scalars a driver reads, one per option, since a driver reads no element of a longer array.
