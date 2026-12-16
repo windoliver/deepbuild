@@ -180,12 +180,12 @@ impl Frames2 {
         page: Option<&Page>,
         t: i64,
         size: [u32; 2],
-        inks: &[BTreeSet<String>],
+        (inks, knocking): (&[BTreeSet<String>], bool),
     ) -> Result<Printed, (&'static str, String)> {
         let (frame, page) = marked(doc, items, look, page, t)?;
         let inked: BTreeSet<&str> = inks.iter().flatten().map(String::as_str).collect();
-        let knocks = |item: &str| !inked.contains(item);
-        let layers = layers_of(&frame, |d| knocks(d.mark.item()));
+        let layers = layers_of(&frame, |d| !inked.contains(d.mark.item()));
+        let knocks = |item: &str| knocking && !inked.contains(item);
         let base = self.composed(device, doc, &layers, look.0, page.as_ref(), t, size)?;
         let marks: Vec<&Drawn> = (frame.layers.iter())
             .flat_map(|l| l.marks.iter().map(|d| &**d))

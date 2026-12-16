@@ -161,11 +161,14 @@ impl Hub<'_> {
         doc: &Value,
         t: i64,
         size: [u16; 2],
-        inks: &[BTreeSet<String>],
+        inks: (&[BTreeSet<String>], bool),
     ) -> Option<Result<frame2::Printed, Unfit>> {
         let unfit = |(code, path): (&'static str, String)| Unfit { code, path };
         let map = doc.as_object().filter(|_| def["basis"] == "drawing")?;
         let frame = [doc["size"][0].as_f64()?, doc["size"][1].as_f64()?];
+        if size.map(f64::from) != frame {
+            return None;
+        }
         let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
         let from = (look.paper.as_ref()).and_then(|p| p.tooth.as_ref()?.from.as_deref());
         let roles = unit_roles(&self.look.light);
@@ -177,6 +180,9 @@ impl Hub<'_> {
             return None;
         }
         let program = Program::compile(map).ok()?;
+        if crate::film::plan_of(&program, doc).is_some() {
+            return None;
+        }
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
         let items = eval::items(map, &program, &state);

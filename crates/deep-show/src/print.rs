@@ -133,13 +133,13 @@ impl Hub<'_> {
             .collect();
         let inked: BTreeSet<&String> = inks.iter().flatten().collect();
         let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
-        let drawn_inks = (self.drawn_inks(def, doc, t, size, &inks).transpose()).map_err(|_| ())?;
+        let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
+        let drawn_inks = (self.drawn_inks(def, doc, t, size, (&inks, !hidden)).transpose()).map_err(|_| ())?;
         let cpu = drawn_inks.is_none();
         let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
-        let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
         let covs: Vec<Vec<u8>> = inks
             .iter()
             .filter(|_| cpu)
