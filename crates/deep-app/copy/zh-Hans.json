@@ -1912,6 +1912,10 @@
     "text": "有截止时间的请求",
     "source": "7aa0a16dc4f628217b0eddd282aabe6e795f12a9cd8942b9dc3acac583049a38"
   },
+  "views.bad_look": {
+    "text": "bad_look：{0}",
+    "source": "e140b5b89be48f9176ff88dcec7731e5e0103a492950c986bdb31f3a5232099f"
+  },
   "views.by_handle": {
     "text": " · {0}（按句柄）",
     "source": "be329ed8eec14a437039d3ca3886c5d47aae5dc34533a11257e949fca250f82f"
@@ -1955,6 +1959,10 @@
   "views.feature_absent": {
     "text": "feature_absent：{0}",
     "source": "0e0d3b45b497b3add6cdf57ffa5a4e6b22900507132da463495f51ca88db7456"
+  },
+  "views.fill_unresolved": {
+    "text": "fill_unresolved：{0}",
+    "source": "c17d9400e575d706cfdc303fe051752763ec75382ae58c7f205f8060f469624b"
   },
   "views.hours": {
     "text": "{0} 小时",

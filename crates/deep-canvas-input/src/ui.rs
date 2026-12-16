@@ -66,6 +66,14 @@ pub fn frame(params: &Value) -> Option<[f64; 4]> {
     }
 }
 
+pub fn clip(b: [f64; 4], to: [f64; 4]) -> [f64; 4] {
+    let x0 = b[0].max(to[0]);
+    let y0 = b[1].max(to[1]);
+    let x1 = (b[0] + b[2]).min(to[0] + to[2]);
+    let y1 = (b[1] + b[3]).min(to[1] + to[3]);
+    [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
+}
+
 pub fn inside(r: [f64; 4], p: [f64; 2]) -> bool {
     p[0] >= r[0] && p[0] < r[0] + r[2] && p[1] >= r[1] && p[1] < r[1] + r[3]
 }
