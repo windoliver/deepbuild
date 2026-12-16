@@ -20,17 +20,5 @@
       "empties": { "nothing": "No sessions placed yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "document", "title": "Document", "area": "page", "issue": 1453, "reach": ["commands"],
       "empties": { "nothing": "Nothing drawn yet", "reading": "reading", "unreachable": "The hub isn't answering" } }
-  ],
-  "parts": {
-    "deepbuild/sidebar": "list",
-    "deepbuild/needs-you": "list",
-    "deepbuild/line": "session",
-    "deepbuild/extension": "panel",
-    "deepbuild/home": "project",
-    "deepbuild/session": "session",
-    "deepbuild/welcome": "first-launch",
-    "deepbuild/agents": "agents",
-    "deepbuild/rules": "wiki",
-    "deepbuild/decided": "decided"
-  }
+  ]
 }

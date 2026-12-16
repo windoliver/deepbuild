@@ -39,12 +39,10 @@ mod regions;
 mod rules_page;
 mod sidebar_rows;
 mod terminal;
-use decided_page::decided_page;
 use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
-use rules_page::rules_page;
 pub use sidebar_rows::SidebarRows;
 pub use terminal::drawn_terminal;
 
@@ -2585,7 +2583,7 @@ impl Render for Shipped {
                 page.child(in_lane(
                     Some("rules".into()),
                     Some(crate::find::titled(heading, chrome, window, cx)),
-                    rules_page(now, chrome),
+                    rules_page::rules_page(now, chrome),
                     true,
                 ))
             }
@@ -2596,7 +2594,7 @@ impl Render for Shipped {
                 page.child(in_lane(
                     Some("decided".into()),
                     Some(crate::find::titled(heading, chrome, window, cx)),
-                    decided_page(now, chrome),
+                    decided_page::decided_page(now, chrome),
                     true,
                 ))
             }

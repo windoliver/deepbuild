@@ -15,7 +15,7 @@ use crate::commands::{entries, Entry, Open, Palette, View};
 use crate::copy;
 use crate::views;
 
-/// The pages ⌘K always lists, which View lists too (#1462): each page the table gives a menu address (#1465), then each
+/// The pages ⌘K always lists, which View lists too (#1462): each page the table gives words and an address (#1465), then each
 /// view you installed in the `sidebar` area as a page by its name (#1461); and the preferences it opens the box for.
 pub fn shipped_pages() -> Vec<Entry> {
     let shipped = crate::pages::listed()

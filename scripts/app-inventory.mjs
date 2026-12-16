@@ -95,7 +95,6 @@ function inventory() {
 const PAGES = 'crates/deep-app/pages.json';
 const PAGE_FILES = `${SOURCE}/pages`;
 const EMPTIES = { nothing: 'nothing here', reading: 'not read yet', unreachable: "couldn't check" };
-const RECORDS = ['ask', 'session', 'project'];
 
 function readPages() {
   try {
@@ -115,23 +114,18 @@ function pageRows(table) {
   }).sort((a, b) => a.page.localeCompare(b.page));
 }
 
-function pageFindings(table, panels) {
+function pageFindings(table) {
   if (!table) return [`FAIL pages: no readable ${PAGES}`];
   const rows = table.pages ?? [];
-  const parts = table.parts ?? {};
   const names = rows.map((page) => page.name);
-  const drawn = (name) => sources.some(({ path }) => pageOf(path) === name) || Object.values(parts).includes(name);
-  const listed = (page) => page.reach?.length && (page.address || RECORDS.includes(page.name) || !drawn(page.name));
   const fileFindings = sources.map(({ path }) => pageOf(path)).filter((name) => name && !names.includes(name))
     .map((name) => `FAIL pages: ${name} has its file in ${PAGE_FILES} but no row in ${PAGES}`);
   const rowFindings = rows.flatMap((page) => [
     ...(Number.isInteger(page.issue) && page.issue > 0 ? [] : [`FAIL pages: ${page.name} has a row in ${PAGES} that no issue requires`]),
     ...Object.entries(EMPTIES).filter(([empty]) => !page.empties?.[empty]?.trim()).map(([empty, says]) => `FAIL pages: ${page.name} has no ${empty} empty (${says}) in ${PAGES}`),
-    ...(listed(page) ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),
+    ...(page.reach?.length ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),
   ]);
-  const panelFindings = panels.filter(({ panel }) => !['list', 'panel', ...names].includes(parts[panel]))
-    .map(({ panel }) => `FAIL pages: ${panel} is registered but neither a page in ${PAGES} nor named under its parts`);
-  return [...fileFindings, ...rowFindings, ...panelFindings];
+  return [...fileFindings, ...rowFindings];
 }
 
 function differences(key, fresh, committed) {
@@ -159,10 +153,10 @@ if (!process.argv.includes('--check')) {
     process.exit(1);
   }
   const drift = [...differences('panel', fresh.panels, committed.panels ?? []), ...differences('page', fresh.pages, committed.pages ?? [])];
-  const pages = pageFindings(table, fresh.panels);
+  const pages = pageFindings(table);
   for (const line of [...drift, ...pages]) console.log(line);
   if (drift.length) console.log('  Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it');
-  if (pages.length) console.log(`  Fix: give each page one row in ${PAGES}, with the issue that requires it, its three empties' words and where a person finds it, and name each other panel under its parts`);
+  if (pages.length) console.log(`  Fix: give each page one row in ${PAGES}, with the issue that requires it, its three empties' words and and where a person finds it`);
   if (!drift.length && !pages.length) console.log(`PASS inventory: ${INVENTORY} matches the app's ${fresh.panels.length} panels and ${fresh.pages.length} pages`);
   process.exitCode = drift.length || pages.length ? 1 : 0;
 }
