@@ -137,6 +137,18 @@ fn temperature() -> P {
 }
 
 /// What scales a light's power at t (#421): a gain, or the channel whose value is one.
+fn lit_set(name: &'static str) -> P {
+    p(
+        name,
+        COLLECTIONS,
+        "",
+        json!("all"),
+        S,
+        json!("all"),
+        json!("solids"),
+    )
+}
+
 fn flicker() -> P {
     p(
         "flicker",
@@ -608,24 +620,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(false),
             ),
             // What it lights and what shadows it (#446; Light: receivers, casters).
-            p(
-                "receivers",
-                COLLECTIONS,
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("solids"),
-            ),
-            p(
-                "casters",
-                COLLECTIONS,
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("solids"),
-            ),
+            lit_set("receivers"),
+            lit_set("casters"),
         ],
         reads: None,
         fixture: json!({"it": item("light.sun@1", json!({"illuminance": 10_000})), "post": post()}),
@@ -666,24 +662,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(true),
             ),
             flicker(),
-            p(
-                "receivers",
-                COLLECTIONS,
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("solids"),
-            ),
-            p(
-                "casters",
-                COLLECTIONS,
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("solids"),
-            ),
+            lit_set("receivers"),
+            lit_set("casters"),
             p(
                 "distribution",
                 "sha256",
