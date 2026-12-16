@@ -129,8 +129,10 @@ export function unmetWithTheFactorRemoved(c: Calibration): string[] {
   const [e2, e4, e8] = [estimate(FBM2), estimate(FBM4), estimate(FBM8)];
   const missing = [e2, e4, e8].filter((x): x is string => typeof x === 'string');
   const slope: string[] = [];
-  if (missing.length === 0) {
-    const [a, b, d] = [e2, e4, e8] as number[];
+  if (typeof e2 === 'number' && typeof e4 === 'number' && typeof e8 === 'number') {
+    const a = e2;
+    const b = e4;
+    const d = e8;
     const early = b - a;
     const late = d - b;
     if (!(early > 0) || Math.abs(late - 2 * early) > OCTAVE_SLOPE_TOLERANCE * 2 * early) {
