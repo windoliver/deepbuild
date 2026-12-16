@@ -231,6 +231,7 @@ export type Plant =
   | 'any-nonzero-base-exit'
   // #124's: deep_drive launching replicas without the replica lease.
   | 'deep-drive-no-lease'
+  | 'replica-lease-grants-all' | 'play-seeds-from-replica-index'
   // #82's: a stop rule that drops the one send-back of every stop with no work in it, and one that reads every turn a
   // prompt began as an answer.
   | 'no-work-never-sent-back' | 'skips-prompt-turns'
@@ -494,7 +495,7 @@ const PLANTS: readonly string[] = [
   'deep-show-writer-from-payload', 'deep-show-waits-for-app',
   'kinds-op-optional', 'kinds-refusal-as-text', 'kinds-partial-while-loading',
   'silent-deprecated',
-  'deep-drive-no-lease',
+  'deep-drive-no-lease', 'replica-lease-grants-all', 'play-seeds-from-replica-index',
   'no-work-never-sent-back', 'skips-prompt-turns',
   'paseo-delivers-beside-waiter',
   'signature-covers-anything',
