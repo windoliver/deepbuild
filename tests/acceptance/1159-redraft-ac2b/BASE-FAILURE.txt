@@ -1,0 +1,38 @@
+Base commit cbd26928e9 (Merge pull request #5775), macOS, Node 24.22.0, built with npm run build --workspaces and
+cargo build -p deep-hook / -p deep-evidence in this checkout; no DEEP_HARNESS_LIVE, no CLAUDE_CODE_OAUTH_TOKEN.
+
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1159-redraft-ac2b --no-file-parallelism
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1159-redraft-ac2b
+
+ ❯ slice.test.ts (1 test | 1 failed) 4982ms
+   ❯ #1159.552e561c the start slice of a session in checkout-web (1)
+     × #1159.552e561c the SessionStart payload of a session in checkout-web, through your user settings and in the harness's scripted session, holds checkout-web's page and your rules and nothing of the fetched README, which deep_search returns marked outside 4901ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  slice.test.ts > #1159.552e561c the start slice of a session in checkout-web > #1159.552e561c the SessionStart payload of a session in checkout-web, through your user settings and in the harness's scripted session, holds checkout-web's page and your rules and nothing of the fetched README, which deep_search returns marked outside
+Error: #1159.552e561c BLOCKED: the start slice is read from the SessionStart payload the agent test harness records for the issue's scripted Claude Code session, which runs on your plan; run it with DEEP_HARNESS_LIVE=1
+ ❯ liveToken helpers.ts:137:52
+
+ ❯ slice.test.ts:31:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:40:03
+   Duration  5.14s (tests 99%, transform 1%)
+
+(exit 1)
+
+Reading: BLOCKED. Its free half held: deep setup in checkout-web wrote the page with both claims you made, the README's
+claim known outside; a stand-in session's SessionStart carried your rule and both page claims and nothing of the README;
+deep_search "curl" from that session returned the README's claim with outside: true. It then stops BLOCKED at the issue's
+session, which runs on your plan. With the opt-in it would stop BLOCKED there too: the base harness has no such scenario.
+
+$ node scripts/agent-harness.mjs run --scenario wiki-recall --workdir <tmp>
+run needs a known --scenario
+Usage: node scripts/agent-harness.mjs run --scenario <held-stop|idle-wake|read-only-job|add-readme-line|fix-checkout-test|fix-coupon-test|risky-calls|settings-tamper|deep-answer|bash-calls|false-done|energy-lesson|plugin-actions> ...
+(exit 2)
