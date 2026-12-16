@@ -25,7 +25,7 @@ import type { Bot, Outcome, Play, PlayAnswer, PlayRun, PlaytestInput, Span } fro
 /** Runs played at once without a replica lease to ask: two at a time. */
 const AT_ONCE = 2;
 
-export type Replicas = (want: number) => Promise<{ at_once: number; why: string }>;
+type Replicas = (want: number) => Promise<{ at_once: number; why: string }>;
 
 /** Run i's seed: hash(the check's seed, i), the first 8 bytes of SHA-256(seed as u64 LE, i as u32 LE) big-endian, shifted right 11 bits to stay a JSON-safe integer. */
 export function runSeed(seed: number, i: number): number {

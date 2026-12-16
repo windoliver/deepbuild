@@ -172,7 +172,7 @@ export class Replicas {
         const turn = this.o.plant === 'replica-lease-grants-all' && this.playing.size ? this.waiting.findIndex((w) => this.playing.has(w.holder)) : 0;
         if (turn < 0) return;
         const next = this.waiting[turn]!;
-        const got = await this.o.leases().lease({ holder: 'check:play' }, { host: 'local', kind: 'replica', key: next.key }, 'exclusive').catch((error: unknown) => {
+        const got = await this.o.leases().lease({ holder: 'core' }, { host: 'local', kind: 'replica', key: next.key }, 'exclusive').catch((error: unknown) => {
           this.waiting.splice(this.waiting.indexOf(next), 1);
           next.failed(error);
           return undefined;
@@ -197,7 +197,7 @@ export class Replicas {
   }
 
   /**
-   * One deep_drive call. A launch takes the replica lease, refused naming it when the machine runs its two, then
+   * One deep_drive call. A launch takes the replica lease, refused naming it when the machine runs as many as it grants, then
    * starts a deep-drive process for the session; every other call goes to the process the session's launch started,
    * and close ends it. Its lease is released once the process has exited, however it ends.
    */
