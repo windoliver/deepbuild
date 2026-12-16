@@ -1096,6 +1096,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-canvas-vector",
+ "deep-codecs",
  "deep-effects-render",
  "deep-fonts",
  "deep-gpu",

@@ -162,22 +162,44 @@ pub(crate) fn draws_first_camera() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn documents(folder: &Path, into: &mut Vec<PathBuf>) {
+pub(crate) fn ignores_the_rate() -> bool {
+    planted("ignores_the_rate")
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn leaves_insets_out() -> bool {
+    planted("leaves_insets_out")
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn draws_items_at_zero() -> bool {
+    planted("draws_items_at_zero")
+}
+
+#[cfg(target_os = "macos")]
+fn files(folder: &Path, into: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() && entry.file_name() != "node_modules" {
-            documents(&path, into);
-        } else if path.extension().is_some_and(|e| e == "json") {
+            files(&path, into);
+        } else if path.is_file() {
             into.push(path);
         }
     }
 }
 
 #[cfg(target_os = "macos")]
+fn documents(folder: &Path, into: &mut Vec<PathBuf>) {
+    let mut held = Vec::new();
+    files(folder, &mut held);
+    into.extend(held.into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")));
+}
+
+#[cfg(target_os = "macos")]
 fn by_hash(folder: &Path) -> std::collections::BTreeMap<String, PathBuf> {
     use sha2::{Digest, Sha256};
     let mut held = Vec::new();
-    documents(folder, &mut held);
+    files(folder, &mut held);
     let hashed = |file: PathBuf| {
         let bytes = std::fs::read(&file).ok()?;
         Some((format!("{:x}", Sha256::digest(&bytes)), file))

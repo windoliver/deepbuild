@@ -228,6 +228,10 @@
           "spec": "* path=../deep-canvas-cells",
           "why": "Issue #402: the cell grid's emulator and palette, whose screen the app paints row by row in the spike feeding a busy terminal's changes to it."
         },
+        "deep-codecs": {
+          "spec": "* path=../deep-codecs",
+          "why": "Issue #3807: the canvas panel's 3D layer decodes a material's maps through the decode worker, as render-back does; the app's binary serves that worker."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #337: reads the recorded quotes the panels replay; already in gpui-kit's tree."

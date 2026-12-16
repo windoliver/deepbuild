@@ -20,16 +20,72 @@ pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTr
         .collect()
 }
 
-pub(super) fn flat(doc: &Value) -> Option<Map<String, Value>> {
+fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Option<Map<String, Value>> {
     let drawn: std::collections::BTreeSet<String> =
         deep_play::access::draws(doc).into_iter().collect();
     let mut out = doc.as_object()?.clone();
     let items = out.get_mut("items").and_then(Value::as_object_mut)?;
     items.retain(|id, item| {
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-        drawn.contains(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
+        drawn.contains(id) && keep(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
     });
     (!items.is_empty()).then_some(out)
+}
+
+pub(super) fn flat(doc: &Value) -> Option<Map<String, Value>> {
+    let framed = deep_canvas_scene3d::views::framed(doc);
+    only(doc, |id| framed.iter().all(|f| !f.items.contains(id)))
+}
+
+pub(super) type Part = (deep_canvas_scene3d::views::Framed, Map<String, Value>);
+
+pub(super) fn parts(doc: &Value) -> Vec<Part> {
+    let framed = deep_canvas_scene3d::views::framed(doc).into_iter();
+    framed
+        .filter_map(|f| only(doc, |id| f.items.contains(id)).map(|part| (f, part)))
+        .collect()
+}
+
+type Shift = Option<[f64; 2]>;
+
+pub(super) fn laid<'a>(parts: &'a [Part], scene: &Scene) -> Vec<(Shift, &'a Map<String, Value>)> {
+    let origin = |id: &str| scene.overlays.iter().find(|o| o.id == id)?.origin;
+    let at = |(f, part): &'a Part| {
+        let shift = origin(&f.overlay).map(|o| [o[0] - f.corner[0], o[1] - f.corner[1]]);
+        (shift, part)
+    };
+    parts.iter().map(at).collect()
+}
+
+fn over(base: &mut [u8], top: &[u8]) {
+    for (b, t) in (base.as_chunks_mut::<4>().0.iter_mut()).zip(top.as_chunks::<4>().0) {
+        let (ta, ba) = (u32::from(t[3]), u32::from(b[3]));
+        if ta == 255 || (ba == 0 && ta > 0) {
+            *b = *t;
+        } else if ta > 0 {
+            let a = ta * 255 + ba * (255 - ta);
+            for c in 0..3 {
+                let sum = u32::from(t[c]) * ta * 255 + u32::from(b[c]) * ba * (255 - ta);
+                b[c] = ((sum + a / 2) / a) as u8;
+            }
+            b[3] = ((a + 127) / 255) as u8;
+        }
+    }
+}
+
+fn bordered(bgra: &mut [u8], size: [u32; 2], placed: &[deep_canvas_scene3d::views::Placed]) {
+    let [fw, fh] = size.map(i64::from);
+    for p in placed {
+        let [r, g, b] = p.border;
+        let [x0, y0, w, h] = p.rect.map(i64::from);
+        let ring = (x0 - 1..=x0 + w).flat_map(|x| [(x, y0 - 1), (x, y0 + h)]);
+        let sides = (y0..y0 + h).flat_map(|y| [(x0 - 1, y), (x0 + w, y)]);
+        let within = |(x, y): &(i64, i64)| (0..fw).contains(x) && (0..fh).contains(y);
+        for (x, y) in ring.chain(sides).filter(within) {
+            let o = ((y * fw + x) * 4) as usize;
+            bgra[o..o + 4].copy_from_slice(&[b, g, r, 255]);
+        }
+    }
 }
 
 fn picture(
@@ -61,6 +117,10 @@ fn picture(
         .map_err(|u| format!("{}: {}", u.code, u.path))?;
     let px = p.size.map(|v| v.min(u32::from(u16::MAX)) as u16);
     let mut rgba = renderer.raster(&drawn, px, None);
+    #[cfg(feature = "canvas-fixture")]
+    if crate::canvas_fixture::leaves_insets_out() {
+        rgba.fill(0);
+    }
     deep_canvas_scene3d::inset::bleed(&mut rgba, p.size);
     Ok(Texels {
         format: deep_scene3d_render::inset::FORMAT.into(),
@@ -221,26 +281,36 @@ impl Page {
     }
 }
 
+pub(super) type Over<'a> = (
+    &'a [(Shift, &'a Map<String, Value>)],
+    &'a [deep_canvas_scene3d::views::Placed],
+);
+
 fn draw_items(
     page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
     kept: &mut Option<(u64, Arc<RenderImage>)>,
     (flat, program, state, look, read_assemblies): Shown<'_>,
+    (laid, placed): Over<'_>,
     (t, size): (i64, [u32; 2]),
     evidence: &std::path::Path,
 ) -> Result<Option<Arc<RenderImage>>, Reason> {
-    let Some(flat) = flat else {
+    if flat.is_none() && laid.is_empty() && placed.is_empty() {
         *kept = None;
         return Ok(None);
-    };
-    let items = deep_canvas_motion::eval::items(flat, program, state);
-    let mut shown = deep_canvas_motion::eval::shown_values(flat, program, state);
+    }
+    let base = Map::new();
+    let items = deep_canvas_motion::eval::items(flat.as_ref().unwrap_or(&base), program, state);
+    let mut shown =
+        deep_canvas_motion::eval::shown_values(flat.as_ref().unwrap_or(&base), program, state);
     if let Some(turns) = shown.get_mut("assemblies").and_then(Value::as_object_mut) {
         turns.retain(|id, _| read_assemblies.contains(id));
     }
-    let plain = items
-        .values()
-        .all(|item| item.pointer("/params/paint/fill/noise").is_none());
+    let plain = laid.is_empty()
+        && placed.is_empty()
+        && items
+            .values()
+            .all(|item| item.pointer("/params/paint/fill/noise").is_none());
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
@@ -249,23 +319,44 @@ fn draw_items(
         size,
     )
         .hash(&mut hasher);
+    for (shift, part) in laid {
+        let moved = deep_canvas_motion::eval::items(part, program, state);
+        (Value::from(moved), shift.map(|at| at.map(f64::to_bits))).hash(&mut hasher);
+    }
+    (placed.iter().map(|p| (p.rect, p.border))).for_each(|p| p.hash(&mut hasher));
     let key = hasher.finish();
     if let Some((_, image)) = kept.as_ref().filter(|(k, _)| *k == key) {
         return Ok(Some(image.clone()));
     }
-    let drawn = renderer
-        .prepare_typed(
-            flat,
-            t,
-            (&look.look.roles, &look.ty),
-            look.status.as_ref(),
-            &Record::default(),
-            evidence,
-        )
-        .map_err(|u| format!("{}: {}", u.code, u.path))?;
+    let mut prepare = |map: &Map<String, Value>| {
+        renderer
+            .prepare_typed(
+                map,
+                t,
+                (&look.look.roles, &look.ty),
+                look.status.as_ref(),
+                &Record::default(),
+                evidence,
+            )
+            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))
+    };
+    let drawn = flat.as_ref().map(&mut prepare).transpose()?;
+    let visible = laid.iter().filter_map(|(shift, part)| Some(((*shift)?, part)));
+    let parts = visible.map(|(shift, part)| Ok((shift, prepare(part)?)));
+    let parts = parts.collect::<Result<Vec<_>, Reason>>()?;
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
     let previous = kept.as_ref().and_then(|(_, image)| image.as_bytes(0));
-    let bgra = page.paint(renderer, drawn, px, previous, plain);
+    let mut bgra = match drawn {
+        Some(drawn) => page.paint(renderer, drawn, px, previous, plain),
+        None => vec![0; (size[0] as usize) * (size[1] as usize) * 4],
+    };
+    for (shift, mut part) in parts {
+        let at = part.view.unwrap_or_default().then_translate((shift[0], shift[1]).into());
+        part.view = Some(at.then_scale(1.0 / part.scale(px)));
+        let top = page.raster(renderer, &part, px);
+        over(&mut bgra, &top);
+    }
+    bordered(&mut bgra, size, placed);
     let picture = image::RgbaImage::from_raw(size[0], size[1], bgra)
         .ok_or("out_of_range: the 2D items' picture")?;
     let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
@@ -289,6 +380,7 @@ impl Painter {
         scene: &mut Scene,
         state: &State,
         at: (i64, [u32; 2]),
+        placed: &[deep_canvas_scene3d::views::Placed],
         evidence: &std::path::Path,
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let Painter {
@@ -303,16 +395,19 @@ impl Painter {
             look,
             items: flat,
             read_assemblies,
+            parts,
             ..
         } = held;
         let shown = (flat, program, state, look, read_assemblies);
+        let laid = laid(parts, scene);
+        let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
             draw_pictures(drawer, pictures, held, scene, evidence)?;
-            return draw_items(page, renderer, items, shown, at, evidence);
+            return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
-            let drawn =
-                threads.spawn(move || draw_items(page, renderer, items, shown, at, evidence));
+            let drawn = threads
+                .spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
             let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
             let drawn = drawn
                 .join()
@@ -343,6 +438,7 @@ impl Painter {
             &mut self.renderer,
             &mut self.items,
             shown,
+            (&[], &[]),
             (t, size),
             evidence,
         )
