@@ -10,5 +10,23 @@
     "bytes": 217820,
     "sha256": "efa1a28d62b3a85adbaee0ffa3ef5f536ccc3574b6697f01b2a45efdc2a3d18b",
     "commit": "5443c8f6f461c28b81bddbe96652c0c2abae83c8"
+  },
+  {
+    "name": "first-launch-s-z-difference.png",
+    "bytes": 93543,
+    "sha256": "ffa00e8f353fc3a559b9a1b7cd9e3fa8c31d05f4e9e589e050c1c832df7bf18c",
+    "commit": "99f91da23f65b6e98a76e7f930ef2d4af5d7b2a3"
+  },
+  {
+    "name": "lesson-film-s-z-difference-still.png",
+    "bytes": 347269,
+    "sha256": "885b875f5a69d912ce7ccdf4720c8ea4664de2ce984294ba433e5c298f84523d",
+    "commit": "99f91da23f65b6e98a76e7f930ef2d4af5d7b2a3"
+  },
+  {
+    "name": "lesson-film-s-z-difference.mp4",
+    "bytes": 598788,
+    "sha256": "8b5870ab86cdfbef5f05e9a5de5b1f8892e617d9aa44f5330a02049dd013cfef",
+    "commit": "99f91da23f65b6e98a76e7f930ef2d4af5d7b2a3"
   }
 ]
