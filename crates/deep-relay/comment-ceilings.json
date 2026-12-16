@@ -4,7 +4,7 @@
   "crates/deep-relay/src/direct.rs": 18,
   "crates/deep-relay/src/lib.rs": 2,
   "crates/deep-relay/src/macos.rs": 27,
-  "crates/deep-relay/src/relay.rs": 45,
+  "crates/deep-relay/src/relay.rs": 43,
   "crates/deep-relay/src/suite.rs": 49,
   "crates/deep-relay/src/wire.rs": 20
 }
