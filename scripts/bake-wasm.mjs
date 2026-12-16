@@ -9,7 +9,7 @@ const target = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TA
 const env = { ...process.env, CARGO_INCREMENTAL: '0' };
 for (const k of Object.keys(env)) if (/^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_\w+_RUSTFLAGS)$/.test(k)) delete env[k];
 
-const build = spawnSync('cargo', ['rustc', '--locked', '--release', '-p', 'deep-bake', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
+const build = spawnSync('cargo', ['rustc', '--locked', '--profile', 'dist', '-p', 'deep-bake', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
   cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
 });
 if (build.status !== 0) {
@@ -17,5 +17,5 @@ if (build.status !== 0) {
   process.exit(1);
 }
 const out = join(root, 'packages/jobs/bake/tool/bake.wasm');
-copyFileSync(join(target, TARGET, 'release', 'deep_bake.wasm'), out);
+copyFileSync(join(target, TARGET, 'dist', 'deep_bake.wasm'), out);
 console.log(`${out} ${statSync(out).size} bytes`);

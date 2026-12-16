@@ -33,9 +33,9 @@ web-time = "=1.1.0"
 # Issue #2738 (from #425): a proxy band's mesh, simplified once per content key where a scene is
 # drawn, so scene3d, and deep-physics through it, links no C++.
 meshopt = "0.7"
+serde_json = "1"
 
 [dev-dependencies]
-serde_json = "1"
 # Issue #1997: AC4's blind check test seals the core with the motion module, as the scene3d profile does.
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 sha2 = "0.10"
@@ -235,3 +235,8 @@ path = "../../tests/acceptance/1562/prepare_alloc.rs"
 [[test]]
 name = "acceptance_1562_prepare_alloc_twin"
 path = "../../tests/acceptance/1562/prepare_alloc_twin.rs"
+
+# Issue #4402: the acceptance tests, written blind in tests/acceptance/4402 (README there).
+[[test]]
+name = "acceptance_4402_packed"
+path = "../../tests/acceptance/4402/packed.rs"

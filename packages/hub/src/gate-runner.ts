@@ -172,7 +172,8 @@ export class GateRunner {
       record = { ...record, mask: null, ...(base ? { outcome: record.failures.length ? 'failed' : 'passed' } : { outcome: 'passed', failures: [] }) };
     }
     // The verdict engine reads the output's digests, and a send-back the tail outputOf shows: the rest is the store's.
-    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}) });
+    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}),
+      ...(record.cause ? { cause: record.cause.cause === 'signal' ? { cause: 'signal' as const, key: record.cause.key } : { cause: record.cause.cause } } : {}) });
     this.recent.add(run);
     for (const oldest of this.recent) { if (this.recent.size <= RECORDS_KEPT) break; this.recent.delete(oldest); this.unkeep(oldest); }
     return record;
@@ -513,6 +514,7 @@ export class GateRunner {
         return {
           check: e.check.check, command: e.check.command, source: mine.length || unread ? 'own' as const : e.check.source ?? 'definition' as const, covers: [...e.check.covers], depth: e.check.depth,
           ...(needed !== undefined && !bare?.counts ? { needed } : {}), ...(e.check.min_tests !== undefined ? { min_tests: e.check.min_tests } : {}),
+          ...(e.check.deadline_ms !== undefined ? { deadline: `${e.check.deadline_ms / 1000} s` } : {}),
           runs: bare?.counts ? [bare.counts] : runs,
           ...(base ? { base } : {}),
           // Running while going, queued or waiting on another session's run; ended once runs exist or its key's result is read, and none goes; never
@@ -976,11 +978,14 @@ export class GateRunner {
     return (run ? this.records.get(run)?.output.stdout : undefined) ?? '';
   }
   /** The claim's checks as they stand: each check's result as the verdict engine judges its runs, whether it can send the claim back, and the slow checks still to start. */
-  standing(claim: string): { check: string; lane: 'fast' | 'slow'; result: Result; stale: boolean; holds: boolean; covers: string[] }[] {
+  standing(claim: string): { check: string; lane: 'fast' | 'slow'; result: Result; stale: boolean; holds: boolean; covers: string[]; smallest: string | null }[] {
     const c = this.claimOf(claim);
     if (!c) return [];
     const v = this.verdictOf(claim);
-    return [...c.entries.values()].map((e) => ({ check: e.check.check, lane: e.lane, result: v?.checks.find((x) => x.check === e.check.check)?.outcome ?? 'pending', stale: e.stale, holds: e.check.holds !== false, covers: [...e.check.covers] }));
+    return [...c.entries.values()].map((e) => ({
+      check: e.check.check, lane: e.lane, result: v?.checks.find((x) => x.check === e.check.check)?.outcome ?? 'pending', stale: e.stale, holds: e.check.holds !== false, covers: [...e.check.covers],
+      smallest: v?.send_backs.find((b) => b.checks.includes(e.check.check))?.smallest ?? null,
+    }));
   }
 
   /**

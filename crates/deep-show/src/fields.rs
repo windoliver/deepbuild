@@ -27,6 +27,8 @@ use crate::hub::Hub;
 use crate::played::class_of;
 use crate::points::Gesture;
 
+pub(crate) mod pad;
+
 /// What a panel holds of its text and scroll controls, all viewer state.
 #[derive(Default)]
 pub(crate) struct Viewer {
@@ -36,6 +38,7 @@ pub(crate) struct Viewer {
     steps: BTreeMap<String, Steps>,
     /// Where the trackpad gesture under way goes.
     router: Router,
+    pads: BTreeMap<String, pad::Grid>,
 }
 
 /// The document's controls of `kind`.
@@ -231,6 +234,9 @@ impl Hub<'_> {
         g: &Gesture,
         serial: u64,
     ) -> Result<(bool, Vec<Value>), Value> {
+        if matches!(event, Event::Pad) {
+            return self.pad_input(panel, doc, id, g, serial);
+        }
         let Some(spec) = TextSpec::of(c) else {
             return Ok((false, Vec::new()));
         };
@@ -294,6 +300,13 @@ impl Hub<'_> {
             }
             _ => (false, Did::Edited),
         };
+        let leaves = matches!(event, Event::Key { key, .. } if key == "Tab")
+            || (matches!(event, Event::Down { .. }) && !on_field);
+        if leaves || matches!(did, Did::Commit(_) | Did::Discarded) {
+            if let Some(s) = self.scopes.get_mut(panel) {
+                s.fields.pads.remove(id);
+            }
+        }
         let mut appended = Vec::new();
         // #297: a commit the range refuses (a blank name among them) writes nothing.
         let did = match did {
@@ -509,6 +522,7 @@ impl Hub<'_> {
                 (id.clone(), text)
             })
             .collect();
+        let pad_items = self.pad_items(panel, form);
         let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
@@ -542,6 +556,9 @@ impl Hub<'_> {
                     "params": {"text": text, "font": "mono", "size": 12, "box": {"w": b[2] - 12.0, "h": b[3] - 12.0}}}),
                 );
             }
+        }
+        for (id, item) in pad_items {
+            put(id, item);
         }
     }
 }

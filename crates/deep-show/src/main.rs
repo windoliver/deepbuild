@@ -1034,7 +1034,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                     Some(placement::Display {
                         uuid: d.get("uuid")?.as_str()?.to_string(),
                         bounds: rect(d.get("bounds"))?,
-                        // At least one flick per frame.
                         refresh_hz: d
                             .get("refresh_hz")?
                             .as_i64()
@@ -1171,15 +1170,15 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_export::lottie::PLANTED.contains(p)
                 || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p) || *p == input::VIEW_SKIPS_INSTANCES
                 // #540's in the input module's point control and scene3d's pointer math.
-                || deep_canvas_input::point::PLANTED.contains(p)
+                || deep_canvas_input::point::PLANTED.contains(p) || *p == query::FRAME_SKIPS_NEEDED_OP
                 // #542's in the text field and the scroll control's router.
-                || deep_canvas_input::text::PLANTED.contains(p)
+                || deep_canvas_input::text::PLANTED.contains(p) || fields::pad::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
-                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
+                || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST || *p == deep_canvas_marks::in_place::SKIPS_TIMED
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
                 || deep_net::Planted::named(p).is_some()
@@ -1199,7 +1198,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);
@@ -1237,6 +1236,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reply_without_digest" => Planted::ReplyWithoutDigest,
                 "reads_wasm_bytes" => Planted::ReadsWasmBytes,
                 "start_on_at_first_frame" => Planted::StartOnAtFirstFrame,
+                "prove_reads_current_choice" => Planted::ProveReadsCurrentChoice,
+                "hatch_seed_follows_playback" => Planted::HatchSeedFollowsPlayback,
                 "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
                 "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
                 "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
@@ -1308,6 +1309,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
                 "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "render_back_draws_unplayed" => Planted::RenderBackDrawsUnplayed,
                 "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
                 "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,
@@ -1869,7 +1871,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
         ]);
     }
     if set >= BuildSet::R2 {
-        // Issue #402: the cell grid, on the text module.
         out.push(deep_canvas_cells::module::module());
         // Issue #421: `test-scene3d-tie-by-order` holds the planted implementation in its place.
         #[cfg(feature = "test-scene3d-tie-by-order")]

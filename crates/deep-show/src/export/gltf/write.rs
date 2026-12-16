@@ -332,7 +332,12 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
                 false,
             );
             let s = b.floats(3, rows.iter().flat_map(|r| r.s).collect(), false);
-            node["extensions"] = json!({"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": t, "ROTATION": r, "SCALE": s}}});
+            let mut attributes = json!({"TRANSLATION": t, "ROTATION": r, "SCALE": s});
+            for (name, width, values) in &n.attrs {
+                attributes[super::attrs::instance_attribute(name)] =
+                    json!(b.floats(*width, values.clone(), false));
+            }
+            node["extensions"] = json!({"EXT_mesh_gpu_instancing": {"attributes": attributes}});
         }
         nodes.push(node);
     }

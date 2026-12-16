@@ -124,6 +124,8 @@ pub enum Guard {
     WebRequestsAdapterLimits,
     /// #172: the web player writes a fragment `control.<ID>=<value>` as an input entry.
     WebFragmentWritesEntry,
+    WebViewPushesHistory,
+    WebViewSetsControl,
     /// #1041: the web player keys its saves by the page's origin alone.
     WebSavesKeyedByOrigin,
     /// #1041: the web player never asks the browser to keep the origin's storage persistent.
@@ -292,6 +294,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_probe_test_variant" => Planted::Export(G::WebProbeTestVariant),
         "web_requests_adapter_limits" => Planted::Export(G::WebRequestsAdapterLimits),
         "web_fragment_writes_entry" => Planted::Export(G::WebFragmentWritesEntry),
+        "web_view_pushes_history" => Planted::Export(G::WebViewPushesHistory),
+        "web_view_sets_control" => Planted::Export(G::WebViewSetsControl),
         "web_saves_keyed_by_origin" => Planted::Export(G::WebSavesKeyedByOrigin),
         "web_saves_never_ask_persistence" => Planted::Export(G::WebSavesNeverAskPersistence),
         "web_carry_import_skips_hash" => Planted::Export(G::WebCarryImportSkipsHash),

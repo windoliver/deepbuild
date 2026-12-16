@@ -511,7 +511,7 @@ impl Hub<'_> {
 
     /// `physics_bake` (#522): the bake of world `b.world` of the document `b.doc` presents, over
     /// its transport's span in its scene, on the core's input track `b.track` with every entry a
-    /// canvas module fires: its key, steps, step hashes and the entries it keeps.
+    /// canvas module fires: its key, steps, step hashes, bodies, occurrences and kept entries.
     pub(crate) fn physics_bake(&self, b: &Bake) -> Value {
         self.physics_bake_read(b, Series::None)
     }
@@ -585,7 +585,9 @@ impl Hub<'_> {
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
                           "track": derive::track_of(&kept), "read": []});
         match series {
-            Series::None => {}
+            Series::None => {
+                call.as_object_mut().map(|c| c.remove("read"));
+            }
             Series::All => {
                 call.as_object_mut().map(|c| c.remove("read"));
                 call["values"] = json!(true);
@@ -640,7 +642,10 @@ impl Hub<'_> {
             }
         }
         match series {
-            Series::None => {}
+            Series::None => {
+                out["bodies"] = reply["bodies"].clone();
+                out["occurrences"] = reply["occurrences"].clone();
+            }
             Series::All => {
                 out["bodies"] = reply["bodies"].clone();
                 out["occurrences"] = reply["occurrences"].clone();
@@ -771,9 +776,10 @@ impl Hub<'_> {
     pub(crate) fn with_outputs(&self, doc: &str, document: &Value) -> Value {
         let mut out = document.clone();
         let form = self.forms.get(doc);
-        let channels = form.and_then(|f| f.get("channels"));
-        if let (Some(channels), Some(map)) = (channels, out.as_object_mut()) {
-            map.insert("channels".into(), channels.clone());
+        for key in ["channels", "occurrences"] {
+            if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
+                map.insert(key.into(), held.clone());
+            }
         }
         // #524: and the arrays its skins draw from, which the frame writes at its own time.
         let skins = form.filter(|f| deep_canvas_physics::skin::writes(f));

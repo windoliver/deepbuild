@@ -1259,7 +1259,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
 // The light a transmissive part lets through at a pixel (#428; KHR_materials_transmission,
 // _volume and _dispersion, as the glTF Sample Viewer draws them): the view ray refracted at
 // `ior` through the part's thickness (times its scale), the opaque scene's copy read where it
-// leaves, trilinearly at level log2(its larger side) × roughness × clamp(2·ior − 2, 0, 1),
+// leaves, blurred by `frosted` at level log2(its larger side) × roughness × clamp(2·ior − 2, 0, 1),
 // attenuated by Beer-Lambert along that path, times what the surface's Fresnel at n·v lets in
 // (its film's by weight) and base color on its dielectric share; with dispersion, at each channel's IOR.
 fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32> {
@@ -1267,7 +1267,7 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
     let sigma = lobe(s.k, 4u).rgb;
     let size = vec2<f32>(textureDimensions(opaque));
     let rough = select(clamp(s.rough, 0.0, 1.0), 0.0, planted(P_ROUGHNESS_IGNORED));
-    let lod = log2(max(size.x, size.y)) * rough * clamp(t3.y * 2.0 - 2.0, 0.0, 1.0);
+    let lod = mip_level(log2(max(size.x, size.y)) * rough * clamp(t3.y * 2.0 - 2.0, 0.0, 1.0));
     let spread = select((t3.y - 1.0) * 0.025 * t3.z, 0.0, planted(P_DISPERSION_ONCE));
     let thickness = t3.w;
     let path = select(thickness, 0.02, planted(P_ABSORPTION_FIXED));
@@ -1284,7 +1284,7 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
                 uv = (exit.xy / exit.w) * vec2<f32>(0.5, -0.5) + 0.5;
             }
         }
-        let seen = textureSampleLevel(opaque, env_sampler, uv, lod).rgb;
+        let seen = frosted(uv, lod);
         if channels == 1u {
             out = seen;
         } else {
@@ -1597,14 +1597,14 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
-    if lights.soft.x > 1.5 {
-        return cascade_pcss(i, p, n, t, size, px, curved);
+    if !CLEAR_CUT && lights.soft.x > 1.5 {
+        return sun_pcss(i, p, n, t, size, px, curved);
     }
     if !curved {
-        return receiver_plane_filter(i, t, n, size, lights.soft.x > 0.5);
+        return receiver_plane_filter(i, t, n, size, !CLEAR_CUT && lights.soft.x > 0.5);
     }
     let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
-    if lights.soft.x > 0.5 {
+    if !CLEAR_CUT && lights.soft.x > 0.5 {
         return castano(shadow_map, t.uv, z, i32(i), size);
     }
     // Four bilinear comparisons half a texel apart: a 3 × 3 texel tent.
@@ -2108,7 +2108,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         }
         var add = vec3<f32>(0.0);
         let table = u32(li.up.w) & 31u;
-        if li.pos.w > 2.5 {
+        if !CLEAR_CUT && li.pos.w > 2.5 {
             add = area_light(li, in.world, n, v, s, a2, dfg_v) * filter_at(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
             if table > 0u {
                 let w = normalize(in.world - li.pos.xyz);
@@ -2140,7 +2140,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             tint = sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
-        if local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
+        if !CLEAR_CUT && local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
             lit = local_lit(lights.locals[local - 1u], in.world, n, curved, in.pos.xy);
         }
         if catches {
@@ -2324,7 +2324,7 @@ fn share(in: MeshOut, front: bool, keyed: bool) -> Share {
 }
 
 // `keyed`: with no light, no sky and no environment, a material takes the view's own key light, as
-// a solid without a material does; only a material operator's solid asks for it (#429).
+// a solid without a material does; a material operator's solid asks for it (#429), as a drawing does.
 fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, keyed: bool) -> Targets {
     var in = in0;
     // A terrain tile shades from its plate's full-detail normals at every level (#2017).
@@ -2349,7 +2349,8 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
     if cut && cut_hides(in.world) {
         discard;
     }
-    if cut && (frame.cut_info.z & 1u) != 0u && front == ((in.flags & MIRRORED) != 0u) {
+    let opaque_part = (in.flags & MATERIAL) == 0u || ((in.flags >> 7u) & 3u) < 2u;
+    if cut && opaque_part && (frame.cut_info.z & 1u) != 0u && front == ((in.flags & MIRRORED) != 0u) {
         let c = cap_at(in.world);
         if c.w < 0.0 {
             discard;
@@ -2427,8 +2428,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         if (in.flags & CATCH) != 0u {
             return targets(vec4<f32>(0.0, 0.0, 0.0, d.removed * alpha * in.base.w), in.pick);
         }
-        // A part with a light response takes no key light: its responses answer for its light.
-        if keyed && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
+        if (keyed || frame.up.w > 0.5) && lights.count.x == 0u && lights.fill.x < 0.5 && frame.sky_top.w <= 0.0 && env.k.x <= 0.0 && !HAS_LIGHT && !HAS_AMBIENT {
             let key = 0.45 * occlusion(in.pos.xy, in.world, normalize(in.normal), s.base) + 0.55 * max(dot(facing, frame.light.xyz), 0.0);
             let unlit = fogged(adjusted(s.base * key + in.emission.rgb, in.op.w), in.world);
             return targets(see_through(unlit, alpha, mode), in.pick);

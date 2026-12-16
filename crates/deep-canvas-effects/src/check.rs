@@ -38,9 +38,14 @@ pub fn max_fetches(kind: Kind) -> u32 {
     }
 }
 
-/// ns per unit of op weight and per fetch, on the reference Mac (estimates until calibrated).
-pub const NS_PER_UNIT: f64 = 0.0002;
-pub const NS_PER_FETCH: f64 = 0.003;
+/// ns on the reference Mac per op weight unit, fetch, byte a pass writes and compute element run.
+pub const NS_PER_UNIT: f64 = 0.000002;
+pub const NS_PER_FETCH: f64 = 0.00235;
+pub const NS_PER_BYTE: f64 = 0.00148;
+pub const PASS_BYTES_PER_PX: f64 = 8.0;
+pub const NS_PER_ELEMENT_RUN: f64 = 0.0143;
+pub const FBM_OCTAVES_AT_FULL_SPEED: u32 = 2;
+pub const FBM_LATER_OCTAVE_FACTOR: f64 = 3.6;
 
 /// An operator that passed: its steps in evaluation order with every value's type, its class
 /// and its estimate.
@@ -357,25 +362,6 @@ pub fn cell_fields(s: &Step) -> Result<(f64, deep_canvas::steps::Metric), String
             .ok_or("metric is euclidean, manhattan or chebyshev")?,
     };
     Ok((jitter, metric))
-}
-
-/// A `homography@1`'s literal quad: four finite `[x, y]` corners, in the unit square's order
-/// (0, 0), (1, 0), (1, 1), (0, 1).
-pub fn quad_of(v: &Value) -> Result<[[f64; 2]; 4], String> {
-    let corners: Vec<[f64; 2]> = v
-        .as_array()
-        .filter(|a| a.len() == 4)
-        .ok_or("quad is four [x, y] corners")?
-        .iter()
-        .map(|p| {
-            p.as_array()
-                .filter(|a| a.len() == 2)
-                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-                .filter(|p| p.iter().all(|x| x.is_finite()))
-                .ok_or("quad is four [x, y] corners")
-        })
-        .collect::<Result<_, _>>()?;
-    Ok([corners[0], corners[1], corners[2], corners[3]])
 }
 
 fn pick_lane(c: char) -> Option<u8> {
@@ -1578,6 +1564,8 @@ mod inner;
 pub use inner::*;
 mod layers;
 mod procedural;
+mod quad;
+pub use quad::quad_of;
 
 /// Reads and checks an operator's JSON.
 pub fn read_and_check(v: &Value) -> Result<Checked, Vec<Issue>> {

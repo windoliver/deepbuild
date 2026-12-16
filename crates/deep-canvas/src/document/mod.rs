@@ -33,14 +33,15 @@ mod requires;
 mod rows;
 mod rules;
 mod shape;
+mod touched;
 mod transform;
 pub mod variants;
 
 use serde_json::{json, Map, Value};
 
 pub use apply::{
-    apply, apply_ops, rollback, store_migrations, touched, touched_in, writer_layer, ApplyResult,
-    Patched, Refused, Writing,
+    apply, apply_ops, rollback, store_migrations, writer_layer, ApplyResult, Patched, Refused,
+    Writing,
 };
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
@@ -56,6 +57,7 @@ pub use referrers::Referrers;
 pub use requires::{derived_kinds, write_required_kinds};
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE};
 pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
+pub use touched::{touched, touched_in};
 
 /// The check kind every issue here is raised by.
 pub const CHECK: &str = "document.validate";
@@ -232,6 +234,11 @@ pub const ITEM_OPTIONAL_FIELDS: &[&str] = &[
     "at",
     "adjust",
     "broken_out",
+    "material",
+    "cast_shadow",
+    "receive_shadow",
+    "tone",
+    "halo",
 ];
 
 /// An item's color adjustments (Item and kind: adjust), each a channel; `invert` a bool one.
@@ -566,7 +573,7 @@ pub fn fix_for(code: &str) -> String {
         "bad_rate" => "Use a rate whose frame or sample is a whole number of flicks: 60/1, 30000/1001 or 8/1 fps, 48000 or 44100 Hz.",
         "bound_typed_over" => "Leave a bound value's text empty; its reading shows there.",
         "number_unsourced" => {
-            "Bind the number to a reading with a bound value, or compute it in the document."
+            "Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."
         }
         "status_color_unbound" => {
             "Bind the paint slot to a verdict, run, ask or session with a status binding."

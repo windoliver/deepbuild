@@ -192,6 +192,18 @@
     },
     "crates/deep-app/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #687: the input module the 3D view seals, so a lesson's press controls load."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #687: the vector module the 3D view seals, so a document whose 2D items hold vector@1 loads."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #687: rasters a 3D document's 2D items, its cards and control bar, over the GPU-layer view."
+        },
         "deep-scene3d-render": {
           "spec": "* path=../deep-scene3d-render",
           "why": "Issue #2494: scene3d's render module draws a 3D writer layer into the canvas panel's GPU-layer view. Issue #177's hdr-fixture build draws through it too."
@@ -1064,6 +1076,10 @@
     },
     "crates/deep-hook/Cargo.toml": {
       "dependencies": {
+        "base64": {
+          "spec": "^0.22",
+          "why": "Issue #687 uses MCP image blocks to show agents the PNGs returned by deep_show. The workspace already uses base64 for deep-logic."
+        },
         "deep-contracts": {
           "spec": "* path=../deep-contracts",
           "why": "Issue #16: the hook's JSON read and written by the contracts' own parser and RFC 8785 printer, the Rust side of the wire it shares with the hub."
@@ -1100,13 +1116,13 @@
     },
     "crates/deep-text-render/Cargo.toml": {
       "dependencies": {
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #390: the headless app context the render draws in, built once beside the replica."
-        },
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #390: the font roles a label names."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #1902: turns deep-shell's captures into the PNGs the render writes, now that the headless context comes from deep-shell without the replica."
         },
         "deep-shell": {
           "spec": "* path=../deep-shell",
@@ -1323,10 +1339,6 @@
         "deep-codecs": {
           "spec": "* path=../deep-codecs",
           "why": "Issue #499: a video item's frames, decoded in a decode worker and converted by the probe's matrix and range."
-        },
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #391: the headless app context the view draws in, as deep-text-render uses it. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
         },
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
@@ -2214,16 +2226,16 @@
           "spec": "^0.7",
           "why": "Issue #2738 (from #425): a proxy band's mesh, simplified once per content key where a scene is drawn, so scene3d links no C++; already in the tree."
         },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1071: the paint.layer@1 engine, moved here from deep-gpu-layer so every scene3d frame draws paint, reads its stamp rows and reports its rows as JSON; already in the tree, and a dev-dependency here before."
+        },
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       },
       "dev-dependencies": {
-        "serde_json": {
-          "spec": "^1",
-          "why": "Issue #386: the renderer's tests build their scene documents as JSON; already in the tree."
-        },
         "naga": {
           "spec": "^30",
           "why": "Issue #464: a unit test parses and validates the print pass's WGSL; already in the tree."
@@ -2770,9 +2782,9 @@
           "spec": "^1",
           "why": "Issue #309: reading the relay's certificate and key and a copy's trusted authorities from PEM; already in the lockfile."
         },
-        "tungstenite": {
-          "spec": "^0.29",
-          "why": "Issue #309: the WebSocket relay@1 rides on over https, so a browser's web player can speak it too; already in the lockfile."
+        "ring": {
+          "spec": "^0.17",
+          "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
         }
       }
     },
@@ -3168,6 +3180,10 @@
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
         },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #3991: a shell list's rows scroll and follow focus through ui.scroll@1's own offset math; Issue #557's blind keyboard_crawler test also records a person's D press through the input module."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #531: the core's step length for a logic item's step rate."
@@ -3238,10 +3254,6 @@
         }
       },
       "dev-dependencies": {
-        "deep-canvas-input": {
-          "spec": "* path=../deep-canvas-input",
-          "why": "Issue #557: its blind keyboard_crawler test records a person's D press through the input module, to compare with a bot's entry byte for byte."
-        },
         "wasm-encoder": {
           "spec": "=0.258.3",
           "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
@@ -3379,6 +3391,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #220: the job's params in and its SVG, probe or failure out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "tests/acceptance/2099/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #2099's blind suite: its own assembler for the fixtures, #534's renamed, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #2099's blind suite: validates each fixture module before it is written."
         }
       }
     },
@@ -3746,6 +3770,10 @@
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
         },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #687: a canvas module the web player seals and carries, so it plays a pop-up spread as the app does."
+        },
         "deep-canvas-sandbox": {
           "spec": "* path=../deep-canvas-sandbox",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
@@ -3893,6 +3921,10 @@
         "deep-canvas-physics": {
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #172: read to make a document's played form, the same in the app and the web player."
+        },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #687: a pop-up spread lowered to slabs at a frame's time, the same in the app and the web player."
         },
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",

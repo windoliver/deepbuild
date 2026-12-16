@@ -703,13 +703,23 @@ impl Hub<'_> {
                 let mut s = self.new_session(&drawn);
                 s.load(&mut self.sched, &drawn);
                 let view = default_view(&drawn);
+                let arrays = match self.scenario.module_planted.as_deref() {
+                    Some(FRAME_SKIPS_NEEDED_OP) => Some(vec!["core.lowered", "motion.program"]),
+                    _ => arrays_read(&q.paths),
+                };
+                let arrays = arrays.filter(|_| times.len() > 1);
                 for t in &times {
-                    s.frame(&mut self.sched, *t, &view);
+                    match &arrays {
+                        Some(arrays) => s.frame_reading(&mut self.sched, *t, &view, arrays),
+                        None => s.frame(&mut self.sched, *t, &view),
+                    };
                     read_all(self, &s, *t, &mut reads);
                 }
-                if times.len() > 1 {
-                    s.frame(&mut self.sched, times[0], &view);
-                }
+                match &arrays {
+                    Some(arrays) => s.frame_reading(&mut self.sched, times[0], &view, arrays),
+                    None if times.len() > 1 => s.frame(&mut self.sched, times[0], &view),
+                    None => 0,
+                };
                 first = Some(s);
             }
         }
@@ -1222,6 +1232,24 @@ impl Hub<'_> {
 /// The value the document as written holds at a path.
 fn held_at(doc: &Value, path: &str) -> Option<Value> {
     at_field(doc, path).filter(|v| !v.is_null()).cloned()
+}
+
+pub(crate) const FRAME_SKIPS_NEEDED_OP: &str = "frame_skips_needed_op";
+
+fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
+    let mut arrays = vec!["core.fields", "core.transform", "motion.program"];
+    for path in paths {
+        if path.starts_with("buses/") {
+            continue;
+        }
+        let (_, field) = item_path(path)?;
+        if field == "bounds" {
+            arrays.extend(["marks2d.at", "core.world"]);
+        } else if field.starts_with("modifiers/") {
+            arrays.push("scene3d.stack");
+        }
+    }
+    Some(arrays)
 }
 
 /// A recipe default a read took: the read's path is an instance's param its document leaves out.

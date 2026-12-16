@@ -24,10 +24,7 @@ pub use replica::{
     Seen, Slot, Source, Step,
 };
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::path::{Path, PathBuf};
 
 use deep_app::{
     events::{inbox, Fixture},
@@ -55,11 +52,7 @@ pub fn headless_context() -> HeadlessAppContext {
 pub fn headless_context_with(
     renderer: impl Fn() -> Result<Option<Offscreen>, String> + 'static,
 ) -> HeadlessAppContext {
-    let mut cx = HeadlessAppContext::with_platform(
-        deep_shell::ui::platform::current_platform(true).text_system(),
-        Arc::new(()),
-        renderer,
-    );
+    let mut cx = deep_shell::ui::headless_context_with(renderer);
     cx.update(|cx| {
         deep_app::init(cx);
         // The replica draws as a Mac with Reduce Motion off, whatever this Mac's setting, unless asked (#1436).
@@ -68,10 +61,7 @@ pub fn headless_context_with(
     cx
 }
 
-pub fn picture(shot: deep_shell::ui::Screenshot) -> image::RgbaImage {
-    let (w, h) = shot.dimensions();
-    image::RgbaImage::from_raw(w, h, shot.into_raw()).expect("a capture holds its pixels")
-}
+pub use image::shell::picture;
 
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

@@ -19,16 +19,17 @@ fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) -
     }
     var clipped: array<vec3<f32>, 16>;
     var m = 0u;
+    let whole = colored_planted(AREA_UNCLIPPED);
     for (var i = 0u; i < count; i++) {
         let a = poly[i];
         let b = poly[(i + 1u) % count];
         let da = dot(a, n);
         let db = dot(b, n);
-        if da > 0.0 {
+        if da > 0.0 || whole {
             clipped[m] = a;
             m++;
         }
-        if (da > 0.0) != (db > 0.0) {
+        if !whole && (da > 0.0) != (db > 0.0) {
             clipped[m] = a + (b - a) * (da / (da - db));
             m++;
         }

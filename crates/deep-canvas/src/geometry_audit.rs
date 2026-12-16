@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use crate::ops::sqrt;
 
+mod relative;
 mod support;
+pub use relative::{sweep_relative, Travel};
 
 pub type V3 = [f64; 3];
 
@@ -1017,83 +1019,16 @@ pub fn sweep_moving(
     reach: &mut Reach<'_>,
     moves: &mut Moves<'_>,
 ) -> Swept {
-    let mut out = Swept::default();
-    let mut found: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut audit_at = |v: f64, out: &mut Swept, found: &mut BTreeSet<(String, String)>| {
-        let solids = state_at(v);
-        let faults = audit(&solids, cfg);
-        for f in faults.iter().filter(|f| f.code == OVERLAP) {
-            found.insert((f.ids[0].clone(), f.ids[1].clone()));
-        }
-        out.audited.push(v);
-        if !faults.is_empty() {
-            out.failed.push((v, faults));
-        }
-        solids
-    };
-    let mut vs: Vec<f64> = samples.to_vec();
-    vs.sort_by(f64::total_cmp);
-    vs.dedup();
-    let states: Vec<Vec<Solid>> = vs
-        .iter()
-        .map(|&v| audit_at(v, &mut out, &mut found))
-        .collect();
-    // Each piece: its stretch, its start's parts, and the samples' stretch it lies in.
-    let mut pieces: Vec<(f64, f64, Vec<Solid>, usize)> = vs
-        .windows(2)
-        .zip(states)
-        .enumerate()
-        .map(|(k, (w, s))| (w[0], w[1], s, k))
-        .collect();
-    pieces.reverse();
-    let mut unbounded: Vec<BTreeSet<String>> = vec![BTreeSet::new(); pieces.len()];
-    let mut unsettled: Vec<bool> = vec![false; pieces.len()];
-    let mut count = pieces.len();
-    while let Some((a, b, start, root)) = pieces.pop() {
-        let r = reach(a, b, &start);
-        for (s, _) in start.iter().zip(&r).filter(|(_, r)| r.is_none()) {
-            unbounded[root].insert(s.id.clone());
-        }
-        let grow = r.iter().flatten().copied().fold(0.0, f64::max) * 2.0;
-        let uniform = moves(a, b, &start);
-        let open = near_pairs(&start, grow).into_iter().any(|(i, j)| {
-            let (x, y) = (&start[i], &start[j]);
-            let (Some(ri), Some(rj)) = (r[i], r[j]) else {
-                return false;
-            };
-            let unsettled = ri + rj > 0.0
-                && !cfg.related(&x.id, &y.id)
-                && !found.contains(&(x.id.clone(), y.id.clone()));
-            match (unsettled, uniform.get(i), uniform.get(j)) {
-                (false, _, _) => false,
-                (true, Some(Some(mx)), Some(Some(my))) => {
-                    passes_in(x, y, [mx, my], b - a, ri + rj, cfg.sunk)
-                }
-                (true, _, _) => pair_depth(x, y) + ri + rj > cfg.sunk,
-            }
-        });
-        if !open {
-            continue;
-        }
-        if b - a < MIN_WIDTH || count >= MAX_PIECES {
-            unsettled[root] = true;
-            continue;
-        }
-        let m = a + (b - a) / 2.0;
-        let mid = audit_at(m, &mut out, &mut found);
-        count += 1;
-        pieces.push((m, b, mid, root));
-        pieces.push((a, m, start, root));
-    }
-    for (k, w) in vs.windows(2).enumerate() {
-        if !unbounded[k].is_empty() || unsettled[k] {
-            out.estimates
-                .push(([w[0], w[1]], unbounded[k].iter().cloned().collect()));
-        }
-    }
-    out.failed.sort_by(|x, y| x.0.total_cmp(&y.0));
-    out.audited.sort_by(f64::total_cmp);
-    out
+    sweep_relative(
+        samples,
+        cfg,
+        state_at,
+        &mut |a, b, parts| Travel {
+            world: reach(a, b, parts),
+            frames: Vec::new(),
+        },
+        moves,
+    )
 }
 
 #[cfg(test)]
