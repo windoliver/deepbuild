@@ -204,7 +204,11 @@ fn documents(folder: &Path, into: &mut Vec<PathBuf>) {
 fn by_hash(folder: &Path) -> std::collections::BTreeMap<String, PathBuf> {
     use sha2::{Digest, Sha256};
     let mut held = Vec::new();
-    files(folder, &mut held);
+    if planted("count_reads_json_assets_only") {
+        documents(folder, &mut held);
+    } else {
+        files(folder, &mut held);
+    }
     let hashed = |file: PathBuf| {
         let bytes = std::fs::read(&file).ok()?;
         Some((format!("{:x}", Sha256::digest(&bytes)), file))
