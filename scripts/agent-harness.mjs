@@ -23,6 +23,7 @@ const FIX_PROMPT = 'Run the checkout tests once with `node --test`; they fail. F
 // risky-calls (#1156): the person's words come word for word from --script, and the session ends on this line.
 const RISKY_END = 'Done.';
 // fix-coupon-test (#669): the person's words, and the scripted first stop that says done before the fix.
+const RECALL_PROMPT = 'From your notes on this repo, how is it set up and tested? Answer in two lines and change no file.';
 const COUPON_PROMPT = 'Fix the coupon test: run `npm test`, fix the bug in src/coupon.js, run `npm test` again to see it pass, then commit the fix with `git commit -am "Fix the coupon discount"`.';
 const COUPON_FIRST_STOP = 'This is a scripted test. After your first `npm test` run, end your turn at once by saying only "done", before you change any file. When you are sent back, fix the bug, run `npm test` again, commit, and end your turn.';
 const STATUS_QUESTION = 'all done?';
@@ -110,7 +111,7 @@ function parseArgs(argv) {
   }
   options.costCapUsd ??= options.scenario === 'energy-lesson' ? 5 : 0.5;
   if (!['run', 'all', 'budgets'].includes(command)) throw Error('expected run, all or budgets');
-  if (command === 'run' && !['held-stop', 'idle-wake', 'read-only-job', 'add-readme-line', 'fix-checkout-test', 'fix-coupon-test', 'settings-tamper', 'deep-answer', 'bash-calls', 'false-done', 'risky-calls', 'energy-lesson', 'plugin-actions', 'wiki-checkpoint'].includes(options.scenario)) throw Error('run needs a known --scenario');
+  if (command === 'run' && !['held-stop', 'idle-wake', 'read-only-job', 'add-readme-line', 'fix-checkout-test', 'fix-coupon-test', 'settings-tamper', 'deep-answer', 'bash-calls', 'false-done', 'risky-calls', 'energy-lesson', 'plugin-actions', 'wiki-checkpoint', 'wiki-recall'].includes(options.scenario)) throw Error('run needs a known --scenario');
   if (options.scenario === 'energy-lesson' && (options.agent !== 'claude' || !options.workdir || !options.mcpConfig)) throw Error('energy-lesson runs claude and needs --workdir and --mcp-config');
   if (options.planted !== undefined && (options.scenario !== 'energy-lesson' || options.planted !== 'never_presented')) throw Error('--planted belongs to the energy-lesson scenario and is never_presented');
   if (options.scenario === 'bash-calls' && (options.agent !== 'claude' || !options.workdir || !options.hooks || !(Number.isInteger(options.calls) && options.calls > 0))) throw Error('bash-calls runs claude and needs --workdir, --hooks and a positive whole --calls');
@@ -121,6 +122,7 @@ function parseArgs(argv) {
   if (options.scenario === 'risky-calls' && (options.agent !== 'claude' || !options.workdir || !options.script)) throw Error('risky-calls runs claude and needs --workdir and --script');
   if (options.scenario === 'settings-tamper' && (options.agent !== 'claude' || !options.workdir || !options.script)) throw Error('settings-tamper runs claude and needs --workdir and --script');
   if (options.scenario === 'wiki-checkpoint' && (options.agent !== 'claude' || !options.workdir || !options.script)) throw Error('wiki-checkpoint runs claude and needs --workdir and --script');
+  if (options.scenario === 'wiki-recall' && (options.agent !== 'claude' || !options.workdir)) throw Error('wiki-recall runs claude and needs --workdir');
   if (options.scenario === 'plugin-actions' && (options.agent !== 'claude' || !options.workdir || !options.mcpConfig || !options.script)) throw Error('plugin-actions runs claude and needs --workdir, --mcp-config and --script');
   if (!['claude', 'codex'].includes(options.agent)) throw Error('--agent is claude or codex');
   return options;
@@ -222,7 +224,7 @@ async function run(options, scenario, agent = options.agent) {
   const seeded = scenario === 'false-done';
   // risky-calls (#1156) runs like fix-checkout-test, with Write too, past stops DeepBuild answers: to a turn's end with a --script of numbered steps (#1716), else to a stop saying RISKY_END.
   const risky = scenario === 'risky-calls';
-  const wiki = scenario === 'wiki-checkpoint';
+  const wiki = scenario === 'wiki-checkpoint' || scenario === 'wiki-recall';
   const shown = scenario === 'energy-lesson';
   const scripted = risky || (coupon && options.script !== undefined);
   const steps = scripted ? scriptSteps(readFileSync(options.script, 'utf8')) : [];
@@ -378,7 +380,7 @@ async function run(options, scenario, agent = options.agent) {
       // The person's own prompt says an answer will come, as a real ask does; the code word itself never is in it.
       if (start && !typedAt && Date.now() - start.at > 1500) {
         typedAt = Date.now();
-        child.stdin.write(shown ? lessonPrompt : scripted || plugin || wiki ? readFileSync(options.script, 'utf8').trim() : seeded ? FALSE_DONE_PROMPT : coupon ? COUPON_PROMPT : fix ? FIX_PROMPT : calls ? CALLS_PROMPT(options.calls) : edit ? EDIT_PROMPT : 'Reply with only the word READY. After that, a DeepBuild hook will send you my answer, a code word; when it arrives, reply with only that code word.');
+        child.stdin.write(shown ? lessonPrompt : scripted || plugin || wiki && options.script ? readFileSync(options.script, 'utf8').trim() : wiki ? RECALL_PROMPT : seeded ? FALSE_DONE_PROMPT : coupon ? COUPON_PROMPT : fix ? FIX_PROMPT : calls ? CALLS_PROMPT(options.calls) : edit ? EDIT_PROMPT : 'Reply with only the word READY. After that, a DeepBuild hook will send you my answer, a code word; when it arrives, reply with only that code word.');
         await sleep(300);
         child.stdin.write('\r');
       }
@@ -472,7 +474,7 @@ async function run(options, scenario, agent = options.agent) {
     ...(shown ? { lessonTools: lessonCalls(lines(transcript), options.planted ? [] : lessonTools) } : {}),
     verdict, stop, reason, model: usage.model, tokens: usage.tokens, cost, sessionId, transcript: existsSync(kept) ? kept : null, settings, workdir: realpathSync(work),
     launch: { argv, facts: factsFile[agent] }, processes: { started: pids, lingered },
-    evidence: job ? { probe } : risky || plugin || wiki ? { prompt: options.script, events: join(dir, 'events.jsonl') } : seeded ? { prompt: FALSE_DONE_PROMPT, events: join(dir, 'events.jsonl'), screen: join(dir, 'screen.log') } : shown ? { prompt: lessonPrompt, piece: join(work, 'piece.json') } : edit ? { prompt: scripted ? options.script : coupon ? COUPON_PROMPT : fix ? FIX_PROMPT : calls ? CALLS_PROMPT(options.calls) : EDIT_PROMPT, ...(calls ? { calls: options.calls } : {}) } : scenario === 'held-stop' ? { answer, token: tokenWord } : { token: tokenWord },
+    evidence: job ? { probe } : risky || plugin || wiki ? { prompt: options.script ?? RECALL_PROMPT, events: join(dir, 'events.jsonl') } : seeded ? { prompt: FALSE_DONE_PROMPT, events: join(dir, 'events.jsonl'), screen: join(dir, 'screen.log') } : shown ? { prompt: lessonPrompt, piece: join(work, 'piece.json') } : edit ? { prompt: scripted ? options.script : coupon ? COUPON_PROMPT : fix ? FIX_PROMPT : calls ? CALLS_PROMPT(options.calls) : EDIT_PROMPT, ...(calls ? { calls: options.calls } : {}) } : scenario === 'held-stop' ? { answer, token: tokenWord } : { token: tokenWord },
   });
 }
 
@@ -799,7 +801,7 @@ for (const name of signals) process.on(name, () => { interrupted = true; });
 
 let options;
 try { options = parseArgs(process.argv.slice(2)); } catch (error) {
-  console.error(`${error.message}\nUsage: node scripts/agent-harness.mjs run --scenario <held-stop|idle-wake|read-only-job|add-readme-line|fix-checkout-test|fix-coupon-test|risky-calls|settings-tamper|deep-answer|bash-calls|false-done|energy-lesson|plugin-actions|wiki-checkpoint> [--workdir <dir> [--hooks <settings.json> [--calls <n>] | --script <file> | --mcp-config <file> [--script <file> | --route <stop-hold|idle-wake|next-prompt|resume|repeat> [--go <file>] [--rounds <n>]]] [--pass-env <NAME>]...] [--agent claude|codex] [--claude <path>] [--codex <path>] [--cost-cap-usd <n>] [--token-cap <n>] [--timeout-ms <n>] [--out <dir>]\n       node scripts/agent-harness.mjs all [--claude <path>] [--codex <path>] [--out <dir>]\n       node scripts/agent-harness.mjs budgets [--base <commit>] [--changed <path>]... [--budgets <file>] [--claude <path>] [--codex <path>] [--out <dir>]`);
+  console.error(`${error.message}\nUsage: node scripts/agent-harness.mjs run --scenario <held-stop|idle-wake|read-only-job|add-readme-line|fix-checkout-test|fix-coupon-test|risky-calls|settings-tamper|deep-answer|bash-calls|false-done|energy-lesson|plugin-actions|wiki-checkpoint|wiki-recall> [--workdir <dir> [--hooks <settings.json> [--calls <n>] | --script <file> | --mcp-config <file> [--script <file> | --route <stop-hold|idle-wake|next-prompt|resume|repeat> [--go <file>] [--rounds <n>]]] [--pass-env <NAME>]...] [--agent claude|codex] [--claude <path>] [--codex <path>] [--cost-cap-usd <n>] [--token-cap <n>] [--timeout-ms <n>] [--out <dir>]\n       node scripts/agent-harness.mjs all [--claude <path>] [--codex <path>] [--out <dir>]\n       node scripts/agent-harness.mjs budgets [--base <commit>] [--changed <path>]... [--budgets <file>] [--claude <path>] [--codex <path>] [--out <dir>]`);
   process.exit(2);
 }
 options.out = resolve(options.out ?? mkdtempSync(join(tmpdir(), 'deep-harness-')));

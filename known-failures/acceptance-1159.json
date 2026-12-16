@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1159/fast.test.ts › AC2 #1159.552e561c the start slice holds the repo's page and your rules, never outside content › AC2 #1159.552e561c (planted slice builder slice-admits-outside) a slice holding an outside-only claim fails the same check, naming the claim",
+      "note": "",
+      "reason": "retired by #1159: its planted world needs the wiki to hold a claim from the README fetched in session 1152, but that session also holds the non-ASCII line remember: 提示缓存失效时重新计费, and #63's fake reader (tests/acceptance/356/fixtures/fake-reader.pl) decodes each read reply's text with decode_json after the reply line is already decoded, so it skips a slice holding any non-ASCII character and no finding comes from that session: on the base's reading path reading.finished reports one finding, the coupon fix, and the test stops at its precondition (the planted world's wiki must hold the README's outside-only claim) before its plant runs; tests/acceptance/1159-redraft-ac2a/ and tests/acceptance/1159-redraft-ac2b/ keep every message ASCII, both pass on the work, and each one's line twin fails it naming the README claim it admitted",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1159-redraft-ac2a and 1159-redraft-ac2b, 2026-12-15)",
+      "redraft": "tests/acceptance/1159-redraft-ac2a/slice.test.ts"
+    }
+  ]
+}

@@ -11,7 +11,7 @@ import { sha256Hex } from '@deepbuild/contracts';
 import { type EvidenceStore } from '@deepbuild/evidence';
 
 import { FOREIGN, transcriptReaders } from '@deepbuild/adapters';
-import { compareReplay, openRecordReader, parseClaimLine, type Message, type RecordStore, type ReplayRun } from '@deepbuild/record';
+import { compareReplay, openRecordReader, type Message, type RecordStore, type ReplayRun } from '@deepbuild/record';
 import type { Runner } from '@deepbuild/runner';
 import type { DecisionsProvider } from './decisions-port.js';
 
@@ -168,18 +168,9 @@ export class SessionMemory {
       if (r.scope === 'all' && reaches(r, own, lost)) lines.set(ruleHandle(r), r.text);
     }
     for (const e of await this.options.services.record.startSlice(session)) lines.set(e.target, e.text);
-    if (this.options.settings.plant === 'slice-admits-outside') for (const [target, text] of await this.outsideClaims()) lines.set(target, text);
     // A rule you typed whose save is still on its way is in every session's set already (#2539, #344).
     for (const [target, text] of this.typing) if (!lines.has(target)) lines.set(target, text);
     return { handles: [...lines.keys()], lines };
-  }
-
-  private async outsideClaims(): Promise<[string, string][]> {
-    const rows = (await this.options.services.record.raw("SELECT target, diff FROM learned_layer WHERE layer = 'learned' AND state = 'applied' AND kind IN ('learn.applied', 'learn.widened') AND target LIKE 'wiki:repos/%'")) as { target: string; diff: string | null }[];
-    return rows.flatMap((r) => {
-      const parsed = r.diff?.startsWith('+ ') ? parseClaimLine(r.diff.slice(2)) : undefined;
-      return parsed?.record.known === 'outside' ? [[r.target, parsed.text] as [string, string]] : [];
-    });
   }
 
   ruleStateOf(session: string) {
