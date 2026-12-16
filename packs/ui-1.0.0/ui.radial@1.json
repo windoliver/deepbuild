@@ -9,7 +9,25 @@
     "options": {
       "type": "records",
       "about": "the wheel's options, 1 to 8 rows {label}, placed W, E, S, N, then NE, SE, SW, NW"
+    },
+    "fit": {
+      "type": "bool",
+      "default": false,
+      "about": "true places the wheel at `centre`, moved in so the whole wheel stays on the page; leave the item's `at` out"
+    },
+    "centre": {
+      "type": "vec3",
+      "default": [
+        0,
+        0,
+        0
+      ],
+      "about": "with `fit`, where the wheel was asked for, in page units"
     }
+  },
+  "let": {
+    "ox": "fit ? min(max(centre[0], 108), fw - 108) : 0",
+    "oy": "fit ? min(max(centre[1], 108), fh - 108) : 0"
   },
   "steps": {
     "back": {
@@ -27,6 +45,13 @@
           },
           "opacity": 0.92
         }
+      },
+      "at": {
+        "pos": [
+          "ox",
+          "oy",
+          0
+        ]
       }
     },
     "cells": {
@@ -53,6 +78,13 @@
           },
           "opacity": 0.32
         }
+      },
+      "at": {
+        "pos": [
+          "ox",
+          "oy",
+          0
+        ]
       }
     },
     "glow": {
@@ -79,6 +111,13 @@
           },
           "opacity": 0.94
         }
+      },
+      "at": {
+        "pos": [
+          "ox",
+          "oy",
+          0
+        ]
       },
       "adjust": {
         "opacity": 0
@@ -108,6 +147,13 @@
           },
           "opacity": 0.5
         }
+      },
+      "at": {
+        "pos": [
+          "ox",
+          "oy",
+          0
+        ]
       }
     },
     "names": {
@@ -135,8 +181,8 @@
       },
       "at": {
         "pos": [
-          "66 * sin(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 38",
-          "-66 * cos(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 9",
+          "ox + 66 * sin(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 38",
+          "oy - 66 * cos(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 9",
           0
         ]
       },
@@ -178,8 +224,8 @@
       },
       "at": {
         "pos": [
-          "66 * sin(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 38",
-          "-66 * cos(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 9",
+          "ox + 66 * sin(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 38",
+          "oy - 66 * cos(rad((i == 0 ? 270 : i == 1 ? 90 : i == 2 ? 180 : i == 3 ? 0 : i == 4 ? 45 : i == 5 ? 135 : i == 6 ? 225 : 315))) - 9",
           0
         ]
       },
@@ -212,8 +258,8 @@
       },
       "at": {
         "pos": [
-          "-8192 * (1 * 3 + 8 * 4 + 64 * 1 + 512 * 5 + 4096 * 2 + 32768 * 6)",
-          "-8192 * (1 * 0 + 8 * 7 + 64 * len(options) + 1024 * 12)",
+          "ox - 8192 * (1 * 3 + 8 * 4 + 64 * 1 + 512 * 5 + 4096 * 2 + 32768 * 6)",
+          "oy - 8192 * (1 * 0 + 8 * 7 + 64 * len(options) + 1024 * 12)",
           0
         ]
       }

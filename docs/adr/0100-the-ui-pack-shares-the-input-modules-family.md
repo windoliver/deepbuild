@@ -20,4 +20,4 @@ Status: accepted (#1471). The design states the outcome under Packs (`docs/canva
 - **A digit past the wheel's options writes −2**, which the program reads as no pick. Escape writes −1, which closes the wheel.
 - **Nearest by bearing is the whole pick rule.** A place within 22.5° is always nearest. Between 22.5° and 45° it loses to the adjacent eighth place exactly when that place is filled.
 - **The highlight is drawn from the program's arrays.** `on0` to `on7` are scalars a driver reads, one per option, since a driver reads no element of a longer array.
-- **The centre does not clamp into the view.** A recipe reads the frame (`fw`, `fh`) and not its instance's place, so the clamp needs a core addition the issue's criteria don't ask for.
+- **The centre clamps by two inputs.** A recipe reads its inputs and the page's size, never where its instance stands, so a wheel placed by the item's `at` cannot move itself. With `fit: true` the wheel stands at `centre`, moved in until its 108 px disc is on the page, and the item carries no `at`. The page is the document's `size`; under a camera that shows less than the page, the wheel can still leave the view.

@@ -249,6 +249,8 @@ const CW = (i) => `(${i} >= 4 ? 22.5 : (${i} == 0 ? 7 : ${i} == 1 ? 5 : ${i} == 
 const CCW = (i) => `(${i} >= 4 ? 22.5 : (${i} == 0 ? 6 : ${i} == 1 ? 4 : ${i} == 2 ? 5 : 7) < len(options) ? 22.5 : 45)`;
 const GAP = 1.5;
 const HUB = 26;
+const EDGE = RADIUS + 8;
+const HERE = { at: { pos: ['ox', 'oy', 0] } };
 const ARC = { from: `${B('i')} - 90 - ${CCW('i')} + ${GAP}`, to: `${B('i')} - 90 + ${CW('i')} - ${GAP}` };
 const lit = (expr, idle) => ({
   adjust: { opacity: idle },
@@ -258,7 +260,7 @@ const LABEL = [76, 18];
 const label = (role, expr, idle) => ({
   op: 'mark', kind: 'text@1', repeat: { over: 'options', as: 'o' },
   params: { text: 'o.label', name: true, size: 13, weight: 600, align: 'center', box: { w: LABEL[0], h: LABEL[1] }, paint: { fill: { role } } },
-  at: { pos: [`${LABEL_R} * sin(rad(${B('i')})) - ${LABEL[0] / 2}`, `-${LABEL_R} * cos(rad(${B('i')})) - ${LABEL[1] / 2}`, 0] },
+  at: { pos: [`ox + ${LABEL_R} * sin(rad(${B('i')})) - ${LABEL[0] / 2}`, `oy - ${LABEL_R} * cos(rad(${B('i')})) - ${LABEL[1] / 2}`, 0] },
   ...lit(expr, idle),
 });
 function radial(plant) {
@@ -271,25 +273,32 @@ function radial(plant) {
     license: 'Apache-2.0',
     author: 'deepbuild',
     description: 'A weapon or emote wheel: up to 8 options around a centre, picked by direction past a 12 px dead zone, by keys 1 to 8, or by releasing a held press past the dead zone; Esc or a press in the dead zone closes it.',
-    inputs: { options: { type: 'records', about: 'the wheel\'s options, 1 to 8 rows {label}, placed W, E, S, N, then NE, SE, SW, NW' } },
+    inputs: {
+      options: { type: 'records', about: 'the wheel\'s options, 1 to 8 rows {label}, placed W, E, S, N, then NE, SE, SW, NW' },
+      fit: { type: 'bool', default: false, about: 'true places the wheel at `centre`, moved in so the whole wheel stays on the page; leave the item\'s `at` out' },
+      centre: { type: 'vec3', default: [0, 0, 0], about: 'with `fit`, where the wheel was asked for, in page units' },
+    },
+    let: { ox: `fit ? min(max(centre[0], ${EDGE}), fw - ${EDGE}) : 0`, oy: `fit ? min(max(centre[1], ${EDGE}), fh - ${EDGE}) : 0` },
     steps: {
-      back: { op: 'mark', kind: 'circle@1', params: { center: [0, 0], r: RADIUS + 8, paint: { fill: { role: 'ink' }, opacity: 0.92 } } },
+      back: { op: 'mark', kind: 'circle@1', params: { center: [0, 0], r: EDGE, paint: { fill: { role: 'ink' }, opacity: 0.92 } }, ...HERE },
       cells: {
         op: 'mark', kind: 'circle@1', repeat: { over: 'options', as: 'o' },
         params: { center: [0, 0], r: RADIUS, inner_r: HUB, arc: ARC, paint: { fill: { role: 'muted' }, opacity: 0.32 } },
+        ...HERE,
       },
       glow: {
         op: 'mark', kind: 'circle@1', repeat: { over: 'options', as: 'o' },
         params: { center: [0, 0], r: RADIUS + 5, inner_r: HUB, arc: ARC, paint: { fill: { role: 'ground' }, opacity: 0.94 } },
+        ...HERE,
         ...lit('v', 0),
       },
-      hub: { op: 'mark', kind: 'circle@1', params: { center: [0, 0], r: HUB - 8, paint: { fill: { role: 'muted' }, opacity: 0.5 } } },
+      hub: { op: 'mark', kind: 'circle@1', params: { center: [0, 0], r: HUB - 8, paint: { fill: { role: 'muted' }, opacity: 0.5 } }, ...HERE },
       names: label('ground', '1 - v', 1),
       pick: label('ink', 'v', 0),
       grid: {
         op: 'mark', kind: 'marks@1',
         params: { mark: 'point', n: 0, grid: { cell: [1, 1] }, columns: {} },
-        at: { pos: [`-${CODE_AT} * (${codes(fills.slice(0, 6))})`, `-${CODE_AT} * (${codes(fills.slice(6))} + 64 * len(options) + 1024 * ${plant === 'radial_no_dead_zone' ? 0 : DEAD})`, 0] },
+        at: { pos: [`ox - ${CODE_AT} * (${codes(fills.slice(0, 6))})`, `oy - ${CODE_AT} * (${codes(fills.slice(6))} + 64 * len(options) + 1024 * ${plant === 'radial_no_dead_zone' ? 0 : DEAD})`, 0] },
       },
       point: { op: 'control', params: { ...pointControl, ...(plant === 'radial_point_drag_path' ? { drag: 'path' } : {}), on: 'id(instance, grid)' } },
       choice: {

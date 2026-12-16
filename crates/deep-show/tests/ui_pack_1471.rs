@@ -120,3 +120,42 @@ fn a_pack_named_for_a_shared_family_installs_unless_it_names_a_modules_kind() {
         "refused at its name: {scroll}"
     );
 }
+
+#[test]
+fn a_wheel_asked_for_at_a_corner_moves_in_and_picks_around_where_it_stands() {
+    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/ui-1.0.0");
+    let options: Vec<Value> = ["W", "E", "S", "N"]
+        .iter()
+        .map(|l| json!({"label": l}))
+        .collect();
+    let document = json!({"format": 1, "profile": "figure", "title": "Wheel", "description": "A wheel asked for at a corner.",
+        "size": [400, 300], "seed": 1471, "budget": {"class": "figure"}, "transport": {"span": "4s", "frame_rate": [60, 1]},
+        "requires": {"modules": {"input": "^1", "logic": "^1"}}, "packs": ["deepbuild/ui@1.0.0"],
+        "items": {"wheel": {"id": "wheel", "kind": "ui.radial@1", "name": "Wheel", "order": "a1",
+            "params": {"options": options, "fit": true, "centre": [10, 290, 0]}}},
+        "controls": {}});
+    let pointer = |kind: &str, at: u64| {
+        json!({"call": "input", "panel": "main", "at": at,
+            "event": {"type": kind, "pos": [28, 192], "button": "primary"}})
+    };
+    let replies = run(
+        "corner",
+        json!([{"id": "deepbuild/ui", "dir": pack}]),
+        vec![
+            json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"], "at": 1}),
+            pointer("down", 352_800_000),
+            pointer("up", 358_680_000),
+            json!({"call": "logic", "doc": DOC, "steps": 60, "at": 400_000_000}),
+        ],
+    );
+    assert_eq!(replies[0]["outcome"], "presented", "{}", replies[0]);
+    let last = replies[3]["steps"]
+        .as_array()
+        .and_then(|s| s.last())
+        .unwrap_or_else(|| panic!("the steps: {}", replies[3]));
+    assert_eq!(
+        last["arrays"]["wheel.brain.picked"],
+        json!([0]),
+        "the wheel stands at (108, 192), so a click 80 px to its left picks W: {last}"
+    );
+}
