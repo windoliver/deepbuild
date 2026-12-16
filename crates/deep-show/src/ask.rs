@@ -470,31 +470,32 @@ impl Hub<'_> {
         if !self.scenario.sessions.contains_key(session) {
             return Err(refused("no_session"));
         }
-        let Some(mut document) = self.revision(doc, rev) else {
+        let Some(mut document) = self.revision_held(doc, rev) else {
             return Err(refused("unknown_revision"));
         };
         let three = crate::probe::draws_3d(&document) || self.draws_3d(&document);
         if three && self.planted(Planted::RenderBack2dOnly) {
             // Planted (#1722): a 3D revision's 3D writer layers dropped, its 2D marks drawn alone.
-            document = crate::over3d::only(&document, |_| true);
+            document = crate::over3d::only(&document, |_| true).into();
         } else if three {
             // A 3D revision is evaluated whole: its materials, cameras and meshes are items too.
             // The current revision draws each item where its world's outputs put it at `t`, as
             // deep_show draws it (#2293); an earlier one's worlds were baked into a form no longer
             // held.
             let current = self.rev_at(doc, i64::MAX) == Some(rev);
-            if current {
-                document = self.with_outputs(doc, &document);
-                if let (true, Some(map)) = (
-                    self.planted(Planted::RenderBackDrawsUnplayed),
-                    document.as_object_mut(),
-                ) {
+            if current && self.adds_outputs(doc) {
+                document = self.with_outputs(doc, &document).into();
+            }
+            if current && self.planted(Planted::RenderBackDrawsUnplayed) {
+                if let Some(map) = std::sync::Arc::make_mut(&mut document).as_object_mut() {
                     map.remove("occurrences");
                 }
             }
-            document = self.expanded3d(&document).unwrap_or(document);
+            if let Some(expanded) = self.expanded3d(&document) {
+                document = expanded.into();
+            }
         } else {
-            document = self.drawing_form(&document).0;
+            document = self.drawing_form(&document).0.into();
         }
         Ok(Back {
             session: session.to_string(),
@@ -551,7 +552,7 @@ impl Hub<'_> {
 pub struct Back {
     session: String,
     rev: u64,
-    document: Value,
+    document: std::sync::Arc<Value>,
     three: bool,
     t: i64,
     size: Option<[u16; 2]>,

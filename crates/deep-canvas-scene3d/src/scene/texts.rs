@@ -482,3 +482,48 @@ pub(super) fn data_at(
     }
     data
 }
+
+impl super::Scene {
+    pub fn stack_below(&mut self, doc: &Value, edge: f64) {
+        let by = (edge + GAP - STACK[1]).max(0.0);
+        let items = doc.get("items").and_then(Value::as_object);
+        let params = |id: &str| items?.get(id)?.get("params");
+        let kind = |id: &str| items?.get(id)?.get("kind")?.as_str();
+        let stacked = |id: &str| {
+            let mut at = id;
+            for _ in 0..=items.map_or(0, Map::len) {
+                if at.starts_with("card/") {
+                    return true;
+                }
+                if !matches!(kind(at), Some(TEXT | CONTROLS)) {
+                    return false;
+                }
+                match params(at)
+                    .and_then(|p| p.get("below"))
+                    .and_then(Value::as_str)
+                {
+                    Some(next) => at = next,
+                    None => {
+                        return params(at)
+                            .and_then(|p| p.get("anchor"))
+                            .is_none_or(|a| a == CORNER)
+                    }
+                }
+            }
+            false
+        };
+        let camera = &self.camera;
+        let moved = |p: super::Vec3| match camera.project(p) {
+            Some([x, y, depth]) => camera.unproject(x, y + by, depth),
+            None => p,
+        };
+        for label in self.readouts.iter_mut().filter(|l| stacked(&l.id)) {
+            label.pos = moved(label.pos);
+        }
+        let lines = self.readout_lines.iter_mut().filter(|l| stacked(&l.id));
+        for segment in lines.flat_map(|l| &mut l.segments) {
+            segment.a = moved(segment.a);
+            segment.b = moved(segment.b);
+        }
+    }
+}

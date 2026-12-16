@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/hub.rs": [
+    {
+      "find": [
+        "                            let size = show.size.unwrap_or_else(|| snapshot::px(drawn.frame.size));"
+      ],
+      "wrong": [
+        "                            let size = show.size.map_or_else(|| snapshot::px(drawn.frame.size), |[w, h]| [h, w]);"
+      ]
+    }
+  ]
+}

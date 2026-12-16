@@ -118,7 +118,7 @@ pub const TABLE: &[Def] = &[
     d("exp2@1", X, 226.0, false, ALL),
     d("exp@1", X, 226.0, false, ALL),
     // Fractal noise: `octaves` (1 to 8, a literal) of noise@1, so its weight is per octave.
-    d("fbm@1", NOISE, 4590.0, false, ALL),
+    d("fbm@1", NOISE, 7400.0, false, ALL),
     d("fbm_3d@1", NOISE, 11700.0, false, ALL),
     d("first_leading_bit@1", X, 1.0, true, ALL),
     d("first_trailing_bit@1", X, 1.0, true, ALL),

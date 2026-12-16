@@ -1135,6 +1135,7 @@ impl Hub<'_> {
                 Ok(d) => drawn = d,
                 Err(Unfit { code, path }) => issues.push(unfit_issue(code, path)),
             }
+            crate::over3d::unpin(drawn.as_mut(), &doc);
         } else if fit {
             // Each recipe instance's derived items draw in its place (#306).
             let shown = drawable(&crate::packs::drawn(&doc, &result.expansions));
@@ -1231,7 +1232,7 @@ impl Hub<'_> {
         if three && visible && show.include.iter().any(|i| matches!(i, Include::Pixels)) {
             let shown = self.shared[&show.doc].doc.clone();
             self.pending3d = Some(self.draw3d(&shown, show.t, show.size));
-            self.pending_light = self.light3d(&shown, show.t);
+            self.pending_light = self.light3d(&shown, show.t, show.size);
         }
         self.present(show, visible, drawn.as_ref(), reply)
     }

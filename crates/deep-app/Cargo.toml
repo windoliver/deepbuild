@@ -175,6 +175,7 @@ deep-canvas-input = { path = "../deep-canvas-input" }
 deep-canvas-vector = { path = "../deep-canvas-vector" }
 deep-play = { path = "../deep-play", default-features = false, features = ["scene3d"] }
 deep-marks-raster = { path = "../deep-marks-raster" }
+deep-codecs = { path = "../deep-codecs" }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # Issue #5310: the device key in the Secret Service through the trusted ring's own client, with no secret-tool spawn.

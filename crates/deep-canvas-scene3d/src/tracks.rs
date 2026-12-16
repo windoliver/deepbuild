@@ -403,7 +403,7 @@ fn lowered(built: &Mesh, w: &[f64], tracks: &Tracks, plate: &Solid, grid: bool) 
 /// items took, keyed by what it then holds.
 pub(crate) fn of(
     plate: &mut Solid,
-    (doc, map, program, t): (&Value, &Map<String, Value>, &Program, i64),
+    (doc, bound, program, t): (&Value, &Value, &Program, i64),
     memo: &RefCell<crate::trail::Memo>,
     items: &Items<'_>,
     ask: &crate::contributed::Ask<'_>,
@@ -414,6 +414,8 @@ pub(crate) fn of(
     };
     let item = items.get(&plate.id);
     let params = item.and_then(|i| i.get("params")).unwrap_or(&Value::Null);
+    let empty = Map::new();
+    let map = bound.as_object().unwrap_or(&empty);
     let (tracks, step, reach) = match admitted(map, &plate.id, params, t) {
         Ok(Some(read)) => read,
         Ok(None) => return Ok((built, hash)),
@@ -441,7 +443,7 @@ pub(crate) fn of(
     let path = format!("items/{}/params/tracks/items", plate.id);
     let mut segs = Vec::new();
     for id in &tracks.items {
-        let places = crate::trail::path_at((map, program, memo), items, id, &times, &path)?;
+        let places = crate::trail::path_at((bound, program, memo), items, id, &times, &path)?;
         let under = below(doc, items, id, t as f64 / FLICKS as f64);
         let on: Vec<Option<[f64; 2]>> = places
             .iter()

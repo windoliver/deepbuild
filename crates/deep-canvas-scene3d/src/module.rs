@@ -283,7 +283,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
     let (program, memo) = match v.retained::<Option<Kept>>() {
         Some((key, program, memo)) if key == held.0 => (program, memo),
         _ => (
-            crate::scene::program_any(doc).map_err(refused)?,
+            crate::scene::program_any(doc, None).map_err(refused)?,
             Default::default(),
         ),
     };
@@ -296,8 +296,10 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         logic: None,
     };
     let labels = &mut crate::scene::Labels::unplaced();
-    let scene = crate::scene::evaluate_compiled(doc, &program, t, &look, labels, None, fills)
-        .map_err(refused)?;
+    let beside = crate::scene::Beside::default();
+    let scene =
+        crate::scene::evaluate_compiled(doc, &beside, &program, t, &look, labels, None, fills)
+            .map_err(refused)?;
     memo.borrow_mut().take_mapped();
     v.retain(Some((held.0, program.clone(), memo)));
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);

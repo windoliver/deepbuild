@@ -238,11 +238,10 @@ pub fn anchors(doc: &Value, id: &str, anchor: &str, emits: f64) -> Result<eval::
             what,
         )
     };
-    let map = doc
-        .as_object()
+    doc.as_object()
         .ok_or_else(|| bad(format!("{id}: the document isn't an object")))?;
     let times: Vec<i64> = (0..n as i64).map(|k| k * per).collect();
-    let at = deep_canvas_scene3d::trail::places(map, anchor, &times).map_err(|r| {
+    let at = deep_canvas_scene3d::trail::places(doc, anchor, &times).map_err(|r| {
         bad(format!(
             "{id}: emit.anchor names {anchor}, which isn't placed ({}: {})",
             r.code, r.path

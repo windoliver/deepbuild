@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: cargo and the CPU, since each of its three tests runs scripts/view-count.mjs, which builds the app's release canvas-fixture build with cargo and runs its view over every 3D document of the checkout or of a tree of this folder's fixtures", "slow": ["ac6-view-count.test.ts"] }

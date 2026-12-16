@@ -41,7 +41,7 @@ pub const HASH: &str = "fn deep_hash1(x: u32) -> u32 {
 ";
 
 /// The seeded noise step `noise@1`, as `deep_canvas::steps::noise2` writes it in f64 (`fbm@1`
-/// is its octaves written out, its octave count being a literal): written into a module only
+/// is one loop over its octaves, its octave count being a literal): written into a module only
 /// when one of its steps uses it.
 pub const NOISE: &str = "fn deep_corner2(hs: u32, c: vec2<i32>, period: vec2<u32>, d: vec2<f32>) -> f32 {
     var q = c;
@@ -246,6 +246,7 @@ pub use input_bytes::*;
 mod options;
 pub use options::Options;
 mod bindings;
+mod fbm;
 mod mat_outputs;
 mod procedural;
 use bindings::bindings;
@@ -815,28 +816,7 @@ impl W<'_> {
                 if name == "noise" {
                     format!("deep_noise2({p}, {seed}, {})", per2(f.period))
                 } else {
-                    // Each octave written out: k at p × lacunarity^k, seed + k, weight gain^k.
-                    let (mut terms, mut amp, mut scale, mut per, mut norm) =
-                        (Vec::new(), 1.0, 1.0, f.period, 0.0);
-                    for k in 0..f.octaves {
-                        // #431's planted fbm wraps only its first octave on the period.
-                        let wraps = k == 0 || !self.options.period_first_octave;
-                        terms.push(format!(
-                            "{} * deep_noise2({p} * {}, {seed} + {k}u, {})",
-                            lit(&serde_json::json!(amp), &Ty::F32),
-                            lit(&serde_json::json!(scale), &Ty::F32),
-                            per2(if wraps { per } else { [0; 3] }),
-                        ));
-                        norm += amp;
-                        amp *= f.gain;
-                        scale *= f.lacunarity;
-                        per = per.map(|x| x.wrapping_mul(f.lacunarity as u32));
-                    }
-                    format!(
-                        "({}) / {}",
-                        terms.join(" + "),
-                        lit(&serde_json::json!(norm), &Ty::F32)
-                    )
+                    self.fbm(id, &f, &p, &seed)
                 }
             }
             "noise3" => {
