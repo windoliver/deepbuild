@@ -58,6 +58,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             _ => deep_scene3d_render::ao::Planted::None,
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
+        normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
+        emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -317,23 +319,23 @@ pub fn open(
 }
 
 /// [`open`] for a document whose composed operators (#429) the effects chain runs: their passes
-/// are the view's from its first frame; with `samples`, its geometry pass draws that many a
-/// pixel (#173: one under frame history's temporal upscale).
+/// are the view's from its first frame; with `first_sample`, its geometry pass draws one a pixel
+/// (#173: under frame history's temporal upscale), and with `one_sample` every pass draws one.
 pub fn open_doc(
     app: &mut App,
     size: [u32; 2],
     timings: bool,
     with_stage: bool,
-    doc: &Value,
-    images: BTreeMap<String, Image>,
-    samples: Option<u32>,
+    (doc, images): (&Value, BTreeMap<String, Image>),
+    (first_sample, one_sample): (bool, bool),
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
     let hooks = effects::operator_hooks(app.planted);
     let sky = holds_sky(doc);
     let doc = doc.clone();
     let on = On::of(app);
-    let opened = open_with(&on, size, timings, with_stage, samples, move |fx| {
+    let sampling = (first_sample.then_some(1), one_sample);
+    let opened = open_with(&on, size, timings, with_stage, sampling, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
         fx.op_images = images;
@@ -372,7 +374,7 @@ impl On<'_> {
 
 /// [`open`] on `on`.
 pub fn open_on(on: &On, size: [u32; 2], timings: bool, with_stage: bool) -> Result<Opened, Value> {
-    open_with(on, size, timings, with_stage, None, |_| {})
+    open_with(on, size, timings, with_stage, (None, false), |_| {})
 }
 
 fn open_with(
@@ -380,10 +382,11 @@ fn open_with(
     size: [u32; 2],
     timings: bool,
     with_stage: bool,
-    samples: Option<u32>,
+    (samples, one_sample): (Option<u32>, bool),
     setup: impl FnOnce(&mut Effects) + Send + 'static,
 ) -> Result<Opened, Value> {
-    let planted = planted3(on.planted);
+    let mut planted = planted3(on.planted);
+    planted.single_sample |= one_sample;
     let reports_last_encoded = on.planted == Some(Planted::ReportsLastEncoded);
     let path = on.path;
     let fx_planted = effects::planted_fx(on.planted);

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu with cargo into this checkout's target/ and copies it out, then draws orthographic 3D frames on the Metal device through deep-gpu run's view3d, as #462's folder does; no timing", "timed": [], "slow": [] }
