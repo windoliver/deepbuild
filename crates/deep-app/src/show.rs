@@ -443,15 +443,19 @@ impl CanvasPanel {
             return;
         };
         let panel = on.as_deref().unwrap_or(crate::views::SESSION_PAGE);
+        let mut views = (self.target().into_iter())
+            .flat_map(|(_, p)| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)));
+        if !views.all(|v| v.view.borrow().caught_up) {
+            return;
+        }
         match self.viewer.next((session.as_deref(), panel), now) {
             crate::viewer::Next::Read(call) => {
-                crate::record::call_off(self, "canvas.user", call, cx, |this, reply, cx| {
-                    this.viewer.answered(reply.is_some());
-                    if let Some(reply) = &reply {
-                        this.took(reply);
-                    }
-                    cx.notify();
-                });
+                let reply = crate::record::call("canvas.user", call);
+                self.viewer.answered(reply.is_some());
+                if let Some(reply) = &reply {
+                    self.took(reply);
+                }
+                cx.notify();
             }
             crate::viewer::Next::Wake(wait) => {
                 cx.spawn(async move |this, cx| {
@@ -811,7 +815,7 @@ impl Render for CanvasPanel {
         for image in self.unused.drain(..) {
             let _ = window.drop_image(image);
         }
-        self.read_camera(cx);
+        cx.defer_in(window, |this, _, cx| this.read_camera(cx));
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();

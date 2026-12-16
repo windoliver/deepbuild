@@ -9,7 +9,6 @@ const FLICKS: u128 = 705_600_000;
 pub(crate) struct Viewer {
     pub(crate) markers: Vec<Marker>,
     due: Option<i64>,
-    reading: bool,
     waking: Option<i64>,
     locked: bool,
     pinned: bool,
@@ -22,7 +21,6 @@ impl Default for Viewer {
         Viewer {
             markers: Vec::new(),
             due: Some(i64::MIN),
-            reading: false,
             waking: None,
             locked: false,
             pinned: false,
@@ -66,14 +64,13 @@ impl Viewer {
     }
 
     pub(crate) fn answered(&mut self, answered: bool) {
-        self.reading = false;
         if !answered {
             self.due = None;
         }
     }
 
     pub(crate) fn next(&mut self, (session, panel): (Option<&str>, &str), now: i64) -> Next {
-        let Some(due) = self.due.filter(|_| !self.reading) else {
+        let Some(due) = self.due else {
             return Next::Rest;
         };
         if due > now {
@@ -86,7 +83,6 @@ impl Viewer {
                 (flicks * 1_000_000_000).div_ceil(FLICKS) as u64,
             ));
         }
-        self.reading = true;
         let mut call = json!({"call": "scope", "panel": panel, "at": now});
         if let Some(session) = session {
             call["session"] = json!(session);

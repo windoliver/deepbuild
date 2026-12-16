@@ -179,6 +179,7 @@ pub struct SceneView {
     asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    pub(crate) caught_up: bool,
     items: Option<Arc<RenderImage>>,
     wake_at: Option<(i64, Task<()>)>,
     /// #2494's fixture: the frame the last paint latched.
@@ -207,6 +208,7 @@ impl SceneView {
             asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            caught_up: true,
             items: None,
             wake_at: None,
             #[cfg(feature = "canvas-fixture")]
@@ -235,7 +237,7 @@ impl SceneView {
             self.clock = (Instant::now(), at);
         }
         self.session = session;
-        self.fresh = true;
+        (self.fresh, self.caught_up) = (true, false);
         if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
             self.ask(self.now(), self.room);
         }
@@ -296,6 +298,7 @@ impl SceneView {
         {
             (self.latched, self.latched_at) = (shown, self.now());
         }
+        self.caught_up = told.reason.is_some();
         if told.reason.is_some() && !self.fresh {
             return shown;
         }
@@ -310,6 +313,7 @@ impl SceneView {
             false => told.t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
+        self.caught_up |= !due && !under_way && shown == Some(told.drawn);
         if due && !under_way {
             self.ask(t, room);
         }
