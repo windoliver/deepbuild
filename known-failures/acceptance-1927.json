@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1927/weight.test.ts › AC6 #1927.25628112 widths from a point weight › AC6 #1927.25628112 wear 1 on top and 0 below keeps 0.64 m² on top and 1 m² below; wear 1 on top and 0.5 below keeps 0.64 m² on top, 0.81 m² below and 0.765 m² in each side plane",
+      "note": "",
+      "reason": "retired by #1927's blind redrafts: the first draft reads inset areas [0.8, 0.9, 0.765] where it expects [0.64, 0.81, 0.765] at #1927's landing head (i1927g, 2026-12-15), with PR 5857 (m5857b) and on main 74ddfd51f (m1927m, 2026-12-16), while tests/acceptance/1927-redraft-ac6-a/ and tests/acceptance/1927-redraft-ac6-b/, written blind from the same issue and design, expect the same areas and pass 3 of 3 each on the work. The two redrafts' first rows carry this criterion's areas. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1927-redraft-ac6-a and 1927-redraft-ac6-b, each 3 of 3 at #1927's landing trial 39747572ab and each failing at the base in that run's before lane, RESULT i1927g 2026-12-15T17:04:28Z)",
+      "redraft": "tests/acceptance/1927-redraft-ac6-a/bevel-weight.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1927/weight.test.ts › AC6 #1927.25628112 widths from a point weight › AC6 #1927.25628112 the planted bevel_weight_unscaled (a bevel that ignores the value) leaves 0.64 m² in the bottom plane and fails, naming the plane",
+      "note": "",
+      "reason": "retired by #1927's blind redrafts: the first draft reads inset areas [0.8, 0.9, 0.765] where it expects [0.64, 0.81, 0.765] at #1927's landing head (i1927g, 2026-12-15), with PR 5857 (m5857b) and on main 74ddfd51f (m1927m, 2026-12-16), while tests/acceptance/1927-redraft-ac6-a/ and tests/acceptance/1927-redraft-ac6-b/, written blind from the same issue and design, expect the same areas and pass 3 of 3 each on the work. It runs the first draft's areas with the plant, so it fails on the same reading; the redrafts' bevel_weight_unscaled rows are this twin. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1927-redraft-ac6-a and 1927-redraft-ac6-b, each 3 of 3 at #1927's landing trial 39747572ab and each failing at the base in that run's before lane, RESULT i1927g 2026-12-15T17:04:28Z)",
+      "redraft": "tests/acceptance/1927-redraft-ac6-b/bevel-weight.test.ts"
+    }
+  ]
+}
