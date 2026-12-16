@@ -507,6 +507,21 @@ struct Held {
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
 }
 
+const OVERLAYS_IN_CLEAN: &str = "overlays_in_the_clean_look";
+const PAINT_ROLES_IN_CLEAN: &str = "paint_roles_in_the_clean_look";
+
+impl Held {
+    fn drawn_in(&self, _plant: &str) -> std::borrow::Cow<'_, Dressed> {
+        #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+        if crate::canvas_fixture::draws_clean(_plant) {
+            if let Ok((clean, _)) = dressed(&self.doc, None, &|_| None) {
+                return std::borrow::Cow::Owned(clean);
+            }
+        }
+        std::borrow::Cow::Borrowed(&self.look)
+    }
+}
+
 fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Reason> {
     if let Some(why) = lacks(&doc, held()?) {
         return Err(why);
@@ -558,7 +573,7 @@ fn evaluated(
     #[cfg(feature = "canvas-fixture")]
     let posed = posed.filter(|_| !crate::canvas_fixture::draws_first_camera());
     let doc = posed.as_ref().unwrap_or(&held.doc);
-    let look = &held.look;
+    let look = held.drawn_in(PAINT_ROLES_IN_CLEAN);
     let mut frame = staged(doc, t, &look.json, &mut |doc, t| {
         deep_play::scene::evaluate_in(doc, t, look.look.clone(), px, &mut *labels, read, fills)
             .map_err(|r| Refusal::new(r.code, r.path, ""))

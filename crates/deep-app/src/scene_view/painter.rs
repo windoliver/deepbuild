@@ -395,9 +395,10 @@ impl Painter {
             pictures,
             items,
         } = self;
+        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = &*look;
         let Held {
             program,
-            look,
             items: flat,
             read_assemblies,
             parts,
@@ -431,11 +432,12 @@ impl Painter {
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let mut state = held.program.state();
         held.program.evaluate(t, Validity::Full, &mut state);
+        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
         let shown = (
             &held.items,
             &held.program,
             &state,
-            &held.look,
+            &*look,
             &held.read_assemblies,
         );
         draw_items(
