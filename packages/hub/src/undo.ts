@@ -2,6 +2,7 @@
 // until the copy is let go. `deep undo sync:<id>` (#148): an Agents page sync undone where you haven't edited a file
 // since. An ask's or a decision's handle is undone as its other names undo it (#1814).
 import { call, notAnswered, type Reply } from './client.js';
+import { write } from './write.js';
 import { hubControl } from './paths.js';
 
 const USAGE = 'Usage: deep undo staged:<id> | sync:<id> | ask:<id> | decision:<id>';
@@ -18,7 +19,7 @@ export async function undoCommand(args: readonly string[]): Promise<number> {
   try {
     const { path: socket, token } = hubControl();
     const sync = args[0]!.startsWith('sync:');
-    reply = await call(socket, token, sync ? 'agents.undo' : 'staged.undo', sync ? { sync: args[0] } : { staged: args[0] });
+    reply = sync ? await call(socket, token, 'agents.undo', { sync: args[0] }) : await write(socket, token, 'staged.undo', { staged: args[0] });
   } catch (error) {
     return notAnswered(error);
   }
