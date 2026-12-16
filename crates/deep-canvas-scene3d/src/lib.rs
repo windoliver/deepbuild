@@ -83,6 +83,7 @@ pub mod shapes;
 pub mod shore;
 pub mod skin;
 pub mod sky;
+pub mod sloped;
 pub mod slots;
 pub mod spans;
 pub mod spatial;
