@@ -586,7 +586,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return Some(Call::Kinds(Value::Object(args)));
         }
         "sandbox" => return Some(Call::Sandbox),
-        "piece_checks" | "compiles" => return Some(Call::Count(name.into())),
+        "piece_checks" | "compiles" | "heap_asked" | "motion_compiles" | "font_collections" => {
+            return Some(Call::Count(name.into()))
+        }
         "provided" => return Some(Call::Provided(c.get("doc")?.as_str()?.to_string())),
         "validate" => {
             return Some(Call::Validate {
@@ -1308,6 +1310,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
                 "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "keeps_first_size_program" => Planted::KeepsFirstSizeProgram,
                 "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
                 "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,

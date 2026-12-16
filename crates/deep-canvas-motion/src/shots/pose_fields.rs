@@ -28,9 +28,11 @@ impl Plan {
         let planted = program.options.planted;
         let rate = program.motion.frame_rate;
         let ctx = Ctx::timeline(doc, rate)?;
-        let size = match doc.get("size").and_then(Value::as_array).map(Vec::as_slice) {
-            Some([w, h]) => [w.as_f64().unwrap_or(1920.0), h.as_f64().unwrap_or(1080.0)],
-            _ => [1920.0, 1080.0],
+        let own = doc.get("size").and_then(Value::as_array).map(Vec::as_slice);
+        let size = match (program.options.size, own) {
+            (Some(size), _) => size,
+            (None, Some([w, h])) => [w.as_f64().unwrap_or(1920.0), h.as_f64().unwrap_or(1080.0)],
+            (None, _) => [1920.0, 1080.0],
         };
         let safe = doc.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
         let frame = Frame { size, safe };

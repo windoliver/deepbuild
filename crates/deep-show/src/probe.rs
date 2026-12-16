@@ -129,7 +129,9 @@ impl Hub<'_> {
             return self.view_sheet(rev, shown, t, size, &probes.views);
         }
         // Its recipe instances as their derived items, which its probes' hits name (#306).
-        let mut doc = self.expanded3d(shown).unwrap_or_else(|| shown.clone());
+        let mut doc = self
+            .expanded3d(shown)
+            .map_or(std::borrow::Cow::Borrowed(shown), std::borrow::Cow::Owned);
         if let Some(cam) = &probes.camera {
             let kind = doc
                 .get("items")
@@ -138,7 +140,7 @@ impl Hub<'_> {
             if kind != Some(&json!("camera@1")) {
                 return json!({"code": "ref_unresolved", "path": "camera"});
             }
-            doc["camera"] = json!(cam);
+            doc.to_mut()["camera"] = json!(cam);
         }
         let size = size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
@@ -180,7 +182,7 @@ impl Hub<'_> {
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let light = self.light3d(&doc, t);
+        let light = self.light3d(&doc, t, Some(size));
         let blank = crate::snapshot::blank(&rgba);
         let png = crate::snapshot::png(rgba, size);
         let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {

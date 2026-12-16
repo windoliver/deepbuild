@@ -284,9 +284,11 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
     };
     let labels = &mut crate::scene::Labels::new();
     let refused = |r: crate::scene::Refused| OpError::new(r.code, r.path);
-    let program = crate::scene::program_any(doc).map_err(refused)?;
-    let scene = crate::scene::evaluate_compiled(doc, &program, t, &look, labels, None, fills)
-        .map_err(refused)?;
+    let program = crate::scene::program_any(doc, None).map_err(refused)?;
+    let beside = crate::scene::Beside::default();
+    let scene =
+        crate::scene::evaluate_compiled(doc, &beside, &program, t, &look, labels, None, fills)
+            .map_err(refused)?;
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);
     let still = Still::of(doc, held, program, t, &scene.lights).map(Arc::new);
     v.write(

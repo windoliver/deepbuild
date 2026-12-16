@@ -471,6 +471,19 @@ objc2-core-media = { version = "0.3", default-features = false, features = ["std
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVReturn", "CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
 objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageProperties"] }
 
+# Issue #2658: the acceptance tests, written blind in tests/acceptance/2658 (README there).
+[[test]]
+name = "acceptance_2658_render_back_heap"
+path = "../../tests/acceptance/2658/render_back_heap.rs"
+
+[[test]]
+name = "acceptance_2658_motion_program"
+path = "../../tests/acceptance/2658/motion_program.rs"
+
+[[test]]
+name = "acceptance_2658_presented_faces"
+path = "../../tests/acceptance/2658/presented_faces.rs"
+
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
 [[test]]
 name = "acceptance_1414_render_back"

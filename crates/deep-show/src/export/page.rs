@@ -752,7 +752,7 @@ impl Hub<'_> {
                 .gpu3()
                 .ok_or_else(|| json!({"code": "gpu_unavailable"}))?;
             let (scene, look) = gpu
-                .evaluate(&posed, t, look, size, &read)
+                .evaluate(&posed, t, look, size, &read, None)
                 .map_err(|u| json!({"code": u.code, "path": u.path}))?;
             let ids = gpu
                 .draw_ids(&scene, &look)

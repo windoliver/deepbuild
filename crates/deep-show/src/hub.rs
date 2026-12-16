@@ -191,6 +191,7 @@ pub enum Planted {
     ProbeNearestItem,
     /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
     RenderBack2dOnly,
+    KeepsFirstSizeProgram,
     /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
     SkipsMissingMeshAsset,
     /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
@@ -724,7 +725,7 @@ pub struct Row {
     pub hash: String,
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
-    pub doc: Value,
+    pub doc: std::sync::Arc<Value>,
     pub(crate) back: Option<back::Back>,
 }
 
@@ -826,6 +827,8 @@ pub struct Hub<'a> {
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
+    // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
+    pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -939,6 +942,7 @@ impl<'a> Hub<'a> {
             first_orders: BTreeMap::new(),
             compares: Default::default(),
             layer_pictures: Default::default(),
+            programs: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1718,7 +1722,7 @@ impl<'a> Hub<'a> {
             Err(issues) => (None, issues, None),
             Ok(mut doc) => {
                 // #1732: a revision that moves an arranged item breaks it out of its arrangement.
-                deep_canvas_motion::arrange::carry_break_outs(current_doc.as_ref(), &mut doc);
+                deep_canvas_motion::arrange::carry_break_outs(current_doc.as_deref(), &mut doc);
                 if self.scenario.planted == Some(Planted::ReadsWasmBytes) {
                     read_programs(&doc, &self.scenario.evidence);
                 }
@@ -1770,7 +1774,7 @@ impl<'a> Hub<'a> {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
                 };
-                let current = current_doc.as_ref();
+                let current = current_doc.as_deref();
                 let diffed = |doc: &Value, removes: &[String]| match &beside {
                     Some(b) => b.diff(current, doc, removes),
                     None => whole_diff(current, doc, &writer.layer_id(), removes, scope),
@@ -1911,7 +1915,7 @@ impl<'a> Hub<'a> {
                 patch: None,
                 hash,
                 state: if error { "refused" } else { "current" },
-                doc: doc.clone(),
+                doc: doc.clone().into(),
                 back: None,
             };
             self.push_row(&show.doc, row);
@@ -1946,7 +1950,7 @@ impl<'a> Hub<'a> {
             let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
             let placed = self.arranged(&show.doc, &shown);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
-            self.pending_light = self.light3d(&placed, show.t);
+            self.pending_light = self.light3d(&placed, show.t, show.size);
         }
         self.present(show, visible, drawn.as_ref(), reply)
     }

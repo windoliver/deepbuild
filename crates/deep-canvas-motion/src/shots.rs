@@ -1366,7 +1366,17 @@ pub fn posed(doc: &Value, t: i64) -> Option<Value> {
 }
 
 pub fn posed_in(doc: &Value, t: i64, at: i64) -> Option<Value> {
-    let shots = doc.get("shots")?.as_object()?;
+    if !writes_camera(doc) {
+        return None;
+    }
+    let program = Program::compile(doc.as_object()?).ok()?;
+    posed_with(doc, &program, t, at)
+}
+
+fn writes_camera(doc: &Value) -> bool {
+    let Some(shots) = doc.get("shots").and_then(Value::as_object) else {
+        return false;
+    };
     // #504: a stage's shot poses the camera too: the default stage's from the start, and the one
     // an entry on the played form's track chooses from its entry.
     let staged = doc
@@ -1379,17 +1389,20 @@ pub fn posed_in(doc: &Value, t: i64, at: i64) -> Option<Value> {
                     .is_some_and(|s| s.values().any(|s| s.get("shot").is_some()))
             })
         });
-    if !shots.values().any(|s| s.get("start").is_some()) && !staged {
+    shots.values().any(|s| s.get("start").is_some()) || staged
+}
+
+pub fn posed_with(doc: &Value, program: &Program, t: i64, at: i64) -> Option<Value> {
+    if !writes_camera(doc) {
         return None;
     }
-    let program = Program::compile(doc.as_object()?).ok()?;
     let plan = program.shots.as_deref()?;
     // #508: the shown shot's camera, the envelope's by default.
     let cam = plan.showing(doc, plan.camera(doc.get("camera")?.as_str()?)?, t);
     let id = plan.cameras[cam].id.as_str();
     let mut state = program.state();
     program.evaluate(at, Validity::Full, &mut state);
-    let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
+    let keyed = |c: usize| plan.keyed_pose(c, program, &state);
     let pose = plan
         .sampled(
             cam,

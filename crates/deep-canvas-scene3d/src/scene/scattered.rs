@@ -23,11 +23,37 @@ pub fn evaluate_any(
     assets: Option<Assets<'_>>,
     outlines: Outlines<'_>,
 ) -> Result<Scene, Refused> {
-    let program = program_any(doc)?;
-    evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
+    evaluate_beside(
+        doc,
+        &Beside::default(),
+        None,
+        t,
+        look,
+        labels,
+        assets,
+        outlines,
+    )
 }
 
-pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_beside(
+    doc: &Value,
+    beside: &Beside,
+    held: Option<&Program>,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Option<Assets<'_>>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    if let Some(program) = held {
+        return evaluate_compiled(doc, beside, program, t, look, labels, assets, outlines);
+    }
+    let program = program_any(doc, beside.size)?;
+    evaluate_compiled(doc, beside, &program, t, look, labels, assets, outlines)
+}
+
+pub fn program_any(doc: &Value, size: Option<[u32; 2]>) -> Result<Arc<Program>, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -40,7 +66,8 @@ pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
     crate::shore::static_items(map)?;
-    compiled_once(map)
+    let size = size.filter(|s| map.get("size") != Some(&Value::from(s.to_vec())));
+    compiled_once(map, size)
 }
 
 type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);
@@ -50,11 +77,26 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
+pub fn revision_key(doc: &Map<String, Value>) -> deep_canvas::schedule::Key {
+    revision_hasher(doc).finish()
+}
+
+fn revision_hasher(doc: &Map<String, Value>) -> deep_canvas::schedule::Hasher {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
-    for (k, v) in map {
+    for (k, v) in doc {
         h.text(k);
         fingerprint(&mut h, v);
+    }
+    h
+}
+
+fn compiled_once(
+    map: &Map<String, Value>,
+    size: Option<[u32; 2]>,
+) -> Result<Arc<Program>, Refused> {
+    let mut h = revision_hasher(map);
+    if let Some([w, h_]) = size {
+        h.int(i64::from(w)).int(i64::from(h_));
     }
     let of = h.finish();
     let last = LAST_COMPILED.with_borrow(|last| {
@@ -65,7 +107,11 @@ fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
     if let Some(program) = last {
         return Ok(program);
     }
-    let program = Arc::new(Program::compile(map).map_err(|r| Refused {
+    let options = deep_canvas_motion::program::Options {
+        size: size.map(|s| s.map(f64::from)),
+        ..Default::default()
+    };
+    let program = Arc::new(Program::compile_with(map, options).map_err(|r| Refused {
         code: r.code,
         path: r.path,
     })?);
@@ -384,7 +430,7 @@ pub fn elements_at(
     let mut items = Items::new(doc_items, &written, &state, &program);
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     rest(
-        map,
+        doc,
         &program,
         &mut items,
         seconds,
@@ -442,7 +488,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
-    let program = compiled_once(map)?;
+    let program = compiled_once(map, None)?;
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();
@@ -454,7 +500,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
     let mut items = Items::new(doc_items, &written, &state, &program);
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     rest(
-        map,
+        doc,
         &program,
         &mut items,
         seconds,

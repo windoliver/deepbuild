@@ -302,6 +302,7 @@ pub struct Options {
     /// The auto layout solve a frame's layout glide reads (#491), given by the host: each laid-out
     /// item's `[x, y, w, h]`, or the code and item it refuses with.
     pub layout: Option<Layout>,
+    pub size: Option<[f64; 2]>,
 }
 
 /// A document's auto layout: each laid-out item's box `[x, y, w, h]`.

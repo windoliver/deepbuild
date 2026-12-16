@@ -14,7 +14,7 @@ use deep_canvas::registry::{ItemPass, LightQuery, LightSums, Reduce};
 use deep_canvas_marks::scene::Palette;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_any, Labels, Scene};
+use deep_canvas_scene3d::scene::{evaluate_beside, Beside, Labels, Scene};
 use deep_effects_render::frame::{effect_label, pass_ms, profiler, Effects, Shared, SPARKS};
 use deep_effects_render::look_ops::Finish;
 use deep_effects_render::scene::Staged;
@@ -484,6 +484,7 @@ impl Gpu3 {
         look: Look3,
         size: [u16; 2],
         assets: deep_canvas_scene3d::scene::Assets<'_>,
+        held: Option<&deep_canvas_motion::program::Program>,
     ) -> Result<(Scene, Look3), Unfit> {
         let fills = Fills {
             outlines: &self.outlines,
@@ -493,12 +494,11 @@ impl Gpu3 {
             clock_ms: None,
             logic: None,
         };
-        deep_play::scene::evaluate_in(doc, t, look, size, &mut self.labels, assets, fills).map_err(
-            |r| Unfit {
+        deep_play::scene::evaluate_held(doc, t, look, size, &mut self.labels, assets, fills, held)
+            .map_err(|r| Unfit {
                 code: r.code,
                 path: r.path,
-            },
-        )
+            })
     }
 
     /// #1401: a frame drawn offscreen as render-back draws it: straight RGBA, rows top-down, with
@@ -820,24 +820,37 @@ pub fn scene_reading(
     planted: Option<&str>,
     assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
 ) -> Result<Scene, Unfit> {
-    let mut doc = doc.clone();
-    if doc.get("size").is_none() {
-        doc["size"] = json!([640, 360]);
-    }
-    let named = doc
-        .get("camera")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    if named.is_none_or(|c| doc.pointer(&format!("/items/{c}")).is_none()) {
-        doc["camera"] = json!("\u{0}camera");
+    let named = doc.get("camera").and_then(Value::as_str);
+    let stood_in;
+    let doc = if named.is_none_or(|c| doc.pointer(&format!("/items/{c}")).is_none()) {
+        let mut stood = doc.clone();
+        stood["camera"] = json!("\u{0}camera");
         let params = json!({"projection": "orthographic", "view_width": 10, "target": [0, 0, 0],
                             "position": [0, 0, 10]});
-        doc["items"]["\u{0}camera"] =
+        stood["items"]["\u{0}camera"] =
             json!({"id": "\u{0}camera", "kind": "camera@1", "params": params});
-    }
+        stood_in = stood;
+        &stood_in
+    } else {
+        doc
+    };
+    let beside = Beside {
+        size: doc.get("size").is_none().then_some([640, 360]),
+        ..Beside::default()
+    };
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_any(&doc, t, &look, &mut Labels::new(), assets, fills).map_err(|r| Unfit {
+    evaluate_beside(
+        doc,
+        &beside,
+        None,
+        t,
+        &look,
+        &mut Labels::new(),
+        assets,
+        fills,
+    )
+    .map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })

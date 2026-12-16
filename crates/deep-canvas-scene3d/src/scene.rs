@@ -941,12 +941,15 @@ pub(crate) fn world_moved(items: &Items<'_>, id: &str, pos: Option<Vec3>) -> Aff
     m
 }
 
+static NONE_BESIDE: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
+
 /// The document's items at a time, as [`eval::items`] gives them, without copying the document:
 /// an item a field names is its copy in `written`, and every other item is the document's own,
 /// its `at` the three numbers of each group in its slots.
 pub(crate) struct Items<'a> {
     doc: &'a Map<String, Value>,
     written: &'a Map<String, Value>,
+    beside: &'a Map<String, Value>,
     /// Each item as evaluated, and for an object nothing writes, its index in the program: its
     /// transform is its `TRANSFORM` slots from there.
     entries: BTreeMap<&'a str, (&'a Value, Option<usize>)>,
@@ -968,13 +971,29 @@ impl<'a> Items<'a> {
         state: &'a State,
         program: &Program,
     ) -> Self {
+        Items::beside(doc, written, &NONE_BESIDE, state, program)
+    }
+
+    fn beside(
+        doc: &'a Map<String, Value>,
+        written: &'a Map<String, Value>,
+        beside: &'a Map<String, Value>,
+        state: &'a State,
+        program: &Program,
+    ) -> Self {
         let slot: BTreeMap<_, _> = program.items.iter().map(String::as_str).zip(0..).collect();
         let mut entries = BTreeMap::new();
         let mut copies = written.iter().peekable();
         for (id, item) in doc {
             let at = slot.get(id.as_str()).copied().filter(|_| item.is_object());
             let entry = copies.next_if(|(w, _)| *w == id).map(|(_, e)| (e, None));
-            entries.insert(id.as_str(), entry.unwrap_or((item, at)));
+            let laid = beside
+                .get(id)
+                .map(|b| (b, at.filter(|_| b.get("at") == item.get("at"))));
+            entries.insert(id.as_str(), entry.or(laid).unwrap_or((item, at)));
+        }
+        for (id, item) in beside {
+            entries.entry(id.as_str()).or_insert((item, None));
         }
         let assemblies = program
             .assemblies
@@ -985,6 +1004,7 @@ impl<'a> Items<'a> {
         Items {
             doc,
             written,
+            beside,
             entries,
             slots: &state.slots,
             rested: BTreeMap::new(),
@@ -1000,15 +1020,16 @@ impl<'a> Items<'a> {
         self.entries.contains_key(id)
     }
 
-    /// The items in document order. `written` holds some of them in that order too.
+    /// The items in document order, then those only `beside` holds; `written` holds some in order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&'a String, &'a Value)> {
         let mut written = self.written.iter().peekable();
-        self.doc
-            .iter()
+        let (doc, beside) = (self.doc, self.beside);
+        doc.iter()
             .map(move |(id, item)| match written.next_if(|(w, _)| *w == id) {
                 Some((_, evaluated)) => (id, evaluated),
-                None => (id, item),
+                None => (id, beside.get(id).unwrap_or(item)),
             })
+            .chain(beside.iter().filter(move |(id, _)| !doc.contains_key(*id)))
     }
 
     /// The item `id` and its [`local_of`] transform, less its pivot: an object nothing writes reads its `at` from
@@ -1413,9 +1434,17 @@ use chunked::encode8;
 use probes::probes;
 use puff::puff;
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Beside {
+    pub size: Option<[u32; 2]>,
+    pub items: Map<String, Value>,
+}
+
 /// [`evaluate`] of a document whose motion program is compiled already.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn evaluate_compiled(
     doc: &Value,
+    beside: &Beside,
     program: &Program,
     t: i64,
     look: &Look3,
@@ -1423,20 +1452,63 @@ pub(crate) fn evaluate_compiled(
     assets: Option<Assets<'_>>,
     outlines: Outlines<'_>,
 ) -> Result<Scene, Refused> {
-    let mut scene = evaluate_one(doc, program, t, look, labels, assets, outlines)?;
+    let mut scene = evaluate_one(doc, beside, program, t, look, labels, assets, outlines)?;
     let alone = Outlines {
         memo: None,
         clock_ms: None,
         ..outlines
     };
     crate::probe::at_times(&mut scene, |at| {
-        evaluate_one(doc, program, at, look, &mut Labels::new(), assets, alone)
+        evaluate_one(
+            doc,
+            beside,
+            program,
+            at,
+            look,
+            &mut Labels::new(),
+            assets,
+            alone,
+        )
     })?;
     Ok(scene)
 }
 
+fn laid_over(
+    written: &mut Map<String, Value>,
+    own: &Map<String, Value>,
+    beside: &Map<String, Value>,
+) {
+    for (id, copy) in written.iter_mut() {
+        if let (Some(own), Some(laid)) = (own.get(id), beside.get(id)) {
+            apply_change(copy, own, laid);
+        }
+    }
+}
+
+fn apply_change(to: &mut Value, from: &Value, laid: &Value) {
+    let (Value::Object(to), Value::Object(from), Value::Object(laid)) = (&mut *to, from, laid)
+    else {
+        if from != laid {
+            *to = laid.clone();
+        }
+        return;
+    };
+    to.retain(|k, _| laid.contains_key(k) || !from.contains_key(k));
+    for (k, v) in laid {
+        match (from.get(k), to.get_mut(k)) {
+            (Some(f), _) if f == v => {}
+            (Some(f), Some(t)) => apply_change(t, f, v),
+            _ => {
+                to.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn evaluate_one(
     doc: &Value,
+    beside: &Beside,
     program: &Program,
     t: i64,
     look: &Look3,
@@ -1451,8 +1523,10 @@ fn evaluate_one(
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     // #224: every formula's vars bound at t, so its builder reads numbers.
-    let lowered = crate::vars::lowered(map, program, &state, t, outlines.planted)?;
-    let map = lowered.as_ref().unwrap_or(map);
+    let lowered =
+        crate::vars::lowered(map, program, &state, t, outlines.planted)?.map(Value::Object);
+    let lowered_doc = lowered.as_ref().unwrap_or(doc);
+    let map = lowered_doc.as_object().unwrap_or(map);
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     let empty = Map::new();
     let doc_items = map
@@ -1469,7 +1543,7 @@ fn evaluate_one(
                 path: r.path,
             })?,
     };
-    let written = match &motifs {
+    let mut written = match &motifs {
         Some(m) => {
             let mut w = eval::written_with(map, program, &state, |id| m.binds(id));
             m.apply(&mut w, t, look.reduced_motion);
@@ -1477,7 +1551,8 @@ fn evaluate_one(
         }
         None => eval::written(map, program, &state),
     };
-    let mut items = Items::new(doc_items, &written, &state, program);
+    laid_over(&mut written, doc_items, &beside.items);
+    let mut items = Items::beside(doc_items, &written, &beside.items, &state, program);
     // #265: the places trails and wakes read at earlier times, kept across frames by the
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
@@ -1488,7 +1563,7 @@ fn evaluate_one(
     // #2013: a frame draws each rested item where its rest puts it; the check reports a rest
     // that finds no support.
     rest(
-        map,
+        lowered_doc,
         program,
         &mut items,
         seconds,
@@ -1497,16 +1572,18 @@ fn evaluate_one(
     );
     let items = items;
     let mut volumes = BTreeMap::new();
-    let size = match map
+    let own = map
         .get("size")
         .and_then(Value::as_array)
-        .map(|s| s.as_slice())
-    {
-        Some([w, h]) => match (num(Some(w)), num(Some(h))) {
+        .map(|s| s.as_slice());
+    let size = match (beside.size, own) {
+        (Some(size), _) if size[0] >= 1 && size[1] >= 1 => size,
+        (Some(_), _) => return refused("out_of_range", "size"),
+        (None, Some([w, h])) => match (num(Some(w)), num(Some(h))) {
             (Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => [w.round() as u32, h.round() as u32],
             _ => return refused("out_of_range", "size"),
         },
-        _ => return refused("out_of_range", "size"),
+        (None, _) => return refused("out_of_range", "size"),
     };
 
     // Layers in their order; an item with no layer draws in one of its own, first.
@@ -1984,7 +2061,7 @@ fn evaluate_one(
                     if k == "plate@1" && uniform(&model) && whole.is_none() {
                         let plate = layer.solids.last_mut().expect("just pushed");
                         // #3036: its tracks lower and darken what it draws, tiles and all.
-                        let read = (doc, map, program, t);
+                        let read = (doc, lowered_doc, program, t);
                         let (built, hash) = crate::tracks::of(plate, read, &memo, &items, &ask)?;
                         if let Some(tiles) = crate::terrain::tiles(params, &built, hash, &kept) {
                             let plate = layer.solids.pop().expect("just pushed");
@@ -2029,7 +2106,7 @@ fn evaluate_one(
                         Some(tr) => {
                             let at = |times: &[i64]| {
                                 crate::trail::path_at(
-                                    (map, program, &memo),
+                                    (lowered_doc, program, &memo),
                                     &items,
                                     &tr.of,
                                     times,
@@ -2046,7 +2123,7 @@ fn evaluate_one(
                             crate::trail::ride(
                                 &tr,
                                 &mut drawn,
-                                |p, at| world_at(map, program, p, at),
+                                |p, at| world_at(lowered_doc, program, p, at),
                                 map,
                                 t,
                             );
@@ -2513,8 +2590,18 @@ fn evaluate_one(
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).
-    let shown = (!readout_items.is_empty() || map.contains_key("card"))
-        .then(|| eval::shown_doc(map, program, &state));
+    let shown = (!readout_items.is_empty() || map.contains_key("card")).then(|| {
+        let mut shown = eval::shown_doc(map, program, &state);
+        if let Some(own) = shown.get_mut("items").and_then(Value::as_object_mut) {
+            own.extend(
+                beside
+                    .items
+                    .iter()
+                    .map(|(id, item)| (id.clone(), item.clone())),
+            );
+        }
+        shown
+    });
     let card: Vec<(String, Value)> = shown
         .as_ref()
         .map(|s| {
@@ -2677,8 +2764,13 @@ fn evaluate_one(
             wake.step = step as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
             let times = crate::water::wake_times(t, step, wake.span);
             let path = format!("items/{}/params/water/wake/item", w.material);
-            let at =
-                crate::trail::path_at((map, program, &memo), &items, &wake.item, &times, &path)?;
+            let at = crate::trail::path_at(
+                (lowered_doc, program, &memo),
+                &items,
+                &wake.item,
+                &times,
+                &path,
+            )?;
             wake.path = at.iter().map(|p| [p[0], p[2]]).collect();
         }
         // #268: the shore's field, baked once per key.
@@ -2708,15 +2800,16 @@ fn evaluate_one(
 
 /// Item `id`'s world origin at `t`, through the chain its channels and parents give: what a
 /// wake reads at an earlier time, never an earlier frame.
-pub(crate) fn origin_at(map: &Map<String, Value>, program: &Program, id: &str, t: i64) -> Vec3 {
-    origin(&world_at(map, program, id, t))
+pub(crate) fn origin_at(doc: &Value, program: &Program, id: &str, t: i64) -> Vec3 {
+    origin(&world_at(doc, program, id, t))
 }
 
 /// Item `id`'s world transform at `t`, evaluated afresh (#450: a local trail's parent then).
-pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t: i64) -> Affine3 {
+pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affine3 {
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();
+    let map = doc.as_object().unwrap_or(&empty);
     let doc_items = map
         .get("items")
         .and_then(Value::as_object)
@@ -2725,7 +2818,7 @@ pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t:
     let mut items = Items::new(doc_items, &written, &state, program);
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     rest(
-        map,
+        doc,
         program,
         &mut items,
         seconds,

@@ -152,6 +152,7 @@ impl Hub<'_> {
         let mut pictures = self.layer_pictures.borrow_mut();
         let mut looks = BTreeMap::new();
         let mut framed = BTreeSet::new();
+        let mut renderer: Option<Renderer> = None;
         let layers: Vec<Value> = self
             .bands()
             .iter()
@@ -222,7 +223,7 @@ impl Hub<'_> {
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
                     }
-                    let mut renderer = Renderer::new();
+                    let renderer = renderer.get_or_insert_with(Renderer::new);
                     let d = with_slots(d, slots);
                     let prepared = renderer
                         .prepare(d.as_object()?, 0, look, &record, &self.scenario.evidence)

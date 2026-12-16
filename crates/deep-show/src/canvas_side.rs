@@ -944,6 +944,7 @@ impl hub::Hub<'_> {
             loads: BTreeMap::new(),
             compares: self.compares,
             layer_pictures: self.layer_pictures,
+            programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,

@@ -235,3 +235,8 @@ path = "../../tests/acceptance/1562/prepare_alloc.rs"
 [[test]]
 name = "acceptance_1562_prepare_alloc_twin"
 path = "../../tests/acceptance/1562/prepare_alloc_twin.rs"
+
+# Issue #2658: the acceptance tests, written blind in tests/acceptance/2658 (README there).
+[[test]]
+name = "acceptance_2658_resting"
+path = "../../tests/acceptance/2658/resting.rs"
