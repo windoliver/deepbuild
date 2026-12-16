@@ -27,6 +27,32 @@ const READS: [&str; 6] = [
     "row.read",
 ];
 const READS_AGENT_FILES: &str = "commandk-reads-agent-files";
+pub const STATES: [&str; 6] = [
+    "answering",
+    "stopped",
+    "slow",
+    "refusing",
+    "failing",
+    "cutting",
+];
+const WRITES: [&str; 6] = [
+    "ask.answer",
+    "ask.undo",
+    "decision.overrule",
+    "offer.save",
+    "staged.undo",
+    "session.note",
+];
+const ASK_MOVES: [&str; 8] = [
+    "ask.answered",
+    "ask.defaulted",
+    "default.undone",
+    "ask.cancelled",
+    "ask.escalated",
+    "ask.moot",
+    "ask.superseded",
+    "ask.unanswerable",
+];
 
 #[derive(Default)]
 pub struct HubCopy {
@@ -50,6 +76,9 @@ pub struct HubCopy {
     unrecoverable: Mutex<HashMap<String, Vec<Value>>>,
     holds: Mutex<HashMap<String, Held>>,
     now: Mutex<u64>,
+    cuts: Mutex<bool>,
+    receipts: Mutex<HashMap<String, (Value, Value)>>,
+    ahead: Mutex<Vec<Value>>,
 }
 
 struct Held {
@@ -223,6 +252,7 @@ impl HubCopy {
         lock(&self.held_reads).hub_is_slow = state == "slow";
         *lock(&self.refuses_writes) = state == "refusing";
         *lock(&self.fails_writes) = state == "failing";
+        *lock(&self.cuts) = state == "cutting";
         self.turn.notify_all();
         deep_app::record::set_local_hub(match state {
             "stopped" => deep_app::record::LocalHub::Stops,
@@ -266,12 +296,16 @@ impl HubCopy {
         std::mem::take(&mut *lock(&self.pending))
     }
 
+    pub fn ahead(&self, event: Value) {
+        lock(&self.ahead).push(event);
+    }
+
     /// One call of the app's, answered as the hub would.
     pub fn take(&self, method: &str, params: &Value) -> Result<Value, HubError> {
         let held = (method == "find.read")
             .then(|| self.hold_while_slow())
             .flatten();
-        let answered = self.answer(method, params);
+        let answered = self.once(method, params);
         self.answered_held(held);
         let mut call = json!({"method": method, "params": params});
         if let Err(error) = &answered {
@@ -279,6 +313,60 @@ impl HubCopy {
         }
         lock(&self.calls).push(call);
         answered
+    }
+
+    fn once(&self, method: &str, params: &Value) -> Result<Value, HubError> {
+        let Some(request) = params["request"]
+            .as_str()
+            .filter(|_| WRITES.contains(&method))
+        else {
+            return self.answer(method, params);
+        };
+        let kept = lock(&self.receipts).get(request).cloned();
+        let answered = match kept {
+            Some((sent, _)) if sent != *params => Err(HubError::Refused(json!({
+                "code": "conflict", "path": "/params/request", "actual": request,
+                "remediation": format!("The request ID {request} was sent before with other params, so this write is refused; send a new write with a new request ID."),
+            }))),
+            Some((_, first)) => Ok(first),
+            None => {
+                let answered = self.answer(method, params);
+                if let Ok(result) = &answered {
+                    lock(&self.receipts)
+                        .insert(request.to_owned(), (params.clone(), result.clone()));
+                }
+                answered
+            }
+        };
+        if std::mem::take(&mut *lock(&self.cuts)) {
+            return Err(HubError::Protocol(deep_app::hub::CLOSED.to_owned()));
+        }
+        answered
+    }
+
+    fn since_view(&self, ask: &str, view: &Value) -> Result<(), HubError> {
+        let Some(view) = view.as_u64() else {
+            return Ok(());
+        };
+        let ahead = lock(&self.ahead);
+        let Some(change) = ahead.iter().rev().find(|event| {
+            event["subject"] == ask
+                && event["log_pos"].as_u64() > Some(view)
+                && ASK_MOVES.contains(&event["kind"].as_str().unwrap_or_default())
+        }) else {
+            return Ok(());
+        };
+        let named = match change["kind"].as_str() {
+            Some("ask.answered") => format!(
+                "it was answered {}",
+                change["data"]["answer"].as_str().unwrap_or_default()
+            ),
+            kind => format!("{} reached it", kind.unwrap_or_default()),
+        };
+        Err(HubError::Refused(json!({
+            "code": "changed", "path": "/params/view", "actual": change["log_pos"],
+            "remediation": format!("{ask} changed after the view this was sent from (log position {view}): {named}, at log position {}. That stands and nothing was changed; read {ask} again.", change["log_pos"]),
+        })))
     }
 
     fn answer(&self, method: &str, params: &Value) -> Result<Value, HubError> {
@@ -429,6 +517,7 @@ impl HubCopy {
             }
             "ask.undo" => {
                 let ask = params["ask"].as_str().unwrap_or_default().to_owned();
+                self.since_view(&ask, &params["view"])?;
                 let Some(held) = lock(&self.holds).remove(&ask) else {
                     return refused(
                         "/params/ask",
@@ -445,6 +534,15 @@ impl HubCopy {
                 }
                 let deadline = lock(&self.asks).get(&ask).map(|(_, deadline)| *deadline);
                 Ok(json!({"ask": ask, "deadline": deadline, "withdrawn": true}))
+            }
+            "events.read" => {
+                let after = params["after"].as_u64().unwrap_or(0);
+                let events: Vec<Value> = lock(&self.ahead)
+                    .iter()
+                    .filter(|event| event["log_pos"].as_u64() > Some(after))
+                    .cloned()
+                    .collect();
+                Ok(json!({"events": events}))
             }
             // A row read: the row as the record holds it, no longer unread (#1461).
             "row.read" => {
