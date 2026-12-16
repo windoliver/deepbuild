@@ -2,7 +2,7 @@
 //! all or nothing, re-checked incrementally, refused when it adds an error to what its writer
 //! holds, with its achieved counts, its undo and its revision hash; a dry run returns what the
 //! commit would and commits nothing. Every step is the core's own function (`apply_ops`,
-//! `recheck`, `Patched::undo`, order keys between the base's neighbors), composed as the hub
+//! `recheck_with`, `Patched::undo`, order keys between the base's neighbors), composed as the hub
 //! composes them; the planted twins of Patch's laws are reachable only through `planted`.
 //!
 //! The patch fuzzer draws random valid and invalid patches over every kind and op from a seed.
@@ -11,8 +11,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{
-    apply_ops, canonical_in, check_in, recheck, recheck_skipping_referrers, writer_layer, Issue,
-    Patched, Writing,
+    apply_ops, canonical_in, check_in, recheck_with, writer_layer, Issue, Packs, Patched,
+    Referrers, Writing,
 };
 use deep_canvas::kinds::{lookup, Lookup, ParamType, Registry};
 use deep_canvas::registry::Sealed;
@@ -87,12 +87,20 @@ impl Engine<'_> {
         prev: &[Issue],
         changed: &BTreeSet<String>,
     ) -> Vec<Issue> {
-        let incremental = if self.is(Planted::IncrementalCheckSkipsReferrers) {
-            recheck_skipping_referrers(doc, prev, changed, self.sealed)
+        let referrers = if self.is(Planted::IncrementalCheckSkipsReferrers) {
+            Referrers::default()
         } else {
-            recheck(doc, prev, changed, self.sealed)
+            Referrers::of(doc)
         };
-        incremental.unwrap_or_else(|| self.full(doc))
+        recheck_with(
+            doc,
+            prev,
+            changed,
+            self.sealed,
+            &referrers,
+            &Packs::default(),
+        )
+        .unwrap_or_else(|| self.full(doc))
     }
 
     /// `patch` as `writer` on `doc`, whose issues are `prev`; `base` is the revision the patch
