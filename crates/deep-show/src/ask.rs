@@ -485,6 +485,12 @@ impl Hub<'_> {
             let current = self.rev_at(doc, i64::MAX) == Some(rev);
             if current {
                 document = self.with_outputs(doc, &document);
+                if let (true, Some(map)) = (
+                    self.planted(Planted::RenderBackDrawsUnplayed),
+                    document.as_object_mut(),
+                ) {
+                    map.remove("occurrences");
+                }
             }
             document = self.expanded3d(&document).unwrap_or(document);
         } else {
