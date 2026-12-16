@@ -21,7 +21,7 @@ pub(crate) fn function_params() -> [P; 2] {
             none(),
             S,
             none(),
-            none(),
+            json!("gobo"),
         ),
         p(
             "normalize",

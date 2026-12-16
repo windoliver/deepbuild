@@ -203,6 +203,7 @@ pub struct PostFrame<'a> {
     pub core: Vec<(&'static str, &'a wgpu::TextureView)>,
     /// #463: the rectangle, px at `size`, a look region's other side draws inside (Scene::crop).
     pub crop: Option<[u32; 4]>,
+    pub rect: Option<crate::rect::Rect>,
 }
 
 /// What a frame hands the passes after the finish (issue #382: the status guard and the status
