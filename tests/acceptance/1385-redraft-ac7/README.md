@@ -121,10 +121,12 @@ The test writes the renderer's own frames to `docs/evidence/1385/redraft-ac7/`: 
   "when": "2026-12-15T00:00:00Z",
   "screenshots": { "network.png": "<sha256>", "lake.png": "<sha256>", "low-pass.apng": "<sha256>" },
   "note": "…",
-  "maker": "…"
+  "maker": { "person": "…" }
 }
 ```
 
-`verdict` is `looks_right` or `looks_wrong`. If no call is recorded, the run is INCONCLUSIVE, never PASS. A call on
+`verdict` is `looks_right` or `looks_wrong`. `maker` is the field the taste lane (`scripts/taste.mjs`) reads: an object
+with one key, either `{"person": "<name>"}` or `{"agent": {"model": "<model>", "session": "<id>" | null}}`, with an
+optional `inputs` list in `agent`. A `maker` of any other shape, prose included, fails the run. If no call is recorded, the run is INCONCLUSIVE, never PASS. A call on
 pictures other than the ones this run drew (any SHA-256 that differs) is also INCONCLUSIVE. A `looks_wrong` call
 fails. No other criterion reads these pictures.

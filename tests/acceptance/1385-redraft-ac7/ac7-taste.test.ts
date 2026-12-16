@@ -16,6 +16,14 @@ const WIDTH = { a: 72, b: 0.5 };
 const NETWORK = '0.02 * position.x + 0.1 * min(min(abs(position.z), abs(position.z - max(position.x - 40, 0))), min(abs(position.z + max(position.x + 40, 0)), abs(position.z - max(position.x + 120, 0)))) + 5';
 const NETWORK_SIZE: [number, number] = [400, 200];
 const network = (): Buffer => json(plateItem(NETWORK, NETWORK_SIZE, SPACING));
+function isMakerField(maker: unknown): boolean {
+  const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (!isRecord(maker) || Object.keys(maker).length !== 1) return false;
+  if (typeof maker['person'] === 'string') return maker['person'].trim() !== '';
+  const agent = maker['agent'];
+  const named = (v: unknown): boolean => v === null || (typeof v === 'string' && v.trim() !== '');
+  return isRecord(agent) && 'model' in agent && 'session' in agent && named(agent['model']) && named(agent['session']) && (agent['inputs'] === undefined || Array.isArray(agent['inputs']));
+}
 const along = (target: string, from: number, to: number): JsonObject =>
   ({ target, type: 'f32', keys: { k0: { t: '0s', value: from, interp: 'linear' }, k1: { t: '4s', value: to, interp: 'linear' } } });
 
@@ -58,7 +66,7 @@ describe(`${AC[7]} a river network and a filled lake on a plate, drawn wide enou
       expect(['looks_right', 'looks_wrong'], 'TASTE.json: verdict').toContain(call['verdict']);
       expect(typeof call['who'] === 'string' && call['who'].trim() !== '', 'TASTE.json: who made the call').toBe(true);
       expect(typeof call['when'] === 'string' && !Number.isNaN(Date.parse(call['when'])), 'TASTE.json: when, an ISO 8601 time').toBe(true);
-      expect(typeof call['maker'] === 'string' && call['maker'].trim() !== '', 'TASTE.json: the maker who recorded the call').toBe(true);
+      expect(isMakerField(call['maker']), `TASTE.json: maker is {person} or {agent: {model, session}}, as scripts/taste.mjs reads it: ${JSON.stringify(call['maker'])}`).toBe(true);
       const recorded = (call['screenshots'] ?? {}) as Record<string, unknown>;
       const other = NAMES.filter((name) => recorded[name] !== hashes[name]);
       if (other.length) inconclusive(`the recorded call was made on other pictures than this run's: ${other.map((name) => `${name} recorded ${String(recorded[name])}, drawn ${hashes[name]}`).join('; ')}`);
