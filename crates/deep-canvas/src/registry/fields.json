@@ -141,6 +141,8 @@
 {"list":"light.spot@1.power","closed":"determinism","reopens_if":"a light's power needs reading from somewhere other than its distribution file","instead":"a power in lumens"},
 {"list":"light.spot@1.range","closed":"determinism","reopens_if":"a light's range needs deriving by another rule than auto's, from its power and the threshold","instead":"a distance in m"},
 {"list":"light.spot@1.receivers","closed":"record","reopens_if":"never: all names every collection","instead":"a collection, or a list of collections"},
+{"list":"light.sun@1.casters","closed":"record","reopens_if":"never: all names every collection","instead":"a collection, or a list of collections"},
+{"list":"light.sun@1.receivers","closed":"record","reopens_if":"never: all names every collection","instead":"a collection, or a list of collections"},
 {"list":"light.sun@1.shadow_far","closed":"determinism","reopens_if":"a sun's shadow reach needs deriving by another rule than auto's","instead":"a distance in m"},
 {"list":"logic@1.clock","closed":"determinism","reopens_if":"never: a logic item steps on a fixed clock or on input, so a replay steps it the same","instead":"nothing"},
 {"list":"logic@1.pages.init","closed":"determinism","reopens_if":"never: a world's pages start as zeros, an asset's or a provider's, each by hash, so a replay starts them the same","instead":"an asset in pages@1, or a provider's out: pages"},

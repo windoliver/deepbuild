@@ -608,4 +608,5 @@ pub fn of(kind: &str) -> Option<Spec> {
         .or_else(|| (kind == crate::inset::KIND).then(crate::inset::schema))
         .or_else(|| (kind == crate::bars::KIND).then(crate::bars::spec))
         .or_else(|| (kind == crate::volume::KIND).then(crate::volume::schema))
+        .or_else(|| (kind == "fixture.world@1").then(crate::fixtures::world_spec))
 }
