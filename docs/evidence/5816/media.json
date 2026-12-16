@@ -1,0 +1,26 @@
+[
+  {
+    "name": "castle-after.png",
+    "bytes": 95383,
+    "sha256": "1de4e74ddcab8011726f08485827038646312a1bf4401f65d0c265f4a83ecb36",
+    "commit": "82d6cacf2b44640ab552fdc64584784795c9e56b"
+  },
+  {
+    "name": "castle-before-after-diff64.png",
+    "bytes": 119733,
+    "sha256": "1ba39daace33dc528566ad76475ad6cfade9fd0e10e08bbb505a5113c9513a82",
+    "commit": "82d6cacf2b44640ab552fdc64584784795c9e56b"
+  },
+  {
+    "name": "castle-before.png",
+    "bytes": 95299,
+    "sha256": "5feaa0445b22fae58fca04855026cd8b77c01d842e0518b8f3d442f2f890a9ee",
+    "commit": "82d6cacf2b44640ab552fdc64584784795c9e56b"
+  },
+  {
+    "name": "light-level-base-before-after-diff64.png",
+    "bytes": 37051,
+    "sha256": "ad753bf0c7de426e2c23d26cfabb7f9584b8d2213cda61c32125368e03011fa4",
+    "commit": "82d6cacf2b44640ab552fdc64584784795c9e56b"
+  }
+]
