@@ -724,7 +724,6 @@ pub struct Row {
     pub patch: Option<String>,
     pub hash: String,
     pub state: &'static str,
-    /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: std::sync::Arc<Value>,
     pub(crate) back: Option<back::Back>,
 }
