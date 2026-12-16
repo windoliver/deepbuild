@@ -2,13 +2,18 @@
   "issue": 1385,
   "criterion": "#1385.0826e246",
   "verdict": "looks_right",
-  "who": "Claude (claude-opus-5-5), on the owner's standing delegation of taste calls (AGENTS.md: Delivery, a taste criterion is delegated); not the owner's own call",
-  "when": "2026-12-16T05:39:40Z",
+  "who": "Claude (claude-opus-5-5), on the owner's standing delegation of taste calls (AGENTS.md: Delivery, a taste criterion is delegated), asked again in the session to validate the pictures; not the owner's own call",
+  "when": "2026-12-16T15:00:04Z",
   "screenshots": {
-    "network.png": "f7e749e825a9e7d2122894372674dd4abb41d410ddb296fa6a0d7da19d9d73e1",
-    "lake.png": "71f6802ee523a43fc2083db0f61f549a19e716e955fa30aa331ef8516e6949bf",
-    "low-pass.apng": "d0d943b05b0926ef9516f51c9a202861f7a88bc7053446b4283c4c7024c3335e"
+    "network.png": "bdd0129edd108d7ff9fc0abbf6663c7962da85faa923b098c89350d8cfea1022",
+    "lake.png": "1abe5e676d834b5163494d4445e087dd422a0060413baa19dfea051d43c8a65d",
+    "low-pass.apng": "e3bdf752beb2a6f9fecb30072c8d18da48a1673f51ec2c1de4db75a2fceff2ab"
   },
-  "note": "network.png: the herringbone plate from above, a trunk along the middle that widens at each of its three confluences down to the outlet at the right edge, and three tributaries joining it at 45 degrees, each a thin water channel in its carved bed. lake.png: both basins filled to a flat sheet, dark at the middle and clear at the shallow rim, joined by the river between them, and the outlet river leaving the lower lake at the right. low-pass.apng: the eye runs low along the outlet river over the upper lake and on to the lower one; the lakes take the sky's sheen at the grazing angle, the river runs down its channel between them, and nothing flickers or swims between frames. Left as they are, since a 2 m height grid draws them so: the diagonal tributaries' banks step with the cells, the carve widens by whole cells where a tributary's width passes 4 m (the small ticks across T1 and T3), and a lake's rim is a polygon on the cells, which shows from the low eye.",
-  "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
+  "note": "network.png: the herringbone plate from above, a trunk along the middle that widens smoothly downstream to the outlet at the right edge, and three tributaries joining it at 45 degrees, each a thin water line in a smooth carved trough. lake.png: both basins filled to a flat sheet, dark at the middle and clear at the shallow rim, joined by the river between them, and the outlet river leaving the lower lake at the right. low-pass.apng: the eye runs low along the outlet river over the upper lake and on to the lower one; the lakes take the sky's sheen at the grazing angle, the river runs down its channel between them, and nothing flickers or swims between frames. The call of 05:39 was made on pictures that showed a staircase along the diagonal tributaries, ledges on the trunk's banks at each confluence, cross ticks on two tributaries and a notch where the river met the second lake. Those came from the carve (a flat floor with one-cell walls, widening by whole cells) and from lowering whole cells to the waterline; the job now carves a smooth cross-section from the distance to each reach and lowers the ground under the water only as far as the water needs, and none of them shows. Left as they are: the far tributary's edge has a faint one-pixel dotting where it crosses the 2 m cells' diagonals; a speck of about two pixels stays where the river enters the lower lake; and the lower lake's far rim runs straight for about 22 m at the spill, where this plate's ground sits exactly at the lake's level along x = -70, so that straight edge is the lake's true edge there.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
 }

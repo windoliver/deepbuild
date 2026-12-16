@@ -2,6 +2,8 @@ import { encodeGrey16 } from './png16.mjs';
 import { KM2, network } from './network.mjs';
 
 const HALVINGS = 30;
+const BANK = 0.5;
+const BANKS = 4;
 
 function writeGlb(json, bin) {
   const pad = (buf, fill) => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4, fill)]);
@@ -32,26 +34,96 @@ function placed({ cols, rows, spacing }) {
   return { xz, ground };
 }
 
-function carved(grid, net) {
+function carved(grid, at, curves, freeboard) {
   const { cols, rows, spacing, h } = grid;
-  const { curves, surface, wide, freeboard } = net;
   const bed = Float64Array.from(h);
-  for (const c of curves) {
-    for (const i of c.cells) {
-      const w = wide(i);
-      const floor = surface[i] - Math.min(freeboard, w / 10);
-      const reach = Math.max(w / 2, spacing / 2);
-      const steps = Math.floor(reach / spacing);
-      const [c0, r0] = [i % cols, (i / cols) | 0];
-      for (let r = Math.max(0, r0 - steps); r <= Math.min(rows - 1, r0 + steps); r++) {
-        for (let q = Math.max(0, c0 - steps); q <= Math.min(cols - 1, c0 + steps); q++) {
+  const [x0, z0] = at.xz(0);
+  for (const { points } of curves) {
+    const last = points.length - 2;
+    for (let k = 0; k <= last; k++) {
+      const [a, b] = [points[k], points[k + 1]];
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const len2 = dx * dx + dz * dz || 1;
+      const reach = Math.max(a.width, b.width) / 2 + BANKS * spacing;
+      const [q0, q1] = [Math.min(a.x, b.x) - reach, Math.max(a.x, b.x) + reach].map((x) => (x - x0) / spacing);
+      const [r0, r1] = [Math.min(a.z, b.z) - reach, Math.max(a.z, b.z) + reach].map((z) => (z - z0) / spacing);
+      for (let r = Math.max(0, Math.ceil(r0)); r <= Math.min(rows - 1, Math.floor(r1)); r++) {
+        for (let q = Math.max(0, Math.ceil(q0)); q <= Math.min(cols - 1, Math.floor(q1)); q++) {
           const j = r * cols + q;
-          if (Math.hypot(q - c0, r - r0) * spacing <= reach) bed[j] = Math.min(bed[j], floor);
+          const [x, z] = at.xz(j);
+          const u = ((x - a.x) * dx + (z - a.z) * dz) / len2;
+          if ((u < 0 && k === 0) || (u > 1 && k === last)) continue;
+          const t = Math.max(0, Math.min(1, u));
+          const d = Math.hypot(x - a.x - t * dx, z - a.z - t * dz);
+          const w = a.width + t * (b.width - a.width);
+          if (d > w / 2 + BANKS * spacing) continue;
+          const surface = a.surface + t * (b.surface - a.surface);
+          const sunk = d < w / 2 ? surface - Math.min(freeboard, w / 10) * (1 - (2 * d / w) ** 2) : surface + (d - w / 2) * BANK;
+          bed[j] = Math.min(bed[j], sunk);
         }
       }
     }
   }
   return bed;
+}
+
+function clipped(poly, tri) {
+  const turn = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const sign = Math.sign(turn(...tri));
+  let out = poly;
+  for (let k = 0; k < 3 && out.length; k++) {
+    const [a, b] = [tri[k], tri[(k + 1) % 3]];
+    const side = (p) => sign * turn(a, b, p);
+    const kept = [];
+    out.forEach((p, n) => {
+      const q = out[(n + 1) % out.length];
+      const [sp, sq] = [side(p), side(q)];
+      if (sp >= 0) kept.push(p);
+      if ((sp >= 0) !== (sq >= 0)) kept.push([p[0] + (sp / (sp - sq)) * (q[0] - p[0]), p[1] + (sp / (sp - sq)) * (q[1] - p[1])]);
+    });
+    out = kept;
+  }
+  return out;
+}
+
+function drained(grid, at, bed, tris) {
+  const { cols, rows, spacing } = grid;
+  const [x0, z0] = at.xz(0);
+  const node = (c, r) => r * cols + c;
+  for (const tri of tris) {
+    const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = tri;
+    const det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(det) < 1e-12) continue;
+    const gx = ((by - ay) * (cz - az) - (cy - ay) * (bz - az)) / det;
+    const gz = ((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / det;
+    const plane = (x, z) => ay + gx * (x - ax) + gz * (z - az);
+    const flat = tri.map(([x, , z]) => [x, z]);
+    const xs = flat.map((v) => (v[0] - x0) / spacing);
+    const zs = flat.map((v) => (v[1] - z0) / spacing);
+    for (let r = Math.max(0, Math.floor(Math.min(...zs))); r <= Math.min(rows - 2, Math.floor(Math.max(...zs))); r++) {
+      for (let c = Math.max(0, Math.floor(Math.min(...xs))); c <= Math.min(cols - 2, Math.floor(Math.max(...xs))); c++) {
+        for (const cell of [[node(c, r), node(c, r + 1), node(c + 1, r)], [node(c, r + 1), node(c + 1, r + 1), node(c + 1, r)]]) {
+          const corners = cell.map((i) => at.xz(i));
+          const over = clipped(flat, corners);
+          if (over.length < 3) continue;
+          const excess = cell.map((i, k) => bed[i] - plane(...corners[k]));
+          if (excess.every((e) => e <= 0)) continue;
+          const [[px, pz], [qx, qz], [sx, sz]] = corners;
+          const area = (qx - px) * (sz - pz) - (sx - px) * (qz - pz);
+          let keep = 1;
+          for (const [x, z] of over) {
+            const l1 = ((x - px) * (sz - pz) - (sx - px) * (z - pz)) / area;
+            const l2 = ((qx - px) * (z - pz) - (x - px) * (qz - pz)) / area;
+            const weights = [1 - l1 - l2, l1, l2];
+            const [wet, dry] = [0, 1].map((up) => excess.reduce((m, e, k) => ((e > 0) === !!up ? m + Math.max(0, weights[k]) * e : m), 0));
+            if (dry > 1e-12) keep = Math.min(keep, Math.max(0, -wet / dry));
+          }
+          if (keep >= 1) continue;
+          cell.forEach((i, k) => { if (excess[k] > 0) bed[i] = plane(...corners[k]) + keep * excess[k]; });
+        }
+      }
+    }
+  }
 }
 
 function crossing(f, lo, hi) {
@@ -63,14 +135,14 @@ function crossing(f, lo, hi) {
   return lo;
 }
 
-function curvesOf(grid, net, at, bed) {
-  const { cols } = grid;
+function curvesOf(grid, net, at) {
+  const { cols, h } = grid;
   const { curves, surface, area, lake, lakes, wide } = net;
   const idOf = (i) => `${i % cols},${(i / cols) | 0}`;
   const owner = new Map();
   for (const c of curves) for (const i of c.cells) owner.set(i, c);
   return curves.map((c) => {
-    const point = (xz, s, a, w) => ({ x: xz[0], z: xz[1], ground: at.ground(bed, xz[0], xz[1]), surface: s, area: a / KM2, width: w });
+    const point = (xz, s, a, w) => ({ x: xz[0], z: xz[1], ground: null, surface: s, area: a / KM2, width: w });
     const points = c.cells.map((i) => point(at.xz(i), surface[i], area[i], wide(i)));
     const last = c.cells[c.cells.length - 1];
     const w = wide(last);
@@ -79,13 +151,13 @@ function curvesOf(grid, net, at, bed) {
       const level = lakes[lake[c.into]].level;
       const [a, b] = [at.xz(last), at.xz(c.into)];
       const along = (k) => [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])];
-      const dry = (k) => at.ground(bed, ...along(k)) >= level;
+      const dry = (k) => at.ground(h, ...along(k)) >= level;
       if (dry(0) && !dry(1)) points.push(point(along(crossing(dry, 0, 1)), level, area[last], w));
     } else if (c.into >= 0) {
       to = idOf(owner.get(c.into).cells.at(-1));
       points.push(point(at.xz(c.into), surface[c.into], area[last], w));
     }
-    return { id: idOf(last), to, points, head: c.cells[0] };
+    return { id: idOf(last), to, points, head: c.cells[0], mouth: c.into >= 0 && lake[c.into] >= 0 };
   });
 }
 
@@ -123,28 +195,31 @@ function meshOf() {
   };
 }
 
-function ribbons(curves, at, bed, mesh) {
+function ribbons(curves, mesh) {
+  const tris = [];
   for (const { points } of curves) {
     if (points.length < 2) continue;
     const base = mesh.count();
+    const edge = [];
     points.forEach((p, k) => {
       const a = points[Math.max(0, k - 1)];
       const b = points[Math.min(points.length - 1, k + 1)];
       const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const t = [(b.x - a.x) / len, (b.z - a.z) / len];
       for (const side of [-1, 1]) {
-        const n = [-t[1] * side, t[0] * side];
-        const wet = (d) => at.ground(bed, p.x + n[0] * d, p.z + n[1] * d) <= p.surface;
-        const d = wet(p.width / 2) ? p.width / 2 : crossing(wet, 0, p.width / 2);
-        mesh.vertex([p.x + n[0] * d, p.surface, p.z + n[1] * d], t);
+        const v = [p.x - t[1] * side * p.width / 2, p.surface, p.z + t[0] * side * p.width / 2];
+        edge.push(v);
+        mesh.vertex(v, t);
       }
     });
     for (let k = 0; k + 1 < points.length; k++) {
-      const [l0, r0, l1, r1] = [base + 2 * k, base + 2 * k + 1, base + 2 * k + 2, base + 2 * k + 3];
-      mesh.tri(l0, r0, l1);
-      mesh.tri(r0, r1, l1);
+      const [l0, r0, l1, r1] = [2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 3];
+      mesh.tri(base + l0, base + r0, base + l1);
+      mesh.tri(base + r0, base + r1, base + l1);
+      tris.push([edge[l0], edge[r0], edge[l1]], [edge[r0], edge[r1], edge[l1]]);
     }
   }
+  return tris;
 }
 
 function sheets(grid, net, at, mesh) {
@@ -181,10 +256,23 @@ function sheets(grid, net, at, mesh) {
 export function hydro(grid, params) {
   const net = { ...network(grid, params), freeboard: params.freeboard };
   const at = placed(grid);
-  const bed = carved(grid, net);
-  const curves = curvesOf(grid, net, at, bed);
+  const curves = curvesOf(grid, net, at);
+  const bed = carved(grid, at, curves, net.freeboard);
   const mesh = meshOf();
-  ribbons(curves, at, bed, mesh);
+  const spills = new Set(net.lakes.map((l) => l.spill));
+  const beyond = (p, q) => {
+    const len = Math.hypot(p.x - q.x, p.z - q.z) || 1;
+    return { ...p, x: p.x + ((p.x - q.x) / len) * grid.spacing, z: p.z + ((p.z - q.z) / len) * grid.spacing };
+  };
+  const drawn = curves.map(({ points, head, mouth }) => ({
+    points: points.length < 2 ? points : [
+      ...(spills.has(head) ? [beyond(points[0], points[1])] : []),
+      ...points,
+      ...(mouth ? [beyond(points.at(-1), points.at(-2))] : []),
+    ],
+  }));
+  drained(grid, at, bed, ribbons(drawn, mesh));
+  for (const { points } of curves) for (const p of points) p.ground = at.ground(bed, p.x, p.z);
   sheets(grid, net, at, mesh);
   let [lo, hi] = [Infinity, -Infinity];
   for (const v of bed) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
