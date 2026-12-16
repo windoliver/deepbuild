@@ -538,6 +538,10 @@ impl CanvasPanel {
     /// #2494: the view `l` draws through on the panel at `rect`, when it holds 3D items.
     fn view_of(&self, rect: [f32; 4], l: &Layer) -> Option<&View3> {
         let held = |v: &&View3| v.rect == rect && v.layer == l.layer;
+        #[cfg(feature = "canvas-fixture")]
+        if crate::canvas_fixture::paints_nothing_for_the_layer() {
+            return None;
+        }
         self.views.iter().find(held).filter(|_| l.scene.is_some())
     }
 

@@ -42,18 +42,6 @@ pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
         .collect()
 }
 
-/// `doc` with only the 2D items `keep` says: what the 2D raster draws over the 3D frame.
-pub(crate) fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Value {
-    let mut out = doc.clone();
-    if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
-        items.retain(|id, item| {
-            let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-            keep(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
-        });
-    }
-    out
-}
-
 /// #298: `doc` with the view values its drivers read at t bound on it for a frame of `size`
 /// (Overlay: clamped to the edge), as `view3d` binds them, so the 3D frame and the 2D raster of
 /// an overlay's own items read one `edge` and `edge_angle`; none where no driver reads one.
@@ -343,7 +331,7 @@ impl Hub<'_> {
     /// its 3D frame, prepared from the revision itself in the look it names (a sole writer's
     /// presenting draws its session's drawing of the same items); `None` when it has none.
     pub(crate) fn items2d(&mut self, doc: &Value, t: i64) -> Result<Option<Drawn>, Unfit> {
-        let flat = only(&crate::shared::drawable(doc), |_| true);
+        let flat = deep_canvas_marks::scene::items_2d(&crate::shared::drawable(doc), |_| true);
         let items = flat.get("items").and_then(Value::as_object);
         if items.is_none_or(Map::is_empty) {
             return Ok(None);
@@ -429,7 +417,10 @@ impl Hub<'_> {
                 }
                 drawn
             }
-            None => prepare(self, &only(&shown, |id| !inside.contains(id)))?,
+            None => prepare(
+                self,
+                &deep_canvas_marks::scene::items_2d(&shown, |id| !inside.contains(id)),
+            )?,
         };
         // #231: a layer with nothing to draw is neither rastered nor laid over: it is clear.
         let clear = base.frame.layers.iter().all(|l| l.marks.is_empty())
@@ -449,7 +440,10 @@ impl Hub<'_> {
                 continue;
             };
             let shift = Affine::translate((origin[0] - f.corner[0], origin[1] - f.corner[1]));
-            let part = prepare(self, &only(&shown, |i| f.items.contains(i)))?;
+            let part = prepare(
+                self,
+                &deep_canvas_marks::scene::items_2d(&shown, |i| f.items.contains(i)),
+            )?;
             layer(self, part, Some(shift));
         }
         // Each view overlay: the document again from its camera, one level deep.

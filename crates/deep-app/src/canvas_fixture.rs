@@ -136,6 +136,14 @@ pub(crate) fn keeps_old_picture() -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "keeps_old_picture")
 }
 
+pub(crate) fn drops_camera_from_shot_items() -> bool {
+    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "drops_camera_from_shot_items")
+}
+
+pub(crate) fn paints_nothing_for_the_layer() -> bool {
+    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_nothing_for_the_layer")
+}
+
 pub(crate) fn records_nothing() -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_reason_records_nothing")
 }
