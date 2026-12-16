@@ -18,6 +18,18 @@
     "commit": "82d6cacf2b44640ab552fdc64584784795c9e56b"
   },
   {
+    "name": "castle-orbit-frame24-before-after-diff64.png",
+    "bytes": 378652,
+    "sha256": "e957c815682522d0af41de71136971c1db9c5ac6831226b1d24be9cc431bcce7",
+    "commit": "5e709e8439a9b0c818c8bc49100346a66e6fe12b"
+  },
+  {
+    "name": "castle-orbit-renderer-before-after-diff64.mp4",
+    "bytes": 6074040,
+    "sha256": "d249f70b03ec571e6df1f695fb93e5d8c484004ecce7d0a0e2659a7a9db06d3e",
+    "commit": "5e709e8439a9b0c818c8bc49100346a66e6fe12b"
+  },
+  {
     "name": "light-level-base-before-after-diff64.png",
     "bytes": 37051,
     "sha256": "ad753bf0c7de426e2c23d26cfabb7f9584b8d2213cda61c32125368e03011fa4",
