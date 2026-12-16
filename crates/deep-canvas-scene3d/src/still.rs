@@ -223,10 +223,11 @@ mod tests {
     }
 
     fn evaluated(d: &Value, t: i64) -> (Arc<Program>, Policy, Vec<Light>) {
-        let program = program_any(d).unwrap();
+        let program = program_any(d, None).unwrap();
         let mut labels = Labels::new();
         let scene = evaluate_compiled(
             d,
+            &Default::default(),
             &program,
             t,
             &look(),

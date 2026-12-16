@@ -103,7 +103,7 @@ impl Hub<'_> {
         self.camera_seen(panel, at);
     }
 
-    fn latches(&self, panel: &str) -> Option<(Grid, i64)> {
+    pub(super) fn latches(&self, panel: &str) -> Option<(Grid, i64)> {
         let clock = self.scenario.clock?;
         let grid = match (self.placement.pacing(panel), clock.refresh_hz) {
             (Some((_, display)), _) => display.grid(),

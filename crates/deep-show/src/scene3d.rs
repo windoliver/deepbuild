@@ -14,7 +14,7 @@ use deep_canvas::registry::{ItemPass, LightQuery, LightSums, Reduce};
 use deep_canvas_marks::scene::Palette;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_any, Labels, Scene};
+use deep_canvas_scene3d::scene::{evaluate_beside, Beside, Labels, Scene};
 use deep_effects_render::frame::{effect_label, pass_ms, profiler, Effects, Shared, SPARKS};
 use deep_effects_render::look_ops::Finish;
 use deep_effects_render::scene::Staged;
@@ -280,6 +280,7 @@ pub struct Layers {
     pub depth: Vec<u8>,
     pub normal: Vec<u8>,
     pub ids: Vec<u8>,
+    pub exposure: f64,
 }
 
 pub struct Gpu3 {
@@ -288,6 +289,7 @@ pub struct Gpu3 {
     records: bool,
     device: Arc<Device>,
     renderer: Renderer,
+    coverage: Option<Renderer>,
     /// The post stage's passes, built on first use and kept, with what each frame sets in them.
     post: Post3,
     fx: Arc<Mutex<Effects>>,
@@ -346,6 +348,7 @@ impl Gpu3 {
             records: planted.as_deref() != Some(degradations::NEVER_RECORDED),
             device,
             renderer,
+            coverage: None,
             post,
             fx,
             drawn,
@@ -535,6 +538,7 @@ impl Gpu3 {
         look: Look3,
         size: [u16; 2],
         assets: deep_canvas_scene3d::scene::Assets<'_>,
+        held: Option<&deep_canvas_motion::program::Program>,
     ) -> Result<(Scene, Look3), Unfit> {
         let fills = Fills {
             outlines: &self.outlines,
@@ -544,12 +548,11 @@ impl Gpu3 {
             clock_ms: None,
             logic: None,
         };
-        deep_play::scene::evaluate_in(doc, t, look, size, &mut self.labels, assets, fills).map_err(
-            |r| Unfit {
+        deep_play::scene::evaluate_held(doc, t, look, size, &mut self.labels, assets, fills, held)
+            .map_err(|r| Unfit {
                 code: r.code,
                 path: r.path,
-            },
-        )
+            })
     }
 
     /// #1401: a frame drawn offscreen as render-back draws it: straight RGBA, rows top-down, with
@@ -561,6 +564,8 @@ impl Gpu3 {
 
     pub fn draw_layers(&mut self, mut frame: Frame3d) -> Option<Layers> {
         frame.staged.want.normal = true;
+        let Staged { scene, look, .. } = &frame.staged;
+        let exposure = scene.exposure.unwrap_or(look.exposure);
         let toned = self.draw(&frame)?;
         let (r, d) = (&self.renderer, &self.device);
         let normal = r.read_geometry_normal(d)?;
@@ -573,7 +578,21 @@ impl Gpu3 {
                 .flat_map(|p| p[..12].to_vec())
                 .collect(),
             ids: r.read_ids(d)?,
+            exposure,
         })
+    }
+
+    pub fn draw_coverage(&mut self, scene: &Scene, look: &Look3) -> Option<Vec<u8>> {
+        self.touch();
+        let device = self.device.clone();
+        let one_sample = Planted {
+            single_sample: true,
+            ..Planted::default()
+        };
+        let r = (self.coverage).get_or_insert_with(|| Renderer::new(&device, one_sample));
+        r.core.want = Want::default();
+        deep_scene3d_render::draw_offscreen_texture(&device, r, scene, look, None);
+        r.read_pre_tone(&device)
     }
 
     /// The targets `scene`'s geometry leaves, drawn for them alone: its IDs, never its picture.
@@ -872,24 +891,27 @@ pub fn scene_with(
     labels: &mut Labels,
     assets: Option<deep_canvas_scene3d::scene::Assets<'_>>,
 ) -> Result<Scene, Unfit> {
-    let mut doc = doc.clone();
-    if doc.get("size").is_none() {
-        doc["size"] = json!([640, 360]);
-    }
-    let named = doc
-        .get("camera")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    if named.is_none_or(|c| doc.pointer(&format!("/items/{c}")).is_none()) {
-        doc["camera"] = json!("\u{0}camera");
+    let named = doc.get("camera").and_then(Value::as_str);
+    let stood_in;
+    let doc = if named.is_none_or(|c| doc.pointer(&format!("/items/{c}")).is_none()) {
+        let mut stood = doc.clone();
+        stood["camera"] = json!("\u{0}camera");
         let params = json!({"projection": "orthographic", "view_width": 10, "target": [0, 0, 0],
                             "position": [0, 0, 10]});
-        doc["items"]["\u{0}camera"] =
+        stood["items"]["\u{0}camera"] =
             json!({"id": "\u{0}camera", "kind": "camera@1", "params": params});
-    }
+        stood_in = stood;
+        &stood_in
+    } else {
+        doc
+    };
+    let beside = Beside {
+        size: doc.get("size").is_none().then_some([640, 360]),
+        ..Beside::default()
+    };
     let look = Look3::from_roles(palette.clone());
     let fills = Fills::of(sealed, planted);
-    evaluate_any(&doc, t, &look, labels, assets, fills).map_err(|r| Unfit {
+    evaluate_beside(doc, &beside, None, t, &look, labels, assets, fills).map_err(|r| Unfit {
         code: r.code,
         path: r.path,
     })

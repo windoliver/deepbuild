@@ -1,0 +1,28 @@
+{
+  "crates/deep-app/src/show.rs": [
+    {
+      "find": [
+        "            .on_mouse_down(MouseButton::Right, press(\"secondary\"))"
+      ],
+      "wrong": [
+        "            .on_mouse_down(MouseButton::Right, press(\"primary\"))"
+      ]
+    },
+    {
+      "find": [
+        "            .on_mouse_up(MouseButton::Right, release(\"secondary\"))"
+      ],
+      "wrong": [
+        "            .on_mouse_up(MouseButton::Right, release(\"primary\"))"
+      ]
+    },
+    {
+      "find": [
+        "            .on_mouse_up_out(MouseButton::Right, release(\"secondary\"))"
+      ],
+      "wrong": [
+        "            .on_mouse_up_out(MouseButton::Right, release(\"primary\"))"
+      ]
+    }
+  ]
+}

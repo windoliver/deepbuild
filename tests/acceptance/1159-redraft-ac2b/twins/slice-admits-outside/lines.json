@@ -1,0 +1,30 @@
+{
+  "packages/wiki/src/index.ts": [
+    {
+      "find": [
+        "    if (repo && known !== 'outside' && first) {"
+      ],
+      "wrong": [
+        "    if (repo && first) {"
+      ]
+    },
+    {
+      "find": [
+        "    } else if (repo && known !== 'outside') {"
+      ],
+      "wrong": [
+        "    } else if (repo) {"
+      ]
+    }
+  ],
+  "packages/record/src/learned.ts": [
+    {
+      "find": [
+        "    if (sources.every((c) => c.entry?.outside)) {"
+      ],
+      "wrong": [
+        "    if (!sources.length) {"
+      ]
+    }
+  ]
+}

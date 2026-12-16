@@ -54,6 +54,7 @@ static OWN: Offsets = Offsets {
     elevation: 0.0,
     zoom: 1.0,
     pan: [0.0; 3],
+    turn: deep_canvas::camera::NO_TURN,
 };
 
 /// A frame's marks, and where each writer layer's marks end.

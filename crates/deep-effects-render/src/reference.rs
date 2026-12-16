@@ -372,6 +372,7 @@ impl Camera {
             ],
             t: self.t as f32,
             seed: self.seed,
+            window: None,
         }
     }
 
@@ -428,12 +429,17 @@ pub fn cpu_pass(c: &Compiled, env: &Env<'_>, size: [u32; 2]) -> Result<Image, St
 }
 
 /// An empty linear target of `size`.
-pub(crate) fn target(device: &Device, label: &str, size: [u32; 2]) -> wgpu::Texture {
+pub(crate) fn target(
+    device: &Device,
+    label: &str,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     texture(
         &device.device,
         label,
         size,
-        LINEAR,
+        format,
         wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
@@ -464,7 +470,7 @@ fn gpu_pass(
         .collect::<Result<_, _>>()?;
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let (g0, g1, _buffers) = runner.bind(&device.device, &camera.frame(), size, values, &refs, &[]);
-    let out = target(device, "operator reference", size);
+    let out = target(device, "operator reference", size, LINEAR);
     let mut enc = device.device.create_command_encoder(&Default::default());
     runner.encode(
         &mut enc,

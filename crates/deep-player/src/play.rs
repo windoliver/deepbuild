@@ -1083,7 +1083,8 @@ fn logic(
         Ok(None) => return Ok(none),
         Err(i) => return Err(refusal(format!("{}: {}", i.code, i.to_json()))),
     };
-    let entries: Vec<Entry> = track.iter().filter_map(Entry::parse).collect();
+    let rows = deep_logic::track::rows_read_by_logic(form);
+    let entries: Vec<Entry> = track.iter().chain(&rows).filter_map(Entry::parse).collect();
     let len = piece.items.first().map_or(FLICKS / 60, |i| i.step).max(1);
     steps.extend(piece.items.iter().map(|i| i.step));
     let count = (span + len - 1) / len;
@@ -1225,6 +1226,58 @@ mod tests {
             (&a["step"], &a["step_hash"]["counter"]),
             (&b["step"], &b["step_hash"]["counter"]),
             "after back the piece plays on as a fresh play of the current branch"
+        );
+    }
+
+    fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
+        let sealed: &'static Sealed =
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
+        let sha = sha256_hex(&bytes);
+        let read = |s: &str| (s == sha).then(|| bytes.clone());
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let doc = json!({"format": 1, "profile": "board", "seed": 1075, "title": "Drop",
+            "description": "A ball that falls onto a slab, and a logic item that reads their contact.",
+            "size": [64, 36], "transport": {"span": "2s", "frame_rate": [60, 1]},
+            "items": {"game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a1", "params": {
+                "program": sha, "reads": ["drop.occurrences"],
+                "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}},
+            "worlds": {"drop": {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+                "backend": {"name": "rapier3d", "version": "=0.36.1"},
+                "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
+                "contact_materials": {"m": {"restitution": 0, "density": 1000}},
+                "shapes": {"ball": {"kind": "sphere", "radius": 0.1},
+                           "slab": {"kind": "box", "half": [5, 0.5, 5]}},
+                "bodies": {"floor": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}],
+                                     "pose": {"pos": [0, -0.5, 0]}},
+                           "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}],
+                                    "pose": {"pos": [0, height, 0]}}}}}});
+        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
+        played.frame(FLICKS);
+        Value::Object(played.probe())
+    }
+
+    #[test]
+    fn a_logic_item_steps_on_the_occurrences_of_the_world_it_reads() {
+        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["step_hash"]["game"];
+        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["step_hash"]["game"];
+        assert!(landed.is_string(), "the item has a step hash: {landed}");
+        assert_ne!(
+            landed, falling,
+            "the item that read the ball's landing steps on to another state than the one that read nothing"
+        );
+    }
+
+    #[test]
+    fn a_logic_items_values_read_the_occurrences_of_the_world_it_reads() {
+        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["values"]["game.won"];
+        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["values"]["game.won"];
+        assert_eq!(
+            (landed, falling),
+            (&json!(1), &json!(0)),
+            "the item's values read the ball's landing on the slab a second in, and no landing from 60 m"
         );
     }
 }

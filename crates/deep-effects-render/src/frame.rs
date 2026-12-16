@@ -18,7 +18,7 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
 use crate::reference::{target, texture, upload, Camera};
-use crate::runner::{Groups, Runner, LINEAR};
+use crate::runner::{stage_key, Frame, Groups, Runner, Window, LINEAR};
 use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
 
@@ -49,6 +49,7 @@ pub struct Planted {
     /// operators), so they hold its displaced color.
     pub haze_feeds_check_readback: bool,
     pub kept_after_resize: bool,
+    pub bloom_clamps_to_target: bool,
     pub edges_ignores: Option<&'static str>,
     pub edges_previous_ids: bool,
 }
@@ -173,8 +174,8 @@ fn upsample_group(
     })
 }
 
-fn make(device: &Device, size: [u32; 2]) -> wgpu::TextureView {
-    target(device, "effects chain", size).counted_view(&Default::default())
+fn make(device: &Device, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::TextureView {
+    target(device, "effects chain", size, format).counted_view(&Default::default())
 }
 
 impl Effects {
@@ -185,8 +186,10 @@ impl Effects {
             profiler: None,
             runners: BTreeMap::new(),
             targets: Vec::new(),
+            linear: LINEAR,
             used: 0,
             crop: None,
+            window: None,
             bound: Vec::new(),
             passes: 0,
             uniforms: Default::default(),
@@ -234,20 +237,26 @@ impl Effects {
     }
 
     pub(crate) fn runner(&mut self, device: &Device, id: &str) -> Arc<Runner> {
+        self.runner_with(device, id, false)
+    }
+
+    fn runner_with(&mut self, device: &Device, id: &str, windowed: bool) -> Arc<Runner> {
         let karis = !self.planted.without_karis;
         let options = Options {
             off_by_two: self.planted.off_by_two,
+            windowed,
             ..Options::default()
         };
         let ignored = self.planted.edges_ignores.filter(|_| id == "ink.edges@1");
+        let linear = self.linear;
         self.runners
-            .entry(id.to_string())
+            .entry(stage_key(id, windowed))
             .or_insert_with(|| {
                 let compiled = match ignored {
                     Some(ignored) => planted_edges(ignored, options),
                     None => stage(id, karis, options),
                 };
-                Arc::new(Runner::new(&device.device, compiled, LINEAR))
+                Arc::new(Runner::new(&device.device, compiled, linear))
             })
             .clone()
     }
@@ -255,10 +264,11 @@ impl Effects {
     fn target(&mut self, device: &Device, i: usize, size: [u32; 2]) -> wgpu::TextureView {
         self.used = self.used.max(i + 1);
         while self.targets.len() <= i {
-            self.targets.push(([0, 0], make(device, [1, 1])));
+            self.targets
+                .push(([0, 0], make(device, [1, 1], self.linear)));
         }
         if self.targets[i].0 != size {
-            self.targets[i] = (size, make(device, size));
+            self.targets[i] = (size, make(device, size, self.linear));
         }
         self.targets[i].1.clone()
     }
@@ -348,7 +358,8 @@ impl Effects {
         size: [u32; 2],
     ) -> Job {
         let label = label.into();
-        let runner = self.runner(device, id);
+        let windowed = self.window.is_some();
+        let runner = self.runner_with(device, id, windowed);
         let views: Vec<wgpu::TextureView> = runner
             .compiled
             .checked
@@ -362,6 +373,9 @@ impl Effects {
             })
             .collect();
         let refs: Vec<&wgpu::TextureView> = views.iter().collect();
+        let clamped = self.planted.bloom_clamps_to_target && &*label == GLOW;
+        let window = (self.window.as_ref())
+            .map(|(rect, size, framed)| Window::new(*rect, *size, &views, framed, clamped));
         let values = self.uniforms.values(&runner, of, &self.settings);
         // The run at this place in the frame binds what it bound last frame, while its stage is
         // the same.
@@ -370,11 +384,16 @@ impl Effects {
         if self.bound.len() <= place {
             self.bound.resize_with(place + 1, || None);
         }
+        let key = stage_key(id, windowed);
         let (stage, held) = match self.bound[place].take() {
-            Some((stage, bound)) if stage == id => (stage, Some(bound)),
-            _ => (id.to_string(), None),
+            Some((stage, bound)) if stage == key => (stage, Some(bound)),
+            _ => (key, None),
         };
-        let bound = runner.rebind(device, held, &camera.frame(), size, values, &refs, &[], &[]);
+        let frame = Frame {
+            window,
+            ..camera.frame()
+        };
+        let bound = runner.rebind(device, held, &frame, size, values, &refs, &[], &[]);
         let groups = bound.groups.clone();
         self.bound[place] = Some((stage, bound));
         let (profiler, crop) = (self.profiler.clone(), self.crop);
@@ -486,7 +505,7 @@ impl Effects {
         // A half-resolution puff draws into a half-size target, filtered up into `target` (#1173).
         let small = (s.half && !self.planted.block_copy && counting.is_none()).then(|| {
             if self.half.as_ref().is_none_or(|(k, _)| *k != size) {
-                self.half = Some((size, make(device, size.map(|n| n.div_ceil(2)))));
+                self.half = Some((size, make(device, size.map(|n| n.div_ceil(2)), LINEAR)));
             }
             self.half.as_ref().expect("made above").1.clone()
         });
@@ -908,7 +927,7 @@ impl Effects {
     /// upsample's add over a cleared target samples each texel at its centre).
     fn checks_job(&mut self, device: &Device, cur: &wgpu::TextureView, size: [u32; 2]) -> Job {
         if self.checks.as_ref().is_none_or(|c| c.0 != size) {
-            let tex = target(device, "effects checks", size);
+            let tex = target(device, "effects checks", size, LINEAR);
             let view = tex.counted_view(&Default::default());
             self.checks = Some((size, tex, view));
         }
@@ -986,9 +1005,16 @@ impl Post for Effects {
         };
         let mut jobs: Vec<(String, Job)> = Vec::new();
         let mut cur = frame.linear.clone();
+        self.linear = cur.texture().format();
         let mut next = 1usize;
         self.used = 0;
         self.crop = frame.crop;
+        let framed = [frame.linear, frame.depth, frame.ids]
+            .into_iter()
+            .chain(frame.core.iter().map(|(_, v)| *v))
+            .cloned()
+            .collect();
+        self.window = frame.rect.map(|r| (r, size, framed));
         self.passes = 0;
         self.uniforms.begin();
         self.wrote.clear();

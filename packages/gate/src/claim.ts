@@ -149,7 +149,7 @@ function recordOf(claim: ClaimedRuns, c: ClaimedCheck, digest: string, r: Record
     ...(standIns.length ? { stand_ins: standIns } : {}),
     ...(r.reading ? { reading: { sha256: r.reading.sha256, quote: r.reading.quote } } : {}),
     ...(r.cause?.cause === 'signal' && r.cause.key !== null ? { crash: r.cause.key } : {}),
-    ...(outcome === 'uncounted' && r.cause?.cause === 'memory' && r.mask !== null ? { uncounted_because: r.mask } : {}),
+    ...(outcome === 'stopped' && r.cause?.cause === 'memory' && r.mask !== null ? { stopped_because: r.mask } : {}),
   };
 }
 

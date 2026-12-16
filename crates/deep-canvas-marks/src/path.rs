@@ -551,7 +551,8 @@ mod tests {
                         + 3.0 * u * s * s * b[k]
                         + s * s * s * end[k]
                 });
-                let on = ((p[0] - 50.0) / 40.0).powi(2) + ((p[1] - 50.0) / 20.0).powi(2);
+                let (x, y) = ((p[0] - 50.0) / 40.0, (p[1] - 50.0) / 20.0);
+                let on = x * x + y * y;
                 assert!((on - 1.0).abs() < 0.01, "{p:?} lies on the ellipse: {on}");
             }
             last = end;

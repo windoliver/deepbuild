@@ -10,6 +10,7 @@
 mod access;
 mod ask;
 mod audio;
+mod backends;
 mod bake;
 mod base64;
 mod call_fields;
@@ -152,11 +153,13 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use backends::seam_backends;
 use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
-    flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
-    Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot, Startup, Via,
+    flicks, record_objects, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include,
+    Panel, PatchCall, Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot,
+    Startup, Via,
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
@@ -586,7 +589,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return Some(Call::Kinds(Value::Object(args)));
         }
         "sandbox" => return Some(Call::Sandbox),
-        "piece_checks" | "compiles" => return Some(Call::Count(name.into())),
+        "piece_checks" | "compiles" | "heap_asked" | "motion_compiles" | "font_collections" => {
+            return Some(Call::Count(name.into()))
+        }
         "provided" => return Some(Call::Provided(c.get("doc")?.as_str()?.to_string())),
         "validate" => {
             return Some(Call::Validate {
@@ -934,20 +939,6 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
 }
 
 /// The record's objects by handle, as an input's `record` object gives them.
-fn record_objects(input: &Map<String, Value>) -> Option<BTreeMap<String, RecordObject>> {
-    entries(input, "record", |o| {
-        Some(RecordObject {
-            session: match o.get("session")? {
-                Value::Null => None,
-                v => Some(v.as_str()?.to_string()),
-            },
-            state: optional(o.get("state"), |s| Some(s.as_str()?.to_string()))?,
-            value: optional(o.get("value"), Value::as_f64)?,
-            as_of: optional(o.get("as_of"), Value::as_i64)?,
-        })
-    })
-}
-
 fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     let sessions = entries(input, "sessions", |s| {
         let p = s.get("process")?.as_object()?;
@@ -1198,7 +1189,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || screen::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })
         .map(str::to_string);
@@ -1309,6 +1300,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
                 "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "keeps_first_size_program" => Planted::KeepsFirstSizeProgram,
                 "render_back_draws_unplayed" => Planted::RenderBackDrawsUnplayed,
                 "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
@@ -2120,35 +2112,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_motion::module::renumbered();
         }
     }
-    out
-}
-
-/// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
-/// interface the seal holds beside the build set's canvas modules (#185), and under
-/// `test-gpu-second-backend` a second GPU backend beside the first, which the seal refuses.
-fn seam_backends() -> Vec<Module> {
-    use deep_canvas_seams::module;
-    #[allow(unused_mut)]
-    let mut out = vec![
-        module("fonts", "seam.fonts", deep_text::FONTS),
-        module(
-            "cpu",
-            "seam.cpu",
-            deep_canvas_seams::cpu(std::env::consts::ARCH),
-        ),
-        module("headless", "seam.headless", deep_canvas_seams::HEADLESS),
-        module("gpu", "seam.gpu", deep_gpu::seam::BACKEND),
-        module("network", "seam.network", deep_relay::macos::BACKEND),
-    ];
-    #[cfg(feature = "test-gpu-second-backend")]
-    out.push(module(
-        "gpu",
-        "seam.gpu.second",
-        deep_canvas_seams::Backend {
-            name: "wgpu-metal-second",
-            version: deep_gpu::seam::BACKEND.version,
-        },
-    ));
     out
 }
 

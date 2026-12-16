@@ -1,0 +1,40 @@
+The run at the base, 4e16c97ca1 (on origin/main's line; `git merge-base --is-ancestor dffdab1aae HEAD` exits 1).
+
+Result: PASS, 4 of 4 tests in 3 files. The base already holds #806's hub canvas side, so each #384 scenario's hub and app
+replies equal the stand-in's field for field (the display clock's `arrived`, `checked` and `current` read as times, in
+order), and the wrong-program check reports both changed fields, naming the call and the field.
+
+  selection.test.ts   AC1 two parts selected by click and shift-click and a typed request give the stand-in's replies field for field   passed
+  attachment.test.ts  AC2 pointing at the caption, the injected caption, the screenshot and the HTML deliverable gives the stand-in's replies field for field   passed
+  detached.test.ts    AC3 the caption deleted at revision 15 before the session reads it, and render-back at 4.2 s and revisions 14 and 15, give the stand-in's replies field for field, snapshots compared by content   passed
+  detached.test.ts    a hub reply with the detached revision or a snapshot of other content in place of its own is reported, naming the call and the field   passed
+
+The machine: shared, macOS, screen unlocked when checked before the run (`ioreg … CGSSessionScreenIsLocked` printed
+nothing). Binaries built under scripts/lease beforehand: deep-show, deep-replica-canvas and deep-hook (the hub refuses to
+start without deep-hook: an earlier scratch run stopped BLOCKED on "no deep-hook is built under <checkout>/target").
+1-minute load: 30.23 when queued, 38.63 at the test grant, 38.17 after.
+
+The run, under `node scripts/throttle.mjs test --wait 120 --`, home folders written as ~:
+
+load before: { 30.23 33.10 36.05 } at Tue Dec 15 23:08:25 PST 2026
+load at grant: { 38.63 35.33 35.64 } at Tue Dec 15 23:15:18 PST 2026
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2658-43ccef/agent-a9f94245b52088260/tests/acceptance/806-redraft-ac1-384
+
+
+ Test Files  3 passed (3)
+      Tests  4 passed (4)
+   Start at  23:15:19
+   Duration  57.54s (tests 99%)
+
+exit=0 at Tue Dec 15 23:16:16 PST 2026, load after: { 38.17 35.62 35.71 }
+
+What this run did not cover:
+
+- hub-replay.ts changed 25 s after the run began (23:15:44): each call's own label now goes into deep_show's failure
+  message, where the first draft passed "call 1" for a patch and "render_back" for a render-back. Nothing it compares,
+  plays or paces changed. `npx tsc -p tests/acceptance/806-redraft-ac1-384/tsconfig.json` passed on the final files.
+- A rerun on the final files, with the verbose reporter, was queued at 23:16:56 and stopped by its PID at 23:17:10, before
+  its test grant: the screen had locked (`CGSSessionScreenIsLocked` true), and the brief says to stop rather than wait.
+  So no run of the final files is recorded here.
+- The README was edited after the run; it holds no code.

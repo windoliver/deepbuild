@@ -21,4 +21,5 @@ pub struct Options {
     /// half-float targets, and a GPU that truncates there loses up to half a 10-bit code a write.
     pub nearest_half: bool,
     pub voronoi_trig_hash: bool,
+    pub windowed: bool,
 }
