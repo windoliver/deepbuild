@@ -1181,6 +1181,7 @@ fn beveled(
 ) -> Result<(Poly, crate::bevel::Beveled), String> {
     let crate::bevel::params::Params {
         bevel: mut b,
+        finish,
         parts,
         weight,
     } = crate::bevel::params::parse(p, plants)?;
@@ -1198,7 +1199,7 @@ fn beveled(
     if let Some(name) = weight {
         b.limit = crate::bevel::Limit::Weight(point_values(&poly, &name).ok_or("params/weight")?);
     }
-    let out = crate::bevel::bevel(&poly, &b, &part_of);
+    let out = crate::bevel::bevel_with(&poly, &b, &finish, &part_of);
     Ok((poly, out))
 }
 

@@ -65,10 +65,25 @@ pub struct Bevel {
     pub limit: Limit,
     pub clamp: bool,
     pub harden: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finish {
     pub profile: Option<Vec<V2>>,
     pub affect: Affect,
     pub miter: [Miter; 2],
     pub plants: Plants,
+}
+
+impl Default for Finish {
+    fn default() -> Self {
+        Finish {
+            profile: None,
+            affect: Affect::Edges,
+            miter: [Miter::Patch; 2],
+            plants: Plants::default(),
+        }
+    }
 }
 
 /// What a bevel leaves: the polygon view, each face's corner normals (when hardened), and which
@@ -161,7 +176,13 @@ fn mean2(a: f64, b: f64) -> f64 {
     (a + b) / 2.0
 }
 
-fn beveled(h: &Halves, normal: &[V3], b: &Bevel, part_of: &[Option<u32>]) -> Vec<f64> {
+fn beveled(
+    h: &Halves,
+    normal: &[V3],
+    b: &Bevel,
+    plants: &Plants,
+    part_of: &[Option<u32>],
+) -> Vec<f64> {
     (0..h.ends.len())
         .map(|e| {
             let on = h.on(e);
@@ -178,14 +199,14 @@ fn beveled(h: &Halves, normal: &[V3], b: &Bevel, part_of: &[Option<u32>]) -> Vec
                 Limit::Weight(w) => {
                     let (lo, hi) = h.ends[e];
                     let (x, y) = (w[lo as usize], w[hi as usize]);
-                    let v = if b.plants.weight_larger {
+                    let v = if plants.weight_larger {
                         x.max(y)
                     } else {
                         x.min(y)
                     };
                     return match v > 0.0 {
                         false => 0.0,
-                        true if b.plants.weight_ignored => 1.0,
+                        true if plants.weight_ignored => 1.0,
                         true => v.min(1.0),
                     };
                 }
@@ -218,13 +239,17 @@ fn profile_weights(s: usize, shape: f64) -> (Vec<V2>, bool) {
 }
 
 pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
-    if b.affect == Affect::Vertices {
+    bevel_with(p, b, &Finish::default(), part_of)
+}
+
+pub fn bevel_with(p: &Poly, b: &Bevel, finish: &Finish, part_of: &[Option<u32>]) -> Beveled {
+    if finish.affect == Affect::Vertices {
         return cut::cut(p, b, part_of);
     }
     let h = Halves::of(p);
     let (faces, corners, edges) = (p.faces.len(), h.from.len(), h.ends.len());
     let normal: Vec<V3> = (0..faces).map(|f| unit(p.normal(f))).collect();
-    let share = beveled(&h, &normal, b, part_of);
+    let share = beveled(&h, &normal, b, &finish.plants, part_of);
     let bev: Vec<bool> = share.iter().map(|s| *s > 0.0).collect();
     let bev_in = |c: usize| bev[h.edge[h.prev(c)] as usize];
     let bev_out = |c: usize| bev[h.edge[c] as usize];
@@ -260,8 +285,8 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
         let (db, dt) = (dir(v, before[c]), dir(v, h.to[c]));
         let n = normal[h.face[c] as usize];
         let s = dot(cross(dt, db), n);
-        if b.plants.corner_by_sum || (s > 0.0 && wi == wo) {
-            let w = if b.plants.corner_by_sum { width } else { wi };
+        if finish.plants.corner_by_sum || (s > 0.0 && wi == wo) {
+            let w = if finish.plants.corner_by_sum { width } else { wi };
             return add(pt(v), scale(add(db, dt), w / sin_at[c].max(1e-9)));
         }
         if s.abs() < 1e-9 {
@@ -294,7 +319,7 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
     for (r, &e) in ranked.iter().enumerate() {
         rank[e as usize] = r as u32;
     }
-    let (w, square) = match &b.profile {
+    let (w, square) = match &finish.profile {
         Some(pts) => (pts.clone(), false),
         None => profile_weights(b.segments.max(1), b.shape),
     };
@@ -435,7 +460,7 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
     };
     let mut alias: Vec<u32> = (0..total as u32).collect();
     let mut sharp = vec![false; p.points.len()];
-    if s > 1 && b.miter.contains(&Miter::Sharp) {
+    if s > 1 && finish.miter.contains(&Miter::Sharp) {
         let mut meets = vec![0u32; p.points.len()];
         for &e in &ranked {
             let (lo, hi) = h.ends[e as usize];
@@ -450,8 +475,8 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             let f = h.face[c];
             let turn = dot(cross(dir(v, h.to[c]), dir(v, prior)), normal[f as usize]);
             let kind = match turn {
-                t if t > 1e-9 => b.miter[0],
-                t if t < -1e-9 => b.miter[1],
+                t if t > 1e-9 => finish.miter[0],
+                t if t < -1e-9 => finish.miter[1],
                 _ => continue,
             };
             let mut pair = [h.edge[h.prev(c)], h.edge[c]].map(|e| rank[e as usize] as usize);
@@ -460,7 +485,7 @@ pub fn bevel(p: &Poly, b: &Bevel, part_of: &[Option<u32>]) -> Beveled {
             if kind != Miter::Sharp || length(cross(da, db)) < 1e-9 {
                 continue;
             }
-            let turned = b.plants.miter_first_corner && c == h.start[f as usize] as usize;
+            let turned = finish.plants.miter_first_corner && c == h.start[f as usize] as usize;
             for k in 1..s {
                 let (pa, da) = line(pair[0], v, f, k);
                 let (pb, db) = line(pair[1], v, f, k);
@@ -1150,10 +1175,6 @@ mod tests {
                 limit: Limit::Angle(30.0),
                 clamp: true,
                 harden: true,
-                profile: None,
-                affect: Affect::Edges,
-                miter: [Miter::Patch; 2],
-                plants: Plants::default(),
             };
             let out = bevel(&p, &b, &[None; 6]).poly;
             assert!(closed(&out), "segments {s}");
