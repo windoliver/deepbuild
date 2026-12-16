@@ -6,6 +6,30 @@
     "commit": "82d6cacf2b44640ab552fdc64584784795c9e56b"
   },
   {
+    "name": "castle-app-dusk-before-after-diff64.mp4",
+    "bytes": 6160417,
+    "sha256": "1ecd10492c1976c27db0edd84c122ec3377b3ef70504c2f18079443c1a97f303",
+    "commit": "8db60dd47d9453cf20c379215e3741cf0c7e2f53"
+  },
+  {
+    "name": "castle-app-dusk-frame24-before-after-diff64.png",
+    "bytes": 379329,
+    "sha256": "287cd965467a68c77590702cbc2163505de1a10413663fd709183ce578faa8ee",
+    "commit": "8db60dd47d9453cf20c379215e3741cf0c7e2f53"
+  },
+  {
+    "name": "castle-app-plain-before-after-diff64.mp4",
+    "bytes": 1170806,
+    "sha256": "721e4106ac687f226f88c0c6de3b90d00e6d3b2986b1e46f04fc6368e14beac6",
+    "commit": "8db60dd47d9453cf20c379215e3741cf0c7e2f53"
+  },
+  {
+    "name": "castle-app-plain-frame24-before-after-diff64.png",
+    "bytes": 75167,
+    "sha256": "4af9b57588aa961dc3a56ebce6ac4090c02f5d9bd625f2c3f8207e1ea82cd53e",
+    "commit": "8db60dd47d9453cf20c379215e3741cf0c7e2f53"
+  },
+  {
     "name": "castle-before-after-diff64.png",
     "bytes": 119733,
     "sha256": "1ba39daace33dc528566ad76475ad6cfade9fd0e10e08bbb505a5113c9513a82",
