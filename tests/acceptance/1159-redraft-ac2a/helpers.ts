@@ -125,7 +125,7 @@ class ClaudeCodeStandIn {
   private send(command: Line, timeoutMs = 180_000): Promise<Line> {
     const n = ++this.n;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(n); reject(Error(`the Claude Code stand-in gave no answer to ${command.op} in ${timeoutMs} ms`)); }, timeoutMs);
+      const timer = setTimeout(() => { this.pending.delete(n); reject(Error(`the Claude Code stand-in gave no answer to ${command.op} in ${timeoutMs} ms`)); }, timeoutMs); // deadline: a stand-in that never answers fails the call instead of hanging the test
       this.pending.set(n, (line) => {
         clearTimeout(timer);
         this.pending.delete(n);
