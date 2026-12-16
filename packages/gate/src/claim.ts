@@ -30,6 +30,7 @@ export interface RecordedRun {
   /** A stated speed's timing report (#1863), from the numbers check's timing check: why its timing counts or can't. */
   speed?: TimingReport;
   reading?: { sha256: string; quote: string | null };
+  cause?: { cause: 'signal'; key: string | null } | { cause: 'memory' | 'deadline' };
 }
 /** A check of the claim, as the definition locks it, with every run of it on the claim's commit, in order. */
 export interface ClaimedCheck {
@@ -147,6 +148,8 @@ function recordOf(claim: ClaimedRuns, c: ClaimedCheck, digest: string, r: Record
     ...(r.attempts.length ? { attempts: r.attempts.map((a) => ({ ...a })) } : {}),
     ...(standIns.length ? { stand_ins: standIns } : {}),
     ...(r.reading ? { reading: { sha256: r.reading.sha256, quote: r.reading.quote } } : {}),
+    ...(r.cause?.cause === 'signal' && r.cause.key !== null ? { crash: r.cause.key } : {}),
+    ...(outcome === 'uncounted' && r.cause?.cause === 'memory' && r.mask !== null ? { uncounted_because: r.mask } : {}),
   };
 }
 

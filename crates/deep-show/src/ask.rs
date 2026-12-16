@@ -486,6 +486,11 @@ impl Hub<'_> {
             if current && self.adds_outputs(doc) {
                 document = self.with_outputs(doc, &document).into();
             }
+            if current && self.planted(Planted::RenderBackDrawsUnplayed) {
+                if let Some(map) = document.to_mut().as_object_mut() {
+                    map.remove("occurrences");
+                }
+            }
             if let Some(expanded) = self.expanded3d(&document) {
                 document = expanded.into();
             }

@@ -25,6 +25,7 @@ mod fixtures;
 mod fuzz;
 pub mod goldens;
 mod gpu;
+pub mod history;
 pub(crate) mod instance;
 mod interface;
 mod laws;
@@ -34,6 +35,7 @@ pub mod manifest;
 mod migration;
 pub mod modules;
 mod order;
+mod readers;
 mod repair;
 mod time_order;
 pub mod trial;
@@ -535,7 +537,7 @@ impl<'a> Hub<'a> {
     fn run_part(&mut self, part: &str, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         match part {
             "fixtures" => fixtures::run(self, ctx),
-            "clean_rebuild" => fuzz::clean_rebuild(self, ctx),
+            "clean_rebuild" => history::clean_rebuild(self, ctx),
             "patch_fuzz" => fuzz::patch_fuzz(self, ctx),
             "read_set" => order::read_set(self, ctx),
             "order" => order::order(self, ctx),

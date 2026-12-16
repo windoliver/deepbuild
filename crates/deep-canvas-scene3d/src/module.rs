@@ -730,6 +730,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             "codes": ["no_support"],
             "covers": {"kinds": ["mark.sphere@1"], "fields": ["mark.sphere@1/params/size"]},
         }));
+    r.fixture("shared-mesh", shared_mesh(), None)
+        .sidecar(json!({
+            "codes": [],
+            "covers": {
+                "kinds": ["slab@1", "extrude@1", "curve@1"],
+                "fields": ["slab@1/params/uv_scale", "slab@1/params/uv0", "extrude@1/params/along"],
+            },
+        }));
     r.fixture("inset", recessed_screen(), None).sidecar(json!({
         "codes": [],
         "covers": {
@@ -744,6 +752,39 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     crate::gpu::register(r);
     // #2776: every kind above draws in 3D, and says what each path does with it.
     r.in_3d(include_str!("paths.json"));
+}
+
+fn shared_mesh() -> Value {
+    let slab = |pos: f64, order: &str| {
+        json!({"kind": "slab@1", "name": "Slab", "order": order, "at": {"pos": [pos, 0, 0]},
+        "params": {"size": [1, 1, 1], "uv_scale": 1, "uv0": "natural",
+                   "paint": {"fill": {"role": "accent"}}},
+        "modifiers": [
+            {"kind": "mod.subdivide@1", "params": {"levels": 1, "uv": "keep_corners"}},
+            {"kind": "mod.normals@1", "params": {"weight": "area"}}
+        ]})
+    };
+    let mut left = slab(-1.5, "a1");
+    left["id"] = json!("left");
+    let mut right = slab(1.5, "a2");
+    right["id"] = json!("right");
+    json!({
+        "format": 1, "profile": "figure", "title": "Two equal slabs and a swept rail",
+        "description": "Two slabs built from equal params, and a rail swept along a curve.",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "isometric", "target": [0, 0.5, 0], "view_width": 8}},
+            "left": left,
+            "right": right,
+            "path": {"id": "path", "kind": "curve@1", "name": "Path", "order": "a3",
+                     "params": {"points": [[-1, 0, 1.5], [0, 0, 2], [1, 0, 1.5]], "mode": "linear"}},
+            "rail": {"id": "rail", "kind": "extrude@1", "name": "Rail", "order": "a4",
+                     "params": {"outline": [[-0.05, -0.05], [0.05, -0.05], [0.05, 0.05], [-0.05, 0.05]],
+                                "along": {"curve": "path", "rings": 8},
+                                "paint": {"fill": {"role": "muted"}}}}
+        },
+    })
 }
 
 pub fn recessed_screen() -> Value {

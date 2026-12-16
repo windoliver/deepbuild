@@ -700,6 +700,7 @@ pub struct Snapshot {
     pending: Map<String, Value>,
     /// #211: its world pages, their written versions' bytes with them.
     pages: Option<Value>,
+    mirrors: Vec<Pending>,
 }
 
 impl std::fmt::Debug for Snapshot {
@@ -747,6 +748,7 @@ impl World {
                     (Some(p), Some(st)) => Some(st.json(p)),
                     _ => None,
                 },
+                mirrors: l.mirrors.clone(),
             })
             .collect()
     }
@@ -761,6 +763,9 @@ impl World {
                            "arrays": hex(&s.arrays), "pending": s.pending});
                     if let Some(p) = &s.pages {
                         v["pages"] = p.clone();
+                    }
+                    if !s.mirrors.is_empty() {
+                        v["mirrors"] = json!(s.mirrors);
                     }
                     v
                 })
@@ -1032,7 +1037,7 @@ pub fn blends(piece: &Piece, shown: impl Iterator<Item = (i64, bool)>, t: i64) -
         .iter()
         .zip(shown)
         .filter(|(item, (last, no_prev))| {
-            !no_prev && *last >= 0 && (t - last * item.step).clamp(0, item.step) < item.step
+            !no_prev && *last > 0 && (t - last * item.step).clamp(0, item.step) < item.step
         })
         .map(|(item, _)| {
             item.writes
@@ -1098,7 +1103,7 @@ pub fn drawn<'a>(
             let values: Vec<Value> = (0..w.count as usize)
                 .map(|n| {
                     let to = &arrays[at + n * size..][..size];
-                    if !w.linear || prev.is_empty() || last < 0 || since >= item.step || jumps(n) {
+                    if !w.linear || prev.is_empty() || last <= 0 || since >= item.step || jumps(n) {
                         return w.ty.value(to);
                     }
                     let from = &prev[at + n * size..][..size];

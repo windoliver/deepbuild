@@ -850,6 +850,7 @@ impl Hub<'_> {
                     .shown_in(&doc, self.scenario.module_planted.as_deref(), &mut state);
                 lens::shown_in(&s.lens, &mut state);
                 self.ui_state(panel, &doc, &mut state);
+                self.pad_state(panel, &doc, &mut state);
                 state
             }
             _ => Value::Null,

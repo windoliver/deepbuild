@@ -22,6 +22,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::drawn::{Frame3, Post3};
 use deep_scene3d_render::exposure::{Kept, Reducer};
+use deep_scene3d_render::inset::paint;
 use deep_scene3d_render::targets::Want;
 use deep_scene3d_render::{draw_offscreen, Planted, Post, Renderer};
 use serde_json::{json, Value};
@@ -304,6 +305,7 @@ pub struct Gpu3 {
     planted: Option<String>,
     /// #1561: Vello GPU and the compositor a drawn look's 2D frames draw through, on this GPU.
     pub(crate) frames2: Option<deep_groups_render::frame2::Frames2>,
+    painting: Option<(String, paint::Paint)>,
 }
 
 impl Gpu3 {
@@ -356,6 +358,7 @@ impl Gpu3 {
             fills: sealed.fills.clone(),
             planted,
             frames2: None,
+            painting: None,
         })
     }
 
@@ -395,6 +398,54 @@ impl Gpu3 {
             .ok()?;
         deep_gpu::surface::swap_red_blue(&mut bytes);
         Some(bytes)
+    }
+
+    pub(crate) fn paint(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        look: &Look3,
+        scene: &mut Scene,
+    ) -> Result<(), Unfit> {
+        let refused = |r: paint::Refusal| Unfit {
+            code: r.code,
+            path: r.reason,
+        };
+        let items = doc["items"].as_object().into_iter().flatten();
+        let layers: Vec<&Value> = items
+            .map(|(_, item)| item)
+            .filter(|item| item["kind"] == deep_canvas_effects::paint::KIND)
+            .collect();
+        if layers.is_empty() {
+            self.painting = None;
+            return Ok(());
+        }
+        let key = json!([layers, doc["occurrences"]]).to_string();
+        if self.painting.as_ref().is_none_or(|(k, _)| *k != key) {
+            let opened = paint::Paint::open(doc, &Value::Null, None).map_err(refused)?;
+            self.painting = opened.map(|p| (key, p));
+        }
+        let Some((_, painting)) = self.painting.as_mut() else {
+            return Ok(());
+        };
+        let at = paint::At {
+            n: t.max(0) as u64,
+            t,
+            fresh: false,
+            jump: false,
+            read: false,
+            keys: Vec::new(),
+            pictures: true,
+            window: false,
+            timings: false,
+        };
+        let device = self.device.clone();
+        let on_gpu = &mut |job: paint::GpuCall| Ok(job(&device));
+        let write = |_: &[u8]| Err(String::new());
+        painting
+            .frame(on_gpu, &at, look, scene, &write)
+            .map_err(refused)?;
+        Ok(())
     }
 
     pub(crate) fn raise(&self, label: &str) {

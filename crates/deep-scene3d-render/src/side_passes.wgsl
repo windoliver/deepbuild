@@ -84,11 +84,33 @@ fn local_shadow_mask_map_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     return local_depth(in);
 }
 
+const NORMAL_THROUGH_BIAS: bool = false;
+const EMISSION_THROUGH_BIAS: bool = false;
+
+@group(4) @binding(0) var shown_depth: texture_depth_2d;
+
+fn shown_depth_at(p: vec2<i32>) -> f32 {
+    let last = vec2<i32>(textureDimensions(shown_depth)) - vec2<i32>(1);
+    return textureLoad(shown_depth, clamp(p, vec2<i32>(0), last), 0);
+}
+
+fn shows(in: MeshOut) -> bool {
+    let p = vec2<i32>(in.pos.xy);
+    let d = shown_depth_at(p);
+    let x = vec2<i32>(1, 0);
+    let y = vec2<i32>(0, 1);
+    let sx = max(abs(shown_depth_at(p + x) - d), abs(d - shown_depth_at(p - x)));
+    let sy = max(abs(shown_depth_at(p + y) - d), abs(d - shown_depth_at(p - y)));
+    let clip = frame.clip * vec4<f32>(in.world, 1.0);
+    return abs(clip.z / clip.w - d) <= 0.5 * (sx + sy) + 1e-5 * abs(d);
+}
+
 @fragment
 fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (!EMISSION_THROUGH_BIAS && !shows(in)) {
         discard;
     }
     var e = in.emission.rgb;
@@ -98,13 +120,25 @@ fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
     return vec4<f32>(e, 1.0);
 }
 
-@fragment
-fn ao_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
+fn solid_normal(in: MeshOut) -> vec4<f32> {
     if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
         discard;
     }
     return vec4<f32>(normalize(in.normal), 1.0);
+}
+
+@fragment
+fn ao_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
+    return solid_normal(in);
+}
+
+@fragment
+fn normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
+    if !NORMAL_THROUGH_BIAS && !shows(in) {
+        discard;
+    }
+    return solid_normal(in);
 }
 
 fn see_through(c: vec3<f32>, alpha: f32, mode: u32) -> vec4<f32> {
