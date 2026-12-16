@@ -1165,7 +1165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_with_shots_and_2d_items_loads() {
+    fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
         let doc = json!({"size": [480, 300], "camera": "cam",
             "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
             "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
@@ -1179,6 +1179,13 @@ mod tests {
                 "stages": {"wide": {}, "close": {"shot": "close"}}}}});
         let held = super::load(doc, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
         assert!(held.items.is_some(), "the 2D items are left out");
+        let mut painter = super::Painter::default();
+        let drawn = painter.items(&held, 705_600_000, [480, 300], &std::env::temp_dir());
+        assert!(
+            drawn.as_ref().is_ok_and(Option::is_some),
+            "the 2D items beside a staged shot don't draw: {:?}",
+            drawn.err()
+        );
     }
 
     #[test]
