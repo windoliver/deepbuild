@@ -482,7 +482,7 @@ fn fold<S: Steps + ?Sized>(
     // A linear array's rows that step k changed blend every frame of its step, from their value
     // before it: a frame reads a linear write one step late. #2035: a row its cut marks on that
     // step shows the step's value with no blend.
-    if linear {
+    if linear && k > 0 {
         if let Some(i) = at(k) {
             each_row(array, i, false, &mut m.marks, |f| *f |= BLENDS);
             each_row(array, i, true, &mut m.marks, |f| *f &= !BLENDS);
