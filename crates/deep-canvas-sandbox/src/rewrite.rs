@@ -13,6 +13,10 @@
 
 use std::collections::BTreeMap;
 
+mod offset_map;
+
+pub use offset_map::{locate, offsets, Entry};
+
 use crate::check::SUBSET;
 use crate::operators::classify;
 use sha2::{Digest, Sha256};
@@ -958,17 +962,6 @@ fn leb(out: &mut Vec<u8>, mut n: u32) {
     }
 }
 
-/// One entry of the offset map: a rewritten instruction's offset, the offset in the program as
-/// written of the instruction it stands for, that instruction's copy in the rewritten program, and
-/// the offset of the `unreachable` of the check it belongs to (0 outside one).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub rewritten: u32,
-    pub written: u32,
-    pub copy: u32,
-    pub raise: u32,
-}
-
 /// Rewritten bytes whose one memory holds `pages` pages, its minimum and its maximum: the memory a
 /// role's budget gives, such as a validator's asset plus 4 MiB (Logic: data layouts; #415). Only the
 /// memory section changes, so the offset map still holds once the returned shift, the bytes the
@@ -1008,51 +1001,6 @@ fn header_len(bytes: &[u8], contents: usize) -> usize {
         at -= 1;
     }
     contents - at + 1
-}
-
-/// The offset map, in the rewritten program's order.
-pub fn offsets(bytes: &[u8]) -> Vec<Entry> {
-    let mut out = Vec::new();
-    for payload in Parser::new(0).parse_all(bytes) {
-        let Ok(Payload::CustomSection(c)) = payload else {
-            continue;
-        };
-        if c.name() != OFFSETS {
-            continue;
-        }
-        let mut r = wasmparser::BinaryReader::new(c.data(), 0);
-        let n = r.read_var_u32().unwrap_or(0);
-        for _ in 0..n {
-            let mut next = || r.read_var_u32().ok();
-            match (next(), next(), next(), next()) {
-                (Some(rewritten), Some(written), Some(copy), Some(raise)) => out.push(Entry {
-                    rewritten,
-                    written,
-                    copy,
-                    raise,
-                }),
-                _ => break,
-            }
-        }
-    }
-    out
-}
-
-/// Where a trap at the rewritten `offset` is counted: in the program as written, or in the
-/// rewritten program, at the rewrite's own `unreachable` for a trap it raised and at the
-/// instruction's copy for an engine's own trap, so every engine names one offset.
-pub fn locate(map: &[Entry], offset: u32, written: bool, raised: bool) -> u32 {
-    let e = match map.binary_search_by_key(&offset, |e| e.rewritten) {
-        Ok(i) => map[i],
-        Err(0) => return offset,
-        Err(i) => map[i - 1],
-    };
-    match (written, raised) {
-        (true, _) => e.written,
-        (false, true) if e.raise != 0 => e.raise,
-        (false, true) => offset,
-        (false, false) => e.copy,
-    }
 }
 
 fn encoded(s: &impl wasm_encoder::Section) -> Vec<u8> {
