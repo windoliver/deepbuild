@@ -219,7 +219,7 @@ pub fn skeleton(
 ) -> Result<Skeleton, Refused> {
     let (doc, bin) = split(bytes)?;
     let ext = external(&doc, sha, read)?;
-    skeleton_from(&doc, &bin, &ext)
+    skeleton_from(&doc, bin, &ext)
 }
 
 fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
@@ -338,7 +338,7 @@ pub fn skeleton_from(
         let inverse_bind = match s.get("inverseBindMatrices").and_then(Value::as_u64) {
             Some(a) => accessor_in(doc, bin, ext, a as usize, 16)?
                 .iter()
-                .map(|c| column_major(c))
+                .map(column_major)
                 .collect(),
             None => Vec::new(),
         };

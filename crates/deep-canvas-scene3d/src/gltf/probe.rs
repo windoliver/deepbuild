@@ -408,7 +408,7 @@ fn probed(
             None => None,
         });
     }
-    let issues = conformance::errors(&doc, &bin, &ext);
+    let issues = conformance::errors(&doc, bin, &ext);
     if let Some((code, path)) = issues.first().cloned() {
         let what = format!(
             "{code} at {path}: the file breaks glTF's rules ({} errors in all)",
@@ -609,7 +609,7 @@ fn probed(
             )
         })?;
     }
-    let skeleton = skinned::skeleton_from(&doc, &bin, &ext).map_err(|r| Refusal {
+    let skeleton = skinned::skeleton_from(&doc, bin, &ext).map_err(|r| Refusal {
         code: r.code,
         path: r.path,
         what: r.what,
