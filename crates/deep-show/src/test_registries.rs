@@ -68,6 +68,26 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-effects-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "effects" {
+            m.register = |r| {
+                (deep_canvas_effects::module::module().register)(r);
+                let version = deep_canvas::kinds::Version {
+                    major: 1,
+                    minor: 0,
+                    params: Vec::new(),
+                };
+                let entry = deep_canvas::kinds::Entry {
+                    family: "effects",
+                    name: "unused",
+                    versions: vec![version],
+                    migrations: Vec::new(),
+                };
+                r.kind(entry, &[], "");
+            };
+        }
+    }
     out.extend(modules());
 }
 

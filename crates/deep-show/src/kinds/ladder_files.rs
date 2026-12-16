@@ -540,6 +540,54 @@ const FILES: &[(&str, &[u8])] = &[
         "motion_04_bloom.wasm",
         include_bytes!("../../gallery/motion_04_bloom.wasm"),
     ),
+    (
+        "effects_01_forge.json",
+        include_bytes!("../../gallery/effects_01_forge.json"),
+    ),
+    (
+        "effects_01_forge.wat",
+        include_bytes!("../../gallery/effects_01_forge.wat"),
+    ),
+    (
+        "effects_01_forge.wasm",
+        include_bytes!("../../gallery/effects_01_forge.wasm"),
+    ),
+    (
+        "effects_02_dusk.json",
+        include_bytes!("../../gallery/effects_02_dusk.json"),
+    ),
+    (
+        "effects_02_dusk.wat",
+        include_bytes!("../../gallery/effects_02_dusk.wat"),
+    ),
+    (
+        "effects_02_dusk.wasm",
+        include_bytes!("../../gallery/effects_02_dusk.wasm"),
+    ),
+    (
+        "effects_03_graffiti.json",
+        include_bytes!("../../gallery/effects_03_graffiti.json"),
+    ),
+    (
+        "effects_03_graffiti.wat",
+        include_bytes!("../../gallery/effects_03_graffiti.wat"),
+    ),
+    (
+        "effects_03_graffiti.wasm",
+        include_bytes!("../../gallery/effects_03_graffiti.wasm"),
+    ),
+    (
+        "effects_04_aurora.json",
+        include_bytes!("../../gallery/effects_04_aurora.json"),
+    ),
+    (
+        "effects_04_aurora.wat",
+        include_bytes!("../../gallery/effects_04_aurora.wat"),
+    ),
+    (
+        "effects_04_aurora.wasm",
+        include_bytes!("../../gallery/effects_04_aurora.wasm"),
+    ),
 ];
 
 pub(super) fn bytes(file: &str) -> Option<Vec<u8>> {
