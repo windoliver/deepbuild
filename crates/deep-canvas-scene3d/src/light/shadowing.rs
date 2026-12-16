@@ -73,3 +73,60 @@ impl Shadowing {
         }
     }
 }
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shadowed {
+    pub kept: Vec<(usize, f64)>,
+    pub dropped: Vec<String>,
+}
+
+pub fn shadowed(
+    lights: &[Light],
+    policy: &Policy,
+    budget: &Shadowing,
+    scores: &[f64],
+    key: Option<&str>,
+) -> Shadowed {
+    let mut out = Shadowed::default();
+    let (mut spots, mut points) = (Vec::new(), Vec::new());
+    let mut cuts = [None, None];
+    for &(i, weight) in &policy.shaded {
+        let l = &lights[i];
+        if !l.shadow {
+            continue;
+        }
+        if budget.tiles && l.kind != LightKind::Sun {
+            out.kept.push((i, 1.0));
+            continue;
+        }
+        let (list, cap, group): (&mut Vec<usize>, usize, usize) = match l.kind {
+            LightKind::Sun => {
+                if key == Some(l.id.as_str()) {
+                    out.kept.push((i, 1.0));
+                } else {
+                    out.dropped.push(l.id.clone());
+                }
+                continue;
+            }
+            LightKind::Spot => (&mut spots, budget.spots, 0),
+            _ => (&mut points, budget.points, 1),
+        };
+        if weight >= 1.0 && list.len() < cap {
+            list.push(i);
+        } else {
+            out.dropped.push(l.id.clone());
+            cuts[group] = cuts[group].or(Some(scores[i]));
+        }
+    }
+    for (list, cut) in [spots, points].iter().zip(cuts) {
+        for &i in list {
+            let share = cut.map_or(1.0, |c| ((scores[i] - c) / (c * MARGIN)).clamp(0.0, 1.0));
+            if share > 0.0 {
+                out.kept.push((i, share));
+            } else {
+                out.dropped.push(lights[i].id.clone());
+            }
+        }
+    }
+    out
+}

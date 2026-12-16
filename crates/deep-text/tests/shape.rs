@@ -26,7 +26,8 @@ fn bundled_families_only() {
             "Noto Sans Tamil",
             "Noto Sans Telugu",
             "Noto Sans Thai",
-            "STIX Two Math"
+            "STIX Two Math",
+            "Source Serif 4"
         ]
     );
 }

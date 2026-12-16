@@ -208,12 +208,13 @@ impl Hub<'_> {
     fn scene_with_assets(&self, doc: &Value, t: i64) -> Result<Scene, Value> {
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        crate::scene3d::scene_reading(
+        crate::scene3d::scene_with(
             doc,
             t,
             &self.look.light,
             &self.startup.sealed,
             self.scenario.module_planted.as_deref(),
+            &mut deep_canvas_scene3d::scene::Labels::new(),
             Some(&read),
         )
         .map_err(|u| json!({"code": u.code, "path": u.path}))

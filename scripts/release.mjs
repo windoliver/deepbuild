@@ -313,7 +313,7 @@ function pack(commit, version, out, key, preflight, tree) {
     const laid = spawnSync(process.execPath, [join(repo, 'scripts', 'app-runtime.mjs'), '--archives', out, '--out', runtime], { cwd: repo, stdio: 'inherit' });
     if (laid.status !== 0) fail('app-runtime.mjs didn\'t lay out the app\'s runtime folder');
     const releaseKey = createPublicKey(key.private).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
-    const bundled = spawnSync(join(repo, 'scripts', 'app-bundle'), [runtime], { cwd: repo, env: { ...process.env, DEEP_APP_PROFILE: 'release', DEEP_APP_RELEASE_KEY: releaseKey }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+    const bundled = spawnSync(join(repo, 'scripts', 'app-bundle'), [runtime], { cwd: repo, env: { ...process.env, DEEP_APP_PROFILE: 'dist', DEEP_APP_RELEASE_KEY: releaseKey }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
     const bundle = bundled.stdout?.trim().split('\n').at(-1);
     if (bundled.status !== 0 || !bundle || !existsSync(bundle)) fail('scripts/app-bundle didn\'t make DeepBuild.app');
     const folder = join(work, 'app');

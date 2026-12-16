@@ -194,6 +194,12 @@ pub fn cross(a: V3, b: V3) -> V3 {
 pub fn length(a: V3) -> f64 {
     sqrt(dot(a, a))
 }
+pub fn degenerate(positions: &[V3], corners: [u32; 3]) -> bool {
+    let [pa, pb, pc] = corners.map(|i| positions[i as usize]);
+    let normal = cross(sub(pb, pa), sub(pc, pa));
+    let squared = dot(normal, normal);
+    squared < 1e-27 && sqrt(squared) < 1e-14
+}
 /// `a` at unit length, or the zero vector for a zero vector.
 pub fn unit(a: V3) -> V3 {
     let l = length(a);
@@ -261,8 +267,7 @@ impl Mesh {
     /// A triangle of face `face`, left out when two of its corners are one point (a cone's
     /// apex): its vertices stay, counted.
     pub fn tri(&mut self, a: u32, b: u32, c: u32, face: u32) {
-        let [pa, pb, pc] = [a, b, c].map(|i| self.positions[i as usize]);
-        if length(cross(sub(pb, pa), sub(pc, pa))) < 1e-14 {
+        if degenerate(&self.positions, [a, b, c]) {
             return;
         }
         self.indices.extend([a, b, c]);
@@ -288,8 +293,11 @@ impl Mesh {
 
     /// The triangles from `from` on, as a named part.
     pub fn part(&mut self, name: &str, from: usize) {
-        let list: Vec<u32> = (from as u32..self.triangles() as u32).collect();
-        self.parts.entry(name.to_string()).or_default().extend(list);
+        let to = self.triangles() as u32;
+        self.parts
+            .entry(name.to_string())
+            .or_default()
+            .extend(from as u32..to);
     }
 
     /// A flat polygon (`points` counter-clockwise from outside, with `holes` clockwise) as its

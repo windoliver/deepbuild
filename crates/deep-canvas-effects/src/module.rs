@@ -25,6 +25,7 @@ pub const SPARKS: &str = "effects.particles";
 /// #462: a look's strokes on surfaces, drawn before the particles.
 pub const STROKES: &str = "effects.strokes";
 pub const OUTLINE: &str = "effects.outline";
+pub const EDGES: &str = "effects.edges";
 pub const GLOW: &str = "effects.glow";
 /// #508: the film effects' emission passes, after the particles, and a plume's haze, the last
 /// pass before the flare: display only, so nothing that feeds a check runs after it.
@@ -40,6 +41,7 @@ pub const PASSES: &[(&str, &str)] = &[
     (GRID, "effects"),
     (SHADOW, "effects"),
     (STROKES, "effects"),
+    (EDGES, "effects"),
     (SPARKS, "effects"),
     (WAVE_FIELD, "effects"),
     (ARC, "effects"),
@@ -143,6 +145,8 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
     ("fuse", "pixel_wise | none"),
     ("offset_max", "m"),
+    ("light", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
+    ("ambient", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
 ];
 
 fn operator_entry(name: &'static str) -> Entry {

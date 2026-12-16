@@ -706,6 +706,56 @@ mod tests {
         10.0 * (255.0f64.powi(2) * a.len() as f64 / se.max(1e-9)).log10()
     }
 
+    #[test]
+    fn a_master_keeps_moving_hatching_above_45_db_unless_starved() {
+        let dir = folder("hatching");
+        let (w, h) = (640, 360);
+        let frames: Vec<_> = (0..18)
+            .map(|k| {
+                let mut nv12 = vec![128; w * h * 3 / 2];
+                for (i, y) in nv12[..w * h].iter_mut().enumerate() {
+                    let (u, v) = (i % w, i / w);
+                    let x = u + k * 7;
+                    let ink =
+                        (x * (41 + k) + v * 29) % 401 < 49 || (x * 17 + v * (73 - k)) % 797 < 62;
+                    let glass =
+                        (u.abs_diff(300 + k * 5)).pow(2) + v.abs_diff(180).pow(2) < 120 * 120;
+                    *y = match (ink, glass) {
+                        (true, false) => 24,
+                        (true, true) => 93,
+                        (false, true) => 196,
+                        (false, false) => 228,
+                    };
+                }
+                (nv12, k == 0)
+            })
+            .collect();
+        for plant in ["encoder_starves_bitrate", "none"] {
+            let out = path(&dir, &format!("{plant}.mp4"));
+            let mut job = piped_job("h264", &out, 0, 0, frames.len() as u64);
+            job["size"] = json!([w, h]);
+            job["rate"] = json!([60, 1]);
+            job["quality"] = json!("master");
+            piped(&job, &frames, true, plant);
+            let got = read(&out, "luma", None, "none");
+            assert_eq!(got.frames.len(), frames.len());
+            let worst = got
+                .frames
+                .iter()
+                .map(|(k, y)| {
+                    assert_eq!(y.len(), w * h);
+                    psnr(y, &frames[*k as usize].0[..w * h])
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert_eq!(
+                worst >= 45.0,
+                plant == "none",
+                "{plant} minimum {worst:.2} dB"
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// The largest difference between two BGRA frames' colour, and their alpha's.
     fn worst(a: &[u8], b: &[u8]) -> (u8, u8) {
         let mut most = (0, 0);

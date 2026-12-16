@@ -119,7 +119,7 @@ pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, D
 use crate::env::f16_to_f32;
 pub(crate) use crate::forward_draw::draw_pipeline;
 use crate::lights_bind::lights_bind;
-pub use crate::mesh::{geometry, tangents_derived, vertices};
+pub use crate::mesh::{geometry, tangents_derived, vertices, vertices_packed};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
@@ -870,6 +870,14 @@ fn transmits(s: &Solid) -> bool {
     })
 }
 
+fn clear(s: &Solid) -> bool {
+    s.per_pixel
+        || faded(s)
+        || transmits(s)
+        || s.material()
+            .is_some_and(|m| m.alpha_mode.see_through() || m.catch.is_some())
+}
+
 /// Whether a solid's subsurface lobe spreads (#481): an opaque or masked lit part drawn in the
 /// geometry pass by the scene shader, which the share pass draws again. Any other keeps its
 /// diffuse whole.
@@ -1566,35 +1574,21 @@ fn opaque_pipeline(
     buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
     lobes: bool,
 ) -> wgpu::RenderPipeline {
-    let depth = wgpu::DepthStencilState {
-        format: DEPTH,
-        depth_write_enabled: Some(true),
-        depth_compare: Some(if forward_z {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::GreaterEqual
-        }),
-        stencil: Default::default(),
-        bias: Default::default(),
-    };
-    let targets = [
-        target(LINEAR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
-        target(IDS_MS, None),
-    ];
-    specialized(
+    forward_draw::shaded(
         d,
         samples,
+        module,
+        layout,
+        forward_z,
+        cull,
+        "mesh_vs",
+        "mesh_fs",
+        buffers,
         if lobes {
             "scene3d.opaque_lobes"
         } else {
             "scene3d.opaque"
         },
-        Some(layout),
-        module,
-        ("mesh_vs", buffers),
-        Some(("mesh_fs", &targets)),
-        Some(depth),
-        cull,
         &[("LOBES", if lobes { 1.0 } else { 0.0 })],
     )
 }
@@ -2168,6 +2162,7 @@ impl Renderer {
             binds: None,
             strokes: Set::default(),
             statuses: Set::default(),
+            contours: Vec::new(),
         };
         let busy = planted.slow_gpu_frame.then(|| {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -2278,7 +2273,8 @@ impl Renderer {
             lut: lut::Lut::new(d, None),
             mesh_pipeline,
             mesh_culled,
-            cut_pipeline: None,
+            cut_pipeline: [None, None],
+            cut_clear: false,
             rows: None,
             row_groups,
             cull_runs: Vec::new(),
@@ -3326,38 +3322,10 @@ impl Renderer {
     /// The outline of each solid with a stroke: its silhouette's edges, as seen from this
     /// frame's camera, the stroke's ones and the status outlines' apart (#386).
     fn prepare_outlines(&mut self, device: &Device, scene: &Scene) {
-        let cam = &scene.camera;
         let o = &mut self.outlines;
         o.strokes.begin();
         o.statuses.begin();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            let Some(stroke) = s.stroke else { continue };
-            let untested = stroke.exact && self.planted.status_without_depth;
-            let exact = stroke.exact && !self.planted.status_before_tone_map;
-            let flags =
-                OUTLINED | if exact { EXACT } else { 0 } | if untested { UNTESTED } else { 0 };
-            let set = if stroke.exact {
-                &mut o.statuses
-            } else {
-                &mut o.strokes
-            };
-            let edges = match &s.mesh {
-                Some(m) => contour(m, &s.model, cam),
-                None => silhouette(&s.model, cam),
-            };
-            for [a, b] in edges {
-                let record = SegmentRecord {
-                    a: v4(a, stroke.width),
-                    b: v4(b, stroke.width),
-                    color: pack(stroke.color),
-                    pick: 0,
-                    flags,
-                    dash: 0,
-                    fade: OPAQUE_ENDS,
-                };
-                set.push(&s.id, bytemuck::bytes_of(&record));
-            }
-        }
+        o.trace(scene, self.planted);
         let (mut next, mut written) = (self.next_generation, 0);
         o.strokes.finish(device, &mut next, &mut written);
         o.statuses.finish(device, &mut next, &mut written);
@@ -3384,7 +3352,7 @@ impl Renderer {
                     self.sways.add(device, shape, m, &v, &mesh.vertices);
                     mesh
                 }
-                None => Mesh::of(device, m),
+                None => Mesh::of(device, shape, m),
             };
             let bytes = mesh.bytes();
             self.meshes.insert(shape, mesh, bytes);
@@ -3718,27 +3686,7 @@ impl Renderer {
         self.flip = !self.flip;
         self.adjusts.clear();
         self.lobe_table.clear();
-        // A capped cutaway draws the solids through the pipeline that writes a cap's depth.
-        self.capped = scene
-            .cutaway
-            .as_ref()
-            .is_some_and(|c| c.cap.is_some() && !c.planes.is_empty());
-        if self.capped && self.cut_pipeline.is_none() {
-            self.cut_pipeline = Some(draw_pipeline(
-                &device.device,
-                self.families.samples,
-                &self.scene_module,
-                &self.solid_layout,
-                self.planted.forward_z,
-                // Its caps draw from back faces: nothing culls.
-                None,
-                "mesh_vs",
-                "mesh_cut_fs",
-                &mesh_buffers(),
-            ));
-            self.compiled += 1;
-            self.names.push("scene3d.cut");
-        }
+        self.prepare_cut(device, scene);
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
@@ -4344,6 +4292,7 @@ impl Renderer {
         // See-through parts reorder as the camera moves, so a frame holding one prepares whole;
         // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
+            || (self.capped, self.cut_clear) != forward_draw::cut_for(scene)
             || self.core.want.velocity
             || self.core.want.emission
             || leveled(scene)
@@ -4867,7 +4816,7 @@ impl Renderer {
         let frame = FrameUniform {
             clip,
             right: v4(cam.right, 0.0),
-            up: v4(cam.up, 0.0),
+            up: v4(cam.up, if look.drawn.is_some() { 1.0 } else { 0.0 }),
             viewport: [
                 internal[0] as f32,
                 internal[1] as f32,
@@ -4963,13 +4912,7 @@ impl Renderer {
             .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
         let scores = light::scores(&scene.lights, &scene.camera);
         self.counts.scoring_ms = scoring.elapsed().as_secs_f64() * 1e3;
-        let key = if self.planted.local.binds_first_sun {
-            light::key_sun(&scene.lights).map(|i| scene.lights[i].id.as_str())
-        } else {
-            scene.sun.as_ref().map(|s| s.id.as_str())
-        };
-        let shadowed =
-            light::shadowed(&scene.lights, &policy, &self.shadowing(scene), &scores, key);
+        let shadowed = self.select_shadows(scene, &policy, &scores);
         // The frame's one pass over its casters (#2657), for the key sun's cascades and, with
         // their culled elements, the shadowed local lights' maps.
         let locals = (shadowed.kept.iter()).any(|&(i, _)| scene.lights[i].kind != LightKind::Sun);
@@ -4989,19 +4932,7 @@ impl Renderer {
             self.locals.forget();
             self.shadow.drawn = None;
         }
-        let mut dropped = shadowed.dropped;
-        if let (true, Some(key)) = (self.planted.local.swaps_shadow_ids, key) {
-            for id in &mut dropped {
-                if scene
-                    .lights
-                    .iter()
-                    .any(|l| *l.id == **id && l.kind == LightKind::Sun)
-                {
-                    *id = key.to_string();
-                }
-            }
-        }
-        dropped.sort();
+        let dropped = shadowed.dropped;
         if self.ies.upload(device, &scene.distributions) {
             self.rebind_lights(device);
         }
@@ -5202,13 +5133,6 @@ impl Renderer {
         if !layer.hidden.is_empty() {
             self.ensure_hidden(device, layer.hidden.keys().cloned());
         }
-        let clear = |s: &Solid| {
-            s.per_pixel
-                || faded(s)
-                || transmits(s)
-                || s.material()
-                    .is_some_and(|m| m.alpha_mode.see_through() || m.catch.is_some())
-        };
         let kind_of = |s: &Solid| {
             if s.per_pixel {
                 PER_PIXEL
@@ -5893,7 +5817,9 @@ impl Renderer {
         // The lights' bind group, once it reads the drawn shadow map; the capped cutaway's
         // pipeline (#424).
         batch.next_key.push(self.lights_generation);
-        batch.next_key.push(u64::from(self.capped));
+        batch
+            .next_key
+            .extend([u64::from(self.capped), u64::from(self.cut_clear)]);
         let unchanged = batch.bundle.is_some() && batch.key == batch.next_key;
         let keeps_stale = self.planted.replays_after_add && batch.bundle.is_some();
         if (unchanged || keeps_stale) && !self.planted.encodes_every_frame {
@@ -6156,7 +6082,8 @@ impl Renderer {
                     // A capped cutaway draws its caps from back faces, so nothing culls then.
                     let cull = (*maps >> CULL_SHIFT) as usize;
                     let lobed = self.lobed[cull].as_ref().filter(|_| *maps & LOBES_BIT != 0);
-                    enc.uses(match (&self.cut_pipeline, self.capped, lobed, cull) {
+                    let cut = &self.cut_pipeline[usize::from(self.cut_clear)];
+                    enc.uses(match (cut, self.capped, lobed, cull) {
                         (Some(cut), true, _, _) => cut,
                         (_, _, Some(p), _) => p,
                         (_, _, _, 1) => &*self.mesh_culled[0],

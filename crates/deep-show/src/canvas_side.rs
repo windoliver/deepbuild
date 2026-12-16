@@ -745,6 +745,10 @@ impl CanvasSide {
         self.played += 1;
         let at = self.played * CANVAS_SPACING;
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
+        let session = call
+            .get("session")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
         let read = READS.contains(&name)
             || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
@@ -789,6 +793,11 @@ impl CanvasSide {
             call if drawn.is_some() => hub::Played::Answered(hub.call(call)),
             call => hub.reply_or_back(call),
         };
+        let mut reply = reply;
+        if let (Call::Input { panel, .. }, hub::Played::Answered(answered)) = (&parsed, &mut reply)
+        {
+            hub.present_entries(panel, answered, session.as_deref(), scale);
+        }
         query::set_room(None);
         let reply = match reply {
             hub::Played::Answered(reply) => reply,

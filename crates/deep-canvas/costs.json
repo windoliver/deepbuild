@@ -397,6 +397,11 @@
       "ns_per_px": 0.01,
       "bytes_per_px": 8
     },
+    "effects.edges": {
+      "source": "declared",
+      "ns_per_px": 0.1,
+      "bytes_per_px": 8
+    },
     "effects.haze": {
       "source": "declared",
       "ns_per_px": 0.15,

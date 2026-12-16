@@ -1,0 +1,14 @@
+{
+  "issue": 687,
+  "criterion": "#687.b78765b2",
+  "maker": {
+    "person": "the owner"
+  },
+  "when": "2026-12-15T08:36:12.933Z",
+  "verdict": "looks_right",
+  "screenshots": {
+    "lesson-reading.png": "944b34b0d0f73c11521f496a104459111b18926e49856011aaafdf0f8e38dd49"
+  },
+  "evidence": "https://github.com/windoliver/deepbuild/blob/2cea03c6c08ee583455ba8c518a91377d47bc4c3/docs/evidence/687/lesson-reading.png?raw=true",
+  "note": "The owner approved the looks_right verdict in the project conversation. This call applies to the revised lesson frames linked in the review. The timestamp records when the approval was entered."
+}

@@ -1,0 +1,72 @@
+#4402's AC1 redraft (#4402.81bf0b35) at the base, b4a7767487 (main) plus the first draft's commit bd91bc2578, on this
+Mac (Mac17,10, Apple M5 Max, 64 GB, macOS 26B8119), 2026-12-15. The checkout is the merge base, so its probe and the
+merge base's build the same deep-canvas-scene3d. Builds with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, toolchain
+from /opt/homebrew/opt/rustup/bin, under the throttle's grants. Home folders written as ~, temp folders as <tmp>.
+
+=== The probes
+While the run below waited for its test grant, a scratch script called this folder's `builtProbe('change')` and
+`builtProbe('base')`, each through `node scripts/throttle.mjs build --wait 60 -- sh scripts/lease cargo build
+--release --offline`, into the target dirs the test uses; the test's own calls then rebuilt only the probe crate:
+  change ~/dev/claude-worktrees/github-issue-4402-bf0020/agent-a5885fed473010e51/target/acceptance-4402-redraft-overhead/probe-change/target/release/probe-4402-overhead 407 s
+  base ~/dev/claude-worktrees/github-issue-4402-bf0020/agent-a5885fed473010e51/target/acceptance-4402-redraft-overhead/probe-base/target/release/probe-4402-overhead 214 s
+(the base's from `git archive` of b4a7767487 under target/acceptance-4402-redraft-overhead/base-b4a77674874a; each
+side's own CARGO_TARGET_DIR; times include the wait for the build grant)
+
+=== The run
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- \
+    node --test --test-reporter=spec tests/acceptance/4402-redraft-overhead/ac1-heavy-load.test.mjs
+Output as printed, trimmed only of node's stack frames and the assertion objects' repeated `actual` dumps:
+
+base: p50 of 15 loads, peak resident growth 62.2 MB, the eight meshes' element bytes 41.8 MB, the loader's own 20.3 MB
+change: p50 of 15 loads, peak resident growth 62.0 MB, the eight meshes' element bytes 41.8 MB, the loader's own 20.1 MB
+INCONCLUSIVE cold load p50 time of the eight GLBs, change ÷ merge base: 0.9886, 1.0164, 0.9928, 1.0186, 1.0202 against 0.2000; idle [12210,12915,11764,10877,11221] thousandths of a core; loads 11.7→11.7, 11.7→11.7, 11.7→11.7, 11.7→11.7, 11.7→11.7; machine Mac17,10 Apple M5 Max: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; thermal state is "fair", not "nominal"
+INCONCLUSIVE peak loader resident memory above the eight meshes it returns, change ÷ merge base: 0.9646, 0.9805, 1.0099, 0.9107, 0.9626 against 0.2500; idle [12210,12915,11764,10877,11221] thousandths of a core; loads 11.7→11.7, 11.7→11.7, 11.7→11.7, 11.7→11.7, 11.7→11.7; machine Mac17,10 Apple M5 Max: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; thermal state is "fair", not "nominal"
+▶ #4402.81bf0b35 heavy.scene's eight 100,000-triangle GLBs read through deep_canvas_scene3d::gltf::mesh
+  ✖ #4402.81bf0b35 reading each 50,451-vertex GLB makes at most 64 more fresh heap allocations than reading its 12-vertex twin: none per vertex (3080.006292ms)
+  ✔ #4402.81bf0b35 reading each GLB makes no allocation the size of the file or of its binary chunk: no full-buffer clone (0.12ms)
+  ✖ #4402.81bf0b35 a cold load of the eight GLBs in a fresh process takes at most a fifth of the merge base's p50 time, and its peak resident memory above the eight meshes it returns at most a quarter of the merge base's, in each of five runs on the reference Mac (775155.596583ms)
+✖ #4402.81bf0b35 heavy.scene's eight 100,000-triangle GLBs read through deep_canvas_scene3d::gltf::mesh (785668.308792ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 785791.7995
+
+✖ failing tests:
+
+test at tests/acceptance/4402-redraft-overhead/ac1-heavy-load.test.mjs:37:3
+✖ #4402.81bf0b35 reading each 50,451-vertex GLB makes at most 64 more fresh heap allocations than reading its 12-vertex twin: none per vertex (3080.006292ms)
+  AssertionError [ERR_ASSERTION]: FAIL: the loader allocates with the vertex count:
+    GLB 0: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 1: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 2: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 3: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 4: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 5: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 6: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 7: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+
+test at tests/acceptance/4402-redraft-overhead/ac1-heavy-load.test.mjs:51:3
+✖ #4402.81bf0b35 a cold load of the eight GLBs in a fresh process takes at most a fifth of the merge base's p50 time, and its peak resident memory above the eight meshes it returns at most a quarter of the merge base's, in each of five runs on the reference Mac (775155.596583ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: cold load p50 time of the eight GLBs, change ÷ merge base: 0.9886, 1.0164, 0.9928, 1.0186, 1.0202 against 0.2000; [the line above, as printed]
+  INCONCLUSIVE: peak loader resident memory above the eight meshes it returns, change ÷ merge base: 0.9646, 0.9805, 1.0099, 0.9107, 0.9626 against 0.2500; [the line above, as printed]
+exit 1
+
+=== What it shows
+- Per-vertex allocations: FAIL at the base, as in the first draft's record (151,317 = 3 × 50,439 more a heavy GLB:
+  one `Vec<f64>` a row of POSITION, NORMAL and TEXCOORD_0).
+- Full-buffer clone: PASS at the base, as in the first draft's record; the clone is already gone at main.
+- Cold load: both ratios read about 1.0 (time 0.99 to 1.02, the loader's own memory 0.91 to 1.01), never under the
+  limits of 0.2 and 0.25. This Mac is a reference model (Mac17,10) but ran on battery with thermal state "fair", so
+  `judgeLimit` reads INCONCLUSIVE, not FAIL; the run was not waited out for mains power. The same five readings judged
+  with this Mac's fingerprint on mains and nominal (a scratch call of `judgeLimit`, not a run):
+    time FAIL all five runs are over 0.2 by more than the 15.8% margin
+    resident above the meshes FAIL all five runs are over 0.25 by more than the 39.7% margin
+- The subtraction: the eight meshes' element bytes read 41.8 MB on both sides, the owner's figure (5,228,864 bytes a
+  heavy mesh, 41,830,912 for eight; README); peak resident growth 62.2 MB at the base (the owner's 60 to 73 MB); the
+  loader's own 20.3 MB at the base (the owner's 19 to 31 MB).
+
+Not run: a planted right program (README: Planted twins); this file on a reference Mac on mains with thermal nominal.

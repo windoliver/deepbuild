@@ -515,7 +515,7 @@ async function pixelJobs(deep: any): Promise<void> {
   }));
   await deep.registerCheck('atlas.pack.padding', meshCheck('atlas.pack.padding', (p, s) => paddingHolds(bytes(s.outputs?.atlas), jsonOf(s.outputs?.index), { cell: p.cell, padding: p.padding ?? 1, size: p.size })));
   const kinds = [
-    { kind: 'atlas.pack', tool: 'deep-atlas@1.1.0', entry: 'run-atlas.mjs', params: ATLAS, inputs: { tiles: { ...PNG, many: true }, keep: { ...JSON_FILE, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
+    { kind: 'atlas.pack', tool: 'deep-atlas@1.1.0', entry: 'run-atlas.mjs', triples: ['arm64-darwin', 'arm64-linux', 'x64-linux'], params: ATLAS, inputs: { tiles: { ...PNG, many: true }, keep: { ...JSON_FILE, many: true } }, outputs: { atlas: PNG, index: JSON_FILE }, checks: ['atlas.pack.padding'],
       fixtures: [{ name: 'two-tiles', params: { inputs: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, cell: [8, 8], size: 32 }, inputs: { tiles: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { index: expected('pixel/two-tiles.index.json') } }] },
     { kind: 'tiles.transitions', tool: 'deep-transitions@1.0.0', entry: 'run-transitions.mjs', params: TRANSITIONS, inputs: { bases: { ...PNG, many: true }, ...PALETTES }, outputs: { 'tile.*': PNG, tiles: JSON_FILE }, checks: ['tiles.coverage', 'tiles.transitions.edges', ...(process.env.DEEP_2374_PLANT === 'transitions_skip_seams' ? [] : ['tiles.seams'])],
       fixtures: [{ name: 'sea-land-hex', params: { bases: { sea: sha('pixel/sea.png'), land: sha('pixel/land.png') }, pairs: [['sea', 'land']], rules: 'edges_6', seed: 195, palette: 'dawn16' }, inputs: { bases: [fixture('pixel/sea.png'), fixture('pixel/land.png')] }, expect: { tiles: expected('pixel/sea-land-hex.tiles.json') } }] },
@@ -526,7 +526,7 @@ async function pixelJobs(deep: any): Promise<void> {
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
-    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'pixel', entry: k.entry }, qualification: { same_bytes: true, triples: ['arm64-darwin', 'x64-linux'] } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'pixel', entry: k.entry }, qualification: { same_bytes: true, triples: 'triples' in k ? k.triples : ['arm64-darwin', 'x64-linux'] } });
   }
 }
 

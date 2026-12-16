@@ -17,6 +17,17 @@ fn fail(what: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&what.to_string())
 }
 
+#[cfg(feature = "full")]
+#[wasm_bindgen]
+pub struct TargetPress {
+    t: i64,
+    scene: Box<deep_canvas_scene3d::scene::Scene>,
+    targets: Vec<deep_canvas::scope::PickTarget>,
+    size: [u32; 2],
+    picks: std::collections::BTreeMap<u32, String>,
+    read: crate::gpu::IdsRead,
+}
+
 /// A bundled face's bytes, `file` its name among the bundled faces: given before the player seals,
 /// since the text module's kit sets text in them.
 #[wasm_bindgen]
@@ -63,10 +74,11 @@ pub struct Player {
     measure: deep_canvas_scene3d::measure::Tool,
     #[cfg(feature = "full")]
     measured: Option<Box<deep_canvas_scene3d::scene::Scene>>,
+    #[cfg(feature = "full")]
+    selectable: Option<Box<deep_canvas_scene3d::scene::Scene>>,
     /// #1217: the frame a click landed on, kept while its object-ID target is read back.
     #[cfg(feature = "full")]
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
-    #[cfg(feature = "full")]
     view: Option<deep_canvas::scope::Scope>,
     #[cfg(feature = "full")]
     disclosing: Option<crate::gpu::Disclosing>,
@@ -108,8 +120,9 @@ impl Player {
             #[cfg(feature = "full")]
             measured: None,
             #[cfg(feature = "full")]
-            clicked: None,
+            selectable: None,
             #[cfg(feature = "full")]
+            clicked: None,
             view: None,
             #[cfg(feature = "full")]
             disclosing: None,
@@ -217,12 +230,16 @@ impl Player {
         }
         self.stages = markers(&doc, Some("stage"));
         self.markers = markers(&doc, None);
+        let size = viewed_size(&doc);
+        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
+        let planted = deep_canvas::scope::Planted::default();
+        self.view = deep_canvas::scope::Scope::new(&doc, rect, [rect[2], rect[3]], planted).ok();
         self.played = Some(played);
         #[cfg(feature = "full")]
         {
-            self.draw
-                .get_or_insert_with(|| crate::draw::Draw::new(self.store.clone()))
-                .look = look;
+            let mut draw = crate::draw::Draw::new(self.store.clone());
+            draw.look = Some(look);
+            self.draw = Some(draw);
         }
         Ok(())
     }
@@ -327,16 +344,29 @@ impl Player {
         let Some(gpu) = self.gpu.as_mut() else {
             return false;
         };
-        #[cfg(feature = "full")]
         let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
-        #[cfg(not(feature = "full"))]
-        let viewed = None;
+        #[cfg(feature = "full")]
+        {
+            self.selectable = None;
+        }
         match draw.frame(p, size, &self.maps, viewed.as_ref()) {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
                 let drew = gpu.show3d(&scene, &look, &light, &over, size);
-                self.measured = self.measure.on.then_some(scene);
+                if self.measure.on {
+                    self.measured = Some(scene);
+                } else if drew
+                    && p.document()["controls"]
+                        .as_object()
+                        .is_some_and(|controls| {
+                            controls
+                                .values()
+                                .any(|c| c["targets"].is_object() && c["class"] == "document")
+                        })
+                {
+                    self.selectable = Some(scene);
+                }
                 self.disclosing = drew.then(|| gpu.disclosing(&p.shown())).flatten();
                 if drew && self.disclosing.is_none() {
                     self.line = None;
@@ -655,12 +685,105 @@ impl Player {
         if let Some(doc) = self.offers_measure() {
             out.insert("measure".into(), self.measure.to_json(doc, None));
         }
-        #[cfg(feature = "full")]
         if let Some(view) = &self.view {
             out.insert("camera".into(), view.pose().to_json());
+            out.insert("view".into(), view.view_json());
         }
         Value::Object(out).to_string()
     }
+}
+
+#[wasm_bindgen]
+impl Player {
+    pub fn view_input(&mut self, kind: &str, x: f64, y: f64, delta: f64, now_ms: f64) -> bool {
+        use deep_canvas::scope::{Event, Phase};
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return false;
+        };
+        let pos = [x, y];
+        let event = match kind {
+            "down" => Event::Down {
+                pos,
+                toggle: false,
+                alt: false,
+            },
+            "move" => Event::Move(pos),
+            "up" => Event::Up(pos),
+            "wheel" => Event::Scroll {
+                phase: Phase::Change,
+                pos,
+                delta: [0.0, delta],
+            },
+            _ => return false,
+        };
+        let before = view.pose();
+        view.input(p.document(), clock(now_ms), 0, &event);
+        view.hold(p.document());
+        view.pose() != before
+    }
+
+    pub fn view_tick(&mut self, now_ms: f64) -> bool {
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return false;
+        };
+        view.settle(p.document(), clock(now_ms));
+        view.gliding()
+    }
+
+    pub fn view_text(&self) -> String {
+        self.view.as_ref().map(|v| v.view_text()).unwrap_or_default()
+    }
+
+    pub fn view_read(&mut self, text: &str) -> String {
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return "null".into();
+        };
+        match view.read_view(p.document(), text) {
+            Some(clamps) => Value::Array(clamps.iter().map(|c| c.to_json()).collect()).to_string(),
+            None => "null".into(),
+        }
+    }
+
+    pub fn view_snap(&mut self) {
+        if let Some(view) = self.view.as_mut() {
+            view.snap_view();
+        }
+    }
+
+    pub fn goto_offered(&self) -> bool {
+        let doc = self.played.as_ref().map(Played::document);
+        self.view.is_some() && doc.is_some_and(deep_canvas::scope::places::offered)
+    }
+
+    pub fn places_found(&self, query: &str) -> String {
+        use deep_canvas::scope::places;
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_ref()) else {
+            return "[]".into();
+        };
+        let doc = p.document();
+        let all = places::places(doc, view.pose().flat);
+        let found = places::matching(&all, query, places::most(doc));
+        let rows = found.iter().map(|&i| json!({"index": i, "name": all[i].name}));
+        Value::Array(rows.collect()).to_string()
+    }
+
+    pub fn place_go(&mut self, index: usize, now_ms: f64, cut: bool) -> bool {
+        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+            return false;
+        };
+        let doc = p.document();
+        let all = deep_canvas::scope::places::places(doc, view.pose().flat);
+        let Some(place) = all.get(index) else {
+            return false;
+        };
+        view.unfollow();
+        view.go_to(doc, place, clock(now_ms), cut);
+        true
+    }
+}
+
+fn clock(now_ms: f64) -> i64 {
+    (now_ms * FLICKS as f64 / 1000.0).round() as i64
 }
 
 /// #1217: the viewer's measure tool (Selection: `viewer_tools.measure`), the app's own
@@ -669,6 +792,81 @@ impl Player {
 #[cfg(feature = "full")]
 #[wasm_bindgen]
 impl Player {
+    pub fn target_press(&self) -> Option<TargetPress> {
+        let scene = self.selectable.as_ref()?;
+        let p = self.played.as_ref()?;
+        let doc = p.shown();
+        let mut targets = deep_canvas::scope::pick_targets(&doc, &[]);
+        targets.retain(|target| {
+            let spec = &doc["controls"][&target.control];
+            spec["class"] == "document"
+                && spec["enabled"] != false
+                && matches!(
+                    spec["kind"].as_str(),
+                    Some("toggle" | "press" | "choice" | "stages")
+                )
+        });
+        if targets.is_empty() || self.measure.on {
+            return None;
+        }
+        let gpu = self.gpu.as_ref()?;
+        let (size, picks) = gpu.picks()?;
+        Some(TargetPress {
+            t: p.t(),
+            scene: scene.clone(),
+            targets,
+            size,
+            picks,
+            read: gpu.read_ids()?,
+        })
+    }
+
+    pub fn target_click(&mut self, press: &TargetPress, x: f64, y: f64) -> Result<u8, JsValue> {
+        use deep_canvas_scene3d::{measure, pointer};
+        let Some(ids) = press.read.take() else {
+            return Ok(0);
+        };
+        let target = pointer::Ids {
+            size: press.size,
+            ids: &ids,
+            picks: &press.picks,
+        };
+        let find = |id: &str| {
+            press
+                .targets
+                .iter()
+                .find(|t| id.split('#').next() == Some(t.item.as_str()))
+        };
+        let Some(pick) = pointer::topmost(
+            &press.scene,
+            &target,
+            [x, y],
+            measure::MARGIN,
+            &|id| find(id).is_some(),
+            None,
+        )
+        .as_deref()
+        .and_then(find) else {
+            return Ok(2);
+        };
+        let files = &self.files;
+        let p = self.played.as_mut().ok_or_else(|| fail("missing piece"))?;
+        let spec = &p.document()["controls"][&pick.control];
+        let value = match spec["kind"].as_str() {
+            Some("toggle") => {
+                let held = p.control_at(&pick.control, spec, press.t);
+                json!(!(held == true || held.as_f64() == Some(1.0)))
+            }
+            Some("press") => json!(1),
+            _ => json!(pick.option),
+        };
+        let entry =
+            json!({"t":press.t,"control":pick.control,"value":value,"writer":"you","player":1});
+        p.written(self.sealed, vec![entry], &|sha| files.get(sha).cloned())
+            .map_err(fail)?;
+        Ok(1)
+    }
+
     /// Whether the tool is on.
     pub fn measure_on(&self) -> bool {
         self.measure.on
@@ -787,12 +985,6 @@ impl Player {
             .flat_map(|c| c.values())
             .find_map(Settings::of)
             .unwrap_or_default();
-        let size = viewed_size(doc);
-        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
-        if self.view.is_none() {
-            let planted = deep_canvas::scope::Planted::default();
-            self.view = deep_canvas::scope::Scope::new(doc, rect, [rect[2], rect[3]], planted).ok();
-        }
         let t = p.t();
         let Some(scene) = self.scene_shown() else {
             return false;
@@ -816,7 +1008,6 @@ impl Player {
     }
 }
 
-#[cfg(feature = "full")]
 fn viewed_size(doc: &Value) -> [u16; 2] {
     let dim = |i: usize| doc["size"][i].as_f64().unwrap_or(1.0).clamp(1.0, 8192.0) as u16;
     [dim(0), dim(1)]

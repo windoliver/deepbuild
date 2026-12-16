@@ -135,6 +135,8 @@ pub struct Gpu {
     /// The same pipeline blending a straight-alpha picture over what the canvas holds: the 2D
     /// writer layers over a 3D frame.
     over: wgpu::RenderPipeline,
+    #[cfg(feature = "full")]
+    overlay: Option<(Arc<Vec<u8>>, wgpu::BindGroup)>,
     /// The device as the 3D renderer draws on it, and the renderer, made on the first 3D frame.
     #[cfg(feature = "full")]
     deep: Arc<deep_gpu::device::Device>,
@@ -389,6 +391,8 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         #[cfg(feature = "full")]
         scene: None,
         #[cfg(feature = "full")]
+        overlay: None,
+        #[cfg(feature = "full")]
         fx: None,
         layout,
         sampler,
@@ -456,7 +460,8 @@ impl Gpu {
         };
         let target = view(&frame.texture);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.picture(&mut encoder, &target, rgba, size, false);
+        let group = self.upload(rgba, size);
+        self.picture(&mut encoder, &target, &group, false);
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         true
@@ -471,7 +476,7 @@ impl Gpu {
         scene: &Scene,
         look: &Look3,
         light: &crate::draw::Light,
-        over: &[u8],
+        over: &Arc<Vec<u8>>,
         size: [u32; 2],
     ) -> bool {
         let Some(frame) = self.frame() else {
@@ -494,7 +499,16 @@ impl Gpu {
         for (_, job) in renderer.jobs(&deep, &target, post, None) {
             job(&mut encoder);
         }
-        self.picture(&mut encoder, &target, over, size, true);
+        if self
+            .overlay
+            .as_ref()
+            .is_none_or(|(old, _)| !Arc::ptr_eq(old, over))
+        {
+            self.overlay = Some((over.clone(), self.upload(over, size)));
+        }
+        if let Some((_, group)) = &self.overlay {
+            self.picture(&mut encoder, &target, group, true);
+        }
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         true
@@ -576,15 +590,7 @@ impl Gpu {
         }
     }
 
-    /// Encodes `rgba` drawn onto `target`: in place of what it holds, or blended over it.
-    fn picture(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        rgba: &[u8],
-        size: [u32; 2],
-        blend: bool,
-    ) {
+    fn upload(&self, rgba: &[u8], size: [u32; 2]) -> wgpu::BindGroup {
         let extent = wgpu::Extent3d {
             width: size[0],
             height: size[1],
@@ -611,7 +617,7 @@ impl Gpu {
             extent,
         );
         let view = view(&texture);
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout: &self.layout,
             entries: &[
@@ -624,7 +630,16 @@ impl Gpu {
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
             ],
-        });
+        })
+    }
+
+    fn picture(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        group: &wgpu::BindGroup,
+        blend: bool,
+    ) {
         let load = if blend {
             wgpu::LoadOp::Load
         } else {
@@ -647,7 +662,7 @@ impl Gpu {
             multiview_mask: None,
         });
         pass.set_pipeline(if blend { &self.over } else { &self.pipeline });
-        pass.set_bind_group(0, &group, &[]);
+        pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
         let _ = self.format;
     }

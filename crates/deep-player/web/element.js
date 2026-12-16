@@ -113,33 +113,6 @@ const inStore = (db, mode, work, store = 'saves') => new Promise((done, fail) =>
 });
 /** Whether a stored save reads back whole: its bytes still have the SHA-256 that names it. */
 const whole = async (row) => (await sha256(row.bytes)) === row.hash;
-/** Why the player didn't open a save, in words. */
-function refusal(e) {
-  let r;
-  try { r = JSON.parse(String(e)); } catch { return String(e); }
-  if (typeof r !== 'object' || !r) return String(r);
-  const save = r.save ?? r.damaged?.[0]?.hash;
-  if (r.code === 'save_damaged') return `The save ${save} fails its hash, so it isn't opened.`;
-  const differs = (r.differs ?? []).map((d) => (d.what === 'play' ? `the state this piece's recorded play holds at step ${d.step}` : `this piece's ${d.what}`));
-  return `The save ${save} isn't opened: it doesn't match ${differs.join(', ') || 'this piece'}.`;
-}
-/** Why the player didn't take the carry record `hash`, in words naming it. */
-function recordRefusal(e, hash) {
-  let r;
-  try { r = JSON.parse(String(e)); } catch { r = {}; }
-  const said = (r?.differs ?? []).map((d) => (d.what === 'hash' ? 'its bytes fail the SHA-256 that names it'
-    : d.what === 'array' ? `its ${d.array} isn't the ${d.piece ? `${d.piece.count} ${d.piece.type}` : 'nothing'} this piece takes`
-    : d.what === 'layout' ? `its layout ${d.record} isn't one this piece takes (${(d.accepts ?? []).join(', ')})`
-    : `it doesn't fit this piece's ${d.what}`));
-  return `The record ${hash} isn't taken: ${said.join('; ') || String(e)}.`;
-}
-/** Why the player didn't reopen the profile record `hash`, in words naming it and the first array that differs. */
-function profileRefusal(e, hash) {
-  let r;
-  try { r = JSON.parse(String(e)); } catch { r = {}; }
-  return r?.notice ?? (r?.code === 'profile_damaged' ? `The profile record ${hash} fails the SHA-256 that names it, so it isn't opened.`
-    : `The profile record ${hash} isn't opened: ${r?.what ?? String(e)}.`);
-}
 
 // Issue #1040: whether this browser can run the bundle, asked before anything loads. It needs WebGPU, an adapter,
 // every feature the bundle's gpu_needs lists, one feature of each of its any_of sets and every limit it lists. The
@@ -204,6 +177,7 @@ class DeepPlayer extends HTMLElement {
   #asked = false;
   #live = null;
   #said = new Map();
+  #card;
   #disclosing = 0;
   #join = null;
   #start = null;
@@ -228,10 +202,13 @@ class DeepPlayer extends HTMLElement {
   }
   #down = null;
   #pressed = null;
+  #target = null;
+  #picks = Promise.resolve();
   #lock = null;
   #unadjusted = false;
   #sound = null;
   #heard = null;
+  #view = null;
 
   connectedCallback() {
     // #2856: the index page's line saying the player hasn't started goes first, so only a page whose script never ran
@@ -256,14 +233,38 @@ class DeepPlayer extends HTMLElement {
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
       if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
+      this.#cancelTarget();
+      if (e.isTrusted && e.isPrimary && e.button === 0 && !look && !this.measure && this.#ready && !this.#stopped) {
+        const box = this.#frameBox();
+        const x = (e.clientX - box.left) / box.k;
+        const y = (e.clientY - box.top) / box.k;
+        if (x < 0 || y < 0 || x >= this.#canvas.width || y >= this.#canvas.height) return;
+        const press = this.#player.target_press?.();
+        if (press) this.#target = { press, x, y, id: e.pointerId };
+      }
     });
-    this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
-    this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
+    this.#canvas.addEventListener('pointermove', (e) => {
+      if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) {
+        this.#unfollow();
+        this.#cancelTarget();
+      }
+    });
+    this.#canvas.addEventListener('pointercancel', () => {
+      this.#cancelTarget();
+      this.#down = this.#pressed = null;
+    });
     this.#canvas.addEventListener('wheel', () => this.#unfollow(), { passive: true });
     this.#canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', (e) => {
       const down = this.#down;
-      this.#down = null;
+      const at = this.#pressed;
+      this.#down = this.#pressed = null;
+      if (this.#target && this.#target.id === e.pointerId && e.isTrusted && e.button === 0 && at &&
+          Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 3) {
+        const target = this.#target;
+        this.#target = null;
+        this.#picks = this.#picks.then(() => this.#pickTarget(target));
+      } else this.#cancelTarget();
       if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 3) this.#place(down);
     });
     this.#canvas.addEventListener('keydown', (e) => this.#actionKey(e, true));
@@ -280,6 +281,7 @@ class DeepPlayer extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#cancelTarget();
     this.#hooks?.abort();
     this.#hooks = null;
     this.#halt();
@@ -376,6 +378,26 @@ class DeepPlayer extends HTMLElement {
     return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, k };
   }
 
+  #cancelTarget() {
+    this.#target?.press.free();
+    this.#target = null;
+  }
+
+  async #pickTarget({ press, x, y }) {
+    try {
+      while (this.isConnected && !this.#stopped && !this.measure) {
+        const picked = this.#player.target_click(press, x, y);
+        if (picked === 1) this.#draw();
+        if (picked !== 0) return;
+        await new Promise((next) => setTimeout(next, 4));
+      }
+    } catch (e) {
+      this.#notice(String(e?.message ?? e));
+    } finally {
+      press.free();
+    }
+  }
+
   /** A click at client point `at` with the tool on: a point where its ray meets what the frame shows there. */
   async #place(at) {
     const box = this.#frameBox();
@@ -468,6 +490,7 @@ class DeepPlayer extends HTMLElement {
 
   /** What the player holds: its step, step and full-state hashes, backend, adapter and evaluated data. It reads only. */
   async probe(ask) {
+    await this.#picks;
     if (!this.#player) return null;
     let p;
     try {
@@ -1019,6 +1042,7 @@ class DeepPlayer extends HTMLElement {
     const said = [];
     for (const [id, text] of Object.entries(JSON.parse(this.#player.readouts()))) {
       const was = this.#said.get(id);
+      if (was !== text) this.#card?.(id, text);
       if (was !== undefined && was !== text) said.push(text);
       this.#said.set(id, text);
     }
@@ -1103,7 +1127,15 @@ class DeepPlayer extends HTMLElement {
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
     if (player.takes_keys()) this.#canvas.tabIndex = 0;
+    this.#view = viewer({ host: this, canvas: this.#canvas, player, draw: () => this.#redraw(), notice: (text, kind) => this.#notice(text, kind),
+      box: () => this.#frameBox(), free: () => !this.measure && !player.look_control() });
     this.#ready = true;
+    this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), this.#stages, (id, value) => {
+      if (this.#stopped) return;
+      this.#player.input(id, JSON.stringify(value));
+      this.#draw();
+    });
+    if (this.#card) for (const [id, text] of this.#said) this.#card(id, text);
     this.dispatchEvent(new Event('ready'));
     this.#link();
     this.#prompt();
@@ -1189,6 +1221,7 @@ class DeepPlayer extends HTMLElement {
     // A match's link names no place in the piece: its fragment is the Join's.
     if (!fragment || fragment.startsWith('match=')) return;
     const [key, value] = [fragment.slice(0, fragment.indexOf('=')), fragment.slice(fragment.indexOf('=') + 1)];
+    if (key === 'view') return this.#view.read(value);
     const t = key === 't' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : null;
     const at = t !== null && t <= this.#duration ? t
       : key === 'marker' ? this.#markers.find((m) => m.id === value)?.t
