@@ -28,12 +28,14 @@ pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
 mod context_menu;
+#[path = "pages/decided.rs"]
 mod decided_page;
 mod keyboard;
 mod layout;
 mod pushes;
 mod read;
 mod regions;
+#[path = "pages/wiki.rs"]
 mod rules_page;
 mod sidebar_rows;
 mod terminal;

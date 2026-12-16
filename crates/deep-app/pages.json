@@ -1,0 +1,36 @@
+{
+  "pages": [
+    { "name": "project", "title": "Home", "words": "installed.home", "area": "page", "issue": 1461, "reach": ["view", "commands"], "address": "home",
+      "empties": { "nothing": "No sessions yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "ask", "title": "Needs you", "words": "installed.needs_you", "area": "page", "issue": 1461, "reach": ["view", "commands"], "address": "needs-you",
+      "empties": { "nothing": "Nothing needs you", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "agents", "title": "Agents", "words": "installed.agents", "area": "page", "issue": 148, "reach": ["view", "commands"], "address": "agents",
+      "empties": { "nothing": "No agents found", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "wiki", "title": "Rules", "words": "installed.rules", "area": "page", "issue": 344, "reach": ["view", "commands"], "address": "rules",
+      "empties": { "nothing": "No pages yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "decided", "title": "Decided", "words": "installed.decided", "area": "page", "issue": 1807, "reach": ["view", "commands"], "address": "decided",
+      "empties": { "nothing": "Nothing decided yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "first-launch", "title": "First launch", "words": "pages.first_launch", "area": "page", "issue": 1100, "reach": ["view", "commands"], "address": "welcome",
+      "empties": { "nothing": "Nothing to set up", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "session", "title": "Session", "area": "page", "issue": 1461, "reach": ["commands"],
+      "empties": { "nothing": "No turns yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "numbers", "title": "Numbers", "area": "page", "issue": 330, "reach": ["view", "commands"],
+      "empties": { "nothing": "No numbers yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "index", "title": "Index", "area": "page", "issue": 1096, "reach": ["view", "commands"],
+      "empties": { "nothing": "No sessions placed yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
+    { "name": "document", "title": "Document", "area": "page", "issue": 1453, "reach": ["commands"],
+      "empties": { "nothing": "Nothing drawn yet", "reading": "reading", "unreachable": "The hub isn't answering" } }
+  ],
+  "parts": {
+    "deepbuild/sidebar": "list",
+    "deepbuild/needs-you": "list",
+    "deepbuild/line": "session",
+    "deepbuild/extension": "panel",
+    "deepbuild/home": "project",
+    "deepbuild/session": "session",
+    "deepbuild/welcome": "first-launch",
+    "deepbuild/agents": "agents",
+    "deepbuild/rules": "wiki",
+    "deepbuild/decided": "decided"
+  }
+}

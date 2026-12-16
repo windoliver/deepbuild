@@ -1307,6 +1307,10 @@
     "text": "，通过 {0}，未看图片即作答",
     "source": "2afe0a4a8289b1cf49404ad6a7fda297edf16080afce80da62a7af53f49192ae"
   },
+  "pages.first_launch": {
+    "text": "首次启动",
+    "source": "d1232d0257e66f04b89fa49618c159465a54e415390891ce383ba45900a21801"
+  },
   "plain.agent_fixing": {
     "text": "智能体正在修复，第 {0} 次尝试，共 {1} 次。",
     "source": "32c5f26dc45dd7980643f87e23e24158ab2f8ac103bf99c4cf06a51a7b1095bc"

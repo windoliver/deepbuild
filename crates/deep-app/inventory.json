@@ -34,6 +34,7 @@
       "panel": "deepbuild/line",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Line",
       "roles": [
+        "dark",
         "ink_primary"
       ],
       "literals": []
@@ -50,8 +51,7 @@
       "panel": "deepbuild/rules",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Rules",
       "roles": [
-        "ink_primary",
-        "ink_secondary"
+        "ink_primary"
       ],
       "literals": []
     },
@@ -59,11 +59,11 @@
       "panel": "deepbuild/session",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Session",
       "roles": [
-        "divider",
+        "dark",
+        "focus",
         "ink_primary",
         "ink_secondary",
-        "session_line",
-        "session_readout"
+        "session_line"
       ],
       "literals": []
     },
@@ -71,7 +71,8 @@
       "panel": "deepbuild/sidebar",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Sidebar",
       "roles": [
-        "divider",
+        "dark",
+        "edge",
         "ground",
         "ink_primary",
         "ink_secondary"
@@ -82,8 +83,45 @@
       "panel": "deepbuild/welcome",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Welcome",
       "roles": [
-        "ground",
         "ink_primary"
+      ],
+      "literals": []
+    }
+  ],
+  "pages": [
+    {
+      "page": "agents",
+      "entry": "crates/deep-app/src/pages/agents.rs",
+      "roles": [
+        "divider",
+        "ink_primary",
+        "ink_secondary",
+        "raised"
+      ],
+      "literals": []
+    },
+    {
+      "page": "ask",
+      "entry": "crates/deep-app/src/pages/ask.rs",
+      "roles": [
+        "ink_primary"
+      ],
+      "literals": []
+    },
+    {
+      "page": "decided",
+      "entry": "crates/deep-app/src/pages/decided.rs",
+      "roles": [
+        "ink_secondary"
+      ],
+      "literals": []
+    },
+    {
+      "page": "wiki",
+      "entry": "crates/deep-app/src/pages/wiki.rs",
+      "roles": [
+        "ink_primary",
+        "ink_secondary"
       ],
       "literals": []
     }

@@ -68,7 +68,7 @@ function rowFor(panel, closure, kind) {
     const head = lines.find(({ text }) => text.includes(`Kind::${shipped} =>`)) ?? render('Shipped')[0];
     return row(panel, `${head?.path} Shipped, Kind::${shipped}`, lines);
   }
-  const view = /cx\.new\(\|cx\|\s*(\w+)\s*\{/.exec(closure)?.[1] ?? /cx\.new\(\|cx\|\s*(\w+)::/.exec(closure)?.[1];
+  const view = /cx\.new\(\|cx\|\s*(\w+)\s*\{/.exec(closure)?.[1] ?? /cx\.new\(\|cx\|\s*(\w+)::/.exec(closure)?.[1] ?? /Arc::new\((\w+)::new\(/.exec(closure)?.[1];
   const lines = render(view);
   return row(panel, lines.length ? `${lines[0].path} ${view}` : `${view}`, lines);
 }
@@ -92,28 +92,77 @@ function inventory() {
   return panels.sort((a, b) => a.panel.localeCompare(b.panel));
 }
 
-const fresh = inventory();
+const PAGES = 'crates/deep-app/pages.json';
+const PAGE_FILES = `${SOURCE}/pages`;
+const EMPTIES = { nothing: 'nothing here', reading: 'not read yet', unreachable: "couldn't check" };
+const RECORDS = ['ask', 'session', 'project'];
+
+function readPages() {
+  try {
+    return JSON.parse(readFileSync(join(root, PAGES), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+const pageOf = (path) => /^crates\/deep-app\/src\/pages\/(\w+)\.rs$/.exec(path)?.[1].replaceAll('_', '-');
+
+function pageRows(table) {
+  const names = new Set((table?.pages ?? []).map((page) => page.name));
+  return sources.filter(({ path }) => names.has(pageOf(path))).map(({ path, lines }) => {
+    const { roles, literals } = row(null, null, lines.map((text, i) => ({ path, line: i + 1, text })));
+    return { page: pageOf(path), entry: path, roles, literals };
+  }).sort((a, b) => a.page.localeCompare(b.page));
+}
+
+function pageFindings(table, panels) {
+  if (!table) return [`FAIL pages: no readable ${PAGES}`];
+  const rows = table.pages ?? [];
+  const parts = table.parts ?? {};
+  const names = rows.map((page) => page.name);
+  const drawn = (name) => sources.some(({ path }) => pageOf(path) === name) || Object.values(parts).includes(name);
+  const listed = (page) => page.reach?.length && (page.address || RECORDS.includes(page.name) || !drawn(page.name));
+  const fileFindings = sources.map(({ path }) => pageOf(path)).filter((name) => name && !names.includes(name))
+    .map((name) => `FAIL pages: ${name} has its file in ${PAGE_FILES} but no row in ${PAGES}`);
+  const rowFindings = rows.flatMap((page) => [
+    ...(Number.isInteger(page.issue) && page.issue > 0 ? [] : [`FAIL pages: ${page.name} has a row in ${PAGES} that no issue requires`]),
+    ...Object.entries(EMPTIES).filter(([empty]) => !page.empties?.[empty]?.trim()).map(([empty, says]) => `FAIL pages: ${page.name} has no ${empty} empty (${says}) in ${PAGES}`),
+    ...(listed(page) ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),
+  ]);
+  const panelFindings = panels.filter(({ panel }) => !['list', 'panel', ...names].includes(parts[panel]))
+    .map(({ panel }) => `FAIL pages: ${panel} is registered but neither a page in ${PAGES} nor named under its parts`);
+  return [...fileFindings, ...rowFindings, ...panelFindings];
+}
+
+function differences(key, fresh, committed) {
+  const names = [...new Set([...fresh, ...committed].map((p) => p[key]))].sort();
+  return names.flatMap((name) => {
+    const [now, then] = [fresh, committed].map((list) => list.find((p) => p[key] === name));
+    if (!then) return [`FAIL inventory: ${name} is drawn by the app but has no row in ${INVENTORY}`];
+    if (!now) return [`FAIL inventory: ${name} has a row in ${INVENTORY} but the app no longer draws it`];
+    return JSON.stringify(now) === JSON.stringify(then) ? [] : [`FAIL inventory: ${name}'s row differs from the app: ${JSON.stringify(now)}`];
+  });
+}
+
+const table = readPages();
+const fresh = { panels: inventory(), pages: pageRows(table) };
 const file = join(root, INVENTORY);
 if (!process.argv.includes('--check')) {
-  writeFileSync(file, `${JSON.stringify({ panels: fresh }, null, 2)}\n`);
-  console.log(`PASS inventory: wrote ${INVENTORY}, ${fresh.length} panels`);
+  writeFileSync(file, `${JSON.stringify(fresh, null, 2)}\n`);
+  console.log(`PASS inventory: wrote ${INVENTORY}, ${fresh.panels.length} panels and ${fresh.pages.length} pages`);
 } else {
-  let committed = [];
+  let committed = {};
   try {
-    committed = JSON.parse(readFileSync(file, 'utf8')).panels ?? [];
+    committed = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     console.log(`FAIL inventory: no readable ${INVENTORY}\n  Fix: node scripts/app-inventory.mjs`);
     process.exit(1);
   }
-  const names = [...new Set([...fresh, ...committed].map((p) => p.panel))].sort();
-  const findings = names.flatMap((name) => {
-    const [now, then] = [fresh, committed].map((list) => list.find((p) => p.panel === name));
-    if (!then) return [`FAIL inventory: ${name} is registered but has no row in ${INVENTORY}`];
-    if (!now) return [`FAIL inventory: ${name} has a row in ${INVENTORY} but is no longer registered`];
-    return JSON.stringify(now) === JSON.stringify(then) ? [] : [`FAIL inventory: ${name}'s row differs from the app: ${JSON.stringify(now)}`];
-  });
-  for (const line of findings) console.log(line);
-  if (findings.length) console.log('  Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it');
-  else console.log(`PASS inventory: ${INVENTORY} matches the app's ${fresh.length} panels`);
-  process.exitCode = findings.length ? 1 : 0;
+  const drift = [...differences('panel', fresh.panels, committed.panels ?? []), ...differences('page', fresh.pages, committed.pages ?? [])];
+  const pages = pageFindings(table, fresh.panels);
+  for (const line of [...drift, ...pages]) console.log(line);
+  if (drift.length) console.log('  Fix: regenerate the inventory with node scripts/app-inventory.mjs and commit it');
+  if (pages.length) console.log(`  Fix: give each page one row in ${PAGES}, with the issue that requires it, its three empties' words and where a person finds it, and name each other panel under its parts`);
+  if (!drift.length && !pages.length) console.log(`PASS inventory: ${INVENTORY} matches the app's ${fresh.panels.length} panels and ${fresh.pages.length} pages`);
+  process.exitCode = drift.length || pages.length ? 1 : 0;
 }
