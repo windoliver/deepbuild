@@ -48,7 +48,7 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 
 - **Four net examples, one or more for each kind of net.** `net_01` to `net_04` (#1074): a tug of war in lockstep whose rules move the knot by each entry's player, a sprint at a rollback window of 8 that refuses a stride sooner than 6 steps after the player's last, a buzzer room of one to four players whose logic item names its `open` and `finish` arrays, and a vault hall on `net.server@1` for sixteen players whose host scopes each code to its owner. `deep_kinds coverage` with `part: net` counts the net module's two `kind@1` entries, `net@1` and `net.server@1`; the build feature `test-net-ladder-kind` adds `net.unused@1`, which no example uses.
 - **A net example is proved played alone.** The corpus run, the export and the web player play the piece's logic on the bot's track as player 1, with no relay opened, as the design plays a piece alone. A match over a relay needs a person's Join, so no check plays one; the net kinds' own checks (`net.rollback`, `net.desync`, `net.budget`) are not part of the ladder's proof.
-- **The other players draw apart by style.** The clean look draws `accent` as `ink` and a fill names a role, never a color, so player 1's marks are solid and the other players' are `raised` with an `ink` outline.
+- **The other players draw apart by style.** The clean look draws `accent` as `ink` and a fill names a role, never a color, so player 1's marks are solid and the other players' are `raised` with an `ink` outline. A piece whose net item names a relay puts its caption at the top of the frame: the web player draws its Join prompt over the lower left.
 
 ## The corpus run
 
