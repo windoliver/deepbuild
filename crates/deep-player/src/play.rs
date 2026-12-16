@@ -1083,7 +1083,7 @@ fn logic(
         Ok(None) => return Ok(none),
         Err(i) => return Err(refusal(format!("{}: {}", i.code, i.to_json()))),
     };
-    let rows = deep_play::worlds::rows_read_by_logic(form);
+    let rows = deep_logic::track::rows_read_by_logic(form);
     let entries: Vec<Entry> = track.iter().chain(&rows).filter_map(Entry::parse).collect();
     let len = piece.items.first().map_or(FLICKS / 60, |i| i.step).max(1);
     steps.extend(piece.items.iter().map(|i| i.step));
