@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5826/ac1-stage-shot.test.ts › AC1 #5826.bd000a48 a document whose shots name its camera draws in the app's view, equal by pixel hash to render-back's frame at a set t › AC1 #5826.bd000a48 a document with a camera, a timeline shot and a stage's shot naming it, a group, 3D items and 2D items is painted with no ref_unresolved, its slot at 6 s equal to render-back's frame by pixel hash",
+      "note": "",
+      "reason": "retired by #5826's blind redrafts: the first draft compares the app's GPU-layer slot with render-back's whole frame, while its fixture's text@1 draws the word \"Stage\" (its params.at doesn't place a text@1) and the 2D items are composited by GPUI over the slot; at PR 5865's head 071748ff10 (mac5826b, 2026-12-16) the slot differs from render-back's 6 s frame in 959 px, the word, while the window capture equals it (0 of 307,200 px). tests/acceptance/5826-redraft-b/ and tests/acceptance/5826-redraft-c/, written blind from the same issue and design, each fail at the base on ref_unresolved: shots/<shot>/camera and pass 2 of 2 on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5826-redraft-b, RESULT-READ mac5826d 2026-12-16T16:31:36Z at e6edac3e56; 5826-redraft-c after its one return for failing elsewhere, RESULT-READ mac5826e 2026-12-16T16:43:50Z at e0d52b4172; each failing at the base in that run's before lane)",
+      "redraft": "tests/acceptance/5826-redraft-b/ac1-shot-camera.test.ts"
+    }
+  ]
+}
