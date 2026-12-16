@@ -442,7 +442,7 @@ fn check(
         })
         .collect();
     // #467: each terrain recipe expands here into its mark set, its choice fixed by its seed.
-    let (expansions, refused, expand_ms) = deep_canvas_marks::terrain::expand_all(doc, plant);
+    let (expansions, refused, expand_ms) = terrain::expand_all(doc, plant);
     issues.extend(refused);
     // #536: a set that reads a logic array is checked as far as the document fixes it.
     let (logic_sets, found) = arrays::sets(doc);
@@ -1485,6 +1485,7 @@ mod place;
 mod raster;
 mod status;
 mod strips;
+mod terrain;
 #[cfg(target_os = "macos")]
 mod video;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
