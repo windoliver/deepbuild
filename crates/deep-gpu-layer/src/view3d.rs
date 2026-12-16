@@ -149,8 +149,8 @@ pub(crate) fn play(
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
     let resamples = args.trail && app.planted == Some(Planted::TrailReadbackResamples);
-    let samples = ((upscales && !args.export) || resamples).then_some(1);
-    let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
+    let sampling = ((upscales && !args.export) || resamples, args.one_sample);
+    let opened = session3::open_doc(app, size, timings, shows, (&operators, images), sampling)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);
@@ -1254,6 +1254,7 @@ pub(crate) fn play(
                     }
                     region_within = union.map(|u| [u[0], u[1], u[2] + 1 - u[0], u[3] + 1 - u[1]]);
                 }
+                let own = base_key.as_ref().map_or(&doc_look, |l| &named[l].look);
                 for key in keys {
                     let whole = sides.iter().any(|s| s.look.map(str::to_string) == key);
                     let at = region_mix
@@ -1269,6 +1270,7 @@ pub(crate) fn play(
                         Some(l) => (named[l].look.clone(), named[l].json.clone()),
                         None => (doc_look.clone(), doc_look_json.clone()),
                     };
+                    let look_k = effects::inked_over_regions(app.planted, look_k, own);
                     let mut sc =
                         evaluate_sourced(&composed, t, &look_k, &mut labels, &read, outlines)?;
                     sc.camera = scene.camera.clone();
@@ -1293,8 +1295,6 @@ pub(crate) fn play(
                     if dirt.is_some() {
                         settings.dirt = dirt.clone();
                     }
-                    // A glow's or ambient occlusion's blur reads past any margin: such a look draws
-                    // whole.
                     if settings.bloom.is_some() || look_k.ao.is_some() || look_k.edges.is_some() {
                         sc.crop = None;
                     }

@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/2217/twins.test.ts › #2217 criterion 4: the twins › AC4 #2217.daa67e1b: with soft shadows off the penumbra takes 2 values and the criterion doesn't apply",
+      "note": "",
+      "reason": "retired by the owner's call on #2217's split redrafts: with soft shadows off the sun's shadow is filtered by the 3×3 texel tent hard shadows have always used, so the penumbra fixture's middle row takes 4 values (0, 0.0613, 0.3682, 0.6748) on any program that keeps how shadows draw, which #2217's scope rules out changing. This test counts the whole row and expects 2. tests/acceptance/2217-redraft-a/ reads the 2 values as the pixels between shadow and lit, passes on the work and fails at the base 8e14a71eb6 on the unknown penumbra relation. The file's two other twins, lights off and constant roughness, still run",
+      "approval": "#2217, the design's Dogfooding rule: the two blind redrafts disagreed, so the split went to the owner once, who answered \"Yes, redraft a's reading\" on 2026-12-15",
+      "redraft": "tests/acceptance/2217-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/2217-redraft-b/ac4-soft-shadows-off.test.ts › AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values and the criterion doesn't apply › AC4 #2217.daa67e1b with soft shadows off the penumbra takes 2 values: the middle row is the shadow and the lit ground alone, and penumbra counts 2 values",
+      "note": "",
+      "reason": "retired by the owner's call on #2217's split redrafts: with soft shadows off the sun's shadow is filtered by the 3×3 texel tent hard shadows have always used, so the penumbra fixture's middle row takes 4 values (0, 0.0613, 0.3682, 0.6748) on any program that keeps how shadows draw, which #2217's scope rules out changing. This test counts the whole row and expects 2. tests/acceptance/2217-redraft-a/ reads the 2 values as the pixels between shadow and lit, passes on the work and fails at the base 8e14a71eb6 on the unknown penumbra relation. This file's first test, BLOCKED naming the row's count, still runs",
+      "approval": "#2217, the design's Dogfooding rule: the two blind redrafts disagreed, so the split went to the owner once, who answered \"Yes, redraft a's reading\" on 2026-12-15",
+      "redraft": "tests/acceptance/2217-redraft-a/",
+      "retired": true
+    }
+  ]
+}

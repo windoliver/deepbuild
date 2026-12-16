@@ -2,7 +2,9 @@
 //! implementation. It declares `control@1` and fills it with the core control kinds, each with
 //! the fixture its kit reads at the seal.
 
-use deep_canvas::registry::{Implementation, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::registry::{
+    Dependency, Implementation, Manifest, Module, Range, Registrar, Semver,
+};
 
 use crate::classes::{self, Fault};
 use crate::device;
@@ -21,7 +23,15 @@ fn manifest() -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        depends_on: Default::default(),
+        depends_on: [(
+            "motion".to_string(),
+            Dependency {
+                range: Range::parse("^1").expect("a range"),
+                optional: true,
+            },
+        )]
+        .into_iter()
+        .collect(),
         feature: NAME.into(),
         license: "Apache-2.0".into(),
         implements: INTERFACE.into(),

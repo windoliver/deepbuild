@@ -1116,13 +1116,13 @@
     },
     "crates/deep-text-render/Cargo.toml": {
       "dependencies": {
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #390: the headless app context the render draws in, built once beside the replica."
-        },
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #390: the font roles a label names."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #1902: turns deep-shell's captures into the PNGs the render writes, now that the headless context comes from deep-shell without the replica."
         },
         "deep-shell": {
           "spec": "* path=../deep-shell",
@@ -1339,10 +1339,6 @@
         "deep-codecs": {
           "spec": "* path=../deep-codecs",
           "why": "Issue #499: a video item's frames, decoded in a decode worker and converted by the probe's matrix and range."
-        },
-        "deep-replica": {
-          "spec": "* path=../deep-replica",
-          "why": "Issue #391: the headless app context the view draws in, as deep-text-render uses it. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
         },
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
@@ -2230,16 +2226,16 @@
           "spec": "^0.7",
           "why": "Issue #2738 (from #425): a proxy band's mesh, simplified once per content key where a scene is drawn, so scene3d links no C++; already in the tree."
         },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1071: the paint.layer@1 engine, moved here from deep-gpu-layer so every scene3d frame draws paint, reads its stamp rows and reports its rows as JSON; already in the tree, and a dev-dependency here before."
+        },
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       },
       "dev-dependencies": {
-        "serde_json": {
-          "spec": "^1",
-          "why": "Issue #386: the renderer's tests build their scene documents as JSON; already in the tree."
-        },
         "naga": {
           "spec": "^30",
           "why": "Issue #464: a unit test parses and validates the print pass's WGSL; already in the tree."
@@ -3395,6 +3391,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #220: the job's params in and its SVG, probe or failure out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "tests/acceptance/2099/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #2099's blind suite: its own assembler for the fixtures, #534's renamed, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #2099's blind suite: validates each fixture module before it is written."
         }
       }
     },

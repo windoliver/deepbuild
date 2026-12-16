@@ -1,0 +1,160 @@
+#5815 acceptance suite on the base, 135a4d570de6c40d3e40b0ea8ed4ab154ca91308 (the head of #2217's open pull request),
+before any implementation.
+
+Machine: this Mac (darwin, Metal). Built first, under the lease, into this checkout's own target folder:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu
+  (exit 0, "Finished `dev` profile [unoptimized] target(s) in 6m 31s")
+Typecheck: scripts/lease node node_modules/typescript/bin/tsc -p tests/acceptance/5815/tsconfig.json (exit 0; run again, exit 0, after the run below, when helpers.ts dropped the export of names no test imports, its only change since)
+Run, through the throttle (granted on the first try; Dec 15, 20:56):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5815 --testTimeout=1800000 --no-file-parallelism
+Result: 3 files, 5 tests, 5 failed, exit 1.
+
+Every test fails for the expected reason, and only after its fixture check passed: each test's first step draws the
+fixture through the base's view3d (class export), and those draws succeed. Then:
+- the four tests that ask `relation` for blur-tail or blur-span (criterion 1's two, criterion 2's first, the twin) get
+  {"code":"bad_input","reason":"relation is one of the eleven the full lane holds"}; criterion 1's planted test runs
+  under --planted transmission_nearest_level, which the base knows, and is refused on the relation's name the same way;
+- criterion 2's planted test's `deep-gpu run --planted transmission_coarsest_past_last` answers {"ok":false,"code":"bad_input"}
+  and exits 2.
+
+The readings these tests make, run by hand on the base's blur-ramp frames (README: What the base does), give the issue's
+numbers: the 1% row moves 27 rows between columns 401 and 402 and the 5% row 10 rows at column 410; column 460 is the
+first whose top and bottom (0.0546875 and 0.9453125) span under 90% of the full step 1; under
+--planted transmission_nearest_level the rows move 63 and 58 rows at column 426; at a constant roughness 0.5 every
+column's 1% row is 241 and its 5% row 243, and every column spans 1.
+
+The vitest output follows, the checkout's path written as ~/<worktree>.
+
+
+ RUN  v5.0.5 ~/<worktree>/tests/acceptance/5815
+
+ ❯ blur-span.test.ts (2 tests | 2 failed) 3177ms
+   ❯ #5815 criterion 2: the roughest columns keep the edge (2)
+     × AC2 #5815.0e455c9e: every column of the ramp keeps at least 90% of the full step between its top and bottom rows, and #2217's blur-ramp still passes 1842ms
+     × AC2 #5815.0e455c9e: a planted blur that samples the coarsest level past the last one washes the roughest columns to the frame's mean and fails, naming the column 229ms
+ ❯ blur-tail.test.ts (2 tests | 2 failed) 2500ms
+   ❯ #5815 criterion 1: the blur's faint tail moves evenly along the ramp (2)
+     × AC1 #5815.66233b0b: along the ramp the rows where each column first reaches 1% and 5% of its step move by at most 3 rows between neighbouring columns 1566ms
+     × AC1 #5815.66233b0b: a planted blur that reads the nearest level instead of blending two moves the 1% and 5% rows by more than 3 rows and fails, naming the column 239ms
+ ❯ twins.test.ts (1 test | 1 failed) 2171ms
+   ❯ #5815 criterion 3: the twin (1)
+     × AC3 #5815.da5fead4: with the pane's roughness constant every column's 1% and 5% rows are the same, and every column keeps the full step 1498ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  blur-span.test.ts > #5815 criterion 2: the roughest columns keep the edge > AC2 #5815.0e455c9e: every column of the ramp keeps at least 90% of the full step between its top and bottom rows, and #2217's blur-ramp still passes
+AssertionError: relation blur-span was answered, not refused: {"code":"bad_input","reason":"relation is one of the eleven the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:105:79
+    103| function answered(reply: JsonObject, what: string): JsonObject {
+    104|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    105|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    106|   return reply;
+    107| }
+ ❯ helpers.ts:240:5
+ ❯ relationsOf helpers.ts:237:43
+ ❯ blur-span.test.ts:13:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  blur-span.test.ts > #5815 criterion 2: the roughest columns keep the edge > AC2 #5815.0e455c9e: a planted blur that samples the coarsest level past the last one washes the roughest columns to the frame's mean and fails, naming the column
+AssertionError: deep-gpu run --planted transmission_coarsest_past_last exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:94:151
+     92|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+     93|   const stdout = run.stdout ?? '';
+     94|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+     95|   const lines = stdout.split('\n').filter((l) => l !== '');
+     96|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ relationsOf helpers.ts:237:10
+ ❯ blur-span.test.ts:31:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  blur-tail.test.ts > #5815 criterion 1: the blur's faint tail moves evenly along the ramp > AC1 #5815.66233b0b: along the ramp the rows where each column first reaches 1% and 5% of its step move by at most 3 rows between neighbouring columns
+AssertionError: relation blur-tail was answered, not refused: {"code":"bad_input","reason":"relation is one of the eleven the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:105:79
+    103| function answered(reply: JsonObject, what: string): JsonObject {
+    104|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    105|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    106|   return reply;
+    107| }
+ ❯ helpers.ts:240:5
+ ❯ relationsOf helpers.ts:237:43
+ ❯ blur-tail.test.ts:13:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  blur-tail.test.ts > #5815 criterion 1: the blur's faint tail moves evenly along the ramp > AC1 #5815.66233b0b: a planted blur that reads the nearest level instead of blending two moves the 1% and 5% rows by more than 3 rows and fails, naming the column
+AssertionError: relation blur-tail under --planted transmission_nearest_level was answered, not refused: {"code":"bad_input","reason":"relation is one of the eleven the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:105:79
+    103| function answered(reply: JsonObject, what: string): JsonObject {
+    104|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    105|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    106|   return reply;
+    107| }
+ ❯ helpers.ts:240:5
+ ❯ relationsOf helpers.ts:237:43
+ ❯ blur-tail.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  twins.test.ts > #5815 criterion 3: the twin > AC3 #5815.da5fead4: with the pane's roughness constant every column's 1% and 5% rows are the same, and every column keeps the full step
+AssertionError: relation blur-tail was answered, not refused: {"code":"bad_input","reason":"relation is one of the eleven the full lane holds"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered helpers.ts:105:79
+    103| function answered(reply: JsonObject, what: string): JsonObject {
+    104|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    105|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    106|   return reply;
+    107| }
+ ❯ helpers.ts:240:5
+ ❯ relationsOf helpers.ts:237:43
+ ❯ twins.test.ts:13:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  5 failed (5)
+   Start at  20:56:54
+   Duration  8.36s (tests 99%)
+

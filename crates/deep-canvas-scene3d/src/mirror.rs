@@ -227,6 +227,7 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     s.jitter = [scene.jitter[0] * k, scene.jitter[1] * k];
     s.overlays.clear();
     s.readouts.clear();
+    s.readout_lines.clear();
     s.motion = None;
     s.velocity = None;
     // #506: a view inset's window draws nothing in a mirror, which views one level deep. The
