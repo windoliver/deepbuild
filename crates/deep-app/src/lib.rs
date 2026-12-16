@@ -15,7 +15,6 @@ compile_error!("the env-plants feature is for test builds only, never a release 
 
 pub mod actions;
 pub mod address;
-#[path = "pages/agents.rs"]
 mod agents;
 pub mod answer;
 pub mod arming;

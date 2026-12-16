@@ -90,17 +90,6 @@
   ],
   "pages": [
     {
-      "page": "agents",
-      "entry": "crates/deep-app/src/pages/agents.rs",
-      "roles": [
-        "divider",
-        "ink_primary",
-        "ink_secondary",
-        "raised"
-      ],
-      "literals": []
-    },
-    {
       "page": "ask",
       "entry": "crates/deep-app/src/pages/ask.rs",
       "roles": [
