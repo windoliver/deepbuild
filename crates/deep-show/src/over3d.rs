@@ -207,7 +207,20 @@ impl Hub<'_> {
         Ok(drawn)
     }
 
-    fn raising_on_export<T>(
+    pub(crate) fn scene3d_at(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+    ) -> Result<Scene, Unfit> {
+        let edged = edged(doc, t, size)?;
+        let doc = edged.as_ref().unwrap_or(doc);
+        let posed = crate::film::posed(doc, t);
+        let doc = posed.as_ref().unwrap_or(doc);
+        Ok(self.evaluate3d(doc, t, size)?.staged.scene)
+    }
+
+    pub(crate) fn raising_on_export<T>(
         &mut self,
         draw: impl FnOnce(&mut Self) -> Result<T, Unfit>,
     ) -> Result<T, Unfit> {
