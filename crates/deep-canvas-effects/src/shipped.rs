@@ -785,7 +785,7 @@ pub fn pixel_hash() -> Value {
         "steps": g.done(),
         "outputs": {"out": {"storage": {"type": "u32", "count": HASH_FIXTURE}}},
         "elements": HASH_FIXTURE, "workgroup": 64,
-        "determinism": "exact", "cost": {"ns_per_element": 0.01},
+        "determinism": "exact", "cost": {"ns_per_element": 0.016},
     })
 }
 

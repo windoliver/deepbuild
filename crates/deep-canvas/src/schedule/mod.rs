@@ -36,6 +36,7 @@ mod outside;
 mod perturb;
 mod pool;
 mod queue;
+mod reading;
 mod report;
 mod retained;
 mod steps;
@@ -575,16 +576,16 @@ impl<'s> Scheduler<'s> {
         self.cache.len()
     }
 
-    /// Every result the cache holds, by key, as `nodes` digests a node's result: for comparing
-    /// the cache with a clean rebuild (the conformance kit).
-    pub fn cache_results(&self) -> BTreeMap<String, String> {
+    /// The results the cache holds under `keys`, by key, as `nodes` digests a node's result: for
+    /// comparing the cache with a clean rebuild (the conformance kit).
+    pub fn cache_results(&self, keys: &BTreeSet<String>) -> BTreeMap<String, String> {
         self.cache
             .0
             .iter()
             .flat_map(Shard::iter)
-            .map(|(k, (out, err, _))| {
-                (k.hex(), result_digest(self.options.hash, out, err.as_ref()))
-            })
+            .map(|(k, entry)| (k.hex(), entry))
+            .filter(|(k, _)| keys.contains(k))
+            .map(|(k, (out, err, _))| (k, result_digest(self.options.hash, out, err.as_ref())))
             .collect()
     }
 
@@ -1729,35 +1730,7 @@ impl Session {
     /// read set changed since they last ran. Once warm, a frame with nothing changed allocates
     /// nothing and runs no operator. Returns how many nodes ran.
     pub fn frame(&mut self, s: &mut Scheduler<'_>, t: i64, view: &[Value; 6]) -> usize {
-        self.sync_hash(s);
-        self.report.ran = 0;
-        self.report.issues.clear();
-        self.report.access.clear();
-        self.report.steps.clear();
-        if self.loaded.is_none() {
-            return 0;
-        }
-        if let Some(issue) = &self.frozen {
-            self.report.issues.push(issue.clone());
-            return 0;
-        }
-        let mut stamp = 0;
-        if t != self.t {
-            stamp = self.bump();
-            self.t = t;
-            self.t_at = stamp;
-        }
-        for (k, v) in view.iter().enumerate() {
-            if *v != self.view[k] {
-                if stamp == 0 {
-                    stamp = self.bump();
-                }
-                self.view[k] = v.clone();
-                self.view_at[k] = stamp;
-            }
-        }
-        self.run_frame(s);
-        self.report.ran
+        self.frame_ops(s, t, view, None)
     }
 
     fn stamp_every_item_with(&mut self, s: &Scheduler<'_>, op: &str) {
@@ -1787,7 +1760,7 @@ impl Session {
         self.items_at = epoch;
     }
 
-    fn run_frame(&mut self, s: &mut Scheduler<'_>) {
+    fn run_frame(&mut self, s: &mut Scheduler<'_>, needed: Option<&[bool]>) {
         if let Some(hook) = s.look_hook {
             hook(&self.look);
         }
@@ -1811,7 +1784,10 @@ impl Session {
                     self.mode == Mode::Clean || self.group_dirty(l, group),
                 )
             };
-            if !dirty || is_check_phase(&s.sealed.ops[op].op.phase) {
+            if !dirty
+                || is_check_phase(&s.sealed.ops[op].op.phase)
+                || needed.is_some_and(|n| !n[op])
+            {
                 continue;
             }
             // An operator with no node in this revision has nothing to visit.
@@ -2810,8 +2786,7 @@ impl Session {
             let op = *s.writer.get(name)?;
             let k = s.sealed.ops[op].op.writes.iter().position(|w| w == name)?;
             Some(
-                l.nodes
-                    .iter()
+                l.nodes_of(item)
                     .filter(|n| n.op == op && n.item == item)
                     .filter_map(|n| Some((n.out.get(k)?.clone(), n.key)))
                     .collect(),

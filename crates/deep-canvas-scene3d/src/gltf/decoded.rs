@@ -45,7 +45,7 @@ pub fn open(bytes: &[u8]) -> Result<File, Fault> {
     let (doc, bin) = split(bytes)?;
     Ok(File {
         doc,
-        bin: bin.into_owned(),
+        bin: bin.to_vec(),
     })
 }
 

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show twice with cargo, the build under test and main's from the base commit's tree git-archived under target/acceptance-5626-redraft-ac1a-main, keeps a canvas core of each open, and ac01-read-times.test.ts times one deep_query read on each against the other", "timed": ["ac01-read-times.test.ts"], "slow": [] }

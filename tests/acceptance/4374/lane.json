@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-framer builds deep-relay with cargo into this checkout's target/ and starts relays on 127.0.0.1; ac2-309-unchanged runs the whole #309 suite, which builds deep-show and floods relays through the relay suite", "slow": ["ac2-309-unchanged.test.ts"] }

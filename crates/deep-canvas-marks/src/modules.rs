@@ -1110,7 +1110,7 @@ pub struct Damage {
 #[derive(Clone, Debug)]
 pub struct Basis {
     envelope: Key,
-    places: scene::Places,
+    pub(crate) places: scene::Places,
 }
 
 /// A frame by its size, its ground and each layer's ID and content key, which covers every mark
@@ -1142,7 +1142,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
         json!({"form": "path", "fixture": crate::outline_sources::path_fixture()}),
         crate::outline_sources::path_fill,
     );
-    relations::register(r, planted, marks_board());
+    relations::register(r, planted, crate::board::marks());
     // Each frame, every placed item's world position from its relations, solved in one order
     // over the evaluated boxes; then each placed item's own transform there.
     r.array("marks2d.places", "places", "document", "transform", "items");
@@ -1367,12 +1367,14 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
         "Name the axis's scale, and a side of bottom, top, left, right or zero.",
         false,
     );
-    r.fixture("board", marks_board(), None).sidecar(json!({
+    r.fixture("board", crate::board::marks(), None).sidecar(json!({
         "checks": [{"kind": "document.determinism", "probe": "pixels", "render": "seek_vs_play"}],
         "oracles": ["seek_play"],
         "codes": ["unknown_kind"],
         "twin": {"path": "items/box/params/box", "value": [22, 16, 80, 48]},
     }));
+    r.fixture("sliding", crate::board::sliding(), None)
+        .sidecar(json!({"codes": ["unknown_kind"]}));
 }
 
 fn has_relations(doc: &Value, _: &str, _: &Value) -> bool {
@@ -1612,7 +1614,7 @@ fn replaced(v: &mut View<'_>, envelope: Key) -> Result<Option<Drawing>, OpError>
             return Ok(None);
         }
     }
-    let Some(ids) = v.changed("marks2d.item")? else {
+    let Some(ids) = crate::in_place::changed_items(v)? else {
         return Ok(None);
     };
     let mut frame = last.frame.clone();
@@ -1863,25 +1865,4 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
             basis,
         }),
     )
-}
-
-fn marks_board() -> Value {
-    json!({
-        "format": 1, "profile": "board", "seed": 387, "title": "Marks",
-        "description": "A box, a ring, a path and a label on a ground: the marks2d module's fixture.",
-        "size": [320, 200],
-        "items": {
-            "ground": {"id": "ground", "kind": "rect@1", "name": "Ground", "order": "a0",
-                       "params": {"box": [0, 0, 320, 200], "paint": {"fill": {"role": "ground"}}}},
-            "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a1",
-                    "params": {"box": [16, 16, 80, 48], "radius": 6, "paint": {"fill": {"role": "ink"}}}},
-            "ring": {"id": "ring", "kind": "circle@1", "name": "Ring", "order": "a2",
-                     "params": {"center": [160, 60], "r": 30, "inner_r": 20, "paint": {"fill": {"role": "muted"}}}},
-            "line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a3",
-                     "params": {"d": "M 16 140 L 300 120", "paint": {"stroke": {"role": "ink", "width": 2}}}},
-            "cap": {"id": "cap", "kind": "text@1", "name": "Caption", "order": "a4",
-                    "params": {"text": "Marks", "font": "body", "size": 13, "box": {"w": 120, "h": 20}},
-                    "at": {"pos": [16, 170, 0]}}
-        }
-    })
 }

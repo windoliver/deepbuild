@@ -1,0 +1,23 @@
+{
+  "packages/jobs/unwrap/check/constraints.mjs": [
+    {
+      "find": [
+        "export function refusals(params, input) {"
+      ],
+      "wrong": [
+        "export function refusals(params, input) {",
+        "  return [];"
+      ]
+    }
+  ],
+  "packages/jobs/unwrap/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:de76a05d4fc0990f70f92f7e3f78c48d493a13e5f3ac02fe8c81f35c0e921870\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:a17e5d2ab3a4001f41e0c9a790ed16773b4600d79ae37dd057048a1355b8240e\","
+      ]
+    }
+  ]
+}
