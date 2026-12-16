@@ -224,6 +224,7 @@ pub struct Renderer {
     pub(super) foam: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
     /// #968: view3d's `normal` target while a frame asks for it: the water's shaded normal.
     pub(super) normal: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
+    pub(super) reflection_hit: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
     /// The pass resolving the geometry pass's object IDs and depth (#1173), and the planted
     /// resolve_accumulates_frames' blend of the previous frame.
     pub(super) resolve: wgpu::RenderPipeline,
@@ -276,6 +277,7 @@ pub struct Renderer {
     pub profiler: Option<Profiler>,
     /// #463: the scene's crop (Scene::crop) this frame.
     pub(super) crop: Option<[f64; 4]>,
+    pub(super) rect: Option<crate::rect::Rect>,
     /// The next frame's HDR surface and the headroom it rolls off to (#177), and the pass once
     /// a view first presents HDR.
     pub hdr: Option<HdrFrame>,

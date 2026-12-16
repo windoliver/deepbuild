@@ -34,6 +34,7 @@ pub enum Planted {
     StaleBlur,
     ContactSkipsBlur,
     ContactCountsReceiver,
+    ScalesByTarget([u32; 2]),
 }
 
 fn shader(planted: Planted) -> String {
@@ -385,6 +386,10 @@ impl Passes {
         self.draws_blur = draws;
         self.reads_blur = reads;
         self.blurred_once |= draws;
+        let by = match planted {
+            Planted::ScalesByTarget(target) => target,
+            _ => size,
+        };
         let u = AoUniform {
             clip: mat(clip),
             inv: mat(&invert(clip)),
@@ -401,8 +406,8 @@ impl Passes {
                 u32::from(ao.strength > 0.0),
             ],
             scale: [
-                ao_size[0] as f32 / size[0].max(1) as f32,
-                ao_size[1] as f32 / size[1].max(1) as f32,
+                ao_size[0] as f32 / by[0].max(1) as f32,
+                ao_size[1] as f32 / by[1].max(1) as f32,
                 0.0,
                 0.0,
             ],

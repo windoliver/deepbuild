@@ -16,17 +16,7 @@ use crate::scene::Refused;
 /// `params` with a 3D line's `fog: bool` (Marks in 3D: true for a line), which a scene's live line
 /// sets false so its color stays its own.
 pub(crate) fn params(mut params: Vec<crate::spec::P>) -> Vec<crate::spec::P> {
-    params.push(crate::spec::P {
-        name: "fog",
-        ty: "bool",
-        unit: "",
-        default: json!(true),
-        min: None,
-        max: None,
-        class: "shading",
-        sweep: (Value::Null, Value::Null),
-        form: None,
-    });
+    params.push(crate::spec::fog(true));
     params
 }
 

@@ -26,6 +26,7 @@ use crate::shared::FLICKS;
 pub(crate) use device::plant;
 
 pub(crate) mod actions;
+mod axes;
 pub(crate) mod camera;
 pub(crate) mod device;
 pub(crate) mod follow;
@@ -33,6 +34,7 @@ pub(crate) mod hands;
 pub(crate) mod lens;
 pub(crate) mod lock;
 pub(crate) mod look;
+mod marquee;
 pub(crate) mod measure;
 pub(crate) mod ui;
 
@@ -272,8 +274,9 @@ impl Hub<'_> {
                     == Some(crate::spatial::ROWS_STACKED_BY_KEY),
                 ..scope::Planted::default()
             };
-            let scope = Scope::new(&doc, rect, display, planted)
+            let mut scope = Scope::new(&doc, rect, display, planted)
                 .map_err(|r| json!({"code": r.code, "path": r.path}))?;
+            scope.reduced_motion(self.scenario.keys.reduced_motion);
             self.scopes.insert(
                 panel.to_string(),
                 PanelScope {
@@ -522,6 +525,9 @@ impl Hub<'_> {
         if matches!(reached, Some(ref to) if to.as_deref() != Some(panel)) {
             return json!({"serial": serial, "reached": [reached.flatten().map_or("shell".to_string(), |p| format!("panel:{p}"))]});
         }
+        if let Some(reply) = self.walk_key(panel, &doc, g, serial) {
+            return reply;
+        }
         // #501: a film's viewer takes its keys before the scope does.
         if let Some(reply) = self.viewer_key(panel, event, serial) {
             return reply;
@@ -546,6 +552,9 @@ impl Hub<'_> {
                 .and_then(|c| c.get(control.as_str()))
                 .is_some()
             {
+                if let Some(s) = self.scopes.get_mut(panel) {
+                    s.scope.nav_input(&doc, now);
+                }
                 return match self.enter(id, control, value.clone(), now, serial) {
                     Ok(entry) => json!({"serial": serial, "state": self.state(panel), "picks": 0,
                         "commits": [{"gesture": serial}], "appended": entry.into_iter().collect::<Vec<_>>()}),
@@ -731,6 +740,7 @@ impl Hub<'_> {
             Some(s) => {
                 if matches!(event, Event::Down { .. }) {
                     s.pressed = now;
+                    s.scope.secondary(g.button.as_deref() == Some("secondary"));
                 }
                 let texts = s.texts.as_ref().map(|(_, t)| PanelTexts(t));
                 s.scope.input_with(
@@ -743,6 +753,7 @@ impl Hub<'_> {
             }
             None => return refused("unknown_panel"),
         };
+        self.marquee_selects(panel, &doc, now);
         // #1498: ⌘C writes the text selection, as your gesture's clipboard write.
         if let Some(text) = done.copy.then(|| self.selection_quote(panel)).flatten() {
             self.ring.clipboard = Some(json!({"text": text, "panel": panel}));
@@ -903,6 +914,9 @@ impl Hub<'_> {
             return refused("not_presented");
         };
         let mut viewed = s.scope.view_document(&played, before.as_ref());
+        if s.scope.moved() && deep_canvas_scene3d::scene::has_3d(&viewed) {
+            deep_canvas_scene3d::follow::posed(&mut viewed, &s.scope.pose());
+        }
         if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
             if let Some(items) = viewed.get_mut("items").and_then(Value::as_object_mut) {
                 items.retain(|_, item| item["kind"] != "instance@1");
@@ -913,7 +927,8 @@ impl Hub<'_> {
         // and lights read as the 3D frame reads them.
         if deep_canvas_scene3d::scene::has_3d(&viewed) {
             match self.view3d(&viewed, 0) {
-                Ok(Some((rgba, size))) => {
+                Ok(Some((mut rgba, size))) => {
+                    self.axes_onto(panel, &mut rgba, size);
                     let png = crate::snapshot::png(rgba, size);
                     let mut reply = crate::evidence::put(&self.scenario.evidence, &png)
                         .map(|sha| json!({"snapshot": {"sha256": sha, "w": size[0], "h": size[1]}}))

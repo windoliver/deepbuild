@@ -44,8 +44,9 @@ fn bundle(sha: &str) -> Value {
 
 #[test]
 fn a_bundle_with_a_heightmap_plate_plays_with_the_heights_its_store_holds() {
-    let sealed: &'static Sealed =
-        Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+    let set = crate::seal::sealed().expect("the sealed set");
+    // fixed: the sealed set this test plays, made once
+    let sealed: &'static Sealed = Box::leak(Box::new(set));
     let store = Arc::new(deep_images::Store::memory());
     store.hold(MAP.to_vec());
     let sha = sha256_hex(MAP);

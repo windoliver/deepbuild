@@ -1,0 +1,418 @@
+The #1638 suite at base commit 8e14a71eb6366292428ebe78337f94dd69dea66a (no implementation of #1638), on 2026-12-15,
+an arm64 Mac of 18 cores shared with other sessions: the one-minute load was about 20 just after the run.
+
+The base build (scripts/lease cargo build --locked --bin deep-show --bin deep-canvas, CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0, into a scratch CARGO_TARGET_DIR, exit 0) ran under a build grant before the run, so each
+file's own cargo build found every unit fresh.
+
+Run once, under a test grant (it waited about 25 minutes for it), from <checkout>, on the final files:
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  CARGO_TARGET_DIR=<scratch>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1638 \
+    --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
+
+Result: 8 files, 15 tests, 15 failed, exit 1. Each fails at an assertion of its own, never in a helper of this suite:
+
+  ac1 (1), (2)  refused: unknown_field items/cam/params/user/fling
+  ac2 (1), (2)  refused: unknown_field items/cam/params/user/idle_turn
+  ac3 (1), (2)  refused: unknown_field items/cam/params/user/move
+  ac4 (1), (2)  refused: unknown_field items/cam/params/user/move
+  ac5 (1), (2)  refused: out_of_range items/cam/params/user, "free" at pivot (the list camera@1.user.pivot is target, eye)
+  ac6 (1), (2)  refused: unknown_field items/cam/params/user/drag
+  ac7 (1)       presented; state.axes is undefined
+  ac7 (2)       presented; the accessibility tree has no node named by any of the six axes
+  ac8 (1)       presented; state.selection is empty after the shift-drag (the base turns the camera instead), so each of
+                the 41 cubes of the analytic list is named as not selected
+
+The run's output follows, the checkout's path written as ~.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1638-947c80/agent-af40473266600e7dc/tests/acceptance/1638
+
+ ❯ ac7-axis-widget.test.ts (2 tests | 2 failed) 5849ms
+   ❯ AC7 #1638.d0bf4dbc the axis widget (2)
+     × AC7 #1638.d0bf4dbc the +X marker clicked eases the camera to azimuth 90°, elevation 0° over 0.4 s at the same distance, and the widget draws in the live view but never in an export, a golden or render-back 4334ms
+     × AC7 #1638.d0bf4dbc Tab reaches each of the six markers, each named by its axis, and Enter on +X eases the camera to azimuth 90°, elevation 0° over 0.4 s 191ms
+ ❯ ac3-walk.test.ts (2 tests | 2 failed) 3951ms
+   ❯ AC3 #1638.2ec45e69 walking a fixture house (2)
+     × AC3 #1638.2ec45e69 a scripted 60 s key route through the house keeps the eye 1.6 m above the floor and at least 0.3 m from every solid in every frame, read by the camera-paths clearance, naming the first frame inside 2443ms
+     × AC3 #1638.2ec45e69 keys and look move the camera only while the house has focus, and Esc ends the pointer lock as #543 defines 187ms
+ ❯ ac2-idle-turn.test.ts (2 tests | 2 failed) 3684ms
+   ❯ AC2 #1638.1da87a29 idle_turn {after: 4, rate: 6} (2)
+     × AC2 #1638.1da87a29 the camera holds still for 4 s after the last input, then turns at 6°/s, stops within one frame of the next input, and holds still throughout under reduced motion 2347ms
+     × AC2 #1638.1da87a29 a session whose camera turns while idle has the same input track hash and the same goldens as one kept from turning 183ms
+ ❯ ac4-fly.test.ts (2 tests | 2 failed) 3971ms
+   ❯ AC4 #1638.6e7aefe9 flying over a field (2)
+     × AC4 #1638.6e7aefe9 W held moves the eye along the view direction at 5 m/s within 1e-6 m/s, and 21 s of it never take the eye out of the pan bounds 2525ms
+     × AC4 #1638.6e7aefe9 after each of 1,000 random look motions and key presses the camera's up is a unit vector perpendicular to its view direction within 1e-9, and the eye stays inside the pan bounds 214ms
+ ❯ ac1-fling.test.ts (2 tests | 2 failed) 3646ms
+   ❯ AC1 #1638.d3845089 a drag released at 600 px/s with fling {decay: 0.3} (2)
+     × AC1 #1638.d3845089 the azimuth after release follows a₀ + v·τ·(1 − e^(−t/τ)) within 1e-6° and the pose 0.5 s after release is bit-identical at 30, 60 and 144 Hz 2383ms
+     × AC1 #1638.d3845089 a new press 1/6 s after release stops the fling at once, holding the pose it had reached 185ms
+ ❯ ac5-free-pivot.test.ts (2 tests | 2 failed) 4004ms
+   ❯ AC5 #1638.b8bfe338 pivot: free (2)
+     × AC5 #1638.b8bfe338 after each of 1,000 random drags the eye is 8 m from the unmoved target within 1e-9 m and the up vector has unit length within 1e-9 2459ms
+     × AC5 #1638.b8bfe338 a vertical drag of 180° over the pole carries the eye over it with the up vector turning smoothly, never flipping 184ms
+ ❯ ac6-ground-pan.test.ts (2 tests | 2 failed) 3218ms
+   ❯ AC6 #1638.130f3530 pan.on: ground with drag: pan (2)
+     × AC6 #1638.130f3530 after each of 1,000 random primary-drag pans the target's height is bit for bit the height it started at 2366ms
+     × AC6 #1638.130f3530 a primary drag moves the target and keeps the view's angles; a secondary drag turns the view and keeps the target 175ms
+ ❯ ac8-marquee.test.ts (1 test | 1 failed) 3489ms
+   ❯ AC8 #1638.45d5e59f a marquee over 200 cubes (1)
+     × AC8 #1638.45d5e59f a shift-drag marquee selects exactly the drawn cubes whose evaluated centres project inside it, never a hidden or zero-opacity one, and a point and ask sends one handle per selected cube with precision id 2494ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-fling.test.ts > AC1 #1638.d3845089 a drag released at 600 px/s with fling {decay: 0.3} > AC1 #1638.d3845089 the azimuth after release follows a₀ + v·τ·(1 − e^(−t/τ)) within 1e-6° and the pose 0.5 s after release is bit-identical at 30, 60 and 144 Hz
+AssertionError: AC1 a drag released at 600 px/s on a 30 Hz display: the crate with fling {decay: 0.3} is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/fling","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ release ac1-fling.test.ts:36:3
+ ❯ ac1-fling.test.ts:47:48
+ ❯ ac1-fling.test.ts:47:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+
+ FAIL  ac1-fling.test.ts > AC1 #1638.d3845089 a drag released at 600 px/s with fling {decay: 0.3} > AC1 #1638.d3845089 a new press 1/6 s after release stops the fling at once, holding the pose it had reached
+AssertionError: AC1 a drag released at 600 px/s on a 60 Hz display, pressed again 0.1667 s after: the crate with fling {decay: 0.3} is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/fling","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ release ac1-fling.test.ts:36:3
+ ❯ ac1-fling.test.ts:65:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+
+ FAIL  ac2-idle-turn.test.ts > AC2 #1638.1da87a29 idle_turn {after: 4, rate: 6} > AC2 #1638.1da87a29 the camera holds still for 4 s after the last input, then turns at 6°/s, stops within one frame of the next input, and holds still throughout under reduced motion
+AssertionError: AC2 idle_turn {after: 4, rate: 6}: the crate is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/idle_turn","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ idle ac2-idle-turn.test.ts:30:3
+ ❯ ac2-idle-turn.test.ts:60:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+
+ FAIL  ac2-idle-turn.test.ts > AC2 #1638.1da87a29 idle_turn {after: 4, rate: 6} > AC2 #1638.1da87a29 a session whose camera turns while idle has the same input track hash and the same goldens as one kept from turning
+AssertionError: AC2 the session with the idle turn used: the crate with a document-class toggle is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/idle_turn","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ session ac2-idle-turn.test.ts:49:3
+ ❯ ac2-idle-turn.test.ts:78:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+
+ FAIL  ac3-walk.test.ts > AC3 #1638.2ec45e69 walking a fixture house > AC3 #1638.2ec45e69 a scripted 60 s key route through the house keeps the eye 1.6 m above the floor and at least 0.3 m from every solid in every frame, read by the camera-paths clearance, naming the first frame inside
+AssertionError: the house with move: walk {eye: 1.6, radius: 0.3, speed: 1.4} is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/move","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac3-walk.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+
+ FAIL  ac3-walk.test.ts > AC3 #1638.2ec45e69 walking a fixture house > AC3 #1638.2ec45e69 keys and look move the camera only while the house has focus, and Esc ends the pointer lock as #543 defines
+AssertionError: the house with move: walk is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/move","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac3-walk.test.ts:81:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+
+ FAIL  ac4-fly.test.ts > AC4 #1638.6e7aefe9 flying over a field > AC4 #1638.6e7aefe9 W held moves the eye along the view direction at 5 m/s within 1e-6 m/s, and 21 s of it never take the eye out of the pan bounds
+AssertionError: the field with move: fly {speed: 5} and pan bounds of its content is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/move","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac4-fly.test.ts:31:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+
+ FAIL  ac4-fly.test.ts > AC4 #1638.6e7aefe9 flying over a field > AC4 #1638.6e7aefe9 after each of 1,000 random look motions and key presses the camera's up is a unit vector perpendicular to its view direction within 1e-9, and the eye stays inside the pan bounds
+AssertionError: the field with move: fly {speed: 5} is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/move","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac4-fly.test.ts:73:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+
+ FAIL  ac5-free-pivot.test.ts > AC5 #1638.b8bfe338 pivot: free > AC5 #1638.b8bfe338 after each of 1,000 random drags the eye is 8 m from the unmoved target within 1e-9 m and the up vector has unit length within 1e-9
+AssertionError: the crate with pivot: free is presented; the reply: [{"check":"document.validate","code":"out_of_range","severity":"error","ids":["cam"],"path":"items/cam/params/user","actual":{"turn":0.25,"tilt":0.25,"pivot":"free"},"what":"user takes an object {turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}; got the string \"free\" at pivot","fix":"Write user as {turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}: an object {turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}. The list camera@1.user.pivot (target, eye) is closed for determinism; it reopens if a viewer's turn needs a pivot other than the target or the eye; instead: set `target` to the point to turn about.","forms":["{turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}"],"list":"camera@1.user.pivot","reopens_if":"a viewer's turn needs a pivot other than the target or the eye","instead":"set `target` to the point to turn about"}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac5-free-pivot.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+
+ FAIL  ac5-free-pivot.test.ts > AC5 #1638.b8bfe338 pivot: free > AC5 #1638.b8bfe338 a vertical drag of 180° over the pole carries the eye over it with the up vector turning smoothly, never flipping
+AssertionError: the crate with pivot: free, level is presented; the reply: [{"check":"document.validate","code":"out_of_range","severity":"error","ids":["cam"],"path":"items/cam/params/user","actual":{"turn":0.25,"tilt":0.25,"pivot":"free"},"what":"user takes an object {turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}; got the string \"free\" at pivot","fix":"Write user as {turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}: an object {turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}. The list camera@1.user.pivot (target, eye) is closed for determinism; it reopens if a viewer's turn needs a pivot other than the target or the eye; instead: set `target` to the point to turn about.","forms":["{turn?: f32, tilt?: f32, zoom_rate?: f32, pitch?: [min: deg, max: deg], yaw?: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye, pan?: {bounds?, margin?, edge?}, zoom_at?: pointer | center}"],"list":"camera@1.user.pivot","reopens_if":"a viewer's turn needs a pivot other than the target or the eye","instead":"set `target` to the point to turn about"}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac5-free-pivot.test.ts:69:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+
+ FAIL  ac6-ground-pan.test.ts > AC6 #1638.130f3530 pan.on: ground with drag: pan > AC6 #1638.130f3530 after each of 1,000 random primary-drag pans the target's height is bit for bit the height it started at
+AssertionError: the crate with pan.on: ground and drag: pan is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/drag","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac6-ground-pan.test.ts:31:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+
+ FAIL  ac6-ground-pan.test.ts > AC6 #1638.130f3530 pan.on: ground with drag: pan > AC6 #1638.130f3530 a primary drag moves the target and keeps the view's angles; a secondary drag turns the view and keeps the target
+AssertionError: the crate with pan.on: ground and drag: pan is presented; the reply: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"items/cam/params/user/drag","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:211:108
+    209|
+    210| export function presented(reply: JsonObject | undefined, what: string)…
+    211|   expect(reply?.['outcome'], `${what} is presented; the reply: ${show(…
+       |                                                                                                            ^
+    212|   const errors = (Array.isArray(reply?.['issues']) ? reply['issues'] :…
+    213|   expect(errors.map((i) => show(i, 400)), `${what} is presented with n…
+ ❯ ac6-ground-pan.test.ts:54:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+
+ FAIL  ac7-axis-widget.test.ts > AC7 #1638.d0bf4dbc the axis widget > AC7 #1638.d0bf4dbc the +X marker clicked eases the camera to azimuth 90°, elevation 0° over 0.4 s at the same distance, and the widget draws in the live view but never in an export, a golden or render-back
+AssertionError: AC7 the scope: state.axes, the axis widget (README: The surface under test) is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:69:68
+     67| };
+     68| export function obj(v: JsonValue | undefined, what: string): JsonObjec…
+     69|   expect(isObject(v), `${what} is an object, got ${show(v, 600)}`).toB…
+       |                                                                    ^
+     70|   return v as JsonObject;
+     71| }
+ ❯ markersOf ac7-axis-widget.test.ts:30:16
+ ❯ ac7-axis-widget.test.ts:96:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+
+ FAIL  ac7-axis-widget.test.ts > AC7 #1638.d0bf4dbc the axis widget > AC7 #1638.d0bf4dbc Tab reaches each of the six markers, each named by its axis, and Enter on +X eases the camera to azimuth 90°, elevation 0° over 0.4 s
+AssertionError: AC7 each marker is reached by Tab and named by its axis:
+  the accessibility tree has 0 nodes named by the axis +x: [{"id":"01jb1638d00000000000000002","name":"A crate on a turntable"},{"id":"floor","name":"floor"},{"id":"crate","name":"crate"}]
+  the accessibility tree has 0 nodes named by the axis -x: [{"id":"01jb1638d00000000000000002","name":"A crate on a turntable"},{"id":"floor","name":"floor"},{"id":"crate","name":"crate"}]
+  the accessibility tree has 0 nodes named by the axis +y: [{"id":"01jb1638d00000000000000002","name":"A crate on a turntable"},{"id":"floor","name":"floor"},{"id":"crate","name":"crate"}]
+  the accessibility tree has 0 nodes named by the axis -y: [{"id":"01jb1638d00000000000000002","name":"A crate on a turntable"},{"id":"floor","name":"floor"},{"id":"crate","name":"crate"}]
+  the accessibility tree has 0 nodes named by the axis +z: [{"id":"01jb1638d00000000000000002","name":"A crate on a turntable"},{"id":"floor","name":"floor"},{"id":"crate","name":"crate"}]
+  the accessibility tree has 0 nodes named by the axis -z: [{"id":"01jb1638d00000000000000002","name":"A crate on a turntable"},{"id":"floor","name":"floor"},{"id":"crate","name":"crate"}]: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the accessibility tree has 0 nodes named by the axis +x: [{\"id\":\"01jb1638d00000000000000002\",\"name\":\"A crate on a turntable\"},{\"id\":\"floor\",\"name\":\"floor\"},{\"id\":\"crate\",\"name\":\"crate\"}]",
++   "the accessibility tree has 0 nodes named by the axis -x: [{\"id\":\"01jb1638d00000000000000002\",\"name\":\"A crate on a turntable\"},{\"id\":\"floor\",\"name\":\"floor\"},{\"id\":\"crate\",\"name\":\"crate\"}]",
++   "the accessibility tree has 0 nodes named by the axis +y: [{\"id\":\"01jb1638d00000000000000002\",\"name\":\"A crate on a turntable\"},{\"id\":\"floor\",\"name\":\"floor\"},{\"id\":\"crate\",\"name\":\"crate\"}]",
++   "the accessibility tree has 0 nodes named by the axis -y: [{\"id\":\"01jb1638d00000000000000002\",\"name\":\"A crate on a turntable\"},{\"id\":\"floor\",\"name\":\"floor\"},{\"id\":\"crate\",\"name\":\"crate\"}]",
++   "the accessibility tree has 0 nodes named by the axis +z: [{\"id\":\"01jb1638d00000000000000002\",\"name\":\"A crate on a turntable\"},{\"id\":\"floor\",\"name\":\"floor\"},{\"id\":\"crate\",\"name\":\"crate\"}]",
++   "the accessibility tree has 0 nodes named by the axis -z: [{\"id\":\"01jb1638d00000000000000002\",\"name\":\"A crate on a turntable\"},{\"id\":\"floor\",\"name\":\"floor\"},{\"id\":\"crate\",\"name\":\"crate\"}]",
++ ]
+
+ ❯ none helpers.ts:85:73
+     83| }
+     84| export function none(failures: readonly string[], what: string): void {
+     85|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     86| }
+     87|
+ ❯ ac7-axis-widget.test.ts:140:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/15]⎯
+
+ FAIL  ac8-marquee.test.ts > AC8 #1638.45d5e59f a marquee over 200 cubes > AC8 #1638.45d5e59f a shift-drag marquee selects exactly the drawn cubes whose evaluated centres project inside it, never a hidden or zero-opacity one, and a point and ask sends one handle per selected cube with precision id
+AssertionError: AC8 the selection against the analytic list of 41 cubes:
+  cube-004 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-006 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-007 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-008 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-009 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-011 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-025 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-026 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-028 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-029 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-030 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-044 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-046 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-047 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-048 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-050 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-051 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-064 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-065 is not selected, though it draws and its evaluated centre projects inside the marquee
+  cube-067 is not selected, though it draws and its evaluated centre projects inside the marquee: expected [ …(41) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "cube-004 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-006 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-007 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-008 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-009 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-011 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-025 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-026 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-028 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-029 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-030 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-044 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-046 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-047 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-048 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-050 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-051 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-064 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-065 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-067 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-068 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-069 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-070 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-084 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-085 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-086 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-088 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-089 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-090 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-091 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-105 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-106 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-107 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-109 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-110 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-111 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-125 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-127 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-128 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-130 is not selected, though it draws and its evaluated centre projects inside the marquee",
++   "cube-131 is not selected, though it draws and its evaluated centre projects inside the marquee",
++ ]
+
+ ❯ none helpers.ts:85:73
+     83| }
+     84| export function none(failures: readonly string[], what: string): void {
+     85|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     86| }
+     87|
+ ❯ ac8-marquee.test.ts:39:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/15]⎯
+
+
+ Test Files  8 failed (8)
+      Tests  15 failed (15)
+   Start at  11:43:43
+   Duration  33.14s (tests 99%)
+
+exit 1

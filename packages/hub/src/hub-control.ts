@@ -293,6 +293,11 @@ export class HubControl {
       case 'ask.take_over': return this.human.takeOver(params, context);
       case 'offer.save': return this.options.delivery().saveOffered(params, context);
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
+      case 'learned.undo': {
+        const since = typeof params.since === 'number' && Number.isFinite(params.since) ? params.since : undefined;
+        if (since === undefined) throw refuse('required', '/params/since', 'Name the time to roll back from, in ms since the epoch.', params.since);
+        return { rolled_back: await this.options.services.record.rollBack(this.options.events.connection(context.role === 'app' ? 'app' : 'cli'), { since }) };
+      }
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
       case 'agents.subscribe': return this.pushes.subscribeAgents(subOf(context));

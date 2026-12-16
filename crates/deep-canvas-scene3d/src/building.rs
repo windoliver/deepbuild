@@ -12,11 +12,13 @@ use serde_json::{json, Map, Value};
 use crate::builders::{self, outline, prism, Ctx, Fault};
 use crate::geom::{area2, Mesh, V2, V3};
 
+pub mod plan;
 pub mod rules;
+mod sheet;
 pub mod timber;
 
 /// The building module's kinds.
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 11] = [
     "arch.wall@1",
     "arch.opening@1",
     "arch.slab@1",
@@ -27,6 +29,7 @@ pub const KINDS: [&str; 10] = [
     "arch.guard_rail@1",
     timber::FRAME,
     timber::BRACKET,
+    plan::SHEET_KIND,
 ];
 
 /// A stair's riser is at most this tall (Building module).
@@ -73,14 +76,18 @@ pub fn module() -> Module {
 
 fn register(r: &mut Registrar) {
     for spec in crate::spec::building() {
-        let name = &spec.kind["arch.".len()..spec.kind.len() - "@1".len()];
-        r.kind(crate::spec::entry(&spec, "arch", name), &[], "")
+        let (family, name) = spec.kind[..spec.kind.len() - "@1".len()]
+            .split_once('.')
+            .expect("a family and a name");
+        r.kind(crate::spec::entry(&spec, family, name), &[], "")
             // #1801: the wall an opening cuts, and the items a slab's or a roof's holes take.
             // #1219: the frame a bracket set or a roof stands on.
             .refs(&[
                 Decl::new("params/wall", Holds::Item, names::TARGET),
                 Decl::new("params/holes", Holds::Item, names::TARGET),
                 Decl::new("params/frame", Holds::Item, names::TARGET),
+                Decl::new("params/level", Holds::Item, names::TARGET),
+                Decl::new("params/image", Holds::Asset, names::ASSET),
             ]);
         crate::descriptions::describe(r, spec.kind);
     }
@@ -88,6 +95,7 @@ fn register(r: &mut Registrar) {
     r.in_3d(include_str!("building_paths.json"));
     crate::build::operators(r, "building", is_building, shades, keyed);
     rules::register(r);
+    plan::register(r);
     // A corner of a house, so the kit evaluates the module's operators on its kinds.
     r.fixture("house", house(), None).sidecar(json!({
         "codes": [],
@@ -386,7 +394,7 @@ pub fn build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Resu
     let p = item.get("params").cloned().unwrap_or(json!({}));
     let on_frame = p.get("type").and_then(Value::as_str);
     let mut m = match kind_of(item) {
-        "arch.wall@1" => wall(doc, id, &p)?,
+        "arch.wall@1" => wall(doc, id, &p, planted)?,
         "arch.opening@1" => opening(doc, &p)?,
         "arch.slab@1" => slab(doc, item, &p)?,
         "arch.roof@1" if on_frame.is_some_and(|t| timber::ROOFS.contains(&t)) => {
@@ -406,6 +414,7 @@ pub fn build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Resu
             m
         }
         "arch.guard_rail@1" => guard_rail(doc, item, &p)?,
+        plan::SHEET_KIND => Mesh::default(),
         _ => return Err("kind".into()),
     };
     m.orient();
@@ -452,7 +461,7 @@ fn mitre(f: V2, e: V2, n: V2, w: f64) -> f64 {
     (n[0] * w * k[1] - k[0] * n[1] * w) / det
 }
 
-fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
+fn wall(doc: &Value, id: &str, p: &Value, planted: Option<&str>) -> Result<Mesh, Fault> {
     let plan = plan_of(p)?;
     let t = num(p, "thickness", 0.2)?;
     let h = num(p, "height", 2.7)?;
@@ -505,9 +514,17 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
     // opening is a hole in it.
     let mut notches = Vec::new();
     let mut holes = Vec::new();
+    let moved = |o: &Value, at: f64| {
+        let door = o.pointer("/params/type").and_then(Value::as_str) != Some("window");
+        if door && planted == Some(plan::DOOR_MOVED) {
+            at + plan::DOOR_SHIFT
+        } else {
+            at
+        }
+    };
     for (_, o) in openings(doc, id) {
         let q = o.get("params").cloned().unwrap_or(json!({}));
-        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
+        let (at, width) = (moved(o, num(&q, "at_along", 0.0)?), num(&q, "width", 0.9)?);
         let u0 = (at - width / 2.0).max(0.0);
         let u1 = (at + width / 2.0).min(plan.len);
         let v0 = num(&q, "sill", 0.0)?.max(0.0);
@@ -556,7 +573,7 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
     let mut runs = vec![[0.0, plan.len]];
     for (_, o) in openings(doc, id) {
         let q = o.get("params").cloned().unwrap_or(json!({}));
-        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
+        let (at, width) = (moved(o, num(&q, "at_along", 0.0)?), num(&q, "width", 0.9)?);
         let (u0, u1) = (at - width / 2.0, at + width / 2.0);
         let v0 = num(&q, "sill", 0.0)?;
         let v1 = v0 + num(&q, "height", 2.1)?;
