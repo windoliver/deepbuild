@@ -1127,6 +1127,19 @@ pub fn resolve(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
     resolve_in(def, bundled, Distance::Everywhere)
 }
 
+fn drawn_fields(def: &Map<String, Value>) -> Result<(), Refusal> {
+    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
+    let mut drawn = Value::Object(def.clone());
+    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
+    match &drawn {
+        Value::Object(drawn) => deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
+            "out_of_range" => Refusal::Range(r.path),
+            _ => Refusal::Bad(r.path),
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// [`resolve`], with the status distance held `where` the look is shown (#417).
 pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, Refusal> {
     let Value::Object(def) = def else {
@@ -1135,15 +1148,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     if def.get("legend").is_some_and(|l| l != "auto") {
         return Err(Refusal::Bad("legend".into()));
     }
-    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
-    let mut drawn = Value::Object(def.clone());
-    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
-    if let Value::Object(drawn) = &drawn {
-        deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
-            "out_of_range" => Refusal::Range(r.path),
-            _ => Refusal::Bad(r.path),
-        })?;
-    }
+    drawn_fields(def)?;
     let status = status_map(def)?;
     lit::lit(def)?;
     let fonts = fonts(def, bundled)?;

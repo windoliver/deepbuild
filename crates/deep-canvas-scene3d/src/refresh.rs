@@ -255,6 +255,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         motion: _,
         velocity: _,
         readouts: _,
+        readout_lines: _,
         texels,
         op_arrays,
         jitter: _,
