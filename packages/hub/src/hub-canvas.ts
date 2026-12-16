@@ -613,7 +613,7 @@ export class HubCanvas {
     for (const [doc, { revision, atScale }] of [...this.presented]) {
       const held = rasterizesEachDrawn ? undefined : atScale.get(scale);
       const again = held ?? (await this.canvas().call(await this.canvasWorld(), { call: 'presented', doc, scale })).presented;
-      if (again) this.present({ doc: again.doc, rev: again.rev, rect: again.rect, scale: again.scale, layers: again.layers, session: revision.session });
+      if (again) this.present({ doc: again.doc, rev: again.rev, panel: revision.panel, rect: again.rect, scale: again.scale, layers: again.layers, session: revision.session });
     }
   }
 
