@@ -250,6 +250,8 @@ pub struct CanvasPanel {
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
     outline: Vec<[f32; 4]>,
     pressing: bool,
+    viewer: crate::viewer::Viewer,
+    focus: Option<FocusHandle>,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
     found: Option<[f32; 4]>,
     scale: Option<f32>,
@@ -300,6 +302,8 @@ impl CanvasPanel {
             area: Rc::new(Cell::new(None)),
             outline: Vec::new(),
             pressing: false,
+            viewer: Default::default(),
+            focus: None,
             found: None,
             scale: None,
         }
@@ -313,19 +317,47 @@ impl CanvasPanel {
             .find(|p| p.session.as_deref() == Some(session))
     }
 
+    fn target(&self) -> Option<(Option<String>, &Presented)> {
+        if let Some(session) = &self.session {
+            return Some((Some(session.clone()), self.page()?));
+        }
+        let in_3d = |p: &&Presented| p.layers.iter().any(|l| self.view_of(p.rect, l).is_some());
+        let mut shown = (self.waiting.iter().rev()).chain(self.shown.iter().rev());
+        shown.find(in_3d).map(|p| (None, p))
+    }
+
     /// #1498: your pointer on the session's page, to the core in the panel's px: the view it presents again takes the
     /// panel's place, and its text selection's outline is drawn over the pictures.
-    fn pointer(&mut self, kind: &str, at: Point<Pixels>, mods: &Modifiers, cx: &mut Context<Self>) {
-        let (Some(session), Some(area)) = (self.session.clone(), self.area.get()) else {
+    fn pointer(
+        &mut self,
+        (kind, button): (&str, &str),
+        at: Point<Pixels>,
+        mods: &Modifiers,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(area) = self.area.get() else {
             return;
         };
-        let Some((rect, on)) = self.page().map(|p| (p.rect, p.panel.clone())) else {
+        let Some((session, rect, on)) = self.target().map(|(s, p)| (s, p.rect, p.panel.clone()))
+        else {
             return;
         };
-        let frame = (self.page().into_iter())
-            .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
+        let frame = (self.target().into_iter())
+            .flat_map(|(_, p)| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
             .find_map(|v| v.view.borrow().shown_t());
+        let now = self.now();
         let panel = bounds(rect, area);
+        let k = f64::from(f32::from(panel.size.width) / rect[2].max(1.));
+        let pointed = [f64::from(f32::from(at.x)), f64::from(f32::from(at.y))];
+        let travel = self.viewer.moved(pointed);
+        if kind == "move" && self.viewer.locked() {
+            let Some([dx, dy]) = travel else {
+                return;
+            };
+            let event = json!({"type": "motion", "delta": [dx / k, dy / k], "at": now});
+            self.send(session, on, event, cx);
+            return;
+        }
         if kind == "down" {
             if !panel.contains(&at) {
                 return;
@@ -347,14 +379,28 @@ impl CanvasPanel {
             (mods.control, "ctrl"),
         ];
         let mods: Vec<&str> = held.iter().filter(|(on, _)| *on).map(|(_, k)| *k).collect();
-        let mut event = json!({"type": kind, "pos": [x, y], "mods": mods});
+        let mut event = json!({"type": kind, "pos": [x, y], "mods": mods, "button": button});
         if let Some(t) = frame {
             event["t"] = json!(t);
         }
-        let Some(reply) = crate::select::input(&crate::select::Surface::Page(session, on), event)
-        else {
-            return;
-        };
+        if let Some(now) = now {
+            event["at"] = json!(now);
+        }
+        let sent = self.send(session, on.clone(), event, cx);
+        if let (Some(_), "down", Some(now)) = (sent, kind, now) {
+            self.viewer
+                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE), now);
+        }
+    }
+
+    fn send(
+        &mut self,
+        session: Option<String>,
+        on: Option<String>,
+        event: Value,
+        cx: &mut Context<Self>,
+    ) -> Option<Value> {
+        let reply = crate::select::input(&crate::select::Surface::Page(session, on), event)?;
         self.took(&reply);
         if let Some(p) = Presented::from_json(&reply["presented"]) {
             self.present(p, cx);
@@ -363,6 +409,63 @@ impl CanvasPanel {
             self.outline = outline.iter().filter_map(rect_of).collect();
         }
         cx.notify();
+        Some(reply)
+    }
+
+    fn now(&self) -> Option<i64> {
+        let (_, p) = self.target()?;
+        let mut views = p.layers.iter().filter_map(|l| self.view_of(p.rect, l));
+        views.next().map(|v| v.view.borrow().now())
+    }
+
+    fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
+        let Some((code, name)) = crate::viewer::code(&key.key) else {
+            return;
+        };
+        let Some(now) = self.now() else {
+            return;
+        };
+        let Some((session, on)) = self.target().map(|(s, p)| (s, p.panel.clone())) else {
+            return;
+        };
+        let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
+        if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {
+            self.viewer
+                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE), now);
+        }
+    }
+
+    fn read_camera(&mut self, cx: &mut Context<Self>) {
+        let Some(now) = self.now() else {
+            return;
+        };
+        let Some((session, on)) = self.target().map(|(s, p)| (s, p.panel.clone())) else {
+            return;
+        };
+        let panel = on.as_deref().unwrap_or(crate::views::SESSION_PAGE);
+        let mut views = (self.target().into_iter())
+            .flat_map(|(_, p)| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)));
+        if !views.all(|v| v.view.borrow().caught_up) {
+            return;
+        }
+        match self.viewer.next((session.as_deref(), panel), now) {
+            crate::viewer::Next::Read(call) => {
+                let reply = crate::record::call("canvas.user", call);
+                self.viewer.answered(reply.is_some());
+                if let Some(reply) = &reply {
+                    self.took(reply);
+                }
+                cx.notify();
+            }
+            crate::viewer::Next::Wake(wait) => {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(wait).await;
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+            }
+            crate::viewer::Next::Rest => {}
+        }
     }
 
     /// Whether `session` has anything to show, as its page asks.
@@ -372,6 +475,7 @@ impl CanvasPanel {
 
     /// The session whose page draws the panel.
     pub fn show_session(&mut self, session: &str) -> &mut Self {
+        self.viewer.again();
         self.session = Some(session.to_owned());
         self
     }
@@ -391,6 +495,7 @@ impl CanvasPanel {
     /// Takes one presented revision: the pictures the panel doesn't hold yet are decoded in the background, and once
     /// they are its panel shows it, replacing what it showed before, which stays on the panel until then.
     pub fn present(&mut self, p: Presented, cx: &mut Context<Self>) {
+        self.viewer.again();
         let missing: Vec<String> = (p.layers.iter())
             .filter_map(|l| l.picture.clone())
             .filter(|sha| !self.pictures.iter().any(|h| &h.sha == sha))
@@ -538,6 +643,10 @@ impl CanvasPanel {
     /// #2494: the view `l` draws through on the panel at `rect`, when it holds 3D items.
     fn view_of(&self, rect: [f32; 4], l: &Layer) -> Option<&View3> {
         let held = |v: &&View3| v.rect == rect && v.layer == l.layer;
+        #[cfg(feature = "canvas-fixture")]
+        if crate::canvas_fixture::paints_nothing_for_the_layer() {
+            return None;
+        }
         self.views.iter().find(held).filter(|_| l.scene.is_some())
     }
 
@@ -574,6 +683,7 @@ impl CanvasPanel {
     }
 
     pub(crate) fn took(&mut self, reply: &Value) {
+        self.viewer.took(&reply["state"]);
         let Some(session) = crate::scene_view::Session::of(&reply["state"]) else {
             return;
         };
@@ -709,6 +819,7 @@ impl Render for CanvasPanel {
         for image in self.unused.drain(..) {
             let _ = window.drop_image(image);
         }
+        cx.defer_in(window, |this, _, cx| this.read_camera(cx));
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();
@@ -780,31 +891,42 @@ impl Render for CanvasPanel {
             )
         });
         let (outline, focus, area) = (self.outline.clone(), chrome.focus, self.area.clone());
+        let markers =
+            (self.target().map(|(_, p)| p.rect)).map(|rect| (rect, self.viewer.markers.clone()));
         let found = self.found;
         let listed = page.clone();
+        let keys = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        let press = |button: &'static str| {
+            cx.listener(move |this: &mut Self, e: &MouseDownEvent, window, cx| {
+                if let Some(focus) = &this.focus {
+                    window.focus(focus, cx);
+                }
+                this.pointer(("down", button), e.position, &e.modifiers, cx)
+            })
+        };
+        let release = |button: &'static str| {
+            cx.listener(move |this: &mut Self, e: &MouseUpEvent, _, cx| {
+                this.pointer(("up", button), e.position, &e.modifiers, cx)
+            })
+        };
         div()
             .size_full()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                    this.pointer("down", e.position, &e.modifiers, cx)
-                }),
-            )
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
-                this.pointer("move", e.position, &e.modifiers, cx)
+            .track_focus(&keys)
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if !e.is_held {
+                    this.key(&e.keystroke, "down", cx)
+                }
             }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseUpEvent, _, cx| {
-                    this.pointer("up", e.position, &e.modifiers, cx)
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseUpEvent, _, cx| {
-                    this.pointer("up", e.position, &e.modifiers, cx)
-                }),
-            )
+            .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| this.key(&e.keystroke, "up", cx)))
+            .on_mouse_down(MouseButton::Left, press("primary"))
+            .on_mouse_down(MouseButton::Right, press("secondary"))
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                this.pointer(("move", "primary"), e.position, &e.modifiers, cx)
+            }))
+            .on_mouse_up(MouseButton::Left, release("primary"))
+            .on_mouse_up(MouseButton::Right, release("secondary"))
+            .on_mouse_up_out(MouseButton::Left, release("primary"))
+            .on_mouse_up_out(MouseButton::Right, release("secondary"))
             .child(
                 canvas(
                     move |area, window, cx| {
@@ -890,6 +1012,9 @@ impl Render for CanvasPanel {
                         }
                         // #1498: each item the session's page draws is a canvas item where it is drawn, and the text
                         // selection is outlined over the pictures.
+                        if let Some((rect, markers)) = &markers {
+                            crate::axes::paint(markers, *rect, bounds(*rect, area), chrome, window);
+                        }
                         if let Some((rect, items, session)) = &page {
                             let panel = bounds(*rect, area);
                             let k = f32::from(panel.size.width) / rect[2].max(1.);

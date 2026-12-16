@@ -62,6 +62,15 @@ function withCatalogs(spec: CheckSpec, evidence: string | undefined): CheckSpec 
   }
   return { ...spec, catalogs } as CheckSpec;
 }
+function withSprites(spec: CheckSpec, evidence: string | undefined): CheckSpec {
+  const sprites = (spec as unknown as { sprites?: unknown }).sprites;
+  if (!evidence || spec.kind !== 'sprite.cast' || !isObj(sprites)) return spec;
+  const images: Record<string, string> = {};
+  for (const sha of Object.values(sprites).filter((s): s is string => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s))) {
+    try { images[sha] = readFileSync(join(evidence, sha.slice(0, 2), sha.slice(2))).toString('base64'); } catch { continue; }
+  }
+  return { ...spec, images } as CheckSpec;
+}
 async function withImports(spec: CheckSpec, o: KindsOptions): Promise<CheckSpec | CheckResult> {
   const jobs = o.jobs?.();
   const { tool, files } = spec as unknown as { tool?: unknown; files?: unknown };
@@ -243,7 +252,7 @@ class Kinds {
     const held = this.held.get(spec.kind);
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
-      const given = await withImports(withCatalogs(spec, this.o.evidence), this.o);
+      const given = await withImports(withSprites(withCatalogs(spec, this.o.evidence), this.o.evidence), this.o);
       if (!('kind' in given)) return given;
       const ran = await this.o.extensions()?.runCheck(spec.kind, given, ctx);
       if (ran && (ran.outcome !== 'missing' || ran.failures.some((f) => f.message.startsWith('BLOCKED:')))) return ran;

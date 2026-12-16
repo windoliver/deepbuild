@@ -118,7 +118,9 @@ describe('the terms a claim adds, on its definition\'s sample', () => {
     mkdirSync(join(root, 'data'), { recursive: true });
     const db = new DatabaseSync(join(root, 'data/orders.db'));
     db.exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, total INTEGER NOT NULL, status TEXT NOT NULL)');
+    db.exec('BEGIN');
     for (const [i, s] of statuses.entries()) db.prepare('INSERT INTO orders (total, status) VALUES (?, ?)').run((i + 1) * 5, s);
+    db.exec('COMMIT');
     db.close();
   };
   const termsOf = async (r: ReturnType<typeof repo>): Promise<TermsSpec> => {

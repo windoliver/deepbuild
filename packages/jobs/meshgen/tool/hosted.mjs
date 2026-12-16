@@ -9,6 +9,7 @@ import { offGrid, paletteOf, reducer, snapper } from './pixel.mjs';
 import { holdOf } from './hold.mjs';
 import { keyFor } from './key.mjs';
 import { editOf, requestOf } from './sprite-edit.mjs';
+import { besideOf, besideRequestOf } from './sprite-beside.mjs';
 import { CANVAS, keyed, placed, placementOf, readerOf, readings, registered, videoOnly } from './flipbook.mjs';
 
 const TOOL = 'gen-hosted@1.0.0';
@@ -40,7 +41,7 @@ function bodyOf(kind, params, inputs, key, request, staged) {
   if (kind === 'rig') return { ...own, mesh: inputs.mesh, height: params.height ?? null };
   if (kind === 'animate') return { ...own, mesh: inputs.mesh, ...motionOf(params) };
   if (staged) return { ...own, prompt: params.prompt, size: [CANVAS, CANVAS], alpha: params.alpha, key: key.color, motion: shotOf(params), image: staged.request.toString('base64') };
-  if (request) return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: key.color, edit: { change: params.edit.change, image: request.bytes.toString('base64') } };
+  if (request) return { ...own, prompt: params.prompt, frames: params.frames, size: params.size, alpha: params.alpha, key: key.color, ...(params.edit ? { edit: { change: params.edit.change, image: request.bytes.toString('base64') } } : { beside: { image: request.bytes.toString('base64') } }) };
   return { ...own, prompt: params.prompt, frames: params.frames, ...(params.pixel?.from !== 'flat' && { size: params.size }), alpha: params.alpha, key: key.color, ...(inputs.reference?.[0] && { reference: inputs.reference[0] }) };
 }
 
@@ -140,7 +141,25 @@ function taken({ edit, pixel }, inputs, { source, request }, result, plant) {
   if (made.refused) throw new Stopped({ refused: made.refused });
   return {
     outputs: { 'frame.0': made.bytes, request: request.bytes, region: made.picture },
-    edit: { of: edit.of, request: sha256(request.bytes), found: made.found, kept: made.kept, region: made.region },
+    record: { edit: { of: edit.of, request: sha256(request.bytes), found: made.found, kept: made.kept, region: made.region } },
+  };
+}
+
+function ruled(params, inputs) {
+  if (params.frames !== 1) throw new Stopped({ refused: `a drawing beside its reference makes one frame, and frames is ${params.frames}` });
+  const reference = [inputs.reference ?? []].flat().map((b64) => Buffer.from(String(b64), 'base64')).find((b) => sha256(b) === params.beside);
+  if (!reference) throw new Stopped({ refused: `beside names ${params.beside}, and no reference input has that hash` });
+  try { return { source: reference, request: besideRequestOf(reference, params.size) }; } catch (e) { throw new Stopped({ refused: `the reference ${params.beside} can't be drawn beside: ${e.message}` }); }
+}
+
+function drawnBeside({ beside, pixel, size }, inputs, { source, request }, result, plant) {
+  if (!result) throw new Stopped({ failed: 'the provider delivered no frame_0 for the drawing beside its reference' });
+  let made;
+  try { made = besideOf(source, result, { size, palette: paletteOf(pixel.palette, palettesOf(inputs)), plant }); } catch (e) { throw new Stopped({ failed: `the provider's frame_0 doesn't read as a PNG to read beside its reference: ${e.message}` }); }
+  if (made.refused) throw new Stopped({ refused: made.refused });
+  return {
+    outputs: { 'frame.0': made.bytes, request: request.bytes },
+    record: { beside: { of: beside, request: sha256(request.bytes), found: made.found, block: made.block, offset: made.offset, specks: made.specks } },
   };
 }
 
@@ -235,7 +254,7 @@ function onGrid(params, outputs, plant, palettes) {
   return { snap: { block: made[0].snap.block, support: least.snap.support, chance: least.snap.chance, disagree }, ...held };
 }
 
-function madeBy(kind, params, tasks, signed, plant, key, pixelled, edit, clip, hold) {
+function madeBy(kind, params, tasks, signed, plant, key, pixelled, drawn, clip, hold) {
   const credits = descriptor.credits[kind];
   return {
     model: descriptor.model,
@@ -247,7 +266,7 @@ function madeBy(kind, params, tasks, signed, plant, key, pixelled, edit, clip, h
     ...(key && { key }),
     ...(plant === 'gen-keeps-url' && { url: signed }),
     ...pixelled,
-    ...(edit && { edit }),
+    ...drawn,
     ...(clip && { clip }),
     ...(hold && { hold }),
   };
@@ -269,7 +288,11 @@ export async function run(kind) {
     if (kind === 'drawing' && params.edit && !params.pixel) throw new Stopped({ refused: 'a drawing edit is read cell by cell on its source, so it needs pixel' });
     if (kind === 'drawing' && params.pixel?.from === 'flat' && (params.edit || params.motion)) throw new Stopped({ refused: `a drawing ${params.edit ? 'edit' : 'with motion'} is read on its source's own cells, so its pixel.from is grid, not flat` });
     if (kind === 'drawing' && params.edit && (params.key ?? 'auto') !== 'auto') throw new Stopped({ refused: `a drawing edit asks on the first key its source holds no pixel of, so its key stays auto, not ${params.key}` });
-    const editing = kind === 'drawing' && params.edit ? requested(params, inputs, plant) : undefined;
+    if (kind === 'drawing' && params.beside) {
+      const apart = !params.pixel ? 'it needs pixel' : params.edit ? 'it takes no edit' : params.motion ? 'it takes no motion' : params.pixel.from === 'flat' ? 'its pixel.from is grid, not flat' : (params.key ?? 'auto') !== 'auto' ? `its key stays auto, not ${params.key}` : undefined;
+      if (apart) throw new Stopped({ refused: `a drawing beside its reference is read on the reference's own cells, so ${apart}` });
+    }
+    const editing = kind === 'drawing' && params.edit ? requested(params, inputs, plant) : kind === 'drawing' && params.beside ? ruled(params, inputs) : undefined;
     const key = editing ? { ...keyFor('auto', editing.source, plant), color: editing.request.key, chosen: 'auto' } : kind === 'drawing' ? keyFor(params.key, inputs.reference?.[0] && Buffer.from(inputs.reference[0], 'base64'), plant) : undefined;
     if (key && !key.color) throw new Stopped({ blocked: { code: 'drawing.key', lean: key.lean, reason: 'every key clashes with the approved reference, so no ground is safe to ask on' } });
     if (plant === 'key-read-slow' && inputs.reference?.length) await sleep(60);
@@ -295,10 +318,10 @@ export async function run(kind) {
       const record = text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, undefined, undefined, flipbook.clip, flipbook.hold) });
       return answer({ outputs: encoded({ request: staged.request, record }), files: flipbook.files });
     }
-    const edited = editing ? taken(params, inputs, editing, files.frame_0, plant) : undefined;
+    const edited = !editing ? undefined : params.edit ? taken(params, inputs, editing, files.frame_0, plant) : drawnBeside(params, inputs, editing, files.frame_0, plant);
     const outputs = edited?.outputs ?? outputsOf(kind, params, inputs, files, plant);
     const pixelled = kind === 'drawing' && params.pixel && !edited && plant !== 'drawing_unsnapped' ? onGrid(params, outputs, plant, palettesOf(inputs)) : undefined;
-    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, pixelled, edited?.edit) }) }) });
+    answer({ outputs: encoded({ ...outputs, record: text({ made_by: madeBy(kind, params, tasks, Object.values(signed)[0], plant, key, pixelled, edited?.record) }) }) });
   } catch (e) {
     if (e instanceof Stopped) return answer(e.reply);
     return answer({ failed: e instanceof Error ? e.message : String(e) });

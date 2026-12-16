@@ -94,6 +94,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
                 Some(Planted::WaterBelowIorOne | Planted::WaterBelowSkyAtEveryAngle)
             ),
             tint_by_depth: p == Some(Planted::WaterBelowTintByDepth),
+            planar_mirror: p == Some(Planted::WaterPlanarMirror),
         },
         flare: deep_scene3d_render::flare::Planted {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
@@ -333,8 +334,9 @@ pub fn open_doc(
     let hooks = effects::operator_hooks(app.planted);
     let sky = holds_sky(doc);
     let doc = doc.clone();
+    let linear = crate::relation::linear(app);
     let on = On::of(app);
-    let sampling = (first_sample.then_some(1), one_sample);
+    let sampling = (first_sample.then_some(1), one_sample, linear);
     let opened = open_with(&on, size, timings, with_stage, sampling, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
@@ -374,7 +376,14 @@ impl On<'_> {
 
 /// [`open`] on `on`.
 pub fn open_on(on: &On, size: [u32; 2], timings: bool, with_stage: bool) -> Result<Opened, Value> {
-    open_with(on, size, timings, with_stage, (None, false), |_| {})
+    open_with(
+        on,
+        size,
+        timings,
+        with_stage,
+        (None, false, deep_scene3d_render::LINEAR),
+        |_| {},
+    )
 }
 
 fn open_with(
@@ -382,7 +391,7 @@ fn open_with(
     size: [u32; 2],
     timings: bool,
     with_stage: bool,
-    (samples, one_sample): (Option<u32>, bool),
+    (samples, one_sample, linear): (Option<u32>, bool, wgpu::TextureFormat),
     setup: impl FnOnce(&mut Effects) + Send + 'static,
 ) -> Result<Opened, Value> {
     let mut planted = planted3(on.planted);
@@ -396,6 +405,7 @@ fn open_with(
     on.worker
         .run(move |state| -> Result<Opened, String> {
             let (module, shared) = Module3::new(planted);
+            lock(&shared).linear = linear;
             if let Some(n) = samples {
                 lock(&shared).samples = n;
             }
@@ -809,6 +819,7 @@ pub struct Drawn {
     pub foam: Option<Vec<u8>>,
     /// #968: the water's shaded normal, f32 x, y, z a pixel.
     pub normal: Option<Vec<u8>>,
+    pub reflection_hit: Option<Vec<u8>>,
     /// #468: the depth of field's signed circle of confusion in px, f32 a pixel.
     pub coc: Option<Vec<u8>>,
     /// #458: the core's velocity target while the frame builds it, f32 x, y a pixel.
@@ -940,6 +951,7 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         reflection: None,
         foam: None,
         normal: None,
+        reflection_hit: None,
         coc: None,
         velocity: None,
         geometry_normal: None,
@@ -1091,6 +1103,11 @@ pub fn draw_on(
                 },
                 normal: if read_targets && !noop {
                     r.read_normal(&device)
+                } else {
+                    None
+                },
+                reflection_hit: if read_targets && !noop {
+                    r.read_reflection_hit(&device)
                 } else {
                     None
                 },

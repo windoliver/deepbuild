@@ -408,10 +408,11 @@ fn live_op(v: &mut View<'_>) -> Result<(), OpError> {
     let Some(program) = v.typed::<Arc<Program>>("motion.program")? else {
         return Ok(());
     };
-    let Some(map) = v.document()?.as_object() else {
+    let doc = v.document()?;
+    if !doc.is_object() {
         return Ok(());
-    };
-    let (rested, problems) = crate::scene::rested_with(map, &program, t, Which::Moving);
+    }
+    let (rested, problems) = crate::scene::rested_with(doc, &program, t, Which::Moving);
     reported(&problems)?;
     v.write("scene3d.restslive", Val::typed(Rests(rested)))
 }

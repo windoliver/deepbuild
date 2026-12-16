@@ -1912,6 +1912,10 @@
     "text": "有截止时间的请求",
     "source": "7aa0a16dc4f628217b0eddd282aabe6e795f12a9cd8942b9dc3acac583049a38"
   },
+  "views.asset_missing": {
+    "text": "asset_missing：{0}",
+    "source": "bf6b44f005edfa873b5b06e63f90b93ac27dc95c80f712321f80ab07c9a502d3"
+  },
   "views.bad_look": {
     "text": "bad_look：{0}",
     "source": "e140b5b89be48f9176ff88dcec7731e5e0103a492950c986bdb31f3a5232099f"
@@ -2147,6 +2151,10 @@
   "views.tokens_head": {
     "text": "词元",
     "source": "a039dfb9628b53ddaebcfe8ef0793e3fdf19867601295f00d192acef59050869"
+  },
+  "views.unreadable_image": {
+    "text": "unreadable_image：{0}",
+    "source": "8294dd8d45558d9c17425d0a7877e0ef31a2a49a2602b77bc46437951866647b"
   },
   "views.untitled_task": {
     "text": "未命名任务",

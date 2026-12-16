@@ -171,6 +171,7 @@ export type Plant =
   | 'line-at-stop'
   // #1014's: the record's turn walk takes a subagent's stop as a turn end.
   | 'turn-closes-at-child-stop'
+  | 'replay-keeps-best-repeat' | 'rollback-deletes-events'
   | 'commit-each'
   // #67's: a workspace verdict's key of only the commit, document revisions, check digests, environment and tools.
   | 'state-left-out-of-key'
@@ -414,6 +415,7 @@ export type Plant =
   | 'reduce_each_frame_alone'
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
   | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
+  | 'beside-reads-on-ruler-lines'
   | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
@@ -467,6 +469,7 @@ const PLANTS: readonly string[] = [
   'new-run-is-evidence', 'counts-waiting-stops',
   'line-at-stop',
   'turn-closes-at-child-stop',
+  'replay-keeps-best-repeat', 'rollback-deletes-events',
   'commit-each',
   'state-left-out-of-key',
   'app-note-unrecorded', 'app-note-as-person',
@@ -591,6 +594,7 @@ const PLANTS: readonly string[] = [
   'reduce_each_frame_alone',
   'snap_each_frame_alone', 'hold_while_second_nearest', 'hold_starts_cold',
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
+  'beside-reads-on-ruler-lines',
   'program-status-claims', 'program-status-verdicts', 'program-status-passes', 'status-done-claims', 'status-done-passes',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {

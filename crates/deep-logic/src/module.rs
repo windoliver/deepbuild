@@ -10,9 +10,9 @@
 //! A step loads the carried state into a fresh instance of the item's rewritten program; the
 //! checked piece behind it is cached per thread by the document's logic content, which a step
 //! only reads. Its items read the played form's input track, the entries of the controls they
-//! read; a trapped item fails the step (`logic.trap`). Readings don't reach them here yet: an
-//! item that reads one is refused by the logic module's own check, as a piece without the
-//! source is.
+//! read, and the rows of the world occurrence lists they read; a trapped item fails the step
+//! (`logic.trap`). Readings don't reach them here yet: an item that reads one is refused by the
+//! logic module's own check, as a piece without the source is.
 
 pub mod tuning;
 
@@ -690,6 +690,10 @@ fn step(v: &mut View<'_>) -> Result<(), OpError> {
             entries.push(Entry::parse(e).ok_or_else(|| OpError::new("bad_input", e.to_string()))?);
             given.push(e.clone());
         }
+    }
+    for row in crate::track::rows_read_by_logic(doc) {
+        entries.push(Entry::parse(&row).ok_or_else(|| OpError::new("bad_input", row.to_string()))?);
+        given.push(row);
     }
     let track = track_of(&entries);
     let mut rec = Record::default();

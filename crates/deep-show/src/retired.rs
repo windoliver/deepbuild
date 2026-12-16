@@ -23,7 +23,7 @@ impl Hub<'_> {
     fn named_by(&self, key: &str) -> BTreeSet<&str> {
         let current = self.revisions.iter().filter_map(|(id, revs)| {
             let row = revs.iter().find(|r| r.state == "current")?;
-            Some((id.as_str(), &row.doc))
+            Some((id.as_str(), &*row.doc))
         });
         let shared = self.shared.iter().map(|(id, s)| (id.as_str(), &s.doc));
         current

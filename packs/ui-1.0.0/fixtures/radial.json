@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "id": "radial",
+  "profile": "figure",
+  "title": "Weapon wheel",
+  "description": "The ui pack's fixture document: ui.radial@1 with eight weapons, picked by direction, by keys 1 to 8, or by a flick.",
+  "size": [
+    360,
+    360
+  ],
+  "seed": 1471,
+  "budget": {
+    "class": "figure"
+  },
+  "transport": {
+    "span": "2s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1"
+    }
+  },
+  "packs": [
+    "deepbuild/ui@1.0.0"
+  ],
+  "items": {
+    "wheel": {
+      "id": "wheel",
+      "kind": "ui.radial@1",
+      "name": "Weapon wheel",
+      "order": "a1",
+      "params": {
+        "options": [
+          {
+            "label": "Blade"
+          },
+          {
+            "label": "Bow"
+          },
+          {
+            "label": "Shield"
+          },
+          {
+            "label": "Spear"
+          },
+          {
+            "label": "Bomb"
+          },
+          {
+            "label": "Staff"
+          },
+          {
+            "label": "Axe"
+          },
+          {
+            "label": "Torch"
+          }
+        ]
+      },
+      "at": {
+        "pos": [
+          180,
+          180,
+          0
+        ]
+      }
+    }
+  },
+  "controls": {}
+}

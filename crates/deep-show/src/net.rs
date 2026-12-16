@@ -680,7 +680,7 @@ impl Hub<'_> {
         // The document as an export writes it, and the track, each by the hash of its bytes.
         let written = self
             .current(doc)
-            .map(|r| r.doc.clone())
+            .map(|r| Value::clone(&r.doc))
             .unwrap_or(rev.clone());
         let (drawn, _) = self.drawing_form(&written);
         let hash = |v: &Value| sha256_hex(&serde_json::to_vec(v).unwrap_or_default());

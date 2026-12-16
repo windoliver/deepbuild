@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/show.rs": [
+    {
+      "find": [
+        "                            crate::axes::paint(markers, *rect, bounds(*rect, area), chrome, window);"
+      ],
+      "wrong": [
+        "                            let _ = (markers, rect);"
+      ]
+    }
+  ]
+}

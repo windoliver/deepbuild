@@ -1,0 +1,105 @@
+{
+  "load": [
+    12.82,
+    21.31,
+    23.9
+  ],
+  "rows": [
+    {
+      "label": "split: base",
+      "channels": [
+        "color.A",
+        "color.B",
+        "color.G",
+        "color.R",
+        "depth.Z",
+        "id.ID",
+        "normal.X",
+        "normal.Y",
+        "normal.Z"
+      ],
+      "manifest": null,
+      "mattes": {}
+    },
+    {
+      "label": "split: branch",
+      "channels": [
+        "color.A",
+        "color.B",
+        "color.G",
+        "color.R",
+        "depth.Z",
+        "id.ID",
+        "matte.left.A",
+        "matte.plane.A",
+        "matte.right.A",
+        "normal.X",
+        "normal.Y",
+        "normal.Z"
+      ],
+      "manifest": "{\"ids\":{\"1\":\"plane\"},\"mattes\":[{\"name\":\"left\",\"material\":\"m-left\"},{\"name\":\"right\",\"material\":\"m-right\"},{\"name\":\"plane\",\"items\":[\"plane\"]}]}",
+      "mattes": {
+        "left": {
+          "30,32": 1,
+          "31,32": 0.4961,
+          "32,32": 0
+        },
+        "right": {
+          "30,32": 0,
+          "31,32": 0.5039,
+          "32,32": 1
+        },
+        "plane": {
+          "30,32": 1,
+          "31,32": 1,
+          "32,32": 1
+        }
+      }
+    },
+    {
+      "label": "layers: base",
+      "channels": [
+        "color.A",
+        "color.B",
+        "color.G",
+        "color.R",
+        "depth.Z",
+        "id.ID",
+        "normal.X",
+        "normal.Y",
+        "normal.Z"
+      ],
+      "manifest": null,
+      "mattes": {}
+    },
+    {
+      "label": "layers: branch",
+      "channels": [
+        "color.A",
+        "color.B",
+        "color.G",
+        "color.R",
+        "depth.Z",
+        "id.ID",
+        "matte.back.A",
+        "matte.front.A",
+        "normal.X",
+        "normal.Y",
+        "normal.Z"
+      ],
+      "manifest": "{\"ids\":{},\"mattes\":[{\"name\":\"front\",\"items\":[\"seat-front\"]},{\"name\":\"back\",\"items\":[\"seat-back\"]}]}",
+      "mattes": {
+        "front": {
+          "16,16": 0.25,
+          "32,32": 0.25,
+          "46,46": 0
+        },
+        "back": {
+          "16,16": 0,
+          "32,32": 0.375,
+          "46,46": 0.5
+        }
+      }
+    }
+  ]
+}

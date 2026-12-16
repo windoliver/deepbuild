@@ -129,7 +129,9 @@ impl Hub<'_> {
             return self.view_sheet(rev, shown, t, size, &probes.views);
         }
         // Its recipe instances as their derived items, which its probes' hits name (#306).
-        let mut doc = self.expanded3d(shown).unwrap_or_else(|| shown.clone());
+        let mut doc = self
+            .expanded3d(shown)
+            .map_or(std::borrow::Cow::Borrowed(shown), std::borrow::Cow::Owned);
         if let Some(cam) = &probes.camera {
             let kind = doc
                 .get("items")
@@ -138,8 +140,9 @@ impl Hub<'_> {
             if kind != Some(&json!("camera@1")) {
                 return json!({"code": "ref_unresolved", "path": "camera"});
             }
-            doc["camera"] = json!(cam);
-            if let Some(shots) = doc.get_mut("shots").and_then(Value::as_object_mut) {
+            let posed = doc.to_mut();
+            posed["camera"] = json!(cam);
+            if let Some(shots) = posed.get_mut("shots").and_then(Value::as_object_mut) {
                 shots.retain(|_, s| s.get("camera").and_then(Value::as_str) == Some(cam));
             }
         }
@@ -175,7 +178,8 @@ impl Hub<'_> {
             None => None,
         };
         match self.items2d(&doc, t) {
-            Ok(Some(d)) => {
+            Ok(Some(mut d)) => {
+                crate::over3d::unpin(Some(&mut d), &doc);
                 let over = self.renderer.raster(&d, size, None);
                 crate::snapshot::over(&mut rgba, &over);
                 shown.over(d.boxes(), d.scale(size), size);
@@ -183,7 +187,11 @@ impl Hub<'_> {
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let light = self.light3d(&doc, t);
+        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
+            return json!({"code": u.code, "path": u.path});
+        }
+        let light = self.light3d(&doc, t, Some(size));
         let blank = crate::snapshot::blank(&rgba);
         let png = crate::snapshot::png(rgba, size);
         let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
