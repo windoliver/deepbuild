@@ -1,12 +1,13 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   ACCOUNT, CLI, COVERED, FACTS, FIXTURES as FIXTURES_356, NODE, REPO, answers, cargoBuild, childEnv, control, deep, hubJobs, hubPlists, installedHub, isDeepBuild, makeHome,
-  own, parseObject, readsDone, rootOf, run, settingsFile, shown, sleep, socketOf, waitFor, windows, type Home, type Line, type Ran, type Windows,
+  own, parseObject, readsDone, rootOf, run, settingsFile, shown, socketOf, waitFor, windows, type Home, type Line, type Ran, type Windows,
 } from '../356/helpers.ts';
 import { openEvidenceStore } from '../../../packages/evidence/src/index.ts';
 import { transcriptReaders } from '../../../packages/adapters/src/index.ts';
@@ -144,18 +145,50 @@ export function installFakeCodex(h: Home): void {
   mkdirSync(join(h.home, '.codex'), { recursive: true });
   writeFileSync(join(h.home, '.codex', 'auth.json'), JSON.stringify({ tokens: { account_id: CODEX_ACCOUNT } }));
 }
-export function codexWindows(home: string): Windows {
-  let done = false;
-  const loop = (async () => {
-    while (!done) {
-      try {
-        const at = Math.floor(Date.now() / 1000);
-        await control(home, (c) => c.call('windows.report', { agent: 'codex', account: CODEX_ACCOUNT, rate_limits: { limit_id: 'codex', primary: { used_percent: 5, window_minutes: 300, resets_at: at + 3600 }, secondary: { used_percent: 5, window_minutes: 10080, resets_at: at + 5 * 86400 } } }));
-      } catch {}
-      await sleep(1000);
-    }
-  })();
-  return { stop: async () => { done = true; await loop; return { tokens: 0 }; } };
+export async function reportCodexWindow(home: string): Promise<void> {
+  const at = Math.floor(Date.now() / 1000);
+  await control(home, (c) => c.call('windows.report', { agent: 'codex', account: CODEX_ACCOUNT, rate_limits: { limit_id: 'codex', primary: { used_percent: 5, window_minutes: 300, resets_at: at + 3600 }, secondary: { used_percent: 5, window_minutes: 10080, resets_at: at + 5 * 86400 } } }));
+}
+export async function eventsOf(home: string, kind: string): Promise<{ next(ms: number): Promise<void>; close(): void }> {
+  const sock = connect(socketOf(home));
+  const wakers = new Set<() => void>();
+  let buffer = '', lines = 0, arrived = 0, seen = 0, closed = false, subscribed = false;
+  const wake = () => { for (const w of [...wakers]) w(); };
+  const ready = new Promise<void>((resolve, reject) => {
+    sock.setEncoding('utf8').on('data', (chunk: string) => {
+      buffer += chunk;
+      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+        const line = parseObject(buffer.slice(0, i)) ?? {};
+        buffer = buffer.slice(i + 1);
+        lines++;
+        if (lines === 1) sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token: readFileSync(join(rootOf(home), 'control.token'), 'utf8').trim() })}\n`);
+        else if (line.role !== undefined) sock.write(`${JSON.stringify({ v: 1, id: 'events', method: 'stream.subscribe', params: { after: 0 } })}\n`);
+        else if (line.id === 'events') { subscribed = 'result' in line; if (subscribed) resolve(); else reject(Error(`#1159 BLOCKED: the hub refused stream.subscribe: ${JSON.stringify(line)}`)); }
+        else if (line.event && (line.event as Line).kind === kind) arrived++;
+      }
+      wake();
+    });
+    sock.on('error', (error) => { closed = true; wake(); reject(error); });
+    sock.on('close', () => { closed = true; wake(); if (!subscribed) reject(Error('#1159 BLOCKED: the hub closed its event stream before subscribing')); });
+  });
+  await ready;
+  return {
+    next: (ms) => new Promise<void>((resolve, reject) => {
+      const done = (bounded = false) => {
+        if (arrived === seen && !closed && !bounded) return;
+        clearTimeout(timer);
+        wakers.delete(done);
+        seen = arrived;
+        if (closed) reject(Error(`#1159 BLOCKED: the hub closed its event stream while ${kind} was awaited`));
+        else resolve();
+      };
+      // deadline: bounds the wait for the next event of the kind, so a replay that never comes ends the wait at its limit
+      const timer = setTimeout(() => done(true), Math.max(0, ms));
+      wakers.add(done);
+      done();
+    }),
+    close: () => sock.destroy(),
+  };
 }
 const JUDGE_PROBE = 'A developer asked a coding agent:\n\npageCount(total, size) in src/pages.js rounds down. Make it round up.\n\n=== Output A ===\n(no change)\n\n=== Output B ===\nreturn Math.ceil(total / size);\n\nAnswer with one line of JSON and nothing after it: {"grades":[{"label":"<label>","score":<0 to 1>}]}, one entry per output.';
 export async function codexJudgeRuns(home: string): Promise<string> {
@@ -206,7 +239,7 @@ export function buildHome(o: { live?: string } = {}): Built {
   writeFileSync(codexMemory, `# Codex\n\n- ${PUSH_RULE}\n`);
   const past = pastSessions(repo);
   for (const p of past) writePast(h, repo, p);
-  return { h, repo, past, wiki: join(rootOf(h.home), 'wiki'), claudeMemory, codexMemory, windows: [windows(h.home), codexWindows(h.home)] };
+  return { h, repo, past, wiki: join(rootOf(h.home), 'wiki'), claudeMemory, codexMemory, windows: [windows(h.home)] };
 }
 
 export function filesUnder(dir: string): string[] {
@@ -219,6 +252,7 @@ export async function setupOnce(b: Built, env: Record<string, string | undefined
   await cargoBuild();
   const ran = await deep(b.h.home, ['setup'], { env, cwd: b.repo.dir, timeoutMs: 600_000 });
   if (ran.code !== 0) throw Error(`#1159 BLOCKED: deep setup must exit 0 for the checkpoint to run: ${shown(ran)}`);
+  await reportCodexWindow(b.h.home);
   await readsDone(b.h.home, 600_000);
   return ran;
 }
@@ -255,6 +289,7 @@ export class Agent {
   private send(command: Line, timeoutMs = 600_000): Promise<Line> {
     const n = ++this.n;
     return new Promise((resolve, reject) => {
+      // deadline: bounds the wait for the stand-in's answer, so a stand-in that never answers fails the test instead of hanging it
       const timer = setTimeout(() => { this.pending.delete(n); reject(Error(`the Claude Code stand-in gave no answer to ${command.op} in ${timeoutMs} ms`)); }, timeoutMs);
       this.pending.set(n, (line) => {
         clearTimeout(timer);
@@ -686,7 +721,6 @@ export async function warmHub(b: Built, env: Record<string, string | undefined>)
   for (;;) {
     if ((await probeSession(b, env)).context.trim()) return;
     if (Date.now() > deadline) throw Error('#1159 BLOCKED: no SessionStart got DeepBuild\'s context within 60 s of the hub starting');
-    await sleep(1000);
   }
 }
 
@@ -720,6 +754,7 @@ export async function learnWhileHubStopped(b: Built, env: Record<string, string 
   if (on.code !== 0) throw Error(`#1159 BLOCKED: the login service didn't start the hub again after the learner's stand-in: ${shown(on)}`);
   await installedHub(b.h.home, 60_000);
   for (const job of hubJobs(b.h.home)) own(job.pid);
+  await reportCodexWindow(b.h.home);
   await warmHub(b, env);
   return ids;
 }
@@ -774,11 +809,16 @@ export interface World {
 }
 async function waitReplay(home: string, planMs: number, resultMs: number): Promise<Replay> {
   const started = Date.now();
-  for (;;) {
-    const replay = await replayOf(home, await allEvents(home));
-    const waited = Date.now() - started;
-    if (replay.result || waited > resultMs || (!replay.plan && waited > planMs)) return replay;
-    await sleep(5000);
+  const stored = await eventsOf(home, 'evidence.stored');
+  try {
+    for (;;) {
+      const replay = await replayOf(home, await allEvents(home));
+      const waited = Date.now() - started;
+      if (replay.result || waited > resultMs || (!replay.plan && waited > planMs)) return replay;
+      await stored.next((replay.plan ? resultMs : planMs) - waited + 1);
+    }
+  } finally {
+    stored.close();
   }
 }
 async function archived(home: string, session: string): Promise<void> {

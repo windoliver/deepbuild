@@ -1,7 +1,7 @@
 #1159 acceptance suite at the base cbd26928e9, run 2026-12-15 on macOS under node scripts/throttle.mjs test --wait 60,
 Node 24.22, after scripts/lease cargo build --locked -q -p deep-evidence (setup needs it).
 
-fast.test.ts: 6 failed, 3 passed (9), 301 s.
+fast.test.ts: 6 failed, 3 passed (9), 296 s.
 
 Passed at the base (each criterion's proof is its twin; TWIN-RUNS.txt):
   AC1 #1159.47c28e42 two deep setups leave index.md, log.md and checkout-web's page with every line at its source and exact quote, one "never push without asking" rule citing both memory files, no credential, and no page changed by the second
@@ -19,7 +19,7 @@ AC2 #1159.552e561c the session's start slice holds checkout-web's page and your 
 
 AC4 #1159.4f702790 the session's wiki write is refused, its deep_propose is a learn.proposed in deep inbox, the replay plan is recorded before either side runs, the 3-task cohort reads INCONCLUSIVE and CLAUDE.md is unchanged
   AssertionError: #1159.4f702790 the proposal and its replay: expected [ Array(1) ] to deeply equal []
-  #1159.4f702790 no frozen replay plan of the change 01M9YHP73W6A7D27XRD19S314P (CLAUDE.md) is recorded
+  #1159.4f702790 no frozen replay plan of the change 01M9YMCZBFKJEK88VHPDHWEHQE (CLAUDE.md) is recorded
   The rest already holds at the base. Guard no-deepbuild-home-write refused the wiki write. deep_propose appended
   learn.proposed. inbox.read holds its ask, kind choice, status queued, outcome unanswered, for the next 8-hour batch,
   so deep inbox printed "Nothing needs you".
@@ -28,7 +28,7 @@ AC6 #1159.69df7361 the rollback appends learn.rolled_back per change newest firs
   AssertionError: #1159.69df7361 the rollback: expected [ …(4) ] to deeply equal []
   #1159.69df7361 deep undo learned --since must exit 0: exit 2, stdout "", stderr "Usage: deep undo staged:<id> | sync:<id> | ask:<id> | decision:<id>\n"
   #1159.69df7361 the start-slice change learned since the session began never reached the next start slice, so the rollback restores nothing: ""
-  #1159.69df7361 change 01M9YHXJB2FFA0YEBHJ8CAKA2K (slice:repos/checkoutwebda55aa54), learned since the session began, got 0 learn.rolled_back
+  #1159.69df7361 change 01M9YMM9Y8J6HBJH5DNAJ65M01 (slice:repos/checkoutweb7c0fd02c), learned since the session began, got 0 learn.rolled_back
   #1159.69df7361 this session had no start slice to compare
 
 Failed BLOCKED at setup: the base has no plant of these names, so with DEEP_HUB_PLANT set the hub refuses to start.
@@ -41,8 +41,9 @@ Each failed with the same message, its own temporary home:
 
 What the main world got past at the base:
   deep setup ran twice and wrote index.md, log.md, rules.md, setup.md, you.md, repos/checkoutweb<8 hex>.md and questions/checkoutweb<8 hex>/start.md.
-  The Codex judge stand-in passed the runner's gate: a codex-account read job ended finished, result {"grades":[{"label":"A","score":0},{"label":"B","score":1}]}.
-  After each start of the hub, a warm-up probe session got SessionStart context before any probe was read.
+  The Codex window was reported after each start of the hub, and the Codex judge stand-in passed the runner's gate: a codex-account read job ended finished, result {"grades":[{"label":"A","score":0},{"label":"B","score":1}]}.
+  After each start of the hub, a warm-up probe session got SessionStart context before any probe was read. The replay
+  was awaited on the hub's event stream (stream.subscribe) until its 3-minute bound for a plan.
   The stand-in session called deep_search for 缓存, deep find coupon and deep read <handle> --slice, wrote to the wiki page (refused by guard no-deepbuild-home-write) and called deep_propose on CLAUDE.md.
   The learner's stand-in stopped the hub (launchctl bootout gui/<uid> <plist>), appended its two learn.applied changes, and started the hub again.
 

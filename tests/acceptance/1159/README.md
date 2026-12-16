@@ -47,9 +47,10 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1159/tsconfig.json
   Processes are stopped by PID only, the launchd stand-in's hubs included.
 - The runner's plan-window gates: `<tmp>/h/.claude.json` holds a Claude Code sign-in (`oauthAccount`) and
   `<tmp>/h/.codex/auth.json` a Codex one (`tokens.account_id`, nothing else). #356's `windows()` reports a Claude Code
-  window reading every 250 ms, and `codexWindows()` a Codex one (`limit_id: "codex"`, five-hour and weekly at 5%)
-  every second, over the hub's socket while a world runs, so reading jobs, the replay's job and its Codex judge get
-  past `runner.window`. Each world checks the Codex gate on its own after the first setup: a `job.submit` of a
+  window reading every 250 ms. `reportCodexWindow()` reports a Codex one (`limit_id: "codex"`, five-hour and weekly at
+  5%) after each start of the hub, once `deep setup` exits and once the learner's stand-in starts it again. The runner
+  keeps a reading in memory for the hub's life, and a job with none waits for one. So reading jobs, the replay's job
+  and its Codex judge get past `runner.window`. Each world checks the Codex gate on its own after the first setup: a `job.submit` of a
   `read` job on `codex` (`gpt-reserve`) with a control-shaped judge prompt must end `finished` with grades in its job
   result, or the world stops `BLOCKED` (`codexJudgeRuns`, its result and output in the proof's `terminal.txt`).
 - `lane.json` runs the folder alone. **The implementer lists `tests/acceptance/1159/session.live.test.ts` in
@@ -87,11 +88,11 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1159/tsconfig.json
    page (writing it if nothing refuses), calls `deep_propose` `{"target":"CLAUDE.md","change":"<the rule>",
    "evidence":[{"at":<the handle it read>,"quote":<the fix>}]}`, then Stop and SessionEnd. Live: the harness's
    `wiki-checkpoint` scenario with the same words.
-4. `deep inbox`; the replay of the proposal, waited for: its plan within 3 min (15 live), its result within 10 min (45 live).
+4. `deep inbox`; the replay of the proposal, waited for on the hub's event stream (`stream.subscribe`), read again at each `evidence.stored`: its plan within 3 min (15 live), its result within 10 min (45 live).
 5. The learner's stand-in (this test process) stops the hub through the login service, appends two `learn.applied`
    to its ledger (below) and starts it again; a probe session's start slice.
 
-   After each start of the hub (setup, and step 5), probe sessions run, one a second for up to 60 s, until one's
+   After each start of the hub (setup, and step 5), probe sessions run one after another for up to 60 s, until one's
    SessionStart reply carries any context. deep-hook waits 20 ms for the hub's acknowledgement
    (`crates/deep-hook/src/main.rs`, `ACK_BUDGET`), and a hub that just started can miss it on its first hooks. The hook
    then spools the event and answers with no context. Only the probes after that one are read.
