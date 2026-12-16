@@ -1,0 +1,20 @@
+[
+  {
+    "name": "reopen-before-after.gif",
+    "bytes": 299940,
+    "sha256": "cb07b5a58f369655e683ddaa0409a1b63c04aba1c8d1c5f9625fee989b1add09",
+    "commit": "5abe60ba92745de69e79673f1cccc322c3c5b6ad"
+  },
+  {
+    "name": "reopen-before-after.mp4",
+    "bytes": 36764,
+    "sha256": "727e4a19c23478c8ba96cf33605b156fd2b585fc2eec84a990db1be10fd41d43",
+    "commit": "5abe60ba92745de69e79673f1cccc322c3c5b6ad"
+  },
+  {
+    "name": "strip-2099.png",
+    "bytes": 176216,
+    "sha256": "e510284797490f562152e05205242bbd2efa7023ec4c7b9cef47d3bb50cee789",
+    "commit": "5abe60ba92745de69e79673f1cccc322c3c5b6ad"
+  }
+]
