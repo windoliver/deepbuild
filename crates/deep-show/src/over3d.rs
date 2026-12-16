@@ -523,14 +523,15 @@ impl Hub<'_> {
         rgba: &mut [u8],
         look: &deep_canvas_marks::look::Look,
     ) -> Result<(), Unfit> {
-        let shown = crate::shared::drawable(doc);
+        let mut shown = None;
         let record = self.record();
         for f in deep_canvas_scene3d::views::framed(doc) {
             let origin = scene.overlays.iter().find(|o| o.id == f.overlay);
             let Some(origin) = origin.and_then(|o| o.origin) else {
                 continue;
             };
-            let part = only(&shown, |i| f.items.contains(i));
+            let shown = shown.get_or_insert_with(|| crate::shared::drawable(doc));
+            let part = only(shown, |i| f.items.contains(i));
             let part = part.as_object().expect("a document is an object");
             let evidence = &self.scenario.evidence;
             let mut drawn = self.renderer.prepare(part, t, look, &record, evidence)?;
