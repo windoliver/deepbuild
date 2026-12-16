@@ -3,6 +3,7 @@
 // you, which the hub asks for; run inside an agent's process tree, the command acts as that agent's session, and no
 // agent answers.
 import { call, notAnswered, UNDECIDED_CODES, withPrompt, type Reply } from './client.js';
+import { write } from './write.js';
 import { hubAddress, hubControl } from './paths.js';
 import { asksNeedYou, databaseRead, hubDown, when } from './list.js';
 import { elapsed } from './promises.js';
@@ -53,9 +54,9 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
     // Only an answer or an undo is judged by the peer check, so only they pay for the `ps` that names this process.
     const peer = answering || undoing || saving || handing ? { pid: process.pid, start: (await startOf(process.pid)) ?? '' } : undefined;
     reply = answering
-      ? await withPrompt(() => call(socket, token, 'ask.answer', { ask: args[1], option: args[2] }, peer))
-      : undoing ? await withPrompt(() => call(socket, token, 'ask.undo', { ask: args[1] }, peer))
-      : saving ? await withPrompt(() => call(socket, token, 'offer.save', { offer: args[1] }, peer))
+      ? await withPrompt(() => write(socket, token, 'ask.answer', { ask: args[1], option: args[2] }, peer))
+      : undoing ? await withPrompt(() => write(socket, token, 'ask.undo', { ask: args[1] }, peer))
+      : saving ? await withPrompt(() => write(socket, token, 'offer.save', { offer: args[1] }, peer))
       : handing ? await withPrompt(() => call(socket, token, 'ask.hand_on', { ask: args[1], to: args[2], why: args[3] }, peer))
       : await call(socket, token, 'inbox.read', {});
     // The open asks a page had no room for come on the pages after it, then the settled ones, newest first (#1576):
