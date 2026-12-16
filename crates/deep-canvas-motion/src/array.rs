@@ -104,7 +104,11 @@ impl Read {
                 .steps
                 .get(i + 1)
                 .map_or(i128::MAX / 2, |s| i128::from(s.0) * every);
-            let ramp = if self.linear && step > 0 { a + every } else { a };
+            let ramp = if self.linear && step > 0 {
+                a + every
+            } else {
+                a
+            };
             sum += part(a, ramp, before, v) + part(ramp, end, v, v);
             before = v;
         }
