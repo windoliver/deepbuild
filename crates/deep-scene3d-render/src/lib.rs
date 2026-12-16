@@ -145,6 +145,9 @@ pub use crate::tone::tone;
 
 /// The 3D writer layers' linear target: what the output pass reads.
 pub const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+// wide-target: a half float rounds each pixel by up to 4.9e-4 of its value, and #458's light-level
+// relation holds two exposed frames to 1e-4 of each other, so a frame a relation reads exposed is drawn exact to f32
+pub const LINEAR_EXACT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 pub const RESOLVED: &str = "scene3d resolved";
 /// The object-ID target: each pixel the pick ID of the item drawn there, 0 for none.
 pub const IDS: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
@@ -1369,9 +1372,11 @@ fn air_entry(
 
 /// A see-through solid's pipeline: depth-tested with no depth write and no object ID, blending
 /// premultiplied over what's behind it, or adding to it.
+#[allow(clippy::too_many_arguments)]
 fn clear_pipeline(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     planted: &Planted,
@@ -1381,6 +1386,7 @@ fn clear_pipeline(
     shaded_clear_pipeline(
         d,
         samples,
+        linear,
         module,
         layout,
         planted,
@@ -1394,12 +1400,13 @@ fn clear_pipeline(
 /// and the per-pixel items drawn sorted, for a frame whose fragments ran out of room.
 fn oit_pipelines(
     d: &deep_gpu::counted::Wgpu,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
 ) -> [wgpu::RenderPipeline; 2] {
     let targets = [
-        target(LINEAR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
+        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
         Some(wgpu::ColorTargetState {
             format: IDS,
             blend: None,
@@ -1458,6 +1465,7 @@ const LATE_NAMES: [&str; 2] = ["scene3d.blend_over_glass", "scene3d.add_over_gla
 fn opaque_pipeline(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -1468,6 +1476,7 @@ fn opaque_pipeline(
     forward_draw::shaded(
         d,
         samples,
+        linear,
         module,
         layout,
         forward_z,
@@ -1489,6 +1498,7 @@ fn opaque_pipeline(
 pub(crate) fn op_blend_pipeline(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -1512,7 +1522,7 @@ pub(crate) fn op_blend_pipeline(
         bias: Default::default(),
     };
     let targets = [
-        target(LINEAR, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
+        target(linear, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
         Some(wgpu::ColorTargetState {
             format: ids,
             blend: None,
@@ -1545,6 +1555,7 @@ struct Families {
     image_group: wgpu::BindGroupLayout,
     forward_z: bool,
     samples: u32,
+    linear: wgpu::TextureFormat,
     line: Option<wgpu::RenderPipeline>,
     point: Option<wgpu::RenderPipeline>,
     text: Option<wgpu::RenderPipeline>,
@@ -1561,13 +1572,14 @@ impl Families {
         names: &mut Vec<&'static str>,
     ) -> u32 {
         let mut made = 0;
-        let (module, draw, text, image, fz, samples) = (
+        let (module, draw, text, image, fz, samples, linear) = (
             &self.module,
             &self.mark_layout,
             &self.text_layout,
             &self.image_layout,
             self.forward_z,
             self.samples,
+            self.linear,
         );
         for (name, wanted, slot, layout, vs, fs, buffer) in [
             (
@@ -1611,6 +1623,7 @@ impl Families {
                 *slot = Some(draw_pipeline(
                     d,
                     samples,
+                    linear,
                     module,
                     layout,
                     fz,
@@ -1652,12 +1665,18 @@ impl Renderer {
             device,
             planted,
             if planted.single_sample { 1 } else { MSAA },
+            LINEAR,
         )
     }
 
     /// A renderer whose geometry pass draws `samples` samples a pixel: one under frame
     /// history's temporal upscale, whose window rebuilds the pixels a box filter would blur (#173).
-    pub fn sampled(device: &Device, planted: Planted, samples: u32) -> Renderer {
+    pub fn sampled(
+        device: &Device,
+        planted: Planted,
+        samples: u32,
+        linear: wgpu::TextureFormat,
+    ) -> Renderer {
         let first_sample = samples == 1 && !planted.single_sample;
         let samples = if first_sample { MSAA } else { samples };
         let d = &device.device;
@@ -1983,7 +2002,7 @@ impl Renderer {
         // a mirrored one), so no discarded back face shares a pixel quad with a front face's
         // silhouette and moves its derivatives (#425: one view, one picture).
         let (mesh_pipeline, mesh_culled) =
-            lanes::meshes(d, samples, &module, &mesh_layout, planted.forward_z);
+            lanes::meshes(d, samples, linear, &module, &mesh_layout, planted.forward_z);
         // The shadow map: the solids' vertex stage under the light's clip matrix, depth only,
         // nearest the light kept.
         // Its fragment stage only discards what a cutaway removes (#424), and a band's texels
@@ -2015,8 +2034,13 @@ impl Renderer {
         };
         let output_pipeline = output_into(FORMAT);
         let output_f32 = output_into(status::FINISHED);
-        let (resolve, accumulate, color_resolve) =
-            passes::resolve_pipelines(d, samples, first_sample, planted.resolve_accumulates);
+        let (resolve, accumulate, color_resolve) = passes::resolve_pipelines(
+            d,
+            samples,
+            linear,
+            first_sample,
+            planted.resolve_accumulates,
+        );
         // Thin lines and outlines at full size: output.wgsl's `finish` for their color, the
         // core's depth target to test against (#386).
         let outline_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -2188,6 +2212,7 @@ impl Renderer {
                 image_group,
                 forward_z: planted.forward_z,
                 samples,
+                linear,
                 line: None,
                 point: None,
                 text: None,
@@ -2329,9 +2354,10 @@ impl Renderer {
         let d = &device.device;
         let texture = |label, format, usage| texture2d(d, label, size, format, usage);
         let attach = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        let format = self.families.linear;
         let linear = texture(
             "scene3d linear",
-            LINEAR,
+            format,
             // Motion blur's resolve copies the frame back in (#419).
             attach | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         );
@@ -2359,7 +2385,7 @@ impl Renderer {
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
-            let ms = ms("scene3d linear ms", LINEAR, read);
+            let ms = ms("scene3d linear ms", format, read);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
@@ -2391,7 +2417,7 @@ impl Renderer {
                 d,
                 "scene3d previous",
                 size,
-                LINEAR,
+                format,
                 wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             );
             let p = self.accumulate.clone().expect("made with the plant");
@@ -3072,6 +3098,7 @@ impl Renderer {
                 &self.planted,
                 options,
                 self.families.samples,
+                self.families.linear,
                 o,
             );
             let mut made = made;
@@ -3104,8 +3131,11 @@ impl Renderer {
                 ] {
                     let wanted = if share { spreads(s) } else { transmits(s) };
                     let (samples, forward_z) = (self.families.samples, self.planted.forward_z);
+                    let linear = self.families.linear;
                     let made = match self.materials.get_mut(&key) {
-                        Some(Ok(m)) if wanted => m.make(&device.device, samples, forward_z, share),
+                        Some(Ok(m)) if wanted => {
+                            m.make(&device.device, samples, linear, forward_z, share)
+                        }
                         _ => false,
                     };
                     if made {
@@ -3321,6 +3351,7 @@ impl Renderer {
         if per_pixel && self.oit_pipelines.is_none() {
             self.oit_pipelines = Some(oit_pipelines(
                 &device.device,
+                self.families.linear,
                 &self.scene_module,
                 &self.solid_layout,
                 self.planted.forward_z,
@@ -4071,7 +4102,8 @@ impl Renderer {
             let shadow_layout = group(&[Some(frame), None, None, None, Some(&records)]);
             let (samples, module) = (self.families.samples, &self.scene_module);
             let layouts = [&layout, &shadow_layout];
-            let made = lanes::rows(d, samples, module, layouts, self.planted.forward_z);
+            let linear = self.families.linear;
+            let made = lanes::rows(d, samples, linear, module, layouts, self.planted.forward_z);
             let kernels = cull::Kernels::new(d, records);
             self.rows = Some(Rows {
                 kernels,
@@ -4101,6 +4133,7 @@ impl Renderer {
             rows.cut = Some(draw_pipeline(
                 d,
                 self.families.samples,
+                self.families.linear,
                 &self.scene_module,
                 &rows.layout,
                 self.planted.forward_z,
@@ -4596,7 +4629,11 @@ impl Renderer {
         if self.sky {
             self.compile_sky(device);
         }
-        let shader = (self.families.samples, self.planted.forward_z);
+        let shader = (
+            self.families.samples,
+            self.families.linear,
+            self.planted.forward_z,
+        );
         let view = (&camera, internal);
         if (self.backdrop).prepare(device, scene, view, &self.row_groups, shader) {
             self.compiled += 1;
@@ -4820,6 +4857,7 @@ impl Renderer {
                 self.clear_pipelines[k] = Some(clear_pipeline(
                     &device.device,
                     self.families.samples,
+                    self.families.linear,
                     &self.families.module,
                     &self.solid_layout,
                     &self.planted,
@@ -4851,6 +4889,7 @@ impl Renderer {
                 self.late_pipelines[k] = Some(clear_pipeline(
                     &device.device,
                     self.families.samples,
+                    self.families.linear,
                     &self.families.module,
                     &self.solid_layout,
                     &self.planted,
@@ -4983,6 +5022,7 @@ impl Renderer {
                 self.lobed[cull as usize] = Some(opaque_pipeline(
                     &device.device,
                     self.families.samples,
+                    self.families.linear,
                     &self.scene_module,
                     &self.solid_layout,
                     self.planted.forward_z,
@@ -5681,7 +5721,7 @@ impl Renderer {
                 .device
                 .create_render_bundle_encoder(&wgpu::RenderBundleEncoderDescriptor {
                     label: Some(id),
-                    color_formats: &[Some(LINEAR), Some(IDS_MS)],
+                    color_formats: &[Some(self.families.linear), Some(IDS_MS)],
                     depth_stencil: Some(wgpu::RenderBundleDepthStencil {
                         format: DEPTH,
                         depth_read_only: false,
@@ -7350,7 +7390,7 @@ impl Renderer {
         if self.puff_pipeline.is_none() {
             let blend = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
             let targets = [
-                target(LINEAR, Some(blend)),
+                target(self.families.linear, Some(blend)),
                 Some(wgpu::ColorTargetState {
                     format: IDS_MS,
                     blend: None,
@@ -7423,28 +7463,22 @@ impl Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        read_half(device, texture, t.size)
+        read_linear(device, texture, t.size)
     }
 
     /// #971: the image the look's local tone map resolved from that one, which the output pass
     /// read in its place, laid out the same; `None` in a frame with no local tone map.
     pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
         let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        read_half(device, texture, size)
+        read_linear(device, texture, size)
     }
 
     /// The frame's linear target as little-endian f32 RGBA and its object-ID target as each
     /// pixel's u32 in little-endian bytes, rows top-down; `None` on a backend with no pixels.
     pub fn read_targets(&self, device: &Device) -> Option<(Vec<u8>, Vec<u8>)> {
         let t = self.targets.as_ref()?;
-        let linear = read_texture(device, &t.linear, t.size, 8)?;
+        let floats = read_linear(device, &t.linear, t.size)?;
         let ids = read_texture(device, &t.ids, t.size, 4)?;
-        let floats: Vec<u8> = linear
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-            .collect();
         Some((floats, ids))
     }
 
@@ -7587,6 +7621,13 @@ impl Renderer {
     }
 }
 
+fn read_linear(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    if t.format() == wgpu::TextureFormat::Rgba32Float {
+        return read_texture(device, t, size, 16);
+    }
+    read_half(device, t, size)
+}
+
 pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
     let half = read_texture(device, t, size, 8)?;
     Some(
@@ -7630,32 +7671,6 @@ impl CoreDraws {
         if let Some((f, view)) = &self.normal {
             f.record(encoder, view, &self.depth);
         }
-    }
-}
-
-/// A scene's evaluations with nothing moving: every solid and the camera where they are at t.
-fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
-    deep_canvas_scene3d::scene::Motion {
-        open: scene.camera.clone(),
-        close: scene.camera.clone(),
-        solids: scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .map(|s| {
-                (
-                    s.id.clone(),
-                    deep_canvas_scene3d::scene::MotionSolid {
-                        open: s.model,
-                        close: s.model,
-                        meshes: None,
-                    },
-                )
-            })
-            .collect(),
-        taps: 2,
-        max_px: f64::MAX,
-        tile_px: 1,
     }
 }
 

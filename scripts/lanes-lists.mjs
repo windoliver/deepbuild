@@ -811,6 +811,7 @@ byHand.push('tests/acceptance/3979/ac2-trap-past-max.test.ts');
 redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 redrafted['tests/acceptance/4402/ac1-heavy-load.test.mjs'] = 'tests/acceptance/4402-redraft-overhead/';
+redrafted['tests/acceptance/3807/ac6-view-count.test.ts'] = 'tests/acceptance/3807-redraft-ac6/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
 alone.push('tests/acceptance/981/');
@@ -1454,3 +1455,5 @@ redrafted['tests/acceptance/1927/weight.test.ts'] = 'tests/acceptance/1927-redra
 byHand.push('tests/acceptance/1927/weight.test.ts');
 redrafted['tests/acceptance/2387/ac3-bytes.test.ts'] = 'tests/acceptance/2387-redraft-ac3/';
 byHand.push('tests/acceptance/2387/ac3-bytes.test.ts');
+redrafted['tests/acceptance/1471/ac4-replay.test.ts'] = 'tests/acceptance/1471-redraft-a/';
+byHand.push('tests/acceptance/1471/ac4-replay.test.ts');

@@ -343,7 +343,7 @@ impl Hub<'_> {
     fn current_doc_on(&self, doc: &str, track: &[Value]) -> Result<Value, Value> {
         let mut doc = self
             .current(doc)
-            .map(|r| r.doc.clone())
+            .map(|r| Value::clone(&r.doc))
             .ok_or_else(|| refused("no_revision"))?;
         let _ = self.inline_tables(&mut doc);
         let _ = self.inline_vectors(&mut doc);

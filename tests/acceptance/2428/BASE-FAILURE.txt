@@ -1,0 +1,64 @@
+#2428 acceptance tests at the base, Dec 16, on the reference Mac (Mac17,10, Apple M5 Max). The checkout is the base
+725132a902 with this suite's commit 68e4cc092d on top, which touches nothing outside tests/acceptance/2428.
+<checkout> is this worktree under ~/dev/claude-worktrees.
+
+Setup: node_modules cloned from a sibling worktree with the same package-lock.json, scripts/lease npm run build
+--workspaces, scripts/lease cargo build -p deep-hook -p deep-evidence. The Docker daemon wasn't running on this Mac,
+so AC6's Linux half would read INCONCLUSIVE; at the base AC6 fails before it reaches Docker.
+
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2428 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+ Test Files  7 failed (7)
+      Tests  11 failed (11)
+   Duration  24.13s
+exit 1
+
+Summary
+- The hub tests fail for the expected reason: the base's drawing kind has no beside. Its params schema refuses the
+  params with "/beside unlisted_field", so the job isn't done (AC1) and no refusal names drawing.ruler_lost (AC5).
+  The fixtures' own facts held first: AC1's result reads 0.96 at the best block and place with 128 cells changed and
+  k 8; AC5's reads 0.70 with 960 changed. AC5's run kept no PNG but the hero.
+- Every sprite.cast test fails for the expected reason: the base's asset-tools plug-in registers no check kind
+  sprite.cast (AC1's cast test, AC2, AC4, AC7), and packages/jobs/asset-tools/check/pixel.mjs exports no castHolds
+  (AC3, AC6).
+- Both planted twins fail for the expected reason: the base's hub plant list holds no beside-reads-on-ruler-lines, so
+  the hub doesn't start with it; the child process that loads check/pixel.mjs with DEEP_2428_PLANT=cast_reads_box
+  finds no castHolds.
+
+Per test
+
+× AC1 #2428.285b53d4 the recorded result in which 96% of the hero's cells came back equal and the mage stands half a block right of the hero's lines stores the expected 64 × 72 frame, ...
+  the beside drawing:
+    the beside drawing isn't done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /beside unlisted_field"}
+
+× AC1 #2428.285b53d4 sprite.cast with heights {mage: 1} passes the hero of 55 rows and the expected mage frame of 56
+  the asset-tools plug-in registers the check kind sprite.cast: expected [ 'material.plausible', …(29) ] to include 'sprite.cast'
+
+× AC1 #2428.285b53d4 planted beside-reads-on-ruler-lines reads the mage on the hero's lines, half a block off, mixes neighbouring cells and stores a frame that differs from the expected one
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=beside-reads-on-ruler-lines: Error: DEEP_HUB_PLANT=beside-reads-on-ruler-lines names no planted program (at plantOf, <checkout>/packages/hub/dist/plant.js:191)
+
+× AC2 #2428.c200f2db with heights {mage: 1} sprite.cast fails with sprite.cast_height naming mage, 62, 50 and 1.24, and with heights {mage: [1.2, 1.3]} it passes
+  the asset-tools plug-in registers the check kind sprite.cast: expected [ 'material.plausible', …(29) ] to include 'sprite.cast'
+
+× AC3 #2428.b78abece castHolds reads the wizard's height as its head's, 50 rows, not the staff's 62, and passes it at heights {wizard: 1}
+  packages/jobs/asset-tools/check/pixel.mjs exports castHolds: expected 'undefined' to be 'function'
+
+× AC3 #2428.b78abece planted cast_reads_box reads the box, 62 rows, and fails the wizard with sprite.cast_height naming it
+  castHolds planted cast_reads_box runs in its own process: TypeError: castHolds is not a function (at <checkout>/[eval1]:7:43): expected 1 to be +0
+
+× AC4 #2428.efd02a2b the dragon of 100 rows beside the hero of 50 passes at [1.8, 2.2], and the dragon of 75 fails with sprite.cast_height naming dragon, 75, 50 and 1.50
+  the asset-tools plug-in registers the check kind sprite.cast: expected [ 'material.plausible', …(29) ] to include 'sprite.cast'
+
+× AC4 #2428.efd02a2b the imp the input gives no height is refused, naming it, and the check never passes, though it stands as tall as the hero
+  the asset-tools plug-in registers the check kind sprite.cast: expected [ 'material.plausible', …(29) ] to include 'sprite.cast'
+
+× AC5 #2428.b1f25b0f the recorded result whose hero came back with 70% of its cells equal is refused with drawing.ruler_lost naming 0.70, and stores nothing
+  the lost ruler:
+    the refusal's reason doesn't start with drawing.ruler_lost: drawing's params: the params don't hold to the kind's params schema: /beside unlisted_field
+    the refusal's reason doesn't name the share (?<![\d.])0\.70?(?!\d): drawing's params: the params don't hold to the kind's params schema: /beside unlisted_field
+
+× AC6 #2428.324d5985 feet 6 cells wide read anchors [16, 43] and [27, 55], each a half cell rounded up, the same on macOS arm64 and Linux x86_64, and idle's last frame and walk's first, ...
+  packages/jobs/asset-tools/check/pixel.mjs exports castHolds: expected 'undefined' to be 'function'
+
+× AC7 #2428.c18e1035 sprite.cast on the hero and the mage keeps one cast picture through deep.evidence.put and cites it as evidence, ...; with none the run is INCONCLUSIVE, never PASS
+  the asset-tools plug-in registers the check kind sprite.cast: expected [ 'material.plausible', …(29) ] to include 'sprite.cast'

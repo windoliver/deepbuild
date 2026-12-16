@@ -187,6 +187,21 @@ impl Hub<'_> {
         }
     }
 
+    pub(crate) fn revision_held(&self, doc: &str, rev: u64) -> Option<std::sync::Arc<Value>> {
+        let Some(rows) = self
+            .revisions
+            .get(doc)
+            .filter(|_| !self.shared.contains_key(doc))
+        else {
+            return self.revision(doc, rev).map(std::sync::Arc::new);
+        };
+        let row = rows.iter().find(|r| r.rev == rev)?;
+        match row.back {
+            None => Some(row.doc.clone()),
+            Some(_) => Some(crate::hub::whole_of(rows, row)?.into_owned().into()),
+        }
+    }
+
     /// The revision of a document current at `t`.
     pub(crate) fn rev_at(&self, doc: &str, t: i64) -> Option<u64> {
         self.currents(doc)
@@ -622,7 +637,11 @@ impl Hub<'_> {
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
-                .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some("press"))
+                .filter(|(_, c)| match c.get("kind").and_then(Value::as_str) {
+                    Some("press") => true,
+                    Some("choice") => !g.action.up,
+                    _ => false,
+                })
                 .filter_map(|(c, spec)| {
                     Some((c.clone(), spec.get("keys")?.get(key.as_str())?.clone()))
                 })
