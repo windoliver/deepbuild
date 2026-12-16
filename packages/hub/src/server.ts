@@ -86,7 +86,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A permission you said yes to in the terminal, offered back, saved as a decision with one click (#23).
   ['offer.save', ['app', 'cli']],
   // A run of a destructive command undone from the copy staged before it ran (#347).
-  ['staged.undo', ['app', 'cli']],
+  ['staged.undo', ['app', 'cli']], ['learned.undo', ['app', 'cli']],
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.subscribe', ['app']], ['terminal.subscribe', ['app']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['box.read', ['app']], ['mcp.exec', ['cli']],

@@ -107,7 +107,7 @@ pub fn marks(
 
 pub fn check(
     items: Option<&Map<String, Value>>,
-    size_of: impl Fn(&str) -> Option<[u32; 2]>,
+    picture_size: impl Fn(&str) -> Option<[u32; 2]>,
 ) -> Vec<Issue> {
     let patches = items
         .into_iter()
@@ -117,7 +117,7 @@ pub fn check(
         .filter_map(|(id, item)| {
             let params = item.get("params")?.as_object()?;
             let s = spec(params).ok()?;
-            let picture = size_of(params.get("asset")?.as_str()?).map(|s| s.map(f64::from));
+            let picture = picture_size(params.get("asset")?.as_str()?).map(|s| s.map(f64::from));
             if let (Some([x, y, w, h]), Some([pw, ph])) = (s.region, picture) {
                 if x + w > pw || y + h > ph {
                     return Some(Issue {

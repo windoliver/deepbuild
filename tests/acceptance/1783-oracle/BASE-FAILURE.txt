@@ -1,0 +1,103 @@
+Base run of tests/acceptance/1783-oracle at 725132a902 ("Merge pull request #5867"), on branch oracle-1783 (the base
+plus the blind suite tests/acceptance/1783/, no implementation), Mac17,10 (Apple M5 Max, Metal), run once under a test
+grant. deep-show full was built by the suite through 1635's buildShow (scripts/throttle.mjs build into
+target/acceptance/1635/show-target); the first test's 198 s include that build.
+
+Command:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1783-oracle --no-file-parallelism --silent=false --reporter=verbose --testTimeout=7200000
+
+Result: 3 failed, exit 1. Each fails for the expected reason:
+
+1. The lookups and members: the base presents the three-chair document (IDs 42, x_7 and hall.chair-2 and their
+   display names are accepted) and exports the still with its color, depth, normal and ID layers, but ignores
+   `mattes` and writes no manifest, so the test fails at "the header carries a string attribute manifest".
+   A probe (not committed, same fixture, one matte) read the ID layer on row 32: 2 over columns 6 to 17 (x_7),
+   1 over 26 to 37 (hall.chair-2) and 3 over 46 to 57 (42), the draw list's order, and color.R 0.6 at columns 12 and
+   52 (m-oak) and 0.9 at column 32 (m-ash). Numbering by the document's listing (42, x_7, hall.chair-2) would name 42
+   at column 32 and hall.chair-2 at column 52.
+2. planted manifest_by_document_order: deep-show refuses the unknown planted name with exit 2 before any call, so
+   the error names no pixel and does not match /looks up to/.
+3. planted manifest_lacks_value: the plain export runs and its ID layer is read; the planted run then exits 2 on the
+   unknown name, so no export fails its reader naming a value.
+
+Output, home folders as ~ and temporary folders as <tmp>:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1783-42adec/agent-adb2ba5e0cb07ebba/tests/acceptance/1783-oracle
+
+ × manifest.test.ts > the ID manifest in an exr export, read back through the pinned reader: the upstream manifest cases as ours > #1783.a5c29861 three items whose IDs use a dot, a dash, an underscore and digits alone, under display names JSON must escape, each look up from the ID layer's value inside them to their own ID, and each matte reads back with its name, digits included, and its members as written 197743ms
+   → <tmp>/chairs.exr: the header carries a string attribute manifest: expected undefined to be type of 'string'
+ × manifest.test.ts > the ID manifest in an exr export, read back through the pinned reader: the upstream manifest cases as ours > #1783.a5c29861 planted manifest_by_document_order names the wrong item at one of the three chairs and fails 21ms
+   → expected [Function] to throw error matching /looks up to/ but got 'deep-show run --planted manifest_by_d…'
+ × manifest.test.ts > the ID manifest in an exr export, read back through the pinned reader: the upstream manifest cases as ours > #1783.a5c29861 planted manifest_lacks_value, a manifest cut short of one value: the export's independent reader fails the file, naming the ID-layer value it lacks 323ms
+   → deep-show run --planted manifest_lacks_value exits 0: : expected 2 to be +0 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  manifest.test.ts > the ID manifest in an exr export, read back through the pinned reader: the upstream manifest cases as ours > #1783.a5c29861 three items whose IDs use a dot, a dash, an underscore and digits alone, under display names JSON must escape, each look up from the ID layer's value inside them to their own ID, and each matte reads back with its name, digits included, and its members as written
+AssertionError: <tmp>/chairs.exr: the header carries a string attribute manifest: expected undefined to be type of 'string'
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ manifestOf ../1783/helpers.ts:138:75
+    136| export function manifestOf(path: string): { ids: Record<string, JsonVa…
+    137|   const text = readHeader(path).strings['manifest'];
+    138|   expect(text, `${path}: the header carries a string attribute manifes…
+       |                                                                           ^
+    139|   const manifest = JSON.parse(text!) as JsonObject;
+    140|   expect(manifest['ids'], `${path}: the manifest maps each ID-layer va…
+ ❯ eachChairLooksUpToItself manifest.test.ts:32:19
+ ❯ manifest.test.ts:61:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  manifest.test.ts > the ID manifest in an exr export, read back through the pinned reader: the upstream manifest cases as ours > #1783.a5c29861 planted manifest_by_document_order names the wrong item at one of the three chairs and fails
+AssertionError: expected [Function] to throw error matching /looks up to/ but got 'deep-show run --planted manifest_by_d…'
+
+- Expected:
+/looks up to/
+
++ Received:
+"deep-show run --planted manifest_by_document_order exits 0: : expected 2 to be +0 // Object.is equality"
+
+ ❯ manifest.test.ts:72:8
+     70|       exported(reply, 'the three-chair still');
+     71|       eachChairLooksUpToItself(onePart(out, dir), out);
+     72|     }).toThrow(/looks up to/);
+       |        ^
+     73|   }, 7_200_000);
+     74|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  manifest.test.ts > the ID manifest in an exr export, read back through the pinned reader: the upstream manifest cases as ours > #1783.a5c29861 planted manifest_lacks_value, a manifest cut short of one value: the export's independent reader fails the file, naming the ID-layer value it lacks
+AssertionError: deep-show run --planted manifest_lacks_value exits 0: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runShow ../1783/helpers.ts:70:76
+     68|     cwd: dir, input: `${JSON.stringify(scenario(join(dir, 'evidence'),…
+     69|   });
+     70|   expect(run.status, `${tag} exits 0: ${(run.stderr ?? '').slice(-1500…
+       |                                                                            ^
+     71|   const answer = JSON.parse(run.stdout.split('\n')[0]!) as JsonObject;
+     72|   expect(answer['ok'], `${tag} took the scenario: ${JSON.stringify(ans…
+ ❯ exportChairs manifest.test.ts:27:21
+ ❯ manifest.test.ts:82:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  09:09:57
+   Duration  198.32s (tests 100%)
+
+exit 1

@@ -359,7 +359,8 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
         }
       }
       const stopped = runs.some((r) => r.outcome === 'stopped');
-      if (stopped) row('INCONCLUSIVE', 'a run was stopped before it ended', undefined, 'a run that ends');
+      const because = unique(runs.flatMap((r) => (r.outcome === 'stopped' && r.stopped_because ? [r.stopped_because] : [])));
+      if (stopped) row('INCONCLUSIVE', `a run was stopped before it ended${because.length ? `: ${because.join('; ')}` : ''}`, 'a run was stopped before it ended', 'a run that ends');
       // Every real run failed only on waived errors: the check is unwatched while the waivers last, and no
       // number of clean runs is owed, since each would fail the same way.
       const waivedRuns = runs.filter((r) => waived(claim, r));

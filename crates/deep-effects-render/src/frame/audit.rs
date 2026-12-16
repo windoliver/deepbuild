@@ -9,11 +9,12 @@ use deep_scene3d_render::Profiler;
 
 use super::{timings, Effects};
 use crate::reference::target;
+use crate::runner::LINEAR;
 
 impl Effects {
     pub(super) fn counts_job(&mut self, device: &Device, size: [u32; 2]) -> Job {
         if self.counts.as_ref().is_none_or(|c| c.0 != size) {
-            let tex = target(device, "particles overdraw", size);
+            let tex = target(device, "particles overdraw", size, LINEAR);
             let view = tex.counted_view(&Default::default());
             self.counts = Some((size, tex, view));
         }

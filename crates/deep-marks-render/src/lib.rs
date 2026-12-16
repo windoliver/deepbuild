@@ -442,7 +442,7 @@ fn check(
         })
         .collect();
     // #467: each terrain recipe expands here into its mark set, its choice fixed by its seed.
-    let (expansions, refused, expand_ms) = deep_canvas_marks::terrain::expand_all(doc, plant);
+    let (expansions, refused, expand_ms) = terrain::expand_all(doc, plant);
     issues.extend(refused);
     // #536: a set that reads a logic array is checked as far as the document fixes it.
     let (logic_sets, found) = arrays::sets(doc);
@@ -965,11 +965,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     };
     // #399: the view's label placement at each stop of a camera path, and a series' crosshair.
     if command == "labels" {
-        let placer = match input.get("planted") {
-            None => graphs::Placer::Honest,
-            Some(v) if v == "folds_every_label" => graphs::Placer::FoldsEveryLabel,
-            Some(_) => return None,
-        };
+        let placer = graphs::Placer::named(input.get("planted"))?;
         let stops = input
             .get("path")?
             .as_array()?
@@ -1072,7 +1068,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "font_skips_digest"
                     || p == "font_system_fallback"
                     || p == "applies_image_gamma"
-                    || p == "skips_linear_light" =>
+                    || p == "skips_linear_light"
+                    || p == "spaced_by_centers" =>
             {
                 (Planted::None, false, false)
             }
@@ -1130,6 +1127,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             look,
             config,
             blend_inputs,
+            labels: graphs::Placer::named(input.get("planted")).unwrap_or_default(),
             text_plant: match input.get("planted").and_then(Value::as_str) {
                 Some("triangle_peaks_at_start") => {
                     deep_canvas_marks::animator::Plant::TrianglePeaksAtStart
@@ -1485,6 +1483,7 @@ mod place;
 mod raster;
 mod status;
 mod strips;
+mod terrain;
 #[cfg(target_os = "macos")]
 mod video;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};

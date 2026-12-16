@@ -1,0 +1,46 @@
+#5816 AC2 blind redraft (#5816.702bc75c): the suite at base ca92cdb4a498b37fe73192ead65870bf2050af43 (main's merge of #5770), on this Mac (Apple M5 Max, darwin 27.2.0).
+
+Both tests pass at the base. The first is a no-change guard and holds there by construction: every lane fixture but
+light-level reads PASS (light-level reads FAIL, criterion 1's), and the 14 frames shown have the hashes in
+base-readings.json. Those hashes are this file's own first-test reading at the base, from an earlier run of the same
+file in a separate process (it failed then only on the missing base-readings.json); this run reads the same hashes.
+The second test runs the first test's check on two planted programs that exist at the base and finds each one:
+- exposure_after_tone_map: the full lane's exposure-doubles reads FAIL where the base read PASS, and frames shown
+  without bloom at exposure scales other than 1 take new hashes (exposure-doubles:base among them).
+- bloom_without_karis: the bloom frame at exposure scale 1 takes a new hash; no other frame and no lane result moves.
+
+Build first, as the README says: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu
+(Finished dev profile in 13m 13s.) The test's own cargo build then had nothing to do.
+
+Command:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5816-redraft-ac2 --no-file-parallelism --testTimeout=3600000 --reporter=verbose
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/cool-fermi-104ac9/agent-a5c380537bfa67aec/tests/acceptance/5816-redraft-ac2
+
+stdout | ac2-keep.test.ts > AC2 #5816.702bc75c the full lane's relations keep their results and the frames the app shows keep their pixel hashes > AC2 #5816.702bc75c every relation of the full lane but light-level reads the merge base's result, surface-back passes where the lane holds it, and every frame shown without bloom or with bloom at exposure scale 1 has the merge base's pixel hash
+AC2 #5816.702bc75c reading: {"machine":{"platform":"darwin","os":"27.2.0","adapter":{"name":"Apple M5 Max","driver":"","type":"integrated_gpu"}},"lane":{"parity/relation/exposure-doubles.scene":"PASS","parity/relation/lights-add.scene":"PASS","parity/relation/ortho-shift.scene":"PASS","parity/relation/sphere-turn.scene":"PASS","parity/relation/occluder-never-brightens.scene":"PASS","parity/relation/instances-keep-hash.scene":"PASS","parity/relation/translation.scene":"PASS","parity/relation/light-level.scene":"FAIL"},"frames":{"exposure-doubles:base":"674ea791c04a62a28a25ecd0176a52fb2e47044d025e8c4ffc7d17b7926f657c","exposure-doubles:up":"f950ea003f1b8286f8efb44e526887b93da67bf5f81ea8d9608f3cf2ae2e5108","lights-add:a":"a42a1ae64e0e5210a71363eaf22baa06f87928bc0255a159eb9e288a8831cefa","lights-add:b":"1e6e16208a4fde2d963a3b14b8954c50014b6e22875afa9677ddfebb914bb385","lights-add:ab":"458cba1bc690ba19bbd9b837d86078262a60705b4f2c68dd088d78eb2b422ee2","ortho-shift:base":"cd7acbbee08d8a2cee4c6a15e5836ca50cf88130fd472bf160d6ec40a0100764","ortho-shift:moved":"ce6541b4c6dedb7e6fb324562475833714c56fca90e96ab34b10cd417ae01bb1","sphere-turn:base":"d16cac49357ee1f95c4a00d41ed82dc8bfb8647de81d908769511f192464c6e4","sphere-turn:turned":"d16cac49357ee1f95c4a00d41ed82dc8bfb8647de81d908769511f192464c6e4","occluder-never-brightens:without":"be0bf5a3c46f727ece8ee156003474f3673a26c58b9f71fe382686e181527e01","occluder-never-brightens:with":"1a40cee3dd7f89751327994f3ea56f900a7704a6649ca8e5d4f82a0bf50f61c3","translation:base":"e01ab7f1f9b8ca73aa8fc3d6c4cd4db7d9023daab0e22b723115532da716b76d","translation:moved":"e01ab7f1f9b8ca73aa8fc3d6c4cd4db7d9023daab0e22b723115532da716b76d","bloom-at-exposure-scale-1:shown":"b9b24b56f4accd948ede75b5e191a074486423759cc3f34d73050381ae2923ea"}}
+
+stdout | ac2-keep.test.ts > AC2 #5816.702bc75c the full lane's relations keep their results and the frames the app shows keep their pixel hashes > AC2 #5816.702bc75c planted twins: exposure_after_tone_map breaks exposure-doubles and the hashes of frames without bloom, and bloom_without_karis breaks the hash of the bloom frame at exposure scale 1
+AC2 #5816.702bc75c under exposure_after_tone_map:
+  parity/relation/exposure-doubles.scene: the full lane reads FAIL, the merge base PASS
+  exposure-doubles:base: pixel hash f35b8c07965b4d19, the merge base's 674ea791c04a62a2
+  exposure-doubles:up: pixel hash 492e0b22fec8c367, the merge base's f950ea003f1b8286
+  lights-add:ab: pixel hash 83ddc96d04172e93, the merge base's 458cba1bc690ba19
+  sphere-turn:base: pixel hash 5f373644890530d5, the merge base's d16cac49357ee1f9
+  sphere-turn:turned: pixel hash 5f373644890530d5, the merge base's d16cac49357ee1f9
+  translation:base: pixel hash d9cd13767819fd41, the merge base's e01ab7f1f9b8ca73
+  translation:moved: pixel hash d9cd13767819fd41, the merge base's e01ab7f1f9b8ca73
+AC2 #5816.702bc75c under bloom_without_karis:
+  bloom-at-exposure-scale-1:shown: pixel hash e3f11aaba3db503f, the merge base's b9b24b56f4accd94
+
+ ✓ ac2-keep.test.ts > AC2 #5816.702bc75c the full lane's relations keep their results and the frames the app shows keep their pixel hashes > AC2 #5816.702bc75c every relation of the full lane but light-level reads the merge base's result, surface-back passes where the lane holds it, and every frame shown without bloom or with bloom at exposure scale 1 has the merge base's pixel hash 3966ms
+ ✓ ac2-keep.test.ts > AC2 #5816.702bc75c the full lane's relations keep their results and the frames the app shows keep their pixel hashes > AC2 #5816.702bc75c planted twins: exposure_after_tone_map breaks exposure-doubles and the hashes of frames without bloom, and bloom_without_karis breaks the hash of the bloom frame at exposure scale 1 4904ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  00:42:00
+   Duration  11.41s (tests 100%)
+
+exit 0

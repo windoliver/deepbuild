@@ -388,7 +388,7 @@ mod lesson_tests {
         let same = frame(crate::play::FLICKS / 2, [160, 120]);
         let moved = frame(crate::play::FLICKS, [160, 120]);
         let larger = frame(crate::play::FLICKS, [320, 240]);
-        assert!(first.chunks_exact(4).any(|p| p[3] > 0));
+        assert!(first.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
         assert_ne!(first, moved);
         assert_eq!(larger.len(), 320 * 240 * 4);
         assert_eq!(first.as_ptr(), same.as_ptr());
@@ -457,7 +457,7 @@ mod lesson_tests {
             scene
                 .texels
                 .get(&p.key)
-                .is_some_and(|t| t.data.chunks_exact(4).any(|rgba| rgba[3] > 0))
+                .is_some_and(|t| t.data.as_chunks::<4>().0.iter().any(|rgba| rgba[3] > 0))
         });
         assert!(
             (distance - 3.0).abs() < 1e-6 && printed,

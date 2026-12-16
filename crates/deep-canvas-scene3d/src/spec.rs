@@ -90,6 +90,7 @@ pub(crate) const OPEN: &str = "{at_px: px, doc: doc ID}";
 pub(crate) const SIZE: &str = "m | [x, y, z]";
 /// A color `light::color3` reads: its alpha, when given, is left out.
 pub(crate) const COLOR: &str = "linear RGB | [r, g, b, a]";
+pub(crate) const COLLECTIONS: &str = "collection | [collection] | all";
 /// A color `sky::color` reads: linear RGB, or an sRGB `#rrggbb` or a look role by name.
 const SKY_COLOR: &str = "linear RGB | [r, g, b, a] | role (or #rrggbb)";
 /// A line's points (`scene::point_of`), or a logic array's elements (`points::of`).
@@ -136,6 +137,18 @@ fn temperature() -> P {
 }
 
 /// What scales a light's power at t (#421): a gain, or the channel whose value is one.
+fn lit_set(name: &'static str) -> P {
+    p(
+        name,
+        COLLECTIONS,
+        "",
+        json!("all"),
+        S,
+        json!("all"),
+        json!("solids"),
+    )
+}
+
 fn flicker() -> P {
     p(
         "flicker",
@@ -156,8 +169,8 @@ pub(crate) fn fog(default: bool) -> P {
         "",
         json!(default),
         S,
-        Value::Null,
-        Value::Null,
+        json!(default),
+        json!(!default),
     )
 }
 
@@ -215,6 +228,13 @@ pub(crate) fn common(mut params: Vec<P>) -> Vec<P> {
 
 pub(crate) fn item(kind: &str, params: Value) -> Value {
     json!({"kind": kind, "params": params})
+}
+
+fn post() -> Value {
+    item(
+        "mark.box@1",
+        json!({"size": [1, 1, 1], "paint": {"fill": {"role": "muted"}}}),
+    )
 }
 
 /// One of scene3d's kinds: the marks in 3D, the key light, the builders and the curve; each
@@ -387,16 +407,15 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!([6, 2]),
             )
             .takes("[px] ≤ 2"),
-            // #1782: the style a mesh-edge line's spans behind opaque geometry draw in; the sweep
-            // leaves it unset, as it does `edges`.
+            // #1782: the style a mesh-edge line's spans behind opaque geometry draw in.
             p(
                 "hidden",
                 "{dash, paint}",
                 "",
                 Value::Null,
                 S,
-                json!(null),
-                json!(null),
+                json!({"dash": [4, 2]}),
+                json!({"dash": [6, 2]}),
             )
             .takes(HIDDEN),
             p(
@@ -427,16 +446,15 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!("miter"),
                 json!("round"),
             ),
-            // #450: the path of the item it names, in place of points; the sweep leaves it unset,
-            // since the fixture holds no source.
+            // #450: the path of the item it names, in place of points.
             p(
                 "trail",
                 "{of, span, segments, width, taper, fade, space, window, rate, max_points}",
                 "",
                 Value::Null,
                 G,
-                Value::Null,
-                Value::Null,
+                json!({"of": "cube", "span": 1}),
+                json!({"of": "cube", "span": 2}),
             )
             .takes(TRAIL),
         ])),
@@ -600,27 +618,11 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(false),
             ),
             // What it lights and what shadows it (#446; Light: receivers, casters).
-            p(
-                "receivers",
-                "collection | [collection] | all",
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("all"),
-            ),
-            p(
-                "casters",
-                "collection | [collection] | all",
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("all"),
-            ),
+            lit_set("receivers"),
+            lit_set("casters"),
         ],
         reads: None,
-        fixture: json!({"it": item("light.sun@1", json!({"illuminance": 10_000}))}),
+        fixture: json!({"it": item("light.sun@1", json!({"illuminance": 10_000})), "post": post()}),
     };
     // A point, spot or area light (#421): its lumens counted over the whole sphere.
     let local = |kind: &'static str, spot: bool| {
@@ -658,24 +660,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(true),
             ),
             flicker(),
-            p(
-                "receivers",
-                "collection | [collection] | all",
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("all"),
-            ),
-            p(
-                "casters",
-                "collection | [collection] | all",
-                "",
-                json!("all"),
-                S,
-                json!("all"),
-                json!("all"),
-            ),
+            lit_set("receivers"),
+            lit_set("casters"),
             p(
                 "distribution",
                 "sha256",
@@ -745,7 +731,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             module: "scene3d",
             params,
             reads: None,
-            fixture: json!({"it": item(kind, json!({"power": 800}))}),
+            fixture: json!({"it": item(kind, json!({"power": 800})), "post": post()}),
         }
     };
     let unit = |name, default: f64, a: f64, b: f64| {
@@ -825,8 +811,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!("blend"),
             ),
             // The alpha a mask part draws from (Material: texture maps, `alpha_cutoff`), which the
-            // material already reads; the sweep leaves it unset, since its fixture is opaque.
-            p("alpha_cutoff", "f32", "", json!(0.5), S, Value::Null, Value::Null),
+            // material already reads.
+            p("alpha_cutoff", "f32", "", json!(0.5), S, json!(0.5), json!(0.25)),
             unit("coat", 0.0, 0.0, 1.0),
             unit("coat_roughness", 0.03, 0.03, 0.2),
             // The extra lobes (#428), each off at its zero.
@@ -849,13 +835,12 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 .takes("{weight: 0..1, size: m, tilt: deg, color: linear RGB | [r, g, b, a] | base}"),
             p("subsurface", "{weight, color | base, radius: [m, m, m], thin}", "m", Value::Null, S, Value::Null, json!({"weight": 1, "radius": [0.0036, 0.0014, 0.0007], "thin": true}))
                 .takes("{weight: 0..1, color: linear RGB | [r, g, b, a] | base, radius: [m, m, m], thin: bool}"),
-            // #465: the planar part it mirrors in; the sweep leaves it unset, since the fixture
-            // holds no planar part.
-            p("mirror", "{strength, blur: px, plane: named part}", "px", Value::Null, S, Value::Null, Value::Null)
+            // #465: the planar part it mirrors in.
+            p("mirror", "{strength, blur: px, plane: named part}", "px", Value::Null, S, json!({"strength": 1, "blur": 0, "plane": "top"}), json!({"strength": 0.5, "blur": 2, "plane": "top"}))
                 .takes("{strength: 0..1, blur: px, plane: named part}"),
-            // #166: water on a plate's part; the sweep leaves it unset, as it does the mirror.
+            // #166: water on a plate's part.
             // `water::parse` also takes a wind's fields bare, in place of `{wind: {..}}`.
-            p("water", "{waves: wind {speed, direction} | sea {wind, direction, spread, seed} | [{direction, length, amplitude, steepness}], ripples: {scale, strength}, rain, absorption: {color, depth}, distort: px, ior, foam: {threshold, speed}, flow: {along, speed, cycle} | none, wake: {item, span} | none, rings: {on, speed, span, strength} | none}", "m", Value::Null, S, Value::Null, Value::Null)
+            p("water", "{waves: wind {speed, direction} | sea {wind, direction, spread, seed} | [{direction, length, amplitude, steepness}], ripples: {scale, strength}, rain, absorption: {color, depth}, distort: px, ior, foam: {threshold, speed}, flow: {along, speed, cycle} | none, wake: {item, span} | none, rings: {on, speed, span, strength} | none}", "m", Value::Null, S, json!({"waves": {"speed": 2, "direction": 0}}), json!({"waves": {"speed": 4, "direction": 90}}))
                 .takes("{waves: wind {speed, direction} | sea {wind: m/s, direction: deg, spread: deg, seed} | {speed, direction} | [{direction, length, amplitude, steepness}] ≤ 4, ripples, rain: f32, absorption, distort: px, ior: f32, foam: {threshold, speed: m/s | none}, flow: {along: curve ID | field {x, z}, speed: m/s, cycle: s} | none, wake: {item, span} | none, rings: {on: occurrence list | {list: occurrence list} (filtered by kind, tags and where, as Spawn takes it), speed: m/s, span: s, strength: 0..1} | none, shore}"),
             p(
                 "pattern",
@@ -900,19 +885,18 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             unit("catch_strength", 1.0, 1.0, 0.5),
             flag("unlit"),
             flag("double_sided"),
-            // A `gpu.material@1` item whose outputs lay over these per pixel (#429); the sweep
-            // leaves it unset, since the fixture holds no operator.
-            p("op", "ID", "", Value::Null, S, Value::Null, Value::Null),
+            // A `gpu.material@1` item whose outputs lay over these per pixel (#429).
+            p("op", "ID", "", Value::Null, S, Value::Null, json!("shader")),
             // Material: texture maps (#423 reads them, #1938 declares them): each an image by
-            // hash; the sweep leaves them unset, since the fixture holds no image.
+            // hash.
             p(
                 "maps",
                 "{base_color, metallic_roughness, emission, occlusion: sha256 | {sha256, uv, transform, wrap, filter_taps, filter}}",
                 "",
                 Value::Null,
                 S,
-                Value::Null,
-                Value::Null,
+                json!({"base_color": "a".repeat(64)}),
+                json!({"base_color": "b".repeat(64)}),
             ),
             p(
                 "normal_map",
@@ -920,8 +904,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 "",
                 Value::Null,
                 S,
-                Value::Null,
-                Value::Null,
+                json!("a".repeat(64)),
+                json!("b".repeat(64)),
             ),
         ],
         reads: None,
@@ -1090,7 +1074,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     Value::Null,
                     S,
                     Value::Null,
-                    Value::Null,
+                    json!("key"),
                 ),
                 p(
                     "exposure",
@@ -1098,7 +1082,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     S,
-                    Value::Null,
+                    json!(10),
                     json!(12),
                 ),
                 p(
@@ -1107,8 +1091,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     S,
-                    Value::Null,
                     json!({"from": "studio"}),
+                    json!({"from": "sky"}),
                 )
                 .takes("{from: sky | studio | sha256, intensity: f32, rotation: deg, size: px, mix: {to: sha256, by: 0..1}}"),
                 p(
@@ -1150,12 +1134,13 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!("none"),
                     S,
                     json!("none"),
-                    json!("none"),
+                    json!({"height": 1.5, "radius": 20}),
                 )
                 .takes("{height: m, radius: m} | none"),
             ],
             reads: None,
-            fixture: json!({"it": item("sky@1", json!({"top": [0.2, 0.4, 0.8, 1], "low": [0.8, 0.8, 0.7, 1]}))}),
+            fixture: json!({"it": item("sky@1", json!({"top": [0.2, 0.4, 0.8, 1], "low": [0.8, 0.8, 0.7, 1], "environment": {"from": "studio"}, "background": "environment"})),
+                            "key": item("light.sun@1", json!({"illuminance": 10_000}))}),
         },
         // #465, #468: an Effect item; scene3d draws `kind: flare` (Effect: flare) and `kind: dof`
         // (Effect: dof). #508: the film kinds, which the effects module ranges and draws; each
@@ -1164,8 +1149,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "effect@1",
             module: "scene3d",
             params: vec![
-                p("kind", "flare | dof | wave_field | plume | arc | airflow", "", json!("flare"), S, json!("flare"), json!("flare")),
-                p("anchor", "ID", "", Value::Null, S, json!("it"), json!("it")),
+                p("kind", "flare | dof | wave_field | plume | arc | airflow", "", json!("flare"), S, json!("flare"), json!("dof")),
+                p("anchor", "ID", "", Value::Null, S, Value::Null, json!("post")),
                 p("axis", "vec3", "", json!([0, 1, 0]), S, json!([0, 1, 0]), json!([1, 0, 0])),
                 p("seed", "item | u64", "", json!("item"), S, json!("item"), json!(7))
                     .takes("item | u64"),
@@ -1200,7 +1185,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 .takes("{from: lights | {emissive: EV100}, ghosts: u8 ≤ 8, streak: {count: 0 | 2 | 4 | 6, length: ratio, anamorphic: bool}, halo: ratio, starburst: {blades: u8}, intensity: f32, tint: role}"),
             ],
             reads: None,
-            fixture: json!({"it": item("effect@1", json!({"kind": "flare", "flare": {"from": "lights", "ghosts": 4}}))}),
+            fixture: json!({"it": item("effect@1", json!({"kind": "flare", "flare": {"from": "lights", "ghosts": 4}})), "post": post()}),
         },
         // #424: the cutaway and the instancer.
         "cutaway@1" => Spec {
@@ -1233,7 +1218,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!("all"),
                     S,
                     json!("all"),
-                    json!("all"),
+                    json!("solids"),
                 )
                 .takes("collection | [collection] | all"),
                 p(
@@ -1275,7 +1260,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 ),
             ],
             reads: None,
-            fixture: json!({"it": item("cutaway@1", json!({"planes": [{"normal": [1, 0, 0], "offset": 0}]}))}),
+            fixture: json!({"it": item("cutaway@1", json!({"planes": [{"normal": [1, 0, 0], "offset": 0}]})), "post": post()}),
         },
         "instance@1" => Spec {
             kind: "instance@1",
@@ -1287,8 +1272,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!(["seed", "seed2"]),
+                    json!(["seed2", "seed"]),
                 ),
                 // A column is written, one row per element (`cut::elements`), or reads a logic
                 // array (`slots::readers`).
@@ -1298,8 +1283,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!([0, 0]),
+                    json!([0, 1]),
                 )
                 .takes("[u16] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1308,8 +1293,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!([0, 1]),
+                    json!([3, 4]),
                 )
                 .takes("[u32]"),
                 p(
@@ -1318,8 +1303,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "m",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!([[0, 0, 0], [1, 0, 0]]),
+                    json!([[0, 0, 0], [2, 0, 0]]),
                 )
                 .takes("[[x, y, z]] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1328,8 +1313,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!([[0, 0, 0, 1], [0, 0, 0, 1]]),
+                    json!([[0, 0, 0, 1], [0, 1, 0, 0]]),
                 )
                 .takes("[[x, y, z, w]] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1338,8 +1323,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "deg",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!([0, 0]),
+                    json!([0, 90]),
                 )
                 .takes("[deg] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1348,8 +1333,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     json!(1),
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!(1),
+                    json!(2),
                 )
                 .takes("f32 | [f32 | [x, y, z]] | {array: <logic>.<name>, as, part, range}"),
                 p(
@@ -1358,8 +1343,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!({"heat": [0, 1]}),
+                    json!({"heat": [1, 0]}),
                 )
                 .takes("{name → [f32 | [f32]] | {array: <logic>.<name>, as, part, range}}"),
                 p(
@@ -1368,8 +1353,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!([0, 0]),
+                    json!([0, 1]),
                 )
                 .takes("[u32] | {array: <logic>.<name>, as, part, range}"),
                 // #2013: its rows from a scatter, in place of written columns.
@@ -1385,7 +1370,11 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 .takes("{distribute: {on, mode, spacing, min_distance, margin, density, prune, avoid, project, scale, yaw, tilt, max, seed}}"),
             ]),
             reads: None,
-            fixture: json!({}),
+            fixture: json!({
+                "seed": item("mark.box@1", json!({"size": [0.2, 0.2, 0.2]})),
+                "seed2": item("mark.sphere@1", json!({"size": [0.2, 0.2, 0.2]})),
+                "it": item("instance@1", json!({"of": ["seed", "seed2"], "ids": [0, 1], "pos": [[0, 0, 0], [1, 0, 0]]})),
+            }),
         },
         "puff@1" => Spec {
             kind: "puff@1",
@@ -1881,21 +1870,21 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     .takes("[f64, f64]"),
                 p("v", "[f64, f64]", "", Value::Null, G, json!([0, 1]), json!([0, 2]))
                     .takes("[f64, f64]"),
-                // The implicit form's fields; the sweep leaves them unset, since its fixture is
+                // The implicit form's fields; the sweep leaves `zero` unset, since its fixture is
                 // a formula over (u, v).
                 p("zero", "expression over x, y, z", "", Value::Null, G, Value::Null, Value::Null)
                     .takes("text"),
-                p("box", "[[m, m], [m, m], [m, m]]", "m", Value::Null, G, Value::Null, Value::Null)
+                p("box", "[[m, m], [m, m], [m, m]]", "m", Value::Null, G, json!([[-1, 1], [-1, 1], [-1, 1]]), json!([[-2, 2], [-2, 2], [-2, 2]]))
                     .takes("[[m, m], [m, m], [m, m]]"),
-                p("max_cells", "u32", "", json!(65536), G, Value::Null, Value::Null),
+                p("max_cells", "u32", "", json!(65536), G, json!(65536), json!(4096)),
                 p(
                     "vars",
                     "{name → path | control | channel}",
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!({"a": 1}),
+                    json!({"a": 2}),
                 )
                 .takes("{name → f64 | text}"),
                 ranged(
@@ -1924,8 +1913,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!({"roles": ["muted", "accent"], "cells": [4, 4]}),
+                    json!({"roles": ["muted", "accent"], "cells": [8, 8]}),
                 )
                 .takes("{roles: [role] ≤ 4, cells: [u16, u16]}"),
                 p(
@@ -2000,16 +1989,15 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!([5, 6, 7]),
                 )
                 .takes("[u32]"),
-                // #224: x, y and z over s, in place of points; the sweep leaves it unset, since
-                // its fixture's curve is points.
+                // #224: x, y and z over s, in place of points.
                 p(
                     "fn",
                     "{x, y, z: expressions over s, over: [a, b], vars, tolerance: m}",
                     "",
                     Value::Null,
                     G,
-                    Value::Null,
-                    Value::Null,
+                    json!({"x": "s", "y": "0", "z": "0", "over": [0, 1]}),
+                    json!({"x": "s", "y": "s*s", "z": "0", "over": [0, 1]}),
                 )
                 .takes("{x: text, y: text, z: text, over: [f64, f64], vars: {name → f64 | text}, tolerance: m}"),
                 p(

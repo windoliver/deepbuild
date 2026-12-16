@@ -2994,6 +2994,564 @@
           }
         }
       }
+    },
+    {
+      "file": "net_01_tug.json",
+      "hash": "c469222d2eb64e42193aa12785e13869135b98973839926440517a5d05eaf13a",
+      "title": "Tug: pull the knot past your post, one rope for two players",
+      "steps": 720,
+      "words": [
+        "tug",
+        "rope",
+        "lockstep",
+        "player",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_01_tug.wat",
+      "name": "net_01_tug",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "e139775054d765d7"
+        },
+        "frame": "0957e780abf521d26c77827b0fbbbe915d87c4fdfd4b553ef101e682d1a39ee3",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "pull": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.7,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1.1,
+                1
+              ],
+              [
+                1.3,
+                1
+              ],
+              [
+                1.5,
+                1
+              ],
+              [
+                1.7,
+                1
+              ],
+              [
+                1.9,
+                1
+              ],
+              [
+                2.1,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "net_02_sprint.json",
+      "hash": "c16f708f1a04f20db5fa9c8f46e04dd69b99d036234aa53bdc1e6f091c6e89b3",
+      "title": "Sprint: race your runner to the line at a rollback window of 8",
+      "steps": 720,
+      "words": [
+        "sprint",
+        "race",
+        "rollback",
+        "window",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_02_sprint.wat",
+      "name": "net_02_sprint",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "83f8836b20c8b0af"
+        },
+        "frame": "f0215e88d71fbdfee1ed1bfba9385afa156eeedb212d6f2410e0536245085ae3",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "stride": [
+              [
+                0.5,
+                1
+              ],
+              [
+                0.75,
+                1
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                1.25,
+                1
+              ],
+              [
+                1.5,
+                1
+              ],
+              [
+                1.75,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                2.25,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                2.75,
+                1
+              ],
+              [
+                3,
+                1
+              ],
+              [
+                3.25,
+                1
+              ],
+              [
+                3.5,
+                1
+              ],
+              [
+                3.75,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                4.25,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "net_03_buzz.json",
+      "hash": "ee4dab637f8ac60b0c0e1bd7001404e90a22b91df48c55ff2a42367fcb32fd0c",
+      "title": "Buzz: a room of one to four, open until the first point, over at five",
+      "steps": 720,
+      "words": [
+        "buzz",
+        "room",
+        "lobby",
+        "finish",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_03_buzz.wat",
+      "name": "net_03_buzz",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "adf48274b1de4745"
+        },
+        "frame": "32e93ee65a1f4f75ba0f4b542f3cc61d56d655808c75e6cebe17068c24074f7a",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "done",
+        "when": "game.done"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "buzz": [
+              [
+                1,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "net_04_vault.json",
+      "hash": "8711bf899371a15e489df06cf76d07da2b9cf3685f5b87f17127156f9acd2915",
+      "title": "Vault: sixteen players on one host, each dialing a code only they are sent",
+      "steps": 720,
+      "words": [
+        "vault",
+        "server",
+        "host",
+        "visibility",
+        "net",
+        "game",
+        "ladder"
+      ],
+      "source": "net_04_vault.wat",
+      "name": "net_04_vault",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "f93c2180a4d77d64"
+        },
+        "frame": "40855b585e24928bc7446115930ffca725360c1c1cf46344f11aaf4eac329f67",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "opened",
+        "when": "game.opened"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "dial": [
+              [
+                0.9,
+                1
+              ],
+              [
+                1.3,
+                2
+              ],
+              [
+                1.7,
+                3
+              ],
+              [
+                2.1,
+                4
+              ],
+              [
+                2.5,
+                5
+              ],
+              [
+                2.9,
+                6
+              ],
+              [
+                3.3,
+                7
+              ],
+              [
+                3.7,
+                8
+              ],
+              [
+                4.1,
+                9
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_01_ferry.json",
+      "hash": "8eb23b8a2b4f052a79f8657443cc432b5949017f4e529254b134ab2afe6685be",
+      "title": "Ferry: drop the crate on the moving deck",
+      "steps": 600,
+      "words": [
+        "ferry",
+        "crate",
+        "kinematic",
+        "channel",
+        "activate",
+        "ladder"
+      ],
+      "source": "physics_01_ferry.wat",
+      "name": "physics_01_ferry",
+      "golden": {
+        "step": 120,
+        "deep_hash": {
+          "game": "05e54eed51ddc073"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "drop": [
+              [
+                0.4,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_02_gap.json",
+      "hash": "ddc776e9108cad4cdf558cb741e453216fd2c3fd3dd7db1ac61e65ac29268ab9",
+      "title": "Gap: run and jump to the flag",
+      "steps": 600,
+      "words": [
+        "gap",
+        "jump",
+        "character",
+        "sensor",
+        "pit",
+        "ladder"
+      ],
+      "source": "physics_02_gap.wat",
+      "name": "physics_02_gap",
+      "golden": {
+        "step": 120,
+        "deep_hash": {
+          "game": "f79ce0bbdd9cb8cb"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "run": [
+              [
+                0.2,
+                1
+              ],
+              [
+                3.4,
+                0
+              ]
+            ],
+            "jump": [
+              [
+                1.25,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_03_park.json",
+      "hash": "4f2c5ffa1521dfa8f5957d3248ae2bbb77797f89d0cc76eab1755c07acd04009",
+      "title": "Park: drive the kart into the garage",
+      "steps": 600,
+      "words": [
+        "park",
+        "kart",
+        "vehicle",
+        "steer",
+        "brake",
+        "ladder"
+      ],
+      "source": "physics_03_park.wat",
+      "name": "physics_03_park",
+      "golden": {
+        "step": 540,
+        "deep_hash": {
+          "game": "5bddde797cdfd5e7"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "throttle": [
+              [
+                0.2,
+                0.3
+              ],
+              [
+                8.55,
+                0
+              ]
+            ],
+            "wheel": [
+              [
+                0.5,
+                1
+              ],
+              [
+                3.75,
+                0.8
+              ],
+              [
+                4,
+                0.7
+              ],
+              [
+                4.25,
+                0.6
+              ],
+              [
+                4.5,
+                0.4
+              ],
+              [
+                4.75,
+                0.3
+              ],
+              [
+                5.25,
+                0.2
+              ],
+              [
+                5.5,
+                0.1
+              ],
+              [
+                6.25,
+                0
+              ],
+              [
+                6.5,
+                -0.2
+              ],
+              [
+                6.75,
+                -0.7
+              ],
+              [
+                7,
+                -0.8
+              ],
+              [
+                7.25,
+                -0.9
+              ],
+              [
+                7.75,
+                -0.6
+              ],
+              [
+                8,
+                -0.4
+              ],
+              [
+                8.2,
+                -0.3
+              ],
+              [
+                8.5,
+                -0.2
+              ],
+              [
+                8.55,
+                0
+              ]
+            ],
+            "brake": [
+              [
+                8.55,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "physics_04_breakout.json",
+      "hash": "02ede553db44438f82fb697cbc39e189d1b89970dd4f124b15a79ba496251508",
+      "title": "Bricks: clear the wall with the ball",
+      "steps": 3600,
+      "words": [
+        "breakout",
+        "bricks",
+        "paddle",
+        "ball",
+        "launch",
+        "ladder"
+      ],
+      "source": "physics_04_breakout.wat",
+      "name": "physics_04_breakout",
+      "golden": {
+        "step": 900,
+        "deep_hash": {
+          "game": "d06ca19597986a88"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "move": [
+              [
+                1.45,
+                1.46
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [

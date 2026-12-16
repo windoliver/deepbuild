@@ -7,6 +7,7 @@ adapters/corpus/<agent>/<version>/<session>/
   session.json       {"schema": "corpus.session@1", "agent", "version", "surface": "terminal" | "desktop", "recorded", "scenario"}
   events.jsonl       one recorded hook call per line: {"payload", "env"?, "expect": [{"kind", "data"}], "source", "reviewed", "tag"?}; `env` holds the inbox address the agent exported to the hook, `CLAUDE_CODE_MESSAGING_SOCKET`, where it did (#3405)
   transcript.jsonl   the session's transcript (Claude Code) or rollout (Codex), redacted
+  status.jsonl       only in a session started in a terminal the hub hosts (#2615): the OSC 7501 bodies the agent sent, in order, as {"sent", "end": "st" | "bel"}; the query is `?`, and every `msg` and `title` is replaced by `c2NydWJiZWQ=`. Such a session records no hook calls, so its events.jsonl is empty
 ```
 
 - `node scripts/corpus.mjs replay` maps every payload through its adapter as a live event of its set's version and compares the events with `expect`, field by field, both ways.

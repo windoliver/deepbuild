@@ -9,10 +9,7 @@
 //! refused, naming the rule, and a cell no tile matches is refused, naming the cell and the six
 //! labels it wanted. The cells are fixed at check, so cells that read a logic array are refused.
 
-use std::collections::HashMap;
-use std::time::Instant;
-
-use deep_canvas::document::Issue;
+use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -127,7 +124,7 @@ struct Cells<'a> {
     origin: (i64, i64),
     width: i64,
     dense: Vec<u32>,
-    sparse: HashMap<(i64, i64), u32>,
+    sparse: BTreeMap<(i64, i64), u32>,
 }
 
 impl<'a> Cells<'a> {
@@ -148,7 +145,7 @@ impl<'a> Cells<'a> {
             origin: (x0.saturating_sub(1), y0.saturating_sub(1)),
             width,
             dense: Vec::new(),
-            sparse: HashMap::new(),
+            sparse: BTreeMap::new(),
         };
         let area = width.saturating_mul(height);
         if area <= 4 * cells.list.len() as i64 + 4096 {
@@ -400,9 +397,9 @@ struct Square<'a> {
     rules: &'a str,
     offsets: &'static [[i64; 2]],
     names: Vec<&'a str>,
-    ids: HashMap<&'a str, u16>,
+    ids: BTreeMap<&'a str, u16>,
     rank: Vec<Option<usize>>,
-    choices: HashMap<(u16, [u16; 8]), Vec<u64>>,
+    choices: BTreeMap<(u16, [u16; 8]), Vec<u64>>,
     listed: Vec<(u16, u64)>,
     plant: Plant,
 }
@@ -420,9 +417,9 @@ impl<'a> Square<'a> {
             rules,
             offsets,
             names: Vec::new(),
-            ids: HashMap::new(),
+            ids: BTreeMap::new(),
             rank: Vec::new(),
-            choices: HashMap::new(),
+            choices: BTreeMap::new(),
             listed: Vec::new(),
             plant,
         };
@@ -570,24 +567,6 @@ impl<'a> Square<'a> {
         }
         Ok(picked)
     }
-}
-
-pub fn expand_all(doc: &Map<String, Value>, plant: Plant) -> (Vec<Value>, Vec<Issue>, Value) {
-    let (mut expansions, mut issues, mut expand_ms) = (Vec::new(), Vec::new(), Map::new());
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, item) in items.into_iter().flatten() {
-        if item.get("kind").and_then(Value::as_str) != Some(KIND) {
-            continue;
-        }
-        let start = Instant::now();
-        let expanded = expand(id, item, plant);
-        expand_ms.insert(id.clone(), json!(start.elapsed().as_secs_f64() * 1000.0));
-        match expanded {
-            Ok((name, set)) => expansions.push(json!({"instance": id, "derived": {name: set}})),
-            Err(r) => issues.push(Issue::error(r.code, id, r.path, *r.actual, &r.message)),
-        }
-    }
-    (expansions, issues, Value::Object(expand_ms))
 }
 
 /// The set [`expand`] gives, as a frame draws it (#1653): its columns as f64 data.

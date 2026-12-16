@@ -696,3 +696,41 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
     assert_ne!(raised, at(0.8, 14.7, 0.0));
     assert_ne!(raised, at(1.0, 11.8, 0.0));
 }
+
+#[test]
+fn the_corner_stack_below_an_edge_moves_with_lines_below_it_and_not_an_anchored_one() {
+    let look = crate::look::Look3::read(&serde_json::json!({"roles": {"ink": "#000000"}}))
+        .expect("the look reads");
+    let text = |id: &str, order: &str, params: Value| serde_json::json!({"id": id, "kind": "overlay.text@1", "layer": "main", "name": id, "order": order, "params": params});
+    let doc = serde_json::json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [320, 180],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+            "readout": text("readout", "a1", serde_json::json!({"anchor": "corner", "role": "readout", "template": "10.19 m"})),
+            "under": text("under", "a2", serde_json::json!({"below": "readout", "template": "Under"})),
+            "corner": text("corner", "a3", serde_json::json!({"anchor": "ne", "template": "Far"})),
+        }
+    });
+    let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+    let mut lowered = scene.clone();
+    lowered.stack_below(&doc, 36.0);
+    let ys = |s: &Scene, id: &str| -> Vec<f64> {
+        let on_screen = s.readouts.iter().filter(|l| l.id == id);
+        on_screen
+            .map(|l| s.camera.project(l.pos).expect("in front")[1])
+            .collect()
+    };
+    for id in ["readout", "under", "corner"] {
+        let (before, after) = (ys(&scene, id), ys(&lowered, id));
+        assert!(!before.is_empty(), "{id} draws");
+        let by = if id == "corner" { 0.0 } else { 28.0 };
+        for (b, a) in before.iter().zip(&after) {
+            assert!(
+                (a - b - by).abs() < 1e-6,
+                "{id}: {b} to {a}, not {by} lower"
+            );
+        }
+    }
+}

@@ -1,0 +1,25 @@
+Base commit 85163f49e1e1a774a9bf6b5a04d7416e88696be8 (main), 2026-12-15, macOS arm64, Node v26.14.0.
+
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 20 -- npx vitest run --root tests/acceptance/1385 --no-file-parallelism --testTimeout=3600000 ac1-descent ac2-ground ac3-spill ac4-confluence ac6-threshold
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+
+Every test of criteria 1, 2, 3, 4 and 6 fails at the same first step, for the expected reason: no hydro kind exists at
+the base.
+
+ FAIL  ac1-descent.test.ts (3), ac2-ground.test.ts (2), ac3-spill.test.ts (1), ac4-confluence.test.ts (1), ac6-threshold.test.ts (1)
+AssertionError: the asset-tools plug-in registers the kind hydro and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
++ packages/jobs/asset-tools registers no job kind hydro; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless, erode, atlas.pack, tiles.transitions, sprite.procedural, sprite.rows
+
+Not run at the base within this job's 30 minutes: ac5-reflection.test.ts (2 tests) and ac7-taste.test.ts (1 test),
+which build deep-gpu with cargo before their first test. Unverified: each calls hydro() before it reads a frame, so
+after the build it should fail with the registration line above.
+
+The fixtures' expected values were worked by hand (README: Fixtures) and checked once by a scratch priority flood
+with steepest descent over the plates' own samples (read through erode's plate reader): the two basins fill at 11.0 m
+and 8.6 m, 468 samples each; the fork has no depression, two river heads at 0.001 km², and its valleys meet with
+5,448 and 5,216 m² above and 10,680 m² below; the uneven fork has two river heads at 0.001 km² (the side valley
+3,012 m² where it meets the straight one's 10,444 m²) and one at 0.005 km²; the reach drains 972 m² at x = 20 m.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1385/tsconfig.json
+(no error in tests/acceptance/1385)

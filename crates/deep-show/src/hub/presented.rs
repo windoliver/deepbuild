@@ -153,6 +153,7 @@ impl Hub<'_> {
         let mut pictures = self.layer_pictures.borrow_mut();
         let mut looks = BTreeMap::new();
         let mut framed = BTreeSet::new();
+        let mut renderer: Option<Renderer> = None;
         let layers: Vec<Value> = self
             .bands()
             .iter()
@@ -189,8 +190,9 @@ impl Hub<'_> {
                     };
                     evidence::put(&self.scenario.evidence, &bytes).ok()
                 });
-                let over = (three.filter(|_| first))
-                    .map(|r| crate::over3d::only(&shared::drawable(&r.doc), |_| true));
+                let over = (three.filter(|_| first)).map(|r| {
+                    deep_canvas_marks::scene::items_2d(&shared::drawable(&r.doc), |_| true)
+                });
                 let flat = match (&over, three) {
                     (Some(flat), _) => Some(flat),
                     (None, Some(_)) => None,
@@ -236,7 +238,7 @@ impl Hub<'_> {
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
                         return Some(kept.picture.clone());
                     }
-                    let mut renderer = Renderer::new();
+                    let renderer = renderer.get_or_insert_with(Renderer::new);
                     let d = with_slots(tapped.as_ref().unwrap_or(d), slots);
                     let prepared = renderer
                         .prepare(d.as_object()?, at, look, &record, &self.scenario.evidence)

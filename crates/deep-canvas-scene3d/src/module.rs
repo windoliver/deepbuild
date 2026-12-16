@@ -283,7 +283,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
     let (program, memo) = match v.retained::<Option<Kept>>() {
         Some((key, program, memo)) if key == held.0 => (program, memo),
         _ => (
-            crate::scene::program_any(doc).map_err(refused)?,
+            crate::scene::program_any(doc, None).map_err(refused)?,
             Default::default(),
         ),
     };
@@ -296,8 +296,10 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         logic: None,
     };
     let labels = &mut crate::scene::Labels::unplaced();
-    let scene = crate::scene::evaluate_compiled(doc, &program, t, &look, labels, None, fills)
-        .map_err(refused)?;
+    let beside = crate::scene::Beside::default();
+    let scene =
+        crate::scene::evaluate_compiled(doc, &beside, &program, t, &look, labels, None, fills)
+            .map_err(refused)?;
     memo.borrow_mut().take_mapped();
     v.retain(Some((held.0, program.clone(), memo)));
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);
@@ -461,7 +463,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             // shadow's cascades (Light policy: cascades).
             versions: vec![Version {
                 major: 1,
-                minor: 2,
+                minor: 3,
                 params: vec![
                     param("illuminance", ParamType::Json("lux"), json!(10_000)),
                     param("shadow", ParamType::Json("bool"), json!(false)),
@@ -491,6 +493,22 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                     Param {
                         minor: 2,
                         ..param("fade", ParamType::Json("bool"), json!(true))
+                    },
+                    Param {
+                        minor: 3,
+                        ..param(
+                            "receivers",
+                            ParamType::Json(crate::spec::COLLECTIONS),
+                            json!("all"),
+                        )
+                    },
+                    Param {
+                        minor: 3,
+                        ..param(
+                            "casters",
+                            ParamType::Json(crate::spec::COLLECTIONS),
+                            json!("all"),
+                        )
                     },
                 ],
             }],
@@ -586,36 +604,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
     // (#405: a document's checks reach it as a kind this module knows).
     r.kind(
-        Entry {
-            family: "fixture",
-            name: "world",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                // The forms `fixtures::bake` reads, and its paint as the solids'.
-                params: [
-                    ("step_hz", "Hz"),
-                    ("span", "s | time"),
-                    ("gravity", "number (m/s²)"),
-                    ("floor", "m"),
-                    ("restitution", "f32"),
-                    (
-                        "bodies",
-                        "{ID → {radius: m, pos: [x, y, z], vel: [x, y, z], density: f32}}",
-                    ),
-                    ("buoyancy", "{level: m, density: f32}"),
-                    (
-                        "inputs",
-                        "[{step: u32, kind: poke, target: ID, data: {push: [x, y, z]}}]",
-                    ),
-                    ("paint", crate::spec::PAINT),
-                ]
-                .into_iter()
-                .map(|(name, form)| json_param(name, form))
-                .collect(),
-            }],
-            migrations: Vec::new(),
-        },
+        crate::spec::entry(&crate::fixtures::world_spec(), "fixture", "world"),
         &[],
         "",
     )

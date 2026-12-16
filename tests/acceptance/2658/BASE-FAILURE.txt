@@ -1,0 +1,95 @@
+Base runs of tests/acceptance/2658 at 8e14a71eb6 (origin/main), on this Mac, 2026-12-15.
+Each Rust file ran from an untracked one-line include! in its crate's tests/ (deleted afterwards), under
+`node scripts/throttle.mjs test --wait 120 --` with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, in this worktree's
+target/. Loads are 1-minute averages from uptime at the start and the end of each run.
+
+The pure base answers the three count calls and the planted host as unknown, so the Rust files for AC1, AC2 and AC4
+fail there at their first count read, before any reading (deep-show built at the base, one `deep-show run` and one
+`deep-show canvas` process for each):
+  deep-show run, {"call": "heap_asked"}: {"ok":false,"code":"bad_input"}
+  deep-show canvas, {"call": {"call": "heap_asked"}}: {"ok":false,"code":"bad_input",...}
+  deep-show run, {"call": "motion_compiles"}: {"ok":false,"code":"bad_input"}
+  deep-show canvas, {"call": {"call": "motion_compiles"}}: {"ok":false,"code":"bad_input",...}
+  deep-show run, {"call": "faces_registered"}: {"ok":false,"code":"bad_input"}
+  (font_collections was not asked of the pure base; its main.rs knows only "piece_checks" and "compiles" as counts)
+  deep-show run, "planted": "keeps_first_size_program": {"ok":false,"code":"bad_input"}
+  (the base's own {"call": "compiles"} answers {"compiles":0,...} in both, the shape the new calls copy)
+
+To read the base's bytes, compiles and font collections, a probe laid the count calls over the base, uncommitted and
+reverted afterwards: crates/deep-show/src/counting.rs adds every byte asked of its allocator (alloc, alloc_zeroed,
+realloc's new size) to a process-wide atomic, which heap_asked answers; motion_compiles answers
+deep_canvas_motion::program::compiled(); font_collections answers a process-wide atomic raised in
+deep_text::Shaper::new; faces_registered answered one raised beside each register_fonts in Shaper::register (read only
+to choose the AC4 count, below). No planted host was laid.
+
+AC1 #2658.65a0f7dc  render_back_heap.rs, base with the probe  FAILED as expected (naming the bytes)
+  cargo test --locked -p deep-show --test acceptance_2658_render_back_heap
+  AC1 #2658.65a0f7dc: 4 MiB of description cost one 3D render-back 25166058 bytes more (25679539 against 513481), under 1 MiB is the bound
+  load: 43.31 at the start of the grant wait (13:05), 11.11 at the end (14:46)
+
+AC2 #2658.939846fe  motion_program.rs, base with the probe  both FAILED as expected (naming the compile counts)
+  cargo test --locked -p deep-show --test acceptance_2658_motion_program
+  ac2_939846fe_ten_render_backs_at_one_size_compile_the_motion_program_once_and_another_size_compiles_it_again:
+    AC2 #2658.939846fe: 10 render-backs of revision 1 at 256 × 144 compiled its motion program 21 times, once is the bound, and one at 144 × 256 compiled it 3 times, once is the bound
+    (its framing check passed first: the block's box at 144 × 256 matches a fresh process's, so the base frames right
+    and compiles again each time)
+  ac2_939846fe_a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot:
+    AC2 #2658.939846fe: deep-show run answered no replies: {"ok":false,"code":"bad_input"}
+    (the base has no planted host keeps_first_size_program; the change adds it)
+  load: 20.62 at the start of the grant wait (12:18), 42.77 at the end (13:04)
+
+AC3 #2658.911e1b33  resting.rs, pure base  FAILED as expected (naming the bytes)
+  cargo test --locked -p deep-scene3d-render --test acceptance_2658_resting
+  AC3 #2658.911e1b33: 4 MiB of description cost the evaluation of 200 resting items 4194304 bytes more (6691142 against 2496838), under 1 MiB is the bound
+  load: 17.60 at the start (11:32), 62.30 at the end (12:00)
+
+AC4 #2658.08f9c9a3  presented_faces.rs
+  First draft, counting register_fonts calls (faces_registered), base with the probe: PASSED, so it was no test.
+  A step probe (a node script driving the probe binary through the test's own sequence, one count call before and
+  after each line) read why: register_fonts ran once in the whole process, at the first show, and never again, while
+  font collections were made one per layer drawn:
+    world 0: faces +0, collections +1, rasters +0
+    show 1: faces +1, collections +5, rasters +1
+    show 2 … show 20: faces +0, collections +1, rasters +1 each
+    world 1000 (every reading moved): faces +0, collections +0, rasters +0
+    presented (board 20): faces +0, collections +20, rasters +20; 20 layers with pictures, none the same as at its show
+  The same with the readings left and the presented call at scale 2: collections +20, rasters +20.
+  The test now counts font collections (README, "Registers the bundled faces once").
+  Rewritten test, base with the probe  FAILED as expected (naming the registrations)
+  cargo test --locked -p deep-show --test acceptance_2658_presented_faces
+  AC4 #2658.08f9c9a3: the revision presented with 20 documents on its panel registered the bundled faces in 20 font collections; once is the bound
+  (its picture check passed first: the 20 layers drawn match base.json)
+  load: 11.41 at the start of the grant wait (14:46), 14.07 at the end (15:28)
+
+AC4's pictures in base.json were recorded by the pure base binary through the same sequence (scratch script under a
+test grant, DEEP_SHOW_RASTER_LOG set): rasters +1 a show, then the presented call drew 20 layers, 20 rastered.
+
+AC5 #2658.cc340abe  ac5.test.mjs, pure base  recorded (second run); the first run counted nothing
+  First run:
+  release deep-show built first: node scripts/throttle.mjs build --wait 120 -- cargo build --locked --release -p deep-show
+  (21 min, load 11.86 at the start, 26.75 at the end)
+  node scripts/throttle.mjs test --wait 120 -- node --test --test-name-pattern=retires tests/acceptance/2658/ac5.test.mjs
+  ✖ AC5 #2658.cc340abe canvas-scene-read in benchmarks/budgets.json retires no more instructions than on the merge base
+    AC5 #2658.cc340abe: INCONCLUSIVE: canvas-scene-read's round 1 counted no instructions retired on this host
+  ✖ AC5 #2658.cc340abe canvas-patch-settled in benchmarks/budgets.json retires no more instructions than on the merge base
+    AC5 #2658.cc340abe: INCONCLUSIVE: canvas-patch-settled's round 1 counted no instructions retired on this host
+  Both commands exited 0, but measureOnce, following every child, returned no instruction count. Load at the end
+  20.21 (16:03).
+  Why: the `cargo` /opt/homebrew/opt/rustup/bin puts first on PATH is a bash script, and both canvas commands run
+  `cargo build --release` (an up-to-date check), so measureOnce lists a child of that script as uncounted and reports
+  `instructions` null. Rustup's own Mach-O proxy sits beside the script, which only sets one variable before exec'ing
+  it. With that proxy first on PATH and that variable set, nothing is uncounted; scripts/benchmark.mjs's bare() passes
+  the caller's environment through.
+  Second run, with
+    PATH=/opt/homebrew/Cellar/rustup/1.29.3/libexec/bin:/opt/homebrew/opt/rustup/bin:$PATH
+    RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS=/opt/homebrew/etc/rustup/settings.toml
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+  (cargo: /opt/homebrew/Cellar/rustup/1.29.3/libexec/bin/cargo, a Mach-O arm64 executable):
+  scripts/lease cargo build --locked --release -p deep-show --bin deep-show
+    Finished in 0.86s: the 15:29 base build was current, so neither measured command rebuilt. Load 18.02 (17:01).
+  node scripts/throttle.mjs test --wait 120 -- node --test --test-name-pattern=retires tests/acceptance/2658/ac5.test.mjs
+    canvas-scene-read: instructions retired on this checkout [31783371095,32141869097,32167807229], on the merge base null
+    canvas-patch-settled: instructions retired on this checkout [60457389309,60530711434,60591243183], on the merge base null
+    Both tests failed BLOCKED (base.json held no reading yet), each naming the three counts above, which base.json now
+    holds as ac5.instructions. Load 17.22 at the start (17:01), 21.37 at the end (17:02).
+  tests/acceptance/393/ and 806/ are the base's own files there; they were not run here (main's suites).
