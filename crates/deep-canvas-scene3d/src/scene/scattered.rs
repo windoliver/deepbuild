@@ -880,7 +880,7 @@ pub(super) fn asset_scene(
             }
             let pick = match one {
                 Some(_) => id.to_string(),
-                None => format!("{id}#{}", node.name),
+                None => format!("{id}#{node_id}"),
             };
             let drawn = prim.material_under(variant);
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
