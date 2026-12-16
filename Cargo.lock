@@ -1688,7 +1688,6 @@ dependencies = [
  "deep-images",
  "deep-marks-vello",
  "deep-pixels",
- "deep-replica",
  "deep-shell",
  "deep-text",
  "glifo",
@@ -2151,7 +2150,7 @@ name = "deep-text-render"
 version = "0.0.0"
 dependencies = [
  "deep-fonts",
- "deep-replica",
+ "deep-pixels",
  "deep-shell",
  "deep-text",
  "serde_json",

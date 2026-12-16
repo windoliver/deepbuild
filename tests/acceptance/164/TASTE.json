@@ -1,0 +1,16 @@
+{
+  "issue": 164,
+  "criterion": "#164.ce790cc1",
+  "verdict": "looks_right",
+  "who": "Claude, by the owner's delegation for taste criteria (AGENTS.md: Delivery), on #4073",
+  "when": "2026-12-16T04:09:33Z",
+  "screenshots": {
+    "lab-before-launch.png": "f78a0ba244f5ce8e5b6818b7212a1dcb1f4bb358dc7b3e0ea564b756b07c49b4",
+    "lab-in-flight.png": "7683f83075df77f7856e4481d2c2f56f6cfe4dcdc7f8aad59e56a4e046caf281",
+    "lab-replay.png": "c401d979a73815ea30a706e63de46e5c6ca10c056299bd1d1202175d3877ae7b",
+    "lab-after-replay.png": "b9adc8972e64d606b7fa540c52970b68bd8c8b88128cfb860a6a3ee972f412f7",
+    "launch-and-replay.apng": "514a0369606ff911b784f623641d07b8ff6a667dec065dad60e5b214ba17ac99"
+  },
+  "note": "Judged on the four stills and all 70 frames of the recording. The lab shows the Angle and Speed sliders at their values (45 of 0-90, 10 of 0-20), the Fire button, the ball's launch arc, the landings readout going from 0 m to the landing distance, the chart's point after the landing, and a slow replay of the flight after the landing, then the ball rolling on. Weak points, all from #164's fixture rather than the drawing: the readout prints 10.18605899810791 m because its template {data/landing_x} m asks for no decimals ({value:.n} would); the chart's point is a 6 px dot at raw px (10.19, 45) in the top-left corner, near the readout at film size, because its marks@1 has no box or scale; the controls keep their px size, so they fill more of the 480x270 recording.",
+  "maker": "Claude (claude-opus-5-5), the session that built #4073"
+}

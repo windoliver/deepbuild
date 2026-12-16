@@ -11,10 +11,15 @@ use deep_fonts as _;
 /// the scene the overlay draw reads.
 pub fn readouts_as_labels(scene: &mut Scene) {
     let readouts = std::mem::take(&mut scene.readouts);
+    let lines = std::mem::take(&mut scene.readout_lines);
     match scene.layers.first_mut() {
-        Some(l) => l.labels.extend(readouts),
+        Some(l) => {
+            l.labels.extend(readouts);
+            l.lines.extend(lines);
+        }
         None => scene.layers.push(Layer3 {
             labels: readouts,
+            lines,
             ..Default::default()
         }),
     }

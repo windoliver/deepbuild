@@ -9,8 +9,8 @@ const CHAIN_TARGET_BYTES_PER_PX: f64 = 8.0;
 const HALF_TARGET_BYTES_PER_PX: f64 = CHAIN_TARGET_BYTES_PER_PX / 4.0;
 
 pub const STROKES_NS_PER_PX: f64 = 0.05;
+pub const EDGES_NS_PER_PX: f64 = 0.14;
 pub const CHECKS_NS_PER_PX: f64 = 0.01;
-pub const EDGES_NS_PER_PX: f64 = 0.1;
 
 pub fn declared(pass: &str) -> Option<Terms> {
     let measured = |op: &str| {
@@ -21,10 +21,10 @@ pub fn declared(pass: &str) -> Option<Terms> {
     };
     Some(match pass {
         STROKES => Terms::declared(STROKES_NS_PER_PX, 0.0, 0.0),
+        EDGES => Terms::declared(EDGES_NS_PER_PX, 0.0, CHAIN_TARGET_BYTES_PER_PX),
         WAVE_FIELD => Terms::declared(measured("wave_field@1")?, 0.0, HALF_TARGET_BYTES_PER_PX),
         ARC => Terms::declared(measured("arc@1")?, 0.0, HALF_TARGET_BYTES_PER_PX),
         CHECKS => Terms::declared(CHECKS_NS_PER_PX, 0.0, CHAIN_TARGET_BYTES_PER_PX),
-        EDGES => Terms::declared(EDGES_NS_PER_PX, 0.0, CHAIN_TARGET_BYTES_PER_PX),
         HAZE => Terms::declared(measured("plume.haze@1")?, 0.0, CHAIN_TARGET_BYTES_PER_PX),
         _ => return None,
     })

@@ -6,6 +6,19 @@ use deep_gpu::device::Device;
 
 use crate::{air, ao, backdrop, env, v4, water, EnvUniform, Renderer};
 
+pub(crate) struct EnvState {
+    pub(crate) prefilter: env::Prefilter,
+    pub(crate) buffer: wgpu::Buffer,
+    pub(crate) sampler: wgpu::Sampler,
+    pub(crate) compare: wgpu::Sampler,
+    pub(crate) cube: Option<env::Cube>,
+    pub(crate) to: Option<env::Cube>,
+    pub(crate) bg: [Option<env::Cube>; 2],
+    pub(crate) pair: Option<wgpu::TextureView>,
+    pub(crate) pair_stub: wgpu::TextureView,
+    pub(crate) air: air::Air,
+}
+
 impl Renderer {
     pub(crate) fn prepare_env(&mut self, device: &Device, scene: &Scene, camera: &[f64; 16]) {
         let mut u = EnvUniform::zeroed();

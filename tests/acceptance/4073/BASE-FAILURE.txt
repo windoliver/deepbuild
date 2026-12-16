@@ -1,0 +1,17 @@
+The suite's output on the base (commit cbd26928e), the file run once through the throttle on the base's own deep-show
+(the full set), built into <checkout>/target/debug. 3 tests: 3 fail, each at an assertion of the suite (README: What the base does).
+Per file: each test, the first lines of each assertion that failed, vitest's count and its exit status.
+
+## render-back.test.ts
+     × #4073.610d7adc a render_back still after the 45°, 10 m/s landing draws the readout's 10.19 m as eval's picture of that time draws it, and the chart's one point eval reads
+     × #4073.610d7adc a render_back still 4 s into the landing's replay is the frame at its child time, 1 s before the landing, and differs from the still after the replay
+     × #4073.610d7adc a planted render_back that draws the revision unplayed (render_back_draws_unplayed) fails both, naming the readout, the chart's point and the time inside the replay
+  AssertionError: the still after the landing shows what eval reads:
+    the launch lab after its landing: at 5.0000 s the still differs from eval's picture of the same time, which draws the readout "10.18605899810791 m", in 932 px (x 12 to 145, y 15 to 25) outside the chart's point
+    the launch lab after its landing: at 5.0000 s the chart's point eval reads (x 10.18605899810791, angle 45) isn't drawn as the lab holding that row draws it in [7.2, 42.0, 6.0, 6.0]: 36 px differ; the still lists no chart row
+  AssertionError: the still inside the replay shows the replay:
+    the launch lab with its replay: the still at 7.4500 s, 4 s into the replay of the landing at 3.4500 s, is the still at 13.9500 s, after the replay
+    the launch lab with its replay: the still at 7.4500 s, 4 s into the replay, isn't the frame at its child time 2.4500 s: 159 px differ (x 170 to 377, y 247 to 389)
+  AssertionError: deep-show run (planted render_back_draws_unplayed) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  3 failed (3)
+exit 1

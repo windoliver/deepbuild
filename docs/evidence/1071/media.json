@@ -1,0 +1,62 @@
+[
+  {
+    "name": "before-after-1071.png",
+    "bytes": 46477,
+    "sha256": "bed0ed83868b3eb16deb8318f8ddbc2f9b3095a604778f3cc865c33c223c61cd",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_01_forge.mp4",
+    "bytes": 4647172,
+    "sha256": "ca178e74fc87b896c3ce6920d4c0e033c6b33e747dd7bd0fe93993a0bb038237",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_01_forge.png",
+    "bytes": 4367,
+    "sha256": "1eff4cef20faba762afeed82e4fb081eb64e5aca47b4ca9d56724e4605e80c79",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_02_dusk.mp4",
+    "bytes": 4686982,
+    "sha256": "a7bb1aefe9b096805d3b4d78340649427a36448d4c5e4ee26c767c88104816b9",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_02_dusk.png",
+    "bytes": 4995,
+    "sha256": "0aa5b2ba66fb867fc30ce99854e638db213748d2548be77b0aabeb79bb5527a7",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_03_graffiti.mp4",
+    "bytes": 4716373,
+    "sha256": "bd7c7bf80eb4e4bbba15015a5a2c33016ebfb2da234f939986a615b605c4b9d5",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_03_graffiti.png",
+    "bytes": 8475,
+    "sha256": "6979c976fed30a49c18bed5450c26c7a2226b1f5ae2b0e3bd852538e40585832",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_04_aurora.mp4",
+    "bytes": 4783829,
+    "sha256": "7373bc1ac628f09c2397136584368101af6ee5f0538f892a273a0ef76330ea1e",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "effects_04_aurora.png",
+    "bytes": 14693,
+    "sha256": "aff1024badd86fe82f96cf8f77a30866d2356d2f241cab0e13ea1b7e5abef49e",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  },
+  {
+    "name": "films-1071.png",
+    "bytes": 175770,
+    "sha256": "e6a42876e0bc8639e7069bac0aa3b3f93a00646323f0ed1d43a4290e244ddc9b",
+    "commit": "96fbc969d7642a00847fbbfcb410c4633a3702e8"
+  }
+]

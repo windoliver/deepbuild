@@ -10,6 +10,7 @@
 mod access;
 mod ask;
 mod audio;
+mod backends;
 mod bake;
 mod base64;
 mod call_fields;
@@ -152,6 +153,7 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use backends::seam_backends;
 use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
@@ -1172,7 +1174,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #540's in the input module's point control and scene3d's pointer math.
                 || deep_canvas_input::point::PLANTED.contains(p) || *p == query::FRAME_SKIPS_NEEDED_OP
                 // #542's in the text field and the scroll control's router.
-                || deep_canvas_input::text::PLANTED.contains(p)
+                || deep_canvas_input::text::PLANTED.contains(p) || fields::pad::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
@@ -1309,6 +1311,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "probe_from_depth" => Planted::ProbeFromDepth,
                 "probe_nearest_item" => Planted::ProbeNearestItem,
                 "render_back_2d_only" => Planted::RenderBack2dOnly,
+                "render_back_draws_unplayed" => Planted::RenderBackDrawsUnplayed,
                 "skips_missing_mesh_asset" => Planted::SkipsMissingMeshAsset,
                 "verdict_keyed_by_doc" => Planted::VerdictKeyedByDoc,
                 "checks_skip_unknown_kind" => Planted::ChecksSkipUnknownKind,
@@ -2168,35 +2171,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
             *m = deep_canvas_motion::module::renumbered();
         }
     }
-    out
-}
-
-/// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
-/// interface the seal holds beside the build set's canvas modules (#185), and under
-/// `test-gpu-second-backend` a second GPU backend beside the first, which the seal refuses.
-fn seam_backends() -> Vec<Module> {
-    use deep_canvas_seams::module;
-    #[allow(unused_mut)]
-    let mut out = vec![
-        module("fonts", "seam.fonts", deep_text::FONTS),
-        module(
-            "cpu",
-            "seam.cpu",
-            deep_canvas_seams::cpu(std::env::consts::ARCH),
-        ),
-        module("headless", "seam.headless", deep_canvas_seams::HEADLESS),
-        module("gpu", "seam.gpu", deep_gpu::seam::BACKEND),
-        module("network", "seam.network", deep_relay::macos::BACKEND),
-    ];
-    #[cfg(feature = "test-gpu-second-backend")]
-    out.push(module(
-        "gpu",
-        "seam.gpu.second",
-        deep_canvas_seams::Backend {
-            name: "wgpu-metal-second",
-            version: deep_gpu::seam::BACKEND.version,
-        },
-    ));
     out
 }
 

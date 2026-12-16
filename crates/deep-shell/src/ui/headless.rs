@@ -55,6 +55,16 @@ pub fn current_headless_renderer() -> Result<Option<Offscreen>, String> {
     Offscreen::new([1, 1]).map(Some)
 }
 
+pub fn headless_context() -> HeadlessAppContext {
+    headless_context_with(current_headless_renderer)
+}
+
+pub fn headless_context_with(
+    renderer: impl Fn() -> Result<Option<Offscreen>, String> + 'static,
+) -> HeadlessAppContext {
+    HeadlessAppContext::with_platform(current_platform(true).text_system(), Arc::new(()), renderer)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screenshot {
     width: u32,
