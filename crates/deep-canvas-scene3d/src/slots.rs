@@ -43,45 +43,13 @@ pub(crate) fn params(mut params: Vec<P>) -> Vec<P> {
     let posed = "{node → {array: <logic>.<name>, as, part, range} | {yaw, pitch, rot}} ≤ 8";
     let cycle = "{phase: column | hashed, rate: column | [f32, f32]}";
     let cycled = "{phase?: hashed | [f32] | {array: <logic>.<name>, as, part, range}, rate?: [min, max] | [f32] | {array: <logic>.<name>, as, part, range}}";
-    let fed = |from: (&str, &str), to: (&str, &str)| {
-        (
-            crate::spec::feed::column(from.0, from.1),
-            crate::spec::feed::column(to.0, to.1),
-        )
-    };
+    let fed = || (Value::Null, Value::Null);
     let hashed = |rate: [i32; 2]| json!({"phase": "hashed", "rate": rate});
     for (name, ty, form, default, sweep) in [
-        (
-            "live",
-            "bool column",
-            column,
-            Value::Null,
-            fed(("flags", "bool"), ("flags2", "bool")),
-        ),
-        (
-            "gen",
-            "u32 column",
-            column,
-            Value::Null,
-            fed(("gens", "u32"), ("gens2", "u32")),
-        ),
-        (
-            "seen",
-            "i32 column",
-            column,
-            Value::Null,
-            (Value::Null, crate::spec::feed::column("bits", "i32")),
-        ),
-        (
-            "parts",
-            parts,
-            posed,
-            Value::Null,
-            (
-                Value::Null,
-                json!({"turret": crate::spec::feed::column("levels", "f32")}),
-            ),
-        ),
+        ("live", "bool column", column, Value::Null, fed()),
+        ("gen", "u32 column", column, Value::Null, fed()),
+        ("seen", "i32 column", column, Value::Null, fed()),
+        ("parts", parts, posed, Value::Null, fed()),
         (
             "cycle",
             cycle,

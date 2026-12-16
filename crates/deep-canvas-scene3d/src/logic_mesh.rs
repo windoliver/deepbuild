@@ -8,7 +8,7 @@ use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Value};
 
 use crate::geom::{add, cross, dot, spread, sub, unit, Chunk, Mesh, V3};
-use crate::spec::{feed, p, Spec as KindSpec};
+use crate::spec::{p, Spec as KindSpec};
 
 pub const KIND: &str = "mesh.logic@1";
 pub const OUT_OF_RANGE: &str = "mesh.out_of_range";
@@ -985,35 +985,47 @@ pub fn colliders(doc: &Value) -> Vec<(String, Value)> {
 }
 
 pub(crate) fn spec() -> KindSpec {
-    let param =
-        |name, ty, from: Value, to: Value| p(name, ty, "", Value::Null, "geometry", from, to);
-    let name = |name, from: Value, to: Value| param(name, "name", from, to);
-    let fixed = |name, ty| param(name, ty, Value::Null, Value::Null);
-    let skin = json!({"logic": feed::LOGIC, "positions": "positions", "item": "auto", "lattice": {"tube": 0.1}});
+    let name = |name: &'static str| {
+        p(
+            name,
+            "name",
+            "",
+            Value::Null,
+            "geometry",
+            Value::Null,
+            Value::Null,
+        )
+    };
+    let whole = |name: &'static str, ty: &'static str| {
+        p(
+            name,
+            ty,
+            "",
+            Value::Null,
+            "geometry",
+            Value::Null,
+            Value::Null,
+        )
+    };
     KindSpec {
         kind: KIND,
         module: "scene3d",
         params: vec![
-            param("logic", "ID", json!(feed::LOGIC), json!("feed2")),
-            fixed("chunks", "u16"),
-            fixed("max_vertices", "u32"),
-            fixed("max_indices", "u32"),
-            name("positions", json!("positions"), json!("positions2")),
-            name("normals", Value::Null, json!("normals")),
-            name("uv0", Value::Null, json!("uvs")),
-            name("colors", Value::Null, json!("tints")),
-            name("indices", json!("indices"), json!("indices2")),
-            name("counts", json!("counts"), json!("counts2")),
-            param("skin", "{logic, positions, item}", Value::Null, skin)
+            whole("logic", "ID"),
+            whole("chunks", "u16"),
+            whole("max_vertices", "u32"),
+            whole("max_indices", "u32"),
+            name("positions"),
+            name("normals"),
+            name("uv0"),
+            name("colors"),
+            name("indices"),
+            name("counts"),
+            whole("skin", "{logic, positions, item}")
                 .takes("{logic: ID, positions: name, item?: ID, material?: ID, lattice?: {plate: [u16, u16]} | {tube: m} | {ball: u16}}"),
         ],
         reads: None,
-        fixture: json!({
-            feed::LOGIC: feed::logic(),
-            "feed2": feed::logic(),
-            "it": {"kind": KIND, "params": {"logic": feed::LOGIC, "chunks": 1, "max_vertices": 4, "max_indices": 6,
-                   "positions": "positions", "indices": "indices", "counts": "counts"}},
-        }),
+        fixture: json!({}),
     }
 }
 

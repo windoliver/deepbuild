@@ -93,16 +93,3 @@ fn lists_the_character_body_from_the_physics_module() {
         assert_eq!(got, default, "character.{field} in {body}");
     }
 }
-
-#[test]
-fn the_fixtures_name_the_program_and_the_rig_the_kinds_call_keeps() {
-    let sha = deep_canvas::schedule::sha256_hex;
-    assert_eq!(
-        sha(&crate::geometry::fixture_program()),
-        deep_canvas_scene3d::spec::FIXTURE_PROGRAM
-    );
-    assert_eq!(
-        sha(&deep_canvas_scene3d::spec::fixture_rig()),
-        deep_canvas_scene3d::spec::FIXTURE_RIG
-    );
-}

@@ -1470,10 +1470,6 @@
         }
       },
       "dependencies": {
-        "wat": {
-          "spec": "=1.258.3",
-          "why": "Issue #420: assembles the kinds call's fixture logic program from the text deep-canvas-scene3d gives, so the call keeps its bytes in the evidence store; the release deep-logic pins, already in the lockfile."
-        },
         "deep-canvas-cells": {
           "spec": "* path=../deep-canvas-cells",
           "why": "Issue #402: the cells canvas module in the r2 build set and up, and the terminal emulator its panel host feeds a program's output through."

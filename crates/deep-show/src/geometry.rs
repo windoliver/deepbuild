@@ -211,11 +211,6 @@ fn declared_json(vertices: u64, welded: Option<[u64; 3]>) -> Value {
 
 /// An item's placement from its `at` (scale, then rotate R = Rz·Ry·Rx in degrees, then the
 /// position), item space to world.
-pub(crate) fn fixture_program() -> Vec<u8> {
-    wat::parse_str(deep_canvas_scene3d::spec::fixture_wat())
-        .expect("the kinds call's fixture program assembles")
-}
-
 fn placement(item: &Value) -> impl Fn([f64; 3]) -> [f64; 3] {
     let three = |k: &str, d: f64| -> [f64; 3] {
         match item.pointer(&format!("/at/{k}")) {
@@ -767,9 +762,6 @@ impl Hub<'_> {
                 }
             })
             .collect();
-        for bytes in [fixture_program(), deep_canvas_scene3d::spec::fixture_rig()] {
-            let _ = crate::evidence::put(&self.scenario.evidence, &bytes);
-        }
         json!({"kinds": kinds})
     }
 }
