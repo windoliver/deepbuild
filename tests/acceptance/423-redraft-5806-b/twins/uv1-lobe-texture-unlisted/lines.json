@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/walk.rs": [
+    {
+      "find": [
+        "                    Some((_, mv)) if mv[\"uv\"] == \"uv1\" => dropped.push((i, input)),"
+      ],
+      "wrong": [
+        "                    Some((_, mv)) if mv[\"uv\"] == \"uv1\" => {}"
+      ]
+    }
+  ]
+}
