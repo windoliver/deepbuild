@@ -1,0 +1,14 @@
+[
+  {
+    "name": "strip-3807-app-render-back-planted.png",
+    "bytes": 90283,
+    "sha256": "eaf6a4c6dd19dd81ae85ae0cb95f3874f9ad2ed6c7bf515ba6a4ca555719c65c",
+    "commit": "917fdcfb8cc541edd41d82381be2419828989315"
+  },
+  {
+    "name": "strip-3807-before-after.png",
+    "bytes": 58941,
+    "sha256": "752864c206be16cacf9331fe0ee0c5c329c564ee72249e493b2e566f0c89c909",
+    "commit": "917fdcfb8cc541edd41d82381be2419828989315"
+  }
+]
