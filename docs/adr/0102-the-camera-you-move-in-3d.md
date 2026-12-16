@@ -1,4 +1,4 @@
-# 0100: The camera you move in 3D
+# 0102: The camera you move in 3D
 
 Status: accepted (#1638). The design gives camera@1's `user` fields and the rule that a pose is closed form on the session clock (Camera `camera@1`). The issue adds `fling`, `idle_turn`, `move`, `pivot: free`, `pan.on` and `drag`, an axis widget and box select in 3D. The decisions below are the ones written nowhere else.
 
