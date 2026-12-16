@@ -812,7 +812,7 @@ impl Card {
                     (sent, since)
                 })
                 .await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 for event in since {
                     crate::record::deliver(event, cx);
                 }
