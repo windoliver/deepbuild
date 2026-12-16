@@ -278,6 +278,41 @@ fn a_build_with_physics_never_says_it_holds_none() {
     );
 }
 
+fn won_a_second_after_a_ball_dropped_from(height: f64) -> Value {
+    let ferry = include_bytes!("../gallery/physics_01_ferry.wasm");
+    let hex: String = ferry.iter().map(|b| format!("{b:02x}")).collect();
+    let (root, sha) = store(&format!("drop-{height}"), &hex);
+    let mut doc = board(
+        json!({"game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a1", "params": {
+            "program": sha, "reads": ["drop.occurrences"], "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}}),
+        json!({}),
+    );
+    doc["worlds"] = json!({"drop": {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
+        "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
+        "contact_materials": {"m": {"restitution": 0, "density": 1000}},
+        "shapes": {"ball": {"kind": "sphere", "radius": 0.1}, "slab": {"kind": "box", "half": [5, 0.5, 5]}},
+        "bodies": {"floor": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}], "pose": {"pos": [0, -0.5, 0]}},
+                   "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}], "pose": {"pos": [0, height, 0]}}}}});
+    let (shown, replies) = run(
+        &root,
+        &doc,
+        vec![json!({"call": "eval", "doc": DOC, "t": F, "arrays": ["game.won"]})],
+    );
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    replies[0]["arrays"]["game.won"].clone()
+}
+
+#[test]
+fn a_logic_items_arrays_read_the_occurrences_of_the_world_it_reads() {
+    assert_eq!(
+        (won_a_second_after_a_ball_dropped_from(0.6), won_a_second_after_a_ball_dropped_from(60.0)),
+        (json!(1), json!(0)),
+        "a second in, the item's arrays read the ball's landing on the slab, and no landing from 60 m"
+    );
+}
+
 // #860: on a presented piece that declares rewind, back (← or Page Up) is the reader's: a rewind
 // to the stop before. The frames after it fold the current branch, with what the closed one saw.
 

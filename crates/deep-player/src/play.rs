@@ -1229,7 +1229,7 @@ mod tests {
         );
     }
 
-    fn game_hash_after_a_second_of_a_ball_dropped_from(height: f64) -> Value {
+    fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
         let sealed: &'static Sealed =
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
@@ -1256,17 +1256,28 @@ mod tests {
                                     "pose": {"pos": [0, height, 0]}}}}}});
         let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
         played.frame(FLICKS);
-        played.probe()["step_hash"]["game"].clone()
+        Value::Object(played.probe())
     }
 
     #[test]
     fn a_logic_item_steps_on_the_occurrences_of_the_world_it_reads() {
-        let landed = game_hash_after_a_second_of_a_ball_dropped_from(0.6);
-        let falling = game_hash_after_a_second_of_a_ball_dropped_from(60.0);
+        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["step_hash"]["game"];
+        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["step_hash"]["game"];
         assert!(landed.is_string(), "the item has a step hash: {landed}");
         assert_ne!(
             landed, falling,
             "the item that read the ball's landing steps on to another state than the one that read nothing"
+        );
+    }
+
+    #[test]
+    fn a_logic_items_values_read_the_occurrences_of_the_world_it_reads() {
+        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["values"]["game.won"];
+        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["values"]["game.won"];
+        assert_eq!(
+            (landed, falling),
+            (&json!(1), &json!(0)),
+            "the item's values read the ball's landing on the slab a second in, and no landing from 60 m"
         );
     }
 }
