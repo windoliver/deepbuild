@@ -1,0 +1,100 @@
+Base commit 4b6ea49f6a, the reference Mac, one run of the suite as written:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/5832 --no-file-parallelism
+The 3 failed are the criteria (AC1, AC2, AC3), each reading the empty-world play; the 3 passed are their planted
+twins (each file's "planted twin" test), whose judges fail the planted values as README.md says.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/ecstatic-sinoussi-055a78/agent-ab79c80df0655b3ef/tests/acceptance/5832
+
+ ❯ breakout-bricks.test.ts (2 tests | 1 failed) 41504ms
+   ❯ AC3 #5832.093445c5 physics_04_breakout's game.bricks in the web player, against the app's logic call on the same track (2)
+     × AC3 #5832.093445c5 physics_04_breakout in the web player on its bot's recorded track: probe().values["game.bricks"] at steps 300 and 600 equals game.bricks at those steps in the app's logic call on the same track 41468ms
+ ❯ web-won.test.ts (2 tests | 1 failed) 9881ms
+   ❯ AC1 #5832.1c8f4495 game.won in the web player, one second into a drop onto a slab (2)
+     × AC1 #5832.1c8f4495 one second in, probe().values["game.won"] is 1 for a drop from 0.6 m and 0 for a drop from 60 m 9830ms
+ ❯ app-won.test.ts (2 tests | 1 failed) 5235ms
+   ❯ AC2 #5832.41b7133e game.won in the app's frame at 1 s, against its logic call (2)
+     × AC2 #5832.41b7133e presented in the app and framed at 1 s, game.won reads 1 for the drop from 0.6 m and 0 for the drop from 60 m, each equal to game.won at step 60 of the app's logic call 5192ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  app-won.test.ts > AC2 #5832.41b7133e game.won in the app's frame at 1 s, against its logic call > AC2 #5832.41b7133e presented in the app and framed at 1 s, game.won reads 1 for the drop from 0.6 m and 0 for the drop from 60 m, each equal to game.won at step 60 of the app's logic call
+AssertionError: game.won in the app's frame at 1 s of each drop:
+  the drop from 0.6 m: the app's frame at 1 s reads game.won 0, the issue's 1
+  the drop from 0.6 m: the app's frame at 1 s reads game.won 0, the app's logic call [1] at step 60: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the drop from 0.6 m: the app's frame at 1 s reads game.won 0, the issue's 1",
++   "the drop from 0.6 m: the app's frame at 1 s reads game.won 0, the app's logic call [1] at step 60",
++ ]
+
+ ❯ none ../945/helpers.ts:62:107
+     60| }
+     61| export function none(failures: readonly string[], what: string): void {
+     62|   expect(failures.map(homeAsTilde), `${what}:\n  ${failures.slice(0, 4…
+       |                                                                                                           ^
+     63| }
+     64| export function failsNaming(failures: readonly string[], named: readon…
+ ❯ app-won.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  breakout-bricks.test.ts > AC3 #5832.093445c5 physics_04_breakout's game.bricks in the web player, against the app's logic call on the same track > AC3 #5832.093445c5 physics_04_breakout in the web player on its bot's recorded track: probe().values["game.bricks"] at steps 300 and 600 equals game.bricks at those steps in the app's logic call on the same track
+AssertionError: game.bricks at steps 300 and 600:
+  physics_04_breakout at step 300: probe().values["game.bricks"] is 8 in the web player, game.bricks [6] in the app's logic call
+  physics_04_breakout at step 600: probe().values["game.bricks"] is 8 in the web player, game.bricks [3] in the app's logic call: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "physics_04_breakout at step 300: probe().values[\"game.bricks\"] is 8 in the web player, game.bricks [6] in the app's logic call",
++   "physics_04_breakout at step 600: probe().values[\"game.bricks\"] is 8 in the web player, game.bricks [3] in the app's logic call",
++ ]
+
+ ❯ none ../945/helpers.ts:62:107
+     60| }
+     61| export function none(failures: readonly string[], what: string): void {
+     62|   expect(failures.map(homeAsTilde), `${what}:\n  ${failures.slice(0, 4…
+       |                                                                                                           ^
+     63| }
+     64| export function failsNaming(failures: readonly string[], named: readon…
+ ❯ breakout-bricks.test.ts:23:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  web-won.test.ts > AC1 #5832.1c8f4495 game.won in the web player, one second into a drop onto a slab > AC1 #5832.1c8f4495 one second in, probe().values["game.won"] is 1 for a drop from 0.6 m and 0 for a drop from 60 m
+AssertionError: game.won one second into each drop, in the web player:
+  the drop from 0.6 m: one second in, probe().values["game.won"] is 0 in the web player, the issue's 1: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the drop from 0.6 m: one second in, probe().values[\"game.won\"] is 0 in the web player, the issue's 1",
++ ]
+
+ ❯ none ../945/helpers.ts:62:107
+     60| }
+     61| export function none(failures: readonly string[], what: string): void {
+     62|   expect(failures.map(homeAsTilde), `${what}:\n  ${failures.slice(0, 4…
+       |                                                                                                           ^
+     63| }
+     64| export function failsNaming(failures: readonly string[], named: readon…
+ ❯ web-won.test.ts:24:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed | 3 passed (6)
+   Start at  22:43:57
+   Duration  57.45s (tests 100%)
+
+exit status 1

@@ -541,7 +541,14 @@ impl Hub<'_> {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
         };
-        let doc = self.sourced(doc).into_owned();
+        let mut doc = self.sourced(doc).into_owned();
+        if !b.track.is_empty() && deep_play::fires::any(&doc) {
+            let mut fired = doc.clone();
+            if let Err(i) = self.bake_until_rows_settle(&mut fired, &b.track) {
+                return json!({"ok": false, "issues": [i.to_json()]});
+            }
+            doc["logic_fires"] = fired["logic_fires"].take();
+        }
         let Some(world) = doc.pointer(&format!("/worlds/{}", b.world)) else {
             return json!({"ok": false, "code": "ref_unresolved", "path": format!("worlds/{}", b.world)});
         };
