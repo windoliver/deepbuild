@@ -1,3 +1,4 @@
+use super::accessor::{accessor_rows, numbers};
 use super::*;
 use serde_json::json;
 
@@ -58,7 +59,7 @@ fn a_glb_node_reads_to_its_mesh_by_index_and_by_name() {
 #[test]
 fn a_byte_stride_under_its_element_is_refused() {
     let view = json!({"byteStride": 0});
-    let rows = accessor_rows(&json!({}), &view, &[0; 12], 100_000, 3, 5126, 4, false);
+    let rows = accessor_rows::<f64, 3>(&json!({}), &view, &[0; 12], 100_000, 5126, 4, false, |v| v);
     assert!(rows.is_err());
 }
 
@@ -85,7 +86,7 @@ fn an_accessor_refused_for_its_rows_or_its_stride_is_named_with_the_number_and_i
 #[test]
 fn a_buffer_view_past_its_buffer_is_refused() {
     let view = json!({"byteOffset": u64::MAX, "byteLength": 12});
-    let rows = accessor_rows(&json!({}), &view, &[0; 24], 1, 3, 5126, 4, false);
+    let rows = accessor_rows::<f64, 3>(&json!({}), &view, &[0; 24], 1, 5126, 4, false, |v| v);
     assert!(rows.is_err());
 }
 

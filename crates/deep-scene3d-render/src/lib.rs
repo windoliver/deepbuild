@@ -119,7 +119,7 @@ pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, D
 use crate::env::f16_to_f32;
 pub(crate) use crate::forward_draw::draw_pipeline;
 use crate::lights_bind::lights_bind;
-pub use crate::mesh::{geometry, tangents_derived, vertices};
+pub use crate::mesh::{geometry, tangents_derived, vertices, vertices_packed};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
@@ -3352,7 +3352,7 @@ impl Renderer {
                     self.sways.add(device, shape, m, &v, &mesh.vertices);
                     mesh
                 }
-                None => Mesh::of(device, m),
+                None => Mesh::of(device, shape, m),
             };
             let bytes = mesh.bytes();
             self.meshes.insert(shape, mesh, bytes);
