@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5816/keeps.test.ts › #5816 criterion 2: the other relations keep their results and a shown frame keeps its pixel hash › AC2 #5816.fab85d87: the frames the app shows of the light-level and exposure-doubles fixtures keep their pixel hash",
+      "note": "",
+      "reason": "retired by the owner's call on #5816 (2026-12-15): bloom's first downsample now weighs each tap by its exposed luminance, so a frame with bloom at an exposure scale other than 1 takes a new pixel hash, and AC2 was amended to allow it. This test pins the shown frames of light-level's two sides, both bloom frames at exposure scales 0.0065 and 0.65; run once more on the work, it fails on exactly those two and holds exposure-doubles' frames. tests/acceptance/5816-redraft-ac2/ is its test under the amended wording: it pins every shown frame without bloom or with bloom at exposure scale 1, and a planted bloom without the Karis average fails it",
+      "approval": "#5816, the owner's call on 2026-12-15, answering \"Fix bloom here (Recommended)\": the Karis weights use exposed luminance in this PR, AC2 is amended so bloom frames at an exposure other than 1 get new pixel hashes, and AC2's blind test gets a redraft under that reading",
+      "redraft": "tests/acceptance/5816-redraft-ac2/",
+      "retired": true
+    }
+  ]
+}
