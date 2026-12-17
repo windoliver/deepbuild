@@ -134,6 +134,9 @@ pub(super) fn read(view: &crate::record::View, kind: Kind, opened: Option<&str>)
             if crate::plain::planted("session-page-line-pr") {
                 details.push(crate::plain::PLANTED_PR_LINE.to_owned());
             }
+            if crate::plain::planted("session-page-line-attempt") {
+                details.push(crate::plain::PLANTED_ATTEMPT_LINE.to_owned());
+            }
             details
         }
         _ => Vec::new(),

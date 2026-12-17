@@ -101,5 +101,12 @@
       "count": 1,
       "why": "PLANTED_NOW, the planted importer fault a process runs with, set once by gltf::plant from deep-gpu's and the mesh probe's planted switch, which #435's blind tests set to prove their checks fail; unset in every other process, and no frame draws it. The owner accepted it on 2026-12-10: \"Accept the static\"."
     }
+  ],
+  "crates/deep-text/src/shape.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "FONT_COLLECTIONS, how many shapers, each with its own font collection, the process has built: Shaper::new adds one and only deep-show's hub call font_collections reads it, so #2658's AC4 can count the shapers a presented revision builds in every crate. No shaping, layout, frame or check result reads it, so it carries no state between runs. The owner accepted it on 2026-12-16, answering \"Accept deep-text's FONT_COLLECTIONS counter in the canvas lint's accepted list?\" in the #4285 session: \"Accept it\"."
+    }
   ]
 }

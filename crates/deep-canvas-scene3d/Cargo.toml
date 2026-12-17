@@ -41,9 +41,33 @@ name = "acceptance_4868_compiles"
 path = "../../tests/acceptance/4868/compiles.rs"
 
 [[test]]
-name = "acceptance_5143_plays"
-path = "../../tests/acceptance/5143/plays.rs"
-
-[[test]]
 name = "acceptance_5510_pairs"
 path = "../../tests/acceptance/5510/pairs.rs"
+
+[[test]]
+name = "acceptance_5143_redraft_5889a_one_file"
+path = "../../tests/acceptance/5143-redraft-5889a/one_file.rs"
+
+[[test]]
+name = "acceptance_5143_redraft_5889b_played"
+path = "../../tests/acceptance/5143-redraft-5889b/played.rs"
+
+[[test]]
+name = "acceptance_5510_redraft_5889a_pairing"
+path = "../../tests/acceptance/5510-redraft-5889a/pairing.rs"
+
+[[test]]
+name = "acceptance_5510_redraft_5889b_stationary"
+path = "../../tests/acceptance/5510-redraft-5889b/stationary.rs"
+
+[[test]]
+name = "acceptance_5510_redraft_5889b_moving"
+path = "../../tests/acceptance/5510-redraft-5889b/moving.rs"
+
+[[test]]
+name = "acceptance_5510_redraft_5889b_ambiguous"
+path = "../../tests/acceptance/5510-redraft-5889b/ambiguous.rs"
+
+[[test]]
+name = "acceptance_5510_redraft_5889b_real_conversion"
+path = "../../tests/acceptance/5510-redraft-5889b/real_conversion.rs"

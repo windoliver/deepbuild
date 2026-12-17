@@ -203,7 +203,7 @@
   },
   "media": {
     "version": "1.0.0",
-    "digest": "b5a34b2c9792f797f2f125212e9cb8ef747bd5499af536d4e7b3c5aaaf856103",
+    "digest": "b42892bf9b0becb426e8e856083d7c110e14750bbabe04313e046ade3ad12c4e",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

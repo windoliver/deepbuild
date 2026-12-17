@@ -289,13 +289,7 @@ impl Device {
         let mut name = String::from("noop");
         let mut info = None;
         let (device, queue) = match backend {
-            Backend::Noop => noop(&wgpu::DeviceDescriptor {
-                required_limits: wgpu::Limits {
-                    max_bind_groups: 5,
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
+            Backend::Noop => noop(&wgpu::DeviceDescriptor::default()),
             Backend::Gpu => {
                 let choice = choice.ok_or("no GPU adapter")?;
                 let adapter = &choice.raw;
@@ -311,9 +305,6 @@ impl Device {
                     required_limits: wgpu::Limits {
                         max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
                         max_buffer_size: limits.max_buffer_size,
-                        // A culled element's vertex stage reads its record from a group of its
-                        // own, the fifth (#484).
-                        max_bind_groups: limits.max_bind_groups,
                         max_sampled_textures_per_shader_stage:
                             limits.max_sampled_textures_per_shader_stage,
                         max_storage_buffers_per_shader_stage:

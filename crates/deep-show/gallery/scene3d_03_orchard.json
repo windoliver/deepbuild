@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Orchard: water the tree until four apples ripen",
+  "description": "Press Water to pour a ribbon of water from the can onto the tree. Each watering at least a second after the last grows the tree and sets an apple in a logic-fed instancer, and a bar over each apple fills as it ripens. Four ripe apples win.",
+  "size": [320, 180],
+  "seed": 3,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "water": {"kind": "press", "class": "document", "role": "button", "label": "Water", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0.4, 2.4, 6.4], "target": [0, 1.5, 0], "fov": 56, "near": 0.1, "far": 100}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.3, 0.5, 0.85, 1], "low": [0.75, 0.82, 0.9, 1], "ambient_top": [0.55, 0.62, 0.75], "ambient_low": [0.3, 0.32, 0.25]}},
+    "sun": {"id": "sun", "kind": "light.sun@1", "name": "Sun", "order": "a02", "params": {"illuminance": 3, "shadow": true}, "at": {"rot": [-45, -30, 0]}},
+    "grass": {"id": "grass", "kind": "material@1", "name": "Grass", "order": "a03", "params": {"base_color": [0.3, 0.5, 0.2, 1], "roughness": 1}},
+    "bark": {"id": "bark", "kind": "material@1", "name": "Bark", "order": "a04", "params": {"base_color": [0.4, 0.28, 0.18, 1], "roughness": 1}},
+    "leaf": {"id": "leaf", "kind": "material@1", "name": "Leaf", "order": "a041", "params": {"base_color": [0.22, 0.45, 0.16, 1], "roughness": 0.9}},
+    "apple_m": {"id": "apple_m", "kind": "material@1", "name": "Apple", "order": "a05", "params": {"base_color": [0.8, 0.1, 0.08, 1], "roughness": 0.4}},
+    "tin": {"id": "tin", "kind": "material@1", "name": "Tin", "order": "a06", "params": {"base_color": [0.45, 0.6, 0.62, 1], "metallic": 0.6, "roughness": 0.4}},
+    "water_m": {"id": "water_m", "kind": "material@1", "name": "Water", "order": "a07", "params": {"base_color": [0.35, 0.6, 0.9, 1], "roughness": 0.1}},
+    "meadow": {"id": "meadow", "kind": "surface@1", "name": "Meadow", "order": "a08", "material": "grass", "params": {"fn": {"x": "u", "y": "0.15 * sin(0.7 * u) * cos(0.5 * v) - 0.05", "z": "v"}, "u": [-12, 12], "v": [-10, 5], "max": [64, 40]}},
+    "tree": {"id": "tree", "kind": "tree@1", "name": "Apple tree", "order": "a09", "material": "bark", "materials": {"leaves": "leaf"}, "params": {"seed": 4, "levels": 4, "length": 1.3, "radius": 0.1, "split": 3, "angle": 36, "leaves": {"per_twig": 8, "size": 0.2}}, "at": {"scale": [0.8, 0.8, 0.8]}},
+    "apple": {"id": "apple", "kind": "mark.sphere@1", "name": "Apple", "order": "a10", "visible": false, "material": "apple_m", "params": {"size": [0.2, 0.2, 0.2]}},
+    "apples": {"id": "apples", "kind": "instance@1", "name": "Apples", "order": "a11", "params": {"of": ["apple"], "live": {"array": "game.live", "as": "bool"}, "gen": {"array": "game.gen", "as": "u32"}, "pos": {"array": "game.pos", "as": "f32"}}},
+    "ripeness": {"id": "ripeness", "kind": "mark.bar@1", "name": "Ripeness", "order": "a12", "params": {"anchor": "apples", "fill": {"array": "game.ripe", "as": "f64"}, "role": "term_green"}},
+    "can": {"id": "can", "kind": "mark.cylinder@1", "name": "Watering can", "order": "a13", "material": "tin", "params": {"size": [0.4, 0.4, 0.4]}, "at": {"pos": [-1.7, 0.2, 0.8]}},
+    "spout": {"id": "spout", "kind": "mark.cylinder@1", "name": "Spout", "order": "a14", "material": "tin", "params": {"size": [0.06, 0.5, 0.06]}, "at": {"pos": [-1.35, 0.5, 0.8], "rot": [0, 0, -50]}},
+    "stream": {"id": "stream", "kind": "mesh.ribbon@1", "name": "Stream", "order": "a15", "material": "water_m", "params": {"from": "spout", "to": "tree", "value": 0, "scale": 0.08, "profile": "round", "dash": {"length": 0.12, "speed": 1.5}}},
+    "cloud_a": {"id": "cloud_a", "kind": "puff@1", "name": "Cloud", "order": "a16", "params": {"radius": 1.2, "density": 0.6, "seed": 11}, "at": {"pos": [-3.5, 3.7, -6]}},
+    "cloud_b": {"id": "cloud_b", "kind": "puff@1", "name": "Cloud", "order": "a17", "params": {"radius": 1.5, "density": 0.55, "seed": 12}, "at": {"pos": [3.2, 4, -7]}},
+    "cloud_c": {"id": "cloud_c", "kind": "puff@1", "name": "Cloud", "order": "a18", "params": {"radius": 1, "density": 0.6, "seed": 13}, "at": {"pos": [0.3, 4.4, -8]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "fb605aa5a42ff20f00b64d6014235b89d35b5b419f1157b01205232793dcbf9e", "reads": ["water"], "writes": {"grow": {"type": "f64"}, "flow": {"type": "f64"}, "live": {"type": "bool", "count": 4}, "gen": {"type": "i32", "count": 4}, "pos": {"type": "vec3", "count": 4}, "ripe": {"type": "f64", "count": 4}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "pour": {"target": "items/stream/params/value", "expr": "f", "vars": {"f": "game.flow"}},
+    "grow_x": {"target": "items/tree/at/scale/0", "expr": "0.8 + 0.2 * g", "vars": {"g": "game.grow"}},
+    "grow_y": {"target": "items/tree/at/scale/1", "expr": "0.8 + 0.2 * g", "vars": {"g": "game.grow"}},
+    "grow_z": {"target": "items/tree/at/scale/2", "expr": "0.8 + 0.2 * g", "vars": {"g": "game.grow"}}
+  },
+  "assets": {"game_program": {"sha256": "fb605aa5a42ff20f00b64d6014235b89d35b5b419f1157b01205232793dcbf9e", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

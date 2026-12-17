@@ -1,0 +1,15 @@
+pub(super) const TARGETS: [&str; 13] = [
+    "linear",
+    "ids",
+    "pre_tone",
+    "pre_curve",
+    "backdrop",
+    "depth",
+    "reflection",
+    "foam",
+    "normal",
+    "reflection_hit",
+    "coc",
+    "checks",
+    "velocity",
+];

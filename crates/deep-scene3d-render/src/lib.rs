@@ -3628,11 +3628,7 @@ impl Renderer {
                 ))
             })
             .collect();
-        let binds = [
-            self.frame_bind.clone(),
-            self.lights_bind.clone(),
-            self.ao.shade().clone(),
-        ];
+        let binds = [self.frame_bind.clone(), self.lights_bind.clone()];
         self.normal_frame = self.core.normal.is_some().then(|| {
             let skip = self.planted.instances_skip_normal;
             let winding = !self.planted.winding_ignores_determinant;
@@ -3665,11 +3661,10 @@ impl Renderer {
             });
             targets::NormalFrame {
                 pipe: (self.core).normal_pipe(device, &self.scene_module, &self.row_groups),
-                shown: (self.core).shown_bind(&device.device, &self.row_groups, &depth),
                 binds: [
                     self.frame_bind.clone(),
                     self.lights_bind.clone(),
-                    self.ao.shade().clone(),
+                    (self.core).shown_bind(&device.device, &self.row_groups, &depth),
                     self.maps.by_index(0).clone(),
                 ],
                 instances,
@@ -4035,7 +4030,7 @@ impl Renderer {
         let d = &device.device;
         if self.rows.is_none() {
             let records = cull::records(d);
-            let [frame, lights, ao, maps] = &self.row_groups;
+            let [frame, lights, _, maps] = &self.row_groups;
             let group = |groups: &[Option<&wgpu::BindGroupLayout>]| {
                 d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("scene3d rows"),
@@ -4046,11 +4041,10 @@ impl Renderer {
             let layout = group(&[
                 Some(frame),
                 Some(lights),
-                Some(ao),
+                Some(&self.ao.shade_and_records_layout),
                 Some(maps),
-                Some(&records),
             ]);
-            let shadow_layout = group(&[Some(frame), None, None, None, Some(&records)]);
+            let shadow_layout = group(&[Some(frame), None, Some(&records)]);
             let (samples, module) = (self.families.samples, &self.scene_module);
             let layouts = [&layout, &shadow_layout];
             let linear = self.families.linear;
@@ -4281,7 +4275,7 @@ impl Renderer {
                 pass.set_bind_group(0, &frame, &[]);
                 for (faces, (vertices, indices, records, rows, args)) in &occluders {
                     pass.uses(&*pipelines[*faces]);
-                    pass.set_bind_group(4, records, &[]);
+                    pass.set_bind_group(2, records, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
                     pass.set_vertex_buffer(1, rows.slice(..));
                     pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -5261,6 +5255,19 @@ impl Renderer {
             }
             cycle::turn(device, layer, key.3, set.cull.as_ref());
         }
+        let generation = self.ao.generation;
+        for c in batch
+            .solids
+            .values_mut()
+            .filter_map(|set| set.cull.as_mut())
+        {
+            if c.ao_shaded.as_ref().is_none_or(|(at, _)| *at != generation) {
+                let records = c.record_bindings();
+                let shaded =
+                    deep_gpu::alloc::outside(|| self.ao.shade_and_records(&device.device, records));
+                c.ao_shaded = Some((generation, shaded));
+            }
+        }
         for (item, slots) in fed_uploads {
             self.counts
                 .element_uploads
@@ -5706,21 +5713,23 @@ impl Renderer {
             // GPU wrote (#484).
             let culled = set.cull.as_ref().and_then(|c| {
                 let rows = self.rows.as_ref()?;
-                Some((c, c.views[cull::CAMERA].as_ref()?, rows))
+                let (_, shaded) = c.ao_shaded.as_ref()?;
+                Some((shaded, c.views[cull::CAMERA].as_ref()?, rows))
             });
-            if let Some((c, view, rows)) = culled {
+            if let Some((shaded, view, rows)) = culled {
                 enc.uses(match (&rows.cut, self.capped, *maps >> CULL_SHIFT) {
                     (Some(cut), true, _) => cut,
                     (_, _, 1) => &*rows.culled[0],
                     (_, _, 2) => &*rows.culled[1],
                     _ => &*rows.opaque,
                 });
+                enc.set_bind_group(2, shaded, &[]);
                 enc.set_bind_group(3, self.maps.by_index(index), &[]);
-                enc.set_bind_group(4, &c.records, &[]);
                 enc.set_vertex_buffer(0, mesh.vertices.slice(..));
                 enc.set_vertex_buffer(1, view.rows.slice(..));
                 enc.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                 enc.draw_indexed_indirect(&view.args, 0);
+                enc.set_bind_group(2, self.ao.shade(), &[]);
                 continue;
             }
             match (self.materials.get(op), self.op_binds.get(&(*op, index))) {
@@ -6235,7 +6244,7 @@ impl Renderer {
                 if let Some(pipeline) = &row_pipeline {
                     pass.uses(&**pipeline);
                     for (vertices, indices, records, rows, args) in &rows {
-                        pass.set_bind_group(4, records, &[]);
+                        pass.set_bind_group(2, records, &[]);
                         pass.set_vertex_buffer(0, vertices.slice(..));
                         pass.set_vertex_buffer(1, rows.slice(..));
                         pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);

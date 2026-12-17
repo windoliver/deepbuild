@@ -7,6 +7,8 @@
 
 pub mod access;
 #[cfg(feature = "logic")]
+pub mod beside;
+#[cfg(feature = "logic")]
 pub mod cast;
 #[cfg(feature = "physics")]
 pub mod derive;

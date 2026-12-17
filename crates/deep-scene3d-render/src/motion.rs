@@ -628,6 +628,7 @@ impl MotionPass {
 
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
     /// from `meshes`; `None` when the scene doesn't blur by velocity.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         device: &Device,
@@ -953,7 +954,6 @@ fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
 mod tests {
     use serde_json::json;
 
-    use super::still_motion;
     use crate::tests::{orbiting_camera, played, stamped};
 
     /// Motion blur by velocity (#419) and the core's velocity target (#431) bind what the first
@@ -977,7 +977,7 @@ mod tests {
         ] {
             let frames = played(&doc, None, |renderer, scene| {
                 if blur {
-                    scene.motion = Some(std::sync::Arc::new(still_motion(scene)));
+                    scene.motion = Some(std::sync::Arc::new(super::still_motion(scene)));
                 }
                 renderer.core.want.velocity = target;
             });
