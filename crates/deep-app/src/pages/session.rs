@@ -12,7 +12,7 @@ impl Shipped {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let (session, task, state) = first(&record);
+        let (session, task, state) = first(record);
         let mine = record
             .open
             .iter()
