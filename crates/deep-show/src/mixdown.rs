@@ -346,6 +346,8 @@ impl Hub<'_> {
 
     /// A media document's mix: its strips, buses, processors and emitters.
     pub(crate) fn mix_of(&mut self, d: &Value) -> Result<Mix, Value> {
+        let folded = doc::with_strip_items(d);
+        let d = folded.as_ref();
         // #204: a synth's params read logic's baked outputs, so the live path bakes logic as
         // media_mix and export do.
         if synth::holds_synth(d) && d.get("arrays").is_none() {
@@ -363,6 +365,8 @@ impl Hub<'_> {
         &mut self,
         d: &Value,
     ) -> Result<(Mix, Map<String, Value>, spawn::twins::Planning), Value> {
+        let folded = doc::with_strip_items(d);
+        let d = folded.as_ref();
         // #155: generator sources play the assets their jobs made, or the mix is BLOCKED.
         let resolved;
         let d = if Hub::has_generator(d) {

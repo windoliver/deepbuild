@@ -1,0 +1,20 @@
+{
+  "issue": 1073,
+  "criterion": "#1073.8d08aa3a",
+  "verdict": "looks_right",
+  "who": "The #1073 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-17T01:03:03Z",
+  "maker": {
+    "agent": "the #1073 session"
+  },
+  "screenshots": {
+    "media_01_bell.png": "66fe246d42eb9a1fd7dcc6c7745d4dad0efb311d57e97d27d88555688ea3f639",
+    "media_02_beat.png": "eee420724e781ea34edb177c282fb4ae7ab44b4f6ec5c970fa20248256757bd1",
+    "media_03_echo.png": "4699687ec343c7fa3283c826a562b5b0b64f3b07a2f3a10706c082ceea9cd2d5",
+    "media_04_go.png": "c4533b0694979dbdd1e077f696f117e85d658b900cc4c5430e6a3383b0787f3b"
+  },
+  "recordings": {
+    "media_01_bell.webm": "c2027d0f3746b5a8d5caaae8351c97830e3bc5463b19a00fa383d505a7822914"
+  },
+  "note": "The stills and film of the check run pushed to refs/evidence/1073 at f0a1c8ea98, listed in docs/evidence/1073/media.json. Each still shows its example won at its golden step: every lamp lit under the bell, the beat's bar full of hits with no misses, four echoes caught between the canyon walls, and the runner at the lane's end under three lit lights. The film plays the bell from its link to the end: silent until the first press, a chime from each of the five presses at 1, 1.8, 2.6, 3.4 and 4.2 s, a lamp lighting with each, the last chime ringing out by 5.8 s."
+}

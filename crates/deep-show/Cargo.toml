@@ -328,6 +328,7 @@ test-motion-ladder-kind = []
 test-physics-ladder-kind = []
 test-effects-ladder-kind = []
 test-net-ladder-kind = []
+test-media-ladder-kind = []
 test-scene3d-ladder-kind = []
 test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted

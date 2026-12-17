@@ -190,6 +190,7 @@
 {"list":"media.strip@1.fade_in.curve","closed":"determinism","reopens_if":"a fade needs a curve none of the three draws","instead":"a gain channel keyed by hand"},
 {"list":"media.strip@1.fade_out.curve","closed":"determinism","reopens_if":"a fade needs a curve none of the three draws","instead":"a gain channel keyed by hand"},
 {"list":"media.strip@1.rate.ramp.shape","closed":"interval_forms","reopens_if":"a rate ramp needs a shape whose source time has a closed form we pin","instead":"a run of linear ramps"},
+{"list":"media.strip@1.start_on.each","closed":"determinism","reopens_if":"a strip needs starting on a control by a rule other than each entry or each change","instead":"a spawn on a logic item's occurrences"},
 {"list":"mesh.asset@1.shade","closed":"determinism","reopens_if":"a surface needs normals none of smooth, flat or by-angle gives","instead":"a `mod.normals@1` step on the item's modifier stack"},
 {"list":"mesh.ribbon@1.dash","closed":"determinism","reopens_if":"never: a ribbon without dashes says `none`","instead":"nothing"},
 {"list":"mesh.ribbon@1.profile","closed":"determinism","reopens_if":"a ribbon needs a section neither flat nor round","instead":"nothing"},
