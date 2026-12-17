@@ -56,6 +56,8 @@ pub struct Draw {
     #[cfg(feature = "full")]
     pictures: Maps,
     #[cfg(feature = "full")]
+    images: Maps,
+    #[cfg(feature = "full")]
     overlay: Option<Overlay>,
     #[cfg(feature = "full")]
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
@@ -86,6 +88,8 @@ impl Draw {
             labels: Labels::new(),
             #[cfg(feature = "full")]
             pictures: Maps::new(),
+            #[cfg(feature = "full")]
+            images: Maps::new(),
             #[cfg(feature = "full")]
             overlay: None,
             #[cfg(feature = "full")]
@@ -251,6 +255,29 @@ impl Draw {
     }
 
     #[cfg(feature = "full")]
+    fn ready_images(&mut self, scene: &Scene) {
+        use deep_codecs::maps::{ready, Blocks, Role};
+        for image in scene.layers.iter().flat_map(|l| &l.images) {
+            if image.asset.is_empty() || self.images.contains_key(&image.asset) {
+                continue;
+            }
+            let read = deep_images::hash_of(&image.asset).and_then(|h| self.store.read(&h).ok());
+            let Some(made) =
+                read.and_then(|bytes| ready(&bytes, Role::Color, None, Blocks::None, false).ok())
+            else {
+                continue;
+            };
+            let texels = Texels {
+                format: made.format.into(),
+                size: made.size,
+                mips: made.mips,
+                data: Arc::new(made.data),
+            };
+            self.images.insert(image.asset.clone(), Arc::new(texels));
+        }
+    }
+
+    #[cfg(feature = "full")]
     fn overlay(
         &mut self,
         p: &Played,
@@ -362,9 +389,11 @@ impl Draw {
             None => self.evaluated(p, &shown, px)?,
         };
         self.paint_pictures(p, &mut scene)?;
+        self.ready_images(&scene);
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
-            if let Some(t) = maps.get(&map).or_else(|| maps.get(&of.sha)) {
+            let held = maps.get(&map).or_else(|| maps.get(&of.sha));
+            if let Some(t) = held.or_else(|| self.images.get(&map)) {
                 scene.texels.insert(map, t.clone());
             }
         }

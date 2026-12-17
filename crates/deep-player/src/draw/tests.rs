@@ -9,6 +9,7 @@ use crate::play::{sha256_hex, Played, FLICKS};
 const MAP: &[u8] = include_bytes!("../../../deep-canvas-scene3d/fixtures/pillow-16-bit-33x17.png");
 const OVERLAY_FRAME: &str =
     include_str!("../../../../tests/acceptance/3807/fixtures/overlay-frame.json");
+const CLEAR_RIGHT_HALF: &[u8] = include_bytes!("../../fixtures/clear-right-half-4x4.png");
 const WIDE: usize = 640;
 const HIGH: usize = 480;
 const COLS: usize = 33;
@@ -178,6 +179,46 @@ fn an_overlay_frame_whose_anchor_is_behind_the_camera_draws_nothing() {
     let (origin, over) = &drawn[0];
     let opaque = over.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
     assert_eq!((*origin, opaque), (None, 0));
+}
+
+#[test]
+fn an_image_marks_clear_pixels_reach_the_renderer_clear_and_not_as_its_white_stand_in() {
+    let store = Arc::new(deep_images::Store::memory());
+    store.hold(CLEAR_RIGHT_HALF.to_vec());
+    let sha = sha256_hex(CLEAR_RIGHT_HALF);
+    let item = |order: &str, kind: &str, params: Value| json!({"id": order, "order": order, "kind": kind, "params": params});
+    let mut picture = item(
+        "a1",
+        "mark.image@1",
+        json!({"asset": sha, "alt": "Left half blue, right half clear", "size": [64, 64]}),
+    );
+    picture["at"] = json!({"pos": [0, 0, 0]});
+    let doc = json!({
+        "format": 1, "profile": "scene", "size": [160, 120], "camera": "a0",
+        "transport": {"span": "1s"}, "requires": {"modules": {"scene3d": "^1"}},
+        "assets": {"picture": {"sha256": sha, "license": {"id": "CC0-1.0",
+            "terms": "Public domain dedication.", "shareable": true, "credit": "deepbuild tests"}}},
+        "items": {
+            "a0": item("a0", "camera@1", json!({"projection": "perspective", "position": [0, 0, 4],
+                "target": [0, 0, 0], "fov": 40})),
+            "a1": picture,
+        }
+    });
+    let mut played = played(&doc, &store);
+    played.frame(0);
+    let mut draw = Draw::new(store);
+    let Frame::Scene(scene, _, _, _) = draw.frame(&played, [160, 120], &Maps::new(), None) else {
+        panic!("a 3D frame");
+    };
+    let texels = scene.texels.get(&sha).unwrap_or_else(|| {
+        panic!("the picture has no texels, so the renderer draws its opaque white stand-in")
+    });
+    let at = |x: usize, y: usize| texels.data[(y * 4 + x) * 4..][..4].to_vec();
+    assert_eq!(
+        (texels.size, at(0, 1)[3], at(3, 1)[3]),
+        ([4, 4], 255, 0),
+        "the left half is opaque and the right half clear"
+    );
 }
 
 #[test]
