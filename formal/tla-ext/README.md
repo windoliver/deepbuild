@@ -106,3 +106,31 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 ```
 
 `TLC-RUN.txt` holds one run of each config. #4422 runs `formal/` in the release preflight.
+
+# SelfExtensionPrivilegeBoundary
+
+A TLA+ model of what an install may take over and of what a panel may read (`refuseUnapproved` in `packages/extension-host/src/approval.ts`, `admit` and `installNow` in `packages/extension-host/src/host.ts`, `raise` and `activate` in `packages/hub/src/extension-stage.ts`, `install` in `packages/hub/src/trusted-actions.ts`; the panel guest in `crates/deep-panel-runtime`), for #4477. Each behavior moves one of two parts:
+
+- `install`: an agent can swap the package's bytes between any two steps. The hub reads their digest, then shows what they ask for (the digest, what they replace and their publisher key), then you say yes or no, and an install may come at any point. `NoUnapprovedSlotHijack`: no check, job or package slot is taken by bytes whose card, with your yes, didn't name that slot. `NoSilentTofuBind`: a publisher key is trusted only if you said yes to a card that named it. `TrustedRingImmutable`: the ring stays the core's.
+- `panel`: a panel starts in the app's process and reads what its guest imports let it. `PanelSandboxIsolatedFromHome`: it never holds your `HOME`, `~/.deepbuild` or `~/.ssh`.
+
+An install the hub's own code starts for a package no agent wrote, outside any project, is not modeled: `deep install` is the one that reaches your machine, and it always shows the card.
+
+`SelfExtensionPrivilegeBoundary.cfg` is the fixed host. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `agent-replaces` | `installNow` takes over what `replaces` names with no approval (the base's) | `NoUnapprovedSlotHijack` |
+| `digest-alone` | the approval is held to the digest alone, so a card drawn from swapped bytes counts for the real ones | `NoSilentTofuBind` |
+| `silent-first-key` | the first signed install's key is trusted with no approval (the base's) | `NoSilentTofuBind` |
+| `ring-replaced` | `admit` doesn't refuse a piece of the trusted ring | `TrustedRingImmutable` |
+| `forwards-home` | the app hands the panel your `HOME` at its start | `PanelSandboxIsolatedFromHome` |
+| `guest-reads-files` | the panel's guest imports file reads | `PanelSandboxIsolatedFromHome` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config SelfExtensionPrivilegeBoundary.cfg SelfExtensionPrivilegeBoundary.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.

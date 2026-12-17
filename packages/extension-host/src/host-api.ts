@@ -71,11 +71,13 @@ export interface ActionListing {
   exposed: boolean;
   reason: string | null;
 }
+export interface Approval { id: string; version: string; digest: string; access: string[]; replaces: string[]; publisher_key: string | null }
 export interface InstallFrom {
   from: string;
   /** The agent session that built or changed it, or null when no agent wrote it. */
   builtBy: string | null;
   digest?: string;
+  approval?: Approval;
   /** A project's extension: the repo folder it comes with. */
   project?: string;
   /**

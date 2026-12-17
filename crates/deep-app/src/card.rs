@@ -30,6 +30,7 @@ mod refusal;
 use refusal::why;
 mod look;
 pub(crate) use look::look;
+#[path = "pages/ask.rs"]
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
 mod page_card;
