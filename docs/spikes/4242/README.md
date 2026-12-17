@@ -179,6 +179,9 @@ The same change reaches two more lines:
   which no world field sets; a sliding one's aren't." would end "; a sliding one's aren't, nor is one a gear or rack
   couples."
 
+The owner accepted these lines on Dec 16, 2026. The following task, filed from [`draft.md`](draft.md) as #5917,
+changes them with `caps()`.
+
 ## What isn't read
 
 - **No rack ran.** A rack couples a hinge's angle to a slider's position, the same coupling across two kinds of
