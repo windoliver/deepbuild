@@ -630,7 +630,7 @@ pub fn schema() -> Spec {
                 json!("fog"),
                 S,
                 json!("fog"),
-                json!("fog"),
+                json!("cloud"),
             ),
             p(
                 "shape",
@@ -703,7 +703,7 @@ pub fn schema() -> Spec {
                 Value::Null,
                 S,
                 Value::Null,
-                Value::Null,
+                json!("a".repeat(64)),
             ),
             p(
                 "dims",
@@ -711,8 +711,8 @@ pub fn schema() -> Spec {
                 "",
                 Value::Null,
                 S,
-                Value::Null,
-                Value::Null,
+                json!([4, 4, 4]),
+                json!([8, 8, 8]),
             ),
             p(
                 "dtype",
@@ -720,8 +720,8 @@ pub fn schema() -> Spec {
                 "",
                 Value::Null,
                 S,
-                Value::Null,
-                Value::Null,
+                json!("u8"),
+                json!("f32"),
             ),
             p(
                 "window",
@@ -729,8 +729,8 @@ pub fn schema() -> Spec {
                 "",
                 Value::Null,
                 S,
-                Value::Null,
-                Value::Null,
+                json!([0, 1]),
+                json!([0.25, 0.75]),
             ),
             p(
                 "ramp",
@@ -739,7 +739,7 @@ pub fn schema() -> Spec {
                 Value::Null,
                 S,
                 Value::Null,
-                Value::Null,
+                json!([{"at": 0, "role": "muted", "opacity": 0}, {"at": 1, "role": "accent", "opacity": 1}]),
             ),
             p(
                 "slice_planes",
@@ -747,8 +747,8 @@ pub fn schema() -> Spec {
                 "",
                 Value::Null,
                 S,
-                Value::Null,
-                Value::Null,
+                json!([]),
+                json!([{"normal": [1, 0, 0], "offset": 0}]),
             ),
             p(
                 "mode",
@@ -757,7 +757,7 @@ pub fn schema() -> Spec {
                 json!("composite"),
                 S,
                 json!("composite"),
-                json!("composite"),
+                json!("max"),
             ),
             p(
                 "fallback",
@@ -766,10 +766,11 @@ pub fn schema() -> Spec {
                 json!("none"),
                 S,
                 json!("none"),
-                json!("none"),
+                json!("puffs"),
             ),
         ],
         reads: None,
-        fixture: json!({"it": item("volume@1", json!({"kind": "fog", "size": [2, 2, 2], "density": 0.1}))}),
+        fixture: json!({"it": item("volume@1", json!({"kind": "fog", "size": [2, 2, 2], "density": 0.1})),
+                         "puffs": item("puff@1", json!({"radius": 1}))}),
     }
 }

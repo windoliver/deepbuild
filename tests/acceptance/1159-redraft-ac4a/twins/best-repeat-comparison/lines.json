@@ -1,0 +1,12 @@
+{
+  "packages/record/src/replay.ts": [
+    {
+      "find": [
+        "    return values.every((v): v is number => typeof v === 'number' && Number.isFinite(v)) ? mean(values) : null;"
+      ],
+      "wrong": [
+        "    return values.every((v): v is number => typeof v === 'number' && Number.isFinite(v)) ? Math.max(...values) : null;"
+      ]
+    }
+  ]
+}

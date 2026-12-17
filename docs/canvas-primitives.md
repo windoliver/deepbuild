@@ -1423,7 +1423,10 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `camera@1.near` | `auto` | closed: determinism | a near plane needs deriving by another rule than auto's, from the scene's bounds | a distance in m |
 | `camera@1.projection` | `perspective`, `orthographic`, `isometric` | closed: interval_forms | a shot needs a projection with a closed form the framing bound reads, beyond these three | a lens (`lens.focal_length`, `lens.sensor`) sets any perspective field of view; nothing draws a curved projection |
 | `camera@1.reduced_motion` | `hold` | closed: determinism | reduced motion needs a camera to do other than hold its move | nothing |
-| `camera@1.user.pivot` | `target`, `eye` | closed: determinism | a viewer's turn needs a pivot other than the target or the eye | set `target` to the point to turn about |
+| `camera@1.user.drag` | `turn`, `pan` | closed: determinism | a viewer's primary drag needs to do other than turn or pan the view | nothing |
+| `camera@1.user.move` | `orbit`, `walk`, `fly` | closed: determinism | a viewer needs to move other than by orbiting, walking on the floor or flying, such as riding a path | a shot or a game camera on the input track |
+| `camera@1.user.pan.on` | `view`, `ground` | closed: determinism | a pan needs to slide the target in a plane other than the view's or the ground's | nothing |
+| `camera@1.user.pivot` | `target`, `eye`, `orbit`, `free` | closed: determinism | a viewer's turn needs a pivot other than the target, the eye or a free turn about the target | set `target` to the point to turn about |
 | `camera@1.user.zoom_at` | `pointer`, `center` | closed: determinism | a zoom needs an anchor other than the pointer or the view's center | nothing |
 | `camera@1.yield.ease` | `in_out_cubic` | closed: interval_forms | a camera's ease back needs a curve other than in_out_cubic | `yield.ease_back` sets how long it takes |
 
@@ -1632,6 +1635,8 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `light.spot@1.power` | `from_file` | closed: determinism | a light's power needs reading from somewhere other than its distribution file | a power in lumens |
 | `light.spot@1.range` | `auto` | closed: determinism | a light's range needs deriving by another rule than auto's, from its power and the threshold | a distance in m |
 | `light.spot@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.sun@1.casters` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.sun@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
 | `light.sun@1.shadow_far` | `auto` | closed: determinism | a sun's shadow reach needs deriving by another rule than auto's | a distance in m |
 
 #### Field lists: `logic`
@@ -1649,7 +1654,6 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `look.finish@1.ao` | `none` | closed: determinism | never: none turns ambient occlusion off | its fields: radius, strength, samples, resolution, multi_bounce, specular |
 | `look.finish@1.bloom` | `none` | closed: determinism | never: none turns bloom off | its fields: intensity, radius, threshold, tint, dirt |
-| `look@1.edges` | `none` | closed: determinism | never: none turns ink edges off | its fields: role, width, angle |
 | `look.finish@1.tone_map` | `none`, `filmic`, `agx`, `neutral` | closed: ring | a look needs a tone curve none of the four draws, reviewed with the app | agx's `white` and `contrast` shape its curve, and `local` compresses a frame's range before the curve |
 
 #### Field lists: `mark`
@@ -1707,6 +1711,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `media.strip@1.fade_in.curve` | `linear`, `equal_power`, `exp` | closed: determinism | a fade needs a curve none of the three draws | a gain channel keyed by hand |
 | `media.strip@1.fade_out.curve` | `linear`, `equal_power`, `exp` | closed: determinism | a fade needs a curve none of the three draws | a gain channel keyed by hand |
 | `media.strip@1.rate.ramp.shape` | `linear`, `exp` | closed: interval_forms | a rate ramp needs a shape whose source time has a closed form we pin | a run of linear ramps |
+| `media.strip@1.start_on.each` | `entry`, `change` | closed: determinism | a strip needs starting on a control by a rule other than each entry or each change | a spawn on a logic item's occurrences |
 
 #### Field lists: `mesh`
 
@@ -1807,6 +1812,15 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `test.defaults@1.pace` | `slow`, `fast` | closed: record | never: a fixture kind of the core's test ring | nothing |
 
+#### Field lists: `text`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `text@1.align` | `start`, `center`, `end` | closed: determinism | never: a line lines up at its box's start, its center or its end | nothing |
+| `text@1.numerals` | `tabular` | closed: determinism | a text needs a numeral form other than the face's own or tabular, such as old-style | nothing |
+| `text@1.overflow` | `ellipsis`, `mask` | closed: determinism | a text past its lines needs to end other than with an ellipsis or a mask | `max_lines` with a shorter text |
+| `text@1.style` | `normal`, `italic` | closed: determinism | a text needs a slant other than upright or italic, such as oblique at an angle | a run's `style` |
+
 #### Field lists: `tree`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -1826,6 +1840,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `tube@1.uv0` | `natural`, `box`, `planar`, `cylinder`, `sphere` | closed: determinism | a texture needs a projection none of the five gives | an imported mesh's own uv0 |
 | `tube@1.uv0.cylinder.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every cylindrical projection | turn the item with `at.rot` |
 | `tube@1.uv0.planar.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every planar projection | turn the item with `at.rot` |
+
+#### Field lists: `ui`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `ui.scroll@1.h_mode` | `off`, `auto`, `show` | closed: determinism | a scroll needs a bar other than never, when its content passes its box, or always | nothing |
+| `ui.scroll@1.v_mode` | `off`, `auto`, `show` | closed: determinism | a scroll needs a bar other than never, when its content passes its box, or always | nothing |
 
 #### Field lists: `vector`
 
@@ -3972,6 +3993,7 @@ For: a film's simulated swarm, flock, particle cloud or trajectory that the agen
 | `arch.stair@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `arch.wall@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `arch.zone@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
+| `plan.sheet@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 
 **Lands:** R6
 
@@ -8582,10 +8604,13 @@ For: the test run that proved a change, replayed in a code-change film; a comman
 - `bus`; `enabled: expression`; `tags`
 - `cut.words@1 {recording: asset, keep: [word index range], search: ms = 200*, crossfade: {min: ms = 5*, max: ms = 40*}}` (a recipe that expands at check into strips, with matching picture strips for a recording with video) → `removed: [word index]`, `fragments: [{word, why}]`; its check `cut.heard {normalizer: normalizer@1}` reports `cut.word_lost {word, t}` and `cut.word_left {word, t}`
 - `at_stage: play | wait` (while a stage holds the timeline; default `play` for a strip that loops, `wait` otherwise)
+- `start_on: {control, each: entry | change}` (optional; a run of the strip from each matching entry's flick, as `start_on` starts a placement's)
 
 **Semantics:** Active over [start, start + (out − in) ÷ rate), with source time = in + (t − start) × rate; audio starts mid-block at the exact sample, with gain evaluated per sample. With its span set, a strip is active over [start, start + span) instead, and a looping strip's span runs to the transport's end unless set. A looping strip plays its source to the end of its loop region (the asset's loop points, or its whole length), then repeats the region until its span ends, where its fade_out ends. A strip that starts or stops anywhere but its source's own start or end fades over at least 5 ms on an equal-power curve, declared or not, so no edit clicks. On a track at most two strips overlap, each overlap carries exactly one transition, and a third is refused. A strip with `at_stage: play` runs on the clock (Marker: present mode): its source time counts the clock from where the timeline entered its span, so it plays on through a hold or a jump, and it stops when the timeline leaves its span. A video the camera, masks or callouts must reach plays as an image item instead (Image `image@1`: video frames), and its sound stays a strip. The evidence player is a two-track strip view: a journey's video opens at the step a check looked at (from the evidence's step times: the recorder chooses its key frames, so the decode worker starts at the key frame before the step's time and decodes forward, as it does in an MP4), and a call recording at the turn a check flagged, with captions. A `cut.words@1` recipe takes the words to keep by index in the recording's `words` bake, which the pinned transcriber and the aligner make when there's no script. Each cut moves to the quietest spot near it, then to the nearest zero crossing, never past the middle of a kept word, and each splice gets a crossfade shorter than the gap it covers; a kept fragment too short for its crossfades is reported, never dropped silently. A picture cut lands on a frame, with the sound in step. The source asset is untouched and the removed words stay listed, so a word comes back by a patch. `cut.heard` runs the pinned transcriber on the result: every kept word must be there in order and no removed word may be, a damaged word fails by name, and a transcriber that can't run makes it BLOCKED. Which words to cut stays the agent's call.
 
 As built (#1518): `cut.words@1` is an item kind of the media module, expanded at check like a cue list. Its params are `recording`, the name of an entry of `assets`; `keep`, a list whose entries are a word index or an inclusive `[first, last]`, counted from 0 in the words record, their union kept; `search` in ms (200); and `crossfade: {min, max}` in ms (5, 40). The host gives the module the recording's PCM as the decode worker reads it, every channel, and the records its asset lists in `attached`; the module reads the `bake.words` record whose `pcm_sha256` is that PCM's (SHA-256 of its interleaved f32 little-endian samples). With none, the item is refused with `cut.words_unbaked`, BLOCKED, naming the job to run first, `{job, analyzer, pcm_sha256, sample_rate, channels}`: `narration.transcript` on `whisper-cpp@1.9.5` (with `locale`, the document's or `en`) when no transcript of that PCM is attached, else `bake.words` on `charsiu-aligner@1.0.0` with the transcript's text as its `text` input (`text_sha256`); the PCM and the text are kept in the evidence store by hash for the job. A word index the record lacks, or a range whose first is after its last, is refused with `cut.keep_range`. Each run of consecutive kept words plays from a cut before its first word to a cut after its last, except at the recording's first word, which plays from the PCM's start, and its last, which plays to its end. A cut's raw point is the record's start of the word after it, or end of the word before it; it moves to the quietest spot within `search` of the raw point and between the middles (start + end over 2) of the words either side of it: the sample n where the channels' mean, squared and summed over twice `crossfade.max` of samples centred on n, is least, so the crossfade centred on the cut has half as much quiet again either side, the nearest the raw point among equals and the earlier of two as near; then to the nearest sample within those bounds at which the channels' mean is 0 or has the other sign from the sample before it, the earlier of two as near. A cut at sample n plays the samples before n on one side and from n on the other. Each run is a strip `<item>.s<k>` (k from 1, in order) in the document's `strips`: `{track: 0, src: {asset: <sha256>}, start, in, out, fade_in, fade_out}` in flicks, the fades `{length, curve: equal_power}`, each crossfade centred on its cut, so `in` is the cut less half its crossfade and `out` the cut plus half its own. A splice's crossfade is `crossfade.max` long, or half the gap from its cut-out to its cut-in where that is shorter, never under `crossfade.min`; a cut with no strip on its other side, at the recording's start or end, takes the same rule over the gap to the PCM's start or end; a strip that starts or ends at its source's own start or end has no fade there. The first strip starts at 0, and each next one starts its crossfade's length before the one before it ends. A run whose cut-out lies less than half its two crossfades after its cut-in is dropped, never played: each of its words is listed in `fragments` as `{word, text, why}`, `why` naming its length and its crossfades, and the cuts either side of it join as one splice. For a recording with a video stream, each strip has its picture: an `image@1` item `<item>.p<k>` of the same asset, `{asset, box: [0, 0, width, height] of the document's size, fit: contain, alt, frames: {start, in, rate: [1, 1]}}`, its `start` and `in` its strip's, so the picture keeps its sound's clock, shown by the channel `<item>.p<k>.shown` on `items/<item>.p<k>/visible` from the frame boundary (at the transport's `frame_rate`) nearest the splice before it to the one nearest the splice after it, the first from 0 and the last to its strip's end, or on to the document's end, holding the recording's last frame as a video does, when its strip plays to the recording's end, so each picture cut lands on a frame and no picture shows what a cut removed. A picture of a video asset is linked when some sound strip of that asset agrees with it on start, in and rate; `av_unlinked` names each strip when none does. The expansion's row in `deep show`'s `expansions` holds `strips`, `derived` (the pictures), `channels`, `removed` (each word index not kept, ascending), `fragments` and `cuts`, each cut `{word, side: in | out, raw, at, sample}`: the kept word it bounds, `in` before it and `out` after it, its raw and placed points in flicks of the source, and the sample at the PCM's rate it lands on. The same document, PCM, record and media module give byte-identical rows. With `include: [timing]`, `deep show`'s reply's `timing.cut_ms` is the time placing and expanding the document's cuts takes, run again after the check as the other pack timings are, leaving out the recording's decode, which the host keeps by hash. On a verdict of a claim whose deliverable holds a `cut.words@1` item, the default row `<claim>#cut.heard` (kind `cut.heard`, `from: {default: "cut.heard"}`) judges each item's cut result: its strips mixed alone, as `media_mix` mixes a document holding only them, at the transport's sample rate, two channels, from 0 to its last strip's end. It reads the `narration.transcript` record of `whisper-cpp@1.9.5` whose `pcm_sha256` is that PCM's among the recording asset's `attached`; with none, the row is BLOCKED with the entry `cut.heard_unrun {doc, item, job: "narration.transcript", analyzer: "whisper-cpp@1.9.5", pcm_sha256, sample_rate, channels, locale}`, the PCM kept by its hash. With one, its text after normalizer@1 is aligned with the kept words' texts in order, a dropped fragment's left out: each kept word missing, or heard as another, FAILs as `cut.word_lost {doc, item, word, text, t}`, t its start in document time in flicks, and each extra word heard that is a removed word FAILs as `cut.word_left {doc, item, word, text, t}`, t the splice that removed it. The planted wrong programs, chosen by a scenario's `planted`: `cut_on_raw_times`, a recipe that skips the move and cuts at each raw point; `cut_drops_fragments`, one that drops a fragment and lists nothing; and `cut_heard_passes_empty`, a `cut.heard` that reads a missing transcript as an empty one and fails no lost word.
+
+As built (#1073): a `media.strip@1` item is a strip: its params are the strip's fields, and the mix, the live worlds and the web player's sound read it as they read an entry of `strips` of the same ID, which wins when both are set. The media examples of the ladder use each media kind: a strip item started on a press, a looping strip, a strip through a bus with a delay, and a `cut.words@1` item whose recording's transcript and words records are the real jobs' output.
 
 **Cost:** Per active audio strip: resampling when the rate isn't 1, plus gain per sample; per video strip, one decode or texture per frame
 

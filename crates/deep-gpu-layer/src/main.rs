@@ -116,6 +116,7 @@ mod video;
 mod view3d;
 mod view3d_args;
 mod view3d_reply;
+mod view_rectangle;
 mod waiver;
 mod warm;
 #[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
@@ -325,6 +326,7 @@ pub enum Planted {
     WaterBelowTintByDepth,
     /// #3034: the water's surface from below showing what is above it at every angle.
     WaterBelowSkyAtEveryAngle,
+    WaterPlanarMirror,
     /// #290's wrong hidden views (tests/acceptance/290/README.md: Planted programs).
     HiddenViewDrawsWhereVisible,
     HiddenViewWithoutOwnDepth,
@@ -869,6 +871,7 @@ impl Planted {
             "water_below_ior_one" => Planted::WaterBelowIorOne,
             "water_below_tint_by_depth" => Planted::WaterBelowTintByDepth,
             "water_below_sky_at_every_angle" => Planted::WaterBelowSkyAtEveryAngle,
+            "water_planar_mirror" => Planted::WaterPlanarMirror,
             "hidden_view_draws_where_visible" => Planted::HiddenViewDrawsWhereVisible,
             "hidden_view_without_own_depth" => Planted::HiddenViewWithoutOwnDepth,
             "hidden_view_writes_ids" => Planted::HiddenViewWritesIds,
@@ -1152,6 +1155,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)
+                        .chain(view_rectangle::PLANTED)
                         .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
@@ -1210,6 +1214,7 @@ pub struct App {
     /// #458: what a `relation` call's draw reads beside view3d's own targets (`exposed`,
     /// `geometry_normal`, `lighting`); empty for every other call.
     pub relation_reads: std::collections::BTreeSet<&'static str>,
+    pub rectangle: Option<view_rectangle::Rectangle>,
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
@@ -1465,6 +1470,7 @@ fn main() {
         vello,
         made: Default::default(),
         relation_reads: Default::default(),
+        rectangle: None,
         lane_adapter: None,
         memo: Arc::default(),
     };

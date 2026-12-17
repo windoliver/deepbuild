@@ -76,9 +76,11 @@ pub struct Core {
     pub want: Want,
     pub lens: lens::Stage,
     size: [u32; 2],
+    view: Option<[u32; 2]>,
     pub velocity: Option<Target>,
     pub emission: Option<Target>,
     pub normal: Option<Target>,
+    alone: [Option<Target>; 3],
     emission_pipe: Option<wgpu::RenderPipeline>,
     normal_pipe: Option<wgpu::RenderPipeline>,
     threshold_pipe: Option<wgpu::RenderPipeline>,
@@ -126,7 +128,8 @@ fn made(
         format,
         wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST,
     );
     let view = texture.counted_view(&Default::default());
     Target { texture, view }
@@ -187,12 +190,19 @@ impl Core {
 
     /// Makes the wanted targets at `size` and drops the others, so an unread target holds no
     /// memory.
-    pub fn ensure(&mut self, d: &deep_gpu::counted::Wgpu, size: [u32; 2], look_reads_normal: bool) {
-        if size != self.size {
+    pub fn ensure(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        (view, target): ([u32; 2], Option<[u32; 2]>),
+        look_reads_normal: bool,
+    ) {
+        let (size, placed) = (target.unwrap_or(view), target.map(|_| view));
+        if (size, placed) != (self.size, self.view) {
             self.velocity = None;
             self.emission = None;
             self.normal = None;
-            self.size = size;
+            self.alone = Default::default();
+            (self.size, self.view) = (size, placed);
         }
         if !self.want.normal && !look_reads_normal {
             self.normal = None;
@@ -215,6 +225,35 @@ impl Core {
                 made(d, "scene3d.emission", size, EMISSION)
             }));
         }
+        let held = [&self.velocity, &self.emission, &self.normal];
+        for (alone, t) in self.alone.iter_mut().zip(held) {
+            *alone = match (t, placed) {
+                (Some(t), Some(view)) => alone.take().or_else(|| {
+                    let format = t.texture.format();
+                    Some(deep_gpu::alloc::outside(|| {
+                        made(d, "scene3d.core alone", view, format)
+                    }))
+                }),
+                _ => None,
+            };
+        }
+    }
+
+    pub(crate) fn drawn(&self) -> [Option<wgpu::TextureView>; 3] {
+        let held = [&self.velocity, &self.emission, &self.normal];
+        std::array::from_fn(|k| {
+            (self.alone[k].as_ref().or(held[k].as_ref())).map(|t| t.view.clone())
+        })
+    }
+
+    pub(crate) fn places(&self, at: [u32; 4]) -> Vec<crate::rect::Place> {
+        let held = [&self.velocity, &self.emission, &self.normal];
+        (held.into_iter().zip(&self.alone))
+            .filter_map(|(t, a)| {
+                let (into, from) = (t.as_ref()?.texture.clone(), a.as_ref()?.texture.clone());
+                Some(crate::rect::Place { from, into, at })
+            })
+            .collect()
     }
 
     /// Each target held, by its output's name, with the bytes it takes: width × height × its

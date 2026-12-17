@@ -36,6 +36,7 @@ import type { Live } from './session-types.js';
 export const TYPED_RULE = /(?:^|\s)rule:[ \t]*([^\n]*?)\.(?=\s|$)/gi;
 
 export const RULES_HEAD = 'Your rules, which DeepBuild gives every agent (from your rule files, the rules you typed and your decisions)';
+export const SLICE_HEAD = 'These are notes from earlier work, to test before relying on one, and `deep_search` finds the rest.';
 
 export const HOUR = 3_600_000;
 

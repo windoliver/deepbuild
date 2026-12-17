@@ -1,0 +1,19 @@
+{
+  "issue": 1385,
+  "criterion": "#1385.0826e246",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), on the owner's standing delegation of taste calls (AGENTS.md: Delivery, a taste criterion is delegated), asked again in the session to validate the pictures; not the owner's own call",
+  "when": "2026-12-16T15:00:04Z",
+  "screenshots": {
+    "network.png": "bdd0129edd108d7ff9fc0abbf6663c7962da85faa923b098c89350d8cfea1022",
+    "lake.png": "1abe5e676d834b5163494d4445e087dd422a0060413baa19dfea051d43c8a65d",
+    "low-pass.apng": "e3bdf752beb2a6f9fecb30072c8d18da48a1673f51ec2c1de4db75a2fceff2ab"
+  },
+  "note": "network.png: the herringbone plate from above, a trunk along the middle that widens smoothly downstream to the outlet at the right edge, and three tributaries joining it at 45 degrees, each a thin water line in a smooth carved trough. lake.png: both basins filled to a flat sheet, dark at the middle and clear at the shallow rim, joined by the river between them, and the outlet river leaving the lower lake at the right. low-pass.apng: the eye runs low along the outlet river over the upper lake and on to the lower one; the lakes take the sky's sheen at the grazing angle, the river runs down its channel between them, and nothing flickers or swims between frames. The call of 05:39 was made on pictures that showed a staircase along the diagonal tributaries, ledges on the trunk's banks at each confluence, cross ticks on two tributaries and a notch where the river met the second lake. Those came from the carve (a flat floor with one-cell walls, widening by whole cells) and from lowering whole cells to the waterline; the job now carves a smooth cross-section from the distance to each reach and lowers the ground under the water only as far as the water needs, and none of them shows. Left as they are: the far tributary's edge has a faint one-pixel dotting where it crosses the 2 m cells' diagonals; a speck of about two pixels stays where the river enters the lower lake; and the lower lake's far rim runs straight for about 22 m at the spill, where this plate's ground sits exactly at the lake's level along x = -70, so that straight edge is the lake's true edge there.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}

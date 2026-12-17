@@ -187,6 +187,7 @@ export interface SessionMemoryPort {
   syncRules(): Promise<Obj>;
   draftRules(): Promise<Obj>;
   removeRule(lesson: Lesson): Promise<Obj>;
+  replayAddition(proposal: string, cwd: string, file: string, line: string, until: number): Promise<string>;
   sessionRules(params: Obj): Promise<Obj>;
   memoryAct(params: Obj, context: CallContext): Promise<Obj>;
   syncStanding(): Promise<void>;

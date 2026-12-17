@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: slice.test.ts runs deep setup in temporary homes, which starts hubs from this checkout's packages/cli/dist whose hooks run target/debug/deep-hook, built with cargo when missing" }
