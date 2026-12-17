@@ -106,6 +106,14 @@
       "literals": []
     },
     {
+      "page": "fixture",
+      "entry": "crates/deep-app/src/pages/fixture.rs",
+      "roles": [
+        "ink_secondary"
+      ],
+      "literals": []
+    },
+    {
       "page": "wiki",
       "entry": "crates/deep-app/src/pages/wiki.rs",
       "roles": [
