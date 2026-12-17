@@ -35,7 +35,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_menus_list_home_needs_you_agents_rules_decided_and_first_launch_in_that_order() {
+    fn the_menus_list_the_table_pages_with_words_and_an_address_in_table_order() {
         assert_eq!(
             listed().collect::<Vec<_>>(),
             [
@@ -45,6 +45,9 @@ mod tests {
                 ("installed.rules", "rules"),
                 ("installed.decided", "decided"),
                 ("pages.first_launch", "welcome"),
+                ("pages.numbers", "numbers"),
+                ("pages.index", "index"),
+                ("pages.document", "document"),
             ]
         );
     }

@@ -14,11 +14,11 @@
       "empties": { "nothing": "Nothing to set up", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "session", "title": "Session", "area": "page", "issue": 1461, "reach": ["commands"],
       "empties": { "nothing": "No turns yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
-    { "name": "numbers", "title": "Numbers", "area": "page", "issue": 330, "reach": ["view", "commands"],
+    { "name": "numbers", "title": "Numbers", "words": "pages.numbers", "area": "page", "issue": 330, "reach": ["view", "commands"], "address": "numbers",
       "empties": { "nothing": "No numbers yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
-    { "name": "index", "title": "Index", "area": "page", "issue": 1096, "reach": ["view", "commands"],
+    { "name": "index", "title": "Index", "words": "pages.index", "area": "page", "issue": 1096, "reach": ["view", "commands"], "address": "index",
       "empties": { "nothing": "No sessions placed yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
-    { "name": "document", "title": "Document", "area": "page", "issue": 1453, "reach": ["commands"],
+    { "name": "document", "title": "Document", "words": "pages.document", "area": "page", "issue": 1453, "reach": ["view", "commands"], "address": "document",
       "empties": { "nothing": "Nothing drawn yet", "reading": "reading", "unreachable": "The hub isn't answering" } }
   ]
 }

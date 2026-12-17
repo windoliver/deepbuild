@@ -1307,9 +1307,33 @@
     "text": "，通过 {0}，未看图片即作答",
     "source": "2afe0a4a8289b1cf49404ad6a7fda297edf16080afce80da62a7af53f49192ae"
   },
+  "pages.document": {
+    "text": "文档",
+    "source": "d6bd8c0aeee80fedb2dbf05c973100c3db04be90c072a88572533f2684131a36"
+  },
+  "pages.document_empty": {
+    "text": "还没有绘制任何内容",
+    "source": "9a083f69b3890ac5d725b031836ab7017047859513c239689bef6d31e9c566ca"
+  },
   "pages.first_launch": {
     "text": "首次启动",
     "source": "d1232d0257e66f04b89fa49618c159465a54e415390891ce383ba45900a21801"
+  },
+  "pages.index": {
+    "text": "索引",
+    "source": "39c3be1198a2fddf18d03608348d9cfaf8823d2dda4d5ff13fdb851bd15d29ea"
+  },
+  "pages.index_empty": {
+    "text": "还没有放入任何会话",
+    "source": "08cf946c23431c60979dcb15ae9f6ab2306c5e05c7b5c2a03814997633ecab6e"
+  },
+  "pages.numbers": {
+    "text": "数字",
+    "source": "b0640f0fc46040e7139bbbc43e0a75dc914c6cab74f344cee2c597f1d6b476df"
+  },
+  "pages.numbers_empty": {
+    "text": "还没有数字",
+    "source": "a7e2ead6d39cae54af7af3f47f2a60e42ce3f9c0abbf134baa730cde93231ac3"
   },
   "plain.agent_fixing": {
     "text": "智能体正在修复，第 {0} 次尝试，共 {1} 次。",

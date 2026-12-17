@@ -99,7 +99,10 @@ pub(super) fn read(view: &crate::record::View, kind: Kind, opened: Option<&str>)
         | Kind::Welcome
         | Kind::Agents
         | Kind::Rules
-        | Kind::Decided => Vec::new(),
+        | Kind::Decided
+        | Kind::Numbers
+        | Kind::Index
+        | Kind::Document => Vec::new(),
     };
     let deadlines = match (kind, sessions.first()) {
         (Kind::Session, Some((first, ..))) => {
