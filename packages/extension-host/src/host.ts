@@ -44,7 +44,7 @@ import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Use
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
-import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, playInput, runSeed, startedAt, unplayed, type PlayInput, type Played } from './plays.js';
+import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, inTurn, playInput, replicaOf, replicasFor, runSeed, startedAt, unplayed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
@@ -231,8 +231,8 @@ class Host implements ExtensionHost {
   private readonly exts = new Map<string, Ext>();
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
   private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
-  /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
-  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree' }>();
+  /** Each running check's input and the plays its `deep.canvas.play` calls made, by the check run's scope (#184, #5877). */
+  private readonly plays = new Map<string, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree' }>();
   /** The packages you approved run-as-you for, by ID. */
   private runAsYou: Record<string, boolean>;
   private readonly terminals: Terminals;
@@ -1730,6 +1730,7 @@ class Host implements ExtensionHost {
         for (const run of own ? [own] : open) run.keys.push(...keys);
         return reply;
       }
+      case 'deep.canvas.replicas': return replicasFor(this.options.leases, this.plays.get(given ?? ''), args[0], this.plays.size);
       case 'deep.canvas.play': {
         // A piece played headless in a replica, from the seed and entries the running check's input gives, as the
         // writer bot (#184): never a piece outside the grant, a seed, bot or track the input doesn't give.
@@ -1739,14 +1740,14 @@ class Host implements ExtensionHost {
         if (typeof target !== 'string' || !Number.isSafeInteger(rev) || rev < 0) throw Error('deep.canvas.play takes "<doc>@<rev>" first');
         if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at))) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
         const r = (isPlain(run) ? run : {}) as Record<string, unknown>;
-        const running = this.plays.get(ext);
+        const running = this.plays.get(given ?? '');
         const input = running?.input;
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
         const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded(input) ? BAND_LAST_LOOK : 1);
-        const given = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
-        if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
+        const seeded = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
+        if (!seeded && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
         if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
         // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
@@ -1766,8 +1767,7 @@ class Host implements ExtensionHost {
         if (r.off !== undefined && !(off && input.off && off.catalog === input.off.catalog && off.table === input.off.table && Number.isInteger(off.row) && (off.row as number) >= 0 && (off.row as number) < input.off.rows)) {
           throw Error(`deep.canvas.play: the off isn't a row of the catalog and table ${id}'s check input gives`);
         }
-        if (!this.options.replica) throw Error('deep.canvas.play: this hub has no replica');
-        const reply = await this.options.replica({ ...r, call: 'play', piece: target });
+        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, ...(lease ? { lease } : {}) }));
         if (reply.ok !== true) {
           const e = (isPlain(reply.error) ? reply.error : {}) as Record<string, unknown>;
           throw Error(`deep.canvas.play: ${String(e.code ?? 'refused')}: ${String(e.message ?? '')}${e.control !== undefined ? ` (control ${String(e.control)})` : ''}`);
@@ -2876,7 +2876,7 @@ class Host implements ExtensionHost {
       const input = playInput(spec as CheckSpec & { play?: unknown });
       // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
       const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
+      this.plays.set(scope, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec: outputsRead(spec, ext.checkOutputs.get(kind)), ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
@@ -2886,7 +2886,7 @@ class Host implements ExtensionHost {
       // A pass built on canvas reads holds only with their content keys as its evidence (Check input: extension reads).
       const missing = read.filter((k) => !result.evidence.includes(k));
       if (result.outcome === 'passed' && missing.length) return nothing('failed', `${ext.entry.id}'s ${kind} reported passed without the content keys its deep.canvas.read calls returned as evidence (${missing.length} missing, first ${missing[0]})`);
-      const lacking = result.outcome === 'passed' ? unplayed(this.plays.get(ext), result) : [];
+      const lacking = result.outcome === 'passed' ? unplayed(this.plays.get(scope), result) : [];
       if (lacking.length) return { ...nothing('failed'), failures: lacking.map((m) => ({ test: 'extension host', file: '', line: 0, stack: null, assertion: false, message: `${ext.entry.id}'s ${kind} reported passed without ${m}` })) };
       return result;
     } catch (e) {
@@ -2894,7 +2894,7 @@ class Host implements ExtensionHost {
       throw e;
     } finally {
       this.canvasKeys.delete(scope);
-      this.plays.delete(ext);
+      this.plays.delete(scope);
     }
   }
   async deliver(events: Event[]): Promise<void> {

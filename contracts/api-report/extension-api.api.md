@@ -28,6 +28,9 @@ export interface Deep {
             at?: Array<string>;
         };
     }): Promise<unknown>;
+    "canvas.replicas"(params: {
+        want: number;
+    }): Promise<unknown>;
     "channel.fetch"(params: {
         call: string;
         request: {

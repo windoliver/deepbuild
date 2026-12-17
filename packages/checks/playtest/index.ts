@@ -45,7 +45,7 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
 interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput; agree?: AgreeInput; brief?: { agree?: AgreeInput } }
 interface Deep {
   registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
-  canvas: { play: Play };
+  canvas: { play: Play; replicas?: (want: number) => Promise<{ at_once: number; why: string }> };
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
 
@@ -62,7 +62,7 @@ export default function register(deep: Deep): void {
   };
   deep.registerCheck('playtest', async (spec) => {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');
-    return runPlaytest(spec.play, play, ask);
+    return runPlaytest(spec.play, play, ask, undefined, deep.canvas.replicas?.bind(deep.canvas));
   }, { codes: PLAYTEST_CODES, params: PARAMS });
   deep.registerCheck('live.fallback', async (spec) => {
     if (!spec.play) return nothing('live.fallback', 'the check gives no playtest input in its spec\'s play');
@@ -90,7 +90,7 @@ export default function register(deep: Deep): void {
     const input = spec.play as unknown as ShellInput | undefined;
     if (!input) return nothing('shell.journeys', 'the check gives no shell journeys input in its spec\'s play');
     return runShell(input, (piece, run) => deep.canvas.play(piece, run as never) as unknown as ReturnType<ShellPlay>);
-  }, { codes: ['shell.reads', 'shell.unlock', 'shell.carry', 'shell.pause', 'shell.credits', 'shell.device', 'shell.back', 'shell.focus', 'prompt.agree', 'ui.layout', 'wired'] });
+  }, { codes: ['shell.reads', 'shell.unlock', 'shell.carry', 'shell.pause', 'shell.credits', 'shell.device', 'shell.back', 'shell.focus', 'prompt.agree', 'ui.layout', 'ui.modal_depth', 'ui.focus_trap', 'wired'] });
   // #556: grid.reach searches every floor the named playtest's runs generated, or checks their flow field.
   deep.registerCheck('grid.reach', async (spec) => {
     if (!spec.reach) return nothing('grid.reach', 'the check gives no grid.reach input in its spec\'s reach');

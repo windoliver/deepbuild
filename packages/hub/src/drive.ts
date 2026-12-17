@@ -1,22 +1,43 @@
 // The hub's side of deep_drive (#124): each launch starts one `deep-drive --out <dir>` process, the checkout's build
 // of the replica, which hosts one headless copy of the app and answers each call as one JSON line. The hub forwards a
 // session's calls to the process its launch started and its reply back, as the binary gave it; the core takes the
-// replica lease before a launch, at most two per machine, and releases it once the process has exited.
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+// replica lease before a launch, as many per machine as its bound, and releases it once the process has exited.
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import type { LeaseKind, LeaseTable } from '@deepbuild/leases';
+import { Turns, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
+import { performanceCores } from './hub-shared.js';
 import { refuse, ulid, type Plant } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
 
-/** The replica's lease kind: at most two replicas run on a machine at once (Replica, Cost). */
-export const REPLICA_LEASE: LeaseKind = { name: 'replica', match: 'pool(2)', cap: 2, cooldown: 0, cost: 0 };
+const REPLICA_MB = 500;
+
+/** The replica's lease kind, read once from the machine: as many replicas run on it at once as its bound grants (Replica, Cost). */
+export const REPLICA_LEASE: LeaseKind = replicaKind(performanceCores(), freeMbNow());
+
+function replicaKind(performanceCores: number, freeMb: number | undefined): LeaseKind {
+  const n = Math.max(1, Math.min(performanceCores - 2, freeMb !== undefined && Number.isFinite(freeMb) ? Math.floor(freeMb / REPLICA_MB) : Infinity));
+  return { name: 'replica', match: `pool(${n})`, cap: n, cooldown: 0, cost: 0 };
+}
+
+function freeMbNow(): number | undefined {
+  const file = process.env.DEEP_TEST_MEMORY_AVAILABLE_FILE;
+  try {
+    if (file) return Number(readFileSync(file, 'utf8').trim());
+    if (process.platform === 'darwin') return (totalmem() / 2 ** 20) * (Number(execFileSync('sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8' }).trim()) / 100);
+    if (process.platform === 'linux') return Number(/^MemAvailable:\s+(\d+) kB/m.exec(readFileSync('/proc/meminfo', 'utf8'))?.[1]) / 1024;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 
 /** How long a replica has to exit once its stdin ends before it is sent SIGTERM. */
 const END_MS = 2000;
@@ -126,10 +147,14 @@ interface ReplicasOptions { folder: string; now: () => number; leases: () => Lea
 export class Replicas {
   /** Each replica process a launch started, by the handle the hub gave it: the binary's own handle, its session, and its end. */
   private readonly held = new Map<string, { replica: Replica; own: string; session: string; gone: Promise<void> }>();
-  constructor(private readonly o: ReplicasOptions) {}
+  private readonly slots = new Set<number>();
+  private readonly turns: Turns;
+  constructor(private readonly o: ReplicasOptions) {
+    this.turns = new Turns(o.leases, REPLICA_LEASE.name);
+  }
 
   /**
-   * One deep_drive call. A launch takes the replica lease, refused naming it when the machine runs its two, then
+   * One deep_drive call. A launch takes the replica lease, refused naming it when the machine runs as many as it grants, then
    * starts a deep-drive process for the session; every other call goes to the process the session's launch started,
    * and close ends it. Its lease is released once the process has exited, however it ends.
    */
@@ -147,15 +172,18 @@ export class Replicas {
     return reply.replica === undefined ? reply : { ...reply, replica: handle };
   }
   /**
-   * One play of a check runner's `deep.canvas.play` (#184): the replica lease, refused naming it when the machine runs
-   * its two, a deep-drive process for the one call, its reply, and the process ended and the lease released.
+   * One play of a check runner's `deep.canvas.play` (#184): the replica lease the host took, or one taken here in turn,
+   * a deep-drive process for the one call, its reply, and the process ended and a lease taken here released.
    */
   async play(call: Obj): Promise<Obj> {
-    const play = replicaPlay(call);
+    const { lease: taken, ...rest } = call;
+    const play = replicaPlay(rest);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
-    const got = await this.o.leases().lease({ holder: 'check:play' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive');
-    if (got.status !== 'granted') return { ok: false, error: { code: 'blocked', lease: REPLICA_LEASE.name, message: `Nothing was played: the ${REPLICA_LEASE.name} lease allows ${REPLICA_LEASE.cap} per machine, and ${got.message}.` } };
+    const lease = typeof taken === 'string' ? undefined : await this.turns.take('core', `play:${id}`);
+    const slot = [...Array(this.slots.size + 1).keys()].find((i) => !this.slots.has(i))!;
+    this.slots.add(slot);
+    if (this.o.plant === 'replica-index-seed' && typeof play.seed === 'number') play.seed = play.seed + slot;
     try {
       const out = join(this.o.folder, id);
       mkdirSync(out, { recursive: true });
@@ -166,7 +194,8 @@ export class Replicas {
         await replica.end();
       }
     } finally {
-      await this.o.leases().release(got.lease.id, []);
+      this.slots.delete(slot);
+      if (lease) await this.turns.give(lease);
     }
   }
   /** A session that ended takes its replicas with it, and their leases (#124). */
@@ -183,9 +212,9 @@ export class Replicas {
     let lease: string | undefined;
     // The planted hub launches without the lease (#124's wrong program).
     if (this.o.plant !== 'deep-drive-no-lease') {
-      const got = await this.o.leases().lease({ holder: `mcp:${session}` }, { host: 'local', kind: REPLICA_LEASE.name, key: handle }, 'exclusive');
+      const got = await this.o.leases().lease({ holder: `mcp:${session}` }, { host: 'local', kind: 'replica', key: handle }, 'exclusive');
       if (got.status !== 'granted') {
-        return { ok: false, error: { code: 'blocked', lease: REPLICA_LEASE.name, message: `No replica was launched: the ${REPLICA_LEASE.name} lease allows ${REPLICA_LEASE.cap} per machine, and ${got.message}.` } };
+        return { ok: false, error: { code: 'blocked', lease: 'replica', message: `No replica was launched: the replica lease allows ${REPLICA_LEASE.cap} per machine, and ${got.message}.` } };
       }
       lease = got.lease.id;
     }
@@ -200,7 +229,7 @@ export class Replicas {
     }
     const gone = replica.exited.then(async () => {
       this.held.delete(handle);
-      if (lease) await this.o.leases().release(lease, []);
+      if (lease) await this.turns.give(lease);
     }).catch(() => undefined);
     const entry = { replica, own: '', session, gone };
     this.held.set(handle, entry);
