@@ -108,5 +108,5 @@ the workspace packages built first (`npm run build --workspaces`); this job didn
 is unproven here. `moved-hashes.test.ts` draws for about 40 s once both binaries are built, and `taste-left.test.ts` takes
 under a second.
 
-`BASE-RUN.txt` is the run on the base and `TWINS-RUN.txt` the run on each twin. Both were made before the suite was
-changed to read the records at `5f5791e2d2`; the base run after that change got no grant, so it is still to be made.
+`BASE-RUN.txt` is the run on the base and `TWINS-RUN.txt` the run on each twin, all three of the suite as it stands and
+made once, under one grant, on 17 December 2026.
