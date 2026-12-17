@@ -303,6 +303,7 @@ export type Plant =
   | 'audit-draws-from-clock' | 'key-leaves-out-symlink-reads' | 'key-leaves-out-linked-reads' | 'counts-audit-twice' | 'audit-shows-variant'
   // #3229's: a hub that leaves a held-out variant's file in its run's checkout, one whose read by handle answers with a
   // variant's bytes, a gate that counts a spent variant's run, and one that keys the spent mark on the session's ID.
+  | 'held-out-seeds-each-run' | 'held-out-seeds-from-commit'
   | 'leaves-unsealed-variant' | 'answers-variant-bytes' | 'counts-spent-variant' | 'spent-by-session-id'
   // #2652's: a runner that keeps the first 2,000 characters a run printed in place of the last, and one that gives a
   // later kept run an earlier one's list of read paths, then changes it for the earlier run.
@@ -528,6 +529,7 @@ const PLANTS: readonly string[] = [
   'trusts-channel-proof', 'last-writer-wins', 'live-buttons-after-answer', 'closes-on-failed-send', 'takes-turns-at-token', 'reconnects-every-channel', 'buttons-for-authority', 'keeps-unpaired-key', 'phone-while-focused',
   'keys-runs-by-session', 'key-leaves-out-reads', 'counts-shared-run-per-claim', 'keeps-latest-result-per-key', 'carry-copies-evidence',
   'audit-draws-from-clock', 'key-leaves-out-symlink-reads', 'key-leaves-out-linked-reads', 'counts-audit-twice', 'audit-shows-variant',
+  'held-out-seeds-each-run', 'held-out-seeds-from-commit',
   'leaves-unsealed-variant', 'answers-variant-bytes', 'counts-spent-variant', 'spent-by-session-id',
   'keeps-output-head', 'shares-read-across-runs',
   'append-unknown-kind', 'leak-file-per-session',

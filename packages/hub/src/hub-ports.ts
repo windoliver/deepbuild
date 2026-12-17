@@ -23,7 +23,7 @@ import type { Variant } from './variants.js';
 
 import { type ClaimState } from './verdict-chat.js';
 
-import type { ReviewOf } from './checks-port.js';
+import type { KindCheck } from './checks-port.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { type StackWant } from './stacks.js';
 
@@ -117,7 +117,7 @@ export interface StopJudgingPort {
   idleSent: Map<string, Set<string>>;
   completions: Map<string, number>;
   unresolvedTargets: Map<string, { req: string; reason: string }[]>;
-  kindChecks: Map<string, Map<string, { spec: CheckSpec; of: ReviewOf }>>;
+  kindChecks: Map<string, Map<string, KindCheck>>;
   verdictWrites: Map<string, Promise<void>>;
   closesGate(session: string, command: string, cwd: string): Promise<string | undefined>;
   priceOf(check: string, of?: 'prices' | 'costs'): number | null;
@@ -163,7 +163,7 @@ export interface StopJudgingPort {
   letGo(session: string): void;
   keeps(claim: string): boolean;
   forget(session: string): void;
-  runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant }): Promise<string>;
+  runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; gate?: true; playtest?: CheckSpec }): Promise<string>;
   invalid(claim: string, commit: string, reason: string, outcome?: 'INVALID' | 'INCONCLUSIVE'): Promise<void>;
   stopRule(count: Counter): boolean;
   isAnswer(count: Counter): boolean;

@@ -9,7 +9,7 @@ import { isPlain } from './host-shared.js';
  * What a check's input gives `deep.canvas.play` (Check input: extension reads, #184): the piece, the seed, the runs (20
  * by default), the bots and the recorded tracks it may play; a playtest's input holds more, which the host ignores.
  */
-export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; subject?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
+export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; held_out?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; subject?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
 /**
  * One play a running check made: its seed, its bot, its track's hash, whether it read values, and (#1047) the save its
  * run gave it to start from, none for a play from step 0, with the step it started at, its first checkpoint's.
@@ -98,13 +98,31 @@ export function unpaired(played: Played[], input: PlayInput & { seed: number; of
 
 export const BAND_LAST_LOOK = 8;
 export const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
-export function unplayed(running: { input: PlayInput | undefined; played: Played[]; shell?: boolean; feel?: string } | undefined, result: CheckResult): string[] {
+export interface Running { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree'; heldOut?: number[] }
+const botsOf = (input: PlayInput): (string | undefined)[] => (Array.isArray(input.bots) && input.bots.length ? input.bots.map((b) => canonical(botOf(b))) : [undefined]);
+export function heldOutSeeds(seed: number, input: PlayInput | undefined): number[] {
+  const count = input?.held_out ?? 20;
+  return Array.from({ length: Number.isInteger(count) && (count as number) >= 0 && (count as number) <= 65_535 ? count as number : 0 }, (_, i) => runSeed(seed, i));
+}
+type HeldOutRow = { bot?: unknown; seed?: unknown; track?: unknown };
+const heldOutRows = (result: CheckResult & { held_out?: unknown }): HeldOutRow[] => (Array.isArray(result.held_out) ? result.held_out : []);
+export function mislisted({ input, played, heldOut }: Running, result: CheckResult): { test: string; message: string }[] {
+  if (!heldOut || !input) return [];
+  const bots = botsOf(input);
+  return bots.flatMap((bot, b) => heldOutRows(result).filter((row) => row.bot === b).flatMap(({ seed, track }, i) => {
+    const plays = played.filter((p) => p.track === track && (bot === undefined || p.bot === bot));
+    if (heldOut.includes(seed as number) && plays.some((p) => p.seed === seed)) return [];
+    const test = `bot ${b} held-out run ${i}`;
+    return [{ test, message: `playtest.replay: ${test}: its result lists seed ${String(seed)}, and its track ${String(track)} was played from ${plays.length ? `seed ${[...new Set(plays.map((p) => p.seed))].join(', ')}` : 'no seed'}` }];
+  }));
+}
+export function unplayed(running: Running | undefined, result: CheckResult): string[] {
   const input = running?.input;
   if (!running || typeof input?.seed !== 'number') return [];
   if (running.shell || running.feel) return running.feel ? unprobed(running.played, result) : [];
   const runs = typeof input.runs === 'number' ? input.runs : 20;
   if (input.off) return unpaired(running.played, input as PlayInput & { seed: number; off: { rows: number } }, runs, result);
-  const bots: (string | undefined)[] = Array.isArray(input.bots) && input.bots.length ? input.bots.map((b) => canonical(botOf(b))) : [undefined];
+  const bots = botsOf(input);
   const lacks: string[] = [];
   const byTrack = new Map<string, string[]>();
   let counted = 0;
@@ -112,10 +130,12 @@ export function unplayed(running: { input: PlayInput | undefined; played: Played
     const playedRun = (i: number): boolean => running.played.some((p) => p.seed === runSeed(input.seed as number, i) && (bot === undefined || p.bot === bot));
     let looked = runs;
     while (banded(input) && looked < runs * BAND_LAST_LOOK && playedRun(looked)) looked *= 2;
-    counted += looked;
-    for (let i = 0; i < looked; i++) {
-      const seed = runSeed(input.seed as number, i);
-      const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}run ${i} (seed ${seed})`;
+    const runsOf = [...Array.from({ length: looked }, (_, i) => ({ seed: runSeed(input.seed as number, i), run: `run ${i}` })), ...(running.heldOut ?? []).map((seed, i) => ({ seed, run: `held-out run ${i}` }))];
+    counted += runsOf.length;
+    const listed = new Set(heldOutRows(result).filter((row) => row.bot === b).map((row) => row.seed));
+    for (const { seed, run } of runsOf) {
+      const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}${run} (seed ${seed})`;
+      if (running.heldOut?.includes(seed) && !listed.has(seed)) lacks.push(`${name} in its held_out list`);
       const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
       const lack = lackOf(plays, input);
       if (lack) lacks.push(`${name}${lack}`);

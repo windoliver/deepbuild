@@ -31,3 +31,21 @@ Expected from reading the base, to be confirmed by a run:
 #5909.4ae67bf0 ac5, both tests   the gate's result has no held_out list
 #5909.6d7e240a ac6, both tests   the patched play is played, not refused; the result has no held_out list
 #5909.41915980 ac7               the warm-up's result has no held_out list
+
+Added by the implementing job, which edited nothing else in this folder. 2026-12-16, ac5 and ac6 run at the base 6926c9064c in
+this job's own worktree, with the built files of packages/record, packages/evidence and packages/supervisor copied in from
+identical sources; a first run without them stopped on a missing packages/record/dist/fold.json and is not counted:
+
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5909 --testTimeout=600000 --reporter=verbose ac5 ac6
+ × ac6 #5909.6d7e240a twin: an agent's held_out: 0 on a locked brief is refused before any run, naming the field
+   → the patched playtest doesn't pass: passed, testsRun 20; failures: (none): expected 'passed' not to be 'passed'
+ × ac6 #5909.6d7e240a held_out: 0 in the brief itself plays the locked runs alone
+   → no held-out run is played: expected undefined to deeply equal []
+ × ac5 #5909.4ae67bf0 a band the locked runs meet and the held-out runs leave undecided reads INCONCLUSIVE with the held-out count
+   → the gate's result lists its held-out runs: passed, testsRun 20; failures: (none): expected 0 to be greater than or equal to 20
+ × ac5 #5909.4ae67bf0 twin: a count that adds the two sets together decides the band and fails, naming the bot
+   → the gate's result lists its held-out runs: passed, testsRun 20; failures: (none): expected 0 to be greater than or equal to 20
+Tests 4 failed (4)
+exit 1
+
+The other files were not run at the base: their planted twins are the wrong programs their criteria name.
