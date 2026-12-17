@@ -1,0 +1,51 @@
+{
+  "name": "measured",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "617e765317b0dc97b12b32bc249dd82c8d1e79e66488a54f071eac7e47e15a61",
+      "step_rate": 1,
+      "writes": {
+        "bearing": {
+          "type": "f64",
+          "count": 4
+        },
+        "km": {
+          "type": "f64",
+          "count": 4
+        }
+      },
+      "links": [
+        {
+          "name": "geo.sphere@1.0.0",
+          "asset": "b66f19d75a4cd81a27274d1adb9b01432304ae315be9d8ad431bb1d99309c680"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "bearing": [
+          0,
+          90,
+          180,
+          270
+        ],
+        "km": [
+          10007.557221017962,
+          20015.114442035923,
+          111.1950802335329,
+          0
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    }
+  },
+  "answer": "On a sphere of radius 6,371.0088 km a quarter of the equator is π/2 radii, half of it π radii, one degree of a meridian π/180 radii, and a place is 0 km from itself. Seen from (0°, 0°), a place due north bears 0°, east 90°, south 180° and west 270°."
+}

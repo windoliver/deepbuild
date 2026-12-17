@@ -866,6 +866,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
     // a square grid's sides (`check`).
     let parity = input.get("planted").and_then(Value::as_str) == Some("hex_shifts_other_parity");
     let terrain_plant = Plant::named(input.get("planted").and_then(Value::as_str));
+    let wrong_map = maps::wrong(input);
     // #2031 AC6's and #2032 AC6's wrong checks, each of which lets one refusal through.
     let through =
         let_through(input.get("planted").and_then(Value::as_str)).filter(|_| command == "check");
@@ -876,7 +877,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             && !near
             && !(unwrapped && command == "check")
             && !(straight && command == "geometry")
-            && !((square || parity) && command == "geometry")
+            && !((square || parity || wrong_map.is_some()) && command == "geometry")
             && !(terrain_plant.is_some() && command == "check")
             && formula_plant.is_none()
             && !deep_canvas_marks::sources::planted(input)
@@ -919,6 +920,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         }
         let item = input.get("item")?.as_str()?;
         let pick = graphs::point(input.get("pick"))?;
+        let zoom = view(input.get("view"))?.zoom;
         let t = input.get("t").map_or(Some(0), Value::as_i64)?;
         let color_at: Option<Vec<f64>> = match input.get("color_at") {
             None => None,
@@ -947,13 +949,15 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                         match (square, parity) {
                             (true, _) => Planted::AtlasSquareLayout,
                             (_, true) => Planted::HexOtherParity,
-                            _ => Planted::None,
+                            _ => wrong_map.unwrap_or_default(),
                         },
+                        zoom,
                     ),
                     (look, timing),
                     (&ctx, color_at.as_deref()),
                 );
-                graphs::pick(answer, pick)
+                let answer = graphs::pick(answer, pick);
+                maps::carried(answer, (&doc, item, t), (&vectors, &ctx), input)
             },
         )));
     }
@@ -1018,10 +1022,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         return Some(Answer::Now(raster::crosshair(&doc, item, x)));
     }
     if command == "raster" {
-        let vertical = input
-            .get("planted")
-            .and_then(Value::as_str)
-            .and_then(asset::vertical_plant);
+        let named = input.get("planted").and_then(Value::as_str);
+        let vertical = named.and_then(asset::vertical_plant).map(Planted::Vertical);
+        let framed = vertical.or(wrong_map);
         let (planted, encoded_luma, spans_apart) = match input.get("planted") {
             None => (Planted::None, false, false),
             Some(Value::String(p)) if p == "arc_closed_along_chord" => {
@@ -1045,11 +1048,9 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             Some(Value::String(p)) if p == "tiles_in_row_order" => {
                 (Planted::AtlasRowOrder, false, false)
             }
-            Some(Value::String(_)) if vertical.is_some() => (
-                Planted::Vertical(vertical.unwrap_or_default()),
-                false,
-                false,
-            ),
+            Some(Value::String(_)) if framed.is_some() => {
+                (framed.unwrap_or_default(), false, false)
+            }
             Some(Value::String(p))
                 if p == "write_fades_fills_from_start"
                     || p == "import_skips_clip_path"
@@ -1476,6 +1477,7 @@ mod live;
 mod look_answer;
 #[cfg(target_os = "macos")]
 mod macos;
+mod maps;
 #[cfg(target_os = "macos")]
 pub use macos::mesh_path;
 mod neon;

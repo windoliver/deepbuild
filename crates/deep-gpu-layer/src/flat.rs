@@ -10,8 +10,10 @@
 //! marks, a 2D camera places the items, and the frame composites on the look's paper, seen
 //! through that camera; a frame that reuses the last one's marks draws on the same page.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::thread::ThreadId;
 
 use deep_canvas::camera::Offsets;
 use deep_canvas_marks::drawn;
@@ -30,6 +32,10 @@ use crate::drawn::Page;
 use crate::groups::{self, Clock, Groups};
 use crate::liveview::Timer;
 use crate::Planted;
+
+mod maps;
+
+use maps::{Laid, Maps, Order, Reach, Simplified};
 
 /// The pass a 2D view's frame is timed as.
 pub const FLAT_PASS: &str = "flat";
@@ -109,7 +115,7 @@ fn meets(b: [f64; 4], r: [f64; 4]) -> bool {
 
 /// A 2D document's frames, from its evaluated items at t.
 pub struct Flat {
-    doc: Map<String, Value>,
+    doc: Arc<Map<String, Value>>,
     program: Program,
     state: State,
     palette: Palette,
@@ -122,6 +128,8 @@ pub struct Flat {
     groups: Option<Groups>,
     /// The last frame's evaluated items and marks, and where each writer layer's marks end.
     last: Option<(Map<String, Value>, Marks)>,
+    reaches: Option<(u64, Vec<Reach>)>,
+    maps: Option<Maps>,
     /// #1561: whether the marks it holds are an earlier frame's, moved, and not laid out anew.
     reused: bool,
     /// `--planted reuse_drops_page`: such a frame draws with no page.
@@ -244,6 +252,46 @@ fn moved(
     Some(out)
 }
 
+pub(crate) fn simplified(doc: &Value) -> Vec<Simplified> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items.map_or(Vec::new(), |items| maps::simplified(items, 0))
+}
+
+fn laid_out(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+    look: (&Palette, &Type),
+    on_ground: bool,
+    (t, bucket): (i64, i32),
+) -> Result<Marks, (&'static str, String)> {
+    let record = Record {
+        pinned: t,
+        ..Record::default()
+    };
+    let zoom = deep_canvas::ops::powi(2.0, bucket);
+    let frame = scene::frame_planted(doc, items, look, &record, zoom, scene::Planted::None)
+        .map_err(|r| (r.code, r.path))?;
+    let (mut out, mut ends) = (Vec::new(), Vec::new());
+    if on_ground {
+        out.push(Drawn {
+            mark: Mark::Rect {
+                item: String::new(),
+                bounds: [0.0, 0.0, frame.size[0], frame.size[1]],
+                radius: 0.0,
+                fill: Fill::Solid(frame.ground),
+            },
+            clip: None,
+            scopes: Vec::new(),
+        });
+        ends.push(1);
+    }
+    for l in &frame.layers {
+        out.extend(l.marks.iter().map(|m| Drawn::clone(m)));
+        ends.push(out.len());
+    }
+    Ok((out, ends))
+}
+
 impl Flat {
     /// `doc`'s motion program, in the look's roles and (#1561) its drawn fields; the code and
     /// path of what it can't compile.
@@ -272,8 +320,14 @@ impl Flat {
             Some(d) => Some(frame2::page_of(d, &doc, &roles, &look.assets)?),
             None => None,
         };
+        let empty = Map::new();
         let mut flat = Flat {
-            doc,
+            maps: Maps::of(
+                doc.get("items")
+                    .and_then(Value::as_object)
+                    .unwrap_or(&empty),
+            ),
+            doc: Arc::new(doc),
             program,
             state,
             palette: look.roles.clone(),
@@ -286,6 +340,7 @@ impl Flat {
             vello: None,
             groups: None,
             last: None,
+            reaches: None,
             reused: false,
             drops_page: planted == Some(Planted::ReuseDropsPage),
             evaluated_at: None,
@@ -350,7 +405,12 @@ impl Flat {
             }
             None => {
                 self.reused = false;
-                self.build(&items, t)?
+                let bucket = self.maps.as_mut().map_or(0, |maps| {
+                    maps.simplify(&items);
+                    maps.bucket
+                });
+                let look = (&self.palette, &self.ty);
+                laid_out(&self.doc, &items, look, self.on_ground(), (t, bucket))?
             }
         };
         let same =
@@ -363,39 +423,8 @@ impl Flat {
         Ok(())
     }
 
-    fn build(&self, items: &Map<String, Value>, t: i64) -> Result<Marks, (&'static str, String)> {
-        let record = Record {
-            pinned: t,
-            ..Record::default()
-        };
-        let frame = scene::frame_planted(
-            &self.doc,
-            items,
-            (&self.palette, &self.ty),
-            &record,
-            1.0,
-            scene::Planted::None,
-        )
-        .map_err(|r| (r.code, r.path))?;
-        let (mut out, mut ends) = (Vec::new(), Vec::new());
-        if self.page.as_ref().is_none_or(|p| p.sheet.is_none()) {
-            out.push(Drawn {
-                mark: Mark::Rect {
-                    item: String::new(),
-                    bounds: [0.0, 0.0, frame.size[0], frame.size[1]],
-                    radius: 0.0,
-                    fill: Fill::Solid(frame.ground),
-                },
-                clip: None,
-                scopes: Vec::new(),
-            });
-            ends.push(1);
-        }
-        for l in &frame.layers {
-            out.extend(l.marks.iter().map(|m| Drawn::clone(m)));
-            ends.push(out.len());
-        }
-        Ok((out, ends))
+    fn on_ground(&self) -> bool {
+        self.page.as_ref().is_none_or(|p| p.sheet.is_none())
     }
 
     /// #1561: whether the frame it last made moved an earlier frame's marks, and laid none out.
@@ -412,6 +441,7 @@ impl Flat {
     /// frame).
     pub fn still(&mut self, t: i64, offsets: &Offsets) -> Result<bool, (&'static str, String)> {
         self.frame(t)?;
+        self.sharpen(t)?;
         let settled = !self.shifted || self.wrong == Some(REUSES_MOVED_RASTER);
         Ok(settled && self.shown == Some((self.version, pose_of(self.seen(offsets)))))
     }
@@ -451,6 +481,7 @@ impl Flat {
         session: usize,
         below: Option<(&Upscale, Surface)>,
         offsets: &Offsets,
+        settles: bool,
     ) -> Result<(), (&'static str, String)> {
         let mut vello = self
             .vello
@@ -474,6 +505,7 @@ impl Flat {
         let offsets = self.seen(offsets);
         let pose = pose_of(offsets);
         let place = self.place(size, zoom, offsets);
+        self.follow(t, place.zoom, settles)?;
         let moving = self.shown.is_some_and(|(_, p)| p != pose);
         self.shown = Some((self.version, pose));
         vello.set_moving(Arc::new(match moving {
@@ -556,6 +588,65 @@ impl Flat {
 }
 
 impl Flat {
+    fn follow(&mut self, t: i64, zoom: f64, settles: bool) -> Result<(), (&'static str, String)> {
+        self.sharpen(t)?;
+        let bucket = deep_canvas_marks::path::bucket(zoom);
+        let (version, on_ground) = (self.version, self.on_ground());
+        let (Some(maps), Some((items, _))) = (&mut self.maps, &self.last) else {
+            return Ok(());
+        };
+        if maps.bucket == bucket || maps.waits() && !settles {
+            return Ok(());
+        }
+        if settles {
+            maps.bucket = bucket;
+            self.last = None;
+            return self.frame(t);
+        }
+        let order = Order {
+            doc: self.doc.clone(),
+            items: items.clone(),
+            palette: self.palette.clone(),
+            ty: self.ty.clone(),
+            on_ground,
+            t,
+            version,
+        };
+        maps.ask(bucket, order);
+        Ok(())
+    }
+
+    fn sharpen(&mut self, t: i64) -> Result<(), (&'static str, String)> {
+        match self.maps.as_mut().and_then(Maps::arrived) {
+            None => Ok(()),
+            Some(Some(Laid {
+                version,
+                items,
+                marks,
+                reaches,
+            })) if version == self.version => {
+                self.version += 1;
+                self.last = Some((items, marks));
+                self.reaches = Some((self.version, reaches));
+                Ok(())
+            }
+            Some(_) => {
+                self.last = None;
+                self.frame(t)
+            }
+        }
+    }
+
+    pub(crate) fn simplified_before(&mut self, rows: Vec<Simplified>) {
+        if let Some(maps) = &mut self.maps {
+            maps.told(rows);
+        }
+    }
+
+    pub fn simplified(&self, ui: ThreadId) -> Option<Value> {
+        self.maps.as_ref().map(|maps| maps.report(ui))
+    }
+
     fn moved_raster(&mut self, place: Place) -> Option<[i64; 2]> {
         if self.wrong != Some(REUSES_MOVED_RASTER) {
             return None;
@@ -577,6 +668,10 @@ impl Flat {
         let Some((_, (marks, _))) = &self.last else {
             return Ok(());
         };
+        let reaches = match self.reaches.take() {
+            Some((version, reaches)) if version == self.version => reaches,
+            _ => maps::reaches(marks),
+        };
         let margin = margin_of(size);
         let m = f64::from(margin);
         let view = [
@@ -588,13 +683,14 @@ impl Flat {
         let at = place.at.map(|v| v as f64);
         let z = place.zoom;
         let culls = self.wrong != Some(CULLS_NOTHING);
-        let kept: Vec<&Drawn> = marks
-            .iter()
-            .filter(|d| {
-                let [x, y, w, h] = d.extent();
-                !culls || meets([x * z + at[0], y * z + at[1], w * z, h * z], view)
-            })
+        let seen = |[x, y, w, h]: [f64; 4]| {
+            !culls || meets([x * z + at[0], y * z + at[1], w * z, h * z], view)
+        };
+        let kept: Vec<Cow<Drawn>> = (marks.iter().zip(&reaches))
+            .filter(|(_, reach)| seen(reach.extent))
+            .map(|(d, reach)| reach.seen(d, seen))
             .collect();
+        self.reaches = Some((self.version, reaches));
         self.counts.encoded = kept.len();
         self.counts.margin = margin;
         self.cut = Some(Cut {
@@ -607,7 +703,7 @@ impl Flat {
             &device.device,
             &device.queue,
             encoder,
-            kept.iter().copied(),
+            kept.iter().map(|d| &**d),
             size,
             target,
             Options {

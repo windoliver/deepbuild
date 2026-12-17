@@ -294,6 +294,12 @@ pub(super) fn placed(
         // #269: a grid image draws its logic grid as one image.
         "grid_image@1" => crate::grid_image::marks(id, params, ctx.palette, pos)?,
         "sources@1" => crate::sources::marks(id, item, ctx.paints.doc, ctx.palette, pos)?,
+        "marks@1"
+            if data::geo::map_of(item, ctx.items).is_some()
+                && data::geo::in_space(ctx.paints.doc) =>
+        {
+            return Ok(None)
+        }
         "marks@1" if crate::atlas::is_atlas(params) => {
             let rows = data::rows(
                 id,
@@ -306,15 +312,21 @@ pub(super) fn placed(
             crate::atlas::marks(id, params, &rows, pos, ctx.planted)?
         }
         "marks@1" => {
-            let drawing = data::mark_set(
-                id,
-                item,
-                ctx.items,
+            let drawing = data::mapped_set(
+                (id, item, ctx.items),
                 ctx.palette,
                 pos,
                 ctx.row_readings
                     .get(id.as_str())
                     .unwrap_or(&data::BoundRows::new()),
+                data::geo::How {
+                    bucket: ctx.bucket,
+                    wrong: match ctx.planted {
+                        Planted::Geo(wrong) => Some(wrong),
+                        _ => None,
+                    },
+                    sheet: None,
+                },
             )?;
             fades = drawing.fades;
             drawing.marks

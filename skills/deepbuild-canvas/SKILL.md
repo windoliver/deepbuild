@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 14cbf4e98514d85336ed9671a4583a6d8ac5641a089872bd71a00a4b62b075fa; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2)
+## Kinds (module set 14cbf4e98514d85336ed9671a4583a6d8ac5641a089872bd71a00a4b62b075fa)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -140,6 +140,10 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - gpu.pass@1: A GPU operator as data whose color blends into the frame at its place in the chain: steps from the closed list, checked, costed and classed before it runs.
 - gpu.compute@1: A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.
 - paint.layer@1: A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.
+
+### geo
+
+- projection@1: where longitude and latitude land: one projection a map's marks, lines and regions read
 
 ### graph
 

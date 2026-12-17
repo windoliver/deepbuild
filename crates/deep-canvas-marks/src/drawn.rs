@@ -17,8 +17,7 @@ use serde_json::{json, Map, Value};
 use crate::paint::Profile;
 use crate::path::Verb;
 use crate::scene::{
-    along_alphas, bounds_of, object_or_empty, Effect, Fill, GroupPass, Line, Mark, Palette,
-    Refused, Rgb, Scope,
+    bounds_of, object_or_empty, Effect, Fill, GroupPass, Line, Mark, Palette, Refused, Rgb, Scope,
 };
 
 /// What the marks read of a document's 2D camera, evaluated at t (the camera in 2D: a world point
@@ -942,7 +941,7 @@ fn stroked(
                 alphas.push((s, run.alphas[i] * w.min(1.0)));
             }
             let paint_of = match (color, alphas.iter().any(|(_, a)| *a < 1.0)) {
-                (Some(c), true) => along_alphas(c, &alphas),
+                (Some(c), true) => crate::paint::along_alphas(c, &alphas),
                 _ => line.paint.clone(),
             };
             out.push((

@@ -1289,6 +1289,7 @@ mod air;
 mod cascades;
 mod chunked;
 mod holds_3d;
+pub mod mapped;
 mod probes;
 pub use holds_3d::has_3d;
 mod puff;
@@ -1664,6 +1665,10 @@ fn evaluate_one(
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
                 }
+                "marks@1" if mapped::draws(item, map) => {
+                    let into = (&mut bounds, &mut layer);
+                    mapped::draw(map, &items, (id, item), size, look, labels, into)?
+                }
                 "mesh.logic@1" | crate::flow3d::KIND => {
                     let at = (map, program, look, outlines, t);
                     chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
@@ -2025,7 +2030,6 @@ fn evaluate_one(
                     layer.images.push(image);
                 }
                 OVERLAY => overlay_items.push((layer_id.to_string(), id.clone())),
-                // #506: read once every solid is placed, below.
                 crate::inset::KIND | crate::views::KIND => {}
                 // #1183: an overlay whose `show` is false at t draws nothing.
                 "overlay.text@1" if params.get("show") == Some(&Value::Bool(false)) => {}
@@ -2103,10 +2107,7 @@ fn evaluate_one(
                         (assets, &kept),
                     )?;
                 }
-                // A material draws nothing itself; the objects naming it read it (#418). A group
-                // draws nothing either: its children take its transform and its `visible` (#424).
                 "camera@1" | "sky@1" | "material@1" | "group@1" => {}
-                // #424: an instancer's elements, placed once its prototypes are read.
                 "instance@1" => instancers.push((layers.len(), id.clone())),
                 crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
@@ -2154,7 +2155,6 @@ fn evaluate_one(
                     let at = (world(&items, id), assets, outlines.planted);
                     volume_items.push(crate::volume::parse(id, params, &path, look, seconds, at)?);
                 }
-                // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));
                     let clock = (&timeline, program.motion.transport.start);
