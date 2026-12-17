@@ -27,9 +27,11 @@ it('a session that ends takes its replicas and their leases with it', async () =
   await a.establish(hub);
   await t26.initialize(a);
   let launched = 0;
-  while (launched <= availableParallelism() && ((await t26.callTool(a, 'deep_drive', launch, 180_000)).value as { ok?: boolean } | undefined)?.ok === true) launched++;
+  let last: { ok?: boolean; error?: { code?: string; lease?: string } } | undefined;
+  while (launched <= availableParallelism() && (last = (await t26.callTool(a, 'deep_drive', launch, 180_000)).value as typeof last)?.ok === true) launched++;
   expect(launched, 'the session launches at least one replica').toBeGreaterThanOrEqual(1);
   expect(launched, 'the lease refuses a launch past its count').toBeLessThanOrEqual(availableParallelism());
+  expect(last?.error, 'the launch past the count is the replica lease\'s refusal').toMatchObject({ code: 'blocked', lease: 'replica' });
   expect(drives(hub.pid)).toBe(launched);
   await a.hook(hub, 'SessionEnd');
   for (let i = 0; i < 50 && drives(hub.pid) > 0; i++) await sleep(200);

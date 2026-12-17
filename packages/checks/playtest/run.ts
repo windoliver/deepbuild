@@ -30,10 +30,10 @@ const GRANT_ASKED_AGAIN_MS = 1000;
 
 async function grantOf(replicas: Replicas, want: number): Promise<{ at_once: number; why: string }> {
   for (;;) {
-    const got = (await replicas(want).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }))) as { at_once?: unknown; why?: unknown };
-    const n = got.at_once;
+    const got = (await replicas(want).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }))) as { at_once?: unknown; why?: unknown } | null | undefined;
+    const n = got?.at_once;
     if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) return { at_once: AT_ONCE, why: `the replica lease gave no count (${JSON.stringify(got).slice(0, 200)}): ${AT_ONCE} at a time` };
-    if (n >= 1) return { at_once: n, why: String(got.why) };
+    if (n >= 1) return { at_once: n, why: String(got?.why ?? 'the replica lease gave no reason') };
     await new Promise((asked) => setTimeout(asked, GRANT_ASKED_AGAIN_MS));
   }
 }
