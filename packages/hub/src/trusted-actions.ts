@@ -354,7 +354,12 @@ export class TrustedActions {
       // Nothing loads before its conformance passes (#348): it runs now, and the package loads at once; its result,
       // kept for these bytes, lets each later start load it. One that fails stays installed, and the reason is shown.
       try {
-        const checked = await this.options.services.extensions.check(pkg);
+        let checked = await this.options.services.extensions.check(pkg);
+        const asked = checked.ungranted ?? [];
+        if (asked.length && !(await this.options.services.confirmer.you(`let ${pkg.id}@${pkg.version} reach ${asked.map((h) => h.host).join(', ')}, the hosts its sources name`, { handle: `grant:${pkg.id}`, revision: pkg.digest, process: context.peer }))) {
+          this.options.services.extensions.grantHosts(pkg, asked);
+          checked = await this.options.services.extensions.check(pkg);
+        }
         const load = checked.passed ? await this.options.services.extensions.load(pkg) : { status: 'refused' as const, reason: `it failed conformance: ${checked.reasons.join('; ')}` };
         plantedReload(this.options.settings.plant);
         const panels = load.status === 'refused' ? undefined : await this.panelKits(pkg.id);

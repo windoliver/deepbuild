@@ -234,6 +234,14 @@ pub fn shown() -> Option<(String, Entity<Card>)> {
     SHOWN.with(|cell| cell.borrow().clone())
 }
 
+pub fn covered(covered: bool, window: &Window, cx: &mut App) {
+    if let Some((_, card)) = shown() {
+        card.update(cx, |card, cx| {
+            card.cover(covered, crate::shown::seen(window), window, cx)
+        });
+    }
+}
+
 /// The card, while its ask's page is the page shown (#1461).
 pub fn showing(cx: &App) -> Option<Entity<Card>> {
     let address = crate::open::current(cx)?;
@@ -415,6 +423,7 @@ pub struct Card {
     failed: Option<SharedString>,
     /// It's an ask's page's card (#1461), drawn in the page's lane with the box as its words, never as a prompt.
     page: bool,
+    covered: bool,
     /// The control the keyboard is on (#1462).
     at: Option<Target>,
     /// On its page, the rows above its last block scroll (#1808), and the last block's bounds say whether it's all in
@@ -460,6 +469,7 @@ impl Card {
             down: None,
             failed: None,
             page: false,
+            covered: false,
             at: None,
             rows: ScrollHandle::new(),
             last: Default::default(),
@@ -780,17 +790,33 @@ impl Card {
         }
         self.failed = None;
         let answered = !answers.is_empty();
+        let view = undos
+            .iter()
+            .filter_map(|params| params["view"].as_u64())
+            .min();
         cx.spawn(async move |card, cx| {
-            let sent = cx
+            let (sent, since) = cx
                 .background_spawn(async move {
-                    answers
+                    let sent = answers
                         .iter()
-                        .try_for_each(|params| crate::answer::send(params).map(|_| ()))?;
-                    undos
-                        .iter()
-                        .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
+                        .try_for_each(|params| crate::answer::send(params).map(|_| ()))
+                        .and_then(|()| {
+                            undos
+                                .iter()
+                                .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
+                        });
+                    let since = sent
+                        .as_ref()
+                        .err()
+                        .map_or_else(Vec::new, |error| crate::answer::since_view(error, view));
+                    (sent, since)
                 })
                 .await;
+            cx.update(|cx| {
+                for event in since {
+                    crate::record::deliver(event, cx);
+                }
+            });
             let _ = card.update(cx, |card, cx| match sent {
                 Err(error) => {
                     card.failed = Some(why(&error).into());
@@ -1004,7 +1030,10 @@ impl Focusable for Card {
 
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        banded(deep_shell::Band::Card, self.card(window, cx))
+        if self.covered {
+            return div().into_any_element();
+        }
+        banded(deep_shell::Band::Card, self.card(window, cx)).into_any_element()
     }
 }
 
@@ -1045,14 +1074,12 @@ impl Card {
                     .enumerate()
                     .map(|(index, row)| self.row(index, row, chrome, cx))
                     .collect();
-                drawn.extend(self.failed.clone().map(|line| {
-                    crate::views::observed("card-failed")
-                        .role(Role::Label)
-                        .aria_label(line.clone())
-                        .typed(sizes().small)
-                        .child(line)
-                        .into_any_element()
-                }));
+                drawn.extend(
+                    self.failed
+                        .as_deref()
+                        .map(|failed| refusal::drawn(failed, chrome))
+                        .unwrap_or_default(),
+                );
                 drawn
             }
             None => vec![
@@ -1342,3 +1369,7 @@ pub const SIZE: [i64; 2] = question::CARD_SIZE;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/acceptance/5447/card.rs"]
+mod acceptance_5447;

@@ -15,8 +15,7 @@ v.validateBytes(new Uint8Array(bytes), {maxIssues: 0, externalResourceFunction: 
 "#;
 
 pub(super) fn package() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../node_modules/gltf-validator")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../node_modules/gltf-validator")
 }
 
 fn pinned(dir: &Path) -> bool {
@@ -34,7 +33,9 @@ pub(super) fn blocked(why: &str) -> Value {
 pub(super) fn run(file: &Path) -> Result<Value, Value> {
     let dir = package();
     if !pinned(&dir) {
-        return Err(blocked(&format!("{TOOL} isn't installed in the checkout's node_modules")));
+        return Err(blocked(&format!(
+            "{TOOL} isn't installed in the checkout's node_modules"
+        )));
     }
     let out = Command::new("node")
         .args(["-e", SCRIPT])
@@ -43,13 +44,20 @@ pub(super) fn run(file: &Path) -> Result<Value, Value> {
         .output()
         .map_err(|e| blocked(&format!("node, which runs {TOOL}, didn't start: {e}")))?;
     if !out.status.success() {
-        return Err(blocked(&format!("{TOOL} stopped: {}", String::from_utf8_lossy(&out.stderr))));
+        return Err(blocked(&format!(
+            "{TOOL} stopped: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )));
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| blocked(&format!("{TOOL}'s report isn't JSON: {e}")))
+    serde_json::from_slice(&out.stdout)
+        .map_err(|e| blocked(&format!("{TOOL}'s report isn't JSON: {e}")))
 }
 
 pub(super) fn count(report: &Value, k: &str) -> u64 {
-    report.pointer(&format!("/issues/{k}")).and_then(Value::as_u64).unwrap_or(0)
+    report
+        .pointer(&format!("/issues/{k}"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
 }
 
 pub(super) fn errors(report: &Value, ids_at: &dyn Fn(&str) -> Vec<String>) -> Vec<Value> {

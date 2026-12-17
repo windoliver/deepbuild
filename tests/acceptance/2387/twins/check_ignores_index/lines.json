@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-marks/src/atlas_index.rs": [
+    {
+      "find": [
+        "    let Some(named) = atlas.get(\"index\") else {"
+      ],
+      "wrong": [
+        "    let Some(named) = atlas.get(\"index\").filter(|_| false) else {"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,9 @@
 import { writePlaced } from './glb.mjs';
+import { lockedBoxes, lockedFaces, pinCharts } from './constraints.mjs';
 import { chartsOf, cross, dot, excludedFaces, faceNormals, length, placed, readMesh, Refused, sub } from './mesh.mjs';
 
 const PLANT = process.env.DEEP_1911_PLANT;
+const PLANTED = process.env.DEEP_1780_PLANT;
 const FLOAT_SLACK = 1 / 64;
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
@@ -59,7 +61,7 @@ function flatten(chart, mesh, world, normals, params) {
   return points.map(([x, y]) => [x - box.lo[0], y - box.lo[1]]);
 }
 
-function pack(charts, padding, margin) {
+function pack(charts, padding, margin, obstacles = []) {
   const order = charts.map((_, i) => i).sort((a, b) => charts[b].h - charts[a].h || a - b);
   const area = charts.reduce((s, c) => s + (c.w + padding) * (c.h + padding), 0);
   const width = Math.max(Math.sqrt(area), ...charts.map((c) => c.w));
@@ -67,6 +69,11 @@ function pack(charts, padding, margin) {
   for (const i of order) {
     const c = charts[i];
     if (x > margin && x + c.w > width) { x = margin; y += row + padding; row = 0; }
+    for (let hit = obstacles.find((o) => x < o[2] + padding && x + c.w + padding > o[0] && y < o[3] + padding && y + c.h + padding > o[1]); hit;
+      hit = obstacles.find((o) => x < o[2] + padding && x + c.w + padding > o[0] && y < o[3] + padding && y + c.h + padding > o[1])) {
+      x = hit[2] + padding;
+      if (x > margin && x + c.w > width) { x = margin; y += row + padding; row = 0; }
+    }
     c.at = [x, y];
     x += c.w + padding;
     row = Math.max(row, c.h);
@@ -118,12 +125,16 @@ export function unwrap(params, bytes) {
   if (params.uv !== 'uv1') throw new Refused(`unwrap writes uv1, not ${params.uv}`);
   const mesh = readMesh(bytes);
   const faces = mesh.faces.length;
+  const pins = PLANTED === 'ignores-pins' ? [] : params.pins ?? [];
+  const lock = params.lock ?? [];
+  if ((pins.length || lock.length) && mesh.items.length > 1) throw new Refused(`pins and lock hold one placed mesh in one tile, and the input places it ${mesh.items.length} times`);
+  const locked = lockedFaces(mesh, lock);
   const charts = [];
   const perItem = mesh.items.map((item) => {
     const world = placed(mesh, item);
     const normals = faceNormals(mesh.faces, world);
     const excluded = excludedFaces(normals);
-    const chart = chartsOf(mesh, normals, excluded);
+    const chart = chartsOf(mesh, normals, excluded.map((x, f) => x || locked[f]));
     const own = [];
     chart.forEach((c, f) => {
       if (c < 0) return;
@@ -148,10 +159,15 @@ export function unwrap(params, bytes) {
     }
   }
   plant(charts, mesh);
-  pack(charts.filter((c) => !c.shared), (PLANT === 'charts-touch' ? 0 : params.padding) + FLOAT_SLACK, params.padding / 2);
+  const res = params.resolution;
+  const obstacles = [...lockedBoxes(mesh, locked, res), ...pinCharts(charts, pins, res, params.texel_density)];
+  pack(charts.filter((c) => !c.shared && !c.uv), (PLANT === 'charts-touch' ? 0 : params.padding) + FLOAT_SLACK, params.padding / 2, obstacles);
+  for (const c of charts) if (c.uv) {
+    const points = c.uv.map(([u, v]) => [u * res, v * res]);
+    Object.assign(c, { at: [0, 0], points, w: Math.max(...points.map((p) => p[0])), h: Math.max(...points.map((p) => p[1])) });
+  }
   if (PLANT === 'overlap-and-flip' && charts.length > 1) charts[1].at = charts[0].at;
   for (const c of charts) if (c.shared) c.at = c.shared.at;
-  const res = params.resolution;
   const groups = mesh.items.map(() => mesh.primitives.map(() => ({ source: [], uv1: [], faces: [] })));
   const excluded = [];
   perItem.forEach(({ item, chart, excluded: none }, k) => {
@@ -167,6 +183,12 @@ export function unwrap(params, bytes) {
         }
         return made.get(key);
       };
+      if (locked[face]) {
+        if (none[face]) excluded.push(face);
+        const slide = PLANTED === 'slides-lock' ? 4 / res : 0;
+        group.faces.push(f.map((i) => vertex(`L ${i}`, i, [mesh.uv1[i][0] + slide, mesh.uv1[i][1]])));
+        return;
+      }
       if (none[face]) {
         if (k === 0) excluded.push(face);
         if (PLANT === 'drops-degenerate') return;
@@ -182,7 +204,7 @@ export function unwrap(params, bytes) {
       }));
     });
   });
-  const extent = Math.max(0, ...charts.map((c) => Math.max(c.at[0] + c.w, c.at[1] + c.h)));
+  const extent = Math.max(0, ...charts.map((c) => Math.max(c.at[0] + c.w, c.at[1] + c.h)), ...obstacles.map((o) => Math.max(o[2], o[3])));
   const receipt = {
     faces_in: faces, faces_out: groups.flat().reduce((n, g) => n + g.faces.length, 0), items: mesh.items.length,
     charts: charts.map((c, chart) => ({ chart, item: c.item, faces: c.faces, density: c.density })),

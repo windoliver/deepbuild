@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: budget.test.ts builds the release deep-show and times its render-backs at 1936 × 1584 with and without the kept subject's light readings, five runs of 20 paired rounds after a warm-up, judged by scripts/benchmark.mjs judgeLimit on each run's idle cores with the one-minute load pinned above the cores","timed":["budget.test.ts"]}

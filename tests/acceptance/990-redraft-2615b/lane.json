@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: deep-show serve starts real PTYs and a panel host, writes a real SQLite record, and the file builds deep-show into this checkout's target/ with cargo" }

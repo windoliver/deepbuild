@@ -24,15 +24,16 @@ import { coveredBy } from './adapter-facts.js';
 import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
 import { priceIn } from './price-table.js';
-import { plantedKeeps } from './plant.js';
+import { plantedKeeps, plantedStatusVerdict } from './plant.js';
 import { isAnswer, stopRule } from './stop-rule.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
-import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
+import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { repoOf } from './shared-runs.js';
 import { GateRecord, type GateAsk } from './gate-record.js';
 import { headOf, routeOf } from './session-facts.js';
+import { baseOf } from './dependencies.js';
 import { type ClaimCheck, type DefinitionState, type RunKey, type StatePin } from './gate-runner.js';
-import { partOfIssue, prUrlIn } from './forge.js';
+import { partOfIssue, prUrlIn } from './pr-links.js';
 import { gatePrBodies } from './pr-commands.js';
 import { claimState, newestClaim, type ClaimState } from './verdict-chat.js';
 import { RUN_AS_YOU, type HeldOutRun } from './runs.js';
@@ -91,6 +92,7 @@ export class StopJudging {
 
   /** The asks each session's no-work stops were sent back on once (#82); a judged stop starts it again. */
   readonly idleSent = new Map<string, Set<string>>();
+  readonly approved = new ApprovedRepos({ hostOf: (session) => this.options.state().sessionHosts.get(session), record: () => this.options.services.record, trusted: (cwd) => this.options.services.trust.trusted(cwd), hostTrusted: (host, cwd) => this.options.services.hosts.sessions?.trusted(host, cwd) });
 
   /** Each session's completion prompts in a row (#82): a stop that says something starts the count again. */
   readonly completions = new Map<string, number>();
@@ -677,9 +679,9 @@ export class StopJudging {
     const named = this.claimRequirements.get(claim);
     const sendBack = ran.findings.length ? `DeepBuild sent this claim back before any check ran:\n${ran.findings.map((f) => `- ${f}`).join('\n')}`
       : failed.length ? `DeepBuild sent this claim back: ${failed.map((c) => {
-        const reqs = c.covers.map((req) => named?.get(req)).filter((q): q is { id: string; text: string } => q !== undefined);
+        const reqs = c.covers.map((req) => named?.get(req)).filter((q): q is { id: string; text: string } => q !== undefined), said = `${c.check} ${c.result}${c.smallest ? `: ${c.smallest}` : ''}`;
         if (this.told.get(claim)?.has(c.check)) return `the command your final message tells you to run, \`${c.check}\`, ${c.result === 'FAIL' ? 'fails' : c.result}:\n${this.options.services.gate.outputOf(claim, c.check)}`;
-        return reqs.length ? `${reqs.map((q) => `${q.id} ("${q.text}")`).join(' and ')} ${reqs.length === 1 ? 'is' : 'are'} unproven: its check ${c.check} ${c.result}` : `the repo's spec check ${c.check} ${c.result}`;
+        return reqs.length ? `${reqs.map((q) => `${q.id} ("${q.text}")`).join(' and ')} ${reqs.length === 1 ? 'is' : 'are'} unproven: its check ${said}` : `the repo's spec check ${said}`;
       }).join('; ')}.` : undefined;
     return { fast: ran.fast, slow: ran.slow, readyAt: ran.readyAt, ...(ran.budgetCost ? { budgetCost: ran.budgetCost } : {}), ...(ran.changed === undefined ? {} : { changed: ran.changed }), ...(sendBack ? { sendBack } : {}) };
   }
@@ -857,14 +859,13 @@ export class StopJudging {
     return live;
   }
 
-  /** A deep_claim of a session paseo's plugin gates, judged on the repo's spec at the claim's commit (#55). */
+  /** A deep_claim of a session paseo's plugin gates (#55), judged against where the folder's HEAD left the default branch (#5369), never a commit the agent named (#1864). */
   private async paseoClaim(meta: HookMeta, claim: string): Promise<void> {
     const [row] = (await this.options.services.record.raw(`SELECT data FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { data: string }[];
     if (!row) return;
     const d = JSON.parse(row.data) as Obj;
     const commit = typeof d.commit === 'string' ? d.commit : '0'.repeat(40);
-    // The spec is read at the folder's HEAD (#1864), never at a commit the agent's deep_claim named.
-    const base = (await headOf(meta.cwd).catch(() => undefined))?.sha ?? '0'.repeat(40);
+    const base = (await baseOf(meta.cwd)) ?? '0'.repeat(40);
     await this.runClaim({ claim, session: meta.session, task: String(d.task_ref), commit, base, cwd: meta.cwd, deliverables: [], requirements: [], checks: [], definition: 'pending' });
   }
 
@@ -1344,7 +1345,7 @@ export class StopJudging {
     // A document check's key names the revisions it read (#1723).
     const docs = this.options.services.canvasSide.revisionsOf(claim);
     if (docs?.size) v = { ...v, key: { ...v.key, doc_revisions: [...docs].sort() } };
-    v = misjudged(v, this.options.settings.plant);
+    v = plantedStatusVerdict(misjudged(v, this.options.settings.plant), this.options.settings.plant, this.lastMessage.get(owner?.session_id ?? ''));
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim); return; }
     try {
@@ -1495,4 +1496,5 @@ export class StopJudging {
   async stopReply(meta: HookMeta, until: number, r: Routes, stepped: () => number): Promise<{ context?: string; block?: string; message?: string }> {
     return this.reply.stopReply(meta, until, r, stepped);
   }
+  unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
 }

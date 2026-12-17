@@ -1,0 +1,37 @@
+# Runs for tests/acceptance/214-redraft-5376 (#214.6c64caae for #5376), macOS arm64 (Metal), Node 26.14.0, Rust 1.99.1, 2026-12-13 UTC, 1-minute load about 16 from other sessions.
+# A worktree detached at base 2f4303fcdd2d14c30d3b4cdb4dc99be3d96e1e46, scripts/lease npm ci, CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0.
+# deep-gpu and deep-logic built with scripts/lease cargo build --locked; each run under node scripts/throttle.mjs test --wait 120 with DEEP_BIN_DIR=target/debug.
+# Each twin laid by hand from its lines.json, deep-gpu built again under the lease, run, then restored with git checkout and the file touched. Trimmed to results and failing assertions.
+
+## 1. The step's fuel on the base: deep-logic's bake call over the same piece, 600 steps, no track
+## items.reaction.fuel of every step record; budget.fuel 8,000,000; the cap 10,000,000
+traps [], failed steps [], steps 600
+min 6678025, max 6678025 fuel units a step
+
+## 2. Base 2f4303fcdd: both tests pass (the uploads test and the seek test; the default reporter prints the counts only)
+## npx vitest run --root tests/acceptance/214-redraft-5376 --testTimeout=600000 --hookTimeout=7200000
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  16.55s (tests 99%, transform 1%)
+
+## 3. Twin chunks-rebuild-every-step (#214.6c64caae): Held::frame rebuilds every chunk at every step
+## npx vitest run --root tests/acceptance/214-redraft-5376 --testTimeout=600000 --hookTimeout=7200000
+     × #214.6c64caae writes 32,768 colors a step, and each played frame uploads only the chunks whose colors that step changed
+AssertionError: #214.6c64caae: frames whose uploads differ from the changed chunks:
+  frame 1: uploaded chunks [0,1,2,3,4,5,6,7], the chunks whose colors changed [3]
+  frame 2: uploaded chunks [0,1,2,3,4,5,6,7], the chunks whose colors changed []
+  frame 3: uploaded chunks [0,1,2,3,4,5,6,7], the chunks whose colors changed [3]
+  ...
+  frame 20: uploaded chunks [0,1,2,3,4,5,6,7], the chunks whose colors changed [3]: expected [ …(599) ] to deeply equal []
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+
+## 4. Twin seek-skips-steps-between (#214.6c64caae): Held::settle applies only the frame's own step after a seek forward
+## npx vitest run --root tests/acceptance/214-redraft-5376 --testTimeout=600000 --hookTimeout=7200000
+     × #214.6c64caae a frame reached by seeking forward and back draws the pixel hash the same frame draws played straight
+AssertionError: #214.6c64caae: frames whose sought pixel hash differs from the played one:
+  frame 150: sought fbb932d9b8d410b04aa8dd7e689615b1933498014748da57b6c968723762f2d9, played dc336a208b8e69fc23c27db78c0279d41e4acfd4ff0192812e87a08d8ec01c5b
+  frame 480: sought 8dac4aa608430395386bf68b18b5e47f1bdee1c3741c4a01f9446748b91a9f61, played f53a31f180e5807eb724d537260716183906192eaec212fc86fd9921b3cdec35
+  frame 599: sought cdf100fa7a6c4d4419e10e90816793c47d8ff2db2f29d5e2c55aec29a1788bed, played 446951ff069b508665f699e7f297e0e45b74236702591dab7f73154c1466f5cd: expected [ …(3) ] to deeply equal []
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)

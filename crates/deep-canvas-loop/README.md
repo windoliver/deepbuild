@@ -24,7 +24,7 @@ It never repairs, remeshes or patches the document itself. deep-show registers t
 
 ## What it may import
 
-A canvas module crate. It reaches the core through `deep-canvas` and glTF reading and scene evaluation through `deep-canvas-scene3d`, by crate name only, and uses third-party crates listed in `lint/canvas/crates.json` (serde_json for documents and reports), under `scripts/canvas-lint.mjs`. No GPU crate, no render crate, no app.
+A canvas module crate. It reaches the core through `deep-canvas`, paths and shots through `deep-canvas-motion` and glTF reading and scene evaluation through `deep-canvas-scene3d`, by crate name only, and uses third-party crates listed in `lint/canvas/crates.json` (serde_json for documents and reports), under `scripts/canvas-lint.mjs`. No GPU crate, no render crate, no app.
 
 ## Deviations
 

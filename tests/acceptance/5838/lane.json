@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and a window, which chart-point.test.ts and badge-clear.test.ts draw on through deep-show screen and render_back; both files also build deep-show (the full set) with cargo into this checkout's target/ and copy it out, as #164's files do" }

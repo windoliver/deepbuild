@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the GPU cost a release deep-gpu adds for flow on a 1080p sheet of water, five runs after a warm-up, and reads the cores the machine left idle over each run, so no other suite may share the machine", "timed": ["budget.test.ts"] }

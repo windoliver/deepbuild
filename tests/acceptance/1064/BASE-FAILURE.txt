@@ -1,0 +1,40 @@
+Base run of tests/acceptance/1064 at 850a2d2bf1267211780180b489cc7612e5368b2b (no implementation of #1064)
+
+Command, from the worktree, after `npm ci` and `scripts/lease npm run build --workspaces`:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    npx vitest run --root tests/acceptance/1064 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The test grant came after about 45 minutes in the throttle's wait (1-minute load 34 to 48 on 18 cores). Vitest started
+at 14:19:44 and ran 487 s, almost all of it play.test.ts's beforeAll building deep-show with cargo in the tree's own
+target folder.
+
+Result: exit 1. Test Files 4 failed (4); Tests 10 failed (10).
+
+ ❯ play.test.ts (2 tests | 2 failed)
+     × AC1 #1064.8bfca6e1 72 coin occurrences from a logic item play the job's takes at the level their field names, the round robin a hash with no immediate repeat, as the same spawn plays foley variants, and a seek equals play by hash
+     × AC1 #1064.8bfca6e1 the planted generated_takes_one_level plays every take as one of level 1 and fails, naming the occurrence
+ ❯ pick.test.ts (2 tests | 2 failed)
+     × AC3 #1064.81b00290 candidates: 4 opens one taste ask with c1 to c4; asked again it is held on that ask; the pick c2 is recorded by its hash and answered from the cache with no ask or process; a changed prompt opens a new ask
+     × AC3 #1064.81b00290 the planted gen-asks-per-candidate opens one ask per candidate and fails, naming the second ask
+ ❯ prompt.test.ts (4 tests | 4 failed)
+     × AC2 #1064.0ebfe6aa a stub whose record's prompt differs from the job's is refused by gen.record before anything is stored, its reason naming both prompts, and no rerun is a hit on it
+     × AC2 #1064.0ebfe6aa the planted gen-keeps-changed-prompt stores the changed-prompt result and answers it done
+     × AC2 #1064.0ebfe6aa a paid sound job rerun with the same key is a cache hit that starts no process
+     × AC2 #1064.0ebfe6aa the planted gen-downloads-again runs the paid tool again on the rerun
+ ❯ grid.test.ts (2 tests | 2 failed)
+     × AC4 #1064.d25095b8 intensity [low, high] gives two beds whose loop regions start and end on the same bar lines, each passing audio.gen
+     × AC4 #1064.d25095b8 a planted result whose high bed is one bar longer fails music.grid, naming the level high
+
+Every one of the 10 fails for the expected reason, the same assertion in soundWorld (helpers.ts), before any hub starts:
+
+  AssertionError: deepbuild/soundgen is the plug-in at packages/jobs/soundgen: there is no
+  ~/dev/claude-worktrees/github-issue-1064-cd3cc6/agent-af223d246741a762a/packages/jobs/soundgen/deepbuild.json:
+  expected false to be true
+
+The base has no deepbuild/soundgen, so no `sound` or `music` kind, no gen.record, sound.variants or music.grid, no
+candidates or job.pick ask for them, and no `sounds` entry as a generator source. The four twins fail here for the same
+reason, not by their plants: each reaches its plant only through a hub with the plug-in installed.
+
+Not run on the base, because each comes after the failing step: the hubs, the stub plug-in's qualification, the
+foley-render job, the logic program's assembly with 293's wat crate, the model host and the beats records.

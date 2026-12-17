@@ -1,0 +1,12 @@
+{
+  "packages/jobs/typeset/tool/typeset.mjs": [
+    {
+      "find": [
+        "    return { svg: text.slice(1, cut), probe: text.slice(cut + 1) };"
+      ],
+      "wrong": [
+        "    return { svg: text.slice(1, cut).replace('</svg>', `${' '.repeat(40_000)}</svg>`), probe: text.slice(cut + 1) };"
+      ]
+    }
+  ]
+}

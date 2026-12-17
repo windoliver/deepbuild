@@ -12,7 +12,11 @@ use deep_canvas_motion::program::{Program, TRANSFORM};
 use deep_canvas_scene3d::scene::{self, Affine3};
 use serde_json::{json, Value};
 
+mod controls;
 mod exceptions;
+mod meshes;
+mod relative;
+mod samples;
 mod wrong_support;
 use exceptions::{exceptions_of, own_exceptions, parents, structure};
 
@@ -80,23 +84,27 @@ fn v3(v: &Value) -> Option<V3> {
     ])
 }
 
-/// Where an item sits (Geometry audit: scenes): the hash of its geometry, which is its kind and
-/// the numbers that shape it in its own space; its own bounds `[lo, hi]` placed by `m`; its
-/// origin, which is its pivot where it has one; its yaw; and its boundary edges.
-fn seat_of(
-    item: &Value,
-    shape: impl Iterator<Item = f64>,
-    m: &Affine3,
-    [lo, hi]: [V3; 2],
-    edges: Vec<[V3; 2]>,
-) -> Seat {
+fn geometry(item: &Value, shape: impl Iterator<Item = f64>) -> deep_canvas::schedule::Key {
     let mut h = deep_canvas::schedule::Hasher::new(GEOMETRY_AUDIT);
     h.text(item.get("kind").and_then(Value::as_str).unwrap_or(""));
     for x in shape {
         h.bytes(&x.to_bits().to_le_bytes());
     }
+    h.finish()
+}
+
+/// Where an item sits (Geometry audit: scenes): the hash of its geometry, which is its kind and
+/// the numbers that shape it in its own space; its own bounds `[lo, hi]` placed by `m`; its
+/// origin, which is its pivot where it has one; its yaw; and its boundary edges.
+fn seat_of(
+    item: &Value,
+    geometry: deep_canvas::schedule::Key,
+    m: &Affine3,
+    [lo, hi]: [V3; 2],
+    edges: Vec<[V3; 2]>,
+) -> Seat {
     Seat {
-        geometry: h.finish(),
+        geometry,
         corners: std::array::from_fn(|k| {
             apply(
                 m,
@@ -158,6 +166,15 @@ pub(crate) fn solids_at(
     doc: &Value,
     t: i64,
     moved: &BTreeSet<String>,
+) -> Result<Vec<Solid>, String> {
+    placed_solids(doc, t, moved, &mut meshes::Meshes::default())
+}
+
+fn placed_solids(
+    doc: &Value,
+    t: i64,
+    moved: &BTreeSet<String>,
+    meshes: &mut meshes::Meshes,
 ) -> Result<Vec<Solid>, String> {
     let placed = scene::placed_at(doc, t).map_err(|r| format!("{} at {}", r.code, r.path))?;
     let secs = t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
@@ -224,7 +241,15 @@ pub(crate) fn solids_at(
         let half = [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0];
         let low = [-half[0], -half[1], -half[2]];
         // A mark is a closed solid: it has no boundary edge.
-        let mark = || seat_of(item, size.into_iter(), m, [low, half], Vec::new());
+        let mark = || {
+            seat_of(
+                item,
+                geometry(item, size.into_iter()),
+                m,
+                [low, half],
+                Vec::new(),
+            )
+        };
         let (shapes, ends, seat) = match kind {
             "mark.box@1" | "mark.cylinder@1" => {
                 (vec![placed_box(m, low, half)], Vec::new(), mark())
@@ -260,15 +285,13 @@ pub(crate) fn solids_at(
                 continue;
             }
             k if deep_canvas_scene3d::builders::KINDS.contains(&k) => {
-                let run = deep_canvas_scene3d::stack::Run::default();
-                let built = deep_canvas_scene3d::build::built(doc, id, item, &run, secs)
-                    .map_err(|p| format!("out_of_range at items/{id}/{p}"))?;
-                let Some(mesh) = built.mesh.filter(|m| m.triangles() > 0) else {
+                let Some(built) = meshes.get(doc, id, item, secs)? else {
                     continue;
                 };
+                let mesh = &built.mesh;
                 // #1636: a builder whose pieces name its branches (a tree's capsule chains) enters
                 // as one solid per branch, `<item>#<branch>`, with the joints at its forks.
-                let pieces = deep_canvas_scene3d::shapes::pieces(id, &mesh, m);
+                let pieces = deep_canvas_scene3d::shapes::pieces(id, mesh, m);
                 if !pieces.is_empty() {
                     out.extend(pieces.into_iter().map(|(piece, shapes, joints)| Solid {
                         id: piece,
@@ -283,18 +306,8 @@ pub(crate) fn solids_at(
                     }));
                     continue;
                 }
-                let numbers = mesh
-                    .positions
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .chain(mesh.indices.iter().map(|i| f64::from(*i)));
-                let (shapes, ends) = built_shapes(doc, item, &mesh, m);
-                (
-                    shapes,
-                    ends,
-                    seat_of(item, numbers, m, mesh.bounds(), boundary_edges(&mesh, m)),
-                )
+                let (shapes, ends) = built_shapes(doc, item, mesh, m);
+                (shapes, ends, built.seat(item, m))
             }
             "mesh.asset@1" => {
                 let sha = item.pointer("/params/sha256").and_then(Value::as_str);
@@ -402,16 +415,8 @@ fn chain(doc: &Value, id: &str) -> Vec<String> {
 }
 
 /// `doc` with control `id` set to `value`: what a document reaches with the control there.
-pub(crate) fn with_control(doc: &Value, id: &str, value: f64) -> Value {
-    let mut out = doc.clone();
-    if let Some(c) = out
-        .pointer_mut(&format!("/controls/{id}"))
-        .and_then(Value::as_object_mut)
-    {
-        c.insert("default".into(), json!(value));
-    }
-    out
-}
+pub(crate) use controls::with_control;
+use controls::{angle_as_control, option_names, stage_names};
 
 /// How far any point of each part can move while control `id` runs over `[a, b]` at time `t`
 /// (flicks), from the interval forms of what writes its transform and its parents' (The closed
@@ -424,25 +429,7 @@ pub(crate) fn reach_over(
     t: i64,
     solids: &[Solid],
 ) -> Vec<Option<f64>> {
-    let mut stretched = with_control(doc, id, a);
-    if let Some(c) = stretched
-        .pointer_mut(&format!("/controls/{id}"))
-        .and_then(Value::as_object_mut)
-    {
-        c.insert("range".into(), json!([a, b]));
-    }
-    let Some(program) = stretched.as_object().and_then(|m| Program::compile(m).ok()) else {
-        return vec![None; solids.len()];
-    };
-    let secs = t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
-    let spread = |slot: usize| -> Option<f64> {
-        if program.time_only(slot) {
-            return Some(0.0);
-        }
-        let iv: Iv = program.slot_bound_over(slot, Iv::point(secs))?;
-        iv.is_bounded().then_some(iv.hi - iv.lo)
-    };
-    reach(&stretched, t, &program, solids, &spread)
+    relative::over(doc, id, a, b, t, solids, None).world
 }
 
 fn affine_in(driver: &Value, control: &str) -> bool {
@@ -713,15 +700,13 @@ fn values_of(control: &Value, samples: &Value) -> Option<(Vec<f64>, bool)> {
         .and_then(Value::as_str)
         .unwrap_or("slider");
     match kind {
-        "toggle" | "transport" => Some((vec![0.0, 1.0], false)),
+        "toggle" | "transport" | "press" => Some((vec![0.0, 1.0], false)),
         "choice" | "stages" => {
-            let n = control
-                .get("options")
-                .or_else(|| control.get("stages"))
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len)
-                .max(1);
-            Some(((0..n).map(|k| k as f64).collect(), false))
+            let n = match control.as_object() {
+                Some(c) if kind == "stages" => stage_names(c).len(),
+                _ => option_names(control.get("options")).len(),
+            };
+            Some(((0..n.max(1)).map(|k| k as f64).collect(), false))
         }
         _ => {
             let r = control.get("range").and_then(Value::as_array)?;
@@ -1083,35 +1068,61 @@ impl Audit<'_> {
                             }
                         }
                     }
-                    let beside_folds: Vec<Solid> = if folds.spreads.is_empty() {
-                        Vec::new()
-                    } else {
-                        let folded: Vec<Solid> = crate::geometry::popup::solids(&folds, None);
-                        let mut all = solids_at(doc, t0, &moved).unwrap_or_default();
-                        all.retain(|s| !folded.iter().any(|f| f.id == s.id));
-                        all
-                    };
+                    let folded_ids: BTreeSet<String> = crate::geometry::popup::solids(&folds, None)
+                        .into_iter()
+                        .map(|s| s.id)
+                        .collect();
                     for (id, samples) in list {
                         if let Some(folded) = folds.spreads.iter().find(|f| f.spread.id == id) {
                             let n = samples.as_u64().unwrap_or(2).max(2);
                             let vs: Vec<f64> =
                                 (0..n).map(|k| 180.0 * k as f64 / (n - 1) as f64).collect();
+                            let (opened, angle) = angle_as_control(doc, &id);
+                            let mut failed: Option<String> = None;
+                            let mut meshes = meshes::Meshes::default();
                             let mut state_at = |v: f64| {
-                                let mut all = beside_folds.clone();
+                                let at = with_control(&opened, &angle, v);
+                                let mut all = placed_solids(&at, t0, &moved, &mut meshes)
+                                    .unwrap_or_else(|why| {
+                                        failed.get_or_insert(format!("{state}:{id} at {v}: {why}"));
+                                        Vec::new()
+                                    });
+                                all.retain(|s| !folded_ids.contains(&s.id));
                                 all.extend(crate::geometry::popup::solids(&folds, Some((&id, v))));
                                 all
                             };
+                            let frames = relative::Frames::new(&opened, folded);
                             let mut bound = |a: f64, b: f64, solids: &[Solid]| {
                                 if self.samples_only {
-                                    return vec![Some(0.0); solids.len()];
+                                    return deep_canvas::geometry_audit::Travel {
+                                        world: vec![Some(0.0); solids.len()],
+                                        frames: Vec::new(),
+                                    };
                                 }
-                                crate::geometry::popup::travel(&folds, &id, a, b, solids)
+                                let pages =
+                                    crate::geometry::popup::travel(&folds, &id, a, b, solids);
+                                let mut travel = relative::over(
+                                    &opened,
+                                    &angle,
+                                    a,
+                                    b,
+                                    t0,
+                                    solids,
+                                    Some(&frames),
+                                );
+                                for (k, s) in solids.iter().enumerate() {
+                                    if folded_ids.contains(&s.id) {
+                                        travel.world[k] = pages[k];
+                                    }
+                                }
+                                travel
                             };
-                            let swept = deep_canvas::geometry_audit::sweep(
+                            let swept = deep_canvas::geometry_audit::sweep_relative(
                                 &vs,
                                 &cfg,
                                 &mut state_at,
                                 &mut bound,
+                                &mut |_, _, _| Vec::new(),
                             );
                             for (v, faults) in &swept.failed {
                                 for f in faults {
@@ -1144,6 +1155,7 @@ impl Audit<'_> {
                                     issues[before]["sweep"]["range"] = json!([below, above]);
                                 }
                             }
+                            out.not_run.extend(failed);
                             estimated(&swept, state, Some(&id), &vs, out);
                             issues.extend(crate::geometry::popup::closed_book(
                                 folded,
@@ -1237,25 +1249,8 @@ impl Audit<'_> {
                         .map(|k| (k * step) as f64)
                         .chain([span as f64])
                         .collect();
-                    let mut failed: Option<String> = None;
-                    let mut state_at = |v: f64| {
-                        solids_at(doc, v as i64, &moved).unwrap_or_else(|why| {
-                            failed.get_or_insert(format!("loop at {v}: {why}"));
-                            Vec::new()
-                        })
-                    };
-                    let mut bound = |a: f64, b: f64, solids: &[Solid]| {
-                        if self.samples_only {
-                            return vec![Some(0.0); solids.len()];
-                        }
-                        reach_over_time(doc, p, a as i64, b as i64, solids)
-                    };
-                    let swept = deep_canvas::geometry_audit::sweep(
-                        &frames,
-                        &cfg,
-                        &mut state_at,
-                        &mut bound,
-                    );
+                    let (swept, failed) =
+                        samples::over_time(doc, p, &frames, &moved, &cfg, self.samples_only);
                     out.not_run.extend(failed);
                     for (v, faults) in &swept.failed {
                         for f in faults {

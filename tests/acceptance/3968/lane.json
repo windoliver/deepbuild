@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu with cargo and draws on this Mac's GPU through it, in up to eight deep-gpu processes a file", "timed": [], "slow": ["transform.test.ts", "ambient.test.ts", "intake.test.ts"] }

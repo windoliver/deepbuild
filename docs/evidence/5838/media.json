@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-window-1x.png",
+    "bytes": 24379,
+    "sha256": "c38fc7d360f2731c7c044e273109235d19f41a4e37de3e7e5c6bec3bde00d063",
+    "commit": "beef27328ba126eade5a002eafe92474faa144c0"
+  },
+  {
+    "name": "after-window-2x.png",
+    "bytes": 62313,
+    "sha256": "4cbf530586c1d7764b0b4b21ca6624aa4d89309d864d211075cb5e1bbb632170",
+    "commit": "beef27328ba126eade5a002eafe92474faa144c0"
+  },
+  {
+    "name": "before-window-1x.png",
+    "bytes": 23246,
+    "sha256": "78c1d3d30060dda3f6827ce420643f8cb470d0d2b1eea4c94f9dc33c59f8f182",
+    "commit": "beef27328ba126eade5a002eafe92474faa144c0"
+  },
+  {
+    "name": "before-window-2x.png",
+    "bytes": 57894,
+    "sha256": "2b5805eab543212c05c3db421aff29d574561c437549ca64affd5b649a50b88a",
+    "commit": "beef27328ba126eade5a002eafe92474faa144c0"
+  },
+  {
+    "name": "corner-before-after-1x.png",
+    "bytes": 10565,
+    "sha256": "b2b5dab4cee90a59a2c213c2fe3674e3dd59c9a8d3b8322e1b185c9b494571fd",
+    "commit": "beef27328ba126eade5a002eafe92474faa144c0"
+  },
+  {
+    "name": "corner-before-after-2x.png",
+    "bytes": 11333,
+    "sha256": "e01cce21bcece9fa42dc69b810299f05676ff14b7732ae4696c21d4058153ecc",
+    "commit": "beef27328ba126eade5a002eafe92474faa144c0"
+  }
+]

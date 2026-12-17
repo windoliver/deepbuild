@@ -383,6 +383,33 @@ pub fn merge(doc: &mut Value, expansions: &[Expansion]) {
     for e in expansions {
         merge_into(doc, &e.sections);
     }
+    own_drivers(doc);
+}
+
+fn own_drivers(doc: &mut Value) {
+    let mut lowered = Map::new();
+    let items = doc.get("items").and_then(Value::as_object);
+    for (id, item) in items.into_iter().flatten() {
+        let own = item.get("drivers").and_then(Value::as_object);
+        for (name, driver) in own.into_iter().flatten() {
+            let mut entry = driver.clone();
+            if let Some(target) = driver.get("target").and_then(Value::as_str) {
+                entry["target"] = json!(format!("items/{id}/{target}"));
+            }
+            lowered.insert(format!("{id}.{name}"), entry);
+        }
+    }
+    let Some(doc) = doc.as_object_mut().filter(|_| !lowered.is_empty()) else {
+        return;
+    };
+    let held = doc
+        .entry("drivers")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(held) = held.as_object_mut() {
+        for (id, entry) in lowered {
+            held.entry(id).or_insert(entry);
+        }
+    }
 }
 
 pub(super) fn join_channels(doc: &mut Value, expansions: &[Expansion], issues: &mut Vec<Issue>) {

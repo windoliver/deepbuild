@@ -88,6 +88,13 @@ fn sets(graph: &Graph, layout: &Value) -> Result<Vec<i32>, Refused> {
 }
 
 fn node_lists(layout: &Value) -> Option<(String, &Vec<Value>)> {
+    if layout.get("algo")?.is_string() {
+        let lists = layout
+            .get("sets")?
+            .as_array()
+            .filter(|l| l.iter().all(Value::is_array))?;
+        return Some(("layout/sets".to_string(), lists));
+    }
     let (name, fields) = layout.get("algo")?.as_object()?.iter().next()?;
     fields.as_object()?.iter().find_map(|(field, value)| {
         let lists = value.as_array().filter(|l| l.iter().all(Value::is_array))?;

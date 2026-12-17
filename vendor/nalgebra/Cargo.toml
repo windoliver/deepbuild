@@ -57,6 +57,10 @@ rustdoc-args = [
 [badges.maintenance]
 status = "actively-developed"
 
+# DeepBuild patch (windoliver/deepbuild#3673): a carried tree's lints are not capped as a registry crate's are.
+[lints.rust]
+unused_imports = "allow"
+
 [features]
 alloc = []
 arbitrary = ["quickcheck"]

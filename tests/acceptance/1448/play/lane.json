@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-drive with env-plants or deep-logic with cargo in the checkout's target and copies it out; ac2 and ac5 start deep-drive replica processes behind an extension host and play pieces in them", "slow": ["ac2-fallback.test.ts", "ac5-recorded.test.ts"] }

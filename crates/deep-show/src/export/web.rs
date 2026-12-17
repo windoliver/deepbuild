@@ -40,7 +40,14 @@ use super::gzip::{gunzip, gzip};
 use super::{temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
-const ELEMENT: &str = include_str!("../../../deep-player/web/element.js");
+const ELEMENT: &str = concat!(
+    include_str!("../../../deep-player/web/figure.js"),
+    include_str!("../../../deep-player/web/refusals.js"),
+    include_str!("../../../deep-player/web/view.js"),
+    include_str!("../../../deep-player/web/element.js")
+);
+const ADDS_FILE: &str =
+    "    for (const [sha, bytes] of files) if (!sounds.has(sha)) player.add_file(sha, bytes);\n";
 
 /// One of the player's prebuilt module sets: its name, its player's bytes and page glue, the player
 /// as the bundle stores it (#2892, deflated once by the build script), and what its build recorded
@@ -471,6 +478,10 @@ fn operator_limits(doc: &Value) -> Map<String, Value> {
             t: 0.0,
             doc_seed: 0,
             lobe_inputs: false,
+            wide_fetches: matches!(
+                doc["budget"]["class"].as_str(),
+                Some("showpiece" | "export")
+            ),
         };
         if let Some(b) = fragment_bindings(&op) {
             if b.sampled_textures > most.sampled_textures {
@@ -598,7 +609,11 @@ fn index_html(
 <style>html,body{{margin:0;background:#101012;color:#e8e8ec;font:14px system-ui,sans-serif}}deep-player{{display:block;position:relative}}\
 deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain}}[data-deep-notice],[data-deep-unstarted],[data-deep-reading]{{margin:8px 12px}}\
 [data-deep-notice=stopped],[data-deep-notice=gpu_error]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
-[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}</style>\n\
+[data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-view]{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 12px}}[data-deep-view] button,[data-deep-view] input{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}\
+[data-deep-share-link]{{min-width:24em}}[data-deep-goto-box]{{position:relative;margin-left:auto}}[data-deep-goto]{{width:16em}}\
+[data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
+[data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
 <deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
@@ -667,6 +682,13 @@ fn element(guard: Option<Guard>) -> String {
             "    this.querySelector('[data-deep-unstarted]')?.remove();\n",
             "",
         ),
+        Some(Guard::WebViewPushesHistory) => ELEMENT
+            .replace("    timer = setTimeout(write, STILL_MS);", "    write();")
+            .replace("history.replaceState(", "history.pushState("),
+        Some(Guard::WebViewSetsControl) => ELEMENT.replace(
+            "      const clamps = JSON.parse(player.view_read(text));\n",
+            "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
+        ),
         _ => ELEMENT.to_string(),
     }
 }
@@ -712,11 +734,16 @@ impl Hub<'_> {
     /// Each picture `doc`'s first frame draws: its source's SHA-256, the proxy row naming the level
     /// it draws at, and that level's stored bytes.
     fn web_levels(&mut self, doc: &Value) -> Result<Vec<(String, String, Vec<u8>)>, Value> {
+        let image_alone =
+            self.scenario.module_planted.as_deref() == Some(super::WEB_SHIPS_IMAGE_MARKS_ALONE);
+        let drawn = |i: &Value| {
+            i["kind"] == deep_canvas_marks::nine_patch::KIND || i["params"]["mark"] == "image"
+        };
         let has_images = doc["items"]
             .as_object()
             .into_iter()
             .flatten()
-            .any(|(_, i)| i["kind"] == "image@1");
+            .any(|(_, i)| i["kind"] == "image@1" || !image_alone && drawn(i));
         if !has_images {
             return Ok(Vec::new());
         }
@@ -816,6 +843,8 @@ impl Hub<'_> {
             Guard::WebProbeTestVariant,
             Guard::WebRequestsAdapterLimits,
             Guard::WebFragmentWritesEntry,
+            Guard::WebViewPushesHistory,
+            Guard::WebViewSetsControl,
             Guard::WebSavesKeyedByOrigin,
             Guard::WebSavesNeverAskPersistence,
             Guard::WebCarryImportSkipsHash,
@@ -837,6 +866,18 @@ impl Hub<'_> {
         ]
         .into_iter()
         .find(|g| self.planted(Planted::Export(*g)))
+    }
+
+    fn web_color_transform(&mut self, doc: &Value) -> Result<Option<Vec<u8>>, Value> {
+        if !deep_canvas_scene3d::scene::has_3d(doc) {
+            return Ok(None);
+        }
+        let dressed = self.look3(doc).map_err(|u| {
+            json!({"outcome": "refused", "code": u.code, "path": u.path,
+                   "why": "the page can't draw the document in the look it names"})
+        })?;
+        let pinned = dressed.look.color_transform;
+        Ok(pinned.and_then(|t| crate::evidence::read(&self.scenario.evidence, &t.pin.asset)))
     }
 
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
@@ -937,6 +978,7 @@ impl Hub<'_> {
                 "why": format!("the web player's bundle can't carry {}", names.join(", "))}),
             );
         }
+        let color_transform = self.web_color_transform(doc)?;
         let shared = match self.share_card(job, doc)? {
             None => None,
             Some(card) => {
@@ -972,9 +1014,13 @@ impl Hub<'_> {
         let (glue_path, _) = files.put(set.glue.to_vec(), Some("js"), Map::new());
         // #277's planted web copy: back in view, it jumps to the confirmed step.
         let element = match self.scenario.module_planted.as_deref() {
-            Some("web_catch_up_jumps") => ELEMENT.replace(
+            Some(name @ ("web_catch_up_jumps" | super::WEB_LIVE_DRAWS_TRACK)) => ELEMENT.replace(
                 "    const opened = JSON.parse(this.#player.join(",
-                "    this.#player.net_plant('web_catch_up_jumps');\n    const opened = JSON.parse(this.#player.join(",
+                &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
+            ),
+            Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
+                ADDS_FILE,
+                &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
             ),
             _ => super::web_sound::planted_element(element(guard), guard),
         };
@@ -1015,6 +1061,9 @@ impl Hub<'_> {
             })?;
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
+        }
+        if let Some(bytes) = color_transform {
+            files.put(bytes, Some("cube"), Map::new());
         }
         // #1042: the readings its bound values show, as the record holds them at the export.
         let mut readings = Map::new();

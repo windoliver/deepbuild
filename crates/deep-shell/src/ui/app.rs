@@ -351,6 +351,8 @@ pub struct App {
     depth: usize,
     flushing: bool,
     pub(crate) windows: HashMap<WindowId, Option<Box<Window>>>,
+    refresh_owed: HashSet<WindowId>,
+    pub(crate) drawing: Option<WindowId>,
     pub(crate) unseen_ids: Vec<WindowId>,
     pub(crate) next_window: u64,
     pub(crate) keymap: Rc<RefCell<Keymap>>,
@@ -396,6 +398,8 @@ impl App {
                 depth: 0,
                 flushing: false,
                 windows: HashMap::new(),
+                refresh_owed: HashSet::new(),
+                drawing: None,
                 unseen_ids: Vec::new(),
                 next_window: 1,
                 keymap: Rc::default(),
@@ -659,8 +663,14 @@ impl App {
     }
 
     pub fn refresh_windows(&mut self) {
-        for window in self.windows.values_mut().flatten() {
-            window.refresh();
+        for (id, slot) in &mut self.windows {
+            match slot {
+                Some(window) => window.refresh(),
+                None if self.drawing == Some(*id) => {}
+                None => {
+                    self.refresh_owed.insert(*id);
+                }
+            }
         }
         if let Some(wake) = &self.wake {
             wake();
@@ -842,6 +852,9 @@ impl App {
         self.depth += 1;
         let out = f(&mut window, self);
         self.depth -= 1;
+        if self.refresh_owed.remove(&id) {
+            window.refresh();
+        }
         if let Some(slot) = self.windows.get_mut(&id) {
             *slot = Some(window);
         }

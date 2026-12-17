@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/pixel.mjs": [
+    {
+      "find": [
+        "        else if (a !== 0 && !keys.has(colorKey(img, i))) off ??= `pixel.off_palette: ${label(f)}'s pixel (${x}, ${y}) is ${hexOf(rgbaOf(img, i).slice(0, 3))}, no color of the palette`;"
+      ],
+      "wrong": [
+        "        else if (a !== 0 && false && !keys.has(colorKey(img, i))) off ??= `pixel.off_palette: ${label(f)}'s pixel (${x}, ${y}) is ${hexOf(rgbaOf(img, i).slice(0, 3))}, no color of the palette`;"
+      ]
+    }
+  ]
+}

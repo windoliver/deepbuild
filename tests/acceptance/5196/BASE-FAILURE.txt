@@ -1,0 +1,65 @@
+Base: main at 80408a1fe0; this worktree at b4a7767487, a merge on top of it that touches no file the suite or the
+calibration reads. Mac17,10 (Apple M5 Max), Node 26.14.0, 2026-12-15.
+
+Run once at the base:
+
+$ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5196/tsconfig.json
+(no output, exit 0)
+
+$ NO_COLOR=1 NODE_OPTIONS=--conditions=development DEEPBUILD_EVIDENCE_DIR=<tmp>/5196-blind/evidence \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run tests/acceptance/5196 --configLoader runner --no-file-parallelism --testTimeout=600000
+
+Started 01:07:10 local time, 965 s in all: the test grant came at once, the release build (scripts/lease cargo build --locked
+--release -p deep-gpu-layer --bin deep-gpu, this worktree's own target/) took about 14 minutes, and the GPU lease
+and both calibrate runs (unplanted, then --planted noise_weight_halved) took 108 s together.
+
+Rest reading over both runs: 2.78 cores idle, gpu_others 0.000. The reference Mac was at rest by the suite's reading,
+so the two failures below are failures, not readings.
+
+ Tests  2 failed | 2 passed (4)
+ exit 1
+
+FAIL  AC1 #5196.e406d556 on the reference Mac at rest, ... and composed graphs ship
+  The unplanted run read FAIL, composed held, 66 of 91 graphs outside the bound. The check's findings (21):
+    the run's result is "FAIL", not PASS
+    composed graphs are "held", not shipped
+    glow@1 (shipped) estimated 0.3344 ns, charged p95 0.1297 ns, 158%
+    grid.ground@1 (shipped) estimated 0.0946 ns, charged p95 0.04413 ns, 114%
+    shadow.resolve@1 (shipped) estimated 0.0816 ns, charged p95 0.0596 ns, 37%
+    outline.select@1 (shipped) estimated 0.0564 ns, charged p95 0.03249 ns, 74%
+    particles.sparks@1 (shipped) estimated 0.1254 ns, charged p95 0.01419 ns, 784%
+    wave_field@1 (shipped) estimated 0.0384 ns, charged p95 0.01595 ns, 141%
+    arc@1 (shipped) estimated 0.0598 ns, charged p95 0.02011 ns, 197%
+    plume.haze@1 (shipped) estimated 0.088 ns, charged p95 0.04163 ns, 111%
+    points.video@1 (shipped) estimated 0.0222 ns, charged p95 0.01355 ns, 64%
+    pixel_hash@1 (shipped) estimated 0.0046 ns, charged p95 0.0157 ns, -71%
+    fixture.math@1 (fixture) estimated 0.0404 ns, charged p95 0.02582 ns, 56%
+    fixture.taps@1 (fixture) estimated 0.0804 ns, charged p95 0.04985 ns, 61%
+    fixture.hash@1 (fixture) estimated 0.0038 ns, charged p95 0.01523 ns, -75%
+    fixture.noise@1 (fixture) estimated 0.0368 ns, charged p95 0.01549 ns, 138%
+    fixture.noise_period@1 (fixture) estimated 0.0368 ns, charged p95 0.01977 ns, 86%
+    fixture.fbm2@1 (fixture) estimated 0.0728 ns, charged p95 0.0335 ns, 117%
+    fixture.fbm4@1 (fixture) estimated 0.1448 ns, charged p95 0.2105 ns, -31%
+    blur.x@1 (shipped) estimated 0.3044 ns, charged p95 0.1388 ns, 119%
+    blur.y@1 (shipped) estimated 0.3044 ns, charged p95 0.1384 ns, 120%
+  As the README predicts: the base's op table carries the weights read on added intervals, so 19 of the 21 shipped
+  and fixture graphs sit outside the bound on the charges (only fixture.fbm8@1 and fixture.fbm_elements@1 within),
+  and the run holds composed graphs.
+
+PASS  AC1 twin: under the planted op table with the noise octave weight halved, the charged-reading check fails and
+  names noise graphs outside the bound (fixture.noise@1, fixture.fbm2@1, fixture.fbm4@1, fixture.fbm8@1,
+  fixture.fbm_elements@1, arc@1, plume.haze@1 among them), as predicted.
+
+FAIL  AC2 #5196.89a03c6e the planted op table with the noise octave weight halved ... names each graph that uses noise
+  The planted run read FAIL, composed held, 69 of 91 graphs outside the bound. The check's one finding:
+    fixture.noise_period@1 uses noise and the run doesn't name it: its estimate is within 25% of its charged p95
+  (estimated 0.0188 ns under the plant against a charged p95 of 0.0184). As the README predicts: the base's noise
+  weight over-reads the charges, so halving it brings fixture.noise_period@1 within the bound and the run no longer
+  names it. The other nine graphs that use noise were named.
+
+PASS  AC2 twin: the halved-noise check refuses the unplanted run, which leaves fixture.fbm8@1 and
+  fixture.fbm_elements@1 unnamed, as predicted.
+
+The record (machine, rest reading, both calibrate replies) was written to <tmp>/5196-blind/evidence/release-calibration.json
+and is not committed.

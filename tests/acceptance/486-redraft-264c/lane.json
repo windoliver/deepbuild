@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-gpu with cargo through scripts/lease into this checkout's target/, copies it out, plays it on the noop lane and draws with it on the Metal device, as tests/acceptance/486/ and 486-redraft-2142/ do", "timed": [], "slow": [] }

@@ -1,0 +1,371 @@
+#1547 acceptance tests on base 8e14a71eb6 (no implementation), deep-show built once with its default features into a
+CARGO_TARGET_DIR of its own and run under `node scripts/throttle.mjs test --wait 60 --` with --no-file-parallelism.
+
+Run 1 is the whole folder: 13 tests, 13 failed. In it, depth.test.ts's first test failed on the 15-minute stop of
+the default kit call (the machine's 1-minute load was about 25), not on the missing depth. That test was corrected
+to read each module's depth from a clean_rebuild run first and to take the quick lane's timing as one reading, and
+only depth.test.ts ran again: run 2, where both its tests fail on the base's missing surface.
+
+=== Run 1: the whole folder ===
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1547-165ae4/agent-afd862f9845ce7884/tests/acceptance/1547
+
+ ❯ scene3d.test.ts (2 tests | 2 failed) 4060ms
+   ❯ AC5 #1547.b8fe838e over 32 seeds every scene3d step equals its clean rebuild, and a mesh cache blind to uv0 fails at its step (2)
+     × AC5 #1547.b8fe838e scene3d's 32 sequences, each played to the depth the fuzz holds, equal their clean rebuild at every step and pass 2502ms
+     × AC5 #1547.b8fe838e a mesh cache keyed on positions and indices alone (mesh_key_positions_indices) fails the 32 sequences, and a replayed uv_scale patch at step 1 on item a, naming seed, step, item and uv0 172ms
+ ❯ reuse.test.ts (2 tests | 2 failed) 4025ms
+   ❯ AC3 #1547.67ce87e1 each sequence reports what it reused, and a run that reused nothing never reads PASS (2)
+     × AC3 #1547.67ce87e1 unplanted, marks2d and scene3d pass with nodes reused in each sequence; a live session that reruns every node (runs_every_node) reads FAIL or INCONCLUSIVE for each, a nothing_reused failure naming it 2379ms
+     × AC3 #1547.67ce87e1 over every module of the build, a module whose sequences reuse no node reads FAIL or INCONCLUSIVE with a nothing_reused failure naming itself, and none that reused one is named 537ms
+ ❯ sweep.test.ts (2 tests | 2 failed) 4106ms
+   ❯ AC7 #1547.77bd5b50 moving one point of a curve rebuilds the item swept along it once, and no other (2)
+     × AC7 #1547.77bd5b50 after line's point 1 moves, rail rebuilds once to the mesh a clean start from the moved curve builds, and a, b and cam never rebuild 2658ms
+     × AC7 #1547.77bd5b50 a sweep cache keyed on the curve's ID (sweep_keyed_on_curve_id) keeps the old mesh and fails, naming rail and step 1 179ms
+ ❯ shared-mesh.test.ts (2 tests | 2 failed) 3883ms
+   ❯ AC6 #1547.ca14642b a uv_scale patch on one of two items sharing a mesh rebuilds that item alone and leaves the other's mesh (2)
+     × AC6 #1547.ca14642b uv_scale 1 to 0.5 on a: b's mesh hash is unchanged and step 1 reports b's mesh reused, while a rebuilds once 2460ms
+     × AC6 #1547.ca14642b an in-place update that writes the new uv0 into the shared mesh (shared_mesh_written_in_place) fails the same sequence, naming a and b 173ms
+ ❯ depth.test.ts (2 tests | 2 failed) 901381ms
+   ❯ AC4 #1547.cbcf2aba sequences reach 60 steps within #138's 5-minute quick lane, or the record names the depth it holds (2)
+     × AC4 #1547.cbcf2aba the quick lane's kit call (every module, every part, the defaults) names each module's clean_rebuild depth, every sequence plays it, and it finishes within 5 minutes 900063ms
+     × AC4 #1547.cbcf2aba a fuzz whose sequences stop short of the depth its record names (sequences_stop_short) is caught by the depth check, naming marks2d 191ms
+ ❯ every-frame.test.ts (2 tests | 2 failed) 5111ms
+   ❯ AC1 #1547.8513ec3d every frame of a sequence is compared with a clean rebuild, not only the last (2)
+     × AC1 #1547.8513ec3d marks2d's 16 sequences, each past step 3, pass with one comparison per frame: the start and every step 3212ms
+     × AC1 #1547.8513ec3d a result wrong at step 2 and healed by step 3 (frame_wrong_healed_next_step) fails marks2d with mismatch, naming a sequence's seed and step 2 185ms
+ ❯ time-driven.test.ts (1 test | 1 failed) 4296ms
+   ❯ AC2 #1547.40f7fb74 sequences step time, so an in-place path that forgets a time-driven item fails (1)
+     × AC2 #1547.40f7fb74 an in-place list update that skips time-driven items (in_place_skips_time_driven) fails marks2d with mismatch, naming the item and t, where the same sequences pass unplanted 3260ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  depth.test.ts > AC4 #1547.cbcf2aba sequences reach 60 steps within #138's 5-minute quick lane, or the record names the depth it holds > AC4 #1547.cbcf2aba the quick lane's kit call (every module, every part, the defaults) names each module's clean_rebuild depth, every sequence plays it, and it finishes within 5 minutes
+AssertionError: deep-show run {"call":"kit"} finished within 900 s: expected 'ETIMEDOUT' not to be 'ETIMEDOUT' // Object.is equality
+ ❯ kit helpers.ts:133:130
+    131|   const ms = performance.now() - began;
+    132|   const label = `${SHOW} run ${brief(call, 400)}${planted ? ` planted …
+    133|   expect((r.error as NodeJS.ErrnoException | undefined)?.code, `${labe…
+       |                                                                                                                                  ^
+    134|   if (r.error) throw Error(`${label}: ${r.error.message}`);
+    135|   expect(r.status, `${label} exited 0 (${r.signal ?? 'no signal'}); st…
+ ❯ depth.test.ts:11:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  depth.test.ts > AC4 #1547.cbcf2aba sequences reach 60 steps within #138's 5-minute quick lane, or the record names the depth it holds > AC4 #1547.cbcf2aba a fuzz whose sequences stop short of the depth its record names (sequences_stop_short) is caught by the depth check, naming marks2d
+AssertionError: deep-show run {"call":"kit","modules":["marks2d"],"parts":["clean_rebuild"],"sequences":8} planted sequences_stop_short accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kit helpers.ts:139:82
+    137|   expect(lines.length, `${label}: one output line`).toBe(1);
+    138|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    139|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    140|   const replies = arr(answer['replies'], `${label}: replies`);
+    141|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ depth.test.ts:24:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  every-frame.test.ts > AC1 #1547.8513ec3d every frame of a sequence is compared with a clean rebuild, not only the last > AC1 #1547.8513ec3d marks2d's 16 sequences, each past step 3, pass with one comparison per frame: the start and every step
+AssertionError: marks2d: clean_rebuild stats.depth, the steps each sequence holds is a finite number, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ num helpers.ts:47:119
+     45| }
+     46| export function num(value: JsonValue | undefined, what: string): numbe…
+     47|   expect(typeof value === 'number' && Number.isFinite(value), `${what}…
+       |                                                                                                                       ^
+     48|   return value as number;
+     49| }
+ ❯ depthOf helpers.ts:188:17
+ ❯ every-frame.test.ts:15:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  every-frame.test.ts > AC1 #1547.8513ec3d every frame of a sequence is compared with a clean rebuild, not only the last > AC1 #1547.8513ec3d a result wrong at step 2 and healed by step 3 (frame_wrong_healed_next_step) fails marks2d with mismatch, naming a sequence's seed and step 2
+AssertionError: deep-show run {"call":"kit","modules":["marks2d"],"parts":["clean_rebuild"],"sequences":16} planted frame_wrong_healed_next_step accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kit helpers.ts:139:82
+    137|   expect(lines.length, `${label}: one output line`).toBe(1);
+    138|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    139|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    140|   const replies = arr(answer['replies'], `${label}: replies`);
+    141|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ every-frame.test.ts:23:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  reuse.test.ts > AC3 #1547.67ce87e1 each sequence reports what it reused, and a run that reused nothing never reads PASS > AC3 #1547.67ce87e1 unplanted, marks2d and scene3d pass with nodes reused in each sequence; a live session that reruns every node (runs_every_node) reads FAIL or INCONCLUSIVE for each, a nothing_reused failure naming it
+AssertionError: marks2d: clean_rebuild stats.reused is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:39:77
+     37| export const brief = (value: unknown, n = 1500): string => (JSON.strin…
+     38| export function obj(value: JsonValue | undefined, what: string): JsonO…
+     39|   expect(isObject(value), `${what} is an object, got ${brief(value, 60…
+       |                                                                             ^
+     40|   return value as JsonObject;
+     41| }
+ ❯ reusedNodes helpers.ts:204:14
+ ❯ reuse.test.ts:18:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  reuse.test.ts > AC3 #1547.67ce87e1 each sequence reports what it reused, and a run that reused nothing never reads PASS > AC3 #1547.67ce87e1 over every module of the build, a module whose sequences reuse no node reads FAIL or INCONCLUSIVE with a nothing_reused failure naming itself, and none that reused one is named
+AssertionError: core: clean_rebuild stats.reused is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:39:77
+     37| export const brief = (value: unknown, n = 1500): string => (JSON.strin…
+     38| export function obj(value: JsonValue | undefined, what: string): JsonO…
+     39|   expect(isObject(value), `${what} is an object, got ${brief(value, 60…
+       |                                                                             ^
+     40|   return value as JsonObject;
+     41| }
+ ❯ reusedNodes helpers.ts:204:14
+ ❯ reuseRuleBroken helpers.ts:208:18
+ ❯ reuse.test.ts:37:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  scene3d.test.ts > AC5 #1547.b8fe838e over 32 seeds every scene3d step equals its clean rebuild, and a mesh cache blind to uv0 fails at its step > AC5 #1547.b8fe838e scene3d's 32 sequences, each played to the depth the fuzz holds, equal their clean rebuild at every step and pass
+AssertionError: scene3d: clean_rebuild stats.depth, the steps each sequence holds is a finite number, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ num helpers.ts:47:119
+     45| }
+     46| export function num(value: JsonValue | undefined, what: string): numbe…
+     47|   expect(typeof value === 'number' && Number.isFinite(value), `${what}…
+       |                                                                                                                       ^
+     48|   return value as number;
+     49| }
+ ❯ depthOf helpers.ts:188:17
+ ❯ scene3d.test.ts:18:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  scene3d.test.ts > AC5 #1547.b8fe838e over 32 seeds every scene3d step equals its clean rebuild, and a mesh cache blind to uv0 fails at its step > AC5 #1547.b8fe838e a mesh cache keyed on positions and indices alone (mesh_key_positions_indices) fails the 32 sequences, and a replayed uv_scale patch at step 1 on item a, naming seed, step, item and uv0
+AssertionError: deep-show run {"call":"kit","modules":["scene3d"],"parts":["clean_rebuild"],"sequences":32} planted mesh_key_positions_indices accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kit helpers.ts:139:82
+    137|   expect(lines.length, `${label}: one output line`).toBe(1);
+    138|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    139|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    140|   const replies = arr(answer['replies'], `${label}: replies`);
+    141|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ scene3d.test.ts:24:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  shared-mesh.test.ts > AC6 #1547.ca14642b a uv_scale patch on one of two items sharing a mesh rebuilds that item alone and leaves the other's mesh > AC6 #1547.ca14642b uv_scale 1 to 0.5 on a: b's mesh hash is unchanged and step 1 reports b's mesh reused, while a rebuilds once
+AssertionError: the replayed sequence.frames is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr helpers.ts:43:81
+     41| }
+     42| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     43|   expect(Array.isArray(value), `${what} is an array, got ${brief(value…
+       |                                                                                 ^
+     44|   return value as JsonValue[];
+     45| }
+ ❯ framesOf helpers.ts:218:10
+ ❯ shared-mesh.test.ts:17:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  shared-mesh.test.ts > AC6 #1547.ca14642b a uv_scale patch on one of two items sharing a mesh rebuilds that item alone and leaves the other's mesh > AC6 #1547.ca14642b an in-place update that writes the new uv0 into the shared mesh (shared_mesh_written_in_place) fails the same sequence, naming a and b
+AssertionError: deep-show run {"call":"kit","modules":["scene3d"],"parts":["clean_rebuild"],"replay":"<tmp>/deep-1547-nQYLYq/shared-mesh.json"} planted shared_mesh_written_in_place accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kit helpers.ts:139:82
+    137|   expect(lines.length, `${label}: one output line`).toBe(1);
+    138|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    139|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    140|   const replies = arr(answer['replies'], `${label}: replies`);
+    141|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ shared-mesh.test.ts:30:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  sweep.test.ts > AC7 #1547.77bd5b50 moving one point of a curve rebuilds the item swept along it once, and no other > AC7 #1547.77bd5b50 after line's point 1 moves, rail rebuilds once to the mesh a clean start from the moved curve builds, and a, b and cam never rebuild
+AssertionError: the replayed sequence.frames is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr helpers.ts:43:81
+     41| }
+     42| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     43|   expect(Array.isArray(value), `${what} is an array, got ${brief(value…
+       |                                                                                 ^
+     44|   return value as JsonValue[];
+     45| }
+ ❯ framesOf helpers.ts:218:10
+ ❯ sweep.test.ts:17:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  sweep.test.ts > AC7 #1547.77bd5b50 moving one point of a curve rebuilds the item swept along it once, and no other > AC7 #1547.77bd5b50 a sweep cache keyed on the curve's ID (sweep_keyed_on_curve_id) keeps the old mesh and fails, naming rail and step 1
+AssertionError: deep-show run {"call":"kit","modules":["scene3d"],"parts":["clean_rebuild"],"replay":"<tmp>/deep-1547-Lajw9i/moved-point.json"} planted sweep_keyed_on_curve_id accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kit helpers.ts:139:82
+    137|   expect(lines.length, `${label}: one output line`).toBe(1);
+    138|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    139|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    140|   const replies = arr(answer['replies'], `${label}: replies`);
+    141|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ sweep.test.ts:28:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  time-driven.test.ts > AC2 #1547.40f7fb74 sequences step time, so an in-place path that forgets a time-driven item fails > AC2 #1547.40f7fb74 an in-place list update that skips time-driven items (in_place_skips_time_driven) fails marks2d with mismatch, naming the item and t, where the same sequences pass unplanted
+AssertionError: deep-show run {"call":"kit","modules":["marks2d"],"parts":["clean_rebuild"],"sequences":16} planted in_place_skips_time_driven accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kit helpers.ts:139:82
+    137|   expect(lines.length, `${label}: one output line`).toBe(1);
+    138|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    139|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    140|   const replies = arr(answer['replies'], `${label}: replies`);
+    141|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ time-driven.test.ts:12:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  13 failed (13)
+   Start at  11:46:09
+   Duration  928.03s (tests 100%)
+
+exit 1
+
+=== Run 2: depth.test.ts after its correction ===
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1547-165ae4/agent-afd862f9845ce7884/tests/acceptance/1547
+
+ ❯ depth.test.ts (2 tests | 2 failed) 5737ms
+   ❯ AC4 #1547.cbcf2aba sequences reach 60 steps within #138's 5-minute quick lane, or the record names the depth it holds (2)
+     × AC4 #1547.cbcf2aba every module's clean_rebuild names the depth its sequences hold and every sequence plays it, and the quick lane's kit call (every module, every part, the defaults) finishes within 5 minutes 3791ms
+     × AC4 #1547.cbcf2aba a fuzz whose sequences stop short of the depth its record names (sequences_stop_short) is caught by the depth check, naming marks2d 214ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  depth.test.ts > AC4 #1547.cbcf2aba sequences reach 60 steps within #138's 5-minute quick lane, or the record names the depth it holds > AC4 #1547.cbcf2aba every module's clean_rebuild names the depth its sequences hold and every sequence plays it, and the quick lane's kit call (every module, every part, the defaults) finishes within 5 minutes
+AssertionError: core: clean_rebuild stats.depth, the steps each sequence holds is a finite number, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ num helpers.ts:47:119
+     45| }
+     46| export function num(value: JsonValue | undefined, what: string): numbe…
+     47|   expect(typeof value === 'number' && Number.isFinite(value), `${what}…
+       |                                                                                                                       ^
+     48|   return value as number;
+     49| }
+ ❯ depthOf helpers.ts:194:17
+ ❯ depth.test.ts:13:53
+ ❯ depth.test.ts:13:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  depth.test.ts > AC4 #1547.cbcf2aba sequences reach 60 steps within #138's 5-minute quick lane, or the record names the depth it holds > AC4 #1547.cbcf2aba a fuzz whose sequences stop short of the depth its record names (sequences_stop_short) is caught by the depth check, naming marks2d
+AssertionError: deep-show run {"call":"kit","modules":["marks2d"],"parts":["clean_rebuild"],"sequences":8} planted sequences_stop_short accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ kitWithin helpers.ts:145:82
+    143|   expect(lines.length, `${label}: one output line`).toBe(1);
+    144|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${label}: th…
+    145|   expect(answer['ok'], `${label} accepted the scenario: ${brief(answer…
+       |                                                                                  ^
+    146|   const replies = arr(answer['replies'], `${label}: replies`);
+    147|   expect(replies.length, `${label}: one reply`).toBe(1);
+ ❯ kit helpers.ts:125:13
+ ❯ depth.test.ts:26:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:47:58
+   Duration  5.98s (tests 99%, transform 1%)
+
+exit 1

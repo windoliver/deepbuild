@@ -1,0 +1,25 @@
+One run of tools.test.ts on the base commit 850a2d2bf1267211780180b489cc7612e5368b2b, December 11, 2026.
+
+Setup: scripts/lease npm ci --no-audit --no-fund; scripts/lease npm run build --workspaces; and
+scripts/lease cargo build --locked -p deep-hook (this checkout's own target/), since the hub won't start without it.
+A first run before deep-hook was built ended BLOCKED in both tests at agentWorld ("the hub didn't start: ... no
+deep-hook is built under ~/dev/claude-worktrees/<worktree>/target; run cargo build -p deep-hook first"); that was the
+setup, not the test, and is not counted as the base run.
+
+Command: node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/26-redraft-tools-a
+Grant: came after about 17.5 minutes of waiting (14:33 to 14:50 local).
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/<worktree>
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  14:50:43
+   Duration  19.58s (tests 93%, transform 3%, worker 2%, import 1%)
+
+exit 0
+
+Both tests PASS on the base: deep mcp lists only tools the design's MCP tools row names, each once; deep_shell and
+deep_exec are refused by deep mcp's tools/call and by the hub's mcp.call; no input field is named for a command line;
+deep_run refuses a shell command given as its check; and no call of the sweep created the marker. The criterion is met
+on the base, so this run is regression protection; the twin run (TWINS-RUN.txt) shows the test fails on a wrong
+program.

@@ -1,0 +1,8 @@
+{
+  "crates/deep-net/src/server.rs": [
+    {
+      "find": ["        let full = self.players.len() >= usize::from(self.cfg.max_players);"],
+      "wrong": ["        let full = self.players.len() > usize::from(self.cfg.max_players);"]
+    }
+  ]
+}

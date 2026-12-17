@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs builds a release deep-gpu and times the 3D axes against the same marks on the GPU over five runs judged by judgeLimit with each run's idle cores, so another job on the machine would move its frames and idle", "timed": ["budgets.test.mjs"] }

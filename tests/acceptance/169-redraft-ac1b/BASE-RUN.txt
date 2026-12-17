@@ -1,0 +1,55 @@
+#169 AC1 (#169.b1f34a83), blind redraft b, at the base fe2f704607 (main), run on December 14, 2026 (UTC) on a
+Mac17,10 (18 cores) shared with other sessions, dev profile, CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, Google
+Chrome at /Applications/Google Chrome.app.
+
+== Setup ==
+
+$ scripts/lease npm ci --no-audit --no-fund
+npm ci exit 0
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+    Finished `dev` profile [unoptimized] target(s) in 8m 52s
+(the test's own build in beforeAll then had nothing to compile)
+
+== The run ==
+
+$ node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/169-redraft-ac1b
+(grant at 2026-12-14T03:42:18Z)
+
+ RUN  v5.0.5 tests/acceptance/169-redraft-ac1b
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:43:01
+   Duration  133.97s (tests 100%)
+
+run exit 0
+
+== What it shows ==
+
+- AC1 #169.b1f34a83 the walkthrough's page reaches all 24 states offline in Chrome by every target and key, each
+  still the app's raw frame: PASS at the base. The page export reports 24 states; the app's 24 png_seq stills are 24
+  different frames; Chrome, offline and opening the page from disk, played an edge and landed in the expected state
+  on each of the 70 clicks and key presses (all 9 targets, all 8 keys), reached every state the manifest lists, logged
+  no request outside the page's folder and no script error; every state's shown still decoded to the BLAKE3 of the
+  BGRA8 frame the app's own export recorded for that state. #169 is closed at the base, so a pass is what the base
+  should give.
+
+== Earlier runs, each a fixture fault this job fixed, not the base's ==
+
+1. 2026-12-14T03:12:18Z, failed in 4 s: `deep show` refused the walkthrough with `bad_interp` at
+   channels/explode_l/follow/model/transition/interp. A follow's interp is `{ease: {name}}`, not a bare name. Fixed.
+2. 2026-12-14T03:36:47Z, failed in 30 s, after the page export (24 states) had passed: "the app draws the 24 states
+   as 24 different frames: expected 6 to be 24". Each stage set the progress bar's width with the stage's own `set`,
+   and the app's png_seq export on a track drew stages s1 and s4 alike that way (one frame hash for both, checked by a
+   scratch export of the four stills and by reading the bar's pixels). The stage's change moved to a follow channel on
+   the stages control, as the explode toggle's; a scratch export then drew s1 and s4 apart. Run 3 is that fixture.
+   Whether a stages control's `set` should reach an export's frames is outside this criterion and was not pursued.
+
+== Not run ==
+
+- After run 3, the test's header comment was dropped and the BLAKE3 notice moved from a comment to a string constant
+  (the suite may hold no comments). Neither changes what the test does; the type check (tsc -p
+  tests/acceptance/169-redraft-ac1b/tsconfig.json) passed after them, and the suite was not run again.
+- No wrong program was run against the test: the issue names no planted fault for this criterion, and this job wrote
+  none. Run 2 shows the fixture check failing when two states draw alike.

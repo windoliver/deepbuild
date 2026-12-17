@@ -4,22 +4,23 @@
 //! host and never moves to another relay on its own.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use deep_canvas_seams::network::{Frame as WireFrame, Transport, Wire};
 use deep_canvas_seams::Backend;
+use ring::rand::{SecureRandom, SystemRandom};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::Value;
-use tungstenite::{Message, WebSocket};
 
 #[cfg(test)]
 use crate::wire;
 pub use crate::wire::{check_hello, check_hello_as, host, Limits};
+use crate::ws::{self, Got};
 
 pub const BACKEND: Backend = Backend {
     name: "network.macos",
@@ -28,6 +29,9 @@ pub const BACKEND: Backend = Backend {
 
 /// How long a copy waits to connect and for the relay's hello.
 const OPEN: Duration = Duration::from_secs(10);
+const FRAME_BYTES: usize = 16 << 20;
+const MESSAGE_BYTES: usize = 64 << 20;
+const RESPONSE_READ_BYTES: usize = 1024;
 
 /// What arrived on a connection.
 pub enum Event {
@@ -39,7 +43,9 @@ pub enum Event {
 
 /// A copy's connection to its relay: a WebSocket over https.
 pub struct Connection {
-    ws: WebSocket<StreamOwned<ClientConnection, TcpStream>>,
+    tls: StreamOwned<ClientConnection, TcpStream>,
+    reader: ws::Reader,
+    random: SystemRandom,
     pub host: String,
 }
 
@@ -70,7 +76,7 @@ impl Connection {
 
     /// The address this copy reaches the relay from, which a direct path listens on.
     pub fn local_ip(&self) -> Option<std::net::IpAddr> {
-        self.ws.get_ref().sock.local_addr().ok().map(|a| a.ip())
+        self.tls.sock.local_addr().ok().map(|a| a.ip())
     }
 
     fn open_with(
@@ -113,21 +119,42 @@ impl Connection {
             .map_err(|e| e.to_string())?;
         tcp.set_nodelay(true).map_err(|e| e.to_string())?;
         let tls = ClientConnection::new(Arc::new(config), server).map_err(|e| e.to_string())?;
-        let mut request =
-            tungstenite::client::IntoClientRequest::into_client_request(format!("wss://{host}/"))
-                .map_err(|e| fail(format!("can't be asked: {e}")))?;
+        let mut tls = StreamOwned::new(tls, tcp);
+        let random = SystemRandom::new();
+        let mut nonce = [0; 16];
+        (random.fill(&mut nonce)).map_err(|_| fail("can't be asked: no random key".into()))?;
+        let key = ws::base64(&nonce);
+        let refused = |what: String| fail(format!("refused the https connection: {what}"));
         // #277: relay@2 is asked for by its subprotocol, an HTTP token.
-        if protocol == Some(crate::wire::PROTOCOL2) {
-            let value = crate::wire::SUBPROTOCOL2
-                .parse()
-                .map_err(|_| fail("can't be asked for relay@2".into()))?;
-            request
-                .headers_mut()
-                .insert("Sec-WebSocket-Protocol", value);
-        }
-        let (ws, _) = tungstenite::client(request, StreamOwned::new(tls, tcp))
-            .map_err(|e| fail(format!("refused the https connection: {e}")))?;
-        let mut conn = Connection { ws, host };
+        let asked = (protocol == Some(crate::wire::PROTOCOL2)).then_some(crate::wire::SUBPROTOCOL2);
+        let request = ws::request(&host, &key, asked);
+        let sent = tls.write_all(request.as_bytes()).and_then(|()| tls.flush());
+        sent.map_err(|e| refused(e.to_string()))?;
+        let mut response = Vec::new();
+        let mut chunk = [0; RESPONSE_READ_BYTES];
+        let end = loop {
+            if let Some(end) = ws::head_end(&response) {
+                break end;
+            }
+            if response.len() > ws::HEAD_BYTES {
+                return Err(refused("an answer past its size limit".into()));
+            }
+            match tls.read(&mut chunk) {
+                Ok(0) => return Err(refused("no answer".into())),
+                Ok(n) => response.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(refused(e.to_string())),
+            }
+        };
+        let answer = std::str::from_utf8(&response[..end]).map_err(|e| refused(e.to_string()))?;
+        ws::upgraded(answer, &key, asked).map_err(refused)?;
+        let reader = ws::Reader::new(false, FRAME_BYTES, MESSAGE_BYTES).holding(&response[end..]);
+        let mut conn = Connection {
+            tls,
+            reader,
+            random,
+            host,
+        };
         match conn.next(OPEN)? {
             Some(Event::Control(hello)) if hello.get("hello").is_some() => {
                 Ok((conn, hello["hello"].clone()))
@@ -140,38 +167,40 @@ impl Connection {
         format!("the relay {} {what}", self.host)
     }
 
-    pub fn send_control(&mut self, message: &Value) -> Result<(), String> {
-        let sent = self.ws.send(Message::text(message.to_string()));
+    fn send(&mut self, opcode: u8, payload: &[u8]) -> Result<(), String> {
+        let mut key = [0; 4];
+        let masked = (self.random.fill(&mut key))
+            .map_err(|_| io::Error::other("no random mask"))
+            .map(|()| ws::masked_frame(opcode, payload, key));
+        let sent =
+            masked.and_then(|frame| self.tls.write_all(&frame).and_then(|()| self.tls.flush()));
         sent.map_err(|e| self.fail(format!("dropped the connection: {e}")))
     }
 
+    pub fn send_control(&mut self, message: &Value) -> Result<(), String> {
+        self.send(ws::TEXT, message.to_string().as_bytes())
+    }
+
     pub fn send_frame(&mut self, frame: Vec<u8>) -> Result<(), String> {
-        let sent = self.ws.send(Message::binary(frame));
-        sent.map_err(|e| self.fail(format!("dropped the connection: {e}")))
+        self.send(ws::BINARY, &frame)
     }
 
     /// The next message within `wait`, or None.
     pub fn next(&mut self, wait: Duration) -> Result<Option<Event>, String> {
         let wait = wait.max(Duration::from_millis(1));
-        self.ws
-            .get_ref()
-            .sock
-            .set_read_timeout(Some(wait))
-            .map_err(|e| e.to_string())?;
+        (self.tls.sock.set_read_timeout(Some(wait))).map_err(|e| e.to_string())?;
         let until = Instant::now() + wait;
         loop {
-            match self.ws.read() {
-                Ok(Message::Text(text)) => {
+            match self.reader.read(&mut self.tls) {
+                Ok(Got::Text(text)) => {
                     let value = serde_json::from_str(&text)
                         .map_err(|e| self.fail(format!("sent a message that isn't JSON: {e}")))?;
                     return Ok(Some(Event::Control(value)));
                 }
-                Ok(Message::Binary(bytes)) => return Ok(Some(Event::Frame(bytes.to_vec()))),
-                Ok(Message::Close(_)) => return Err(self.fail("closed the connection")),
-                Ok(_) => {}
-                Err(tungstenite::Error::Io(e))
-                    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
-                {
+                Ok(Got::Binary(bytes)) => return Ok(Some(Event::Frame(bytes))),
+                Ok(Got::Ping(payload)) => self.send(ws::PONG, &payload)?,
+                Ok(Got::Close(_)) => return Err(self.fail("closed the connection")),
+                Err(fault) if fault.waits() => {
                     if Instant::now() >= until {
                         return Ok(None);
                     }
@@ -183,9 +212,13 @@ impl Connection {
 
     /// Leaves: sends the close and waits for the relay's, by which time it has let the seat go.
     pub fn close(mut self) {
-        let _ = self.ws.close(None);
-        let _ = self.ws.get_ref().sock.set_read_timeout(Some(OPEN));
-        while self.ws.read().is_ok() {}
+        let _ = self.send(ws::CLOSE, &[]);
+        let _ = self.tls.sock.set_read_timeout(Some(OPEN));
+        while let Ok(got) = self.reader.read(&mut self.tls) {
+            if matches!(got, Got::Close(_)) {
+                break;
+            }
+        }
     }
 }
 

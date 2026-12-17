@@ -1,0 +1,197 @@
+{
+  "format": 1,
+  "profile": "film",
+  "title": "A transformer drawn as a lamp",
+  "description": "The doorbell with its transformer drawn as a lamp, which only a load draws as.",
+  "size": [
+    960,
+    540
+  ],
+  "seed": 3607,
+  "camera": "cam",
+  "transport": {
+    "span": "1s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "requires": {
+    "modules": {
+      "graph": "^1",
+      "input": "^1",
+      "logic": "^1"
+    }
+  },
+  "packs": [
+    "deepbuild/circuit@2.1.0"
+  ],
+  "controls": {},
+  "items": {
+    "cam": {
+      "id": "cam",
+      "name": "cam",
+      "order": "a0",
+      "kind": "camera@1",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          480,
+          270,
+          0
+        ],
+        "view_width": 960
+      }
+    },
+    "diagram": {
+      "id": "diagram",
+      "name": "diagram",
+      "order": "a1",
+      "kind": "circuit.diagram@1",
+      "params": {
+        "circuit": "power",
+        "at": [
+          40,
+          40
+        ],
+        "size": [
+          880,
+          460
+        ],
+        "draws": {
+          "transformer": "lamp"
+        }
+      }
+    },
+    "power": {
+      "id": "power",
+      "name": "power",
+      "order": "a2",
+      "kind": "logic@1",
+      "params": {
+        "program": "229420585482ea25ae9697957f05b8e031d0d52cea5264b525203a98483afba4",
+        "step_rate": 1000,
+        "writes": {
+          "v": {
+            "type": "f64",
+            "count": 4
+          },
+          "i_rms": {
+            "type": "f64",
+            "count": 3
+          },
+          "i": {
+            "type": "f64",
+            "count": 3
+          },
+          "p": {
+            "type": "f64",
+            "count": 3
+          },
+          "r": {
+            "type": "f64",
+            "count": 3
+          },
+          "on": {
+            "type": "i32",
+            "count": 3
+          },
+          "energy": {
+            "type": "f64",
+            "count": 3
+          },
+          "kwh": {
+            "type": "f64",
+            "count": 3
+          },
+          "drift": {
+            "type": "f64",
+            "count": 3
+          },
+          "drift_x": {
+            "type": "f64",
+            "count": 3
+          },
+          "heat": {
+            "type": "f64",
+            "count": 3
+          },
+          "residual": {
+            "type": "f64",
+            "count": 3
+          },
+          "i2_rms": {
+            "type": "f64",
+            "count": 3
+          },
+          "i2": {
+            "type": "f64",
+            "count": 3
+          }
+        },
+        "circuit": {
+          "nodes": [
+            "neutral",
+            "live",
+            "low_a",
+            "low_b"
+          ],
+          "parts": [
+            {
+              "id": "mains",
+              "kind": "source_ac",
+              "from": "neutral",
+              "to": "live",
+              "v_rms": 230,
+              "f": 50
+            },
+            {
+              "id": "transformer",
+              "kind": "transformer",
+              "primary": [
+                "live",
+                "neutral"
+              ],
+              "secondary": [
+                "low_a",
+                "low_b"
+              ],
+              "turns": [
+                115,
+                6
+              ]
+            },
+            {
+              "id": "bell",
+              "kind": "load",
+              "from": "low_a",
+              "to": "low_b",
+              "p_rated": 6,
+              "v_rated": 12
+            }
+          ]
+        },
+        "budget": {
+          "fuel": 10000000
+        },
+        "links": [
+          {
+            "name": "circuit_ref@2.0.0",
+            "asset": "20ca7b6512186c85a8e47307f43e3a45ec9ecc99c7cae8418a545ae40d7bd151"
+          }
+        ]
+      }
+    }
+  },
+  "assets": {
+    "circuit_program": {
+      "sha256": "229420585482ea25ae9697957f05b8e031d0d52cea5264b525203a98483afba4",
+      "license": {
+        "id": "Apache-2.0",
+        "terms": "Apache License 2.0.",
+        "shareable": true,
+        "credit": "DeepBuild's circuit pack."
+      }
+    }
+  }
+}

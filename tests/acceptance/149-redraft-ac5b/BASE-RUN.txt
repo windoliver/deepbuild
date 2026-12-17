@@ -1,0 +1,22 @@
+One run of this suite at base fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), on an Apple silicon Mac (Metal), Dec 13,
+after `scripts/lease npm ci` and a `scripts/lease cargo build --locked --bin deep-gpu` with the suite's flags, so the
+file's own cargo build found deep-gpu fresh.
+
+$ node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/149-redraft-ac5b
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a21fe6db3e1f462b8/tests/acceptance/149-redraft-ac5b
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  19:46:36
+   Duration  54.87s (tests 100%)
+
+exit 0
+
+What it shows: the base already holds the criterion on these fixtures. In the 2D drawing look (film2d) and the 3D
+drawing look (view3d), each of the six families (light, paper, line profiles, drawn fills, collection targets, noise
+fill) was accepted with no refusal; frames 23, 13 and 6 opened by a seek, after the film was played from frame 0 in the
+same process, hashed as the played frames; frames 6 and 23 played differed; and frame 13 without the family's fields
+hashed differently, so each family's fields reach the picture. Issue #149 is closed at the base, so a pass is the
+expected outcome here.

@@ -1,0 +1,25 @@
+{
+  "outcome": "blocked",
+  "state": "BLOCKED",
+  "code": "no_encode_tool",
+  "codec": "aac",
+  "frames_drawn": 0,
+  "frames_hashed": 0,
+  "issues": [
+    {
+      "code": "no_encode_tool",
+      "severity": "error",
+      "codec": "aac",
+      "what": "no qualified encode tool on this machine registers the codec aac"
+    }
+  ],
+  "asks": [
+    {
+      "kind": "unblock",
+      "about": "ffmpeg-aac@8.1.4",
+      "ask": "put the AAC tool ffmpeg-aac@8.1.4 back beside the canvas core, or export the sound as audio.codec pcm, which needs no tool"
+    }
+  ],
+  "core": "core@0.0.0",
+  "set_digest": "7aa30f7fd0ce7da6cb84ccf1fd9da5cb171ad26be111b60a00a201b81544c522"
+}

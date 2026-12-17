@@ -1,0 +1,13 @@
+{
+  "issue": 1216,
+  "criterion": "#1216.daab9cfb",
+  "verdict": "looks_right",
+  "who": "the owner's delegation (AGENTS.md: a taste criterion is delegated), judged by the implementing agent",
+  "when": "2026-12-11T11:40:00-08:00",
+  "screenshots": {
+    "as-it-stands.png": "a6f5ce4248d79f662093c3885616c330db45161acb2173529621e7a6fb894182",
+    "restored.png": "0037564851c8679e866ab4b589c945ebbedb074c171281d75ff59bf30c2636b9"
+  },
+  "note": "Judged on the view of a 1512 x 982 panel at the branch merged with main 83767385a3; the snapshot comes out at the document's 1920 x 1080. As it stands the line reads Measured · Documented · Generated, bottom-centre inside the safe margin, dark on light, and only the mural's card carries a badge, Generated, small and end-aligned under its title. Restored adds the roof, Inferred joins the line in kind order and the roof's card carries Inferred; the cliff and hall-front cards carry none. Weak point, not a #1216 defect: the line sits across the hall front's lower edge, on the part and the ground at once, and still reads. The owner overrules by reopening.",
+  "maker": {"agent": {"model": null, "session": null}}
+}

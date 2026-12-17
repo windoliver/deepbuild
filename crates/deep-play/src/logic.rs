@@ -99,6 +99,13 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                 .flatten()
                 .chain(links)
                 .chain(init)
+                .chain(
+                    i["params"]["live"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(_, t)| t["fallback"].clone()),
+                )
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
@@ -393,11 +400,8 @@ pub fn logic_piece_with(
 #[cfg(feature = "logic")]
 pub fn piece_json(form: &Value) -> Option<Value> {
     // Without the program the hub inlined as `wasm` for the module's steps (#533): the check
-    // reads it from the store by `program`. The core's reads judge as figure, as they did before
-    // a play (#184) carried the document's class.
-    let mut piece = deep_logic::play::piece_of(form)?;
-    piece.as_object_mut()?.remove("class");
-    Some(piece)
+    // reads it from the store by `program`.
+    deep_logic::play::piece_of(form)
 }
 
 /// #538: each array a text's lookup or a group's flip names, resolved through the core's view:

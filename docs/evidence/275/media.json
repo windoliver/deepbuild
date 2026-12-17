@@ -1,0 +1,56 @@
+[
+  {
+    "name": "275-arena-controller-before-after.png",
+    "bytes": 55905,
+    "sha256": "9ed0164681b2a8b2d75b879be4200368f69df573323a513f6a2b4ca8b223b577",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-arena-controller.mp4",
+    "bytes": 61436,
+    "sha256": "eddf29794efedd2205e0f05bcec3c42cf046de91bc038efd93f7d4daa825cf70",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-arena-match-before-after.png",
+    "bytes": 59776,
+    "sha256": "c23e63fe6310cc6b10671b6795859c8b0c88e80fab8afd415b4944118babc63b",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-arena-match.mp4",
+    "bytes": 27835,
+    "sha256": "0afd1e64d3a2f46f8dd5891021ce146750962a30e1d875265f1a729480bc9468",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-paint-stamp-before-after.png",
+    "bytes": 45524,
+    "sha256": "85707be6553bd242050b650b88b146476023be9a84383aac37b28d41c2783622",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-paint-stamp.mp4",
+    "bytes": 18070,
+    "sha256": "2cc585d430c718d413166f0632f393343f036c15d7ef4bcff4a6f8eb857cc03e",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-shot-spread-before-after.png",
+    "bytes": 40422,
+    "sha256": "1c24572466190073ec157fdab30b3d62df91454baffd1b29515f441571338572",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-shot-spread.mp4",
+    "bytes": 14129,
+    "sha256": "098b800580ad2942c4dc43de1996816a0f24179b7f8d5293d47dcdef99779409",
+    "commit": "1d4d938c2c6fcac967ab0ded45293c02561b57d1"
+  },
+  {
+    "name": "275-web-player.png",
+    "bytes": 207891,
+    "sha256": "6b261973fac484aa6b68932a8ef392400f36e6f95642d94d5aeae041b1624a1e",
+    "commit": "0e81ec6562ea42af32218d10c61b97f6a14c6217"
+  }
+]

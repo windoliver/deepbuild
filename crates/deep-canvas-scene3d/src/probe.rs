@@ -950,6 +950,7 @@ pub fn face(
     }
     s.overlays.clear();
     s.readouts.clear();
+    s.readout_lines.clear();
     s.motion = None;
     s.velocity = None;
     s.jitter = [0.0; 2];

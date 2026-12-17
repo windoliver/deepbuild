@@ -382,6 +382,11 @@
       "source": "declared",
       "ns_per_px": 0.05
     },
+    "effects.edges": {
+      "source": "declared",
+      "ns_per_px": 0.14,
+      "bytes_per_px": 8
+    },
     "effects.wave_field": {
       "source": "declared",
       "ns_per_px": 0.53,
@@ -401,6 +406,14 @@
       "source": "declared",
       "ns_per_px": 0.15,
       "bytes_per_px": 8
+    },
+    "test.gpu.draw": {
+      "source": "declared",
+      "ns_per_pass": 1
+    },
+    "test.burn": {
+      "source": "declared",
+      "ns_per_pass": 1
     }
   }
 }

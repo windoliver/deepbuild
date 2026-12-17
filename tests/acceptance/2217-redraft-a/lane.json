@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its test builds deep-gpu into this checkout's target/ with cargo through scripts/lease and draws on the Metal device" }

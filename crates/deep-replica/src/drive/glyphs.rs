@@ -227,6 +227,7 @@ impl Glyphs {
         seen.painted = window
             .scene()
             .iter()
+            .filter(|p| !p.private)
             .filter_map(|p| {
                 let (fill, border, widths, blur) = match &p.paint {
                     Paint::Quad {

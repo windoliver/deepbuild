@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: fresh-after-fault.test.ts builds deep-show with cargo (full,test-export-guards,test-encode-tools) and exports a 1280 × 720 3D film on the machine's GPU, handing frames to test-frames' GPU surfaces and to VideoToolbox's HEVC encoder", "slow": ["fresh-after-fault.test.ts"] }

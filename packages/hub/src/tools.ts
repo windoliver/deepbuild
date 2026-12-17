@@ -3,7 +3,10 @@
 // ranges), and the hub's strict check of a call's arguments against it. Their descriptions come from tools.json,
 // which scripts/skill.mjs generates from the design's Building blocks table with the skill.
 import { readFileSync } from 'node:fs';
+import { nearest } from './nearest.js';
 import { activePlant, refuse, Refused } from './wire.js';
+
+export { nearest };
 
 type Obj = Record<string, unknown>;
 type Schema = Obj;
@@ -86,7 +89,8 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
   deep_run: object({ check: str('A check the repo\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
   deep_show: object({
     doc: maybe(str('The document, by the doc ID the hub minted for your claim, ask or prompt, or one an earlier reply\'s doc gave; null to start a new document, whose ID the reply\'s doc gives.', '^[0-9A-Za-z]{26}$')),
-    document: maybe(str('A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back.')),
+    document: maybe(str('A whole revision, as a JSON object or as one string holding its JSON text: the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or file, or for a render-back.')),
+    file: maybe(str('A whole revision held in a file in your working folder, by its path there: the hub reads its JSON text as the file stands at this call, in place of document. null for none.')),
     patch: maybe(str('A patch to the document, as a JSON object or as one string holding its JSON text, instead of a whole revision; null for none.')),
     dry_run: maybe({ type: 'boolean', description: 'true to check document or patch without keeping it: the reply carries its issues and the current rev, and no revision is made. null for false.' }),
     removes: maybe({ type: 'array', items: str(), description: 'Each ID the whole revision leaves out on purpose; an ID left out and not named here is refused.' }),
@@ -107,12 +111,12 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     from: maybe({ type: 'integer', description: 'mode atlas_cells: the first cell drawn, by its index, as an earlier reply\'s next gave it; null for 0.' }),
   }),
   deep_query: object({
-    doc: str('The document, by its doc ID.', '^[0-9A-Za-z]{26}$'),
-    what: oneOf(['rows', 'summary', 'why', 'refs_to', 'cost'], 'rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field\'s path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter\'s CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total. null for rows.'),
+    doc: maybe(str('The document, by its doc ID; null for pixels.', '^[0-9A-Za-z]{26}$')),
+    what: oneOf(['rows', 'summary', 'why', 'refs_to', 'cost', 'pixels', 'frame_cost'], 'rows for evaluated rows by stable ID with a coverage block; summary for counts by kind, writer layer and canvas module; why for the canvas module, operator and document paths behind the value at path; refs_to for the rows that name an item, a table row, a pack entry or an asset, each with the naming field\'s path and its kind of reference, before you remove or rename it; cost for the items, assets and passes ranked by the meter\'s CPU time, GPU time, GPU memory and decoded asset MB per frame, each with its share of the total; pixels for one frame of a pixel asset as rows of palette keys, in a legend fixed by the palette, with readings beside them; frame_cost for where the time of a played frame went, with the machine and build profile it is read on: INCONCLUSIVE naming why off the reference Mac, BLOCKED on it until its measured rows land. null for rows.'),
     rev: maybe({ type: 'integer', description: 'The revision read; null for the current one.' }),
     items: maybe({ type: 'array', items: str(), description: 'rows: only these items, by ID; null for every item.' }),
     paths: maybe({ type: 'array', items: str(), description: 'rows: values read at items/<id>/<field>, such as items/door/params/open or items/<id>/modifiers/<k>#out; null for none.' }),
-    at: maybe({ type: 'array', items: str(), description: 'rows: the times paths are read at, in the time grammar, such as 0s or 1.5s; null for 0s.' }),
+    at: maybe({ type: 'array', items: str(), description: 'rows: the times paths are read at, in the time grammar, such as 0s or 1.5s; null for 0s. frame_cost: [step] or [flick], what a frame of the window is; null for step.' }),
     cap: maybe({ type: 'integer', description: 'rows: at most this many rows, cut depth first; null for 200.' }),
     cursor: maybe(str('Where an earlier answer cut left off, as its next gave it.')),
     expect: maybe(object({ none: object({ kind: str('The kind no row should be of.') }) })),
@@ -120,6 +124,12 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     t: maybe(str('why and cost: the time, in the time grammar; null for 0s.')),
     target: maybe(str('refs_to: what the rows name: an item by its ID, a keyed copy\'s table row as <table>[<key>], a pack entry as name@major, or an asset by its SHA-256.')),
     by: oneOf(['cpu_ms', 'gpu_ms', 'gpu_mb', 'decoded_mb'], 'cost: the column the rows are ranked by, the costliest first. null for gpu_ms.'),
+    of: maybe(str('pixels: the pixel asset, by its SHA-256 in the evidence store. frame_cost: the play, a recorded track by its SHA-256 or a time in the time grammar such as 1.5s.')),
+    window: maybe({ type: 'integer', description: 'frame_cost: how many frames the read measures; null for 120.' }),
+    trace: maybe({ type: 'boolean', description: 'frame_cost: also keep the window as a trace-event JSON file, by its SHA-256; null for false.' }),
+    frame: maybe({ type: 'integer', description: 'pixels: the frame, from 0: a square of a strip whose width is a whole multiple of its height, else the whole picture. null for 0.' }),
+    palette: maybe(str('pixels: the palette the rows name, a pixel@1 palette\'s name or a palette asset\'s SHA-256.')),
+    against: maybe({ type: 'integer', description: 'pixels: another frame of the same asset; the reply\'s changed counts the pixels that differ and the box that holds them. frame_cost: another revision, replayed on the same track under the same lease. null for none.' }),
   }),
   deep_drive: object({
     call: { type: 'string', enum: ['launch', 'act', 'open', 'notification', 'wait_for', 'see', 'probe', 'screenshot', 'record', 'expect', 'close'] },
@@ -243,7 +253,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
  * with a request ID. An action's input is published as its JSON text, as strict schemas need, and taken as an object.
  */
 const ACTION_SCHEMAS: Readonly<Record<string, Schema>> = {
-  find_actions: object({ query: maybe(str('Words an action\'s name or its plug-in\'s must hold; null for every action.')) }),
+  find_actions: object({ query: maybe(str('Words to look for in an action\'s name or its plug-in\'s: an action holding any is listed, those holding more first; null for every action.')) }),
   call_action: object({
     action: str('The action, by the name find_actions gave, ext.<plugin>.<name>.'),
     request: str('A request ID of your own for this call: a retry with the same ID and input runs nothing twice, and the same ID with other input is refused.'),
@@ -343,31 +353,6 @@ export function checkArguments(tool: string, args: unknown): Obj {
   }
 }
 
-/** The edit distance between `a` and `b`, a swap of two neighbours counting as one edit, as the canvas's close names count it (#412). */
-function distance(a: string, b: string): number {
-  const [x, y] = [[...a], [...b]];
-  const d = Array.from({ length: x.length + 1 }, (_, i) => Array.from({ length: y.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= x.length; i++) {
-    for (let j = 1; j <= y.length; j++) {
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
-    }
-  }
-  return d[x.length]![y.length]!;
-}
-
-/**
- * The listed name nearest `wrong` within the canvas's close-name reach, a third of its length and at least one, ties
- * broken by name; undefined when none is that near (#1970).
- */
-export function nearest(wrong: string, listed: readonly string[]): string | undefined {
-  const reach = Math.max(1, Math.floor([...wrong].length / 3));
-  return listed
-    .filter((name) => name !== wrong)
-    .map((name) => [distance(wrong, name), name] as const)
-    .filter(([d]) => d <= reach)
-    .sort(([d1, a], [d2, b]) => d1 - d2 || (a < b ? -1 : a > b ? 1 : 0))[0]?.[1];
-}
 function check(schema: Schema, value: unknown, at: string): unknown {
   const types = Array.isArray(schema.type) ? (schema.type as string[]) : [schema.type as string];
   if (value === null || value === undefined) {

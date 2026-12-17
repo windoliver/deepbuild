@@ -1,0 +1,8 @@
+{
+  "crates/deep-net/src/server.rs": [
+    {
+      "find": ["            Conn::Waiting { .. } => Some(Out::Closed(json!({\"code\": AUTH_FAILED}))),"],
+      "wrong": ["            Conn::Waiting { .. } => None,"]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+#5588 acceptance suite on the merge base 2f4303fcdd (Merge pull request #5637), run once, Dec 13 14:31, macOS arm64,
+under a test grant, after DEEP_LEASE_WAIT=60 sh scripts/lease npm ci, sh scripts/lease npm run build --workspaces and
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease cargo build --locked -j 6 -p deep-hook -p deep-evidence
+--bin deep-hook --bin deep-evidence in this worktree's own target/.
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 600 -- npx vitest run --root tests/acceptance/5588 --testTimeout=600000 --hookTimeout=600000 --no-file-parallelism --reporter=verbose
+
+      Tests  2 failed (2)
+   Duration  41.94s
+
+#5588.09daae8f
+  the held flat flipbook: FAILS for the expected reason. The base's flat reduce takes each frame on its own and records
+  no hold; the run is done, its frames pass the drawing's output checks, and the sheen column flips in frame.1:
+    frame.1 differs from the expected frame first at (16, 6): it is #5a5ec4 alpha 255, the expected #3d6fb5 alpha 255
+    made_by.hold is undefined, not {"flips_alone":431,"flips_held":264}, fewer flips held than alone
+  printed for the second machine (the base's frames, each reduced on its own):
+    frame.0 1b6216db77511a53d2ecf8bc14e5270f559d1c2a9361279bce2f6ff7581e35b0
+    frame.1 abaafe5d6b9ebedb6ed69e7f1d9dbb1a655811ef52b5accf9e37bbdc2b8c2a02
+    frame.11 cd8c01726ef1557e4c1c34f782b8af8915f5d5313f3b72f83b9833d6f0a581e5
+    all frames' pixels 4294d9ff3edc2a536edc65a0644c42765928de6a8aa0283da1ae4dc833f36a2b; made_by.hold undefined; arm64-darwin
+  That pixel hash is the fixture's frames reduced each on its own (FIXTURE.alone), so the base's hub reduce and the
+  fixture's majority agree cell for cell, and the frames the twin's plant stores are the ones this run stored.
+
+  twin reduce_each_frame_alone: FAILS, the hub refuses the plant it doesn't know yet:
+    BLOCKED: the hub didn't start with DEEP_HUB_PLANT=reduce_each_frame_alone: ~/dev/claude-worktrees/github-issue-5588-2c5931/agent-a3a24cfda8e276de1/packages/hub/dist/plant.js:189
+    Error: DEEP_HUB_PLANT=reduce_each_frame_alone names no planted program

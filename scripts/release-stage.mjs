@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The npm packages' layout (#41), run by scripts/release-pack.mjs inside its clean checkout of the release commit:
 //   node scripts/release-stage.mjs --out <dir>
-// It installs this checkout's locked dependencies, builds every workspace and deep-hook (release profile), then lays
+// It installs this checkout's locked dependencies, builds every workspace and deep-hook (dist profile; --here, release), then lays
 // out under <dir>, ready for `npm pack`:
 //   deepbuild/  the `deep` command: the workspaces the CLI loads at the checkout's relative paths (package.json and
 //               runtime files, built dist/ without tests, maps or declarations), the root folders their code reads
@@ -10,7 +10,7 @@
 //               scripts/npm-launcher.mjs. This platform's deep-hook package is its optional dependency.
 //   deep-hook-<platform>-<arch>/  `@deepbuild/deep-hook-<platform>-<arch>`, for this host's platform and linux-x64 and
 //               linux-arm64: bin/deep-hook, bin/deep-js-list (checks-command's test lister), bin/deep-evidence (the evidence store's SHA-256) and SQLite's native module,
-//               and this host's bin/deep-show and bin/fonts, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify.
+//               and this host's bin/deep-show and bin/fonts, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify, macOS's signed there, hardened, with the identity DEEP_APP_SIGN names (#1833).
 // <dir>/stage.json lists the package folders, each with its built tree when it has one.
 //   node scripts/release-stage.mjs --out <dir> --here
 // lays out the same two packages for this host alone, from this checkout as it is already built (no npm ci, no
@@ -58,11 +58,13 @@ const cargoHome = process.env.CARGO_HOME ?? join(home, '.cargo');
 const cargo = existsSync(join(cargoHome, 'bin', 'cargo')) ? join(cargoHome, 'bin', 'cargo') : 'cargo';
 // No compiler wrapper (a build cache your cargo config may name): the release compiles with rustc itself.
 const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(home, '.rustup'), RUSTC_WRAPPER: '' };
-run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
-run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
+const profile = here ? 'release' : 'dist';
+run(cargo, ['build', '--profile', profile, '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
+run(cargo, ['build', '--profile', profile, '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
+const identity = [undefined, '', '-'].includes(process.env.DEEP_APP_SIGN) ? undefined : process.env.DEEP_APP_SIGN;
 const DXC = join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Windows Kits', '10', 'Redist', 'D3D', process.arch === 'arm64' ? 'arm64' : 'x64');
-const builds = new Map([[HOST, join(REPO, 'target', 'release')]]);
+const builds = new Map([[HOST, join(REPO, 'target', profile)]]);
 const LINUX = { x64: ['x86_64-unknown-linux-musl', 'x86_64-linux-musl'], arm64: ['aarch64-unknown-linux-musl', 'aarch64-linux-musl'] };
 const zig = [...(process.env.PATH ?? '').split(':'), '/opt/homebrew/bin', '/usr/local/bin'].map((d) => join(d, 'zig')).find((p) => existsSync(p));
 for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
@@ -77,8 +79,8 @@ for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
   const ar = join(out, `.ar-${triple}`);
   writeFileSync(ar, `#!/bin/sh\nexec '${zig}' ar "$@"\n`, { mode: 0o755 });
   const cc = triple.replaceAll('-', '_');
-  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', '-p', 'deep-supervisor', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
-  builds.set(`linux-${arch}`, join(REPO, 'target', triple, 'release'));
+  run(cargo, ['build', '--profile', profile, '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', '-p', 'deep-supervisor', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
+  builds.set(`linux-${arch}`, join(REPO, 'target', triple, profile));
 }
 
 const root = readJson(REPO);
@@ -133,7 +135,7 @@ for (const dir of workspaces) {
   writeFileSync(join(pkg, rel, 'package.json'), `${JSON.stringify(dir === cli ? { ...kept, version } : kept, null, 2)}\n`);
 }
 
-const PLANT_VARIABLE = /DEEP_[A-Z]+_PLANT/;
+const PLANT_VARIABLE = /DEEP_[A-Z0-9_]+_PLANT/;
 if (hubPlant !== undefined) (await import(pathToFileURL(join(REPO, 'packages', 'hub', 'dist', 'plant.js')).href)).plantOf(hubPlant);
 const filesIn = (root) => filesUnder(root, '.').map((path) => join(root, path));
 const plantStandIn = (path, built) => {
@@ -143,7 +145,7 @@ const plantStandIn = (path, built) => {
 };
 for (const path of filesIn(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
   const built = readFileSync(path, 'utf8');
-  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
+  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z0-9_]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
   if (shipped !== built) writeFileSync(path, shipped);
 }
 
@@ -185,15 +187,16 @@ for (const [platform, release] of builds) {
   const sources = {
     ...Object.fromEntries(platformBins.map((name) => [platform === HOST ? program(name) : name, join(release, platform === HOST ? program(name) : name)])),
     'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
-    ...(platform === HOST && { [program('deep-show')]: join(REPO, 'target', 'release', program('deep-show')) }),
+    ...(platform === HOST && { [program('deep-show')]: join(REPO, 'target', profile, program('deep-show')) }),
     ...(platform === HOST && WINDOWS && { 'dxcompiler.dll': join(DXC, 'dxcompiler.dll'), 'dxil.dll': join(DXC, 'dxil.dll') }),
   };
   for (const [name, from] of Object.entries(sources)) {
     if (!existsSync(from)) fail(`${from} is not built for ${platform}`);
-    for (const dir of [join(hookPkg, 'bin'), built]) {
+    for (const dir of [built, join(hookPkg, 'bin')]) {
       mkdirSync(dir, { recursive: true });
-      copyFileSync(from, join(dir, name));
+      copyFileSync(dir === built ? from : join(built, name), join(dir, name));
       chmodSync(join(dir, name), 0o755);
+      if (dir === built && os === 'darwin' && identity) run('codesign', ['--force', '--options', 'runtime', '--timestamp', ...(name === 'deep-show' ? ['--entitlements', join(REPO, 'scripts', 'jit.entitlements')] : []), '--sign', identity, join(dir, name)]);
     }
   }
   if (sources[program('deep-show')]) for (const dir of [join(hookPkg, 'bin'), built]) copy(join(REPO, 'crates', 'deep-text', 'fonts'), join(dir, 'fonts'));

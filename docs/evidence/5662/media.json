@@ -1,0 +1,44 @@
+[
+  {
+    "name": "logic_19_dash-300.png",
+    "bytes": 6739,
+    "sha256": "aeb2b4a3affdf18e53c4e59709ebaf84779078161e042298dab8a76f322e899a",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  },
+  {
+    "name": "logic_22_dig-0.png",
+    "bytes": 6753,
+    "sha256": "8221797aeb84afbc0a2daeef8bf8487248da4e75181ec904428ba7288eee7582",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  },
+  {
+    "name": "logic_22_dig-120.png",
+    "bytes": 6758,
+    "sha256": "8b2cd6202966a2a1fd4e783541afcaf7a5e24d922dcc8df2f997c4164c05ad68",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  },
+  {
+    "name": "logic_22_dig-180.png",
+    "bytes": 6767,
+    "sha256": "9464fd91df0d60ccea608a2dbd0697310846f8c498e9cd44638d27edd51d0d05",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  },
+  {
+    "name": "logic_22_dig-210.png",
+    "bytes": 6767,
+    "sha256": "39c310b81d0f2e9738f76110fceaf286514018b49ea4c22c10e7a2cd00d5e24c",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  },
+  {
+    "name": "logic_22_dig-300.png",
+    "bytes": 6767,
+    "sha256": "39c310b81d0f2e9738f76110fceaf286514018b49ea4c22c10e7a2cd00d5e24c",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  },
+  {
+    "name": "logic_22_dig-60.png",
+    "bytes": 6753,
+    "sha256": "8221797aeb84afbc0a2daeef8bf8487248da4e75181ec904428ba7288eee7582",
+    "commit": "61448ca1dd55105176d9e135afd72a2195d74f5b"
+  }
+]

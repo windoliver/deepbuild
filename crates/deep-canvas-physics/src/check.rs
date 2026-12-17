@@ -367,6 +367,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         if let Some(r) = cone(id, j, caps, &claims) {
             out.push(r);
         }
+        out.extend(stall_line(id, j, caps, &claims));
         let Some(k) = j
             .get("kind")
             .and_then(Value::as_str)
@@ -404,6 +405,25 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     out
+}
+
+fn stall_line(id: &str, j: &Value, caps: &Caps, claims: &dyn Fn(&str) -> bool) -> Option<Refusal> {
+    let (key, v) = ["stall_torque", "stall_force"]
+        .into_iter()
+        .find_map(|k| Some((k, j.get("motor")?.get(k)?)))?;
+    let path = format!("joints/{id}/motor/{key}");
+    if !claims("stall_motors") {
+        let what = format!("claims no stall motors, so joint {id}'s {key} can't run on it");
+        return Some(cap(path, v, caps, &what));
+    }
+    j.get("articulated")
+        .filter(|a| a.as_bool() == Some(true))
+        .map(|_| Refusal {
+            code: "physics.unsupported",
+            path,
+            actual: v.clone(),
+            what: format!("joint {id} is articulated, and an articulated joint's motor runs no stall line yet"),
+        })
 }
 
 fn cone(id: &str, j: &Value, caps: &Caps, claims: &dyn Fn(&str) -> bool) -> Option<Refusal> {
