@@ -48,10 +48,27 @@ pub fn item_value(
         }
         _ => {
             let fields = val.as_typed::<Fields>()?;
-            at_field(&fields.to_json_of(rest.split('/').next()?), rest)?.clone()
+            let head = rest.split('/').next()?;
+            let json = match written_module_item(s, id, &fields) {
+                Some(written) => Fields {
+                    lowered: written,
+                    edits: fields.edits.clone(),
+                }
+                .to_json_of(head),
+                None => fields.to_json_of(head),
+            };
+            at_field(&json, rest)?.clone()
         }
     };
     Some((value, keys))
+}
+
+fn written_module_item(s: &Session, id: &str, fields: &Fields) -> Option<std::sync::Arc<Value>> {
+    let kind = |item: &Value| item.get("kind").and_then(Value::as_str).map(str::to_owned);
+    let written = s.document()?.get("items")?.get(id)?;
+    let lowered_to_a_group = kind(&fields.lowered).as_deref() == Some("group@1");
+    let written_kind = kind(written)?;
+    (lowered_to_a_group && written_kind != "group@1").then(|| std::sync::Arc::new(written.clone()))
 }
 
 /// #1918, #5604: each path's value in `s` (`eval`'s `paths`) as `deep_query` reads it, else null.
