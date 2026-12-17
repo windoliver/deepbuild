@@ -13,7 +13,8 @@ It ships as a few fixed module sets (#1490), each a Cargo feature of its name an
 - `src/seal.rs`: the module set the player carries, by its set's feature.
 - `src/page.rs`: the player's surface to its index page (members, events, `probe()`).
 - `src/play.rs`: the piece played on its recorded track, the saves its steps ask for and a save opened (issue #1041).
-- `web/bundle.js`: the bundle's manifest, each stored file inflated to the size the index gives and checked against its SHA-256 (#2892), and whether this browser's GPU can run it (#1040), asked before anything loads.
+- `web/gate.js`: whether this browser can run the bundle, asked before anything loads (#1040). It needs WebGPU, an adapter, and the features and limits the bundle's `gpu_needs` lists, and names what it lacks; the index page then opens the fallback page in the player's place.
+- `web/bundle.js`: the bundle's manifest, each stored file inflated to the size the index gives and checked against its SHA-256 (#2892).
 - `web/element.js`: the page's element, and the piece's saves in the browser's storage with the player's own controls for them.
 - `src/play.rs`'s `read` and `set_recorded`, and `web/element.js`'s `#watch`: a piece's data (issue #1042). The readings the export recorded arrive as a bundle file and are what a bound value shows; each public source the bundle declares is asked by the page, with no cookie or credential, and its value enters the track as a reading at the first step not yet run, which `probe()` lists as `readings`. The page shows each value with its source and its age.
 - `src/draw.rs`'s `Light` and `src/gpu.rs`'s `show3d`: today's light (issue #1042). A scene of painted solids casts its key sun's shadow through the effects' post stage, as the app's frames do, so the player hands the 3D renderer that stage for a frame whose sun casts one, and for no other frame. The other shipped effects aren't drawn.
