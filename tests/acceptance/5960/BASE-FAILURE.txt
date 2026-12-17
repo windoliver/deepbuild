@@ -1,0 +1,25 @@
+#5960 acceptance tests at base commit b3b1799ab2, 2026-12-17: NOT RUN. No test of this suite has run anywhere yet, so
+nothing here shows one failing, and no picture from before the change was taken.
+
+Neither build the run needs got a grant in its 30 minutes, and nothing is run bare (load averages 63 to 312):
+
+scripts/lease npm run build --workspaces                                asked 09:57, ended 10:25
+scripts/lease sh prebuild.sh (deep-show, deep-hook, deep-evidence,
+  deep-drive and deep-app with canvas-fixture, each with cargo)         asked 09:59, ended 10:29
+
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+What did run: node node_modules/typescript/bin/tsc -p tests/acceptance/5960/tsconfig.json, with no error;
+scripts/repo-rules.mjs, "PASS secrets"; scripts/alone-lint.mjs, "PASS alone"; scripts/comment-ratchet.mjs, "PASS comments".
+
+Expected from reading the base, not from a run:
+
+- crates/deep-app/src/canvas_fixture.rs refuses a scenario whose input gives no at_ms with "each input is {at_ms, event}", so
+  every test that hands the window an input with at_step should fail with "deep-app --canvas ended without a report, code 101: …
+  deep-app --canvas: each input is {at_ms, event}", the planted ones with the plant's name in it.
+- shown.test.ts first captures the opened window with only fields the base has, which should write the picture from before the
+  change to target/evidence/5960/title.png, and then fails on the same refusal.
+
+To run at the base: the commands under "Running it" in README.md, in this commit's own tree, which holds no
+implementation. Replace this file with that run's output.
