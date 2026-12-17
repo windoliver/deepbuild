@@ -12,7 +12,7 @@
     "pour": {"kind": "press", "class": "document", "role": "button", "label": "Pour", "keys": {"Space": 1}}
   },
   "items": {
-    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [4.6, 2.2, 10.4], "target": [0.4, 1.85, 0], "fov": 50, "near": 0.1, "far": 80}},
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [4.56, 2.45, 11.3], "target": [0.16, 2.05, 0.3], "fov": 50, "near": 0.1, "far": 80}},
     "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.3, 0.5, 0.85, 1], "low": [0.75, 0.82, 0.9, 1], "ambient_top": [0.55, 0.62, 0.75], "ambient_low": [0.3, 0.32, 0.25]}},
     "sun": {"id": "sun", "kind": "light.sun@1", "name": "Sun", "order": "a02", "params": {"illuminance": 3, "shadow": true}, "at": {"rot": [-40, 35, 0]}},
     "plaster": {"id": "plaster", "kind": "material@1", "name": "Plaster", "order": "a03", "params": {"base_color": [0.85, 0.82, 0.74, 1], "roughness": 0.9}},
