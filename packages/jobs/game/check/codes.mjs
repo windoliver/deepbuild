@@ -2,6 +2,7 @@ export const CODES = {
   'budget.triangles': { meaning: 'A level of detail holds more triangles than its budget class allows at that level.', fix: 'Run the job named again to the budget: the remesh for LOD 0, the simplify job for the levels after it.' },
   'budget.lods': { meaning: 'The set holds another number of levels of detail than its budget class sets.', fix: 'Run the simplify job named again with one level for each level the class sets after LOD 0.' },
   'budget.texture': { meaning: 'A texture of the set is larger than its budget class\'s texture size.', fix: 'Bake or unwrap again at the class\'s texture size or smaller.' },
+  'texture.missing': { meaning: 'A level of detail\'s material names a texture the set doesn\'t hold, so the level draws without it.', fix: 'Give the recipe a mesh that holds its textures\' images, or bake its materials into one atlas.' },
   'budget.bones': { meaning: 'A character\'s skin has more bones than its budget class allows.', fix: 'Rig it again with fewer bones, or name a class that allows them.' },
   'budget.influences': { meaning: 'A vertex is weighted to more bones than its budget class allows.', fix: 'Rig it again with the class\'s number of influences a vertex.' },
   materials_max: { meaning: 'LOD 0 carries more materials than its budget class\'s materials_max.', fix: 'Bake its materials into one atlas: set the recipe\'s bake to atlas, which runs the atlas job on its uv1.' },

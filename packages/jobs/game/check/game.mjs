@@ -55,6 +55,8 @@ function pivotOf(role, [x0, x1], [y0, y1], [z0, z1]) {
   return { offset: Math.hypot(cx, cz), at: [-cx, 0, -cz], where: 'the centre of its bottom face' };
 }
 
+const texturesOf = (m) => Object.entries(m ?? {}).flatMap(([k, v]) => (v === null || typeof v !== 'object' ? [] : k.endsWith('Texture') && v.index !== undefined ? [[k, v.index]] : texturesOf(v)));
+
 export function judge(spec) {
   const params = spec.job.params;
   const chain = spec.job.chain ?? [];
@@ -90,6 +92,15 @@ export function judge(spec) {
     readings[`lod${i}_triangles`] = n;
     const limit = budget.triangles[i];
     if (limit !== undefined && n > limit) say('budget.triangles', `LOD ${i} of ${name} has ${n} triangles, over ${params.budget}'s budget of ${limit} at LOD ${i}; LOD ${i} comes from ${i ? simplified : lod0From}`);
+  });
+
+  levels.forEach((parts, i) => {
+    for (const m of new Set(parts.map((p) => p.material).filter((x) => x !== undefined))) {
+      for (const [slot, texture] of texturesOf(asset.json.materials?.[m])) {
+        if (asset.json.images?.[asset.json.textures?.[texture]?.source]) continue;
+        say('texture.missing', `LOD ${i} of ${name} draws with the material ${asset.json.materials[m].name ?? m}, whose ${slot} is texture ${texture}, and the set holds ${asset.json.textures?.length ?? 0} textures; the set comes from ${tool}`);
+      }
+    }
   });
 
   const placeSource = local(root);
@@ -128,7 +139,7 @@ export function judge(spec) {
   const sha = createHash('sha256').update(assetBytes).digest('hex');
   const atRest = unturned(asset, roots[0]);
   const restSha = createHash('sha256').update(atRest).digest('hex');
-  const report = shading({ items: Object.fromEntries(meshNodes.map((n) => [`n${n}`, { kind: 'mesh.asset@1', params: { sha256: restSha, node: n } }])) }, { assets: { [restSha]: atRest.toString('base64') }, resolution: readings.texture_px || budget.texture, texel: budget.texel, uv_fill_min: budget.uv_fill_min });
+  const report = shading({ items: Object.fromEntries(meshNodes.map((n) => [`n${n}`, { kind: 'mesh.asset@1', params: { sha256: restSha, node: n } }])) }, { assets: { [restSha]: atRest.toString('base64') }, resolution: budget.texture, texel: budget.texel, uv_fill_min: budget.uv_fill_min });
   const results = report.results ?? [];
   if (!results.length) say('uv_fill_min', `geometry.shading read nothing of LOD 0 (${JSON.stringify(report.blocked ?? report.error ?? null).slice(0, 300)})`);
   const triangles = results.reduce((s, r) => s + (r.triangles ?? 0), 0);
@@ -144,7 +155,7 @@ export function judge(spec) {
     if (p5.length) readings.texel_p5 = Math.min(...p5);
     if (p95.length) readings.texel_p95 = Math.max(...p95);
     if (readings.uv1_fill < budget.uv_fill_min) say('uv_fill_min', `uv1 of ${name} fills ${round(readings.uv1_fill)} of its square, under ${params.budget}'s uv_fill_min ${budget.uv_fill_min}; uv1 is the unwrap job's: ${unwrapped}`);
-    if (readings.texel_p5 !== undefined && (readings.texel_p5 < budget.texel[0] || readings.texel_p95 > budget.texel[1])) say('texel', `uv1 of ${name} runs ${round(readings.texel_p5, 1)} to ${round(readings.texel_p95, 1)} px/m at ${readings.texture_px || budget.texture} px, outside ${params.budget}'s texel [${budget.texel}]; uv1 is the unwrap job's: ${unwrapped}`);
+    if (readings.texel_p5 !== undefined && (readings.texel_p5 < budget.texel[0] || readings.texel_p95 > budget.texel[1])) say('texel', `uv1 of ${name} runs ${round(readings.texel_p5, 1)} to ${round(readings.texel_p95, 1)} px/m at ${budget.texture} px, outside ${params.budget}'s texel [${budget.texel}]; uv1 is the unwrap job's: ${unwrapped}`);
   }
   if (readings.hidden_share > budget.hidden_max) say('hidden_max', `${hidden} of LOD 0's ${triangles} triangles (${round(readings.hidden_share, 4)}) can't be seen from outside ${name}, over ${params.budget}'s hidden_max ${budget.hidden_max}: the hidden faces ${results.flatMap((r) => r.ids?.hidden_faces ?? []).join(', ')}; they come from ${lod0From}`);
   if (readings.islands > budget.islands_max) say('islands_max', `LOD 0 of ${name} is ${readings.islands} separate pieces, over ${params.budget}'s islands_max ${budget.islands_max}, the smallest ${results.flatMap((r) => r.ids?.smallest_island ?? []).join(', ')}; they come from ${lod0From}`);

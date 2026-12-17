@@ -162,10 +162,31 @@ function capsuleOf(tris, skins, nodes, matrix, plant) {
   return { radius, height: highest(all, 1) - lowest(all, 1), center, bones: [...new Set(far.filter((o) => o.r >= radius - 0.001).map((o) => o.bone))].sort() };
 }
 
+const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const texturesIn = (glb) => glb.json.textures?.length ?? 0;
+
+function withImagesOf(source, glb) {
+  if (texturesIn(glb) || !texturesIn(source) || !(glb.json.materials ?? []).every((m) => source.json.materials?.some((n) => alike(m, n)))) return glb;
+  const { textures, samplers, images } = source.json;
+  const held = images.filter((im) => im.bufferView !== undefined);
+  const bufferViews = [];
+  let bin = Buffer.alloc(0);
+  for (const { bufferView } of held) {
+    const { byteOffset = 0, byteLength } = source.json.bufferViews[bufferView];
+    const at = Math.ceil(bin.length / 4) * 4;
+    bin = Buffer.concat([bin, Buffer.alloc(at - bin.length), source.bin.subarray(byteOffset, byteOffset + byteLength)]);
+    bufferViews.push({ buffer: 0, byteOffset: at, byteLength });
+  }
+  const into = { json: structuredClone(glb.json), bin: glb.bin };
+  appended(into, { json: { bufferViews, images: images.map((im) => (im.bufferView === undefined ? im : { ...im, bufferView: held.indexOf(im) })), samplers, textures }, bin });
+  return into;
+}
+
 function assemble(params, inputs, plant) {
   const budget = budgetOf(params);
   const forward = params.forward ?? '+z';
-  let lod0 = readGlb(inputs.lod0, 'lod0');
+  const source = readGlb(inputs.rigged?.[0] ?? inputs.mesh?.[0] ?? inputs.lod0, 'the generation mesh');
+  let lod0 = withImagesOf(source, readGlb(inputs.lod0, 'lod0'));
   const lods = readGlb(inputs.lods, 'lods');
   let rotation = TURNS[forward];
   if (plant === 'game-rotates-vertices') [lod0, rotation] = [turnVertices(lod0, rotation), TURNS['+z']];
@@ -184,6 +205,11 @@ function assemble(params, inputs, plant) {
   out.json.nodes[0].children = roots0.map((i) => i + at0.nodes);
   const skin = items[0].skin === undefined ? undefined : items[0].skin + at0.skins;
   const at1 = appended(out, lods);
+  const own = (lods.json.materials ?? []).map((m) => (lod0.json.materials ?? []).findIndex((n) => alike(m, n)));
+  if (!texturesIn(lods) && own.length && own.every((i) => i >= 0)) {
+    out.json.materials.splice(at1.materials);
+    for (const p of out.json.meshes.slice(at1.meshes).flatMap((m) => m.primitives)) if (p.material !== undefined) p.material = own[p.material - at1.materials];
+  }
   const lodRoots = lods.json.scenes?.[lods.json.scene ?? 0]?.nodes ?? (lods.json.nodes ?? []).map((_, i) => i);
   lodRoots.forEach((r, i) => {
     const node = out.json.nodes[r + at1.nodes];
@@ -201,7 +227,6 @@ function assemble(params, inputs, plant) {
     p.attributes.TEXCOORD_0 = out.json.accessors.push({ bufferView: out.json.bufferViews.length - 1, componentType: 5126, count, type: 'VEC2' }) - 1;
   }
   out.json.buffers = out.bin.length ? [{ byteLength: out.bin.length }] : undefined;
-  const source = readGlb(inputs.rigged?.[0] ?? inputs.mesh?.[0] ?? inputs.lod0, 'the generation mesh');
   const sourceTris = corners(triangles(source));
   const levels = [corners(tris0), ...lodRoots.map((r) => corners(triangles({ json: { ...lods.json, scenes: [{ nodes: [r] }], scene: 0 }, bin: lods.bin }), items[0].matrix))];
   const set = {
