@@ -382,7 +382,7 @@ fn play(
 mod tests {
     use super::*;
 
-    #[test]
+    #[std::prelude::v1::test]
     fn a_late_frame_moves_the_game_by_at_most_a_quarter_second() {
         let start = Instant::now();
         let mut clock = Clock {
@@ -393,7 +393,7 @@ mod tests {
         assert_eq!(clock.to(start + Duration::from_secs(60)), 21);
     }
 
-    #[test]
+    #[std::prelude::v1::test]
     fn keystrokes_name_the_dom_codes_a_game_reads() {
         let stroke = |key: &str| Keystroke {
             key: key.into(),
