@@ -32,7 +32,7 @@ it('two runs of one package\'s check at once each play their own input\'s piece,
   let most = 0;
   const replica = async (call: Record<string, unknown>): Promise<Record<string, unknown>> => {
     most = Math.max(most, ++playing);
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 100)); // deadline: how long a play holds the replica, the window in which the other run's play would overlap it if plays did not take turns
     playing--;
     return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
   };
