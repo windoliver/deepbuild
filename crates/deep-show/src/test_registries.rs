@@ -70,7 +70,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "physics" {
             m.register = |r| {
-                (crate::physics::module()
+                (crate::physics::module(crate::shipped("physics"))
                     .expect("the shipped physics module")
                     .register)(r);
                 let version = deep_canvas::kinds::Version {
