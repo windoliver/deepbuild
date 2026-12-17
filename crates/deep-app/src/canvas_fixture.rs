@@ -203,6 +203,11 @@ pub(crate) fn drawn_look(mut look: Value) -> Value {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn draws_clean(plant: &str) -> bool {
+    planted(plant)
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn draws_first_camera() -> bool {
     planted("draws_at_first_camera")
 }

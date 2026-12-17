@@ -1,0 +1,38 @@
+{
+  "packages/hub/src/trusted-actions.ts": [
+    {
+      "find": [
+        "    const { id, version, digest, access, replaces, publisher_key } = approval;"
+      ],
+      "wrong": [
+        "    const { id, version, digest, access, replaces } = approval;"
+      ]
+    },
+    {
+      "find": [
+        "    const why = await this.options.services.confirmer.you(`${key ? `trust the publisher key ${String(key)} for ${id}, and ` : ''}install ${id}@${version} (${digest}) from ${from}, with access ${access.length ? access.join(', ') : 'none'}${replaces.length ? `, replacing ${replaces.join(', ')}` : ''}${publisher_key && !key ? `, signed by ${publisher_key}, the key its updates are held to` : ''}${hosts.length ? `, reaching ${hosts.join(', ')}` : ''}`, { handle: `package:${id}`, revision: version, process: context.peer });"
+      ],
+      "wrong": [
+        "    const why = await this.options.services.confirmer.you(`${key ? `trust the publisher key ${String(key)} for ${id}, and ` : ''}install ${id}@${version} (${digest}) from ${from}, with access ${access.length ? access.join(', ') : 'none'}${replaces.length ? `, replacing ${replaces.join(', ')}` : ''}${hosts.length ? `, reaching ${hosts.join(', ')}` : ''}`, { handle: `package:${id}`, revision: version, process: context.peer });"
+      ]
+    }
+  ],
+  "packages/hub/src/extension-stage.ts": [
+    {
+      "find": [
+        "    const { access, replaces, publisher_key } = s.approval;"
+      ],
+      "wrong": [
+        "    const { access, replaces } = s.approval;"
+      ]
+    },
+    {
+      "find": [
+        "    const question = `Turn on ${s.id}@${s.version}, which ${s.builtBy} built (${s.digest})? It passed its sandbox conformance; its access is ${access.length ? access.join(', ') : 'none'}, and it replaces ${replaces.length ? replaces.join(', ') : 'nothing'}.${publisher_key ? ` It's signed by ${publisher_key}, the key its updates are held to.` : ''}`;"
+      ],
+      "wrong": [
+        "    const question = `Turn on ${s.id}@${s.version}, which ${s.builtBy} built (${s.digest})? It passed its sandbox conformance; its access is ${access.length ? access.join(', ') : 'none'}, and it replaces ${replaces.length ? replaces.join(', ') : 'nothing'}.`;"
+      ]
+    }
+  ]
+}
