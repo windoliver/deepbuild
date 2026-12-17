@@ -1,0 +1,19 @@
+{
+  "issue": 5904,
+  "criterion": "#5904.bd33debf",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Opus 5.5), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-17T07:00:42Z",
+  "screenshots": {
+    "title.png": "679b8385acd37762bca2bcba96b0cee97eeca3cc10334595d994a0657ed9adc7",
+    "pause.png": "63c8a7534ad51c5e9f77f587c7b41acf2e3a9604cd7fc3190f31915ee3dfbfcd",
+    "level-select.png": "d0aabc7c6402651865ec2ad98f8689839adced9b5388377f583ee2d7ea74560d"
+  },
+  "note": "Read from the three PNGs at 1280 x 720. Each screen draws its own heading, its controls with their words centered, and its prompt as the last device's key: Enter on the title and the level select, Esc on the pause screen. Level 2's control draws at the same strength as level 1's, so it reads as open. No control shows focus because no key has been pressed on these screens since they opened, which is the shell's rule. The one-pixel blue line around the picture is the browser's own focus outline on the canvas.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}
