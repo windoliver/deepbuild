@@ -125,14 +125,14 @@ impl<'a> Fills<'a> {
 
 /// A module's deform's row in a stack: a deform on the CPU whose kind never reads time.
 pub fn row(kind: &str) -> Option<(&'static str, bool, bool)> {
-    filled::module_of(kind)
-        .filter(|_| kind.starts_with("mod."))
-        .map(|_| ("deform", false, false))
+    named(kind).then_some(("deform", false, false))
 }
 
-/// Whether `kind` is a deform a module fills (a line's stack passes it to [`params`]).
+/// Whether `kind` is a deform left to a module (a line's stack passes it to [`params`]).
 pub fn named(kind: &str) -> bool {
-    row(kind).is_some()
+    kind.starts_with("mod.")
+        && crate::stack::kind_row(kind).is_none()
+        && !crate::stack::STROKE.contains(&kind)
 }
 
 fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {

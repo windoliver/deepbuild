@@ -939,7 +939,7 @@ fn kit_check(
         // A quad's two triangles per four vertices, a mesh's as its count gives them.
         triangles: derived
             .iter()
-            .map(|v| crate::cost::counts(v).vertices / 2.0)
+            .map(|v| crate::cost::counts(sealed, v).vertices / 2.0)
             .sum(),
         meshes: derived
             .iter()

@@ -39,24 +39,6 @@ pub fn output_type(kind: &str, name: &str) -> Option<&'static str> {
         .map(|(_, _, t)| *t)
 }
 
-/// Today's marks: the mark primitives scene3d draws, each with its unit fixture's bounds and the
-/// box its pixels cover, in the item's space.
-const MARKS: &[(&str, [f64; 6])] = &[
-    ("mark.box@1", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]),
-    ("mark.cylinder@1", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]),
-    ("mark.line@1", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
-    ("mark.point@1", [-0.5, -0.5, 0.0, 0.5, 0.5, 0.0]),
-    ("mark.sphere@1", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]),
-    ("mark.text@1", [0.0, -0.5, 0.0, 1.0, 0.5, 0.0]),
-];
-
-/// Today's modifiers, each with what it does to its unit box's 8 vertices.
-const MODIFIERS: &[(&str, &str, u64)] = &[
-    ("mod.array@1", "generate", 16),
-    ("mod.mirror@1", "generate", 16),
-    ("mod.subdivide@1", "generate", 26),
-];
-
 fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
@@ -1370,20 +1352,6 @@ pub fn entries(steps_elsewhere: bool) -> Vec<EntryDef> {
             "gpu.output@1",
             &format!("{kind}.{name}"),
             json!({"kind": kind, "type": ty, "read_as": ty}),
-        ));
-    }
-    for (name, b) in MARKS {
-        out.push(entry(
-            "mark@1",
-            name,
-            json!({"draws": "mesh", "fixture": {"bounds": b, "drawn": b}}),
-        ));
-    }
-    for (name, class, after) in MODIFIERS {
-        out.push(entry(
-            "modifier@1",
-            name,
-            json!({"class": class, "fixture": {"vertices_in": 8, "vertices_out": after}}),
         ));
     }
     for kind in super::CORE_CHECK_KINDS {

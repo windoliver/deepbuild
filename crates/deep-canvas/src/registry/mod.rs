@@ -627,6 +627,7 @@ pub struct Registrar {
     pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
+    pub mark_vertices: Vec<(String, f64)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
     pub elements: Vec<(String, Elements)>,
     /// Its kinds expanded at check, by kind (`family.name`; #222).
@@ -794,6 +795,11 @@ impl Registrar {
     /// The vertices an item of the kind `family.name` builds, as the estimate charges them (#1801).
     pub fn vertices(&mut self, kind: &str, vertices: Vertices) -> &mut Self {
         self.vertices.push((kind.into(), vertices));
+        self
+    }
+
+    pub fn mark_vertices(&mut self, kind: &str, vertices: f64) -> &mut Self {
+        self.mark_vertices.push((kind.into(), vertices));
         self
     }
 
@@ -1548,6 +1554,14 @@ impl Sealed {
         self.modules
             .iter()
             .flat_map(|m| m.shapes.vertices.iter())
+            .find(|(k, _)| k == full)
+            .map(|(_, v)| *v)
+    }
+
+    pub fn mark_vertices(&self, full: &str) -> Option<f64> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.mark_vertices.iter())
             .find(|(k, _)| k == full)
             .map(|(_, v)| *v)
     }

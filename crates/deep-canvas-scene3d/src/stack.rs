@@ -82,7 +82,7 @@ impl Run {
     }
 }
 
-fn kind_row(kind: &str) -> Option<(&'static str, bool, bool)> {
+pub(crate) fn kind_row(kind: &str) -> Option<(&'static str, bool, bool)> {
     KINDS.iter().find(|k| k.0 == kind).map(|k| (k.1, k.2, k.3))
 }
 

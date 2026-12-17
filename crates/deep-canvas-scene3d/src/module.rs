@@ -326,9 +326,45 @@ fn lit_by_order(v: &mut View<'_>) -> Result<(), OpError> {
     lit(v, Tie::Order)
 }
 
+const MARKS: &[(&str, [f64; 6], f64)] = &[
+    ("mark.box", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5], 24.0),
+    ("mark.cylinder", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5], 256.0),
+    ("mark.line", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0], 4.0),
+    ("mark.point", [-0.5, -0.5, 0.0, 0.5, 0.5, 0.0], 4.0),
+    ("mark.sphere", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5], 256.0),
+    ("mark.text", [0.0, -0.5, 0.0, 1.0, 0.5, 0.0], 4.0),
+];
+
+const MODIFIERS: &[(&str, &str, u64)] = &[
+    ("mod.array@1", "generate", 16),
+    ("mod.mirror@1", "generate", 16),
+    ("mod.subdivide@1", "generate", 26),
+];
+
+fn fill_marks_and_modifiers(r: &mut Registrar) {
+    for (family, b, vertices) in MARKS {
+        r.entry(
+            "mark@1",
+            &format!("{family}@1"),
+            json!({"draws": "mesh", "fixture": {"bounds": b, "drawn": b}}),
+            "R2",
+        );
+        r.mark_vertices(family, *vertices);
+    }
+    for (name, class, after) in MODIFIERS {
+        r.entry(
+            "modifier@1",
+            name,
+            json!({"class": class, "fixture": {"vertices_in": 8, "vertices_out": after}}),
+            "R2",
+        );
+    }
+}
+
 /// scene3d's registration with its light policy breaking ties by `tie`: by ID in the shipped
 /// module, by registration order in #421's planted implementation of scene3d@1.
 pub fn register_with(r: &mut Registrar, tie: Tie) {
+    fill_marks_and_modifiers(r);
     // #2777: the lists of words a document sets outside the kinds' params that this module reads,
     // each with the words its reader takes.
     let gpu: Vec<&str> = crate::stack::KINDS

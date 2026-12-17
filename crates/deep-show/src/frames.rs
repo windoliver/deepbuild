@@ -1156,7 +1156,7 @@ fn shape_ahead(document: &Value) -> Vec<Pending> {
         let Some(params) = item["params"].as_object().filter(|_| is_text) else {
             continue;
         };
-        let glyphs = deep_canvas::cost::counts(item).glyphs;
+        let glyphs = deep_canvas::cost::glyphs(item);
         if terms.ns_per_item + terms.ns_per_glyph * glyphs <= 1e6 {
             continue;
         }
