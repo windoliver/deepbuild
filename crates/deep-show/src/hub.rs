@@ -723,6 +723,7 @@ pub struct Hub<'a> {
     pub unread: BTreeMap<String, String>,
     /// The clock's time, in flicks: a read shows what is current then.
     pub now: i64,
+    pub(crate) read_held: Option<crate::query::HeldRead>,
     /// When each writer's applied patches were checked, for its quota.
     pub applied_at: BTreeMap<String, Vec<i64>>,
     /// The shared documents each writer has written, for its quota.
@@ -858,6 +859,7 @@ impl<'a> Hub<'a> {
             asleep: BTreeSet::new(),
             unread: BTreeMap::new(),
             now: 0,
+            read_held: None,
             applied_at: BTreeMap::new(),
             written: BTreeMap::new(),
             look: shipped_look(),
@@ -1283,6 +1285,9 @@ impl<'a> Hub<'a> {
                                      "issues": [issue.to_json()], "snapshots": []});
             self.stamp(&mut refused);
             return Played::Answered(refused);
+        }
+        if !matches!(call, Call::SceneQuery(_)) {
+            self.read_held = None;
         }
         self.wake(call);
         let frozen = called.as_ref().map(|(d, _)| self.session_state(d));

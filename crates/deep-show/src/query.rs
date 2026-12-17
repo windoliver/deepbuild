@@ -189,6 +189,13 @@ pub(crate) struct Revision {
     pub expansions: Vec<Expansion>,
 }
 
+pub(crate) struct HeldRead {
+    doc: String,
+    rev: Option<u64>,
+    revision: std::rc::Rc<Revision>,
+    baked: Option<(Vec<Value>, Option<std::rc::Rc<Value>>)>,
+}
+
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
@@ -262,9 +269,23 @@ impl Hub<'_> {
                 _ => self.cost_reply(q, rev, &doc),
             };
         }
-        let Some(revision) = self.query_revision(&q.doc, q.rev) else {
-            return refused("no_revision");
+        let revision = match self.read_held.as_ref() {
+            Some(held) if held.doc == q.doc && held.rev == q.rev => held.revision.clone(),
+            _ => {
+                let Some(revision) = self.query_revision(&q.doc, q.rev) else {
+                    return refused("no_revision");
+                };
+                let revision = std::rc::Rc::new(revision);
+                self.read_held = Some(HeldRead {
+                    doc: q.doc.clone(),
+                    rev: q.rev,
+                    revision: revision.clone(),
+                    baked: None,
+                });
+                revision
+            }
         };
+        let revision = &*revision;
         let rev = revision.rev;
         // A plug-in reads only the documents its grant covers: anything else is unresolved.
         if q.plugin
@@ -288,7 +309,7 @@ impl Hub<'_> {
                     None => json!({"rev": rev, "code": "ref_unresolved", "path": path}),
                 }
             }
-            What::Rows => self.rows_reply(q, &revision, &hidden),
+            What::Rows => self.rows_reply(q, revision, &hidden),
             What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
@@ -653,6 +674,19 @@ impl Hub<'_> {
         session
     }
 
+    fn baked_held(&mut self, revision: &Revision, track: &[Value]) -> Option<std::rc::Rc<Value>> {
+        if let Some((held_track, baked)) = self.read_held.as_ref().and_then(|h| h.baked.as_ref()) {
+            if held_track == track {
+                return baked.clone();
+            }
+        }
+        let baked = self.baked_on(&revision.drawn, track).map(std::rc::Rc::new);
+        if let Some(held) = self.read_held.as_mut() {
+            held.baked = Some((track.to_vec(), baked.clone()));
+        }
+        baked
+    }
+
     fn rows_reply(
         &mut self,
         q: &Query,
@@ -671,9 +705,10 @@ impl Hub<'_> {
         let mut keys = Map::new();
         // #504: the reads replay the input track the query names.
         let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
-            .then(|| self.baked_on(&revision.drawn, &q.track))
+            .then(|| self.baked_held(revision, &q.track))
             .flatten();
-        let drawn = crate::played::with_track(baked.as_ref().unwrap_or(&revision.drawn), &q.track);
+        let drawn =
+            crate::played::with_track(baked.as_deref().unwrap_or(&revision.drawn), &q.track);
         let hidden_by: Vec<Option<&String>> = q
             .paths
             .iter()
