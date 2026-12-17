@@ -232,6 +232,7 @@ fn strip_kind() -> Entry {
         ),
         ("align", "{onset?: strongest | first, to: flick | time}"),
         ("at_stage", "play | wait"),
+        ("start_on", "{control: control ID, each?: entry | change}"),
         ("tags", "[text]"),
     ];
     Entry {
