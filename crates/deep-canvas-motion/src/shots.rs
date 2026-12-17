@@ -99,6 +99,7 @@ impl Pose {
             roll: self.roll,
             flat: self.flat,
             shift: [0.0, 0.0],
+            up: None,
         }
     }
 
@@ -1366,7 +1367,7 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
     )
 }
 
-pub use pose_fields::{posed, posed_at, posed_in};
+pub use pose_fields::{posed, posed_at, posed_in, posed_with};
 
 #[cfg(test)]
 mod tests {

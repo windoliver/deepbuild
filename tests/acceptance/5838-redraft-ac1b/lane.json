@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, which chart-point.test.ts draws on through deep-show screen's window and render_back; it also builds deep-show (the full set) with cargo into this checkout's target/ and copies it out, as #164's files do" }

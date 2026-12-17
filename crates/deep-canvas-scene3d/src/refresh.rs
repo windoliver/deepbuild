@@ -279,6 +279,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         read_reflection: _,
         read_foam: _,
         read_normal: _,
+        read_reflection_hit: _,
         probes,
         grids,
         tints,

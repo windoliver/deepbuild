@@ -5,6 +5,9 @@
 //! Issue #1454: [`send`] is that path: the app's own device signs the params and the hub takes them. It blocks while the
 //! OS confirms you, so the card runs it off the main thread, on a connection of its own.
 
+use std::io::Read;
+use std::sync::Mutex;
+
 use serde_json::{json, Map, Value};
 
 use crate::device::Device;
@@ -41,14 +44,45 @@ pub fn used(rows: Vec<Value>) {
     });
 }
 
-/// Signs `params` for `method` on this hub as the device you paired, and sends them.
+type Untaken = (String, Map<String, Value>, String);
+
+// cache: entries 1, bytes one write's params
+static UNTAKEN: Mutex<Option<Untaken>> = Mutex::new(None);
+
+/// Signs `params` with a request ID drawn once (#2354), and sends them again once if a dropped connection cut the reply.
 fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
+    let mut params = params.as_object().cloned().unwrap_or_default();
+    let unsent = params.clone();
+    let kept = UNTAKEN.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let request = match kept {
+        Some((was, sent, request)) if was == method && sent == unsent => request,
+        _ => fresh()?,
+    };
+    params.insert("request".into(), Value::String(request.clone()));
+    let sent = match send_signed(method, &params) {
+        Err(HubError::Io(_)) => send_signed(method, &params),
+        Err(HubError::Protocol(said)) if said == crate::hub::CLOSED => send_signed(method, &params),
+        sent => sent,
+    };
+    if sent.is_err() {
+        *UNTAKEN.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((method.to_owned(), unsent, request));
+    }
+    sent
+}
+
+fn fresh() -> Result<String, HubError> {
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn send_signed(method: &str, params: &Map<String, Value>) -> Result<Value, HubError> {
     // A replica's copy of the hub takes the call as the card wrote it: it has no device to pair (#1462).
     if let Some(local) = crate::hub::local() {
-        return local(method, params);
+        return local(method, &Value::Object(params.clone()));
     }
     let mut client = HubClient::app()?;
-    let params = params.as_object().cloned().unwrap_or_default();
     // The hub's ID, as its hello names it: what the signature is for (#1579).
     let hub = client.hello["hub"].as_str().unwrap_or_default().to_owned();
     let device = Device::paired(&mut client)?;
@@ -59,10 +93,23 @@ fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
         {
             Device::forget();
             let device = Device::paired(&mut client)?;
-            client.call(method, device.sign(method, &hub, params)?)
+            client.call(method, device.sign(method, &hub, params.clone())?)
         }
         reply => reply,
     }
+}
+
+pub fn since_view(error: &HubError, view: Option<u64>) -> Vec<Value> {
+    let (HubError::Refused(refusal), Some(view)) = (error, view) else {
+        return Vec::new();
+    };
+    if refusal["path"] != "/params/view" {
+        return Vec::new();
+    }
+    crate::hub::call_app("events.read", json!({ "after": view }))
+        .ok()
+        .and_then(|page| page["events"].as_array().cloned())
+        .unwrap_or_default()
 }
 
 pub fn hand_on(params: &Value) -> Result<Value, HubError> {

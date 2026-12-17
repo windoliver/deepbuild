@@ -65,6 +65,7 @@ pub struct Request {
     /// #496's wrong programs on a text's glyphs, and its build that snaps a driven weight to the
     /// nearest static face.
     pub text_plant: deep_canvas_marks::animator::Plant,
+    pub labels: crate::graphs::Placer,
     pub snaps_weight: bool,
     /// #1646: the look's CRT afterglow, flicks.
     pub afterglow: Option<i64>,
@@ -828,7 +829,7 @@ pub fn label_board(
         Planted::None,
     )
     .map_err(|r| refused(r.code, &r.path))?;
-    crate::graphs::board(doc, &items, &graphs, &under)
+    crate::graphs::board(doc, &items, &graphs, (&under, crate::type_of(look, theme)))
 }
 
 /// #496: the items whose weight a driver or a channel writes.
@@ -972,14 +973,13 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     };
     let zoom = req.view.zoom;
     let ty = crate::type_of(&req.look, req.view.theme);
-    // #399: labels place against everything else the frame draws, then draw as texts.
     if items.values().any(|i| i["kind"] == "label@1") {
         let mut bare = items.clone();
         bare.retain(|_, i| i["kind"] != "label@1");
         let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
-        let mut board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
-        board.draw(&mut bare, crate::graphs::Placer::Honest);
+        let mut board = crate::graphs::board(&req.doc, &items, &graphs, (&under, ty))?;
+        board.draw(&mut bare, req.labels);
         items = bare;
     }
     let mut frame =

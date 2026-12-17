@@ -1,0 +1,17 @@
+{
+  "#5805.ff7c7d4b": [
+    "scope-read-only-on-input"
+  ],
+  "#5805.3854ca65": [
+    "app-sends-no-keys"
+  ],
+  "#5805.851cdb71": [
+    "app-draws-no-markers"
+  ],
+  "#5805.4be00ede": [
+    "secondary-sent-as-primary"
+  ],
+  "#5805.37162eed": [
+    "window-draws-no-markers"
+  ]
+}

@@ -170,6 +170,7 @@ impl MatOp {
         &mut self,
         d: &deep_gpu::counted::Wgpu,
         samples: u32,
+        linear: wgpu::TextureFormat,
         forward_z: bool,
         share: bool,
     ) -> bool {
@@ -194,6 +195,7 @@ impl MatOp {
             self.glass = Some(crate::shaded_clear_pipeline(
                 d,
                 samples,
+                linear,
                 &self.module,
                 &self.pipeline_layout,
                 &planted,
@@ -399,6 +401,7 @@ pub(crate) fn light_hash(id: &str) -> u32 {
 /// the frame's, the lights' and ambient occlusion's layouts. Refused with the reason when the
 /// operator check refuses it, it reads a texture or storage (which land with the 3D frame's
 /// targets), or the device rejects its pipeline.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn compile(
     d: &deep_gpu::counted::Wgpu,
     scene: &str,
@@ -406,6 +409,7 @@ pub(crate) fn compile(
     planted: &crate::Planted,
     options: emit::Options,
     samples: u32,
+    linear: wgpu::TextureFormat,
     op: &SolidOp,
 ) -> Result<MatOp, String> {
     let programs = d.programs();
@@ -582,6 +586,7 @@ pub(crate) fn compile(
     let pipeline = draw_pipeline(
         d,
         samples,
+        linear,
         &module,
         &layout,
         forward_z,
@@ -592,9 +597,18 @@ pub(crate) fn compile(
     );
     // As a see-through part (#431): its premultiplied color over what's behind, depth-tested
     // and writing no depth or object ID, as the renderer's blend parts draw.
-    let blend = crate::op_blend_pipeline(d, samples, &module, &layout, forward_z, false);
-    let blend_late = crate::op_blend_pipeline(d, samples, &module, &layout, forward_z, true);
-    let fade = crate::fade_pipelines(d, samples, &module, &layout, forward_z, "op_mesh_fs");
+    let blend = crate::op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, false);
+    let blend_late =
+        crate::op_blend_pipeline(d, samples, linear, &module, &layout, forward_z, true);
+    let fade = crate::fade_pipelines(
+        d,
+        samples,
+        linear,
+        &module,
+        &layout,
+        forward_z,
+        "op_mesh_fs",
+    );
     // Its coverage holes let the light through (#446): the shadow passes' depth state, drawn
     // under the frame group and its own alone.
     let cuts = |o: &graph::Operator| {

@@ -46,7 +46,8 @@ impl Paint {
         row: &mut Row,
         out: &str,
     ) -> Result<(), Refusal> {
-        let on_gpu = &mut |job: engine::GpuCall| app.worker.call(move |state| job(&state.gpu.device()));
+        let on_gpu =
+            &mut |job: engine::GpuCall| app.worker.call(move |state| job(&state.gpu.device()));
         let write = |bytes: &[u8]| {
             write_named(out, bytes, "u32")
                 .map_err(|v| v["reason"].as_str().unwrap_or_default().to_string())

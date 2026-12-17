@@ -103,6 +103,14 @@ impl Hub<'_> {
                 }
             }
         }
+        if let Some(s) = self.scopes.get(panel) {
+            let markers = s.scope.markers();
+            tree.extend(
+                markers
+                    .iter()
+                    .map(|m| json!({"id": m.id, "role": "button", "name": m.name})),
+            );
+        }
         // #539: each landing of a pick control's roving focus, by its row's label, in time order.
         announcements.extend(
             self.scopes

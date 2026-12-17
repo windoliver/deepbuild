@@ -41,7 +41,7 @@ pub const HASH: &str = "fn deep_hash1(x: u32) -> u32 {
 ";
 
 /// The seeded noise step `noise@1`, as `deep_canvas::steps::noise2` writes it in f64 (`fbm@1`
-/// is its octaves written out, its octave count being a literal): written into a module only
+/// is one loop over its octaves, its octave count being a literal): written into a module only
 /// when one of its steps uses it.
 pub const NOISE: &str = "fn deep_corner2(hs: u32, c: vec2<i32>, period: vec2<u32>, d: vec2<f32>) -> f32 {
     var q = c;
@@ -246,6 +246,7 @@ pub use input_bytes::*;
 mod options;
 pub use options::Options;
 mod bindings;
+mod fbm;
 mod mat_outputs;
 mod procedural;
 use bindings::bindings;
@@ -400,6 +401,19 @@ impl W<'_> {
 
     fn raw(&self, s: &Step, port: &str) -> String {
         s.args.get(port).map(|a| self.arg(a).0).unwrap_or_default()
+    }
+
+    fn windowed(&self, s: &Step, read: &str, e: String) -> String {
+        let at = match s.args.get("tex") {
+            Some(Arg::Ref(name, None)) if self.options.windowed => {
+                self.c.textures.iter().position(|t| t == name)
+            }
+            _ => None,
+        };
+        match at {
+            Some(i) => format!("deep_window_{read}({i}u, {e})"),
+            None => e,
+        }
     }
 
     fn arg_ty(&self, s: &Step, port: &str) -> Ty {
@@ -802,28 +816,7 @@ impl W<'_> {
                 if name == "noise" {
                     format!("deep_noise2({p}, {seed}, {})", per2(f.period))
                 } else {
-                    // Each octave written out: k at p × lacunarity^k, seed + k, weight gain^k.
-                    let (mut terms, mut amp, mut scale, mut per, mut norm) =
-                        (Vec::new(), 1.0, 1.0, f.period, 0.0);
-                    for k in 0..f.octaves {
-                        // #431's planted fbm wraps only its first octave on the period.
-                        let wraps = k == 0 || !self.options.period_first_octave;
-                        terms.push(format!(
-                            "{} * deep_noise2({p} * {}, {seed} + {k}u, {})",
-                            lit(&serde_json::json!(amp), &Ty::F32),
-                            lit(&serde_json::json!(scale), &Ty::F32),
-                            per2(if wraps { per } else { [0; 3] }),
-                        ));
-                        norm += amp;
-                        amp *= f.gain;
-                        scale *= f.lacunarity;
-                        per = per.map(|x| x.wrapping_mul(f.lacunarity as u32));
-                    }
-                    format!(
-                        "({}) / {}",
-                        terms.join(" + "),
-                        lit(&serde_json::json!(norm), &Ty::F32)
-                    )
+                    self.fbm(id, &f, &p, &seed)
                 }
             }
             "noise3" => {
@@ -945,6 +938,7 @@ impl W<'_> {
             "sample" => {
                 let tex = self.raw(s, "tex");
                 let uv = self.arg_as(s, "uv", &Ty::V(Sc::F32, 2));
+                let uv = self.windowed(s, "uv", uv);
                 let layer = self.layer(s);
                 match s.args.get("lod") {
                     Some(_) => format!(
@@ -957,7 +951,7 @@ impl W<'_> {
             "load" => {
                 let tex = self.raw(s, "tex");
                 let ixy = self.arg_as(s, "ixy", &Ty::V(Sc::I32, 2));
-                let at = format!("clamp({ixy}, vec2<i32>(0), last_{tex})");
+                let at = self.windowed(s, "px", format!("clamp({ixy}, vec2<i32>(0), last_{tex})"));
                 let layer = self.layer(s);
                 match self.arg_ty(s, "tex") {
                     Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}{layer}, 0).x"),
@@ -978,7 +972,11 @@ impl W<'_> {
                 self.raw(s, "tex"),
                 self.arg_as(s, "uvw", &Ty::V(Sc::F32, 3))
             ),
-            "size" => format!("textureDimensions({})", self.raw(s, "tex")),
+            "size" => self.windowed(
+                s,
+                "dims",
+                format!("textureDimensions({})", self.raw(s, "tex")),
+            ),
             "element" => "e".into(),
             "bitcast" => match (self.arg_ty(s, "x"), &out) {
                 // A scalar's bits splat into every lane.

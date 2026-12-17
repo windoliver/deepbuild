@@ -4,6 +4,7 @@ use std::sync::Arc;
 use deep_canvas_effects::emit::Options;
 use deep_canvas_effects::interp::Image;
 use deep_gpu::device::Device;
+use deep_scene3d_render::rect::Rect;
 use deep_scene3d_render::Profiler;
 use serde_json::Value;
 
@@ -79,8 +80,10 @@ pub struct Effects {
     pub profiler: Option<Profiler>,
     pub(crate) runners: BTreeMap<String, Arc<Runner>>,
     pub(crate) targets: Vec<([u32; 2], wgpu::TextureView)>,
+    pub(crate) linear: wgpu::TextureFormat,
     pub(crate) used: usize,
     pub(crate) crop: Option<[u32; 4]>,
+    pub(crate) window: Option<(Rect, [u32; 2], Vec<wgpu::TextureView>)>,
     pub(crate) bound: Vec<Option<(String, Bound)>>,
     pub(crate) passes: usize,
     pub(crate) uniforms: Uniforms,

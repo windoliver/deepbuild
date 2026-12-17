@@ -359,6 +359,7 @@ pub struct Water {
     pub rings: Option<Rings>,
     /// Its shore (#268), with the field baked at check, or none.
     pub shore: Option<crate::shore::Shore>,
+    pub ground: Option<crate::sloped::Ground>,
     /// The water's plane at rest: its first part's world y.
     pub level: f64,
     /// The document's seed, which ripples and rain hash from.
@@ -397,7 +398,7 @@ impl Water {
     /// The water as `scene`'s: its own mirror unless a material names one (#166), and whether
     /// the frame is under it (#3034).
     pub(crate) fn seen_in(self, scene: &mut Scene) {
-        if scene.mirror.is_none() {
+        if scene.mirror.is_none() && self.ground.is_none() {
             scene.mirror = crate::mirror::own(&scene.layers, scene.camera.eye, &self);
         }
         scene.under = self.under(scene.camera.eye);
@@ -670,6 +671,7 @@ pub fn parse(material: &str, spec: &Value, seed: u32, t: f64) -> Result<Water, R
         wake,
         rings,
         shore: crate::shore::parse(material, spec.get("shore"))?,
+        ground: None,
         level: 0.0,
         seed,
         t,
@@ -757,6 +759,9 @@ pub fn find<'a>(
                 ],
             ));
         }
+    }
+    if let Some(w) = &mut found {
+        w.ground = crate::sloped::ground(layers, &get, doc, &w.parts);
     }
     // #2760: the rings its touches start, from the baked list its `on` names.
     if let Some(w) = &mut found {
