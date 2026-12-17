@@ -334,6 +334,8 @@ impl Hub<'_> {
             saves_dir: None,
             open: None,
             web: None,
+            inputs: Default::default(),
+            size: None,
             prompts: Map::new(),
             timings: false,
             corpus: None,
@@ -402,7 +404,8 @@ impl Hub<'_> {
             (Some(_), Ok(Some(piece))) => {
                 let mut rows = logic["steps"].as_array().cloned().unwrap_or_default();
                 rows.truncate(held.example.steps as usize);
-                let read = crate::picks::against_web(&rows, Some(web), &piece);
+                let items: Vec<&str> = piece.items.iter().map(|i| i.id.as_str()).collect();
+                let read = crate::picks::against_web(&rows, Some(web), &items);
                 json!({"verdict": read["verdict"], "failures": read["failures"]})
             }
             _ => blocked(ladder::WEB_ASK),

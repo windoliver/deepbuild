@@ -1,0 +1,44 @@
+[
+  {
+    "name": "before-title.png",
+    "bytes": 4254,
+    "sha256": "3878570f4a62a0d65f57cf1754e0269e56ec797f4e36e26b44c172eb6e800401",
+    "commit": "7d8e5b610d62e6e7244aebdf8edfe3c7923f3b5f"
+  },
+  {
+    "name": "level-one-touch.png",
+    "bytes": 14790,
+    "sha256": "255bb76b0df4d7542b3ce5fe2ff9c1c6f657239497e298881546e4c584c177d8",
+    "commit": "7d8e5b610d62e6e7244aebdf8edfe3c7923f3b5f"
+  },
+  {
+    "name": "level-select.png",
+    "bytes": 23857,
+    "sha256": "d0aabc7c6402651865ec2ad98f8689839adced9b5388377f583ee2d7ea74560d",
+    "commit": "c079b27b7366eaa698705732df6764db014555b5"
+  },
+  {
+    "name": "pause-focus.png",
+    "bytes": 15968,
+    "sha256": "b49fa0d42d8ad62e68b1fc5f28f8b7f4a7dec64165cd9b845bf33c02053427b6",
+    "commit": "7d8e5b610d62e6e7244aebdf8edfe3c7923f3b5f"
+  },
+  {
+    "name": "pause.png",
+    "bytes": 14810,
+    "sha256": "63c8a7534ad51c5e9f77f587c7b41acf2e3a9604cd7fc3190f31915ee3dfbfcd",
+    "commit": "c079b27b7366eaa698705732df6764db014555b5"
+  },
+  {
+    "name": "title-focus.png",
+    "bytes": 24774,
+    "sha256": "c6d009466eabece8015928d13e48bf6bb3a73ba98fcf5287bc9a109504027f81",
+    "commit": "7d8e5b610d62e6e7244aebdf8edfe3c7923f3b5f"
+  },
+  {
+    "name": "title.png",
+    "bytes": 23612,
+    "sha256": "679b8385acd37762bca2bcba96b0cee97eeca3cc10334595d994a0657ed9adc7",
+    "commit": "c079b27b7366eaa698705732df6764db014555b5"
+  }
+]

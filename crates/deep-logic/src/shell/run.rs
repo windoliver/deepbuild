@@ -3,7 +3,7 @@
 //! with the newest carry record it accepts at its step 0; it steps only while it plays, so a pause holds its clock
 //! and input at the step they reached.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use deep_canvas_input::ui::rect;
@@ -48,10 +48,13 @@ pub struct Plants {
     pub setting_in_read_region: bool,
     pub focus_resets_on_back: bool,
     pub focus_escapes_modal: bool,
+    pub never_loads_level: bool,
+    pub focus_in_arrays: bool,
+    pub opens_ninth_layer: bool,
 }
 
 /// One device input, as a journey or a replica gives it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Input {
     Key(String),
     Pad(String),
@@ -75,6 +78,26 @@ impl Input {
             Input::Drag(d) => json!({"drag": d}),
         }
     }
+
+    pub fn parse(v: &Value) -> Option<Input> {
+        let point = |p: &Value| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]);
+        let text = |name: &str| Some(v.get(name)?.as_str()?.to_string());
+        None.or_else(|| text("key").map(Input::Key))
+            .or_else(|| text("pad").map(Input::Pad))
+            .or_else(|| point(v.get("tap")?).map(Input::Tap))
+            .or_else(|| {
+                let points = v.get("drag")?.as_array()?.iter().map(point);
+                points.collect::<Option<_>>().map(Input::Drag)
+            })
+    }
+}
+
+pub type Inputs = BTreeMap<i64, Input>;
+
+pub fn inputs_of(list: &Value) -> Option<Inputs> {
+    let step = |v: &Value| v.get("step")?.as_i64().filter(|k| *k >= 0);
+    let each = |v: &Value| Some((step(v)?, Input::parse(v)?));
+    list.as_array()?.iter().map(each).collect()
 }
 
 /// A level's action, as an actions control of its declares it: the control, the action's index there, its keys and
@@ -121,6 +144,14 @@ impl LevelRun {
 
     fn hash(&mut self) -> String {
         full(&self.world.deep_hashes(), &self.ids)
+    }
+
+    pub fn shown_at(&self) -> i64 {
+        (self.steps - 1).max(0) * self.step
+    }
+
+    pub fn drawn(&self) -> Map<String, Value> {
+        self.world.drawn(self.shown_at())
     }
 
     /// Every array of the level's logic items now, by `<item>.<array>`.
@@ -174,16 +205,34 @@ pub struct Run<'a> {
     pub keep_frames: bool,
     pub frames: Vec<String>,
     /// The document the last frame outside a transition drew, which a fade draws out of.
-    drawn: Option<(Vec<Value>, Value)>,
+    drawn: Option<Shown>,
     pub keeper: super::profile::Keeper,
     pub tracks: Vec<Value>,
     pub completions: Vec<Value>,
     offsets: BTreeMap<(usize, String), [f64; 2]>,
     escaped: Option<(usize, usize)>,
     pub refusals: Vec<Value>,
+    pub live: bool,
+}
+
+#[derive(Clone)]
+pub enum Shown {
+    Screens(Vec<Value>, Value),
+    Level(usize),
 }
 
 const STEP: i64 = 705_600_000 / 60;
+const MENU_KEYS: [&str; 9] = [
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Tab",
+    "Shift+Tab",
+    "Enter",
+    "Space",
+    "Escape",
+];
 
 impl<'a> Run<'a> {
     pub fn new(
@@ -224,7 +273,30 @@ impl<'a> Run<'a> {
             offsets: BTreeMap::new(),
             escaped: None,
             refusals: Vec::new(),
+            live: false,
         }
+    }
+
+    pub fn again(self) -> Run<'a> {
+        let live = self.live;
+        let mut run = Run::new(
+            self.shell,
+            self.stored,
+            self.screens,
+            self.plants,
+            self.size,
+        );
+        run.live = live;
+        run
+    }
+
+    pub fn arrays(&self) -> Vec<(&'static str, Value)> {
+        let mut arrays = self.state.arrays();
+        if self.plants.focus_in_arrays {
+            let focused = self.focus.map_or(-1, |f| f as i64);
+            arrays.push(("focus", json!([focused])));
+        }
+        arrays
     }
 
     /// A fresh shell, as at the start, keeping the rows and evidence so far, and the viewer's device; focus is kept
@@ -489,6 +561,10 @@ impl<'a> Run<'a> {
         self.write(json!({"shell": {"control": c.id, "value": value}}));
         let then = self.state.activate(self.shell, &c, i, value);
         if let Then::Refused(to) = then {
+            if self.plants.opens_ninth_layer {
+                self.state.focus_stack.extend([-1, -1]);
+                return self.state.activate(self.shell, &c, i, value);
+            }
             let (screen, modal) = (&self.shell.screens[s].name, &self.shell.screens[to].name);
             self.refusals.push(json!({"code": "ui.modal_depth", "step": self.step, "screen": screen,
                 "control": c.id, "modal": modal,
@@ -889,6 +965,9 @@ impl<'a> Run<'a> {
     /// One step: the input, the rules, the level's step while it plays, focus settled, and the step's row.
     pub fn tick(&mut self, input: Option<&Input>) -> Result<(), Value> {
         let before = (self.state.screen, self.state.paused);
+        if self.live && (input.is_some() || self.shown().is_none()) {
+            self.view();
+        }
         let then = match input {
             Some(i) => self.input(i),
             None => Then::Nothing,
@@ -896,7 +975,9 @@ impl<'a> Run<'a> {
         let mut layered = None;
         match then {
             Then::Load(l) => {
-                self.load(l)?;
+                if !self.plants.never_loads_level {
+                    self.load(l)?;
+                }
                 if self.plants.done_on_enter {
                     self.state.done[l] = true;
                 }
@@ -945,6 +1026,33 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    pub fn play_inputs(&mut self, inputs: &Inputs, steps: i64) -> Result<(), Value> {
+        while self.step < steps {
+            self.tick(inputs.get(&self.step))?;
+        }
+        Ok(())
+    }
+
+    pub fn keys_read(&self) -> BTreeSet<String> {
+        let levels = self.shell.levels.iter().flat_map(|l| actions_of(&l.doc));
+        (MENU_KEYS.iter().map(ToString::to_string))
+            .chain(self.shell.pause.keys.iter().cloned())
+            .chain(levels.flat_map(|a| a.keys))
+            .collect()
+    }
+
+    pub fn focus_rests_at_the_end(&mut self, back: bool) -> bool {
+        let Some(s) = self.shown() else {
+            let mut actions = self.level.iter().flat_map(|l| &l.actions);
+            return !actions.any(|a| a.keys.iter().any(|k| k == "Tab"));
+        };
+        let enabled = self.enabled(s);
+        let mut order = self.order(s);
+        order.retain(|i| enabled[*i]);
+        let end = if back { order.first() } else { order.last() };
+        self.focus.is_some() && self.focus.as_ref() == end
+    }
+
     /// The glyph a prompt shows now (Recipe: shell@1 game shell: Glyphs).
     pub fn glyph(&self, action: &str) -> &'static str {
         let device = if self.plants.prompts_keep_keys {
@@ -957,8 +1065,9 @@ impl<'a> Run<'a> {
 
     fn row(&mut self) {
         let level_hash = self.level.as_mut().map(LevelRun::hash);
-        let values = self.level.as_ref().map(LevelRun::values);
-        let hash = self.state.hash(level_hash.as_deref());
+        let held = self.level.as_ref().filter(|_| !self.live);
+        let values = held.map(LevelRun::values);
+        let hash = super::rules::hash(&self.arrays(), level_hash.as_deref());
         let shown = self.shown();
         let (focus, enabled, prompts) = match shown {
             Some(s) => {
@@ -1051,25 +1160,37 @@ impl<'a> Run<'a> {
     /// This step's frame: what's shown, or during a fade the screen it leaves going out under the look's ground in
     /// the first half and the one it enters coming in over the second.
     fn keep_frame(&mut self) {
-        let shown = match (self.shown(), self.level.as_ref()) {
-            (Some(s), _) => self.stacked(s),
-            (None, Some(l)) => (Vec::new(), self.shell.levels[l.index].doc.clone()),
-            _ => return,
+        let Some((shown, veil)) = self.view() else {
+            return;
         };
-        let total = self.shell.transition as f64;
-        let ((under, doc), veil) = if self.shell.fade && self.transition > 0 && total > 0.0 {
-            let p = 1.0 - self.transition as f64 / total;
-            match self.drawn.clone().filter(|_| p < 0.5) {
-                Some(leaving) => (leaving, p * 2.0),
-                None => (shown, ((1.0 - p) * 2.0).min(1.0)),
-            }
-        } else {
-            self.drawn = Some(shown.clone());
-            (shown, 0.0)
+        let (under, doc) = match shown {
+            Shown::Screens(under, doc) => (under, doc),
+            Shown::Level(l) => (Vec::new(), self.shell.levels[l].doc.clone()),
         };
         if let Some(sha) = self.screens.frame(&under, &doc, self.size, veil) {
             self.frames.push(sha);
         }
+    }
+
+    pub fn view(&mut self) -> Option<(Shown, f64)> {
+        let shown = match (self.shown(), self.level.as_ref()) {
+            (Some(s), _) => {
+                let (under, doc) = self.stacked(s);
+                Shown::Screens(under, doc)
+            }
+            (None, Some(l)) => Shown::Level(l.index),
+            _ => return None,
+        };
+        let total = self.shell.transition as f64;
+        if !self.shell.fade || self.transition == 0 || total <= 0.0 {
+            self.drawn = Some(shown.clone());
+            return Some((shown, 0.0));
+        }
+        let p = 1.0 - self.transition as f64 / total;
+        Some(match self.drawn.clone().filter(|_| p < 0.5) {
+            Some(leaving) => (leaving, p * 2.0),
+            None => (shown, ((1.0 - p) * 2.0).min(1.0)),
+        })
     }
 
     /// Screen `s`'s document with each prompt's text set to the glyph it shows now.
@@ -1218,12 +1339,19 @@ pub fn glyph(device: &str, action: &str) -> &'static str {
         "adjust" => 3,
         _ => 0,
     };
-    match device {
-        "pad" => ["(A)", "(B)", "(Menu)", "(D-pad)"][i],
-        "touch" => ["Tap", "Back", "Pause", "Drag"][i],
-        _ => ["Enter", "Esc", "Esc", "← →"][i],
-    }
+    let of = match device {
+        "pad" => 1,
+        "touch" => 2,
+        _ => 0,
+    };
+    GLYPHS[of][i]
 }
+
+pub const GLYPHS: [[&str; 4]; 3] = [
+    ["Enter", "Esc", "Esc", "← →"],
+    ["(A)", "(B)", "(Menu)", "(D-pad)"],
+    ["Tap", "Back", "Pause", "Drag"],
+];
 
 fn scale(frame: [f64; 4], at: &Box4) -> (f64, f64) {
     let kx = if frame[2] > 0.0 {
@@ -1385,6 +1513,9 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         setting_in_read_region: name == Some("setting-through-reads"),
         focus_resets_on_back: name == Some("focus-resets-on-back"),
         focus_escapes_modal: name == Some("focus-escapes-modal"),
+        never_loads_level: name == Some("never-loads-level"),
+        focus_in_arrays: name == Some("focus-in-arrays"),
+        opens_ninth_layer: name == Some("opens-ninth-layer"),
     }
 }
 
