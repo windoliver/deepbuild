@@ -47,7 +47,7 @@ Each is the shipped player or export with one thing wrong.
 
 - **The logic game**: a `board` piece of 30 s with one `logic@1` item, `rules`, at 60 steps a second, and one `actions`
   control, `moves`: `left` on A and `right` on D. Its program is WebAssembly bytes encoded there. A press moves the ship by
-  80 px, the star falls by 4 px a step, and a mixed word takes in the ship and the presses, so an entry one step off, or
+  80 px, the star falls by 2 px a step, and a mixed word takes in the ship and the presses, so an entry one step off, or
   a step too many, differs at every later hash.
 - **The shell game**: #5904's fixture game, as `../5904/game.ts` makes it.
 - **The piece with an actions control and no logic item**: the same board and control, its star moved by a driver.
@@ -66,10 +66,11 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/5959/tsconfig.json
 
 `--root` keeps the repo's vitest config out, which needs the built workspace packages. The suite builds `deep-show` with
 `--no-default-features --features full` once a file, in `CARGO_TARGET_DIR` or `target/`, and uses the committed player wasm. It
-needs Google Chrome (or `CHROME_BIN`) with a WebGPU adapter, headless, and no network, hub or screen. It has no
-`lane.json`: each run has its own browser profile, port and folders. Chrome runs with
-`--autoplay-policy=no-user-gesture-required`, so a page may sound with no gesture, and with `--mute-audio`, which silences
-the Mac's output and leaves the mix as it is.
+needs Google Chrome (or `CHROME_BIN`) with a WebGPU adapter, headless, and no network, hub or screen. Each export waits
+for the machine's GPU lease, so a run takes longer beside another session's export: a call has 30 minutes and a test an
+hour, which each test sets itself. It has no `lane.json`: each run has its own browser profile, port and folders. Chrome
+runs with `--autoplay-policy=no-user-gesture-required`, so a page may sound with no gesture, and with `--mute-audio`, which
+silences the Mac's output and leaves the mix as it is.
 
 ## The taste call
 

@@ -5,13 +5,12 @@ import { AC, PLANTED, REPO, TIMEOUT, appHashes, appMix, exported, failsNaming, n
 
 const STARTED = 30;
 const game = once(logicGame);
-const shipped = once(() => exported(game()));
 const stays = (piece: Piece, at: Read): string => `${piece.name}: the opened page stays on step ${at.step}, paused ${at.paused}`;
 const unlike = (piece: Piece, how: string, read: Read, app: string[]): string[] =>
   read.hash === app[read.step - 1] ? [] : [`${piece.name}, ${how} step ${read.step}: the page's step hash is ${read.hash} and the app's ${app[read.step - 1]}`];
 
 async function openedAndPressed(planted?: string): Promise<string[]> {
-  return opened(planted ? exported(game(), planted) : shipped(), async (page) => {
+  return opened(exported(game(), planted), async (page) => {
     const started = await page.until((r) => r.step >= STARTED);
     if (started.step < STARTED) return [stays(game(), started)];
     await page.key(ACTIONS.right);
@@ -117,7 +116,7 @@ describe('an exported game opened in the web player', () => {
 
   it(`${AC[5]} the logic game's step hashes at three steps, read by a seek with the player paused, are the app's`, async () => {
     const app = appHashes(game(), [], STEPS.at(-1)!);
-    none(await opened(shipped(), async (page) => {
+    none(await opened(exported(game()), async (page) => {
       await page.pause();
       const failures: string[] = [];
       for (const step of STEPS) {
@@ -129,7 +128,7 @@ describe('an exported game opened in the web player', () => {
   }, TIMEOUT);
 
   it(`${AC[5]} the play that started by itself has the app's step hashes too, and the same ones a seek back to its steps reads`, async () => {
-    none(await opened(shipped(), async (page) => {
+    none(await opened(exported(game()), async (page) => {
       const played: Read[] = [];
       for (const step of STEPS) {
         const read = await page.until((r) => r.step >= step);

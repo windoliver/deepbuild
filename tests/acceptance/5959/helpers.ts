@@ -10,7 +10,7 @@ import { GAME, PROBE, gameOf, layoutProbe, type Offsets } from '../5904/game.ts'
 import { RATE, RULES, SIZE, flicksOfFrame, type Obj, type Piece } from './fixtures.ts';
 
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const TIMEOUT = 600_000;
+export const TIMEOUT = 3_600_000;
 export const AC = {
   1: 'AC1 #5959.babcd1b1', 2: 'AC2 #5959.7a442a2f', 3: 'AC3 #5959.a03ebe6f', 4: 'AC4 #5959.80dc1a32', 5: 'AC5 #5959.09a2f7c0', 6: 'AC6 #5959.39e0daa9',
 } as const;
@@ -74,7 +74,7 @@ function runShow(doc: string, files: Map<string, Buffer>, calls: Obj[], what: st
     evidence, sessions: { [SESSION.id]: { thread: SESSION.thread, name: SESSION.name, process: SESSION.process } }, processes: PROCESSES,
     panels: { main: { rect: [0, 0, ...SIZE] } }, docs: { [doc]: { panel: 'main' } }, ...(planted ? { planted } : {}), calls,
   };
-  const run = spawnSync(showBin(), ['run'], { cwd: REPO, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 300_000, killSignal: 'SIGKILL' });
+  const run = spawnSync(showBin(), ['run'], { cwd: REPO, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 1_800_000, killSignal: 'SIGKILL' });
   const answer = JSON.parse((run.stdout ?? '').split('\n').find((l) => l !== '') ?? 'null') as Obj | null;
   expect(answer?.['ok'], `${what}: deep-show run takes the scenario${planted ? `, planted ${planted}` : ''}: ${show(answer)} ${redact((run.stderr ?? '').slice(-600))}`).toBe(true);
   return { replies: answer!['replies'] as Obj[], stored: (sha) => readFileSync(path(sha)) };
@@ -89,11 +89,14 @@ function asked(piece: Piece, call: Obj, planted?: string): { reply: Obj; stored:
 }
 
 const served = once(() => tempDir('served'));
-let exports = 0;
+const bundles = new Map<string, string>();
 export function exported(piece: Piece, planted?: string): string {
-  const out = join(served(), `bundle-${exports++}`);
+  const key = `${piece.name} ${planted ?? 'as shipped'}`;
+  if (bundles.has(key)) return bundles.get(key)!;
+  const out = join(served(), `bundle-${bundles.size}`);
   const { reply } = asked(piece, { call: 'export', out, video: { codec: 'web' }, track: [] }, planted);
   expect(reply['outcome'], `${piece.name} exports to the web player: ${show(reply, 2000)}`).toBe('exported');
+  bundles.set(key, out);
   return out;
 }
 

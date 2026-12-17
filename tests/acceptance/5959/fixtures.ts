@@ -96,7 +96,7 @@ export function logicGame(): Piece {
       ...base(1, 'board', 'Star Catcher', [...SCENE, rules]), controls: CONTROLS, assets: { rules_program: { sha256: sha, license: LICENSE } },
       drivers: {
         ship_x: { target: 'items/ship/at/pos/0', expr: 'x', vars: { x: `${RULES}.state[${STATE.indexOf('ship')}]` } },
-        star_y: { target: 'items/star/at/pos/1', expr: 'y', vars: { y: `${RULES}.state[${STATE.indexOf('star')}]` } },
+        star_y: { target: 'items/star/at/pos/1', expr: '0.5 * y', vars: { y: `${RULES}.state[${STATE.indexOf('star')}]` } },
       },
     },
   };
