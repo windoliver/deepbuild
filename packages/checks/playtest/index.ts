@@ -90,7 +90,7 @@ export default function register(deep: Deep): void {
     const input = spec.play as unknown as ShellInput | undefined;
     if (!input) return nothing('shell.journeys', 'the check gives no shell journeys input in its spec\'s play');
     return runShell(input, (piece, run) => deep.canvas.play(piece, run as never) as unknown as ReturnType<ShellPlay>);
-  }, { codes: ['shell.reads', 'shell.unlock', 'shell.carry', 'shell.pause', 'shell.credits', 'shell.device', 'shell.back', 'shell.focus', 'prompt.agree', 'ui.layout', 'wired'] });
+  }, { codes: ['shell.reads', 'shell.unlock', 'shell.carry', 'shell.pause', 'shell.credits', 'shell.device', 'shell.back', 'shell.focus', 'prompt.agree', 'ui.layout', 'ui.modal_depth', 'ui.focus_trap', 'wired'] });
   // #556: grid.reach searches every floor the named playtest's runs generated, or checks their flow field.
   deep.registerCheck('grid.reach', async (spec) => {
     if (!spec.reach) return nothing('grid.reach', 'the check gives no grid.reach input in its spec\'s reach');
