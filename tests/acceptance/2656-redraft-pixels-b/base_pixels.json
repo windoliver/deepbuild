@@ -1,6 +1,6 @@
 {
   "base": "7ad09163a64d90e3558b127e459dc37e302cd9a1",
-  "device": "Apple M5 Max",
+  "device": "Apple M6",
   "frames": {
     "effects.strokes": [
       "58a4bd12170e7067",
@@ -32,11 +32,11 @@
       "668cbbd77ee0d629",
       "668cbbd77ee0d629",
       "49f5d85d96286cc3",
-      "78f0d9dd62795aaf",
-      "7782fa6fee00808f",
-      "7782fa6fee00808f",
+      "1883fd22b1d5ea00",
+      "cbe59bb1a6d66ec3",
+      "cbe59bb1a6d66ec3",
       "0d766aa658cf7b93",
-      "e2b43c04d25b321e"
+      "bd6cf12cb5f5fc57"
     ],
     "op.tally": [
       "ef3eeebb01132325",
