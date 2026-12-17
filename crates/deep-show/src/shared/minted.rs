@@ -260,6 +260,9 @@ impl Hub<'_> {
     /// Before `call`: a document opened from the record that it may draw becomes its session's
     /// current one, the first time one does, so a call that draws none of it pays nothing for it.
     pub(crate) fn wake(&mut self, call: &Call) {
+        if !matches!(call, Call::SceneQuery(_)) {
+            crate::query::drop_held_read();
+        }
         if self.asleep.is_empty() {
             return;
         }
