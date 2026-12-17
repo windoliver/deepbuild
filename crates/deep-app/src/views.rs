@@ -31,16 +31,10 @@ mod agents_page;
 mod context_menu;
 #[path = "pages/decided.rs"]
 mod decided_page;
-#[path = "pages/document.rs"]
-mod document_page;
 #[path = "pages/first_launch.rs"]
 mod first_launch_page;
-#[path = "pages/index.rs"]
-mod index_page;
 mod keyboard;
 mod layout;
-#[path = "pages/numbers.rs"]
-mod numbers_page;
 #[path = "pages/project.rs"]
 mod project_page;
 mod pushes;
@@ -50,6 +44,14 @@ mod regions;
 mod rules_page;
 #[path = "pages/session.rs"]
 mod session_page;
+type Drawn = fn(
+    Stateful<Div>,
+    u64,
+    &'static chrome::Chrome,
+    &mut Window,
+    &mut Context<Shipped>,
+) -> Stateful<Div>;
+include!(concat!(env!("OUT_DIR"), "/pages.rs"));
 mod sidebar_rows;
 mod terminal;
 use keyboard::{item_at, keyboard_id, keyboard_rows};
@@ -70,9 +72,6 @@ pub const AGENTS: &str = "deepbuild/agents";
 /// The rules page (#344): every rule you wrote, with its file, scope, size and what enforces it.
 pub const RULES: &str = "deepbuild/rules";
 pub const DECIDED: &str = "deepbuild/decided";
-pub const NUMBERS: &str = "deepbuild/numbers";
-pub const INDEX: &str = "deepbuild/index";
-pub const DOCUMENT: &str = "deepbuild/document";
 
 /// The shipped views a replica snapshots, by the ids the record uses.
 pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
@@ -127,13 +126,11 @@ pub enum Kind {
     Agents,
     Rules,
     Decided,
-    Numbers,
-    Index,
-    Document,
+    Page(usize),
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Sidebar,
         Kind::Home,
         Kind::NeedsYou,
@@ -143,10 +140,13 @@ impl Kind {
         Kind::Agents,
         Kind::Rules,
         Kind::Decided,
-        Kind::Numbers,
-        Kind::Index,
-        Kind::Document,
     ];
+
+    pub fn every() -> impl Iterator<Item = Kind> {
+        Kind::ALL
+            .into_iter()
+            .chain((0..DRAWN_PAGES.len()).map(Kind::Page))
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -159,9 +159,7 @@ impl Kind {
             Kind::Agents => AGENTS,
             Kind::Rules => RULES,
             Kind::Decided => DECIDED,
-            Kind::Numbers => NUMBERS,
-            Kind::Index => INDEX,
-            Kind::Document => DOCUMENT,
+            Kind::Page(at) => DRAWN_PAGES[at].0,
         }
     }
 }
@@ -1133,7 +1131,7 @@ pub fn asks_need_you(count: usize) -> String {
 
 /// Teaches the panel registry every shipped view, so a layout can name them.
 pub fn register_views(cx: &mut App) {
-    for kind in Kind::ALL {
+    for kind in Kind::every() {
         register_panel(cx, kind.name(), move |_, _, cx| {
             Arc::new(cx.new(|cx| Shipped::new(kind, cx)))
         });
@@ -2209,9 +2207,7 @@ impl Render for Shipped {
             Kind::Session => self.session_page(page, &record, now, chrome, window, cx),
             Kind::Welcome => self.first_launch_page(page, chrome, cx),
             Kind::Agents => self.agents_page(page, chrome, window, cx),
-            Kind::Numbers => numbers_page::numbers_page(page, now, chrome, window, cx),
-            Kind::Index => index_page::index_page(page, now, chrome, window, cx),
-            Kind::Document => document_page::document_page(page, now, chrome, window, cx),
+            Kind::Page(at) => (DRAWN_PAGES[at].1)(page, now, chrome, window, cx),
             Kind::Rules => {
                 let heading = page_title(title("rules-title", copy::text("views.rules")), chrome);
                 page.child(in_lane(
