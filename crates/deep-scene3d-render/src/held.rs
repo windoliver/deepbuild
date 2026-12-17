@@ -9,7 +9,8 @@ use deep_canvas_scene3d::scene::Scene;
 
 use crate::mesh::FLOATS;
 use crate::{
-    env, local, shadow, Planted, SolidRecord, CULLED_ITEMS, DEPTH, IDS, IDS_MS, LINEAR, MSAA,
+    env, local, shadow, PassSet, Planted, SolidRecord, CULLED_ITEMS, DEPTH, IDS, IDS_MS, LINEAR,
+    MSAA,
 };
 
 /// wgpu's two buffers that validate indirect draws, made at a device's first: 1 MiB each.
@@ -42,9 +43,17 @@ pub fn of(scene: &Scene) -> Held {
     of_planted(scene, &Planted::default())
 }
 
+pub fn recorded(scene: &Scene, recorded: PassSet) -> Held {
+    held(scene, &Planted::default(), recorded)
+}
+
 /// [`of`] under `planted`'s wrong estimate, if any.
 pub fn of_planted(scene: &Scene, planted: &Planted) -> Held {
-    let own = view(scene, planted);
+    held(scene, planted, PassSet::ALL)
+}
+
+fn held(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
+    let own = view(scene, planted, recorded);
     // The device makes them once, whichever renderer draws indirectly first.
     let indirect = if culls(scene) { INDIRECT_VALIDATION } else { 0 };
     let cubes = scene.sky.as_ref().map_or(0, env::bytes);
@@ -57,7 +66,7 @@ pub fn of_planted(scene: &Scene, planted: &Planted) -> Held {
 
 /// What one view of `scene` holds of its own, with its mirror's view and its view insets'; the
 /// planted estimate_maps_per_view counts the maps again in each other view.
-fn view(scene: &Scene, planted: &Planted) -> Held {
+fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
     let samples = u64::from(MSAA);
     let mut per_px = (texel(LINEAR)
         + texel(IDS)
@@ -88,17 +97,21 @@ fn view(scene: &Scene, planted: &Planted) -> Held {
         * (u64::from(PAGE).pow(2) * PAGES as u64 * texel(wgpu::TextureFormat::R8Unorm));
     let mut fixed = records + atlas + shadows + local::bytes(scene);
     let again = |s: &Scene| u64::from(planted.estimate_maps_per_view) * assets(s).1;
-    if let Some(m) = &scene.mirror {
+    if let Some(m) = scene
+        .mirror
+        .as_ref()
+        .filter(|_| recorded.has(PassSet::MIRROR))
+    {
         let seen = deep_canvas_scene3d::mirror::view(scene, m, scene.size);
-        let own = view(&seen, planted);
+        let own = view(&seen, planted, PassSet::ALL);
         per_px += own.per_px / 4.0;
         fixed += own.fixed + again(&seen);
     }
     // A view inset draws at its own size (an eye inset at the frame's), whatever the view's
     // internal scale, with its own mirror at half that.
-    for v in &scene.views {
+    for v in scene.views.iter().filter(|_| recorded.has(PassSet::VIEWS)) {
         let seen = deep_canvas_scene3d::views::seen(scene, v);
-        let own = view(&seen, planted);
+        let own = view(&seen, planted, PassSet::ALL);
         let px = f64::from(seen.size[0]) * f64::from(seen.size[1]);
         fixed += (own.per_px * px) as u64 + own.fixed + again(&seen);
     }
