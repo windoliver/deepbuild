@@ -37,7 +37,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::gzip::{gunzip, gzip};
-use super::{temp_of, Guard, Job};
+use super::{autoplay, temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 use crate::shells;
 
@@ -564,14 +564,6 @@ fn integrity(text: &[u8]) -> String {
     )
 }
 
-fn steps_by_keys(doc: &Value) -> bool {
-    let holds = |section: &str, kind: &str| {
-        let mut of = doc[section].as_object().into_iter().flatten();
-        of.any(|(_, of)| of["kind"] == kind)
-    };
-    holds("items", "logic@1") && holds("controls", deep_canvas_input::actions::KIND)
-}
-
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
@@ -1062,10 +1054,9 @@ impl Hub<'_> {
                 &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
             ),
             Some(name) if shells::PLANTED.contains(&name) => shells::planted_element(ELEMENT, name),
-            Some(super::WEB_IGNORES_AUTOPLAY) => {
-                ELEMENT.replace("    this.#alone = this.hasAttribute('autoplay');\n", "")
+            Some(name @ (autoplay::IGNORED | autoplay::NOT_MUTED)) => {
+                autoplay::planted_element(ELEMENT, name)
             }
-            Some(super::WEB_AUTOPLAY_NOT_MUTED) => ELEMENT.replace("!sound || this.#alone", "!sound"),
             Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
                 ADDS_FILE,
                 &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
@@ -1278,22 +1269,20 @@ impl Hub<'_> {
             .and_then(Value::as_str)
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
-        let net = deep_net::Config::of(doc);
-        let relay = (net.as_ref())
-            .map(|c| c.host.as_str())
-            .filter(|h| !h.is_empty());
-        let every =
-            self.scenario.module_planted.as_deref() == Some(super::WEB_AUTOPLAY_EVERY_PIECE);
-        let keyed = !parts.is_empty() || steps_by_keys(doc);
-        let autoplay = every || relay.is_none() && keyed;
         let index = index_html(
             (title, shared.as_ref().map(|s| &s.written)),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
             stamp,
-            (relay, &sources),
-            autoplay,
+            (
+                deep_net::Config::of(doc)
+                    .as_ref()
+                    .map(|c| c.host.as_str())
+                    .filter(|h| !h.is_empty()),
+                &sources,
+            ),
+            autoplay::starts_itself(doc, self.scenario.module_planted.as_deref()),
         );
         // Every file the document, the player and the fallback page name, with what it is.
         let mut named: Vec<(String, String, String)> = Vec::new();

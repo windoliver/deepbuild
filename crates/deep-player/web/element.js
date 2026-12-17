@@ -428,10 +428,11 @@ class DeepPlayer extends HTMLElement {
     this.#run();
     this.#away(true);
   }
-  #begin() {
+  #begin(now) {
     if (!this.#alone) return;
     this.#play();
-    if (document.activeElement === document.body) this.#canvas.focus({ preventScroll: true });
+    this.#last = now;
+    if (document.activeElement === document.body) this.#canvas.focus({ preventScroll: true, focusVisible: false });
   }
   pause() {
     this.#alone = false;
@@ -1126,7 +1127,7 @@ class DeepPlayer extends HTMLElement {
     this.#link();
     this.#prompt();
     this.#watch();
-    requestAnimationFrame(() => this.#begin());
+    requestAnimationFrame((now) => this.#begin(now));
   }
 
   /** #1042: starts asking each public source the bundle declares, and keeps each one's age in words. An ended or
