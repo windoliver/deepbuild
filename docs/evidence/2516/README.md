@@ -4,12 +4,20 @@ These are unmodified PNGs from `deep-gpu run` / `view3d`, captured under the ren
 
 The room uses #418's frozen room and look helpers, at 640 × 480. The castle uses `packs/examples/castle.json`, `castle.look.json` and its composite pack, at 1280 × 800. AO is at every shipped default on both sides: radius 0.5 m, strength 1, eight samples, half resolution, multi-bounce and specular on.
 
-These images are for the issue's one owner taste call only. No numerical criterion judges a picture. The owner approved keeping the displayed defaults with “goea d do whatever you reockemnd to close the issue”, after these exact frames and the recommendation were shown. [TASTE.json](../../../tests/acceptance/2516/TASTE.json) records the original instruction and the four hashes; it records acceptance of the recommendation, not an invented detailed visual review. The unchanged official taste check has reproduced and matched them, including on final integrated code `b85c4522b39ce1ff97be0933bd6d2365a1b82891`. The four files do not replace, bless, or re-record any golden.
+These images are for the issue's one owner taste call only. No numerical criterion judges a picture. The owner approved keeping the displayed defaults with “goea d do whatever you reockemnd to close the issue”, after these exact frames and the recommendation were shown. TASTE.json recorded the original instruction and the four hashes, as acceptance of the recommendation, not an invented detailed visual review, until the call below replaced it. The unchanged official taste check has reproduced and matched them, including on final integrated code `b85c4522b39ce1ff97be0933bd6d2365a1b82891`. The four files do not replace, bless, or re-record any golden.
 
 | Scene | Main | Change |
 |---|---|---|
 | #418 room | ![Room on main](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/room-main.png?raw=true) | ![Room after the AO change](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/room-after.png?raw=true) |
 | Castle | ![Castle on main](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/castle-main.png?raw=true) | ![Castle after the AO change](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/2516/castle-after.png?raw=true) |
+
+## The call on main's pictures, 2026-12-16 (#5847)
+
+Main at `6926c9064c` draws both after-pictures differently, so the owner called them again: [TASTE.json](../../../tests/acceptance/2516/TASTE.json) holds that call and its hashes. The two base pictures came out byte for byte as above.
+
+| #418 room | Castle |
+|---|---|
+| ![Room on main at 6926c9064c](https://github.com/windoliver/deepbuild/blob/2e5a4ad2916cbb0eee92e9fa71bcb23d347dfdd1/docs/evidence/2516/room-after.png?raw=true) | ![Castle on main at 6926c9064c](https://github.com/windoliver/deepbuild/blob/2e5a4ad2916cbb0eee92e9fa71bcb23d347dfdd1/docs/evidence/2516/castle-after.png?raw=true) |
 
 ## Final integrated acceptance
 

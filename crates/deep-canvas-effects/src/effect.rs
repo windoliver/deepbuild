@@ -418,13 +418,13 @@ fn turn(q: [f64; 3], k: [f64; 3], deg: f64) -> [f64; 3] {
     [0, 1, 2].map(|i| q[i] * c + x[i] * s + k[i] * d * (1.0 - c))
 }
 
-/// Each film kind's fixture document (AC6: each draws a fixture from its params).
-pub fn fixture(kind: &str) -> Option<Value> {
-    let text = match kind {
+pub fn fixture(name: &str) -> Option<Value> {
+    let text = match name {
         "wave_field" => include_str!("../fixtures/wave_field.json"),
         "plume" => include_str!("../fixtures/plume.json"),
         "arc" => include_str!("../fixtures/arc.json"),
         "airflow" => include_str!("../fixtures/airflow.json"),
+        "ink_edges" => include_str!("../fixtures/ink_edges.json"),
         _ => return None,
     };
     serde_json::from_str(text).ok()

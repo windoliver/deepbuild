@@ -1,0 +1,29 @@
+Run at base acee732048 on Linux: node node_modules/vitest/vitest.mjs run --root tests/acceptance/1465 --no-file-parallelism
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-fixture.test.ts > #1465.f6b5f7d7 a page added with one table row and one file is picked up by the inventory with no other source edit
+Error: ENOENT: no such file or directory, open '/tmp/da1465-*/crates/deep-app/pages.json'
+ FAIL  ac1-fixture.test.ts > #1465.f6b5f7d7 the fixture page's commit changes only the table, its one new file and the regenerated inventory
+AssertionError: no commit since acee732048b286302de1f8b6ba50faf7c7828dee has a line "Fixture page: <name>": expected [] to have a length of 1 but got +0
+ FAIL  ac1-replica.test.ts > #1465.f6b5f7d7 the replica and the quiet check open the fixture page at its commit
+Error: INCONCLUSIVE: opening the fixture page in deep-drive through the quiet check needs the real app on macOS; this is linux, so it is not run here
+ FAIL  ac2-inventory.test.ts > #1465.5af09a8d app-inventory.mjs --check passes on this branch
+AssertionError: FAIL inventory: deepbuild/extension's row differs from the app: {"panel":"deepbuild/extension","entry":"undefined","roles":[],"literals":[]}
+ FAIL  ac2-inventory.test.ts > #1465.5af09a8d a page whose file stays but whose row leaves the table fails --check, naming it
+Error: ENOENT: no such file or directory, open '/tmp/da1465-*/crates/deep-app/pages.json'
+ FAIL  ac3-unchanged.test.ts > #1465.efb79680 the real app's tree and pictures match the merge base's, with every leftover delta listed
+Error: INCONCLUSIVE: comparing the real app's tree and pictures with the merge base's needs the real app on macOS; this is linux, so it is not run here
+ FAIL  ac4-words.test.ts > #1465.a728efa9 the word list check passes on this branch's docs
+AssertionError: node:internal/modules/cjs/loader:1568
+Error: Cannot find module '<repo>/scripts/word-list.mjs'
+ FAIL  ac4-words.test.ts > #1465.a728efa9 surface in a plug-in-facing doc and slot in a person-facing doc each fail the word list check, naming the line
+AssertionError: node:internal/modules/cjs/loader:1568
+Error: Cannot find module '<repo>/scripts/word-list.mjs'
+ FAIL  ac5-table.test.ts > #1465.be804db1 the committed table holds the ten pages, each with its issue, its listing, its three empties' words and its one file
+Error: ENOENT: no such file or directory, open '<repo>/crates/deep-app/pages.json'
+ FAIL  ac5-table.test.ts > #1465.be804db1 a planted eleventh row with no issue that requires it fails --check, naming it
+Error: ENOENT: no such file or directory, open '/tmp/da1465-*/crates/deep-app/pages.json'
+ FAIL  ac5-table.test.ts > #1465.be804db1 a row with two empties fails --check, naming the page and the missing empty
+Error: ENOENT: no such file or directory, open '/tmp/da1465-*/crates/deep-app/pages.json'
+ FAIL  ac5-table.test.ts > #1465.be804db1 a page listed in neither the View menu nor ⌘K fails --check, naming it
+Error: ENOENT: no such file or directory, open '/tmp/da1465-*/crates/deep-app/pages.json'
+      Tests  12 failed (12)
