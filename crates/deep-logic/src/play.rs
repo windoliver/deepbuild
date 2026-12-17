@@ -54,6 +54,7 @@ pub struct Plants {
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
+    pub policy_plays_legal: bool,
 }
 
 const WORLD: &str = "world";
@@ -611,9 +612,10 @@ pub fn play_bound(
                           "what": format!("the bot names the control {c}, which the piece doesn't declare")}),
         );
     }
-    if piece.pointer(&format!("/items/{BOT}")).is_some()
-        && bot.is_some_and(|b| b.get("logic").is_some())
-    {
+    let logic = bot
+        .and_then(|b| b.get("logic"))
+        .filter(|_| bot.and_then(crate::trained::policy_of).is_none());
+    if piece.pointer(&format!("/items/{BOT}")).is_some() && logic.is_some() {
         return Err(refused(
             "bad_input",
             json!(format!(
@@ -630,7 +632,6 @@ pub fn play_bound(
     let mut live = Vec::new();
     // A logic bot: one more item on this copy of the piece, at 60 Hz, its plays as arrays of a
     // value and a serial.
-    let logic = bot.and_then(|b| b.get("logic"));
     let plays: Vec<(String, String)> = logic
         .and_then(|l| l.get("plays"))
         .and_then(Value::as_object)
@@ -678,13 +679,38 @@ pub fn play_bound(
         .filter(|p| !p.is_null())
         .map(|p| Iface::of(p, &piece, plants.side_pos_takes_vec3))
         .transpose()?;
+    let legal_in_place = json!({"legal": {"pick": "seeded", "every": 1}});
     let mut walker = bot
+        .map(|b| match crate::trained::policy_of(b) {
+            Some(_) if plants.policy_plays_legal => &legal_in_place,
+            _ => b,
+        })
         .map(|b| GridBot::of(b, iface.as_ref(), seed))
         .transpose()?
         .flatten();
     if let Some(w) = walker.as_mut() {
         w.ignores_links = plants.ignores_links;
     }
+    let mut trained = bot
+        .filter(|_| !plants.policy_plays_legal)
+        .map(|b| {
+            crate::trained::Trained::of(
+                b,
+                call.get("play").filter(|p| !p.is_null()),
+                &piece,
+                &swapped,
+                seed,
+                &call
+                    .get("seeds")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .transpose()?
+        .flatten();
     let mut jumper = bot
         .map(|b| {
             crate::jumper::Jumper::of(
@@ -1066,9 +1092,10 @@ pub fn play_bound(
                     })?;
                 }
             }
-            let row = match walker.as_mut() {
-                Some(b) => b.act(k, &world, iface),
-                None => chosen
+            let row = match (walker.as_mut(), trained.as_mut()) {
+                (Some(b), _) => b.act(k, &world, iface),
+                (None, Some(t)) => t.act(k, &world, iface),
+                (None, None) => chosen
                     .get(&(k - first))
                     .copied()
                     .filter(|r| iface.listed(&world).contains(r)),

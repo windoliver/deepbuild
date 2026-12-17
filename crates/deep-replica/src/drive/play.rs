@@ -200,6 +200,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         },
         live_fallback_answers: plant == Some(Plant::LiveFallbackAnswers),
         live_endpoint_unchecked: plant == Some(Plant::LiveEndpointUnchecked),
+        policy_plays_legal: plant == Some(Plant::PolicyPlaysLegal),
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).

@@ -201,7 +201,8 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   let step: number | undefined;
   for (const [b, bot] of input.bots.entries()) {
     try {
-      step ??= (await play(input.piece, { seed: input.seed, span: { steps: 0 }, bot: lower(bot), values: [], frames: [], ...(iface ? { play: iface } : {}) })).step;
+      const seeds = 'logic' in bot && 'policy' in bot.logic ? { seeds: Array.from({ length: runs * 2 ** LOOKS_AFTER_FIRST }, (_, i) => runSeed(input.seed, i)) } : {};
+      step ??= (await play(input.piece, { seed: input.seed, span: { steps: 0 }, bot: lower(bot), values: [], frames: [], ...seeds, ...(iface ? { play: iface } : {}) })).step;
     } catch (e) {
       refused = failure(`bot ${b}`, `refused before any run: ${said(e)}`, false);
       break;
