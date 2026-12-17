@@ -1,0 +1,50 @@
+#4851 AC1 (#4851.e70900da) at base 9df3de1ee4, on this Mac (Mac15,7, M3 Pro, 36 GB), 2026-12-16.
+Each run: node scripts/throttle.mjs test --wait 30 -- npx vitest run <path>. The suite reads files only: no window,
+no build, no timing.
+
+== 1. The suite at the base: AC1 fails for the expected reason (the record holds no kit_tables) ==
+
+$ node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/4851-redraft-1477-b
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4851-da7fd4/agent-a42aee0668920faff
+ ❯ tests/acceptance/4851-redraft-1477-b/kit-tables.test.ts (2 tests | 1 failed) 168ms
+     × #4851.e70900da docs/spikes/1477/record.json's kit_tables holds #1477's reading of gpui-component's DataTable and one of lists_1477's kit arm, each naming the table it timed, the second in a real 1,200 × 700 window over 100000 rows of 8 columns on a reference Mac on mains power, Low Power Mode off, at nominal thermal state 4ms
+AssertionError: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "docs/spikes/1477/record.json holds no kit_tables list beside the gpui-component reading; its top-level keys are spike, what, arms, gpui_fast, decision",
++ ]
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Duration  325ms
+
+The passing test is the in-suite planted twin: the check passes the planted record at nominal and fails it at fair.
+
+== 2. A right planted record in the committed record's place: AC1 passes ==
+
+The base's docs/spikes/1477/record.json with kit_tables put before decision: arms.kit (its net dropped) with
+"table": "gpui-component's DataTable with a TableDelegate", and a planted kit reading with
+"table": "the toolkit's semantic table over a uniform list drawn from Rust", window [1200, 700], 958 frames,
+100000 rows × 8 columns, p99 1.63 ms, fingerprint Mac15,7 / Apple M3 Pro / 36 GB, power ac, Low Power Mode off,
+thermal state nominal, macOS 25G241. The file was put back with git checkout afterwards.
+
+ ✓ ... > #4851.e70900da docs/spikes/1477/record.json's kit_tables holds #1477's reading of gpui-component's DataTable and one of lists_1477's kit arm, ... at nominal thermal state 14ms
+ ✓ ... > #4851.e70900da (wrong program): a planted record whose re-measured kit reading ran at a fair thermal state fails the kit_tables check that the same record at nominal passes 1ms
+
+#1477's check still accepts that record. A throwaway test (deleted, not committed) called
+tests/acceptance/1477/redraft/helpers.ts's judgeRecord on the committed record, then on the planted one:
+  base:    PROBE {"keys":["spike","what","arms","gpui_fast","decision"],"word":"build","problems":[],"off":5}
+  planted: PROBE {"keys":["spike","what","arms","gpui_fast","kit_tables","decision"],"word":"build","problems":[],"off":5}
+Same word, no problems, decision still the last key. (off: 5 is the base's own: its arms ran on battery.)
+
+== 3. The twin in the committed record's place: AC1 fails, naming the thermal state ==
+
+The same planted record with the re-measured reading's thermalState "fair".
+
+     × #4851.e70900da docs/spikes/1477/record.json's kit_tables holds ... at nominal thermal state 28ms
+AssertionError: expected [ Array(1) ] to deeply equal []
++ [
++   "docs/spikes/1477/record.json's re-measured kit reading (\"the toolkit's semantic table over a uniform list drawn from Rust\") counts on no reference Mac at nominal thermal state: this machine (model is \"Mac15,7\", chip is \"Apple M3 Pro\", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"",
++ ]
+      Tests  1 failed | 1 passed (2)

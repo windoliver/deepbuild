@@ -4724,6 +4724,30 @@
         }
       }
     },
+    "spikes/4242/Cargo.toml": {
+      "dependencies": {
+        "deep-physics-rapier": {
+          "spec": "* path=../../crates/deep-physics-rapier",
+          "why": "Spike #4242: the wrapper that steps the rope way and runs its bake and seek, through its public entry."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../../crates/deep-canvas-physics",
+          "why": "Spike #4242: checks and builds the rope way's worlds, and its step and step hash."
+        },
+        "rapier3d": {
+          "spec": "=0.36.1",
+          "why": "Spike #4242: the force and coupling ways step Rapier's own world, the version and features the wrapper pins; outside the workspace with its own lockfile."
+        },
+        "postcard": {
+          "spec": "^1.1.3",
+          "why": "Spike #4242: encodes and decodes Rapier's world for the force and coupling ways' seek, as the wrapper's checkpoint frame stores it."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4242: the worlds' documents and the probe's replies, keys in order."
+        }
+      }
+    },
     "crates/deep-math-layout/Cargo.toml": {
       "dependencies": {
         "read-fonts": {
