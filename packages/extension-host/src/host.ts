@@ -43,6 +43,7 @@ import type { Runner } from '@deepbuild/runner';
 import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
+import { refuseUnapproved } from './approval.js';
 import { packageDigest } from './digest.js';
 import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, playInput, runSeed, startedAt, unplayed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
@@ -80,7 +81,7 @@ import type { ProjectTrust } from './trust.js';
 import { frozen } from './frozen.js';
 import { turnOff, turnOn, type RouteHost } from './routes.js';
 import type { ActionCall, ActionListing, ActionResult, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
-export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
+export type { ActionCall, ActionListing, ActionResult, ActionTarget, Approval, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 
 /** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
 export interface ReleaseEntry { id: string; version: string; digest: string }
@@ -226,7 +227,6 @@ const granted = (m: Manifest, needs: string): boolean => (needs === 'notices' ? 
 class Host implements ExtensionHost {
   private readonly entries: Record<string, Entry>;
   private readonly results: Record<string, Conformance>;
-  /** The publisher key trusted for each package ID: its first signed install's, or one you trusted since. */
   private keys: Record<string, string>;
   private readonly exts = new Map<string, Ext>();
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
@@ -502,7 +502,6 @@ class Host implements ExtensionHost {
     try {
       cpSync(from.from, folder, { recursive: true });
       const hosts = from.grant?.hosts?.map((h) => ({ host: h.host, quota: { calls: h.quota.calls, per_ms: h.quota.per_ms } }));
-      if (from.digest !== undefined && packageDigest(folder) !== from.digest) throw Error(`${id} changed since you confirmed it: its copy's digest isn't ${from.digest}`);
       entry = {
         id, version, folder, digest: this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder), builtBy: from.builtBy, project, kits: [],
         grant: {
@@ -512,6 +511,7 @@ class Host implements ExtensionHost {
         },
         holds: [...(manifest.checks ?? [])],
       };
+      refuseUnapproved(from, manifest, manifestOf(folder), entry, this.entries, this.options.release);
       // Each slot's kit runs on what it registers first: a FAIL refuses the install, and what was installed stays (#349).
       entry.kits = await this.installKits(entry, manifest as Manifest);
       // Its job kinds and tools, read from its code, each tool qualified on its kind's fixtures and its build held (#1922).
@@ -546,8 +546,7 @@ class Host implements ExtensionHost {
         }
       }
     }
-    // A signed package's key is trusted on first use.
-    if (manifest.publisher_key !== undefined && this.keys[id] === undefined) {
+    if (manifest.publisher_key !== undefined && from.approval && this.keys[id] === undefined) {
       this.keys = { ...this.keys, [id]: manifest.publisher_key };
       this.save('keys.json', this.keys);
     }
@@ -722,9 +721,9 @@ class Host implements ExtensionHost {
       const signed = key && /^[0-9a-f]{128}$/.test(m.signature ?? '') && verifySignature(null, envelope, key, Buffer.from(m.signature!, 'hex'));
       if (!signed) throw Error(`${id}'s signature doesn't verify with the publisher key its envelope names, ${String(m.publisher_key)}, so it isn't installed`);
     }
-    const trusted = this.keys[id];
+    const trusted = this.keys[id] ?? (this.entries[id] && this.manifestAt(this.entries[id].folder).publisher_key);
     if (trusted !== undefined && m.publisher_key !== trusted) {
-      throw Error(`${id}@${m.version} is signed by ${m.publisher_key ?? 'no key'}, not ${trusted}, the key trusted for ${id}; trust the new key on the trusted path (deep install --trust-key) to install it`);
+      throw Error(`${id}@${m.version} is signed by ${m.publisher_key ?? 'no key'}, not ${trusted}, the key ${id} is held to; trust the new key on the trusted path (deep install --trust-key) to install it`);
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
