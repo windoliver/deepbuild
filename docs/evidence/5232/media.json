@@ -6,9 +6,27 @@
     "commit": "333965cbabf92b9b42e344e90cf0c98a1e706521"
   },
   {
+    "name": "answered-wrapped.png",
+    "bytes": 126179,
+    "sha256": "e1e7b903fdd9861cfd26689433c25b3ae8a6ef318c98aae3c80b5a625eb9f655",
+    "commit": "1519a0f0e318389c18c97a9ac23e7ba6619c2989"
+  },
+  {
     "name": "needs-you-paseo-0.21.5.png",
     "bytes": 120603,
     "sha256": "eac1696ad1f267d494c056393f26a7a7329cb194a96fd902cee5d1e1ff202829",
     "commit": "333965cbabf92b9b42e344e90cf0c98a1e706521"
+  },
+  {
+    "name": "needs-you-wrapped-rehearsal.mp4",
+    "bytes": 39422,
+    "sha256": "489441c65da02bad9881751c8ccc91357d815983706ea21f600622e3e29f97e4",
+    "commit": "1519a0f0e318389c18c97a9ac23e7ba6619c2989"
+  },
+  {
+    "name": "needs-you-wrapped.png",
+    "bytes": 133387,
+    "sha256": "edd94ef66252785844fbb9d458b4c17b6473770f4fd0960504fbea4ff9a2921f",
+    "commit": "1519a0f0e318389c18c97a9ac23e7ba6619c2989"
   }
 ]
