@@ -1,0 +1,38 @@
+[
+  {
+    "name": "before-after.png",
+    "bytes": 203066,
+    "sha256": "7f934227dac73c18531e306e07b780818f94b888074f652dc0fe415d51b11049",
+    "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  },
+  {
+    "name": "walk-0.00s.png",
+    "bytes": 69835,
+    "sha256": "6d112db07352f9164ea760a44e22ed8fd2c3053e2c83878d359ca40767fbd7f4",
+    "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  },
+  {
+    "name": "walk-0.25s.png",
+    "bytes": 59687,
+    "sha256": "e469559aba50bb563ba556a41937de7ba08f49c0d1f5e2dc1ddaab7f1a8ccf57",
+    "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  },
+  {
+    "name": "walk-0.50s.png",
+    "bytes": 64270,
+    "sha256": "f0b3a4d60c8972e10d0f8d04e3ed082f784c40ae38020df1e2d6241945cace4e",
+    "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  },
+  {
+    "name": "walk-0.75s.png",
+    "bytes": 70471,
+    "sha256": "1c1bfa7f1df161741f8252e7ca2efa572100bd468e075fadcece854411984479",
+    "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  },
+  {
+    "name": "walk.apng",
+    "bytes": 437768,
+    "sha256": "8ddc684791eabc1c4a40c40872dc330b4b969e5fa2a736130bef699e18839246",
+    "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  }
+]

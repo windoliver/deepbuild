@@ -1,0 +1,18 @@
+{
+  "issue": 526,
+  "criterion": "#526.f9e932b6",
+  "verdict": "looks_right",
+  "who": "The #526 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-17T05:26:25Z",
+  "maker": {
+    "agent": "the #526 session"
+  },
+  "screenshots": {
+    "walk-0.00s.png": "6d112db07352f9164ea760a44e22ed8fd2c3053e2c83878d359ca40767fbd7f4",
+    "walk-0.25s.png": "e469559aba50bb563ba556a41937de7ba08f49c0d1f5e2dc1ddaab7f1a8ccf57",
+    "walk-0.50s.png": "f0b3a4d60c8972e10d0f8d04e3ed082f784c40ae38020df1e2d6241945cace4e",
+    "walk-0.75s.png": "1c1bfa7f1df161741f8252e7ca2efa572100bd468e075fadcece854411984479",
+    "walk.apng": "8ddc684791eabc1c4a40c40872dc330b4b969e5fa2a736130bef699e18839246"
+  },
+  "note": "The four stills and all 20 frames of the recording, read at full size, with crops of the spine and feet. The figure walks in place: arms swing against the legs, knees bend on the passing leg, the body rises and dips twice a cycle, and the last frame leads into the first. Its shadow takes each frame's pose, limb by limb, and stays under it. The crescents at the feet are the fixture's own: every part is an open 8-sided tube with no end cap. An earlier run was judged wrong and fixed before this call: the shadow maps kept frame 0's pose, so the ground shadow never moved and stale depth drew stripes on the spine and shards above the head at 0.25 s."
+}
