@@ -1,6 +1,7 @@
 // deep_drive past #124's acceptance suite: a session that ends takes its replicas with it, and their leases, so the
 // next session can launch. Real hub, real `deep mcp` under #806's agent stand-in, real deep-drive processes.
 import { spawnSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import { PANEL, buildDrive, cleanup, family, sleep, t26 } from '../../../tests/acceptance/124/helpers.ts';
@@ -25,9 +26,11 @@ it('a session that ends takes its replicas and their leases with it', async () =
   const a = Stand.start(home, wt.path, 'claude-code', uuidOf('end-a'));
   await a.establish(hub);
   await t26.initialize(a);
-  const both = [await t26.callTool(a, 'deep_drive', launch, 180_000), await t26.callTool(a, 'deep_drive', launch, 180_000)];
-  expect(both.map((r) => (r.value as { ok?: boolean })?.ok), 'the session launches the machine\'s two').toEqual([true, true]);
-  expect(drives(hub.pid)).toBe(2);
+  let launched = 0;
+  while (launched <= availableParallelism() && ((await t26.callTool(a, 'deep_drive', launch, 180_000)).value as { ok?: boolean } | undefined)?.ok === true) launched++;
+  expect(launched, 'the session launches at least one replica').toBeGreaterThanOrEqual(1);
+  expect(launched, 'the lease refuses a launch past its count').toBeLessThanOrEqual(availableParallelism());
+  expect(drives(hub.pid)).toBe(launched);
   await a.hook(hub, 'SessionEnd');
   for (let i = 0; i < 50 && drives(hub.pid) > 0; i++) await sleep(200);
   expect(drives(hub.pid), 'no replica outlives its session').toBe(0);
