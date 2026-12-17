@@ -1,0 +1,14 @@
+[
+  {
+    "name": "closing-page-seek-and-play.png",
+    "bytes": 523223,
+    "sha256": "9d01d699add1d65cf9a53326627aad04d94f2d8f9406f9764c1e7692b3230f89",
+    "commit": "b09898c5536f9b445f70e6f5cdee9644aad397f4"
+  },
+  {
+    "name": "glass-jar.png",
+    "bytes": 212487,
+    "sha256": "1ed45ca4f021700fbb82a0a27f6baf9bc940fe94281f37bc4a17dcccf01a8476",
+    "commit": "b09898c5536f9b445f70e6f5cdee9644aad397f4"
+  }
+]
