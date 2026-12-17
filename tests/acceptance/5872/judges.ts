@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import {
   BINARY, HOST_BINARY, LIMITS, RELAY_ETC, RELAY_USER, SUITE, UNIT, UNIT_FILE, answer, asRoot, asksSince, bootOf, connects, deep, events, handleOf, hello, inTerminal,
@@ -111,8 +111,9 @@ export async function judgeRestart(s: SetUp): Promise<string[]> {
   return failures;
 }
 
+const entriesOf = (dir: string): Dirent[] => { try { return readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
 function filesUnder(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+  return entriesOf(dir).flatMap((entry) => {
     const path = join(dir, entry.name);
     return entry.isDirectory() ? filesUnder(path) : entry.isFile() ? [path] : [];
   });
