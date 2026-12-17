@@ -3,7 +3,7 @@
 //! writer layers composed over that paper. The live window's 2D frames and deep-show's draw
 //! through this, so a look's drawn fields reach each as they reach `film2d`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas_drawn::spec::{Kind, Look};
@@ -123,6 +123,8 @@ pub fn drawn_by(look: &Look, page: &Page, doc: &Map<String, Value>) -> bool {
     look.light.is_some() || page.textured() || items.is_some_and(|i| i.values().any(names))
 }
 
+pub type Printed = (Vec<u8>, Vec<Vec<u8>>);
+
 /// A host's 2D frames drawn off any window, on its own device: Vello GPU and the compositor,
 /// kept from frame to frame.
 pub struct Frames2 {
@@ -156,57 +158,145 @@ impl Frames2 {
         &mut self,
         device: &Device,
         doc: &Map<String, Value>,
-        mut items: Map<String, Value>,
-        (palette, ty): (&Palette, &Type),
+        items: Map<String, Value>,
+        look: (&Palette, &Type),
         page: Option<&Page>,
         t: i64,
         size: [u32; 2],
     ) -> Result<Vec<u8>, (&'static str, String)> {
-        let refuse = |r: Refused| (r.code, r.path);
-        let page = placed(doc, &mut items, (palette, ty), page).map_err(refuse)?;
-        let record = Record {
-            pinned: t,
-            ..Record::default()
-        };
-        let none = scene::Planted::None;
-        let frame =
-            scene::frame_planted(doc, &items, (palette, ty), &record, 1.0, none).map_err(refuse)?;
-        let layers: Vec<Vec<Arc<Drawn>>> = frame
-            .layers
-            .iter()
-            .map(|l| l.marks.iter().cloned().collect())
+        let (frame, page) = marked(doc, items, look, page, t)?;
+        let layers = layers_of(&frame, |_| true);
+        self.composed(device, doc, &layers, look.0, page.as_ref(), t, size)
+            .map(|bytes| over_ground(&bytes, frame.ground))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn printed(
+        &mut self,
+        device: &Device,
+        doc: &Map<String, Value>,
+        items: Map<String, Value>,
+        look: (&Palette, &Type),
+        page: Option<&Page>,
+        t: i64,
+        size: [u32; 2],
+        (inks, knocking): (&[BTreeSet<String>], bool),
+    ) -> Result<Printed, (&'static str, String)> {
+        let (frame, page) = marked(doc, items, look, page, t)?;
+        let inked: BTreeSet<&str> = inks.iter().flatten().map(String::as_str).collect();
+        let layers = layers_of(&frame, |d| !inked.contains(d.mark.item()));
+        let knocks = |item: &str| knocking && !inked.contains(item);
+        let base = self.composed(device, doc, &layers, look.0, page.as_ref(), t, size)?;
+        let marks: Vec<&Drawn> = (frame.layers.iter())
+            .flat_map(|l| l.marks.iter().map(|d| &**d))
             .collect();
+        let covs = inks.iter().map(|set| {
+            let target = target(device, size);
+            let view = target.counted_view(&Default::default());
+            let d = &device.device;
+            let mut encoder = d.create_command_encoder(&Default::default());
+            let own = marks
+                .iter()
+                .copied()
+                .filter(|m| set.contains(m.mark.item()) || knocks(m.mark.item()));
+            let options = Options::default();
+            (self.vello)
+                .coverage(
+                    d,
+                    &device.queue,
+                    &mut encoder,
+                    own,
+                    &knocks,
+                    size,
+                    &view,
+                    options,
+                )
+                .map_err(|e| ("not_drawn", e.to_string()))?;
+            device.queue.submit([encoder.finish()]);
+            let bytes = crate::read::read_bytes(device, &target);
+            Ok(bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| [0, 0, 0, p[3]])
+                .collect())
+        });
+        let covs = covs.collect::<Result<_, (&'static str, String)>>()?;
+        Ok((over_ground(&base, frame.ground), covs))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn composed(
+        &mut self,
+        device: &Device,
+        doc: &Map<String, Value>,
+        layers: &[Vec<Arc<Drawn>>],
+        palette: &Palette,
+        page: Option<&Page>,
+        t: i64,
+        size: [u32; 2],
+    ) -> Result<Vec<u8>, (&'static str, String)> {
         let slices: Vec<&[Arc<Drawn>]> = layers.iter().map(Vec::as_slice).collect();
         let roles = palette
             .iter()
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
             .collect();
-        let composed = layer(&slices, size, Clock::of(doc, t), &roles, page.as_ref());
+        let composed = layer(&slices, size, Clock::of(doc, t), &roles, page);
         let (done, ..) = self
             .groups
             .compose(device, &mut self.vello, &composed)
             .map_err(|e| ("not_drawn", e.to_string()))?;
         let d = &device.device;
-        let target = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("frame2"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let target = target(device, size);
         let mut encoder = d.create_command_encoder(&Default::default());
         let view = target.counted_view(&Default::default());
         self.groups
             .finish(d, &mut encoder, &done, &view, FORMAT, false);
         device.queue.submit([encoder.finish()]);
-        let bytes = crate::read::read_bytes(device, &target);
-        Ok(over_ground(&bytes, frame.ground))
+        Ok(crate::read::read_bytes(device, &target))
     }
+}
+
+fn marked(
+    doc: &Map<String, Value>,
+    mut items: Map<String, Value>,
+    (palette, ty): (&Palette, &Type),
+    page: Option<&Page>,
+    t: i64,
+) -> Result<(scene::Frame, Option<Page>), (&'static str, String)> {
+    let refuse = |r: Refused| (r.code, r.path);
+    let page = placed(doc, &mut items, (palette, ty), page).map_err(refuse)?;
+    let record = Record {
+        pinned: t,
+        ..Record::default()
+    };
+    let none = scene::Planted::None;
+    let frame =
+        scene::frame_planted(doc, &items, (palette, ty), &record, 1.0, none).map_err(refuse)?;
+    Ok((frame, page))
+}
+
+fn layers_of(frame: &scene::Frame, keep: impl Fn(&Drawn) -> bool) -> Vec<Vec<Arc<Drawn>>> {
+    (frame.layers.iter())
+        .map(|l| l.marks.iter().filter(|d| keep(d)).cloned().collect())
+        .collect()
+}
+
+fn target(device: &Device, size: [u32; 2]) -> wgpu::Texture {
+    device.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("frame2"),
+        size: wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
 }
