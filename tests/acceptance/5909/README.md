@@ -82,7 +82,8 @@ sh scripts/lease cargo build --locked -p deep-hook
 node scripts/throttle.mjs test --wait 20 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5909 --testTimeout=600000
 ```
 
-`BASE-FAILURE.txt` is this suite at the base.
+`BASE-FAILURE.txt` says what ran at the base: nothing yet, for want of a machine grant. The suite type-checks there, and no
+test of it has been seen to fail or pass.
 
 ## Read
 

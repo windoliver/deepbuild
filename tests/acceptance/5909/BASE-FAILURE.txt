@@ -1,0 +1,33 @@
+NOT RUN. No test of this suite has run at the base 6926c9064c. This file is not evidence that any test fails there.
+
+2026-12-16, 20:31 to 21:01 PST, load averages 35 to 99:
+
+$ node scripts/throttle.mjs build --wait 20 -- npm run build --workspaces
+INCONCLUSIVE no grant: no build grant came within 20 min
+exit 3
+
+$ node scripts/throttle.mjs build --wait 8 -- npm run build --workspaces
+INCONCLUSIVE no grant
+exit 3
+
+$ node scripts/throttle.mjs test --wait 8 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5909 --testTimeout=600000 --reporter=verbose ac5 ac6
+INCONCLUSIVE no grant: no test grant came within 8 min
+exit 3
+
+$ sh scripts/lease cargo build --locked -p deep-replica --bin deep-drive --features env-plants
+stopped at the end of the 30 minutes, still waiting for its grant
+
+$ node_modules/.bin/tsc -p tests/acceptance/5909/tsconfig.json
+exit 0
+
+Expected from reading the base, to be confirmed by a run:
+
+#5909.055b3470 ac1, both tests   the gate's result has no held_out list
+#5909.a2eab22a ac2, right hub    the gate played maze-playtest 0 times: done.yaml's `play` is a key no reader takes
+#5909.a2eab22a ac2, twin         BLOCKED: the hub does not start with the plant held-out-seeds-each-run
+#5909.22129ae4 ac3, right hub    deep_run refuses maze-playtest, a check the spec's readers don't know
+#5909.22129ae4 ac3, twin         BLOCKED: the hub does not start with the plant held-out-seeds-from-commit
+#5909.8db814c2 ac4, both tests   no held_out list; no playtest.replay failure, as no held-out run is played
+#5909.4ae67bf0 ac5, both tests   the gate's result has no held_out list
+#5909.6d7e240a ac6, both tests   the patched play is played, not refused; the result has no held_out list
+#5909.41915980 ac7               the warm-up's result has no held_out list
