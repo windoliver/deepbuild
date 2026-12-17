@@ -46,6 +46,15 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-media-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "media" {
+            m.register = |r| {
+                (deep_canvas_media::module::module().register)(r);
+                r.kind(unused_kind("media"), &[], "");
+            };
+        }
+    }
     #[cfg(feature = "test-motion-ladder-kind")]
     for m in out.iter_mut() {
         if m.manifest.name == "motion" {
@@ -131,7 +140,11 @@ pub fn extend(out: &mut Vec<Module>) {
     out.extend(modules());
 }
 
-#[cfg(any(feature = "test-data-ladder-kind", feature = "test-cells-ladder-kind"))]
+#[cfg(any(
+    feature = "test-data-ladder-kind",
+    feature = "test-cells-ladder-kind",
+    feature = "test-media-ladder-kind"
+))]
 fn unused_kind(family: &'static str) -> deep_canvas::kinds::Entry {
     let version = deep_canvas::kinds::Version {
         major: 1,
