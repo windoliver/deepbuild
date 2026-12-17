@@ -1,7 +1,10 @@
 use deep_canvas_scene3d::sky::Curve;
 use deep_gpu::device::Device;
 
-use crate::{clear, mesh_buffers, specialized, target, LightKind, Renderer, Scene, DEPTH, IDS_MS};
+use crate::{
+    clear, mesh_buffers, specialized, target, LightKind, Renderer, Scene, CULL_SHIFT, CUT_BIT,
+    DEPTH, IDS_MS, LOBES_BIT, MASK_BIT,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_pipeline(
@@ -132,5 +135,44 @@ impl Renderer {
             self.compiled += 1;
             self.names.push(name);
         }
+    }
+
+    pub(super) fn prepare_whole(&mut self, device: &Device, cull: usize) {
+        if !self.cut_clear || self.whole[cull].is_some() {
+            return;
+        }
+        let name = ["scene3d.whole", "scene3d.whole_back", "scene3d.whole_front"][cull];
+        self.whole[cull] = Some(shaded(
+            &device.device,
+            self.families.samples,
+            self.families.linear,
+            &self.scene_module,
+            &self.solid_layout,
+            self.planted.forward_z,
+            [None, Some(wgpu::Face::Back), Some(wgpu::Face::Front)][cull],
+            "mesh_vs",
+            "mesh_fs",
+            &mesh_buffers(),
+            name,
+            &[("CLEAR_CUT", 1.0), ("LOBES", 0.0), ("WHOLE", 1.0)],
+        ));
+        self.compiled += 1;
+        self.names.push(name);
+    }
+
+    pub(super) fn opaque_for(&self, maps: u32, banded: bool) -> &wgpu::RenderPipeline {
+        let cull = (maps >> CULL_SHIFT) as usize;
+        let cut = self.cut_pipeline[usize::from(self.cut_clear)]
+            .as_ref()
+            .filter(|_| maps & CUT_BIT != 0);
+        let lobed = self.lobed[cull].as_ref().filter(|_| maps & LOBES_BIT != 0);
+        let whole = self.whole[cull]
+            .as_ref()
+            .filter(|_| self.cut_clear && maps & MASK_BIT == 0 && !banded);
+        cut.or(lobed).or(whole).unwrap_or_else(|| match cull {
+            1 => &self.mesh_culled[0],
+            2 => &self.mesh_culled[1],
+            _ => &self.mesh_pipeline,
+        })
     }
 }
