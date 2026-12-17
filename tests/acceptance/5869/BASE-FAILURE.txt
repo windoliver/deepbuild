@@ -3,7 +3,7 @@ with only this folder added, on macOS 27.2 arm64, 18 cores, node v26.14.0, vites
 through the first run and 35 to 41 through the other two (other sessions share the machine). The command was README.md's
 (Run them), under one test grant of the machine's throttle a run: the first came after 49 minutes, the others after 41.
 
-All of it: 12 failed or read INCONCLUSIVE, 5 passed.
+Each of the 17 tests by its last run: 13 failed or read INCONCLUSIVE, 4 passed.
 
 - load, run once more after AC3's correction: 6 failed, 2 passed. AC2 reads INCONCLUSIVE, naming both readings: 105.2 us
   CPU a frame with 8,064 waiting, 49.4 us with none, 2.13 times. AC3 reads INCONCLUSIVE: a p99 forward time of 96.85 ms

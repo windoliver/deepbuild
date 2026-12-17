@@ -142,7 +142,7 @@ an open-file limit over 8,300 a process.
 
 ## At the base
 
-`BASE-FAILURE.txt` holds the runs at `b15d8b1968`: 12 fail or read INCONCLUSIVE, 5 pass. The five are what the base
+`BASE-FAILURE.txt` holds the runs at `b15d8b1968`: 13 fail or read INCONCLUSIVE, 4 pass. The four are what the base
 already does and the criteria keep: every frame in order with 8,192 connections held (AC1), connection 8,193 closed as it
 arrives (AC5), and the relay suite and the two digests (AC7). With 8,064 waiting a frame costs 2.13 times the CPU (AC2)
 and its p99 forward time is 92 ms longer (AC3), both INCONCLUSIVE at a load of 35 on 18 cores; the footprint stays at
