@@ -195,3 +195,39 @@ pub(super) fn accelerates(w: &World, t: &Trace, joint: &str, read: &str) -> Read
     }
     r
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::caps::RAPIER3D;
+    use crate::check::check;
+    use crate::roles::TABLE;
+
+    #[test]
+    fn a_dynamic_coupling_refuses_by_name_each_field_it_cannot_hold_and_an_output_that_reads_it() {
+        let shipped = gear_pair().world;
+        assert!(check(&shipped, &RAPIER3D, &TABLE).is_ok());
+        let written = [
+            ("limits", json!({"min": 0, "max": 1})),
+            ("spring", json!({"hz": 5, "damping_ratio": 1})),
+            (
+                "motor",
+                json!({"mode": "velocity", "target": 1, "max_torque": 1, "hz": 10}),
+            ),
+            ("breaks_at", json!({"force": 1})),
+            ("active", json!(false)),
+        ];
+        let paths = |w: &Value| -> Vec<String> {
+            let refused = check(w, &RAPIER3D, &TABLE).err().unwrap_or_default();
+            refused.into_iter().map(|r| r.path).collect()
+        };
+        for (field, value) in written {
+            let mut w = shipped.clone();
+            w["joints"]["gear"][field] = value;
+            assert_eq!(paths(&w), [format!("joints/gear/{field}")]);
+        }
+        let mut w = shipped.clone();
+        w["outputs"] = json!({"push": {"from": "gear", "read": "joint_force"}});
+        assert_eq!(paths(&w), ["outputs/push/from"]);
+    }
+}
