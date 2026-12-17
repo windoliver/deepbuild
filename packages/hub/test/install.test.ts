@@ -220,16 +220,17 @@ describe('deep install', () => {
     }
   }, 120_000);
 
-  it('the prompt names the access words and the package digest it verified', async () => {
+  it('the prompt names the access words, what it replaces and the package digest it verified', async () => {
     const confirm = join('/tmp', `deep-install-words-${process.pid}`);
     writeFileSync(confirm, `#!/bin/sh\nprintf '%s' "$1" > "$0.said"\n`, { mode: 0o755 });
     try {
       await withHub(async (root, home) => {
-        const from = pkg(home, 'acme/words', { access: { words: ['record', 'programs'] }, conflicts: [] });
+        const from = pkg(home, 'acme/words', { access: { words: ['record', 'programs'] }, conflicts: [], replaces: ['acme/older'] });
         const done = install(home, from);
         const said = readFileSync(`${confirm}.said`, 'utf8');
         expect(said).toContain('record');
         expect(said).toContain('programs');
+        expect(said).toContain('replacing acme/older');
         expect(said).toContain(packageDigest(from));
         expect(done.stdout).toContain('Installed acme/words@1.2.0');
         expect(installed(root)).toEqual(['acme/words']);

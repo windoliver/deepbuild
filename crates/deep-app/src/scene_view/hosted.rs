@@ -12,7 +12,7 @@ use deep_shell::ui::{point, px, size, Bounds, Pixels, RenderImage};
 use serde_json::{json, Value};
 
 use super::painter::Painter;
-use super::{evaluated, load, lock, maps, open, Held, Opened, Reason};
+use super::{evaluated, load, lock, maps, open, Held, Look, Opened, Reason};
 
 pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
     let items = doc["items"].as_object().into_iter().flatten();
@@ -30,14 +30,15 @@ pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
 }
 
 pub(super) fn placed(held: &Held, size: [u32; 2]) -> Result<Vec<Placed>, Reason> {
-    let placed = views::placed(&held.doc, size, Some(&held.look.look));
+    let look = held.drawn_in(super::OVERLAYS_IN_CLEAN);
+    let placed = views::placed(&held.doc, size, Some(&look.look));
     placed.map_err(|r| format!("{}: {}", r.code, r.path).into())
 }
 
-fn viewed(doc: &Value, p: &Placed, read: Assets<'_>) -> Result<Held, Reason> {
-    let mut sub = views::document(doc, p);
+fn viewed(held: (&Value, Option<&Look>), p: &Placed, read: Assets<'_>) -> Result<Held, Reason> {
+    let mut sub = views::document(held.0, p);
     sub["size"] = json!([p.rect[2], p.rect[3]]);
-    load(sub, read)
+    load(sub, held.1, read)
 }
 
 fn drawn_px(p: &Placed) -> [u16; 2] {
@@ -46,7 +47,7 @@ fn drawn_px(p: &Placed) -> [u16; 2] {
 
 pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<Reason> {
     let drawn = |p: &Placed| {
-        let sub = viewed(&held.doc, p, read)?;
+        let sub = viewed((&held.doc, held.session.as_ref()), p, read)?;
         let mut stored = maps::Stored(read);
         let none = Offsets::default();
         evaluated(
@@ -83,6 +84,7 @@ pub(super) struct Views {
     gpu: Option<Arc<Gpu>>,
     evidence: PathBuf,
     doc: Value,
+    session: Option<Look>,
     open: BTreeMap<String, Sub>,
 }
 
@@ -93,13 +95,21 @@ impl Views {
             gpu,
             evidence,
             doc: Value::Null,
+            session: None,
             open,
         }
     }
 
-    pub(super) fn hold(&mut self, doc: &Value) {
-        self.doc = doc.clone();
-        self.open.values_mut().for_each(|sub| sub.held = None);
+    pub(super) fn hold(&mut self, held: &Held) {
+        self.doc = held.doc.clone();
+        let fresh = self.session != held.session;
+        self.session = held.session.clone();
+        for sub in self.open.values_mut() {
+            sub.held = None;
+            if fresh {
+                sub.painter = Painter::default();
+            }
+        }
     }
 
     pub(super) fn draw(
@@ -134,7 +144,7 @@ impl Views {
                 }
             };
             if sub.held.as_ref().is_none_or(|(rect, _)| *rect != p.rect) {
-                sub.held = Some((p.rect, viewed(&self.doc, p, read)?));
+                sub.held = Some((p.rect, viewed((&self.doc, self.session.as_ref()), p, read)?));
                 sub.labels = Labels::new();
             }
             let Some((_, held)) = sub.held.as_ref() else {

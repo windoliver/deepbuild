@@ -18,31 +18,44 @@ use deep_shell::ui::{prelude::FluentBuilder as _, *};
 use serde_json::{json, Value};
 
 use crate::address::Address;
-use crate::agents::agents_page;
 use crate::chrome::{sizes, Typed as _};
 use crate::rows::{
-    bound_panel, bound_values, empty_line, empty_now, item_height, list_heading, list_row, marked,
-    needs_you_heading, now_ms, row_element, status,
+    empty_line, empty_now, item_height, list_heading, list_row, marked, needs_you_heading, now_ms,
+    row_element, status,
 };
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
-use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
+use crate::{canvas, cells, chrome, copy, show::CanvasPanel, states};
 
+#[path = "pages/agents.rs"]
+mod agents_page;
 mod context_menu;
+#[path = "pages/decided.rs"]
 mod decided_page;
+#[path = "pages/document.rs"]
+mod document_page;
+#[path = "pages/first_launch.rs"]
+mod first_launch_page;
+#[path = "pages/index.rs"]
+mod index_page;
 mod keyboard;
 mod layout;
+#[path = "pages/numbers.rs"]
+mod numbers_page;
+#[path = "pages/project.rs"]
+mod project_page;
 mod pushes;
 mod read;
 mod regions;
+#[path = "pages/wiki.rs"]
 mod rules_page;
+#[path = "pages/session.rs"]
+mod session_page;
 mod sidebar_rows;
 mod terminal;
-use decided_page::decided_page;
 use keyboard::{item_at, keyboard_id, keyboard_rows};
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
-use rules_page::rules_page;
 pub use sidebar_rows::SidebarRows;
 pub use terminal::drawn_terminal;
 
@@ -57,6 +70,9 @@ pub const AGENTS: &str = "deepbuild/agents";
 /// The rules page (#344): every rule you wrote, with its file, scope, size and what enforces it.
 pub const RULES: &str = "deepbuild/rules";
 pub const DECIDED: &str = "deepbuild/decided";
+pub const NUMBERS: &str = "deepbuild/numbers";
+pub const INDEX: &str = "deepbuild/index";
+pub const DOCUMENT: &str = "deepbuild/document";
 
 /// The shipped views a replica snapshots, by the ids the record uses.
 pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
@@ -111,10 +127,13 @@ pub enum Kind {
     Agents,
     Rules,
     Decided,
+    Numbers,
+    Index,
+    Document,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Sidebar,
         Kind::Home,
         Kind::NeedsYou,
@@ -124,6 +143,9 @@ impl Kind {
         Kind::Agents,
         Kind::Rules,
         Kind::Decided,
+        Kind::Numbers,
+        Kind::Index,
+        Kind::Document,
     ];
 
     pub fn name(self) -> &'static str {
@@ -137,6 +159,9 @@ impl Kind {
             Kind::Agents => AGENTS,
             Kind::Rules => RULES,
             Kind::Decided => DECIDED,
+            Kind::Numbers => NUMBERS,
+            Kind::Index => INDEX,
+            Kind::Document => DOCUMENT,
         }
     }
 }
@@ -1708,6 +1733,32 @@ fn record(kind: Kind, opened: Option<&str>) -> Record {
         .unwrap_or_else(|| read(&crate::record::View::default(), kind, opened))
 }
 
+fn unbuilt_page(
+    page: Stateful<Div>,
+    name: &'static str,
+    words: [&'static str; 2],
+    now: u64,
+    chrome: &'static chrome::Chrome,
+    window: &mut Window,
+    cx: &mut Context<Shipped>,
+) -> Stateful<Div> {
+    let [heading, nothing] = words;
+    let heading = page_title(title(format!("{name}-title"), copy::text(heading)), chrome);
+    let content = div().flex().flex_col().child(empty_line(
+        "empty",
+        copy::text(nothing),
+        empty_now(),
+        now,
+        chrome,
+    ));
+    page.child(in_lane(
+        Some(name.into()),
+        Some(crate::find::titled(heading, chrome, window, cx)),
+        content,
+        true,
+    ))
+}
+
 /// The session a session's page and its line draw, with its task's title and state.
 fn first(record: &Record) -> (String, String, states::State) {
     record.sessions[0].clone()
@@ -2108,82 +2159,7 @@ impl Render for Shipped {
                             .children(notice),
                     )
             }
-            Kind::Home => {
-                // A project's page (#1461): its title where every page's is, what needs you in one line, the area under
-                // its picture (`home`), and the box. With no project it's the page the window opens on before there's
-                // one: what's being read, or the box with words above it.
-                let read = crate::record::read_yet();
-                let reading = crate::list::read_now(now);
-                let none = (Vec::new(), Vec::new());
-                let (asks, sessions) = if read {
-                    (&reading.0, &reading.1)
-                } else {
-                    (&none.0, &none.1)
-                };
-                let address =
-                    crate::open::current(cx).filter(|a| a.place == crate::address::Place::Project);
-                let project = address.as_ref().map(|a| {
-                    sessions
-                        .iter()
-                        .find(|s| crate::list::project_id(s.project.as_deref()) == a.id)
-                        .and_then(|s| s.project.clone())
-                        .unwrap_or_else(|| a.id.clone())
-                });
-                let empty = empty_now();
-                // The box takes the keys once it's there to take them.
-                if project.is_none() && FOCUS_BOX.with(Cell::get) {
-                    if let Some(keys) = crate::words::keys() {
-                        FOCUS_BOX.with(|f| f.set(false));
-                        window.focus(&keys, cx);
-                    }
-                }
-                let line = match empty {
-                    crate::empties::Empty::Nothing if crate::list::waiting(asks) > 0 => {
-                        label("home-needs-you", asks_need_you(crate::list::waiting(asks)))
-                            .into_any_element()
-                    }
-                    _ => {
-                        let nothing = asks_need_you(0);
-                        empty_line(
-                            "empty",
-                            crate::setup::count().unwrap_or(&nothing),
-                            empty,
-                            now,
-                            chrome,
-                        )
-                        .into_any_element()
-                    }
-                };
-                let heading = project.clone().unwrap_or_else(|| {
-                    if read {
-                        copy::text("views.new_task").to_owned()
-                    } else {
-                        "DeepBuild".to_owned() // copy-exception: the product's name stays as written
-                    }
-                });
-                // #1461's planted page right after Set up is the box alone.
-                let blank = project.is_none() && crate::plain::planted("blank-first-page");
-                let heading = (!blank).then(|| {
-                    page_title(title("home-title", heading), chrome)
-                        .mt(sizes().space(4))
-                        .into_any_element()
-                });
-                let content = div().flex().flex_col().when(!blank, |content| {
-                    content.child(line).children(
-                        project
-                            .is_some()
-                            .then(|| placed("home").into_iter().enumerate().map(placed_box))
-                            .into_iter()
-                            .flatten(),
-                    )
-                });
-                page.child(in_lane(
-                    Some(format!("home:{}", project.as_deref().unwrap_or_default()).into()),
-                    heading,
-                    content,
-                    true,
-                ))
-            }
+            Kind::Home => project_page::project_page(page, now, chrome, window, cx),
             Kind::NeedsYou => {
                 // The list's first section on its own, as a window it popped out into shows it (#1461).
                 let s = sizes();
@@ -2230,360 +2206,18 @@ impl Render for Shipped {
                         _ => None,
                     }))
             }
-            Kind::Session => {
-                let (session, task, state) = first(&record);
-                let mine = record
-                    .open
-                    .iter()
-                    .filter(|(_, of, ..)| *of == session)
-                    .count();
-                // The hours to each deadline move with the clock a minute at a time, and the line ticks then (#1546).
-                let minute = now - now % 60_000;
-                let hours: Vec<f64> = record
-                    .deadlines
-                    .iter()
-                    .map(|deadline| (*deadline as f64 - minute as f64) / 3_600_000.0)
-                    .collect();
-                if !hours.is_empty() {
-                    states::changes_after(minute + 60_000 - now);
-                }
-                // The line's caption and its readout are the canvas's text (#390): the readout
-                // is a bound number, tabular and never cut, holding its widest value's room. It
-                // counts what its caption names (#1455).
-                let planted = crate::plain::planted("readout-counts-asks");
-                let (caption, counted) = if planted {
-                    ("Hours to each deadline", mine) // copy-exception: planted wrong program
-                } else {
-                    (copy::text("views.asks_with_a_deadline"), hours.len())
-                };
-                let caption = text::body(caption);
-                let readout = text::Label {
-                    bound: true,
-                    ..text::body(counted.to_string())
-                };
-                // The line's name, from what it draws.
-                let line_name = copy::fill(
-                    "views.hours_to_each_deadline",
-                    &[&hours
-                        .iter()
-                        .map(|h| copy::fill("views.hours", &[&format!("{h:.0}")]))
-                        .collect::<Vec<_>>()
-                        .join(", ")],
-                );
-                // What a planted page draws beside the chart: the base's label, saying the caption again (#1459).
-                let beside = format!("{}: {} points", caption.text, hours.len()); // copy-exception: planted wrong program
-                let terminal = self.terminal.as_ref().filter(|tab| tab.session == session);
-                // What the page shows by its real names, and the newest failure whole (#1348).
-                let details = crate::lines::drawn(&record.details, chrome.focus);
-                // #1815's planted find counts the page's title and its state word.
-                if crate::plain::planted("find-matches-chrome") {
-                    crate::find::here(&task);
-                    crate::find::here(&state.text(now));
-                }
-                let tab = (!session.is_empty()).then(|| {
-                    let session = session.clone();
-                    control(
-                        "session-terminal",
-                        Control::Plain,
-                        copy::text("views.terminal"),
-                        chrome,
-                    )
-                    .self_start()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.toggle_terminal(session.clone(), window, cx)
-                    }))
-                });
-                let grid = terminal.map(|tab| {
-                    div()
-                        .id("session-terminal-keys")
-                        .key_context("Terminal")
-                        .track_focus(&tab.focus)
-                        .relative()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                                this.grid_pointer("down", e.position, e.click_count, cx)
-                            }),
-                        )
-                        .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
-                            this.grid_pointer("move", e.position, 0, cx)
-                        }))
-                        .on_mouse_up(
-                            MouseButton::Left,
-                            cx.listener(|this, e: &MouseUpEvent, _, cx| {
-                                this.grid_pointer("up", e.position, 0, cx)
-                            }),
-                        )
-                        .child(terminal::terminal_view(tab, chrome))
-                        .child(crate::select::grid_selection(&tab.outline, chrome.focus))
-                        .children(crate::find::grid(tab.screen.as_ref(), chrome.focus))
-                });
-                // The session's canvas, in the place of its deadlines' line (#1454).
-                let figure = CANVAS
-                    .with(|canvas| canvas.borrow().clone())
-                    .filter(|panel| panel.read(cx).shows(&session));
-                if let Some(panel) = &figure {
-                    panel.update(cx, |panel, _| panel.show_session(&session).find());
-                }
-                let chart = terminal.is_none() && figure.is_none() && !hours.is_empty();
-                // The page reads as its task's title, and to a screen reader as `Session <title>`. An untitled
-                // session's short name, `Session <ID>`, is only its accessible name: the title draws no ID (#1455).
-                let short = &session[..session.len().min(8)];
-                // An untitled session's name is the one states.rs gives it, `Session <ID>` in the language shown.
-                let untitled = task == copy::fill("states.untitled", &[&short]);
-                let named = if untitled {
-                    copy::fill("views.session_named", &[&short])
-                } else {
-                    copy::fill("views.session_named", &[&task])
-                };
-                let shown = if crate::plain::planted("title-draws-id") {
-                    short.to_owned()
-                } else if untitled {
-                    copy::text("views.untitled_task").to_owned()
-                } else {
-                    task.clone()
-                };
-                // #1458's planted page draws its title at a fourth size.
-                let fourth = crate::plain::planted("fourth-text-size");
-                // Why it reads as it does, in plain words, under its title (#1348, #1461).
-                // Where the hub built the session's row, its word, entry and why are that row's (#2018): the one
-                // reading, on its page as in the list.
-                // What its turn is doing now, at the top of its page (#2021): the row's line, read the one way; and its
-                // flag beside its word, in full: what it says and its fix (#2019).
-                type Read = (
-                    Vec<String>,
-                    Vec<String>,
-                    Option<[String; 3]>,
-                    Option<crate::list::Doing>,
-                    Option<String>,
-                );
-                // Its taste calls answered where none of their pictures was drawn (#3234), read beside the return card.
-                // #3234's planted card reads them as answers from the card.
-                let unseen: Vec<String> =
-                    crate::record::with_view(|view| view.table().unseen(&session).to_vec())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|_| !crate::plain::planted("unseen-reads-as-card"))
-                        .map(|question| {
-                            copy::fill("views.call_unseen", &[&crate::question::visible(&question)])
-                        })
-                        .collect();
-                let (problem, readings, listed, doing, flagged): Read =
-                    crate::record::with_view(|view| {
-                        let table = view.table();
-                        let problem = crate::plain::problem(&table, &session)
-                            .map(|(happened, next)| vec![happened, next])
-                            .unwrap_or_default();
-                        let row = table.row_of(&format!("session:{session}"));
-                        let listed = row.map(|row| {
-                            ["word", "entry", "why"]
-                                .map(|key| row[key].as_str().unwrap_or_default().to_owned())
-                        });
-                        let doing =
-                            row.and_then(|row| crate::list::doing_of(view, row, &session, now));
-                        let flagged = row.and_then(|row| {
-                            let flag = &row["flag"];
-                            let code = flag["code"].as_str()?;
-                            let fix = flag["fix"].as_str().filter(|fix| !fix.is_empty());
-                            Some(format!(
-                                "{code}: {}{}",
-                                flag["text"].as_str().unwrap_or_default(),
-                                fix.map(|fix| format!(". {fix}")).unwrap_or_default()
-                            ))
-                        });
-                        (
-                            problem,
-                            table.readings(&session).to_vec(),
-                            listed,
-                            doing,
-                            flagged,
-                        )
-                    })
-                    .unwrap_or_default();
-                let said = |name: &str, word: String| match name {
-                    "" => word,
-                    name => format!("{name} · {word}"),
-                };
-                let reading = |name: &str| match &listed {
-                    Some([word, entry, _]) => (
-                        states::entry_of(entry),
-                        said(name, states::shown(word).to_string()),
-                    ),
-                    None => (state.entry(), said(name, state.text(now))),
-                };
-                let reads = |id: &'static str, name: &str| {
-                    let (entry, text) = reading(name);
-                    marked(id, entry, text, chrome.dark)
-                };
-                let card = Some(shown.clone())
-                    .filter(|shown| *shown != task)
-                    .into_iter()
-                    .chain(unseen)
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                let card = match card.as_str() {
-                    "" => {
-                        let (entry, text) = reading("");
-                        crate::rows::named("return-card", entry, &text)
-                    }
-                    card => reads("return-card", card),
-                };
-                let why = listed
-                    .as_ref()
-                    .filter(|[_, _, why]| !why.is_empty())
-                    .map(|[word, _, why]| format!("{}: {}", states::shown(word), copy::hub(why)));
-                // The page fills its lane, so its canvas takes the height left under what's above it (#1498), and is as
-                // long as what it holds, so it scrolls (#1808).
-                let content = div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .flex_grow(1.)
-                    .when(session.is_empty(), |content| content.invisible())
-                    .children(crate::rows::hub_down_line(now, chrome));
-                // While you rename it (#2018), the title is a field holding the name, with the caret in it.
-                let field = self
-                    .renaming
-                    .as_ref()
-                    .filter(|renaming| renaming.session == session)
-                    .map(|renaming| renaming.input.clone());
-                let heading = page_title(
-                    match field {
-                        Some(input) => observed("session-title")
-                            .role(Role::TextInput)
-                            .aria_label(named)
-                            .aria_value(input.read(cx).value())
-                            .h(sizes().title.line + sizes().space(2))
-                            .child(deep_shell::ui::input::Input::new(&input)),
-                        None => title("session-title", shown.clone())
-                            .aria_label(named)
-                            .when(fourth, |title| title.text_size(px(17.))), // size-literal-exception: #1458's planted wrong program, in an env-plants build only; review 2027-04-30
-                    },
-                    chrome,
-                )
-                .when(session.is_empty(), |heading| heading.invisible())
-                // #1592's planted page chrome draws an icon at a size no role gives.
-                .children(crate::icons::planted_18(chrome.ink_secondary));
-                let content = content
-                    .children(doing.map(|doing| label("session-doing", doing.line(now)).h_auto()))
-                    .children(why.map(|line| {
-                        label("session-why", crate::question::visible(&line))
-                            .h_auto()
-                            .text_color(chrome.ink_secondary)
-                    }))
-                    .children(flagged.map(|line| {
-                        label("session-flag", crate::question::visible(&line))
-                            .h_auto()
-                            .text_color(chrome.ink_secondary)
-                    }))
-                    .children(problem.into_iter().enumerate().map(|(n, line)| {
-                        label(("session-problem", n), line)
-                            .h_auto()
-                            .text_color(chrome.ink_secondary)
-                    }))
-                    // Its newest readings (#990), quieter than its state, on its page since a row is one line (#1461).
-                    .children(readings.into_iter().enumerate().map(|(n, reading)| {
-                        label(("session-reading", n), reading)
-                            .typed(sizes().small)
-                            .h(sizes().small.line)
-                            .text_color(chrome.ink_secondary)
-                    }))
-                    .children(details)
-                    // The session's line, on its page (#1461): from its task to where it stands now, and what you placed there.
-                    .child(reads("line-status", &task))
-                    .children(placed("line"))
-                    // The return card: what came back from the session's last stop, with the
-                    // values bound to its runs' assertions (#629).
-                    .child(div().flex().flex_col().child(card).children(bound_values(
-                        bound::Surface::Card,
-                        chrome,
-                        false,
-                    )))
-                    .children(tab)
-                    .children(grid)
-                    .children(figure.map(|panel| div().flex_1().min_h_0().w_full().child(panel)))
-                    .when(chart, |page| {
-                        // The chart is one node named from its own canvas text, its caption then its readout, so the
-                        // readout is in the tree where it's drawn and no line beside it repeats the caption (#1459). The
-                        // line inside it is named by its points (#1455).
-                        let name = format!("{} {}", caption.text, readout.text);
-                        page.child(
-                            observed("session-chart")
-                                .role(Role::Label)
-                                .aria_label(name)
-                                .w_full()
-                                .flex_none()
-                                .flex()
-                                .flex_col()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .justify_between()
-                                        .px(sizes().space(1))
-                                        .py(sizes().space(0))
-                                        .child(text::label(
-                                            "session-caption",
-                                            caption,
-                                            chrome.ink_secondary,
-                                            None,
-                                        ))
-                                        .child(text::label(
-                                            "session-readout",
-                                            readout,
-                                            chrome.ink_primary,
-                                            Some("9999"),
-                                        )),
-                                )
-                                .child(
-                                    // An observed element, so the live tree carries its id too (#1459).
-                                    observed("session-line-figure")
-                                        .role(Role::Image)
-                                        .aria_label(line_name)
-                                        // A height of its own: the lane it sits in grows with what it holds (#1461).
-                                        .h(sizes().placed)
-                                        .flex_none()
-                                        .w_full()
-                                        .child(
-                                            canvas::line(
-                                                "session-line",
-                                                hours,
-                                                chrome.session_line,
-                                            )
-                                            .size_full(),
-                                        ),
-                                ),
-                        )
-                        // The planted page keeps the base's hand-written label beside the chart, repeating its caption.
-                        .when(cfg!(feature = "plant-chart-label-beside"), |page| {
-                            page.child(label("session-line-label", beside))
-                        })
-                    })
-                    .children(bound_panel(chrome));
-                page.child(in_lane(
-                    Some(format!("session:{session}").into()),
-                    Some(crate::find::titled(heading, chrome, window, cx)),
-                    content,
-                    true,
-                ))
-            }
-            Kind::Welcome => page.child(crate::welcome::page(self, chrome, cx)),
-            Kind::Agents => {
-                let inner =
-                    agents_page(div().id("agents-page").flex().flex_col(), self, chrome, cx);
-                let heading = page_title(title("agents-title", copy::text("views.agents")), chrome);
-                page.child(in_lane(
-                    Some("agents".into()),
-                    Some(crate::find::titled(heading, chrome, window, cx)),
-                    inner,
-                    true,
-                ))
-            }
+            Kind::Session => self.session_page(page, &record, now, chrome, window, cx),
+            Kind::Welcome => self.first_launch_page(page, chrome, cx),
+            Kind::Agents => self.agents_page(page, chrome, window, cx),
+            Kind::Numbers => numbers_page::numbers_page(page, now, chrome, window, cx),
+            Kind::Index => index_page::index_page(page, now, chrome, window, cx),
+            Kind::Document => document_page::document_page(page, now, chrome, window, cx),
             Kind::Rules => {
                 let heading = page_title(title("rules-title", copy::text("views.rules")), chrome);
                 page.child(in_lane(
                     Some("rules".into()),
                     Some(crate::find::titled(heading, chrome, window, cx)),
-                    rules_page(now, chrome),
+                    rules_page::rules_page(now, chrome),
                     true,
                 ))
             }
@@ -2594,7 +2228,7 @@ impl Render for Shipped {
                 page.child(in_lane(
                     Some("decided".into()),
                     Some(crate::find::titled(heading, chrome, window, cx)),
-                    decided_page(now, chrome),
+                    decided_page::decided_page(now, chrome),
                     true,
                 ))
             }

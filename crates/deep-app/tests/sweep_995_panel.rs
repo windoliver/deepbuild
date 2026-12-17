@@ -89,6 +89,7 @@ fn revision(doc: &str, rev: u64, rect: [f32; 4], picture: String) -> Presented {
             items: vec!["box".to_owned()],
             picture: Some(picture),
             scene: None,
+            look: None,
         }],
         session: None,
         items: vec![Item {

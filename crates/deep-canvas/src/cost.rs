@@ -348,6 +348,7 @@ pub struct AssetSize {
 pub struct Sizes {
     pub assets: BTreeMap<String, AssetSize>,
     pub look: Value,
+    pub unrecorded: Vec<&'static str>,
 }
 
 impl Sizes {
@@ -745,7 +746,9 @@ pub(crate) fn estimate_by(
             .collect();
         for pass in &m.shapes.passes {
             let charged = match pass.on {
-                Some(on) if !coefficients.charges_every_pass => on(doc, &sizes.look),
+                Some(on) if !coefficients.charges_every_pass => {
+                    on(doc, &sizes.look) && !sizes.unrecorded.contains(&pass.name.as_str())
+                }
                 _ => !drawn.is_empty(),
             };
             if !charged {

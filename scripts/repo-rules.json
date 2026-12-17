@@ -477,6 +477,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #5923: the replica's play steps a document's worlds beside its logic, its fires in and its occurrence rows out, through the driver the train job's copies step them with."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2822,6 +2826,10 @@
           "spec": "* path=../deep-math-layout",
           "why": "Issue #4378: a vector item's live formula typeset in the canvas from its parts' LaTeX at its channel- and driver-bound values, as placed glyphs and rules, with no job."
         },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #5813: the math face read from the font folder and checked by its SHA-256 (ADR 0069), not compiled into every binary and player."
+        },
         "roxmltree": {
           "spec": "^0.20",
           "why": "Issue #398: the SVG's XML read once, refusing a DTD; no float math (lint/canvas/crates.json). Issue #4980: 0.20, the one version in the lockfile."
@@ -3359,6 +3367,22 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-game-check/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #936: geometry.shading's own UV, hidden-face and island readings, built to wasm for the asset.game check."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #936: physics.agree on a prop's static shape, linked whole so its own WebAssembly calls ship in game.wasm."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #936: the check's calls in and the readings out, as JSON. Already in the workspace tree."
         }
       }
     },
@@ -3993,6 +4017,22 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #4285: a policy's hash and the train domain's seeds, SHA-256 as the playtest's run seeds are. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-train/Cargo.toml": {
+      "dependencies": {
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #5923: the train job's calls, which this crate builds for wasm32 with worlds handed to them."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #5923: the worlds a play steps beside its logic, the replica's driver, so a train copy steps a piece's physics.world@1 on the pinned backend as its playtests do."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #5923: the calls' JSON and the document the worlds are built from. Already in the workspace tree."
         }
       }
     },

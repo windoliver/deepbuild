@@ -219,6 +219,7 @@ fn register(r: &mut Registrar) {
         .described("a die-cut paper piece of a pop-up: its outline, folds, glue tabs and art");
     r.rule("spread", refusals);
     r.rule("card", refusals);
+    r.reads_together(&["spread", "card"]);
     r.entry("constraint@1", GLUED, glued_entry(), "R6");
     r.entry(
         "export.target@1",

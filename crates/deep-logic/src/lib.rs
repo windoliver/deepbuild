@@ -22,6 +22,7 @@ pub mod driver;
 pub mod fighter;
 pub mod first_party;
 mod fixtures;
+mod flicks;
 pub mod fog;
 mod frames;
 mod golden;
@@ -58,8 +59,6 @@ mod sight;
 pub mod tiles;
 pub mod track;
 pub mod train;
-#[cfg(all(target_arch = "wasm32", feature = "train"))]
-mod train_wasm;
 pub mod trained;
 pub mod walker;
 pub mod wiring;
@@ -73,6 +72,7 @@ use deep_canvas::registry::{BuildSet, Registry};
 use deep_canvas_sandbox::rewrite;
 use serde_json::{json, Map, Value};
 
+use flicks::{flicks, F};
 pub(crate) use frames::frames;
 use golden::{checkpoint_hashes, cpu, runtime_digest, ulps};
 pub use module::module;
@@ -130,19 +130,6 @@ fn keys(piece: &Piece, entries: &[Entry]) -> Map<String, Value> {
             )
         })
         .collect()
-}
-
-const F: i64 = 705_600_000;
-
-/// Whole flicks for the decimal seconds a document writes, as the input module rounds them.
-fn flicks(seconds: f64) -> i64 {
-    let x = seconds * F as f64;
-    let r = x as i64;
-    if x - r as f64 >= 0.5 {
-        r + 1
-    } else {
-        r
-    }
 }
 
 /// The piece's input track: your entries, or, with none of yours, its tour's keys as entries of
@@ -258,6 +245,7 @@ pub struct Logic {
     /// The library an interface's fixture runs on, by hash, while it runs (#416): it is under
     /// test there, so its own fixtures aren't asked of it again.
     under_test: Option<String>,
+    planted_under_test: Option<String>,
 }
 
 fn bad(what: &str) -> Value {
@@ -528,6 +516,11 @@ impl Logic {
             .ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
         let mut checked = piece::check(piece, &self.planted, &mut self.history).map_err(|r| r.0)?;
         self.fixtures(piece, &mut checked)?;
+        if let Some(planted) = &self.planted_under_test {
+            for item in &mut checked.items {
+                item.check_only = item.libraries.iter().any(|l| &l.hash == planted);
+            }
+        }
         Ok(checked)
     }
 
