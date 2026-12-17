@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Boiler: shovel coal until the steam pressure is full",
+  "description": "The boiler's shell is cut away to show its firebox. Each press of Shovel adds coal to a heap the logic item meshes; the coal burns down and raises the pressure on the gauge, and the monitor on the wall shows the fire from a second camera.",
+  "size": [320, 180],
+  "seed": 5,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "shovel": {"kind": "press", "class": "document", "role": "button", "label": "Shovel", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [2.2, 2.2, 3.6], "target": [0.1, 0.9, 0], "fov": 56, "near": 0.05, "far": 60}},
+    "firecam": {"id": "firecam", "kind": "camera@1", "name": "Fire camera", "order": "a00", "params": {"projection": "perspective", "position": [0, 1.3, 0.1], "target": [0, 0.3, 0], "fov": 70, "near": 0.05, "far": 10}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Engine room", "order": "a01", "params": {"top": [0.2, 0.2, 0.22, 1], "low": [0.12, 0.11, 0.1, 1], "ambient_top": [0.45, 0.45, 0.5], "ambient_low": [0.25, 0.22, 0.2]}},
+    "lamp": {"id": "lamp", "kind": "light.sun@1", "name": "Skylight", "order": "a02", "params": {"illuminance": 2, "shadow": true}, "at": {"rot": [-60, 30, 0]}},
+    "steel": {"id": "steel", "kind": "material@1", "name": "Boiler plate", "order": "a03", "params": {"base_color": [0.22, 0.3, 0.32, 1], "metallic": 0.5, "roughness": 0.5, "double_sided": true}},
+    "brick": {"id": "brick", "kind": "material@1", "name": "Firebrick", "order": "a04", "params": {"base_color": [0.45, 0.2, 0.12, 1], "roughness": 1}},
+    "coal_m": {"id": "coal_m", "kind": "material@1", "name": "Glowing coal", "order": "a05", "params": {"base_color": [0.08, 0.06, 0.05, 1], "emission": [1, 0.35, 0.08], "emission_strength": 0.8, "roughness": 1}},
+    "floor_m": {"id": "floor_m", "kind": "material@1", "name": "Floor", "order": "a06", "params": {"base_color": [0.3, 0.3, 0.3, 1], "roughness": 1}},
+    "floor": {"id": "floor", "kind": "mark.box@1", "name": "Floor", "order": "a07", "material": "floor_m", "params": {"size": [10, 0.1, 8]}, "at": {"pos": [0, -0.05, 0]}},
+    "wall": {"id": "wall", "kind": "mark.box@1", "name": "Wall", "order": "a08", "material": "floor_m", "params": {"size": [10, 4, 0.1]}, "at": {"pos": [0, 2, -1.6]}},
+    "shell": {"id": "shell", "kind": "mark.cylinder@1", "name": "Shell", "order": "a09", "material": "steel", "params": {"size": [1.5, 1.9, 1.5]}, "at": {"pos": [0, 0.95, 0]}},
+    "firebox": {"id": "firebox", "kind": "mark.box@1", "name": "Firebox", "order": "a10", "material": "brick", "params": {"size": [1.05, 0.25, 1.05]}, "at": {"pos": [0, 0.125, 0]}},
+    "chimney": {"id": "chimney", "kind": "mark.cylinder@1", "name": "Chimney", "order": "a11", "material": "steel", "params": {"size": [0.3, 1.4, 0.3]}, "at": {"pos": [0, 2.6, 0]}},
+    "cut": {"id": "cut", "kind": "cutaway@1", "name": "Shell cutaway", "order": "a12", "params": {"planes": [{"normal": [0, 0, 1], "offset": 0}], "applies_to": ["shell"], "cap": "none", "class": "document"}},
+    "heap": {"id": "heap", "kind": "mesh.logic@1", "name": "Coal heap", "order": "a13", "material": "coal_m", "params": {"logic": "game", "chunks": 1, "max_vertices": 25, "max_indices": 96, "positions": "heap_pos", "indices": "heap_idx", "counts": "heap_counts"}, "at": {"pos": [0, 0.25, 0]}},
+    "fire": {"id": "fire", "kind": "light.point@1", "name": "Fire", "order": "a14", "params": {"power": 15, "color": [1, 0.5, 0.2], "range": 3}, "at": {"pos": [0, 0.6, 0.1]}},
+    "dial": {"id": "dial", "kind": "mark.cylinder@1", "name": "Gauge", "order": "a15", "material": "floor_m", "params": {"size": [0.5, 0.04, 0.5]}, "at": {"pos": [1.35, 1.6, 0.2], "rot": [90, 0, 0]}},
+    "needle": {"id": "needle", "kind": "mark.box@1", "name": "Needle", "order": "a16", "material": "brick", "params": {"size": [0.03, 0.22, 0.02]}, "at": {"pos": [1.35, 1.6, 0.25]}},
+    "monitor": {"id": "monitor", "kind": "display@1", "name": "Monitor", "order": "a17", "material": "steel", "params": {"size": [1.1, 0.7], "bezel": 0.04}, "at": {"pos": [-1.7, 1.8, -1.5]}},
+    "feed": {"id": "feed", "kind": "inset@1", "name": "Fire feed", "order": "a18", "params": {"face": "monitor#screen", "size": [1.02, 0.62], "px_per_unit": 160, "view": {"camera": "firecam"}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "015c6c96051fc44cbdbe922d4c7919a7cab9ad2baee6c9beefd720df806933af", "reads": ["shovel"], "writes": {"heap_pos": {"type": "vec3", "count": 25}, "heap_idx": {"type": "i32", "count": 96}, "heap_counts": {"type": "i32", "count": 2}, "coal": {"type": "f64"}, "pressure": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "needle_turn": {"target": "items/needle/at/rot/2", "expr": "120 - 240 * p", "vars": {"p": "game.pressure"}},
+    "fire_power": {"target": "items/fire/params/power", "expr": "15 + 60 * c", "vars": {"c": "game.coal"}}
+  },
+  "assets": {"game_program": {"sha256": "015c6c96051fc44cbdbe922d4c7919a7cab9ad2baee6c9beefd720df806933af", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

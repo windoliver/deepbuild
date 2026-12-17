@@ -58,6 +58,12 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - **The web player bakes a piece's worlds and logic items until what the items read settles.** `crates/deep-play/src/form.rs`, `played`; `crates/deep-player/src/play.rs`, `logic`. The player baked what the items fire once and stepped them on the input track alone, so an item that read a world's occurrence list read nothing. It now turns the fires, the worlds and the rows the items read until the rows settle, as the app does, and steps the items on the track and those rows.
 - **`physics_bake` on a given track bakes what the items fire on that track.** `crates/deep-show/src/physics.rs`, `physics_bake_read`; the turn is `bake_until_rows_settle` in `crates/deep-show/src/logic.rs`, which `inline_logic` shares. The bake took the presented form's fires, baked on the document's own track, so a world whose launches follow the items' reading of it baked another play than the track's.
 
+## The scene3d examples
+
+- **Six scene3d examples, every scene3d kind used.** `scene3d_01` to `scene3d_06` (#1077): a lighthouse whose spot beam sweeps a wavy sea under fog until the player signals the boat in its light, a potter's wheel whose lathed vase rises as the player pulls, an orchard whose watered tree grows instanced apples with ripeness bars, a star map whose links draw from a logic array while a 2D overlay tags the next star, a boiler cut away to show the coal heap its logic item meshes, and a windmill whose tower is a stored model and whose sails turn as a stored sequence of frames. `deep_kinds coverage` with `part: scene3d` counts the scene3d module's 39 `kind@1` entries; the build feature `test-scene3d-ladder-kind` adds `scene3d.unused@1`, which no example uses.
+- **A stored mesh or picture is a file beside its example.** The swan's PNG and the mill's glTF binaries sit in the gallery under the example's name and are compiled into `ladder_files.rs`, so reading an example keeps them in the store by their hash, as a program is kept. The 2D renderer draws none of these scenes' marks, so their golden frames are one hash.
+- **A sequence plays its frames once from its start.** `mesh.sequence@1` has no loop, so the mill's logic item writes the start of the sails' current turn and a driver sets the sequence's `start` from it.
+
 ## The corpus run
 
 - **`corpus_run` is a call of `deep-show run`.** `crates/deep-show/src/kinds/corpus_run.rs`. It plays each ladder example of the gallery in use in the scenario's first document, one after another, and answers one record a example in the listing's order. A record is a `corpus_runs` entry, so the same object goes before a listing.
@@ -80,3 +86,4 @@ Status: accepted (#945). The design says what the ladder is under Five ways in (
 - #1071: four effects examples, `effects_01_forge` to `effects_04_aurora`, and the build feature `test-effects-ladder-kind`. Proof: `tests/acceptance/1071/`.
 - #1074: four net examples, `net_01_tug` to `net_04_vault`, and the build feature `test-net-ladder-kind`. Proof: `tests/acceptance/1074/`.
 - #1075: four physics examples, `physics_01_ferry` to `physics_04_breakout`, and the build feature `test-physics-ladder-kind`. Proof: `tests/acceptance/1075/`.
+- #1077: six scene3d examples, `scene3d_01_lighthouse` to `scene3d_06_mill`, and the build feature `test-scene3d-ladder-kind`. Proof: `tests/acceptance/1077/`.

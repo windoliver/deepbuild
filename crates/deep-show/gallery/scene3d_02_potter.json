@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Potter: pull the clay up into a tall vase",
+  "description": "A lathe vase turns on an extruded wheel head. Each press of Pull raises its walls a fifth of the way; pulling again within half a second slumps them back. Five clean pulls finish the vase, fed from the clay ball on the bench.",
+  "size": [320, 180],
+  "seed": 2,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "pull": {"kind": "press", "class": "document", "role": "button", "label": "Pull", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0.3, 1.85, 3.1], "target": [0, 0.8, 0], "fov": 56, "near": 0.05, "far": 50}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Studio", "order": "a01", "params": {"top": [0.78, 0.74, 0.68, 1], "low": [0.55, 0.5, 0.45, 1], "ambient_top": [0.7, 0.66, 0.6], "ambient_low": [0.4, 0.36, 0.32]}},
+    "sun": {"id": "sun", "kind": "light.sun@1", "name": "Window light", "order": "a02", "params": {"illuminance": 3, "shadow": true, "color": [1, 0.95, 0.85]}, "at": {"rot": [-50, 35, 0]}},
+    "clay_m": {"id": "clay_m", "kind": "material@1", "name": "Clay", "order": "a03", "params": {"base_color": [0.62, 0.33, 0.2, 1], "roughness": 0.8}},
+    "wood": {"id": "wood", "kind": "material@1", "name": "Wood", "order": "a04", "params": {"base_color": [0.45, 0.3, 0.18, 1], "roughness": 1}},
+    "iron": {"id": "iron", "kind": "material@1", "name": "Iron", "order": "a05", "params": {"base_color": [0.32, 0.33, 0.35, 1], "metallic": 0.7, "roughness": 0.5}},
+    "stone_m": {"id": "stone_m", "kind": "material@1", "name": "Stone", "order": "a06", "params": {"base_color": [0.5, 0.5, 0.47, 1], "roughness": 1}},
+    "floor": {"id": "floor", "kind": "mark.box@1", "name": "Floor", "order": "a07", "material": "stone_m", "params": {"size": [8, 0.1, 6]}, "at": {"pos": [0, -0.05, 0]}},
+    "bench": {"id": "bench", "kind": "slab@1", "name": "Bench", "order": "a08", "material": "wood", "params": {"size": [3, 0.1, 1.3], "radius": 0.05, "bevel": 0.01}, "at": {"pos": [0, 0.55, -0.2]}},
+    "stand": {"id": "stand", "kind": "mark.cylinder@1", "name": "Stand", "order": "a09", "material": "iron", "params": {"size": [0.12, 0.08, 0.12]}, "at": {"pos": [0, 0.64, 0]}},
+    "hub": {"id": "hub", "kind": "mark.cylinder@1", "name": "Hub", "order": "a10", "material": "iron", "params": {"size": [0.2, 0.04, 0.2]}, "at": {"pos": [0, 0.7, 0]}},
+    "head": {"id": "head", "kind": "extrude@1", "name": "Wheel head", "order": "a11", "parent": "hub", "material": "wood", "params": {"outline": [[0.42, 0.0], [0.342, 0.142], [0.297, 0.297], [0.142, 0.342], [0.0, 0.42], [-0.142, 0.342], [-0.297, 0.297], [-0.342, 0.142], [-0.42, 0.0], [-0.342, -0.142], [-0.297, -0.297], [-0.142, -0.342], [0.0, -0.42], [0.142, -0.342], [0.297, -0.297], [0.342, -0.142]], "depth": 0.05, "bevel": 0.005}, "at": {"pos": [0, 0.02, 0], "rot": [-90, 0, 0]}},
+    "vase": {"id": "vase", "kind": "lathe@1", "name": "Vase", "order": "a12", "parent": "hub", "material": "clay_m", "params": {"outline": [[0.06, 0], [0.22, 0.04, true], [0.27, 0.3, true], [0.12, 0.58, true], [0.15, 0.7]], "segments": 48, "caps": "none"}, "at": {"pos": [0, 0.07, 0], "scale": [1, 0.25, 1]}},
+    "clay": {"id": "clay", "kind": "ball@1", "name": "Clay ball", "order": "a13", "material": "clay_m", "params": {"radius": 0.16, "segments": 32}, "at": {"pos": [-0.9, 0.76, 0.05]}},
+    "rock": {"id": "rock", "kind": "hull@1", "name": "Burnishing stone", "order": "a14", "material": "stone_m", "params": {"points": [[0, 0, 0], [0.18, 0.03, 0.04], [0.08, 0.12, -0.03], [-0.06, 0.08, 0.09], [0.12, 0.09, 0.12], [0.15, 0, -0.09], [-0.03, 0.03, -0.08]], "shade": "flat"}, "at": {"pos": [0.8, 0.6, 0.15]}},
+    "pipe_path": {"id": "pipe_path", "kind": "curve@1", "name": "Water line", "order": "a15", "params": {"points": [[1.25, 0.6, -0.55], [1.2, 1.4, -0.6], [0.6, 1.55, -0.45], [0.2, 1.3, -0.25]], "mode": "catmull_rom"}},
+    "pipe": {"id": "pipe", "kind": "tube@1", "name": "Water pipe", "order": "a16", "material": "iron", "params": {"path": "pipe_path", "radius": 0.018, "caps": "round"}},
+    "bucket": {"id": "bucket", "kind": "mark.cylinder@1", "name": "Bucket", "order": "a17", "material": "wood", "params": {"size": [0.36, 0.3, 0.36]}, "at": {"pos": [1.25, 0.75, -0.55]}},
+    "spring": {"id": "spring", "kind": "coil@1", "name": "Treadle spring", "order": "a18", "material": "iron", "params": {"radius": 0.05, "pitch": 0.035, "wire": 0.008, "turns": 7}, "at": {"pos": [0.35, 0.02, 0.45]}},
+    "treadle": {"id": "treadle", "kind": "mark.box@1", "name": "Treadle", "order": "a19", "material": "wood", "params": {"size": [0.5, 0.04, 0.22]}, "at": {"pos": [0.35, 0.28, 0.45]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "eb66472d5251e35b20d51e016630a8447e313863ff7e429562e2386672b044fb", "reads": ["pull"], "writes": {"height": {"type": "f64"}, "spin": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "spin": {"target": "items/hub/at/rot/1", "expr": "s", "vars": {"s": "game.spin"}},
+    "rise": {"target": "items/vase/at/scale/1", "expr": "0.25 + 0.75 * h", "vars": {"h": "game.height"}},
+    "clay_r": {"target": "items/clay/params/radius", "expr": "0.16 - 0.11 * h", "vars": {"h": "game.height"}}
+  },
+  "assets": {"game_program": {"sha256": "eb66472d5251e35b20d51e016630a8447e313863ff7e429562e2386672b044fb", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}
