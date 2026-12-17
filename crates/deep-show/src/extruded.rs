@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::geometry_audit::Shape;
+use serde_json::Value;
 
 const SAME_M: f64 = 1e-7;
 const DEEPEST_M: f64 = 0.002;
@@ -24,12 +25,18 @@ pub(crate) fn turn() {
     SKINS.with(|s| s.borrow_mut().turn());
 }
 
-pub(crate) fn skin(sha: &str, bytes: impl FnOnce() -> Option<Vec<u8>>) -> Option<Rc<Vec<Shape>>> {
-    let key = sha.to_string();
+pub(crate) fn skin(
+    sha: &str,
+    node: &Value,
+    bytes: impl FnOnce() -> Option<Vec<u8>>,
+) -> Option<Rc<Vec<Shape>>> {
+    let key = format!("{sha}/{node}");
     if let Some(held) = SKINS.with(|s| s.borrow_mut().get(&key).cloned()) {
         return held;
     }
-    let made = bytes().and_then(|b| skin_of(&b)).map(Rc::new);
+    let made = bytes()
+        .and_then(|b| skin_of(&b).or_else(|| bounds_of(&b, node)))
+        .map(Rc::new);
     let size = made
         .as_ref()
         .map_or(0, |shapes| shapes.iter().map(shape_bytes).sum())
@@ -50,9 +57,9 @@ fn shape_bytes(shape: &Shape) -> usize {
         }
 }
 
-pub(crate) fn kept(sha: &str) -> Option<Rc<Vec<Shape>>> {
+pub(crate) fn kept(sha: &str, node: &Value) -> Option<Rc<Vec<Shape>>> {
     SKINS
-        .with(|s| s.borrow().peek(&sha.to_string()).cloned())
+        .with(|s| s.borrow().peek(&format!("{sha}/{node}")).cloned())
         .flatten()
 }
 
@@ -128,6 +135,19 @@ fn reach_inward(from: P2, inward: P2, own: usize, sides: &[[P2; 2]]) -> f64 {
         }
     }
     nearest
+}
+
+fn bounds_of(bytes: &[u8], node: &Value) -> Option<Vec<Shape>> {
+    let mesh = deep_canvas_scene3d::gltf::mesh(bytes, node).ok()?;
+    if mesh.triangles() == 0 {
+        return None;
+    }
+    let [lo, hi] = mesh.bounds();
+    Some(vec![Shape::Obb {
+        c: [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0),
+        axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        half: [0, 1, 2].map(|i| (hi[i] - lo[i]) / 2.0),
+    }])
 }
 
 fn skin_of(bytes: &[u8]) -> Option<Vec<Shape>> {
