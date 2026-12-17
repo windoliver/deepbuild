@@ -567,13 +567,13 @@ fn integrity(text: &[u8]) -> String {
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
-    (title, card): (&str, Option<&share::Written>),
+    (title, card, autoplay): (&str, Option<&share::Written>, &str),
     manifest: &Value,
     glue: (&str, &[u8]),
     element: (&str, &[u8]),
     stamp: Option<String>,
-    (relay, sources): (Option<&str>, &[Value]),
-    autoplay: bool,
+    relay: Option<&str>,
+    sources: &[Value],
 ) -> String {
     let map = json!({"imports": {"deep-player-glue": format!("./{}", glue.0)},
                      "integrity": {format!("./{}", glue.0): integrity(glue.1)}})
@@ -601,7 +601,6 @@ fn index_html(
     // The element's script is render-blocking: the page paints nothing until it has arrived, so an untouched page
     // doesn't flash the line while the script loads.
     let fallback = escape(manifest["fallback"]["index"].as_str().unwrap_or_default());
-    let autoplay = if autoplay { " autoplay" } else { "" };
     let (card, title, foot) = match card {
         Some(c) => (c.head.as_str(), String::new(), c.foot.as_str()),
         None => ("", format!("<title>{}</title>\n", escape(title)), ""),
@@ -1054,9 +1053,7 @@ impl Hub<'_> {
                 &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
             ),
             Some(name) if shells::PLANTED.contains(&name) => shells::planted_element(ELEMENT, name),
-            Some(name @ (autoplay::IGNORED | autoplay::NOT_MUTED)) => {
-                autoplay::planted_element(ELEMENT, name)
-            }
+            Some(name) if autoplay::PLAYERS.contains(&name) => autoplay::planted(ELEMENT, name),
             Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
                 ADDS_FILE,
                 &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
@@ -1279,20 +1276,18 @@ impl Hub<'_> {
             .and_then(Value::as_str)
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
+        let autoplay = autoplay::attribute(doc, self.scenario.module_planted.as_deref());
         let index = index_html(
-            (title, shared.as_ref().map(|s| &s.written)),
+            (title, shared.as_ref().map(|s| &s.written), autoplay),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
             stamp,
-            (
-                deep_net::Config::of(doc)
-                    .as_ref()
-                    .map(|c| c.host.as_str())
-                    .filter(|h| !h.is_empty()),
-                &sources,
-            ),
-            autoplay::starts_itself(doc, self.scenario.module_planted.as_deref()),
+            deep_net::Config::of(doc)
+                .as_ref()
+                .map(|c| c.host.as_str())
+                .filter(|h| !h.is_empty()),
+            &sources,
         );
         // Every file the document, the player and the fallback page name, with what it is.
         let mut named: Vec<(String, String, String)> = Vec::new();
