@@ -76,7 +76,6 @@
   "tests/acceptance/12/twins/unit-reported-unrun",
   "tests/acceptance/120/twins/line-at-stop",
   "tests/acceptance/1296/twins/plants-ignored",
-  "tests/acceptance/1297-redraft-2047/twins/normal-offset",
   "tests/acceptance/1297-redraft-2047/twins/unreported-move",
   "tests/acceptance/1322/twins/in-time-cpu-in-seconds",
   "tests/acceptance/1322/twins/in-time-group-killed",

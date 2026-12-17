@@ -105,9 +105,8 @@ makes the suites the check, so the test runs theirs unchanged rather than drawin
 2. **`scripts/lanes.mjs`**: `'tests/acceptance/1297-redraft-2047/'` in `alone` (both files draw on the GPU, and the
    AC2 file runs other suites' Metal files), as #422's, #424's and #425's folders are. A lane file can't say it here:
    `LANE_FILE` takes only a numbered folder.
-3. **`scripts/size-ceilings.json`**: the twin
-   `tests/acceptance/1297-redraft-2047/twins/normal-offset/crates/deep-scene3d-render/src/scene3d.wgsl` at 3390 lines
-   (the base's shader with one line changed), as other twins of large files have.
+3. **`scripts/size-ceilings.json`**: nothing for the twins. `normal-offset` was once the base's whole shader at 3390
+   lines; it is now kept as its one wrong line in `twins/normal-offset/lines.json` (Twins, below).
 
 ## What can't be held
 
@@ -133,9 +132,15 @@ makes the suites the check, so the test runs theirs unchanged rather than drawin
 | `normal-offset` | `cascade_lit` looks up the shadow map at `world + n * (1.5 * texel)`, the normal offset from before #424, in place of the bias toward the sun: one line of the base's `scene3d.wgsl` | AC2, AC3 | AC2's first test, at its `none`: `424/redraft/section.test.ts`'s AC9 fails, the sunlit floor beside the shadow line reading 20.3 to 21.2 against 22.508 within 5% (3 of 12,183 px at the plane's offset 0, at z −0.829 with the line at −0.849; 2 of 8,414 px at −0.4), the issue's "fails AC9 by a few pixels". AC3, at its `none`: 13 of the 19 draw other than the report says (the castle's four frames as goldens and taste shots, its orbit, and #425's four) |
 | `unreported-move` | a report that says nothing moved, every drawn hash its recorded one, under this Mac's fingerprint | AC3 | AC3, at its `none`: the 18 hashes off their record each read "a moved hash left unreported" |
 
-The `normal-offset` shader is the base's whole file: over a change that also edits the shader's bindings elsewhere it
-may not build, which the lanes read as BLOCKED, never as a pass. The `unreported-move` report is bound to this Mac's
-fingerprint, so on another machine it reads INCONCLUSIVE.
+The `normal-offset` twin is kept in the line form (`tests/acceptance/1832/README.md`, The line form): its folder holds
+only `lines.json`, one whole-line edit to `crates/deep-scene3d-render/src/scene3d.wgsl` that turns `cascade_lit`'s
+`let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];` into
+`let p = world + n * (1.5 * lights.texels[i]);`, so a flat face is pushed along its normal as a curved one is. It was
+the base's whole file until its blind redraft wrote it again against the shader at `a571594d08`, whose bind groups had
+moved since. Laid there, AC2's first test failed at AC9 with the table's pixel counts, its other nine tests passing,
+and AC3 listed 12 of the 19 as drawn other than the report says, #425's `mesh-levels.png` not among them. If that line
+changes, the lanes read the twin as stale, BLOCKED, never as a pass. The `unreported-move` report is bound to this
+Mac's fingerprint, so on another machine it reads INCONCLUSIVE.
 
 ## What was run
 
