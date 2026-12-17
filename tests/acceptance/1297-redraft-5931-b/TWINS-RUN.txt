@@ -1,0 +1,170 @@
+The suite on each twin, laid by hand over 6926c9064c and restored after its run, 16 December 2026. Each twin fails.
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1297-redraft-5931-b --reporter=verbose --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+=== report-takes-425s-new-picture-as-its-record
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5931-54fdbb/agent-aeefacf66f58fc361/tests/acceptance/1297-redraft-5931-b
+
+stdout | moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved
+AC3 #1297.a04bad6a: drawn now
+  422/golden/castle-t0  7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71  moved
+  422/golden/castle-t1  563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee  moved
+  422/golden/castle-t2  ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a  moved
+  422/golden/castle-t3  5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e  moved
+  422/taste/castle-orbit.apng  d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00  moved
+  422/taste/castle-t0.png  7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71  moved
+  422/taste/castle-t1.png  563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee  moved
+  422/taste/castle-t2.png  ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a  moved
+  422/taste/castle-t3.png  5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e  moved
+  422/taste/furnace-metal.png  937f2e8d98eb067418488832af235f858f012d3f3c52b6ed70f55ff612a670c2
+  422/taste/sunlit-metal.png  07e3a89e02f2584042676037dc09ea5a88b077529a108837fee540369eac0bda  moved
+  424/taste/additive-beams.png  178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098  moved
+  424/taste/cutaway-section.png  a59ed2e761fbeada4c2f3d99ac4bf5efd6a92ebc54710930aa69d24907199d11  moved
+  424/taste/cutaway-shells.png  8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095  moved
+  424/taste/engine-block.png  0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff  moved
+  425/taste/band-blend.png  a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8  moved
+  425/taste/ladder-climb.png  f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870  moved
+  425/taste/mesh-levels.png  22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38  moved
+  425/taste/orbit-zoom.apng  ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136  moved
+
+ × moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved 35993ms
+   → docs/evidence/1297/moved-hashes.json reports every picture as it is drawn:
+  425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved; the report says recorded 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved: expected [ Array(1) ] to deeply equal []
+ × taste-left.test.ts > AC3 #1297.a04bad6a #425's taste record > AC3 #1297.a04bad6a tests/acceptance/425/TASTE.json is left for its owner: the report holds #425's hashes as its call held them before #1297, and since then they change only by a later call that isn't #1297's 70ms
+   → docs/evidence/1297/moved-hashes.json holds #425's own record:
+  mesh-levels.png: #425's call before #1297 held 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, the report says 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38: expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved
+AssertionError: docs/evidence/1297/moved-hashes.json reports every picture as it is drawn:
+  425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved; the report says recorded 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved; the report says recorded 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved",
++ ]
+
+ ❯ none ../425/helpers.ts:63:73
+     61| /** No failures; the message lists them. */
+     62| export function none(failures: readonly string[], what: string): void {
+     63|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     64| }
+     65| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ moved-hashes.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  taste-left.test.ts > AC3 #1297.a04bad6a #425's taste record > AC3 #1297.a04bad6a tests/acceptance/425/TASTE.json is left for its owner: the report holds #425's hashes as its call held them before #1297, and since then they change only by a later call that isn't #1297's
+AssertionError: docs/evidence/1297/moved-hashes.json holds #425's own record:
+  mesh-levels.png: #425's call before #1297 held 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, the report says 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "mesh-levels.png: #425's call before #1297 held 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, the report says 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38",
++ ]
+
+ ❯ none ../425/helpers.ts:63:73
+     61| /** No failures; the message lists them. */
+     62| export function none(failures: readonly string[], what: string): void {
+     63|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     64| }
+     65| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ taste-left.test.ts:33:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  22:04:14
+   Duration  38.21s (tests 100%)
+
+exit 1
+
+=== curved-faces-lose-their-normal-push
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5931-54fdbb/agent-aeefacf66f58fc361/tests/acceptance/1297-redraft-5931-b
+
+stdout | moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved
+AC3 #1297.a04bad6a: drawn now
+  422/golden/castle-t0  7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71  moved
+  422/golden/castle-t1  563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee  moved
+  422/golden/castle-t2  dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317  moved
+  422/golden/castle-t3  5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e  moved
+  422/taste/castle-orbit.apng  b0ebe9acefe3adfd75d71741232146de4078fd0604b79443df28123571fed0b9  moved
+  422/taste/castle-t0.png  7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71  moved
+  422/taste/castle-t1.png  563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee  moved
+  422/taste/castle-t2.png  dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317  moved
+  422/taste/castle-t3.png  5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e  moved
+  422/taste/furnace-metal.png  937f2e8d98eb067418488832af235f858f012d3f3c52b6ed70f55ff612a670c2
+  422/taste/sunlit-metal.png  07e3a89e02f2584042676037dc09ea5a88b077529a108837fee540369eac0bda  moved
+  424/taste/additive-beams.png  178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098  moved
+  424/taste/cutaway-section.png  a59ed2e761fbeada4c2f3d99ac4bf5efd6a92ebc54710930aa69d24907199d11  moved
+  424/taste/cutaway-shells.png  8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095  moved
+  424/taste/engine-block.png  0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff  moved
+  425/taste/band-blend.png  a5fdfa6625e552014b2e997fd32e6deaecedd34d8ede1636d6bdf1f80d5087e4  moved
+  425/taste/ladder-climb.png  f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870  moved
+  425/taste/mesh-levels.png  203fa51f0e8b83355fca679445a16774704f99b29df5455369f3b7181882a783  moved
+  425/taste/orbit-zoom.apng  2688a619d0f4989da007ac5c7897a52f4dabaf243381ac735d0ad81f8ea586b7  moved
+
+ × moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved 90974ms
+   → docs/evidence/1297/moved-hashes.json reports every picture as it is drawn:
+  422/golden/castle-t2: recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317, moved; the report says recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a, moved
+  422/taste/castle-t2.png: recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317, moved; the report says recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a, moved
+  422/taste/castle-orbit.apng: recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn b0ebe9acefe3adfd75d71741232146de4078fd0604b79443df28123571fed0b9, moved; the report says recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00, moved
+  425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 203fa51f0e8b83355fca679445a16774704f99b29df5455369f3b7181882a783, moved; the report says recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved
+  425/taste/band-blend.png: recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a5fdfa6625e552014b2e997fd32e6deaecedd34d8ede1636d6bdf1f80d5087e4, moved; the report says recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8, moved
+  425/taste/orbit-zoom.apng: recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn 2688a619d0f4989da007ac5c7897a52f4dabaf243381ac735d0ad81f8ea586b7, moved; the report says recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136, moved: expected [ …(6) ] to deeply equal []
+ ✓ taste-left.test.ts > AC3 #1297.a04bad6a #425's taste record > AC3 #1297.a04bad6a tests/acceptance/425/TASTE.json is left for its owner: the report holds #425's hashes as its call held them before #1297, and since then they change only by a later call that isn't #1297's 1214ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved
+AssertionError: docs/evidence/1297/moved-hashes.json reports every picture as it is drawn:
+  422/golden/castle-t2: recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317, moved; the report says recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a, moved
+  422/taste/castle-t2.png: recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317, moved; the report says recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a, moved
+  422/taste/castle-orbit.apng: recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn b0ebe9acefe3adfd75d71741232146de4078fd0604b79443df28123571fed0b9, moved; the report says recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00, moved
+  425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 203fa51f0e8b83355fca679445a16774704f99b29df5455369f3b7181882a783, moved; the report says recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved
+  425/taste/band-blend.png: recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a5fdfa6625e552014b2e997fd32e6deaecedd34d8ede1636d6bdf1f80d5087e4, moved; the report says recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8, moved
+  425/taste/orbit-zoom.apng: recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn 2688a619d0f4989da007ac5c7897a52f4dabaf243381ac735d0ad81f8ea586b7, moved; the report says recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136, moved: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "422/golden/castle-t2: recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317, moved; the report says recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a, moved",
++   "422/taste/castle-t2.png: recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn dcf38a4da5a1d2b951fb836273510131819723212be9210d52de40e0cd0f1317, moved; the report says recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a, moved",
++   "422/taste/castle-orbit.apng: recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn b0ebe9acefe3adfd75d71741232146de4078fd0604b79443df28123571fed0b9, moved; the report says recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00, moved",
++   "425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 203fa51f0e8b83355fca679445a16774704f99b29df5455369f3b7181882a783, moved; the report says recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38, moved",
++   "425/taste/band-blend.png: recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a5fdfa6625e552014b2e997fd32e6deaecedd34d8ede1636d6bdf1f80d5087e4, moved; the report says recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8, moved",
++   "425/taste/orbit-zoom.apng: recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn 2688a619d0f4989da007ac5c7897a52f4dabaf243381ac735d0ad81f8ea586b7, moved; the report says recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136, moved",
++ ]
+
+ ❯ none ../425/helpers.ts:63:73
+     61| /** No failures; the message lists them. */
+     62| export function none(failures: readonly string[], what: string): void {
+     63|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     64| }
+     65| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ moved-hashes.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  22:41:21
+   Duration  306.44s (tests 100%)
+
+exit 1

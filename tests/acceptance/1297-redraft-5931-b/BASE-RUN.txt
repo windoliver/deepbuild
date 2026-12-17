@@ -1,0 +1,13 @@
+The suite on the base, 6926c9064c, 16 December 2026: PASS, 2 tests of 2.
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1297-redraft-5931-b --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5931-54fdbb/agent-aeefacf66f58fc361/tests/acceptance/1297-redraft-5931-b
+
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  21:40:52
+   Duration  46.74s (tests 100%)
+
+exit 0
