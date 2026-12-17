@@ -189,11 +189,20 @@ pub(crate) struct Revision {
     pub expansions: Vec<Expansion>,
 }
 
-pub(crate) struct HeldRead {
+struct HeldRead {
+    hub: usize,
     doc: String,
     rev: Option<u64>,
     revision: std::rc::Rc<Revision>,
     baked: Option<(Vec<Value>, Option<std::rc::Rc<Value>>)>,
+}
+
+thread_local! {
+    static HELD: std::cell::RefCell<Option<HeldRead>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn drop_held_read() {
+    HELD.with(|held| held.borrow_mut().take());
 }
 
 fn refused(code: &str) -> Value {
@@ -269,19 +278,28 @@ impl Hub<'_> {
                 _ => self.cost_reply(q, rev, &doc),
             };
         }
-        let revision = match self.read_held.as_ref() {
-            Some(held) if held.doc == q.doc && held.rev == q.rev => held.revision.clone(),
-            _ => {
+        let hub = std::ptr::from_ref(self) as usize;
+        let held = HELD.with(|held| {
+            let held = held.borrow();
+            let held = held.as_ref();
+            held.filter(|h| h.hub == hub && h.doc == q.doc && h.rev == q.rev)
+                .map(|h| h.revision.clone())
+        });
+        let revision = match held {
+            Some(revision) => revision,
+            None => {
                 let Some(revision) = self.query_revision(&q.doc, q.rev) else {
                     return refused("no_revision");
                 };
                 let revision = std::rc::Rc::new(revision);
-                self.read_held = Some(HeldRead {
+                let held = HeldRead {
+                    hub,
                     doc: q.doc.clone(),
                     rev: q.rev,
                     revision: revision.clone(),
                     baked: None,
-                });
+                };
+                HELD.with(|slot| *slot.borrow_mut() = Some(held));
                 revision
             }
         };
@@ -304,7 +322,7 @@ impl Hub<'_> {
                 if item_path(path).is_some_and(|(id, _)| hidden.contains_key(id)) {
                     return json!({"rev": rev, "code": "ref_unresolved", "path": path});
                 }
-                match self.why(&revision, path, q.t) {
+                match self.why(revision, path, q.t) {
                     Some(why) => json!({"rev": rev, "why": why}),
                     None => json!({"rev": rev, "code": "ref_unresolved", "path": path}),
                 }
@@ -325,7 +343,7 @@ impl Hub<'_> {
                 let rows = out.get_mut("logic").and_then(Value::as_object_mut);
                 let rows = rows.into_iter().flatten();
                 for (id, row) in rows {
-                    row["program"] = crate::logic::pack_program(&revision, id);
+                    row["program"] = crate::logic::pack_program(revision, id);
                 }
                 out["rev"] = json!(rev);
                 out
@@ -675,15 +693,20 @@ impl Hub<'_> {
     }
 
     fn baked_held(&mut self, revision: &Revision, track: &[Value]) -> Option<std::rc::Rc<Value>> {
-        if let Some((held_track, baked)) = self.read_held.as_ref().and_then(|h| h.baked.as_ref()) {
-            if held_track == track {
-                return baked.clone();
-            }
+        let held = HELD.with(|held| {
+            let held = held.borrow();
+            let baked = held.as_ref().and_then(|h| h.baked.as_ref());
+            baked.filter(|(t, _)| t == track).map(|(_, b)| b.clone())
+        });
+        if let Some(baked) = held {
+            return baked;
         }
         let baked = self.baked_on(&revision.drawn, track).map(std::rc::Rc::new);
-        if let Some(held) = self.read_held.as_mut() {
-            held.baked = Some((track.to_vec(), baked.clone()));
-        }
+        HELD.with(|held| {
+            if let Some(h) = held.borrow_mut().as_mut() {
+                h.baked = Some((track.to_vec(), baked.clone()));
+            }
+        });
         baked
     }
 

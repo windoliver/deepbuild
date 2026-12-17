@@ -951,7 +951,6 @@ impl hub::Hub<'_> {
             asleep: self.asleep,
             unread: self.unread,
             now: self.now,
-            read_held: None,
             applied_at: self.applied_at,
             written: self.written,
             look: self.look,

@@ -1,4 +1,3 @@
-//! #5626: a check's reads share one revision, and a read after the document changes reads the new one.
 use std::io::Write;
 use std::process::{Command, Stdio};
 
