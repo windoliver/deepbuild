@@ -116,10 +116,10 @@ export function readPack(from: string, shipped = false): PackVersion {
 const SHIPPED = fileURLToPath(new URL('../../../packs/', import.meta.url));
 
 /** The packs the release ships: each folder of its packs/ that holds a pack.json, or why it can't be read. */
-function releasePacks(): { folder: string; pack?: Pick<PackVersion, 'id' | 'version' | 'ref' | 'digest'>; error?: string }[] {
+function releasePacks(): { folder: string; pack?: Pick<PackVersion, 'id' | 'version' | 'ref' | 'digest'> & { requires: unknown }; error?: string }[] {
   if (!existsSync(SHIPPED)) return [];
   const packs = readdirSync(SHIPPED).sort().filter((name) => existsSync(join(SHIPPED, name, 'pack.json'))).map((folder) => {
-    try { const { id, version, manifest } = readManifest(join(SHIPPED, folder), true); return { folder, pack: { id, version, ref: `${id}@${version}`, digest: digestOf(manifest) } }; } catch (error) { return { folder, error: error instanceof Error ? error.message : String(error) }; }
+    try { const { id, version, manifest } = readManifest(join(SHIPPED, folder), true); return { folder, pack: { id, version, ref: `${id}@${version}`, digest: digestOf(manifest), requires: manifest.requires } }; } catch (error) { return { folder, error: error instanceof Error ? error.message : String(error) }; }
   });
   shedStartup();
   return packs;
@@ -204,7 +204,7 @@ export class Packs {
     const wanted = new Set(pins ? pins.filter((pin): pin is string => typeof pin === 'string') : versions.keys());
     const dependencies = new Set<string>();
     for (const ref of wanted) {
-      const needs = versions.get(ref)?.manifest.requires;
+      const needs = versions.get(ref)?.requires;
       if (object(needs) && Array.isArray(needs.packs)) for (const dep of needs.packs) {
         if (typeof dep === 'string') { wanted.add(dep); dependencies.add(dep); }
       }
