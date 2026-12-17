@@ -1,7 +1,7 @@
 use super::*;
 
 mod enlarged;
-use enlarged::{closer, enlarged};
+use enlarged::{closer, enlarged, zoomed};
 
 pub(super) fn placed(
     ctx: &ItemCtx<'_>,
@@ -17,7 +17,15 @@ pub(super) fn placed(
     };
     let params = object_or_empty(item.get("params"));
     let place = Place::of(item);
-    let pos = place.offset;
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let camera = match kind {
+        "marks@1" if data::geo::map_of(item, ctx.items).is_some() => None,
+        "axis@1" | "grid_image@1" | "marks@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
+        | "vector_field@1" => Place::camera_over(item),
+        _ => None,
+    };
+    let on_page = |p: [f64; 2]| camera.and_then(|c| c.back(p)).unwrap_or(p);
+    let pos = on_page(place.offset);
     let paint = object_or_empty(params.get("paint"));
     let fill = paint.get("fill").and_then(Value::as_object);
     let stroke = paint.get("stroke").and_then(Value::as_object);
@@ -82,7 +90,6 @@ pub(super) fn placed(
     });
     let kinetic = kinetic || dressing.is_some();
     let r1 = place.moves() && r1_paint(paint) && !kinetic;
-    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let adjust = Adjust::read(item, ctx.palette, id)?;
     let mut after: Vec<Mark> = Vec::new();
     // The rows a transform left below full opacity, each through its own pass.
@@ -418,7 +425,9 @@ pub(super) fn placed(
         "text@1" => {
             // #223: under a warp a text moves by its anchor and keeps its glyphs.
             let origin = match &warp {
-                Some((_, w)) => w.1.back(pos).map(|g| w.1.at(w.0.point(g))).unwrap_or(pos),
+                Some((_, w)) => {
+                    (w.1.back(place.offset)).map_or(pos, |g| on_page(w.1.at(w.0.point(g))))
+                }
                 None => pos,
             };
             let drawn = text_marks(ctx, id, params, &path, origin, fill)?;
@@ -511,12 +520,18 @@ pub(super) fn placed(
             .zip(spec.shaper_spec())
             .map(|(n, s)| f64::from(n) * f64::from(s.line_height()));
         if let (true, Some(w), Some(h)) = (spec.mask, side("w"), side("h").or(lines)) {
+            let rect = [origin[0] - reach, origin[1], w + reach, h];
             scopes.push(Scope::Clip {
                 item: format!("{id}#box"),
-                rect: [origin[0] - reach, origin[1], w + reach, h],
+                rect: camera.map_or(rect, |c| c.rect(rect)),
                 radius: 0.0,
             });
         }
+    }
+    if let Some(camera) = &camera {
+        marks = (marks.into_iter())
+            .map(|mark| zoomed(mark, camera))
+            .collect();
     }
     if adjust.opacity < 1.0 {
         scopes.push(Scope::Opacity {
@@ -590,6 +605,7 @@ pub(super) fn placed(
             elevation: l.elevation,
         },
     );
+    let grown = camera.map_or(1.0, |c| c.size());
     let mut fx = crate::fx::Fx::read(ctx.palette, paint, &paint_path, light)?;
     // #1653: halos on a text, or on each row of a set of texts.
     let set_of_texts =
@@ -607,8 +623,9 @@ pub(super) fn placed(
         let only = crate::fx::Fx {
             halos,
             ..crate::fx::Fx::default()
-        };
-        let rows = with_fx(id, &fx, drawn_marks);
+        }
+        .enlarged(grown);
+        let rows = with_fx(id, &fx.enlarged(grown), drawn_marks);
         rows.into_iter()
             .flat_map(|d| {
                 let row = d.mark.item().to_string();
@@ -617,7 +634,7 @@ pub(super) fn placed(
             .collect()
     } else {
         fx.halos = halos;
-        with_fx(id, &fx, drawn_marks)
+        with_fx(id, &fx.enlarged(grown), drawn_marks)
     };
     Ok(Some(Placed {
         keys: Vec::new(),

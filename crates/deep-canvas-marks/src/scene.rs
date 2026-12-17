@@ -803,6 +803,7 @@ pub struct TextSpec {
     pub flow: deep_text::Flow,
     /// #1215: `line_height`, the space between a vertical text's columns.
     pub line_height: Option<f64>,
+    pub zoom: f64,
 }
 
 impl TextSpec {
@@ -846,6 +847,9 @@ impl TextSpec {
                 .int(i64::from(c.combine))
                 .number(c.height.map_or(-1.0, f64::from))
                 .number(self.line_height.unwrap_or(-1.0));
+        }
+        if self.zoom != 1.0 {
+            k.text("zoom").number(self.zoom);
         }
         k.finish()
     }
@@ -938,6 +942,7 @@ fn text_spec_of(
     Ok(TextSpec {
         flow,
         line_height,
+        zoom: 1.0,
         gap: list.map_or(0.0, |l| l.gap),
         indent: list.map_or(0.0, |l| l.indent),
         spans,
@@ -972,45 +977,6 @@ fn text_spec_of(
             Some(_) => return refuse("bad_doc", format!("{path}/params/align")),
         },
     })
-}
-
-impl TextSpec {
-    /// The shaper's spec for this text, or `None` for a font role the shaper doesn't bundle.
-    pub fn shaper_spec(&self) -> Option<deep_text::Spec<'_>> {
-        Some(deep_text::Spec {
-            text: &self.text,
-            family: self.family?,
-            fallback: &self.fallback,
-            lang: self.lang.as_deref(),
-            size: self.size as f32,
-            weight: self.weight,
-            line_height: self.columns_line_height(),
-            width: self.width.map(|w| w as f32),
-            max_lines: self.max_lines,
-            align: match self.align {
-                Align::Start => deep_text::Align::Start,
-                Align::Center => deep_text::Align::Center,
-                Align::End => deep_text::Align::End,
-            },
-            bound: self.bound,
-            tabular: self.bound,
-            mask: self.mask,
-            spans: &self.spans,
-            gap: self.gap as f32,
-            indent: self.indent as f32,
-            flow: self.flow,
-            scope: 0,
-        })
-    }
-
-    /// #1215: the line height a vertical text's columns are spaced by; a horizontal text keeps
-    /// the shaper's default, as it draws today.
-    pub fn columns_line_height(&self) -> Option<f32> {
-        match self.flow {
-            deep_text::Flow::Vertical(_) => self.line_height.map(|h| h as f32),
-            deep_text::Flow::Horizontal => None,
-        }
-    }
 }
 
 /// One mark to draw, in logical u at zoom 1.

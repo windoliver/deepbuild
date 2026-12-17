@@ -86,6 +86,9 @@ pub fn camera_of(doc: &Map<String, Value>, items: &Map<String, Value>) -> Option
     })
 }
 
+pub const PAGE: &str = "#page";
+pub(crate) const ZOOM: &str = "#zoom";
+
 /// Every item through the camera: its place scaled and moved, its stroke scaling with it.
 pub fn through(view: &View, items: &mut Map<String, Value>) {
     for item in items.values_mut().filter(|item| !is_map(item)) {
@@ -110,6 +113,10 @@ pub fn through(view: &View, items: &mut Map<String, Value>) {
         let mut at = at.clone();
         at.insert("pos".into(), json!([moved[0], moved[1], p(2)]));
         at.insert("scale".into(), json!([s(0) * view.k, s(1) * view.k, s(2)]));
+        if view.k != 1.0 {
+            at.insert(PAGE.into(), json!([p(0), p(1)]));
+            at.insert(ZOOM.into(), json!(view.k));
+        }
         item["at"] = Value::Object(at);
         if let Some(stroke) = item
             .pointer_mut("/params/paint/stroke")
