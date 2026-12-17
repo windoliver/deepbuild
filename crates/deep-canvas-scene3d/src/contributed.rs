@@ -128,7 +128,7 @@ pub fn row(fills: &[filled::Sealed], kind: &str) -> Option<(&'static str, bool, 
     named(fills, kind).then_some(("deform", false, false))
 }
 
-/// Whether a module in the build fills `kind` as a deform (its stack passes it to [`params`]).
+/// Whether a module in the build fills `kind` as a deform, which a stack or a line then runs.
 pub fn named(fills: &[filled::Sealed], kind: &str) -> bool {
     fills
         .iter()
