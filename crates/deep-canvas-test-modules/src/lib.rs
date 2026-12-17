@@ -938,6 +938,10 @@ fn register_guards(r: &mut Registrar) {
         &[],
         "",
     );
+    let failed_buffer = [("frame", "frame"), ("pass", "text"), ("at", "text")]
+        .map(|(name, form)| json_param(name, form))
+        .to_vec();
+    r.kind(kind("test", "failed_buffer", failed_buffer), &[], "");
     let redraw = [
         ("box", "[x, y, w, h]"),
         ("fill", "role"),
@@ -961,12 +965,14 @@ fn register_guards(r: &mut Registrar) {
     );
 }
 
-/// `test.guards` (#157's `test-export-guards`, #1397, #5511): five faults the build that holds it
+/// `test.guards` (#157's `test-export-guards`, #1397, #5511): six faults the build that holds it
 /// plants: `test.nonfinite@1 {frame, pixel}` (a NaN in that pixel of a frame's float target),
 /// `test.device_loss@1 {frame}` and `test.validation_error@1 {frame}` (the device lost, or a
 /// validation error raised, as that frame is drawn), `test.redraw@1 {box, fill, again, frame}` (a
-/// rect in `fill`, then in `again`) and `test.divide@1 {rects, guard}` (a ledgered operator adding
-/// 0 ÷ 0 over each rect of a settled 3D frame, or 0 ÷ max(0, 1e-6) guarded). They draw nothing.
+/// rect in `fill`, then in `again`), `test.divide@1 {rects, guard}` (a ledgered operator adding
+/// 0 ÷ 0 over each rect of a settled 3D frame, or 0 ÷ max(0, 1e-6) guarded) and
+/// `test.failed_buffer@1 {frame, pass, at}` (#5607: the GPU buffer that draws or hashes that
+/// frame fails, the first or the second time an export draws it). They draw nothing.
 pub fn guards() -> Module {
     Module {
         manifest: manifest("test.guards", &[]),
