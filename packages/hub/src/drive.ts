@@ -188,9 +188,12 @@ export class Replicas {
   }
 
   private async released(lease: string, holder?: string): Promise<void> {
-    await this.o.leases().release(lease, []);
     if (holder !== undefined && this.owner?.holder === holder) this.owner.left--;
-    this.serve();
+    try {
+      await this.o.leases().release(lease, []);
+    } finally {
+      this.serve();
+    }
   }
 
   /**

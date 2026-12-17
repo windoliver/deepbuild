@@ -559,7 +559,7 @@ For a check runner: a piece played headless in a replica on its virtual clock, a
 
 Arrives in R6 · preview · `d1:4d64e0639c289c2a52ac110580bf55428a6cf02c9f8cb584de03f4a68d9f3dc3`
 
-For a check runner: how many of its runs it may play at once, as many as it asks up to what the machine's replica lease grants from its performance cores and free memory, and why. Plays past that count wait their turn, in the order checks asked, so no check holds every replica while another waits.
+For a check runner: how many of its runs it may play at once, as many as it asks up to what the machine's replica lease grants from its performance cores and free memory, and why. Plays past that count wait their turn, first asked first played, so no check holds every replica while another waits.
 
 | Parameter | Type | Required |
 |---|---|---|

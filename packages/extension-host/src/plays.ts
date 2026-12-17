@@ -134,7 +134,7 @@ export function unplayed(running: { input: PlayInput | undefined; played: Played
 
 type Replica = (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
 export function replicaOf(replica: Replica | undefined): Replica {
-  if (!replica) throw Error('deep.canvas.play: this hub has no replica');
+  if (!replica) throw Error('deep.canvas: this hub has no replica');
   return replica;
 }
 export function replicasFor(replica: Replica | undefined, running: unknown, want: unknown): Promise<Record<string, unknown>> {
