@@ -57,8 +57,9 @@ AC2 runs the right program first, so on the base it fails there, before a plante
 
 Real: the hub, its record, the starts, the gate and its queue, deep-hook, git, the CLI. Played, as in #1332's suite:
 the forge on 127.0.0.1, and the agents (`claude`, `codex`), with one more behavior, `claims` (`fixtures/claims.mjs`): it
-waits for the test's go, writes one file, commits it and stops saying done. It opens no pull request, so its attempt
-stays live and no landing judges it while its claim waits.
+waits for the test's go (`go-<n>` in the agents' folder, made a named pipe it reads, so it
+wakes when the test writes it; a go written first is a plain file it finds), writes one file, commits it and stops
+saying done. It opens no pull request, so its attempt stays live and no landing judges it while its claim waits.
 
 - Every hub has `DEEP_HUB_TEST_CORES=4` (two check slots, as in #965's and #3562's suites), a clock the test steps
   (`test.clock`) and `test.run`. Audits of carried results are off (`audit.rate` 0), so a check that can carry does.
@@ -77,8 +78,9 @@ stays live and no landing judges it while its claim waits.
 ## How each criterion is read
 
 - **AC1.** Within 3 min of the step, #101's row in the record names the check queue, and there is no `start.started` for
-  it. The clock then steps 40 s more (the forge is read again) and 10 s pass (several passes): still no start, in the
-  record and by the played agents. The approval holds the 5 min bound; `deep work show` has the record's word, names the
+  it. The clock then steps 40 s more, so the forge is read again, and the test waits until the run has read #101 from the
+  forge twice since then (two passes, as passes run one at a time; at most 2 min): still no start, in the record and
+  by the played agents. The approval holds the 5 min bound; `deep work show` has the record's word, names the
   queue, and its `queue` reads 1 claim, that claim, at 6 min or more. Then the slots are freed, the claim gets its
   verdict, and #101 starts within 2 min.
 - **AC2.** The same judgement on the planted run fails, and its message holds the claim and its age at the start.

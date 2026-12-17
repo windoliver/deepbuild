@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRecord, ulid, type EventInput } from '../../../packages/record/src/index.ts';
 import { control, REPO, stopHub, type Ev } from '../29/h-d.ts';
-import { checkFile, issueOf, MIN, must, requirement, shown, waitUntil, World, type Line, type Ran } from '../1332/helpers.ts';
+import { checkFile, issueOf, MIN, must, requirement, SHOP, shown, waitUntil, World, type Line, type Ran } from '../1332/helpers.ts';
 
 export { MIN, must, shown, waitUntil, World };
 export type { Ev, Line, Ran };
@@ -111,6 +111,8 @@ export async function agentOn(w: World, issue: number): Promise<void> {
 }
 export const modelCalls = (w: World): string[] =>
   w.launches(true).filter((l) => !l.refused || /print mode|subcommand (?:exec|e)$/.test(l.refused)).map((l) => `${l.agent} ${l.refused ?? l.prompt}`);
+export const readsOfIssue = (w: World, issue: number, from: number): number =>
+  w.forge.calls.slice(from).filter((c) => c.path === `/repos/${SHOP}/issues/${issue}`).length;
 export function letsThisMacServe(w: World, issue: number): void {
   const held = w.forge.issues.get(issue)!;
   if (!/^Runs on: /m.test(held.body)) blocked(`#${issue}'s body holds no Runs on: line`);

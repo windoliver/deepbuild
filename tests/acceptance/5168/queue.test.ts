@@ -1,8 +1,7 @@
 import { expect, test } from 'vitest';
-import { sleep } from '../29/h-d.ts';
 import {
   agentOn, blocked, BOUND, boundsIn, claimsOn, letsThisMacServe, MIN, minutes, must, named, namesTheQueue, openWorld, page, passHubClock, placeOf,
-  PLANT, recordedRow, runApproved, SECOND, startOf, takeEveryCheckSlot, verdictOf, WAITED, waitUntil, type Ev, type World,
+  PLANT, readsOfIssue, recordedRow, runApproved, SECOND, startOf, takeEveryCheckSlot, verdictOf, WAITED, waitUntil, type Ev, type World,
 } from './helpers.ts';
 
 const QUEUED = 100;
@@ -38,8 +37,9 @@ async function holdsItsStarts({ w, ...s }: Scene): Promise<void> {
   await unstarted();
   const row = recordedRow(await w.events(), NEXT);
   must(namesTheQueue(row), `the record's state word for #${NEXT} names the check queue it waits for: ${row?.text}`);
+  const before = w.forge.calls.length;
   await passHubClock(w, 40 * SECOND);
-  await sleep(10 * SECOND);
+  await waitUntil(() => readsOfIssue(w, NEXT, before) >= 2, 2 * MIN);
   await unstarted();
   must(w.on(NEXT).length === 0, `no played agent started on #${NEXT}`);
 }
