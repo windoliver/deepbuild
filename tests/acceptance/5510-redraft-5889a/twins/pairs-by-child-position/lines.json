@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": ["        nodes.sort_by(|a, b| a.0.cmp(&b.0));"],
+      "wrong": ["        nodes.sort_by(|_, _| std::cmp::Ordering::Equal);"]
+    }
+  ],
+  "crates/deep-canvas-scene3d/src/fixtures.rs": [
+    {
+      "find": ["            paths(a).eq(paths(b))"],
+      "wrong": ["            paths(a).count() == paths(b).count()"]
+    }
+  ]
+}

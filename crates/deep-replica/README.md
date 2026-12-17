@@ -17,7 +17,7 @@ The replica (#338): a headless copy of the app on deep-shell's virtual clock tha
 
 ## What it may import
 
-The replica uses deep-app through its crate root and deep-shell's headless context. It links the canvas crates, deep-text, deep-fonts, deep-marks-raster, deep-marks-vello, deep-pixels and deep-gpu for rendering and capture, and deep-logic and deep-physics-rapier for play. Live capture uses AppKit (objc2) on macOS. The app never imports the replica.
+The replica uses deep-app through its crate root and deep-shell's headless context. It links the canvas crates, deep-text, deep-fonts, deep-marks-raster, deep-marks-vello, deep-pixels and deep-gpu for rendering and capture, and deep-logic, deep-physics-rapier and deep-play's worlds beside logic (#5923) for play. Live capture uses AppKit (objc2) on macOS. The app never imports the replica.
 
 ## Deviations
 

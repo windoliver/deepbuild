@@ -930,8 +930,8 @@
     "source": "6f960f654bbfe975a32b92ff017d12020f8198585d1e3ad31b10767eec6caa7b"
   },
   "kinds.attempts": {
-    "text": "再尝试一次",
-    "source": "5bb57d451635ed31e0b7351bd6622e1055e492cd941cd0b4471f334a9754eabf"
+    "text": "重新开始这项任务",
+    "source": "98ec7d40380401b0749bcfbe3951371b4756d3b2e333c8c8e3c03d9f58379b10"
   },
   "kinds.changed_since": {
     "text": "自 {0} 以来有变化：现在是 {1}",

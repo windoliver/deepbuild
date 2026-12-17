@@ -473,6 +473,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #5923: the replica's play steps a document's worlds beside its logic, its fires in and its occurrence rows out, through the driver the train job's copies step them with."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -3223,6 +3227,10 @@
         "deep-catalog": {
           "spec": "* path=../deep-catalog",
           "why": "Issue #194: logic.tuning moves a catalog's tuning rows in their table.layout@1 bytes."
+        },
+        "deep-policy": {
+          "spec": "* path=../deep-policy",
+          "why": "Issue #4285: a trained policy's step in pinned math, its learner and its seed domain, which the train calls and the replica's policy bot share; without its exports feature, so no module linking deep-logic exports its calls."
         }
       },
       "target.'cfg(all(target_arch = \"aarch64\", not(windows)))'.dependencies": {
@@ -3929,6 +3937,38 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #194: names a packed catalog by the SHA-256 of its table.layout@1 bytes, as the evidence store does. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-policy/Cargo.toml": {
+      "dependencies": {
+        "libm": {
+          "spec": "=0.2.16",
+          "why": "Issue #4285: the policy step's ln through pinned libm, so its rows are the same on arm64, x86_64 and wasm32; the version the canvas's ops pin."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4285: the policy@1 document and the act call's JSON lines, read in key order with exact floats. Already in the workspace tree."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4285: a policy's hash and the train domain's seeds, SHA-256 as the playtest's run seeds are. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-train/Cargo.toml": {
+      "dependencies": {
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #5923: the train job's calls, which this crate builds for wasm32 with worlds handed to them."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #5923: the worlds a play steps beside its logic, the replica's driver, so a train copy steps a piece's physics.world@1 on the pinned backend as its playtests do."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #5923: the calls' JSON and the document the worlds are built from. Already in the workspace tree."
         }
       }
     },
@@ -4657,6 +4697,30 @@
         "wat": {
           "spec": "=1.258.3",
           "why": "Spike #4284: assembles the piece's logic program, the version the workspace pins."
+        }
+      }
+    },
+    "spikes/4242/Cargo.toml": {
+      "dependencies": {
+        "deep-physics-rapier": {
+          "spec": "* path=../../crates/deep-physics-rapier",
+          "why": "Spike #4242: the wrapper that steps the rope way and runs its bake and seek, through its public entry."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../../crates/deep-canvas-physics",
+          "why": "Spike #4242: checks and builds the rope way's worlds, and its step and step hash."
+        },
+        "rapier3d": {
+          "spec": "=0.36.1",
+          "why": "Spike #4242: the force and coupling ways step Rapier's own world, the version and features the wrapper pins; outside the workspace with its own lockfile."
+        },
+        "postcard": {
+          "spec": "^1.1.3",
+          "why": "Spike #4242: encodes and decodes Rapier's world for the force and coupling ways' seek, as the wrapper's checkpoint frame stores it."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4242: the worlds' documents and the probe's replies, keys in order."
         }
       }
     },

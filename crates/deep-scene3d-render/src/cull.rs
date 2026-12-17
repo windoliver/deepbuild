@@ -35,6 +35,7 @@ pub const CASCADES: usize = 2;
 /// base vertex, first instance.
 pub const ARGS: u64 = 20;
 const INSTANCE_COUNT: u64 = 4;
+const ELEMENTS: u32 = 3;
 const CYCLE: u32 = 4;
 
 /// The planted wrong programs: each reachable only from a test.
@@ -133,19 +134,23 @@ pub struct Kernels {
     still: wgpu::Buffer,
 }
 
+pub fn record_entries() -> [wgpu::BindGroupLayoutEntry; 2] {
+    [ELEMENTS, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    })
+}
+
 pub fn records(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scene3d element records"),
-        entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::VERTEX,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        }),
+        entries: &record_entries(),
     })
 }
 
@@ -374,6 +379,8 @@ pub struct Culled {
     /// The records' allocation and how many this was made for.
     pub made_for: (u64, u32),
     pub records: wgpu::BindGroup,
+    records_and_cycle: [wgpu::Buffer; 2],
+    pub(crate) ao_shaded: Option<(u64, wgpu::BindGroup)>,
     pub(crate) cycle: Option<wgpu::Buffer>,
     flags: wgpu::Buffer,
     /// What `compact` keeps from: every row in index order, or, drawn from an instances output,
@@ -533,6 +540,13 @@ pub fn indirect_args(d: &deep_gpu::counted::Wgpu, index_count: u32) -> wgpu::Buf
     })
 }
 
+fn record_bindings_of([records, cycle]: &[wgpu::Buffer; 2]) -> [wgpu::BindGroupEntry<'_>; 2] {
+    [(ELEMENTS, records), (CYCLE, cycle)].map(|(binding, buffer)| wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
+    })
+}
+
 impl Culled {
     pub fn new(
         d: &deep_gpu::counted::Wgpu,
@@ -563,22 +577,16 @@ impl Culled {
             (source, map)
         });
         let flagged = kept.as_ref().map_or(n, |(s, _)| (s.rows.size() / 4) as u32);
+        let records_and_cycle = [records.clone(), cycle.unwrap_or(&kernels.still).clone()];
         Culled {
             made_for,
             records: d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("scene3d element records"),
                 layout: &kernels.records,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: records.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: CYCLE,
-                        resource: cycle.unwrap_or(&kernels.still).as_entire_binding(),
-                    },
-                ],
+                entries: &record_bindings_of(&records_and_cycle),
             }),
+            records_and_cycle,
+            ao_shaded: None,
             cycle: cycle.cloned(),
             flags: storage(
                 d,
@@ -606,6 +614,10 @@ impl Culled {
             frustum: Default::default(),
             tests: Default::default(),
         }
+    }
+
+    pub fn record_bindings(&self) -> [wgpu::BindGroupEntry<'_>; 2] {
+        record_bindings_of(&self.records_and_cycle)
     }
 
     /// Whether it draws from an instances output.

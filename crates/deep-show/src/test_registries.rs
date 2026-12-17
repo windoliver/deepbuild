@@ -46,6 +46,15 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-media-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "media" {
+            m.register = |r| {
+                (crate::shipped("media").register)(r);
+                r.kind(unused_kind("media"), &[], "");
+            };
+        }
+    }
     #[cfg(feature = "test-motion-ladder-kind")]
     for m in out.iter_mut() {
         if m.manifest.name == "motion" {
@@ -112,7 +121,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "net" {
             m.register = |r| {
-                (deep_net::kind::module().register)(r);
+                (crate::shipped("net").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,
@@ -128,10 +137,24 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-scene3d-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "scene3d" {
+            m.register = |r| {
+                (crate::shipped("scene3d").register)(r);
+                r.kind(unused_kind("scene3d"), &[], "");
+            };
+        }
+    }
     out.extend(modules());
 }
 
-#[cfg(any(feature = "test-data-ladder-kind", feature = "test-cells-ladder-kind"))]
+#[cfg(any(
+    feature = "test-data-ladder-kind",
+    feature = "test-cells-ladder-kind",
+    feature = "test-media-ladder-kind",
+    feature = "test-scene3d-ladder-kind"
+))]
 fn unused_kind(family: &'static str) -> deep_canvas::kinds::Entry {
     let version = deep_canvas::kinds::Version {
         major: 1,
