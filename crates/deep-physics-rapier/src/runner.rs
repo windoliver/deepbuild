@@ -48,9 +48,9 @@ pub mod laws;
 pub mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod live;
-mod pairs_call;
 mod nav;
 pub mod net;
+mod pairs_call;
 mod posed;
 mod probe;
 mod replay;
