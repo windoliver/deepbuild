@@ -50,7 +50,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "media" {
             m.register = |r| {
-                (deep_canvas_media::module::module().register)(r);
+                (crate::shipped("media").register)(r);
                 r.kind(unused_kind("media"), &[], "");
             };
         }
@@ -121,7 +121,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "net" {
             m.register = |r| {
-                (deep_net::kind::module().register)(r);
+                (crate::shipped("net").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,
@@ -141,7 +141,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "scene3d" {
             m.register = |r| {
-                (deep_canvas_scene3d::module::module().register)(r);
+                (crate::shipped("scene3d").register)(r);
                 r.kind(unused_kind("scene3d"), &[], "");
             };
         }
