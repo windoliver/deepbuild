@@ -1626,6 +1626,7 @@ dependencies = [
  "deep-canvas-test-modules",
  "deep-catalog",
  "deep-cpu-time",
+ "deep-policy",
  "deep-sandbox-wasmtime",
  "gimli",
  "libc",
@@ -1867,6 +1868,15 @@ dependencies = [
  "deep-canvas-media",
  "deep-codecs",
  "serde_json",
+]
+
+[[package]]
+name = "deep-policy"
+version = "0.0.0"
+dependencies = [
+ "libm",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

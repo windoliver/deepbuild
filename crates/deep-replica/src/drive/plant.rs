@@ -113,6 +113,7 @@ pub enum Plant {
     GridIgnoresAttributes,
     LiveFallbackAnswers,
     LiveEndpointUnchecked,
+    PolicyPlaysLegal,
     NoArabicFallback,
 }
 
@@ -185,6 +186,7 @@ impl Plant {
             "live-fallback-answers" => Some(Plant::LiveFallbackAnswers),
             "no_arabic_fallback" => Some(Plant::NoArabicFallback),
             "live-endpoint-unchecked" => Some(Plant::LiveEndpointUnchecked),
+            "policy-plays-legal" => Some(Plant::PolicyPlaysLegal),
             _ => None,
         }
     }

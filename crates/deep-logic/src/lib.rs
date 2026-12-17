@@ -57,6 +57,10 @@ pub mod shell;
 mod sight;
 pub mod tiles;
 pub mod track;
+pub mod train;
+#[cfg(all(target_arch = "wasm32", feature = "train"))]
+mod train_wasm;
+pub mod trained;
 pub mod walker;
 pub mod wiring;
 pub mod world;
