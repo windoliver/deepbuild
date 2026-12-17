@@ -60,5 +60,5 @@ leg's, over one cycle) and `person-walk.apng` (two cycles, 66 frames at 30 fps, 
 and prints their SHA-256. The owner's call goes in `TASTE.json` here: `{issue: 526, criterion: "#526.f9e932b6", verdict:
 looks_right | looks_wrong, who, when, screenshots: {<name>: <sha256>}}`.
 
-`BASE-FAILURE.txt` says why the test has not run at the base (no test grant in two waits of 60 minutes) and what was read
-beside it. The expected result there: the gait passes, and the pictures fail because the base refuses the asset's clip.
+`BASE-FAILURE.txt` is the run at the base (`fc9e080d15`'s code, 2026-12-17): the gait test passes, and the pictures' test
+fails because the base refuses the asset's clip, `{"code":"bad_time","reason":"clips/walk/span"}`.

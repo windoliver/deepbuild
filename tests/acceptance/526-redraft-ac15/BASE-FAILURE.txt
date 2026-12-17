@@ -1,22 +1,35 @@
-NOT RUN at the base. No test grant came, so this file holds no run of ac15-taste.test.ts, only what was read beside it.
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-526-24cc84/blind-ac15/tests/acceptance/526-redraft-ac15
 
-Asked for twice on 2026-12-16 and 2026-12-17, 60 minutes each, from ~/dev/claude-worktrees/github-issue-526-24cc84/blind-ac15
-(base fe5c2e690b plus the first draft, fc9e080d15), with README.md's command. Each time:
+ ❯ ac15-taste.test.ts (2 tests | 1 failed) 2514ms
+   ❯ AC15 #526.f9e932b6 a person walks past: the screenshots, the recording and the one taste call on them (2)
+     × AC15 #526.f9e932b6 the run writes the walk at four points of a cycle and a recording of two whole cycles from the renderer's own output, and the owner's recorded call on exactly those says they look right 1277ms
 
-INCONCLUSIVE no grant: no test grant came within 60 min
-  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-exit 3
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
-Read outside the test, by scratch scripts that aren't in the commit:
+ FAIL  ac15-taste.test.ts > AC15 #526.f9e932b6 a person walks past: the screenshots, the recording and the one taste call on them > AC15 #526.f9e932b6 the run writes the walk at four points of a cycle and a recording of two whole cycles from the renderer's own output, and the owner's recorded call on exactly those says they look right
+AssertionError: the walk was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
 
-1. The gait test's own statements, lifted from ac15-taste.test.ts and run on person.ts with a stand-in for expect, all held:
-   l: arm against leg -0.954, knee 3.7 to 61.1 degrees, elbow 12.0 to 29.8 degrees, floor gap 0.2 mm, slide 1.6 mm
-   r: arm against leg -0.960, knee 3.7 to 61.1 degrees, elbow 12.0 to 29.8 degrees, floor gap 0.2 mm, slide 1.6 mm
-   1.34 m/s
-   On five wrong copies of person.ts they failed as they should: arms in step with their own side's leg; elbows 16 degrees
-   straighter; knees 20 degrees straighter; hips that never travel; hips 1.5 cm too high.
-2. The base's deep-gpu, built here, given one view3d call of 66 frames with this character, this stage, and the same clip
-   and placement as the test's document, refused it:
-   {"code":"bad_time","reason":"clips/walk/span"}
-   That is the first draft's refusal (../526/gpu/BASE-FAILURE.txt): the base has no clip read from a mesh asset. The
-   pictures' test is expected to fail on it at "the walk was drawn, not refused".
+- Expected:
+undefined
+
++ Received:
+"bad_time"
+
+ ❯ framesOf ../526/gpu/helpers.ts:99:83
+     97| export function framesOf(reply: JsonObject, what: string): JsonObject[…
+     98|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     99|   expect(reply['code'], `${what} was drawn, not refused: ${tilde(shown…
+       |                                                                                   ^
+    100|   return arr(reply['frames'], `${what}: frames`).map((f, i) => obj(f, …
+    101| }
+ ❯ ac15-taste.test.ts:81:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  01:58:41
+   Duration  2.83s (tests 93%, transform 4%, import 3%)
+
+exit 1
