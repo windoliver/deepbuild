@@ -90,6 +90,7 @@ fn revision(doc: &str, rev: u64, rect: [f32; 4], picture: String) -> Presented {
             picture: Some(picture),
             scene: None,
             look: None,
+            game: None,
         }],
         session: None,
         items: vec![Item {
