@@ -30,9 +30,6 @@ fn preskin(@builtin(global_invocation_id) id: vec3<u32>) {
         r2 += w[i] * palette[b + 2u];
     }
     let o = k * FLOATS;
-    for (var c = 0u; c < FLOATS; c++) {
-        skinned[o + c] = bind_pose[o + c];
-    }
     let p = vec4<f32>(bind_pose[o], bind_pose[o + 1u], bind_pose[o + 2u], 1.0);
     skinned[o] = dot(r0, p);
     skinned[o + 1u] = dot(r1, p);
