@@ -12,7 +12,7 @@ const dir = useDir();
 const temp = useTemp();
 const SWITCH_FRAME = 60;
 const FRAMES = SPAN_S * 60;
-const movingGrid = (sha: string): JsonObject => figure('Nine provinces through two periods', GRID_PAGE, gridItems(), { ...shapesAsset(sha), ...yearsPassing });
+const movingGrid = (sha: string, camera: JsonObject[] = []): JsonObject => figure('Nine provinces through two periods', GRID_PAGE, [...camera, ...gridItems()], { ...shapesAsset(sha), ...yearsPassing, ...(camera.length ? { camera: 'cam' } : {}) });
 
 describe(`${AC[6]} the center cell's realm changes at the first frame of period 2`, () => {
   it(`${AC[6]} the center cell shows B's role in the last frame of period 1 and A's in the first of period 2`, () => {
@@ -31,10 +31,10 @@ describe(`${AC[6]} the center cell's realm changes at the first frame of period 
 
   it(`${AC[6]} seeking to any frame gives the evaluated data playing to it gives`, () => {
     const evidence = temp();
-    const doc = movingGrid(putEvidence(evidence, shapeBytes(provinces())));
+    const doc = movingGrid(putEvidence(evidence, shapeBytes(provinces())), [pageCamera(GRID_PAGE)]);
     const evaluated = (order: number[], what: string): Map<number, { hash: string; realms: Record<string, unknown> }> => {
       const s = new Script();
-      const shown = s.present(DOC(898), { ...doc, items: { cam: { order: 'Zz', ...pageCamera(GRID_PAGE) }, ...(doc['items'] as JsonObject) }, camera: 'cam' });
+      const shown = s.present(DOC(898), doc);
       const asked = order.map((n) => s.eval(DOC(898), n * FRAME, { rows: { land: ['realm'] }, dataHash: true }));
       const replies = runShow(binOf(), scenario(evidence, [DOC(898)], s.calls), what);
       presented(replies[shown]!, what);

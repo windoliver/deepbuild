@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WEB_RUNNER, arraysAt, assemble, bakeCall, bakeOf, entryAt, inChrome, layoutFor, logicBin, onHost, piece, prebuild as prebuildLogic, requireMacArm64, webPlanCall, type Layout, type Program, type Writes } from '../190/helpers.ts';
 import { layoutProbe } from '../190/programs.ts';
-import { binOf, prebuild, runShow, scenario, useTemp } from '../900/helpers.ts';
+import { scenario } from '../490/helpers.ts';
+import { binOf, prebuild, runShow, useTemp } from '../900/helpers.ts';
 import { haversineKm, seeded, type LonLat } from './closed-forms.ts';
 import { AC, TIMEOUT, none, obj, show, str, type JsonObject, type JsonValue } from './helpers.ts';
 
@@ -20,7 +21,7 @@ const WRITES: Writes = { km: { type: 'f64', count: PAIRS.length }, bearing: { ty
 const bits = (values: JsonValue[]): string[] => values.map((v) => { const b = Buffer.alloc(8); b.writeDoubleBE(Number(v)); return b.toString('hex'); });
 
 function closedFunction(exprs: JsonObject[]): JsonValue[][] {
-  return runShow(binOf(), scenario(temp(), [], exprs.map((e) => ({ call: 'fn', ...e }))), 'AC2 the closed functions').map((r, i) => {
+  return runShow(binOf(), scenario(temp(), exprs.map((e) => ({ call: 'fn', ...e }))), 'AC2 the closed functions').map((r, i) => {
     expect(Array.isArray(r['values']), `fn evaluates ${String(exprs[i]!['expr'])}: ${show(r)}`).toBe(true);
     return r['values'] as JsonValue[];
   });

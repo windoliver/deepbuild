@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kitOf, registryRow } from '../222/helpers.ts';
-import { binOf, prebuild, runShow, scenario, useTemp } from '../900/helpers.ts';
+import { scenario } from '../490/helpers.ts';
+import { binOf, prebuild, runShow, useTemp } from '../900/helpers.ts';
 import { R_KM, arcBetween, cellAreaKm2, destination, lonApart, seeded, shoelace, type LonLat, type Xy } from './closed-forms.ts';
 import { AC, LOOK, TIMEOUT, accepted, answers, figure, none, plantedFails, projection, show, useRender, withId, type JsonObject, type Projection } from './helpers.ts';
 
@@ -104,7 +105,7 @@ describe(`${AC[1]} projections hold their closed forms on the sphere`, () => {
   }, TIMEOUT);
 
   it(`${AC[1]} every entry passes the registry's kit, and a planted entry whose inverse is off by 1e-6° fails it, named`, () => {
-    const [registries] = runShow(binOf(), scenario(temp(), [], [{ call: 'registries', at: 1 }]), 'AC1 registries');
+    const [registries] = runShow(binOf(), scenario(temp(), [{ call: 'registries' }]), 'AC1 registries');
     const row = registryRow(registries!, 'geo.projection@1');
     const entries = (row['entries'] as JsonObject[]).map((e) => ({ name: String(e['name']), kit: kitOf(e['kit']!, `${String(e['name'])}'s kit result`) }));
     none(FIVE.flatMap(({ kind }) => {

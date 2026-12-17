@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { drawnOf } from '../2014/helpers.ts';
+import { docId, drawnOf, geometry, presented, run, scenarioOf, show as deepShow } from '../2014/helpers.ts';
 import { finalOf, frameAt, framesOf, inset, look, px, requireGpu, runGpu, strip, useBins, view3d, writeJson, type Cam } from '../506/helpers.ts';
-import { DOC, Script, binOf, prebuild, presented, putEvidence, runShow, scenario, useTemp } from '../900/helpers.ts';
+import { binOf, prebuild, putEvidence, useTemp } from '../900/helpers.ts';
 import { R_KM, triangleArea, triangleDistanceFromOrigin, type LonLat, type V3, type Xy } from './closed-forms.ts';
 import { globe } from './fixtures.ts';
 import { AC, COLORS, TIMEOUT, accepted, answers, arr, figure, land, none, num, obj, picture, places, projection, putShapes, realms, regionsParams, shapesAsset, show, useDir, useRender, withId, type Image, type JsonObject } from './helpers.ts';
@@ -13,14 +13,12 @@ const render = useRender();
 const bins = useBins(['deep-gpu']);
 const dir = useDir();
 const temp = useTemp();
-const D = DOC(9);
+const D = docId(898);
 
 function built(evidence: string, document: JsonObject, items: string[], what: string): JsonObject {
-  const s = new Script();
-  const shown = s.present(D, strip(document));
-  const replies = runShow(binOf(), scenario(evidence, [D], [...s.calls, { call: 'geometry', doc: D, items, at: s.now + 1_000_000 }]), what);
-  presented(replies[shown]!, what);
-  return replies[replies.length - 1]!;
+  const replies = run(binOf(), scenarioOf(evidence, [D], [deepShow(D, strip(document)), geometry(D, items)]));
+  presented(replies[0]!, what);
+  return replies[1]!;
 }
 function positionsOf(reply: JsonObject, what: string): Record<string, V3> {
   const row = arr(reply['items'], `${what}: the geometry reply's items`).map((r) => obj(r, 'an item')).find((r) => r['id'] === 'places');
