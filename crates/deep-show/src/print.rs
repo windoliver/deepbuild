@@ -133,19 +133,26 @@ impl Hub<'_> {
             .collect();
         let inked: BTreeSet<&String> = inks.iter().flatten().collect();
         let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
-        let base = drawn.only(|i| !inked.iter().any(|k| k.as_str() == i));
+        let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
+        let drawn_inks = (self
+            .drawn_inks(def, doc, t, size, (&inks, !hidden))
+            .transpose())
+        .map_err(|_| ())?;
+        let cpu = drawn_inks.is_none();
+        let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
-        let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
         let covs: Vec<Vec<u8>> = inks
             .iter()
+            .filter(|_| cpu)
             .map(|set| {
                 let renderer = &mut self.renderer;
                 let knocks = |i: &str| !hidden && !inked.iter().any(|k| k.as_str() == i);
                 coverage(renderer, drawn, set, &knocks, size, instanced)
             })
             .collect();
+        let (base, covs) = drawn_inks.unwrap_or((base, covs));
         let seed = deep_canvas::document::seed(doc) as u32;
         let frame = deep_canvas_marks::print::frame(&print, seed, t, false);
         let px = [u32::from(size[0]), u32::from(size[1])];

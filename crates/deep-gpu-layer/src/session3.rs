@@ -289,6 +289,7 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
         view_per_frame: p == Some(Planted::Named(PLANTED[11])),
+        skips_cascades_prepare: p == Some(Planted::Named(crate::liveview::SKIPS_CASCADES_PREPARE)),
         ..Default::default()
     }
 }

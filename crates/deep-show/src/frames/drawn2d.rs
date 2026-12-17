@@ -3,14 +3,11 @@
 //! fill or line, paper, light and the 2D camera draw in `frames` as they do there. A look that
 //! draws a document in its roles alone stays Vello CPU's, as every still does (Render-back).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_marks::drawn::{self, View};
-use deep_canvas_marks::scene::Palette;
-#[cfg(target_os = "macos")]
-use deep_canvas_marks::scene::Type;
+use deep_canvas_marks::scene::{Palette, Type};
 use deep_canvas_motion::eval;
-#[cfg(target_os = "macos")]
 use deep_canvas_motion::program::Program;
 use deep_groups_render::drawn::Page;
 use deep_groups_render::frame2::{self, Frames2};
@@ -156,6 +153,52 @@ impl Hub<'_> {
         Ok(sheet
             .map_err(unfit)?
             .map_or(Ground::Flat(Some(flat)), Ground::Sheet))
+    }
+
+    pub(crate) fn drawn_inks(
+        &mut self,
+        def: &Value,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+        inks: (&[BTreeSet<String>], bool),
+    ) -> Option<Result<frame2::Printed, Unfit>> {
+        let unfit = |(code, path): (&'static str, String)| Unfit { code, path };
+        let map = doc.as_object().filter(|_| def["basis"] == "drawing")?;
+        let frame = [doc["size"][0].as_f64()?, doc["size"][1].as_f64()?];
+        if size.map(f64::from) != frame {
+            return None;
+        }
+        let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
+        let from = (look.paper.as_ref()).and_then(|p| p.tooth.as_ref()?.from.as_deref());
+        let roles = unit_roles(&self.look.light);
+        let page = match frame2::page_of(&look, map, &roles, &self.tooth_files(from)) {
+            Ok(page) => page,
+            Err(e) => return Some(Err(unfit(e))),
+        };
+        if !frame2::drawn_by(&look, &page, map) || deep_canvas_scene3d::scene::has_3d(doc) {
+            return None;
+        }
+        let program = Program::compile(map).ok()?;
+        if crate::film::plan_of(&program, doc).is_some() {
+            return None;
+        }
+        let mut state = program.state();
+        program.evaluate(t, eval::Validity::Full, &mut state);
+        let items = eval::items(map, &program, &state);
+        let ty = Type {
+            drawn: Some(look),
+            ..self.look.light_type.clone()
+        };
+        let _ = self.gpu3();
+        let Some(gpu) = self.gpu3.as_mut().and_then(Option::as_mut) else {
+            return Some(Err(unfit(("gpu_unavailable", "look/finish".into()))));
+        };
+        let device = gpu.device().clone();
+        let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
+        let look = (&self.look.light, &ty);
+        let px = size.map(u32::from);
+        Some((frames2.printed(&device, map, items, look, Some(&page), t, px, inks)).map_err(unfit))
     }
 
     /// The frame of `doc`'s session at `t` as its look's drawn fields draw it, kept as a PNG:
