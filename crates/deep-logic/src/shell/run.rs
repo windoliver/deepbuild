@@ -12,6 +12,7 @@ use deep_canvas_marks::scene::Rgb;
 use serde_json::{json, Map, Value};
 
 use super::focus::{self, Box4};
+use super::level_controls::{actions_of, zones_of, Action};
 use super::rules::{State, Then, PLAYING, QUIT};
 use super::{level_words, Kind, Shell, PAUSE};
 use crate::piece::{check_in, History, Piece};
@@ -98,17 +99,6 @@ pub fn inputs_of(list: &Value) -> Option<Inputs> {
     let step = |v: &Value| v.get("step")?.as_i64().filter(|k| *k >= 0);
     let each = |v: &Value| Some((step(v)?, Input::parse(v)?));
     list.as_array()?.iter().map(each).collect()
-}
-
-/// A level's action, as an actions control of its declares it: the control, the action's index there, its keys and
-/// its pad buttons.
-#[derive(Clone, Debug)]
-pub struct Action {
-    pub control: String,
-    pub index: usize,
-    pub name: String,
-    pub keys: Vec<String>,
-    pub pad: Vec<String>,
 }
 
 /// A loaded level: its piece and world, the steps it has run, and how a device reaches its actions.
@@ -1394,112 +1384,6 @@ fn along(c: &super::Control, b: &Box4, x: f64) -> f64 {
     } else {
         raw
     }
-}
-
-/// A level's actions, over its actions controls, each in its control's declaration order.
-fn actions_of(doc: &Value) -> Vec<Action> {
-    let mut out = Vec::new();
-    for (id, c) in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if c.get("kind").and_then(Value::as_str) != Some("actions") {
-            continue;
-        }
-        let strs = |v: Option<&Value>| {
-            v.and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect::<Vec<_>>()
-        };
-        for (index, (name, a)) in c
-            .get("actions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
-            out.push(Action {
-                control: id.clone(),
-                index,
-                name: name.clone(),
-                keys: strs(a.get("keys")),
-                pad: strs(a.get("pad")),
-            });
-        }
-    }
-    out
-}
-
-/// A level's touch zones laid out in the view's pixels (Control: touch zones): each zone's action and box.
-fn zones_of(doc: &Value, [w, h]: [f64; 2]) -> Vec<(String, Box4)> {
-    let mut out = Vec::new();
-    for c in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, c)| c)
-    {
-        if c.get("kind").and_then(Value::as_str) != Some("touch_zones") {
-            continue;
-        }
-        for (_, z) in c
-            .get("zones")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
-            let Some(action) = z.pointer("/role/action").and_then(Value::as_str) else {
-                continue;
-            };
-            let off = z
-                .get("offset")
-                .and_then(Value::as_array)
-                .map_or([0.0, 0.0], |a| {
-                    [
-                        a.first().and_then(Value::as_f64).unwrap_or(0.0),
-                        a.get(1).and_then(Value::as_f64).unwrap_or(0.0),
-                    ]
-                });
-            let (zw, zh) = match (
-                z.pointer("/shape/circle/radius").and_then(Value::as_f64),
-                z.pointer("/shape/rect"),
-            ) {
-                (Some(r), _) => (2.0 * r, 2.0 * r),
-                (None, Some(r)) => (
-                    r.get("w").and_then(Value::as_f64).unwrap_or(48.0),
-                    r.get("h").and_then(Value::as_f64).unwrap_or(48.0),
-                ),
-                _ => (48.0, 48.0),
-            };
-            // The zone's center: its anchor's point in the view, moved by its offset, x right and y down.
-            let at = match z
-                .get("anchor")
-                .and_then(Value::as_str)
-                .unwrap_or("bottom_left")
-            {
-                "top_left" => [0.0, 0.0],
-                "top_right" => [w, 0.0],
-                "bottom_right" => [w, h],
-                "top" => [w / 2.0, 0.0],
-                "bottom" => [w / 2.0, h],
-                "left" => [0.0, h / 2.0],
-                "right" => [w, h / 2.0],
-                _ => [0.0, h],
-            };
-            let center = [at[0] + off[0], at[1] + off[1]];
-            out.push((
-                action.to_string(),
-                [center[0] - zw / 2.0, center[1] - zh / 2.0, zw, zh],
-            ));
-        }
-    }
-    out
 }
 
 /// The play call's planted shell, by the replica's plant name.

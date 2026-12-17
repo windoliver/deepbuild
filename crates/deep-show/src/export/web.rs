@@ -37,14 +37,14 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::gzip::{gunzip, gzip};
-use super::{temp_of, Guard, Job};
+use super::{shells, temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
-use crate::shells;
 
 const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/figure.js"),
     include_str!("../../../deep-player/web/refusals.js"),
     include_str!("../../../deep-player/web/view.js"),
+    include_str!("../../../deep-player/web/gate.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -1185,6 +1185,16 @@ impl Hub<'_> {
         }
         for (_, text) in deep_text::LICENSES {
             files.put(text.as_bytes().to_vec(), Some("txt"), Map::new());
+        }
+        if (documents.iter()).any(|d| deep_canvas_vector::formula::in_document(d)) {
+            let math = &deep_text::MATH;
+            let whole = math.bytes().ok_or_else(
+                || json!({"outcome": "failed", "code": "font_refused", "file": math.file}),
+            )?;
+            let (_, sha) = files.put(whole.to_vec(), Some("otf"), Map::new());
+            fonts.push(json!({"file": math.file, "sha256": sha}));
+            let license = deep_text::MATH_LICENSE.1.as_bytes().to_vec();
+            files.put(license, Some("txt"), Map::new());
         }
         // #2892: each file as the bundle stores it; the index lists each by its stored name with what
         // it inflates to, and the page keys it by the SHA-256 the document names it by.

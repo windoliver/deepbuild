@@ -1348,6 +1348,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-fonts",
  "deep-math-layout",
+ "deep-text",
  "roxmltree",
  "serde_json",
 ]
@@ -1446,6 +1447,15 @@ dependencies = [
  "ctor",
  "deep-text",
  "memmap2",
+]
+
+[[package]]
+name = "deep-game-check"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-loop",
+ "deep-physics-rapier",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,8 @@
+{
+  "docs/evidence/1297/moved-hashes.json": [
+    {
+      "find": ["    \"425/taste/mesh-levels.png\": {"],
+      "wrong": ["    \"425/taste/another-picture.png\": {"]
+    }
+  ]
+}
