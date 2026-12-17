@@ -124,12 +124,18 @@ impl<'a> Fills<'a> {
 }
 
 /// A module's deform's row in a stack: a deform on the CPU whose kind never reads time.
-pub fn row(kind: &str) -> Option<(&'static str, bool, bool)> {
-    named(kind).then_some(("deform", false, false))
+pub fn row(fills: &[filled::Sealed], kind: &str) -> Option<(&'static str, bool, bool)> {
+    named(fills, kind).then_some(("deform", false, false))
 }
 
-/// Whether `kind` is a deform left to a module (a line's stack passes it to [`params`]).
-pub fn named(kind: &str) -> bool {
+/// Whether a module in the build fills `kind` as a deform (its stack passes it to [`params`]).
+pub fn named(fills: &[filled::Sealed], kind: &str) -> bool {
+    fills
+        .iter()
+        .any(|s| s.kind == kind && matches!(s.fill, Fill::Deform(_)))
+}
+
+fn left_to_a_module(kind: &str) -> bool {
     kind.starts_with("mod.")
         && crate::stack::kind_row(kind).is_none()
         && !crate::stack::STROKE.contains(&kind)
@@ -246,14 +252,14 @@ fn deform(ask: &Ask<'_>, id: &str, modifier: &Value, points: &mut [V3]) -> Resul
 }
 
 /// The item's enabled module deforms, with their index in its stack.
-fn carried(item: &Value) -> Vec<(usize, &Value)> {
+fn carried<'v>(item: &'v Value, deform: &dyn Fn(&str) -> bool) -> Vec<(usize, &'v Value)> {
     item.get("modifiers")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .enumerate()
         .filter(|(_, m)| {
-            crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(named)
+            crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(deform)
         })
         .collect()
 }
@@ -333,7 +339,7 @@ pub(crate) fn params<'v>(
     item: &Value,
     params: &'v Value,
 ) -> Result<Cow<'v, Value>, Refused> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     let list = params.get("points").and_then(Value::as_array);
     let (false, Some(list), true) = (
         carried.is_empty(),
@@ -379,7 +385,7 @@ pub(crate) fn place(
     id: &str,
     item: &Value,
 ) -> Result<Option<V3>, Refused> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     let Some((pos, _, _)) = items.at_of(id).filter(|_| !carried.is_empty()) else {
         return Ok(None);
     };
@@ -528,7 +534,7 @@ pub(crate) fn drawn(
 
 /// Whether scene3d draws `kind` as a module's marks.
 pub fn draws(kind: &str) -> bool {
-    filled::module_of(kind).is_some() && !kind.starts_with("mod.")
+    filled::module_of(kind).is_some()
 }
 
 pub(crate) fn drawn_as_marks(ask: &Ask<'_>, kind: &str) -> bool {
@@ -553,7 +559,7 @@ fn reads<'d>(
     item_of: &dyn Fn(&str) -> Option<&'d Value>,
     whole: bool,
 ) -> Option<Value> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     if carried.is_empty() {
         return None;
     }
@@ -678,7 +684,7 @@ pub(crate) fn built(
     seconds: f64,
     fills: Fills<'_>,
 ) -> Result<SharedMesh, Refused> {
-    if carried(item).is_empty() {
+    if carried(item, &|k| named(ask.fills, k)).is_empty() {
         return plate(ask, (doc, id, item), seconds, fills);
     }
     let mut own = item.clone();

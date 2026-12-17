@@ -298,7 +298,12 @@ pub fn counts(sealed: &Sealed, item: &Value) -> Counts {
             .and_then(Value::as_str)
             .map_or(4.0, path_vertices),
         "marks" => p.get("n").and_then(Value::as_f64).unwrap_or(1.0) * 4.0,
-        _ => sealed.mark_vertices(family).unwrap_or(4.0),
+        _ => sealed
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.mark_vertices)
+            .find(|(k, _)| k == family)
+            .map_or(4.0, |(_, v)| *v),
     };
     Counts {
         vertices,
@@ -536,7 +541,12 @@ fn facts<'e>(
         let c = counts(sealed, item);
         // #1801: a kind whose module counts what it builds, such as a builder's mesh, is drawn
         // with those vertices; its build is kept by content key, so its operators keep their terms.
-        let drawn = sealed.vertices_for(full).and_then(|v| v(doc, id, item));
+        let drawn = sealed
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.vertices)
+            .find(|(k, _)| k == full)
+            .and_then(|(_, v)| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
         f.counts.push(c);
         f.applies.extend(applies.iter().map(|a| a(id, item)));

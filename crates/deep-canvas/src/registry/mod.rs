@@ -798,11 +798,6 @@ impl Registrar {
         self
     }
 
-    pub fn mark_vertices(&mut self, kind: &str, vertices: f64) -> &mut Self {
-        self.mark_vertices.push((kind.into(), vertices));
-        self
-    }
-
     /// The elements of an item of the builder kind `family.name`, by part and domain (#2015).
     pub fn elements(&mut self, kind: &str, elements: Elements) -> &mut Self {
         self.elements.push((kind.into(), elements));
@@ -1547,23 +1542,6 @@ impl Sealed {
             .flat_map(|m| m.shapes.elements.iter())
             .find(|(k, _)| k == full)
             .map(|(_, e)| *e)
-    }
-
-    /// The vertices an item of the kind `family.name` builds, from the first module that counts them.
-    pub fn vertices_for(&self, full: &str) -> Option<Vertices> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.vertices.iter())
-            .find(|(k, _)| k == full)
-            .map(|(_, v)| *v)
-    }
-
-    pub fn mark_vertices(&self, full: &str) -> Option<f64> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.mark_vertices.iter())
-            .find(|(k, _)| k == full)
-            .map(|(_, v)| *v)
     }
 
     /// Whether any module registered a cost: the budget estimate then sums the whole document.

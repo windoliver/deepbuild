@@ -529,3 +529,16 @@ fn a_store_on_a_part_with_no_earlier_store_leaves_the_others_at_0() {
         .collect();
     assert_eq!(out.typed["w"].values, want);
 }
+
+#[test]
+fn a_misspelt_modifier_is_refused_at_its_kind_enabled_or_not() {
+    for enabled in [true, false] {
+        let item = json!({"modifiers": [{"kind": "mod.subdivde@1", "enabled": enabled}]});
+        let refused = apply(box_mesh(), &item, &json!({}), "it", 0.0, &Run::default()).err();
+        assert_eq!(
+            refused.as_deref(),
+            Some("modifiers/0/kind"),
+            "enabled {enabled}"
+        );
+    }
+}

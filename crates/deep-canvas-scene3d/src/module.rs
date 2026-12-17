@@ -349,7 +349,7 @@ fn fill_marks_and_modifiers(r: &mut Registrar) {
             json!({"draws": "mesh", "fixture": {"bounds": b, "drawn": b}}),
             "R2",
         );
-        r.mark_vertices(family, *vertices);
+        r.mark_vertices.push((family.to_string(), *vertices));
     }
     for (name, class, after) in MODIFIERS {
         r.entry(

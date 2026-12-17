@@ -1333,8 +1333,8 @@ pub fn ease_entries(renumbered: bool) -> Vec<EntryDef> {
 }
 
 /// The core's own entries: the op table's base steps (unless `steps_elsewhere`, the planted
-/// layout in which a canvas module fills them), today's outputs, marks and modifiers, and the
-/// core's document check kinds.
+/// layout in which a canvas module fills them), today's outputs and the core's document check
+/// kinds.
 pub fn entries(steps_elsewhere: bool) -> Vec<EntryDef> {
     let mut out = ease_entries(false);
     let entry = |registry: &str, name: &str, value: Value| EntryDef {
