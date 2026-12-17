@@ -29,6 +29,7 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("graph", "graph"),
     // #533: the logic item keeps the logic module's name, as the cell grid does.
     ("logic", "logic"),
+    ("shell", "logic"),
     // R1's mark sets, scales and axes are the data module's, which marks2d draws.
     ("marks", "data"),
     ("axis", "data"),

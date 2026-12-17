@@ -425,8 +425,8 @@ impl Draw {
     }
 }
 
-#[cfg(feature = "full")]
-fn straight_over(base: &mut [u8], top: &[u8]) {
+#[cfg(feature = "game2d")]
+pub fn straight_over(base: &mut [u8], top: &[u8]) {
     for (b, t) in (base.as_chunks_mut::<4>().0.iter_mut()).zip(top.as_chunks::<4>().0) {
         let (ta, ba) = (u32::from(t[3]), u32::from(b[3]));
         if ta == 0 {
