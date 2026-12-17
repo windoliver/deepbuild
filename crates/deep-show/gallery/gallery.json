@@ -3838,7 +3838,7 @@
     },
     {
       "file": "scene3d_02_potter.json",
-      "hash": "59f14d8486e72bcdc0fd6dd170276122c678b6092967bff361d5969a29f42108",
+      "hash": "957e1b522bc8be8c3cd756b6d23472a524a0d6d535d3e796c674a91430715dc9",
       "title": "Potter: pull the clay up into a tall vase",
       "steps": 600,
       "words": [
@@ -3998,7 +3998,7 @@
     },
     {
       "file": "scene3d_05_boiler.json",
-      "hash": "1357dad1731821324005e9b878542bca27974d99f61fbe38e8c4a63b32a46d5a",
+      "hash": "105487a110b703966e2ef36b0f66ad6055b7131f690399919223a6c427ebc593",
       "title": "Boiler: shovel coal until the steam pressure is full",
       "steps": 600,
       "words": [
@@ -4058,7 +4058,7 @@
     },
     {
       "file": "scene3d_06_mill.json",
-      "hash": "82ad954e2552404b8a0cc1067152d69e8e5dec65637494fb71ff2f1bd3330d6c",
+      "hash": "4241a1b32d39bf3b9002b7e42ab979b4f7c8c4bcd1c8956fd02d2c80a3ae5218",
       "title": "Mill: pour grain until three sacks of flour are full",
       "steps": 600,
       "words": [

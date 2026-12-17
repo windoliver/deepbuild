@@ -12,7 +12,7 @@
     "shovel": {"kind": "press", "class": "document", "role": "button", "label": "Shovel", "keys": {"Space": 1}}
   },
   "items": {
-    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [2.2, 2.2, 3.6], "target": [0.1, 0.9, 0], "fov": 56, "near": 0.05, "far": 60}},
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [2.8, 2.5, 3.9], "target": [0.5, 1.1, 0], "fov": 56, "near": 0.05, "far": 60}},
     "firecam": {"id": "firecam", "kind": "camera@1", "name": "Fire camera", "order": "a00", "params": {"projection": "perspective", "position": [0, 1.3, 0.1], "target": [0, 0.3, 0], "fov": 70, "near": 0.05, "far": 10}},
     "sky": {"id": "sky", "kind": "sky@1", "name": "Engine room", "order": "a01", "params": {"top": [0.2, 0.2, 0.22, 1], "low": [0.12, 0.11, 0.1, 1], "ambient_top": [0.45, 0.45, 0.5], "ambient_low": [0.25, 0.22, 0.2]}},
     "lamp": {"id": "lamp", "kind": "light.sun@1", "name": "Skylight", "order": "a02", "params": {"illuminance": 2, "shadow": true}, "at": {"rot": [-60, 30, 0]}},

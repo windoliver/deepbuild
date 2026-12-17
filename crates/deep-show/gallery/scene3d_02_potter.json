@@ -12,7 +12,7 @@
     "pull": {"kind": "press", "class": "document", "role": "button", "label": "Pull", "keys": {"Space": 1}}
   },
   "items": {
-    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0.3, 1.85, 3.1], "target": [0, 0.8, 0], "fov": 56, "near": 0.05, "far": 50}},
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0.35, 1.9, 3.5], "target": [0, 0.7, 0], "fov": 56, "near": 0.05, "far": 50}},
     "sky": {"id": "sky", "kind": "sky@1", "name": "Studio", "order": "a01", "params": {"top": [0.78, 0.74, 0.68, 1], "low": [0.55, 0.5, 0.45, 1], "ambient_top": [0.7, 0.66, 0.6], "ambient_low": [0.4, 0.36, 0.32]}},
     "sun": {"id": "sun", "kind": "light.sun@1", "name": "Window light", "order": "a02", "params": {"illuminance": 3, "shadow": true, "color": [1, 0.95, 0.85]}, "at": {"rot": [-50, 35, 0]}},
     "clay_m": {"id": "clay_m", "kind": "material@1", "name": "Clay", "order": "a03", "params": {"base_color": [0.62, 0.33, 0.2, 1], "roughness": 0.8}},
