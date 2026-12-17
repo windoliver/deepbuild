@@ -245,7 +245,7 @@ impl Hidden {
         }
         let module = &d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(crate::face::own_triangle(d, source).into()),
+            source: wgpu::ShaderSource::Wgsl(crate::clear::own_triangle(d, source).into()),
         });
         let depth = culled(
             d,

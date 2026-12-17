@@ -947,7 +947,8 @@ fn longer(a: Option<f64>, b: Option<f64>) -> Option<f64> {
 
 fn differing(a: &[u8], b: &[u8], size: [u16; 2]) -> Value {
     let (mut pixels, mut from, mut to) = (0, [usize::MAX; 2], [0; 2]);
-    for (i, (a, b)) in a.chunks_exact(4).zip(b.chunks_exact(4)).enumerate() {
+    let [a, b] = [a, b].map(|px| px.as_chunks::<4>().0);
+    for (i, (a, b)) in a.iter().zip(b).enumerate() {
         if a != b {
             let at = [i % usize::from(size[0]), i / usize::from(size[0])];
             pixels += 1;
