@@ -1,3 +1,5 @@
+use super::answer;
+
 fn leak(mut bytes: Vec<u8>) -> usize {
     bytes.shrink_to_fit();
     let p = bytes.as_mut_ptr() as usize;
@@ -22,7 +24,7 @@ pub extern "C" fn deep_train_free(at: usize, len: usize) {
 #[no_mangle]
 pub extern "C" fn deep_train_call(at: usize, len: usize) -> u64 {
     let text = String::from_utf8(taken(at, len)).unwrap_or_default();
-    let reply = crate::train::answer(&text).into_bytes();
+    let reply = answer(&text).into_bytes();
     let n = reply.len() as u64;
     ((leak(reply) as u64) << 32) | n
 }

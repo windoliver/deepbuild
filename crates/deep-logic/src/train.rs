@@ -7,9 +7,10 @@ use deep_canvas::expr::{Expr, Nothing};
 use deep_policy::{draw, run_seed, sha256_hex, shown, shown_names, train_seed, Learner, Row, Turn};
 use serde_json::{json, Value};
 
+use crate::driver::Worlds;
 use crate::grid_bot::Iface;
 use crate::piece::{History, Piece};
-use crate::play::gesture;
+use crate::play::{checkpoints, fired_at, gesture, piece_of, worlds_to, WORLD};
 use crate::trained::{number, observed, place, Place};
 use crate::world::{track_of, Entry, Record, World};
 use crate::Planted;
@@ -19,10 +20,15 @@ enum Plant {
     None,
     DrawsCheckSeeds,
     SeedsFromClock(u64),
+    SkipsWorlds,
 }
+
+pub type Beside = fn(&Value, &mut Value) -> Result<Option<Box<dyn Worlds>>, Value>;
 
 struct Trainer {
     piece: Rc<Piece>,
+    document: Option<Value>,
+    beside: Beside,
     sha: String,
     iface: Iface,
     controls: Value,
@@ -64,12 +70,21 @@ fn compiled(
     Ok((e, places))
 }
 
-fn open(call: &Value) -> Result<Trainer, Value> {
+fn open(call: &Value, beside: Beside) -> Result<Trainer, Value> {
     let text = call["piece"]
         .as_str()
         .ok_or_else(|| bad("piece: the piece's JSON text"))?;
-    let document: Value =
+    let given: Value =
         serde_json::from_str(text).map_err(|e| bad(&format!("piece: not JSON: {e}")))?;
+    let mut document = given.clone();
+    let mut stepped = None;
+    if let Some(form) = given.get("document") {
+        document = piece_of(form).ok_or_else(|| bad("piece: a document with no logic item"))?;
+        if let Some(assets) = given.get("assets") {
+            document["assets"] = assets.clone();
+        }
+        stepped = beside(form, &mut document)?.map(|_| form.clone());
+    }
     let play = call
         .get("play")
         .filter(|p| p.is_object())
@@ -105,11 +120,14 @@ fn open(call: &Value) -> Result<Trainer, Value> {
                 .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as u64),
         ),
+        Some("copy-steps-logic-only") => Plant::SkipsWorlds,
         Some(other) => return Err(bad(&format!("plant: no plant {other}"))),
     };
     Ok(Trainer {
         step: piece.items.first().map_or(705_600_000 / 60, |i| i.step),
         piece: Rc::new(piece),
+        document: stepped,
+        beside,
         sha: sha256_hex(text.as_bytes()),
         iface,
         controls: document.get("controls").cloned().unwrap_or(json!({})),
@@ -188,7 +206,7 @@ fn untable(v: &Value) -> Option<BTreeMap<u64, BTreeMap<Row, f64>>> {
 impl Trainer {
     fn seed_of(&self, episode: u64) -> u64 {
         match self.plant {
-            Plant::None => train_seed(self.seed, episode),
+            Plant::None | Plant::SkipsWorlds => train_seed(self.seed, episode),
             Plant::DrawsCheckSeeds => run_seed(self.seed, episode as u32),
             Plant::SeedsFromClock(clock) => train_seed(self.seed ^ clock, episode),
         }
@@ -198,15 +216,31 @@ impl Trainer {
         at.iter().map(|p| number(world, p)).collect()
     }
 
+    fn worlds(&self) -> Result<Option<Box<dyn Worlds>>, Value> {
+        match &self.document {
+            Some(d) => (self.beside)(d, &mut json!({})),
+            None => Ok(None),
+        }
+    }
+
     fn episode(
         &self,
         frozen: &Learner,
         episode: u64,
         epsilon: f64,
         cap: i64,
+        traced: bool,
     ) -> Result<Value, Value> {
         let seed = self.seed_of(episode);
-        let mut rec = Record::none();
+        let mut worlds = self.worlds()?;
+        let mut rec = match (traced, worlds.is_some()) {
+            (true, _) => Record::default(),
+            (false, true) => Record {
+                deferred: true,
+                ..Record::default()
+            },
+            (false, false) => Record::none(),
+        };
         let mut world = World::new(
             self.piece.clone(),
             track_of(&[]),
@@ -218,8 +252,31 @@ impl Trainer {
         let mut turns = Vec::new();
         let mut pending: Option<(u64, Row)> = None;
         let (mut acc, mut gained, mut k) = (0.0, 0.0, 0);
+        let mut fired = Vec::new();
+        let mut hashes = BTreeMap::new();
         while k < cap {
+            if let Some(w) = worlds.as_mut() {
+                if self.plant != Plant::SkipsWorlds {
+                    worlds_to(
+                        &mut **w,
+                        &mut world,
+                        k * self.step,
+                        &std::mem::take(&mut fired),
+                    )?;
+                }
+                if traced {
+                    hashes.insert(k, w.hash());
+                }
+            }
             world.run_through(k * self.step, &mut rec);
+            if worlds.is_some() {
+                fired = fired_at(&rec, &self.piece.items, k);
+                if !traced {
+                    rec.steps.clear();
+                    rec.wholes.clear();
+                    rec.ranges.clear();
+                }
+            }
             let r = self
                 .reward
                 .0
@@ -251,7 +308,21 @@ impl Trainer {
                 }
             }
         }
-        Ok(json!({"episode": episode, "seed": seed, "steps": k, "gained": gained, "turns": turns}))
+        let mut ran =
+            json!({"episode": episode, "seed": seed, "steps": k, "gained": gained, "turns": turns});
+        if traced {
+            let ids: Vec<String> = self.piece.items.iter().map(|i| i.id.clone()).collect();
+            let entries: Vec<Value> = world
+                .entries()
+                .iter()
+                .filter(|e| e.writer != WORLD)
+                .map(Entry::to_json)
+                .collect();
+            ran["entries"] = json!(entries);
+            ran["checkpoints"] =
+                json!(checkpoints(&rec, &ids, worlds.is_some().then_some(&hashes)));
+        }
+        Ok(ran)
     }
 
     fn press(&self, world: &mut World, row: Row, at: i64) -> Result<(), Value> {
@@ -279,13 +350,19 @@ impl Trainer {
         };
         let epsilon = call["epsilon"].as_f64().ok_or_else(|| bad("epsilon"))?;
         let cap = call.get("cap").and_then(Value::as_i64).unwrap_or(self.span);
+        let traced: Vec<u64> = call["traced"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+            .collect();
         let ran = call["episodes"]
             .as_array()
             .ok_or_else(|| bad("episodes: their numbers"))?
             .iter()
             .map(|e| {
                 let e = e.as_u64().ok_or_else(|| bad("episodes: their numbers"))?;
-                self.episode(&frozen, e, epsilon, cap.min(self.span))
+                self.episode(&frozen, e, epsilon, cap.min(self.span), traced.contains(&e))
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(json!({"ok": true, "ran": ran}))
@@ -331,9 +408,9 @@ impl Trainer {
     }
 }
 
-fn answered(call: &Value) -> Result<Value, Value> {
+fn answered(call: &Value, beside: Beside) -> Result<Value, Value> {
     if call["call"] == "open" {
-        let trainer = open(call)?;
+        let trainer = open(call, beside)?;
         let reads = trainer.names.clone();
         OPEN.with(|o| *o.borrow_mut() = Some(trainer));
         return Ok(json!({"ok": true, "reads": reads}));
@@ -350,9 +427,9 @@ fn answered(call: &Value) -> Result<Value, Value> {
     })
 }
 
-pub fn answer(text: &str) -> String {
+pub fn answer(text: &str, beside: Beside) -> String {
     match serde_json::from_str::<Value>(text) {
-        Ok(call) => answered(&call).unwrap_or_else(|e| e).to_string(),
+        Ok(call) => answered(&call, beside).unwrap_or_else(|e| e).to_string(),
         Err(_) => bad("a call is one JSON object").to_string(),
     }
 }

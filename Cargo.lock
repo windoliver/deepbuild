@@ -1920,6 +1920,7 @@ dependencies = [
  "deep-marks-vello",
  "deep-physics-rapier",
  "deep-pixels",
+ "deep-play",
  "deep-shell",
  "deep-text",
  "objc2",
@@ -2171,6 +2172,15 @@ name = "deep-threads"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+]
+
+[[package]]
+name = "deep-train"
+version = "0.0.0"
+dependencies = [
+ "deep-logic",
+ "deep-play",
+ "serde_json",
 ]
 
 [[package]]

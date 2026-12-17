@@ -57,7 +57,7 @@ pub struct Plants {
     pub policy_plays_legal: bool,
 }
 
-const WORLD: &str = "world";
+pub(crate) const WORLD: &str = "world";
 
 #[derive(Default)]
 pub struct Bound<'a> {
@@ -293,6 +293,61 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
         b.push(b'\n');
     }
     sha_hex(&b)
+}
+
+pub(crate) fn worlds_to(
+    w: &mut dyn crate::driver::Worlds,
+    world: &mut World,
+    t: i64,
+    fired: &[Value],
+) -> Result<(), Value> {
+    for (name, t, value) in w.step_to(t, fired)? {
+        let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
+        world.append(Entry {
+            t,
+            seq,
+            control: name,
+            value,
+            writer: WORLD.into(),
+            player: 0,
+            as_of: None,
+            arrived: 0,
+        })?;
+    }
+    Ok(())
+}
+
+pub(crate) fn fired_at(rec: &Record, items: &[crate::piece::Item], k: i64) -> Vec<Value> {
+    crate::piece::fires::of(rec, items)
+        .into_iter()
+        .filter(|f| f["step"] == json!(k))
+        .collect()
+}
+
+pub(crate) fn checkpoints(
+    rec: &Record,
+    ids: &[String],
+    worlds: Option<&BTreeMap<i64, String>>,
+) -> Vec<Value> {
+    let mut all = ids.to_vec();
+    if worlds.is_some() {
+        all.push(WORLD.into());
+    }
+    let mut at: BTreeMap<i64, Map<String, Value>> = BTreeMap::new();
+    for id in ids {
+        for (s, h) in rec.deep(id) {
+            at.entry(s).or_default().insert(id.clone(), json!(h));
+        }
+    }
+    for (s, h) in at.iter_mut().filter(|(_, h)| h.len() == ids.len()) {
+        if let Some(w) = worlds.and_then(|w| w.get(s)) {
+            h.insert(WORLD.into(), json!(w));
+        }
+    }
+    at.iter()
+        .filter(|(_, h)| h.len() == all.len())
+        .map(|(s, h)| json!({"step": s, "hash": full(h, &all)}))
+        .collect()
 }
 
 /// A step's time at or after `t`: the stamp of an entry written for `t`.
@@ -955,27 +1010,12 @@ pub fn play_bound(
     let mut world_hashes: BTreeMap<i64, String> = BTreeMap::new();
     for k in first..until {
         if let Some(w) = bound.worlds.as_mut() {
-            for (name, t, value) in w.step_to(k * step, &std::mem::take(&mut fired))? {
-                let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
-                world.append(Entry {
-                    t,
-                    seq,
-                    control: name,
-                    value,
-                    writer: WORLD.into(),
-                    player: 0,
-                    as_of: None,
-                    arrived: 0,
-                })?;
-            }
+            worlds_to(&mut **w, &mut world, k * step, &std::mem::take(&mut fired))?;
             world_hashes.insert(k, w.hash());
         }
         world.run_through(k * step, &mut rec);
         if bound.worlds.is_some() {
-            fired = crate::piece::fires::of(&rec, &piece.items)
-                .into_iter()
-                .filter(|f| f["step"] == json!(k))
-                .collect();
+            fired = fired_at(&rec, &piece.items, k);
         }
         // A bot step that ran: each play whose serial differs from the step before puts its value
         // on the control as one entry, stamped at the bot's next step.
@@ -1232,23 +1272,11 @@ pub fn play_bound(
         ends.insert(WORLD.into(), json!(w.hash()));
     }
     let end = full(&ends, &ids);
-    // The piece's full state at each checkpoint its items took together, step 0 first.
-    let mut at: BTreeMap<i64, Map<String, Value>> = BTreeMap::new();
-    for id in &own_ids {
-        for (s, h) in rec.deep(id) {
-            at.entry(s).or_default().insert(id.clone(), json!(h));
-        }
-    }
-    for (s, h) in at.iter_mut().filter(|(_, h)| h.len() == own_ids.len()) {
-        if let Some(w) = world_hashes.get(s) {
-            h.insert(WORLD.into(), json!(w));
-        }
-    }
-    let checkpoints: Vec<Value> = at
-        .iter()
-        .filter(|(_, h)| h.len() == ids.len())
-        .map(|(s, h)| json!({"step": s, "hash": full(h, &ids)}))
-        .collect();
+    let checkpoints = checkpoints(
+        &rec,
+        &own_ids,
+        bound.worlds.is_some().then_some(&world_hashes),
+    );
     let mut track: Vec<Value> = world
         .entries()
         .iter()
