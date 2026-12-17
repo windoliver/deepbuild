@@ -25,11 +25,11 @@ use deep_text::{Role, Shaped, Shaper};
 use serde_json::{json, Map, Value};
 
 use counter::counter;
-use item::item_as_written;
 use look_tokens::type_of;
 pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
 
 use crate::look::Status;
+use crate::placed_items::{drawn_fields, placed_items};
 use crate::relations;
 use crate::scene::{
     self, object_or_empty, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec,
@@ -100,22 +100,6 @@ fn fields_of(v: &mut View<'_>) -> Result<Value, OpError> {
     Ok(fields.to_json())
 }
 
-/// Every item's fields with its world transform as `at`, built here for the scene, which reads
-/// items as the document writes them.
-fn placed_items(v: &mut View<'_>, doc: &Value) -> Result<Map<String, Value>, OpError> {
-    let worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
-    let mut items = Map::new();
-    for (id, fields) in v.every("core.fields")? {
-        let Some(fields) = fields.as_typed::<Fields>() else {
-            continue;
-        };
-        let world = worlds.get(id).and_then(|w| w.as_typed::<Transform>());
-        let item = item_as_written(&fields, world.as_deref(), &doc["items"][id]);
-        items.insert(id.to_string(), item);
-    }
-    Ok(items)
-}
-
 /// Each item's world transform: where its relations placed it (#221), else the core's.
 fn worlds_of<'a>(v: &mut View<'a>) -> Result<BTreeMap<&'a str, Val>, OpError> {
     let mut worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
@@ -149,6 +133,7 @@ mod item;
 mod look_tokens;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
+pub(crate) use item::item_as_written;
 pub use item::item_json;
 
 /// The text module's shapers: a fixed count, never one taken from the machine, so texts shaping
@@ -527,7 +512,7 @@ pub fn unmapped() -> Status {
 fn status(v: &mut View<'_>) -> Result<(), OpError> {
     let doc = v.document()?;
     let record = record_of(v.outside()?);
-    let items = placed_items(v, doc)?;
+    let items = placed_items(v)?;
     let base = v
         .typed::<StatusBase>("core.status")?
         .ok_or_else(|| missing(v))?;
@@ -1420,7 +1405,7 @@ fn relations_op(v: &mut View<'_>) -> Result<(), OpError> {
     let frame = relations::Frame::of(object_or_empty(Some(doc)));
     // A relation reads its target where it draws: frames laid out first (#375), so an item
     // placed beside a frame's child reads the child's laid-out box (#1162).
-    let mut items = placed_items(v, doc)?;
+    let mut items = placed_items(v)?;
     scene::as_written(object_or_empty(Some(doc)), &mut items);
     let mut items = scene::laid_out(object_or_empty(Some(doc)), &items)
         .map_err(refused)?
@@ -1661,11 +1646,7 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     let worlds = worlds_of(v)?;
     let world = |id: &str| worlds.get(id).and_then(|w| w.as_typed::<Transform>());
     let built = |id: &str, f: &Fields| item_as_written(f, world(id).as_deref(), &doc["items"][id]);
-    let fields: Vec<(&str, Arc<Fields>)> = v
-        .every("core.fields")?
-        .into_iter()
-        .filter_map(|(id, f)| f.as_typed::<Fields>().map(|f| (id, f)))
-        .collect();
+    let fields = drawn_fields(v, doc)?;
     // Each item's own marks, in item order as the fields are; an item out of that order is built
     // by the frame, which draws it the same.
     let prebuilt: Vec<(&str, Arc<Option<scene::Placed>>)> = v

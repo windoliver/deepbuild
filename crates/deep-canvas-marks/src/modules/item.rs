@@ -39,7 +39,7 @@ pub fn item_json(fields: &Fields, world: Option<&Transform>) -> Value {
     item
 }
 
-pub(super) fn item_as_written(
+pub(crate) fn item_as_written(
     fields: &Fields,
     world: Option<&Transform>,
     written: &Value,

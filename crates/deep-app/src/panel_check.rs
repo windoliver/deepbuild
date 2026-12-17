@@ -276,6 +276,14 @@ impl Check {
             .update(|cx| opened.entity(cx))
             .map_err(|error| error.to_string())?;
         let window: AnyWindowHandle = opened.into();
+        if let Some(scale) = flag(args, "--scale") {
+            let scale = scale
+                .parse::<f32>()
+                .ok()
+                .filter(|scale| scale.is_finite() && *scale > 0.)
+                .ok_or("--scale N, over zero")?;
+            cx.simulate_scale_factor_change(window, scale);
+        }
         if dark.is_some() {
             crate::chrome::force_dark(dark);
             cx.update_window(window, |_, window, cx| crate::chrome::follow(window, cx))

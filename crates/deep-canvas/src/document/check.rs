@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::Referrers;
+use super::referrers::{together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -789,9 +789,9 @@ fn recheck_by(
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, those whose params name one, and below them, in
-    // passes over the items until a pass adds none.
-    let mut affected: BTreeSet<String> = changed.clone();
+    // The items to check again: those changed, the items a module's rules read with them, those
+    // whose params name one, and below them, in passes over the items until a pass adds none.
+    let mut affected = together(items, changed, sealed);
     if let Reach::Index(refs) = reach {
         affected.extend(
             changed

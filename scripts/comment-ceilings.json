@@ -336,7 +336,7 @@
   "scripts/linked-sections.mjs": 24,
   "scripts/loads-lint.mjs": 21,
   "scripts/lottie-wasm.mjs": 7,
-  "scripts/main-watch.mjs": 77,
+  "scripts/main-watch.mjs": 76,
   "scripts/modslib-pack.mjs": 44,
   "scripts/motion.mjs": 5,
   "scripts/net-interop.mjs": 73,
