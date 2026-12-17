@@ -262,6 +262,13 @@ impl Hub<'_> {
                 out["doc"] = json!(b.doc);
                 out["items"] = json!(drawn);
                 out["picture"] = json!(picture);
+                let root = &self.scenario.evidence;
+                let game = own.as_ref().zip(current).and_then(|(own, revision)| {
+                    crate::game::layer_game(root, own, &revision.doc, &kinds)
+                });
+                if let Some(game) = game {
+                    out["game"] = game;
+                }
                 if let Some(scene) = scene {
                     out["scene"] = json!(scene);
                     let look = current.and_then(|r| self.session_look_kept(&r.doc));

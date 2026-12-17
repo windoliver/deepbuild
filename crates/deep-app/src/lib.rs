@@ -52,6 +52,8 @@ pub mod events;
 pub mod find;
 pub mod footprint;
 pub mod frame;
+mod game;
+mod gamepads;
 pub mod gpu_view;
 mod handed;
 #[cfg(all(feature = "hdr-fixture", target_os = "macos"))]

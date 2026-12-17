@@ -32,6 +32,7 @@ use std::sync::Arc;
 use deep_shell::ui::*;
 use serde_json::{json, Value};
 
+use crate::game::Game;
 use crate::hub::{HubClient, HubError};
 use deep_canvas::gauge::{Gauge, Place};
 use deep_shell::ui::label::{measure, paint_label, Label};
@@ -52,6 +53,7 @@ pub struct Layer {
     /// #2494: the canonical document of a layer that holds 3D items, by its hash in the evidence store.
     pub scene: Option<String>,
     pub look: Option<String>,
+    pub game: Option<crate::game::Named>,
 }
 
 /// #1498: an item a presented revision draws: its ID, its value and its box in the panel's px.
@@ -111,6 +113,7 @@ impl Presented {
                     picture: l["picture"].as_str().map(str::to_string),
                     scene: l["scene"].as_str().map(str::to_string),
                     look: l["look"].as_str().map(str::to_string),
+                    game: crate::game::Named::of(&l["game"]),
                 })
             })
             .collect::<Option<_>>()?;
@@ -211,6 +214,11 @@ struct View3 {
     reported: Option<String>,
 }
 
+struct PlayedGame {
+    rect: [f32; 4],
+    game: Rc<RefCell<Game>>,
+}
+
 /// #1431: the panel's pictures (`CanvasPanel.pictures`), decoded in the heap: only those a shown or waiting revision
 /// uses, one a panel's layer, so the bounds hold while the panels and their layers do.
 // copy-exception: a gauge's key, read in the footprint record, never drawn
@@ -243,6 +251,7 @@ pub struct CanvasPanel {
     decoding: BTreeSet<String>,
     /// #2494: the view of each shown layer that holds 3D items.
     views: Vec<View3>,
+    games: Vec<PlayedGame>,
     /// #1485's fixture: the pictures the last frame painted, in paint order.
     #[cfg(feature = "canvas-fixture")]
     pub(crate) painted: Vec<String>,
@@ -298,6 +307,7 @@ impl CanvasPanel {
             waiting: Vec::new(),
             decoding: BTreeSet::new(),
             views: Vec::new(),
+            games: Vec::new(),
             #[cfg(feature = "canvas-fixture")]
             painted: Vec::new(),
             #[cfg(feature = "canvas-fixture")]
@@ -338,6 +348,10 @@ impl CanvasPanel {
         mods: &Modifiers,
         cx: &mut Context<Self>,
     ) {
+        let held = self.playing();
+        if held.is_some_and(|game| button == "primary" && game.borrow_mut().pointer(kind, at)) {
+            return;
+        }
         let Some(area) = self.area.get() else {
             return;
         };
@@ -438,6 +452,29 @@ impl CanvasPanel {
         }
     }
 
+    fn game_key(&self, keystroke: &Keystroke, pressed: bool) -> bool {
+        let Some((game, code)) = self.playing().zip(crate::game::code(keystroke)) else {
+            return false;
+        };
+        if pressed {
+            game.borrow().key(code);
+        }
+        true
+    }
+
+    pub(crate) fn playing(&self) -> Option<Rc<RefCell<Game>>> {
+        let shown = (self.shown.iter().rev())
+            .filter(|p| self.session.as_deref().is_none_or(|session| of(p, session)));
+        let mut layers = shown.flat_map(|p| p.layers.iter().map(move |l| (p.rect, l)));
+        layers.find_map(|(rect, l)| self.game_of(rect, l))
+    }
+
+    fn game_of(&self, rect: [f32; 4], l: &Layer) -> Option<Rc<RefCell<Game>>> {
+        let named = l.game.as_ref()?;
+        let held = |g: &&PlayedGame| g.rect == rect && g.game.borrow().named == *named;
+        self.games.iter().find(held).map(|g| g.game.clone())
+    }
+
     fn read_camera(&mut self, cx: &mut Context<Self>) {
         let Some(now) = self.now() else {
             return;
@@ -506,7 +543,7 @@ impl CanvasPanel {
         self.waiting
             .retain(|w| w.rect != p.rect || w.session != p.session);
         if missing.is_empty() {
-            self.show(p);
+            self.show(p, cx);
             return;
         }
         // #1485's wrong program, the merge base's: each picture decoded here, on the UI thread.
@@ -514,9 +551,9 @@ impl CanvasPanel {
         if crate::canvas_fixture::in_place() {
             for sha in missing {
                 let image = picture(&self.evidence, &sha);
-                self.decoded(sha, image);
+                self.decoded(sha, image, cx);
             }
-            self.show(p);
+            self.show(p, cx);
             return;
         }
         self.waiting.push(p);
@@ -531,7 +568,7 @@ impl CanvasPanel {
                     .background_spawn(async move { picture(&evidence, &at) })
                     .await;
                 let _ = panel.update(cx, |panel, cx| {
-                    panel.decoded(sha, image);
+                    panel.decoded(sha, image, cx);
                     cx.notify();
                 });
             })
@@ -552,7 +589,7 @@ impl CanvasPanel {
     /// A picture's decoding ended: every waiting revision none of whose pictures is still in decoding is shown, a
     /// picture that didn't decode drawn as none. One no revision uses any more, as a later one took its revision's
     /// place while it decoded, is let go at once (#1431: the panel holds what it shows).
-    fn decoded(&mut self, sha: String, image: Option<Arc<RenderImage>>) {
+    fn decoded(&mut self, sha: String, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         self.decoding.remove(&sha);
         let used = (self.shown.iter().chain(&self.waiting)).any(|p| {
             p.layers
@@ -574,12 +611,12 @@ impl CanvasPanel {
                 (w.layers.iter()).all(|l| l.picture.as_ref().is_none_or(|s| !decoding.contains(s)))
             });
         self.waiting = waiting;
-        ready.into_iter().for_each(|p| self.show(p));
+        ready.into_iter().for_each(|p| self.show(p, cx));
     }
 
     /// Shows a revision on its panel, replacing what it showed before, and lets go of every picture no shown or
     /// waiting revision uses.
-    fn show(&mut self, p: Presented) {
+    fn show(&mut self, p: Presented, cx: &mut Context<Self>) {
         self.shown
             .retain(|s| s.rect != p.rect || s.session != p.session);
         self.shown.push(p);
@@ -600,6 +637,35 @@ impl CanvasPanel {
             keep
         });
         self.keep_views();
+        self.keep_games(cx);
+    }
+
+    fn keep_games(&mut self, cx: &mut Context<Self>) {
+        let mut held = std::mem::take(&mut self.games);
+        for p in self.shown.iter().rev() {
+            for l in &p.layers {
+                let Some(named) = l
+                    .game
+                    .as_ref()
+                    .filter(|_| self.game_of(p.rect, l).is_none())
+                else {
+                    continue;
+                };
+                let same = |g: &PlayedGame| g.rect == p.rect && g.game.borrow().named == *named;
+                let kept = held.iter().position(same).map(|at| held.remove(at));
+                self.games.push(kept.unwrap_or_else(|| {
+                    let game = Game::start(named.clone(), &self.evidence, cx);
+                    PlayedGame {
+                        rect: p.rect,
+                        game: Rc::new(RefCell::new(game)),
+                    }
+                }));
+            }
+        }
+        let gone = held
+            .into_iter()
+            .filter_map(|g| g.game.borrow_mut().painted.take());
+        self.unused.extend(gone);
     }
 
     /// #2494: each shown layer that holds 3D items has a view on its newest revision's document, and a view no shown
@@ -709,6 +775,22 @@ impl CanvasPanel {
             .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
             .filter_map(|v| Some((v.layer.clone(), v.view.borrow().latched?, v.view.clone())))
             .collect()
+    }
+
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    pub(crate) fn played(&self) -> Option<Value> {
+        let game = self.playing()?;
+        let game = game.borrow();
+        let holds = |p: &&Presented| {
+            p.layers
+                .iter()
+                .any(|l| l.game.as_ref() == Some(&game.named))
+        };
+        let mut played = game.probe().unwrap_or_else(|| json!({}));
+        played["doc"] = json!(self.shown.iter().rev().find(holds).map(|p| &p.doc));
+        played["at"] = json!(game.drawn_at());
+        played["why"] = json!(game.why());
+        Some(played)
     }
 
     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -828,6 +910,7 @@ impl Render for CanvasPanel {
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();
+        let mut games = Vec::new();
         let drawn = self
             .shown
             .iter()
@@ -845,6 +928,10 @@ impl Render for CanvasPanel {
                 views.push(
                     self.view_of(p.rect, l)
                         .map(|v| (v.view.clone(), v.view.borrow().reason(), v.layer.clone())),
+                );
+                let game = self.game_of(p.rect, l);
+                games.push(
+                    game.map(|game| (game.clone(), game.borrow().why().map(crate::text::body))),
                 );
             }
         }
@@ -882,7 +969,9 @@ impl Render for CanvasPanel {
             (views.iter().flatten())
                 .filter_map(|(_, why, _)| why.as_ref().map(|w| w.shown.clone())),
         );
-        let names: Vec<Label> = names.map(Label::new).collect();
+        let names = names.map(Label::new);
+        let stopped = games.iter().flatten().filter_map(|(_, why)| why.clone());
+        let names: Vec<Label> = names.chain(stopped).collect();
         let chrome = crate::chrome::of(window);
         let (muted, ground) = (chrome.ink_secondary, chrome.ground);
         let hover = chrome.hover;
@@ -901,6 +990,15 @@ impl Render for CanvasPanel {
         let found = self.found;
         let listed = page.clone();
         let keys = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        if let Some(game) = self.playing() {
+            let (left, keys) = (game.borrow().left(), keys.clone());
+            cx.defer_in(window, move |_, window, cx| match left.as_deref() {
+                Some("Tab") => window.focus_next(cx), // copy-exception: a key the game shell left, never drawn
+                Some(_) => window.focus_prev(cx),
+                None if window.focused(cx).is_none() => window.focus(&keys, cx),
+                None => {}
+            });
+        }
         let press = |button: &'static str| {
             cx.listener(move |this: &mut Self, e: &MouseDownEvent, window, cx| {
                 if let Some(focus) = &this.focus {
@@ -918,11 +1016,17 @@ impl Render for CanvasPanel {
             .size_full()
             .track_focus(&keys)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                if !e.is_held {
+                if this.game_key(&e.keystroke, !e.is_held) {
+                    cx.stop_propagation();
+                } else if !e.is_held {
                     this.key(&e.keystroke, "down", cx)
                 }
             }))
-            .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| this.key(&e.keystroke, "up", cx)))
+            .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| {
+                if !this.game_key(&e.keystroke, false) {
+                    this.key(&e.keystroke, "up", cx)
+                }
+            }))
             .on_mouse_down(MouseButton::Left, press("primary"))
             .on_mouse_down(MouseButton::Right, press("secondary"))
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
@@ -974,11 +1078,14 @@ impl Render for CanvasPanel {
                                         );
                                     }
                                 }
+                                let played = games[i].as_ref();
+                                let plays = played
+                                    .is_some_and(|(game, _)| game.borrow_mut().paint(*panel, w));
                                 let whole = match &views[i] {
                                     Some((view, why, _)) => {
                                         why.is_none() && !view.borrow().draws_items()
                                     }
-                                    None => true,
+                                    None => !plays,
                                 };
                                 if let Some(picture) = picture.as_ref().filter(|_| whole) {
                                     let _ = w.paint_image(
@@ -989,6 +1096,15 @@ impl Render for CanvasPanel {
                                         0,
                                         false,
                                     );
+                                }
+                                if let Some(why) = played.and_then(|(_, why)| why.as_ref()) {
+                                    let tab = Bounds {
+                                        origin: panel.origin,
+                                        size: size(measure(why).width + s.space(1), s.body.line),
+                                    };
+                                    w.paint_quad(deep_shell::ui::fill(tab, ground));
+                                    let at = panel.origin + point(s.space(0), s.hairline);
+                                    paint_label(at, why, muted, w);
                                 }
                                 if let Some(name) = name {
                                     w.paint_quad(quad(

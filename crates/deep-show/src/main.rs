@@ -44,6 +44,7 @@ mod formula;
 mod frame_cost;
 mod frames;
 mod function;
+mod game;
 mod gate;
 mod generated;
 mod generator;
@@ -1618,27 +1619,8 @@ mod screen;
 use screen::screen;
 mod canvas_side;
 
-/// `live` (#376): the screen-reader smoke run's window, on macOS; with a `live` object (#140),
-/// the window paced, watched, read back and played to as it asks. The run keeps its scenario
-/// for the life of the process, which ends with the window.
 #[cfg(target_os = "macos")]
-fn live(startup: &'static Startup, line: &str) -> Value {
-    let Some((input, scenario)) = read_line(line) else {
-        return bad_input();
-    };
-    match input.get("live") {
-        None => {
-            let mut hub = hub::Hub::new(&scenario, startup);
-            hub.run_calls();
-            live::show(&mut hub)
-        }
-        Some(options) => match watch::parse(options, call) {
-            // fixed: the live run's scenario, from the one line it reads
-            Some(options) => watch::run(Box::leak(Box::new(scenario)), startup, options),
-            None => bad_input(),
-        },
-    }
-}
+use live::live;
 
 #[cfg(not(target_os = "macos"))]
 fn live(_: &Startup, _: &str) -> Value {
@@ -2418,6 +2400,10 @@ fn main() {
         drop(out);
         canvas_side::serve(startup, next);
         return;
+    }
+    if command == "game" {
+        drop((lines, out));
+        return game::serve(startup);
     }
     for line in lines {
         let reply = match line {

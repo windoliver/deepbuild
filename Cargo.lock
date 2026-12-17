@@ -2060,6 +2060,7 @@ dependencies = [
  "deep-physics-rapier",
  "deep-pixels",
  "deep-play",
+ "deep-player",
  "deep-pptx-reader",
  "deep-relay",
  "deep-replica",

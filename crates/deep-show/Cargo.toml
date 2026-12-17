@@ -378,6 +378,7 @@ deep-lottie-reader = { path = "../deep-lottie-reader" }
 deep-pptx-reader = { path = "../deep-pptx-reader" }
 deep-logic = { path = "../deep-logic" }
 deep-play = { path = "../deep-play" }
+deep-player = { path = "../deep-player" }
 # Issue #1918: the physics module, physics@1, and the Rapier backend a scene's worlds bake on.
 deep-canvas-physics = { path = "../deep-canvas-physics" }
 deep-physics-rapier = { path = "../deep-physics-rapier" }

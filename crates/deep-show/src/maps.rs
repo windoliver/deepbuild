@@ -197,7 +197,7 @@ impl Hub<'_> {
 
     /// Map `of` made ready in the decode worker; `None` for an image that is neither in the store
     /// nor a material's map, which draws without it.
-    fn transcode(&mut self, doc: &Value, of: &MapUse) -> Result<Option<Texels>, Unfit> {
+    pub(crate) fn transcode(&mut self, doc: &Value, of: &MapUse) -> Result<Option<Texels>, Unfit> {
         let (sha, role) = (of.sha.as_str(), of.role());
         let root = self.scenario.evidence.clone();
         let field = map_field(doc, sha);

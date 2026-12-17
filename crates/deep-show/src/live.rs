@@ -495,3 +495,21 @@ pub(crate) fn read_tree(window: &Window) -> Vec<Value> {
     }
     rows
 }
+
+pub(crate) fn live(startup: &'static crate::Startup, line: &str) -> Value {
+    let Some((input, scenario)) = crate::read_line(line) else {
+        return crate::bad_input();
+    };
+    match input.get("live") {
+        None => {
+            let mut hub = Hub::new(&scenario, startup);
+            hub.run_calls();
+            show(&mut hub)
+        }
+        Some(options) => match crate::watch::parse(options, crate::call) {
+            // fixed: the live run's scenario, from the one line it reads
+            Some(options) => crate::watch::run(Box::leak(Box::new(scenario)), startup, options),
+            None => crate::bad_input(),
+        },
+    }
+}

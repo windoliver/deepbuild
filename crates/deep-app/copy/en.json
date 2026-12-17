@@ -555,6 +555,8 @@
   "views.every_repo": "every repo",
   "views.feature_absent": "feature_absent: {0}",
   "views.fill_unresolved": "fill_unresolved: {0}",
+  "views.game_stopped": "The game stopped: {0}",
+  "views.game_unsaved": "Your progress isn't being saved: {0}",
   "views.hours": "{0} h",
   "views.hours_to_each_deadline": "Hours to each deadline: {0}",
   "views.how_each_agent_reaches": "How agents connect",

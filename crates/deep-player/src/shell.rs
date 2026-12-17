@@ -398,3 +398,9 @@ fn pause_button(
         fill([x + w * bar, y + h * 0.28, w * 0.12, h * 0.44], ink);
     }
 }
+
+impl Game {
+    pub fn forget_rows(&mut self) {
+        self.rows.clear();
+    }
+}

@@ -1996,6 +1996,14 @@
     "text": "fill_unresolved：{0}",
     "source": "c17d9400e575d706cfdc303fe051752763ec75382ae58c7f205f8060f469624b"
   },
+  "views.game_stopped": {
+    "text": "游戏已停止：{0}",
+    "source": "81e5a900c41197a13f31b89537a22b50a48d7689e4b823c27393f3f6e82d86c0"
+  },
+  "views.game_unsaved": {
+    "text": "你的进度未能保存：{0}",
+    "source": "1af45e7d337888f323f692da90c73010cc23e90f89270dc6615b90db0ad07769"
+  },
   "views.hours": {
     "text": "{0} 小时",
     "source": "477a1b5f11304d3e4904bcc5f70ea9f89a78fd3a25058562e0278fa4675c570f"

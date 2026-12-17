@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::show::Presented;
 
@@ -326,6 +326,18 @@ pub struct Scenario {
     on_ask: bool,
     resizes: Vec<(f64, [f32; 2])>,
     displays: Vec<(f64, f64)>,
+    at_steps: Vec<(i64, Value)>,
+    run_steps: Option<i64>,
+    capture_steps: Vec<i64>,
+}
+
+pub(crate) fn opened(mut open: Value) -> Value {
+    open["rows"] = true.into();
+    open["plant"] = json!(std::env::var("DEEP_CANVAS_PLANT").ok());
+    if open["plant"] == "records-in-memory" {
+        open["saves"] = Value::Null;
+    }
+    open
 }
 
 impl Scenario {
@@ -365,7 +377,15 @@ impl Scenario {
                 .map(|r| Some((r["at_ms"].as_f64()?, r["reply"].clone())))
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each reply is {at_ms, reply}")?,
+            at_steps: (v["inputs"].as_array().into_iter().flatten())
+                .filter_map(|i| Some((i["at_step"].as_i64()?, i["event"].clone())))
+                .collect(),
+            run_steps: v["run_steps"].as_i64(),
+            capture_steps: (v["capture_steps"].as_array().into_iter().flatten())
+                .filter_map(Value::as_i64)
+                .collect(),
             inputs: (v["inputs"].as_array().into_iter().flatten())
+                .filter(|i| i["at_step"].is_null())
                 .map(|i| Some((i["at_ms"].as_f64()?, i["event"].clone())))
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each input is {at_ms, event}")?,
@@ -446,12 +466,21 @@ mod live {
         follows: bool,
         displays: VecDeque<(f64, f64)>,
         moved: Vec<Value>,
+        at_steps: VecDeque<(i64, Value)>,
+        run_steps: Option<i64>,
+        capture_steps: VecDeque<i64>,
+        capturing_steps: Vec<i64>,
+        step_captures: Vec<Value>,
     }
 
     impl Run {
         /// #2494: the frame starting at `at` is captured when it is the first to start at or after a capture time:
         /// its drawable is read back as the window draws it.
-        fn arm(&mut self, at: f64) {
+        fn arm(&mut self, at: f64, step: Option<i64>) {
+            while self.capture_steps.front().is_some_and(|n| step >= Some(*n)) {
+                self.capturing_steps.extend(self.capture_steps.pop_front());
+                self.capturing = true;
+            }
             while self.captures.front().is_some_and(|due| *due <= at) {
                 self.captures.pop_front();
                 self.capturing = true;
@@ -499,6 +528,9 @@ mod live {
             on_ask,
             resizes,
             displays,
+            at_steps,
+            run_steps,
+            capture_steps,
             ..
         } = scenario;
         takes_no_os_input();
@@ -535,6 +567,11 @@ mod live {
                 readings: Vec::new(),
                 displays: displays.into(),
                 moved: Vec::new(),
+                at_steps: at_steps.into(),
+                run_steps,
+                capture_steps: capture_steps.into(),
+                capturing_steps: Vec::new(),
+                step_captures: Vec::new(),
             };
             if on_ask {
                 let (shown, revisions) = (panel.clone(), run.revisions.into_iter().collect());
@@ -552,7 +589,7 @@ mod live {
                         ..run
                     };
                     super::calls_from(run.start);
-                    run.arm(0.0);
+                    run.arm(0.0, None);
                     next(window, run, 1);
                 });
             });
@@ -692,10 +729,12 @@ mod live {
                 })
             }
             "key" => {
-                let key = match event["code"].as_str()? {
-                    "Escape" => "escape".to_owned(),
-                    code => code.strip_prefix("Key")?.to_ascii_lowercase(),
+                let mut mods = event["mods"].as_array().into_iter().flatten();
+                let modifiers = Modifiers {
+                    shift: mods.any(|m| m == "shift"),
+                    ..modifiers
                 };
+                let key = key_of(event["code"].as_str()?)?;
                 let keystroke = Keystroke {
                     modifiers,
                     key,
@@ -712,6 +751,46 @@ mod live {
             }
             _ => return None,
         })
+    }
+
+    fn key_of(code: &str) -> Option<String> {
+        let mut keys = deep_canvas_input::keys::physical_keys().into_iter();
+        let (name, _, label) = keys.find(|(name, ..)| name == code)?;
+        let arrow = name.strip_prefix("Arrow");
+        let drawn = arrow.is_none() && label.chars().count() == 1;
+        let key = if drawn {
+            &label
+        } else {
+            arrow.unwrap_or(&name)
+        };
+        Some(key.to_lowercase())
+    }
+
+    fn pad_elements(event: &Value) -> Option<serde_json::Map<String, Value>> {
+        use deep_canvas_input::pads::APP_BUTTONS;
+        let button = event["button"].as_str()?;
+        let held = f64::from(u8::from(event["phase"] == "down"));
+        let element = APP_BUTTONS.iter().find(|(_, b)| *b == button);
+        let (name, value) = match (element, button) {
+            (Some((name, _)), _) => (*name, json!(held)),
+            (None, "up") => ("dpad", json!([0.0, held])),
+            (None, "down") => ("dpad", json!([0.0, -held])),
+            (None, "left") => ("dpad", json!([-held, 0.0])),
+            (None, "right") => ("dpad", json!([held, 0.0])),
+            _ => return None,
+        };
+        Some(serde_json::Map::from_iter([(name.to_owned(), value)]))
+    }
+
+    fn hand(event: &Value, run: &mut Run, window: &mut Window, cx: &mut App) {
+        if event["type"] == "pad" {
+            let game = run.panel.read(cx).playing();
+            if let Some((game, elements)) = game.zip(pad_elements(event)) {
+                game.borrow().pad(elements);
+            }
+        } else if let Some(input) = input(event, &mut run.pointer) {
+            window.dispatch_event(input, cx);
+        }
     }
 
     fn takes_no_os_input() {
@@ -804,9 +883,13 @@ mod live {
             }
             while run.inputs.front().is_some_and(|(due, _)| *due <= at) {
                 let (_, event) = run.inputs.pop_front().expect("one is due");
-                if let Some(input) = input(&event, &mut run.pointer) {
-                    window.dispatch_event(input, cx);
-                }
+                hand(&event, &mut run, window, cx);
+            }
+            let game = run.panel.read(cx).playing();
+            let step = game.and_then(|game| game.borrow().step());
+            while run.at_steps.front().is_some_and(|(due, _)| step >= Some(*due)) {
+                let (_, event) = run.at_steps.pop_front().expect("one is due");
+                hand(&event, &mut run, window, cx);
             }
             let now = (
                 run.start.elapsed().as_secs_f64() * 1e3,
@@ -852,6 +935,9 @@ mod live {
             run.capturing = captured && drawable.is_none();
             if drawable.is_some_and(|image| image.save(&window_file).is_ok()) {
                 frame["capture"] = json!(window_file.display().to_string());
+                let steps = run.capturing_steps.drain(..);
+                let captured = steps.map(|step| json!({"step": step, "file": frame["capture"]}));
+                run.step_captures.extend(captured);
             }
             run.frames.push(frame);
             run.last = now;
@@ -861,17 +947,22 @@ mod live {
                 run.readings.push(json!({"at_ms": at, "frame": k - 1, "reading": reading}));
                 run.read_next = ((at / every).floor() + 1.0) * every;
             }
-            if now.0 >= run.run_ms {
+            let played = run.run_steps.is_some_and(|n| step >= Some(n));
+            if now.0 >= run.run_ms || played && run.capture_steps.is_empty() && !run.capturing {
                 let scale = window.scale_factor();
                 let mut report = json!({"canvas": 1485, "scale": scale, "frames": run.frames, "handed": run.handed,
                                         "displays": run.moved, "calls": super::calls()});
                 if run.read_every.is_some() {
                     report["readings"] = Value::Array(run.readings);
                 }
+                if let Some(game) = run.panel.read(cx).played() {
+                    report["game"] = game;
+                    report["captures"] = Value::Array(run.step_captures);
+                }
                 println!("{report}");
                 cx.quit();
             } else {
-                run.arm(now.0);
+                run.arm(now.0, step);
                 next(window, run, k + 1);
             }
         });

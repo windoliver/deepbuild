@@ -208,7 +208,7 @@ pub(crate) fn due(w: &mut World, k: i64) {
 }
 
 /// Writes a record under a temporary name and renames it once it reads back whole.
-fn write(dir: &Path, hash: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+pub fn write(dir: &Path, hash: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
     let io = |e: std::io::Error| format!("{}: {e}", dir.display());
     let tmp = dir.join(format!("{hash}.carry.tmp"));
     fs::write(&tmp, bytes).map_err(io)?;
