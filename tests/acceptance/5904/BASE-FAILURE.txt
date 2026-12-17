@@ -1,9 +1,61 @@
-#5904 acceptance tests at base commit 6926c9064c, 2026-12-16
+#5904 acceptance tests at base commit 6926c9064c, 2026-12-16, on deep-show and deep-drive built there. An earlier run
+that day failed on the fixture alone, whose controls stated no role and whose words showed numbers; the fixture was redrafted.
 
-The suite's base run is not recorded here yet.
+node scripts/throttle.mjs test --wait 90 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5904
 
-The fixture game alone, checked by the base's deep-show and played by the base's deep-drive, both built at that commit:
+     × AC8 #5904.bd33debf the recorded call on exactly this run's pictures of the title, the level select with level 2 unlocked and the pause screen over level 1 says they look right; without it the run is INCONCLUSIVE 263469ms
+     × AC1 #5904.e244fa22 the fixture game, driven by keys from the title to the end of level 2, gives at every step the screen, the focus and the full-state hash of the replica's run on the same inputs 263706ms
+     × AC1 #5904.e244fa22 a planted player that draws the screens and never loads a level's document fails, naming the level 405ms
+     × AC2 #5904.bbf220e8 the same journey by a pad and by touches writes the same entries, gives the replica's rows and ends on the same full-state hash as by keys 1ms
+     × AC2 #5904.bbf220e8 a planted player that keeps the focused control in the shell's arrays fails, naming the array 383ms
+     × AC3 #5904.ccbdad90 the bundle lists and holds every screen's and level's document by hash, and a planted export that leaves out level 2's fails its read-back, naming the file, and writes no bundle 2ms
+     × AC4 #5904.1e5a574e finishing level 1 writes its carry record, level 2 starts with it at step 0 on the replica's hash, and a reload keeps level 2 unlocked, level 1 done and the record 528ms
+     × AC4 #5904.1e5a574e a planted player that keeps the carry record and the profile record in memory loses them on the reload and fails, naming each 445ms
+     × AC5 #5904.12d3710f a level paused at its step 400 for 600 shell steps reaches at each later step the hash of a run never paused, and a seek past the pause equals playing to it 540ms
+     × AC5 #5904.12d3710f a planted player that steps the level behind the pause screen fails, naming the first step 436ms
+     × AC6 #5904.3b49d531 with eight modal layers open, the activation that would open a ninth writes its entry, changes nothing and is recorded as ui.modal_depth, as in the replica 635ms
+     × AC6 #5904.3b49d531 a planted player that opens the ninth modal layer fails, naming the layer 464ms
+     × AC7 #5904.7b9ceaf1 logic.determinism with compare: web reads the fixture game's shell, passes on the web player's own run and fails on one that parts from it, naming the step 407ms
 
-  the layout probe, the seven screens and the two levels   presented, no issue
-  the shell document                                       presented, shell@1 skipped with an unknown_kind notice
-  the replica's moves journey by keys, a pad and touches   both levels done, one last full-state hash
+ FAIL  shown.test.ts > the game shell shown in the web player > AC8 #5904.bd33debf the recorded call on exactly this run's pictures of the title, the level select with level 2 unlocked and the pause screen over level 1 says they look right; without it the run is INCONCLUSIVE
+AssertionError: probe().shell gives the game shell the web player plays: undefined; notices []: expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC1 #5904.e244fa22 the fixture game, driven by keys from the title to the end of level 2, gives at every step the screen, the focus and the full-state hash of the replica's run on the same inputs
+AssertionError: probe().shell gives the game shell the web player plays: undefined; notices []: expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC1 #5904.e244fa22 a planted player that draws the screens and never loads a level's document fails, naming the level
+AssertionError: the fixture game's web export: deep-show run takes the scenario, planted web_shell_never_loads_level: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC2 #5904.bbf220e8 the same journey by a pad and by touches writes the same entries, gives the replica's rows and ends on the same full-state hash as by keys
+AssertionError: probe().shell gives the game shell the web player plays: undefined; notices []: expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC2 #5904.bbf220e8 a planted player that keeps the focused control in the shell's arrays fails, naming the array
+AssertionError: the fixture game's web export: deep-show run takes the scenario, planted web_shell_focus_in_arrays: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC3 #5904.ccbdad90 the bundle lists and holds every screen's and level's document by hash, and a planted export that leaves out level 2's fails its read-back, naming the file, and writes no bundle
+AssertionError: the documents the bundle lacks: expected [ 'title', 'settings', 'levels', …(6) ] to deeply equal []
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC4 #5904.1e5a574e finishing level 1 writes its carry record, level 2 starts with it at step 0 on the replica's hash, and a reload keeps level 2 unlocked, level 1 done and the record
+AssertionError: probe().shell gives the game shell the web player plays: undefined; notices []: expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC4 #5904.1e5a574e a planted player that keeps the carry record and the profile record in memory loses them on the reload and fails, naming each
+AssertionError: the fixture game's web export: deep-show run takes the scenario, planted web_shell_records_in_memory: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC5 #5904.12d3710f a level paused at its step 400 for 600 shell steps reaches at each later step the hash of a run never paused, and a seek past the pause equals playing to it
+AssertionError: probe().shell gives the game shell the web player plays: undefined; notices []: expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC5 #5904.12d3710f a planted player that steps the level behind the pause screen fails, naming the first step
+AssertionError: the fixture game's web export: deep-show run takes the scenario, planted web_shell_runs_paused_level: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC6 #5904.3b49d531 with eight modal layers open, the activation that would open a ninth writes its entry, changes nothing and is recorded as ui.modal_depth, as in the replica
+AssertionError: probe().shell gives the game shell the web player plays: undefined; notices []: expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC6 #5904.3b49d531 a planted player that opens the ninth modal layer fails, naming the layer
+AssertionError: the fixture game's web export: deep-show run takes the scenario, planted web_shell_opens_ninth_layer: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+
+ FAIL  web-shell.test.ts > the game shell in the web player > AC7 #5904.7b9ceaf1 logic.determinism with compare: web reads the fixture game's shell, passes on the web player's own run and fails on one that parts from it, naming the step
+AssertionError: logic.determinism with compare: web reads the fixture game's shell and answers its check: {"code":"no_logic","core":"core@0.0.0","set_digest":"635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2"}: expected undefined to be 'logic.determinism' // Object.is equality
+
+ Test Files  2 failed (2)
+      Tests  13 failed (13)
+   Duration  269.32s (tests 100%)
