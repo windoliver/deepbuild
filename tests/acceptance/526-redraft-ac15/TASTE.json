@@ -1,0 +1,18 @@
+{
+  "issue": 526,
+  "criterion": "#526.f9e932b6",
+  "verdict": "looks_right",
+  "who": "The #526 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-17T09:58:07Z",
+  "maker": {
+    "agent": "the #526 session"
+  },
+  "screenshots": {
+    "person-heel-strike.png": "5c66e3c0d758375f0aeba283eebcc88bade6d5eca90fa05343c9e8c64e628729",
+    "person-mid-stance.png": "e97dedcb39a64f6623793d1bb7770539e9e14218dde345c953bc9e930759062d",
+    "person-toe-off.png": "ce8403f91638dd90c7e20ff0a8e298244a4d57e8e3e5148c9b9d7b3cb8654224",
+    "person-mid-swing.png": "ba44af37a1bf153b3d5ccb158d2b47fa4f24c113e9549c0b54e52f772809b9d7",
+    "person-walk.apng": "f7e8a782bec6d700d845c87d407f1b3d052ffc1fe14673000b47f00a330b2b7d"
+  },
+  "note": "Gait, read on the four stills at full size, every third frame of the recording and close crops of every fourth frame over the first 45. At heel strike the right leg leads with the left arm, and half a cycle later the left leg leads with the right arm. Both knees bend forward and fold behind the body on the swing, and no elbow turns back. The heel lands first, the foot lies flat, and the toes push off last. The planted shoe keeps its place on the floor lines while the body passes over it, and the figure crosses the frame from left to right. Rendering: the limbs stay whole at the hips, knees, elbows and ankles, with no gap or spike, and the ground shadow takes each frame's pose and stays at the feet. Eight frames compared with the blind job's own CPU-skinned drawing of the same poses differ by 65 to 69 dB PSNR. Flaws seen and accepted: the edges of the shadows cast on the light trouser leg are a little ragged (the sun shadow's own fault, #5936, and the same in the CPU-skinned drawing), and the figure is plain. This call replaces the withdrawn one in tests/acceptance/526/gpu/TASTE.json, which judged the rendering and not the gait."
+}

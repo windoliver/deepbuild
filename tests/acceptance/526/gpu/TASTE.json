@@ -1,9 +1,9 @@
 {
   "issue": 526,
   "criterion": "#526.f9e932b6",
-  "verdict": "looks_right",
-  "who": "The #526 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
-  "when": "2026-12-17T05:26:25Z",
+  "verdict": "looks_wrong",
+  "who": "The #526 session, withdrawing its own call of 2026-12-17T05:26:25Z after the owner saw these pictures and wrote \"why the human walk is so weird...\" and then \"Redo the walk\"",
+  "when": "2026-12-17T09:31:37Z",
   "maker": {
     "agent": "the #526 session"
   },
@@ -14,5 +14,5 @@
     "walk-0.75s.png": "1c1bfa7f1df161741f8252e7ca2efa572100bd468e075fadcece854411984479",
     "walk.apng": "8ddc684791eabc1c4a40c40872dc330b4b969e5fa2a736130bef699e18839246"
   },
-  "note": "The four stills and all 20 frames of the recording, read at full size, with crops of the spine and feet. The figure walks in place: arms swing against the legs, knees bend on the passing leg, the body rises and dips twice a cycle, and the last frame leads into the first. Its shadow takes each frame's pose, limb by limb, and stays under it. The crescents at the feet are the fixture's own: every part is an open 8-sided tube with no end cap. An earlier run was judged wrong and fixed before this call: the shadow maps kept frame 0's pose, so the ground shadow never moved and stale depth drew stripes on the spine and shards above the head at 0.25 s."
+  "note": "The walk isn't a person's, and the figure's own motion data is why. Each arm swings forward with its own side's leg (at 0.25 s the left arm is 25 degrees forward and the left leg 30). The knees turn 25 degrees backwards for half of every cycle, and the elbows 15. The figure walks in place, its parts are open 8-sided tubes with a gap at the pelvis, and it is white on a pale sky. The withdrawn call said the arms swing against the legs and the knees bend on the passing leg; both were false: it had read the rendering and the shadow and not the gait. The skinning, shading and shadow in these pictures are right. Criterion 15 is now held by tests/acceptance/526-redraft-ac15/, whose figure walks."
 }
