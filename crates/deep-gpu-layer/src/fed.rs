@@ -446,6 +446,9 @@ fn contributed(doc: &Value, scene: &Scene, id: &str, field: &str) -> Option<Valu
             .flat_map(|l| &l.lines)
             .find(|l| l.id == id && !l.points.is_empty())
             .map(|l| json!(l.points)),
+        "params/illuminance" if id.contains('#') => (scene.lights.iter())
+            .find(|l| l.id == id && l.kind == deep_canvas_scene3d::light::LightKind::Sun)
+            .map(|l| Value::from(l.intensity)),
         _ => None,
     }
 }
