@@ -7,7 +7,7 @@ import { openEvidenceStore } from '../../../packages/evidence/src/index.ts';
 import { openRecord } from '../../../packages/record/src/index.ts';
 import { openSupervisor } from '../../../packages/supervisor/src/index.ts';
 import { ulid } from '../26/helpers.ts';
-import { CLI, Log, PROMPT, REPO, claim, cut, draft, git, makeWorld, open, runsOf, startHub, type Claim, type Ev, type Line, type Worker, type World } from '../3229/helpers.ts';
+import { CLI, Log, PROMPT, REPO, claim, cut, draft, git, makeWorld, open, runsOf, sha256, startHub, type Claim, type Ev, type Line, type Worker, type World } from '../3229/helpers.ts';
 import { runSeed, type HeldOut } from './helpers.ts';
 
 export { FIXED, cleanup, filesHolding } from '../3229/helpers.ts';
@@ -55,7 +55,7 @@ async function keepTheMaze(w: World): Promise<void> {
   try {
     await record.append({ writer: `mcp:${session}`, actor: 'you', scope: 'you', session, project: 'repo', agent: 'claude-code' } as never, {
       v: 2, id: ulid(ts), kind: 'doc.patched', ts, subject: `doc:${MAZE}`, evidence: [hash],
-      data: { doc: `doc:${MAZE}`, rev: 1, patch: null, writer: 'agent', achieved: { created: {}, updated: 0, deleted: {}, unchanged: false }, hash, layer: 'agent-5909', thread: session },
+      data: { doc: `doc:${MAZE}`, rev: 1, patch: null, writer: 'agent', achieved: { created: {}, updated: 0, deleted: {}, unchanged: false }, hash, layer: `agent-${sha256(`layer:${session}`).slice(0, 12)}`, thread: session },
     } as never);
   } finally {
     await record.close();

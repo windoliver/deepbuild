@@ -79,6 +79,8 @@ npm ci
 node scripts/throttle.mjs build --wait 20 -- npm run build --workspaces
 sh scripts/lease cargo build --locked -p deep-replica --bin deep-drive --features env-plants
 sh scripts/lease cargo build --locked -p deep-hook
+sh scripts/lease cargo build --locked -p deep-evidence
+sh scripts/lease cargo build --locked -p deep-js-list
 node scripts/throttle.mjs test --wait 20 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5909 --testTimeout=600000
 ```
 
