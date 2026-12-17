@@ -179,3 +179,53 @@ headless Chrome (#190's `inChrome`), and every value's 8 bytes are compared with
 | `ghosts_every_border`† | the same | 5 | the ghost strokes every arc that was a border in the period before, still one now or not | the count `15 arcs` |
 
 Each changes nothing else; any other value stays `bad_input`.
+
+## Criteria and tests
+
+| Criterion | File | What fails a wrong program |
+|---|---|---|
+| 1 `#898.d3f4bc7c` | `ac01-projections.test.ts` | Mercator's y, Albers' cell area (4,000 boundary points, shoelace), Lambert's two scale factors by central differences, the hidden and the drawn rim of orthographic, five round trips of 10,000 seeded points; the kit, with `inverse_off` |
+| 2 `#898.93647072` | `ac02-distances.test.ts` | the two distances; 64 pairs whose `geo_km` and `geo_bearing` bits are equal in `fn`, the library on this Mac and the library in headless Chrome |
+| 3 `#898.3dabfb69` | `ac03-great-circle.test.ts` | the line at 0° and its farthest stray at zoom 4, its ink at 0°, with `straight_geodesic`; the two pieces and the empty columns between them |
+| 4 `#898.922fb243` | `ac04-shared-edge.test.ts` | every pixel inside the union at eight buckets; one stroke per arc at each, the shared arc's translucent stroke laid once in the picture, with `strokes_each_ring` |
+| 5 `#898.53687de8` | `ac05-realm-borders.test.ts` | the arcs stroked in both periods, with `ghosts_every_border`; the color at each arc's middle and each province's center |
+| 6 `#898.9dfec4bd` | `ac06-period-switch.test.ts` | the center cell's color in frames 59 and 60; `data_hash` and realms of 120 frames in order and shuffled |
+| 7 `#898.b36ea5c6` | `ac07-enclave.test.ts` | the handles of three asks |
+| 8 `#898.e16afb36` | `ac08-point-and-goto.test.ts` | two clicks at pixel centers, against Albers' inverse written here, and the view after the ease |
+| 9 `#898.51c0394e` | `ac09-sphere-and-plate.test.ts` | three places on the sphere and a 30° cell's triangles; three places on the cone; the cast field against the 2D map |
+| 10 `#898.893b7b46` | `ac10-budget.test.ts` | an unoptimized run must draw every frame and simplify each bucket once off the UI thread; then one release reading |
+| 11 `#898.c73eeb4c` | `ac11-taste.test.ts` | no recorded call on exactly this run's twelve pictures |
+
+Every expected value comes from `closed-forms.ts` or the issue's numbers, never from the product. `shapes.ts` writes `geo.shapes@1` bytes by the table in section 4. `twins.json` maps each criterion to its planted program; criteria 2, 6, 7, 8, 9 and 10 have none in the issue's Proof line and none here.
+
+## Run
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/898 --testTimeout=600000
+```
+
+It runs alone (`lane.json`). Criterion 2 needs macOS arm64 and Chrome, criteria 9 to 11 a Metal device. Criterion 10 takes one reading: with a load above the core count it is INCONCLUSIVE, whatever the numbers say.
+
+## Choices and what is out of reach
+
+- Equirectangular and Mercator fixtures sit on the equator, where "scale at its center" has one reading. No test holds an off-equator center of either.
+- The stray in criterion 3 is measured at right angles to the drawn segment, with 0.001 px left for f32.
+- The grid's `periods` hold two periods, 1 and 2; a channel carries `at` from 1 to 3 over 2 s, so frame 60 is the first with `at` = 2.
+- `geo_bearing` is held only to equal bits; the issue gives no value for it.
+- "Compared with the merge base" has no reading in criterion 10: the base draws no regions. The limits are the issue's.
+- Not driven, because no criterion names it: `rhumb`, a path item in lon/lat, regions on `placement: plane` in 3D, labels, templates and relations reading a projected place, a pack that adds a projection.
+
+## The taste call
+
+`ac11-taste.test.ts` writes `great-circle.png`, `squares-<zoom>x.png` for the eight buckets, `grid-period-1.png`, `grid-period-2.png` and `sphere.png` to `target/acceptance/898/` and prints their hashes. The call goes in `tests/acceptance/898/TASTE.json`, made by whoever the owner delegates it to, never by this job:
+
+```json
+{"issue": 898, "criterion": "#898.c73eeb4c", "verdict": "looks_right", "who": "…", "when": "2026-12-16T21:00:00Z",
+ "screenshots": {"great-circle.png": "<sha256>", "…": "…"}, "note": "…"}
+```
+
+No record, or one made on other pictures, is INCONCLUSIVE. `looks_wrong` fails.
+
+## At the base
+
+`BASE-FAILURE.txt` holds the run at `d9d8601feb`.
