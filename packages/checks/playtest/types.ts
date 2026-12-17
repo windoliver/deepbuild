@@ -5,7 +5,7 @@ import type { PlayIface } from './iface.ts';
 export interface Policy { keys?: Record<string, [number, number | string | Stick][]>; pick?: Record<string, { from: (number | string)[]; every?: number }> }
 export interface Stick { stick: 'left' | 'right'; x: number; y: number }
 /** A logic bot: a logic item the replica adds to its own copy of the piece; each `plays` array holds a value and a serial. */
-export interface LogicBot { program: string; reads?: string[]; plays: Record<string, string>; budget?: { fuel?: number } }
+export type LogicBot = { program: string; reads?: string[]; plays: Record<string, string>; budget?: { fuel?: number } } | { policy: string };
 /**
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
@@ -107,6 +107,7 @@ export interface PlayRun {
   roam?: { from: number; round: number; toward?: number[] };
   access?: Record<string, unknown>;
   live?: Live;
+  seeds?: number[];
 }
 export type Play = (piece: string, run: PlayRun) => Promise<PlayAnswer>;
 

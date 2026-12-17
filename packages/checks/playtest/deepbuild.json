@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/playtest",
   "version": "1.0.0",
-  "digest": "d1:4bde7cb7e2a63a71ee41c0323ed40149e3d9e984680d3f508703ee2a4f163179",
+  "digest": "d1:ce36b41cd7c78627eba814fd36beb6e5a934acd871e1466fd2187bb8b09d1135",
   "checks": [
     "playtest",
     "live.fallback",
@@ -72,7 +72,6 @@
   "requires": {
     "preview": [
       "deep.canvas.play",
-      "deep.canvas.replicas",
       "deep.source.ask"
     ]
   },

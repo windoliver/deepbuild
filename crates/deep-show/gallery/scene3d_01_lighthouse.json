@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Lighthouse: signal the boat as the beam sweeps over it",
+  "description": "A spot light turns on the lighthouse tower and lights the sea fog. Press Signal while the beam crosses the boat: each signal on time brings the boat closer, and three bring it home.",
+  "size": [320, 180],
+  "seed": 1,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "signal": {"kind": "press", "class": "document", "role": "button", "label": "Signal", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0, 19, 27], "target": [1, 1, 2], "fov": 56, "near": 0.1, "far": 200}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Night sky", "order": "a01", "params": {"top": [0.01, 0.02, 0.06, 1], "low": [0.06, 0.08, 0.14, 1], "ambient_top": [0.25, 0.3, 0.45], "ambient_low": [0.1, 0.12, 0.18], "stars": 1, "moon": {"azimuth": 30, "elevation": 35, "radius": 1.5}}},
+    "moon": {"id": "moon", "kind": "light.sun@1", "name": "Moonlight", "order": "a02", "params": {"illuminance": 0.6, "color": [0.7, 0.8, 1]}, "at": {"rot": [-35, 30, 0]}},
+    "water": {"id": "water", "kind": "material@1", "name": "Water", "order": "a03", "params": {"base_color": [0.03, 0.08, 0.14, 1], "roughness": 0.3}},
+    "stone": {"id": "stone", "kind": "material@1", "name": "Stone", "order": "a04", "params": {"base_color": [0.45, 0.43, 0.4, 1], "roughness": 1}},
+    "white": {"id": "white", "kind": "material@1", "name": "Whitewash", "order": "a05", "params": {"base_color": [0.9, 0.88, 0.84, 1], "roughness": 1}},
+    "red": {"id": "red", "kind": "material@1", "name": "Red paint", "order": "a06", "params": {"base_color": [0.7, 0.08, 0.06, 1], "roughness": 1}},
+    "lamp_glass": {"id": "lamp_glass", "kind": "material@1", "name": "Lamp", "order": "a07", "params": {"base_color": [1, 0.9, 0.6, 1], "emission": [1, 0.85, 0.5], "emission_strength": 4}},
+    "sea": {"id": "sea", "kind": "plate@1", "name": "Sea", "order": "a08", "material": "water", "params": {"grid": [48, 48], "size": [80, 80], "height": {"wave": {"amplitude": 0.08, "wavelength": 3}}}},
+    "islet": {"id": "islet", "kind": "mark.cylinder@1", "name": "Islet", "order": "a09", "material": "stone", "params": {"size": [5, 0.8, 5]}, "at": {"pos": [0, 0.2, 0]}},
+    "tower": {"id": "tower", "kind": "mark.cylinder@1", "name": "Tower", "order": "a10", "material": "white", "params": {"size": [1.6, 7, 1.6]}, "at": {"pos": [0, 4.1, 0]}},
+    "band": {"id": "band", "kind": "mark.cylinder@1", "name": "Red band", "order": "a11", "material": "red", "params": {"size": [1.65, 1, 1.65]}, "at": {"pos": [0, 5, 0]}},
+    "lantern": {"id": "lantern", "kind": "mark.sphere@1", "name": "Lantern", "order": "a12", "material": "lamp_glass", "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 8.1, 0]}},
+    "glow": {"id": "glow", "kind": "light.point@1", "name": "Lantern glow", "order": "a13", "params": {"power": 6000, "color": [1, 0.85, 0.55], "range": 12}, "at": {"pos": [0, 8.1, 0]}},
+    "beam": {"id": "beam", "kind": "light.spot@1", "name": "Beam", "order": "a14", "params": {"power": 1500000, "color": [1, 0.92, 0.7], "outer": 9, "inner": 4, "range": 60}, "at": {"pos": [0, 8.1, 0], "rot": [-34, 0, 0]}},
+    "house": {"id": "house", "kind": "mark.box@1", "name": "Keeper's house", "order": "a15", "material": "white", "params": {"size": [2, 1.4, 1.6]}, "at": {"pos": [2.3, 1.3, 0.6]}},
+    "window": {"id": "window", "kind": "light.area@1", "name": "Window", "order": "a16", "params": {"power": 900, "color": [1, 0.75, 0.4], "size": [0.5, 0.5]}, "at": {"pos": [2.3, 1.4, 1.45]}},
+    "boat": {"id": "boat", "kind": "mark.box@1", "name": "Boat", "order": "a17", "material": "red", "params": {"size": [1.2, 0.5, 2.6]}, "at": {"pos": [9, 0.25, 8], "rot": [0, 48, 0]}},
+    "buoy": {"id": "buoy", "kind": "mark.sphere@1", "name": "Buoy", "order": "a18", "material": "red", "params": {"size": [0.5, 0.5, 0.5]}, "at": {"pos": [-6, 0.2, 6]}},
+    "fog": {"id": "fog", "kind": "volume@1", "name": "Sea fog", "order": "a19", "params": {"kind": "fog", "shape": "box", "size": [240, 16, 240], "density": 0.03}, "at": {"pos": [0, 8, 0]}},
+    "probe": {"id": "probe", "kind": "light.probe@1", "name": "Harbor reflections", "order": "a20", "params": {"type": "reflection", "size": [30, 10, 30]}, "at": {"pos": [0, 3, 0]}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "79e60ae11cbad18aaa90b64caf88d4a3a61c043393e4b2cd36a1e51c11161deb", "reads": ["signal"], "writes": {"angle": {"type": "f64"}, "home": {"type": "f64"}, "hits": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "beam_turn": {"target": "items/beam/at/rot/1", "expr": "a", "vars": {"a": "game.angle"}},
+    "boat_x": {"target": "items/boat/at/pos/0", "expr": "9 - 6.5 * h", "vars": {"h": "game.home"}},
+    "boat_z": {"target": "items/boat/at/pos/2", "expr": "8 - 5.8 * h", "vars": {"h": "game.home"}}
+  },
+  "assets": {"game_program": {"sha256": "79e60ae11cbad18aaa90b64caf88d4a3a61c043393e4b2cd36a1e51c11161deb", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

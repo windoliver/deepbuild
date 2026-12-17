@@ -1398,6 +1398,14 @@ impl Live {
         self.track = Track::of(derived.into_iter().map(|(_, e)| e).collect());
     }
 
+    pub fn world(&self) -> &World {
+        &self.w
+    }
+
+    pub fn inputs(&mut self, entries: Vec<Entry>) {
+        self.track = Track::of(entries);
+    }
+
     /// The next step, and its rows as a bake's scene reads them, each stamped with its `t`.
     pub fn step(&mut self) -> Result<Vec<Value>, Value> {
         self.step_following(&BTreeMap::new())

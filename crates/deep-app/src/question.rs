@@ -685,6 +685,12 @@ impl Controller {
         if crate::plain::planted("card-line-pr") {
             rows.push(Row::Text(crate::plain::PLANTED_PR_LINE.to_owned()));
         }
+        if crate::plain::planted("card-line-milestone") {
+            rows.push(Row::Text(crate::plain::PLANTED_MILESTONE_LINE.to_owned()));
+        }
+        if crate::plain::planted("card-line-version") {
+            rows.push(Row::Text(crate::plain::PLANTED_TITLE_LINE.to_owned()));
+        }
         if let Some(receipt) = &self.receipt {
             if !receipt.taken && !crate::plain::planted("refused-keeps-answered") {
                 rows.push(Row::Text(copy::fill("question.sending", &[&receipt.says])));
@@ -787,10 +793,14 @@ impl Controller {
                 unannounced = false;
                 lines.push(call.back.clone());
             } else {
-                lines.push(copy::fill(
-                    "question.back_sends",
-                    &[&call.back, &copy::text(call.sends)],
-                ));
+                let sends = if call.sends == crate::kinds::ATTEMPTS
+                    && crate::plain::planted("merge-base-taste-card")
+                {
+                    crate::plain::PLANTED_ATTEMPTS
+                } else {
+                    copy::text(call.sends)
+                };
+                lines.push(copy::fill("question.back_sends", &[&call.back, &sends]));
             }
             if timeless {
                 timeless = false;

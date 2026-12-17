@@ -20,5 +20,10 @@
     "choice": "pick one",
     "taste": "how it looks",
     "exception": "problem"
+  },
+  "detail_only": {
+    "attempt": "what happened to the task, such as that it starts again",
+    "milestone": "its own title alone",
+    "epic": "its own title alone"
   }
 }

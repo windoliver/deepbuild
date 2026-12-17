@@ -3787,6 +3787,342 @@
           }
         }
       }
+    },
+    {
+      "file": "scene3d_01_lighthouse.json",
+      "hash": "60ecc681917c62923547c88bc3e6d05b49ece83e29027bbb69b825ed30e77a4e",
+      "title": "Lighthouse: signal the boat as the beam sweeps over it",
+      "steps": 600,
+      "words": [
+        "lighthouse",
+        "beam",
+        "spot",
+        "fog",
+        "light",
+        "ladder"
+      ],
+      "source": "scene3d_01_lighthouse.wat",
+      "name": "scene3d_01_lighthouse",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "d0cc7ea2a5f41e8d"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "signal": [
+              [
+                1.95,
+                1
+              ],
+              [
+                4.95,
+                1
+              ],
+              [
+                7.95,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "scene3d_02_potter.json",
+      "hash": "957e1b522bc8be8c3cd756b6d23472a524a0d6d535d3e796c674a91430715dc9",
+      "title": "Potter: pull the clay up into a tall vase",
+      "steps": 600,
+      "words": [
+        "potter",
+        "vase",
+        "lathe",
+        "wheel",
+        "builder",
+        "ladder"
+      ],
+      "source": "scene3d_02_potter.wat",
+      "name": "scene3d_02_potter",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "a566cae723be60aa"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "pull": [
+              [
+                1,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5.5,
+                1
+              ],
+              [
+                7,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "scene3d_03_orchard.json",
+      "hash": "d399d5c2130849881699f0ff394ee6bb4171529755af1b0ee882d1cd82e370a0",
+      "title": "Orchard: water the tree until four apples ripen",
+      "steps": 600,
+      "words": [
+        "orchard",
+        "tree",
+        "apple",
+        "instance",
+        "ripen",
+        "ladder"
+      ],
+      "source": "scene3d_03_orchard.wat",
+      "name": "scene3d_03_orchard",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "8409089d9eddd858"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "water": [
+              [
+                1,
+                1
+              ],
+              [
+                2.5,
+                1
+              ],
+              [
+                4,
+                1
+              ],
+              [
+                5.5,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "scene3d_04_swan.json",
+      "hash": "2269f5a9f1d25833294c3c0739187d9943a073360a054da38b41e0a28dc86bf8",
+      "title": "Swan: link the stars while the beacon shines",
+      "steps": 600,
+      "words": [
+        "swan",
+        "stars",
+        "constellation",
+        "line",
+        "overlay",
+        "ladder"
+      ],
+      "source": "scene3d_04_swan.wat",
+      "name": "scene3d_04_swan",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "acde07e57a5eb09f"
+        },
+        "frame": "cff3d7eb039a58e83dab4432b817b509b89a20ec37cbe1c432592a6bc280b794",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "link": [
+              [
+                1.1,
+                1
+              ],
+              [
+                2.1,
+                1
+              ],
+              [
+                3.1,
+                1
+              ],
+              [
+                4.1,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "scene3d_05_boiler.json",
+      "hash": "105487a110b703966e2ef36b0f66ad6055b7131f690399919223a6c427ebc593",
+      "title": "Boiler: shovel coal until the steam pressure is full",
+      "steps": 600,
+      "words": [
+        "boiler",
+        "coal",
+        "cutaway",
+        "monitor",
+        "mesh",
+        "ladder"
+      ],
+      "source": "scene3d_05_boiler.wat",
+      "name": "scene3d_05_boiler",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "a0d9fa07fb4ba3db"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "shovel": [
+              [
+                0.5,
+                1
+              ],
+              [
+                1.2,
+                1
+              ],
+              [
+                1.9,
+                1
+              ],
+              [
+                2.6,
+                1
+              ],
+              [
+                4.5,
+                1
+              ],
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "file": "scene3d_06_mill.json",
+      "hash": "cd4080187dd12eec0911df466c6bf21515085b8f9aa7db9ddee0b2a5a0b7f4d5",
+      "title": "Mill: pour grain until three sacks of flour are full",
+      "steps": 600,
+      "words": [
+        "mill",
+        "grain",
+        "sails",
+        "model",
+        "physics",
+        "ladder"
+      ],
+      "source": "scene3d_06_mill.wat",
+      "name": "scene3d_06_mill",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "6ab29bbe2fee7a13"
+        },
+        "frame": "8315f4f59a3aea7cf4bfc98b8032673cdc633c93b51f6d475d8aaf127469ee9b",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "won",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "pour": [
+              [
+                0.5,
+                1
+              ],
+              [
+                1.2,
+                1
+              ],
+              [
+                2,
+                1
+              ],
+              [
+                2.8,
+                1
+              ],
+              [
+                3.6,
+                1
+              ],
+              [
+                4.4,
+                1
+              ],
+              [
+                5.2,
+                1
+              ],
+              [
+                6,
+                1
+              ]
+            ]
+          }
+        }
+      }
     }
   ],
   "guides": [

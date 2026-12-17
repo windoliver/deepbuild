@@ -6,12 +6,10 @@ use serde_json::{Map, Value};
 
 use super::{adjusted_local, size3, vec3, Affine3};
 
-static NONE_BESIDE: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
-
 pub(crate) struct Items<'a> {
     doc: &'a Map<String, Value>,
     written: &'a Map<String, Value>,
-    beside: &'a Map<String, Value>,
+    beside: Option<&'a Map<String, Value>>,
     entries: BTreeMap<&'a str, (&'a Value, Option<usize>)>,
     slots: &'a [f64],
     pub(super) rested: BTreeMap<String, (Vec3, Vec3)>,
@@ -25,13 +23,23 @@ impl<'a> Items<'a> {
         state: &'a State,
         program: &Program,
     ) -> Self {
-        Items::beside(doc, written, &NONE_BESIDE, state, program)
+        Items::laid(doc, written, None, state, program)
     }
 
     pub(super) fn beside(
         doc: &'a Map<String, Value>,
         written: &'a Map<String, Value>,
         beside: &'a Map<String, Value>,
+        state: &'a State,
+        program: &Program,
+    ) -> Self {
+        Items::laid(doc, written, Some(beside), state, program)
+    }
+
+    fn laid(
+        doc: &'a Map<String, Value>,
+        written: &'a Map<String, Value>,
+        beside: Option<&'a Map<String, Value>>,
         state: &'a State,
         program: &Program,
     ) -> Self {
@@ -42,11 +50,11 @@ impl<'a> Items<'a> {
             let at = slot.get(id.as_str()).copied().filter(|_| item.is_object());
             let entry = copies.next_if(|(w, _)| *w == id).map(|(_, e)| (e, None));
             let laid = beside
-                .get(id)
+                .and_then(|b| b.get(id))
                 .map(|b| (b, at.filter(|_| b.get("at") == item.get("at"))));
             entries.insert(id.as_str(), entry.or(laid).unwrap_or((item, at)));
         }
-        for (id, item) in beside {
+        for (id, item) in beside.into_iter().flatten() {
             entries.entry(id.as_str()).or_insert((item, None));
         }
         let assemblies = program
@@ -80,9 +88,14 @@ impl<'a> Items<'a> {
         doc.iter()
             .map(move |(id, item)| match written.next_if(|(w, _)| *w == id) {
                 Some((_, evaluated)) => (id, evaluated),
-                None => (id, beside.get(id).unwrap_or(item)),
+                None => (id, beside.and_then(|b| b.get(id)).unwrap_or(item)),
             })
-            .chain(beside.iter().filter(move |(id, _)| !doc.contains_key(*id)))
+            .chain(
+                beside
+                    .into_iter()
+                    .flatten()
+                    .filter(move |(id, _)| !doc.contains_key(*id)),
+            )
     }
 
     pub(super) fn placed(&self, id: &str) -> Option<(&'a Value, Affine3)> {
