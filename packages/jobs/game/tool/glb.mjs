@@ -92,6 +92,57 @@ export function triangles(glb) {
   return out;
 }
 
+function raw({ json, bin }, index) {
+  const { bufferView, byteOffset = 0, type, componentType, count } = json.accessors[index];
+  const view = json.bufferViews[bufferView];
+  const size = COMPONENT[componentType][1] * WIDTH[type];
+  const start = (view.byteOffset ?? 0) + byteOffset;
+  const stride = view.byteStride || size;
+  const aligned = Math.ceil(size / 4) * 4;
+  const out = Buffer.alloc(count * aligned);
+  for (let i = 0; i < count; i += 1) bin.copy(out, i * aligned, start + i * stride, start + i * stride + size);
+  return { bytes: out, stride: aligned };
+}
+
+const layoutOf = (json, p, k) => (p.targets ? `morphed ${k}` : JSON.stringify([p.material, ...Object.keys(p.attributes).sort().map((n) => { const a = json.accessors[p.attributes[n]]; return [n, a.type, a.componentType, a.normalized === true]; })]));
+
+export function joined(glb) {
+  const json = structuredClone(glb.json);
+  const chunks = [glb.bin];
+  let end = glb.bin.length;
+  const add = (bytes, view, accessor) => {
+    const gap = (4 - (end % 4)) % 4;
+    json.bufferViews.push({ buffer: 0, byteOffset: end + gap, byteLength: bytes.length, ...view });
+    chunks.push(Buffer.alloc(gap), bytes);
+    end += gap + bytes.length;
+    return json.accessors.push({ bufferView: json.bufferViews.length - 1, ...accessor }) - 1;
+  };
+  for (const mesh of json.meshes ?? []) {
+    const groups = new Map();
+    mesh.primitives.forEach((p, k) => { const key = layoutOf(json, p, k); groups.set(key, [...(groups.get(key) ?? []), p]); });
+    mesh.primitives = [...groups.values()].map((group) => {
+      if (group.length === 1) return group[0];
+      const counts = group.map((p) => json.accessors[p.attributes.POSITION].count);
+      const count = counts.reduce((n, c) => n + c, 0);
+      const attributes = Object.fromEntries(Object.keys(group[0].attributes).map((name) => {
+        const { type, componentType, normalized } = json.accessors[group[0].attributes[name]];
+        const parts = group.map((p) => raw(glb, p.attributes[name]));
+        const ends = name === 'POSITION' ? group.flatMap((p) => values(glb, p.attributes.POSITION)) : null;
+        const range = ends && { min: [0, 1, 2].map((c) => ends.reduce((m, v) => Math.min(m, v[c]), Infinity)), max: [0, 1, 2].map((c) => ends.reduce((m, v) => Math.max(m, v[c]), -Infinity)) };
+        return [name, add(Buffer.concat(parts.map((x) => x.bytes)), { byteStride: parts[0].stride, target: 34962 }, { type, componentType, count, ...(normalized && { normalized }), ...range })];
+      }));
+      let base = 0;
+      const order = group.flatMap((p, k) => {
+        const from = base;
+        base += counts[k];
+        return (p.indices === undefined ? Array.from({ length: counts[k] }, (_, i) => i) : values(glb, p.indices).map(([i]) => i)).map((i) => from + i);
+      });
+      return { attributes, indices: add(Buffer.from(Uint32Array.from(order).buffer), { target: 34963 }, { type: 'SCALAR', componentType: 5125, count: order.length }), material: group[0].material, mode: 4 };
+    });
+  }
+  return { json, bin: Buffer.concat(chunks) };
+}
+
 const REFS = {
   accessors: { bufferView: 'bufferViews' },
   images: { bufferView: 'bufferViews' },

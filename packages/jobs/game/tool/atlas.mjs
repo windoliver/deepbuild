@@ -1,5 +1,5 @@
 import { crc32, deflateSync } from 'node:zlib';
-import { readGlb, Refused, values, writeGlb } from './glb.mjs';
+import { joined, readGlb, Refused, values, writeGlb } from './glb.mjs';
 
 const PAD = 4;
 
@@ -79,15 +79,15 @@ function atlas(params, bytes) {
   }
   dilate(rgba, owner, size);
   const image = png(size, rgba);
-  const offset = glb.bin.length + ((4 - (glb.bin.length % 4)) % 4);
-  const json = structuredClone(glb.json);
+  for (const mesh of glb.json.meshes ?? []) for (const p of mesh.primitives) p.material = 0;
+  const { json, bin: packed } = joined(glb);
+  const offset = packed.length + ((4 - (packed.length % 4)) % 4);
   json.bufferViews = [...(json.bufferViews ?? []), { buffer: 0, byteOffset: offset, byteLength: image.length }];
   json.images = [{ bufferView: json.bufferViews.length - 1, mimeType: 'image/png', name: 'atlas' }];
   json.samplers = [{ magFilter: 9729, minFilter: 9729 }];
   json.textures = [{ source: 0, sampler: 0 }];
   json.materials = [{ name: 'atlas', pbrMetallicRoughness: { baseColorTexture: { index: 0, texCoord: 1 }, metallicFactor: 0, roughnessFactor: 1 } }];
-  for (const mesh of json.meshes ?? []) for (const p of mesh.primitives) p.material = 0;
-  const bin = Buffer.concat([glb.bin, Buffer.alloc(offset - glb.bin.length), image]);
+  const bin = Buffer.concat([packed, Buffer.alloc(offset - packed.length), image]);
   json.buffers = [{ byteLength: bin.length }];
   const receipt = { materials_in: materials.length, size, faces, padding: PAD };
   return { mesh: writeGlb(json, bin), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };

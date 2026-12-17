@@ -20,6 +20,8 @@ const named = (name, spec) => ({ name, ...spec });
 const lowest = (points, axis) => points.reduce((m, p) => Math.min(m, p[axis]), Infinity);
 const highest = (points, axis) => points.reduce((m, p) => Math.max(m, p[axis]), -Infinity);
 
+const faceCount = (glb) => triangles(glb).reduce((n, t) => n + t.order.length / 3, 0);
+
 function areaOf(tris) {
   let area = 0;
   for (const t of tris) {
@@ -44,14 +46,18 @@ function plan(params, inputs, { given, plant }) {
   const budget = budgetOf(params);
   const out = [];
   let source = params.class === 'character' ? given.rigged : undefined;
-  let surface = source ? inputs.rigged : inputs.mesh;
+  const surface = source ? inputs.rigged : inputs.mesh;
+  let uncut = given.lod0 ? inputs.lod0 : source ? inputs.rigged : params.class === 'prop' ? inputs.mesh : undefined;
   if (!source) {
     let mesh = given.mesh;
     if (!mesh) out.push(named('mesh', (mesh = job('mesh', GEN, { prompt: params.prompt, ...(params.images && { images: params.images }) }, [], 'mesh'))));
     const glb = inputs.mesh?.length ? readGlb(inputs.mesh, 'the mesh') : null;
-    const count = glb ? triangles(glb).reduce((n, t) => n + t.order.length / 3, 0) : Infinity;
+    const count = glb ? faceCount(glb) : Infinity;
     const uv0 = glb?.json.meshes?.some((m) => m.primitives.some((p) => p.attributes.TEXCOORD_0 !== undefined)) ? ['uv0'] : [];
-    if (plant !== 'game-skips-remesh' && count > budget.triangles[0]) mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'voxel', faces: Math.floor(budget.triangles[0] * 0.45), keep: uv0 }, [named('mesh', mesh)], 'mesh');
+    if (plant !== 'game-skips-remesh' && count > budget.triangles[0]) {
+      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: uv0 }, [named('mesh', mesh)], 'mesh');
+      if (!given.lod0) uncut = undefined;
+    }
     source = mesh;
     if (params.class === 'character') out.push(named('rigged', (source = job('rig', GEN, { prompt: params.prompt }, [named('mesh', mesh)], 'mesh'))));
   }
@@ -59,7 +65,9 @@ function plan(params, inputs, { given, plant }) {
   let lod0 = job('unwrap', 'xatlas@1.0.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
   if (params.bake === 'atlas') lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0)], 'mesh');
   if (!given.lod0) out.push(named('lod0', lod0));
-  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.0', { levels: budget.triangles.slice(1).map((t) => ({ ratio: 1, max_triangles: t })), error: 1 }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
+  const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
+  const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
+  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.0', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'] }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
   return out;
 }
 
@@ -184,6 +192,14 @@ function assemble(params, inputs, plant) {
     out.json.nodes.push({ name: `${name}_LOD${i + 1}`, rotation, translation, children: [r + at1.nodes] });
     out.json.scenes[0].nodes.push(out.json.nodes.length - 1);
   });
+  for (const p of out.json.meshes.flatMap((m) => m.primitives)) {
+    if (p.attributes.TEXCOORD_1 === undefined || p.attributes.TEXCOORD_0 !== undefined) continue;
+    const { count } = out.json.accessors[p.attributes.TEXCOORD_1];
+    const at = Math.ceil(out.bin.length / 4) * 4;
+    out.json.bufferViews.push({ buffer: 0, byteOffset: at, byteLength: 8 * count, target: 34962 });
+    out.bin = Buffer.concat([out.bin, Buffer.alloc(at - out.bin.length + 8 * count)]);
+    p.attributes.TEXCOORD_0 = out.json.accessors.push({ bufferView: out.json.bufferViews.length - 1, componentType: 5126, count, type: 'VEC2' }) - 1;
+  }
   out.json.buffers = out.bin.length ? [{ byteLength: out.bin.length }] : undefined;
   const source = readGlb(inputs.rigged?.[0] ?? inputs.mesh?.[0] ?? inputs.lod0, 'the generation mesh');
   const sourceTris = corners(triangles(source));
@@ -207,7 +223,7 @@ try {
   const ask = given['#plan'] ? JSON.parse(given['#plan'].toString('utf8')) : undefined;
   const plant = ask?.plant ?? given['#plant']?.toString('utf8');
   const one = (n) => (Array.isArray(given[n]) ? given[n][0] : given[n]);
-  const wrote = ask ? { plan: Buffer.from(JSON.stringify(plan(params, { mesh: one('mesh'), rigged: one('rigged') }, ask))) } : assemble(params, given, plant);
+  const wrote = ask ? { plan: Buffer.from(JSON.stringify(plan(params, { mesh: one('mesh'), rigged: one('rigged'), lod0: one('lod0') }, ask))) } : assemble(params, given, plant);
   answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, b.toString('base64')])) };
 } catch (e) {
   if (!(e instanceof Refused)) throw e;

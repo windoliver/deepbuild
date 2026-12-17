@@ -14,6 +14,15 @@ function pixels(png) {
   return { size, at: (x, y) => [...rows.subarray(y * (size * 4 + 1) + 1 + x * 4, y * (size * 4 + 1) + 5 + x * 4)] };
 }
 
+const facesOf = (glb, mesh) => mesh.primitives.flatMap((p) => {
+  const [at, uv] = [read(glb, p.attributes.POSITION), read(glb, p.attributes.TEXCOORD_1)];
+  const order = p.indices === undefined ? uv.map((_, i) => i) : read(glb, p.indices).map(([i]) => i);
+  return Array.from({ length: order.length / 3 }, (_, i) => {
+    const corners = order.slice(i * 3, i * 3 + 3);
+    return { key: JSON.stringify(corners.map((v) => [at[v], uv[v]])), uv: corners.map((v) => uv[v]), material: p.material };
+  });
+});
+
 export function checkAtlas(inputMesh, outputMesh) {
   const found = [];
   const before = open(inputMesh, 'the input mesh');
@@ -26,17 +35,22 @@ export function checkAtlas(inputMesh, outputMesh) {
   const atlas = pixels(after.bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength));
   let wrong = 0;
   let first = '';
-  (before.json.meshes ?? []).forEach((mesh, m) => mesh.primitives.forEach((p, k) => {
-    const f = before.json.materials?.[p.material]?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
-    const want = [byte(srgb(f[0])), byte(srgb(f[1])), byte(srgb(f[2])), byte(f[3])];
-    const uv = read(after, after.json.meshes[m].primitives[k].attributes.TEXCOORD_1);
-    const order = p.indices === undefined ? uv.map((_, i) => i) : read(before, p.indices).map(([i]) => i);
-    for (let i = 0; i < order.length; i += 3) {
-      const c = [0, 1].map((a) => (uv[order[i]][a] + uv[order[i + 1]][a] + uv[order[i + 2]][a]) / 3);
+  (before.json.meshes ?? []).forEach((mesh, m) => {
+    const left = new Map();
+    for (const { key } of facesOf(after, after.json.meshes[m])) left.set(key, (left.get(key) ?? 0) + 1);
+    let lost = 0;
+    facesOf(before, mesh).forEach(({ key, uv, material }, face) => {
+      if (left.get(key)) left.set(key, left.get(key) - 1);
+      else lost += 1;
+      const f = before.json.materials?.[material]?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
+      const want = [byte(srgb(f[0])), byte(srgb(f[1])), byte(srgb(f[2])), byte(f[3])];
+      const c = [0, 1].map((a) => (uv[0][a] + uv[1][a] + uv[2][a]) / 3);
       const got = atlas.at(Math.min(atlas.size - 1, Math.floor(c[0] * atlas.size)), Math.min(atlas.size - 1, Math.floor(c[1] * atlas.size)));
-      if (got.some((v, j) => Math.abs(v - want[j]) > 1)) { wrong += 1; first ||= `mesh ${m} primitive ${k} face ${i / 3}: [${got}] for [${want}]`; }
-    }
-  }));
+      if (got.some((v, j) => Math.abs(v - want[j]) > 1)) { wrong += 1; first ||= `mesh ${m} face ${face}: [${got}] for [${want}]`; }
+    });
+    const extra = [...left.values()].reduce((n, k) => n + k, 0);
+    if (lost || extra) found.push(`the atlas mesh ${m} lost ${lost} of the input's faces and adds ${extra}, by their corners' positions and uv1`);
+  });
   if (wrong) found.push(`${wrong} faces' uv1 centroids read another colour than their material's base colour in the atlas, first ${first}`);
   return found;
 }
