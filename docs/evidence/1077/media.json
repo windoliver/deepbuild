@@ -1,0 +1,74 @@
+[
+  {
+    "name": "scene3d_01_lighthouse.png",
+    "bytes": 120481,
+    "sha256": "18a13a21cc7d43a3d48f44e8e01715839944d4a66c220e40ad43722adfb2bb27",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_01_lighthouse.webm",
+    "bytes": 224899,
+    "sha256": "25cd0a4c42039a689a71d0d6e518c55bca756516f93621c897ba585c354bdf4a",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_02_potter.png",
+    "bytes": 94526,
+    "sha256": "3a734298b9f50a3dba9e36d60b13b181c1fee9fe64dddb4d7a3cd89576dc9348",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_02_potter.webm",
+    "bytes": 245609,
+    "sha256": "f3e440d879d3e5d8752cffc30fc1791d6e09f435207bbf3cb4bbb45a67560177",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_03_orchard.png",
+    "bytes": 162339,
+    "sha256": "9f595502daa9a22dcf828a4e6549ce5a0b2dac673a38c329d37f61ec23a9d664",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_03_orchard.webm",
+    "bytes": 164828,
+    "sha256": "a599ff36e840bc92a54eaaefe1a1759783238e94a838f7b015b6442910c88a7e",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_04_swan.png",
+    "bytes": 106189,
+    "sha256": "c3e08a0669ff3850b62d94c96f35cd3551047e038f1759a8176089081d83843d",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_04_swan.webm",
+    "bytes": 90187,
+    "sha256": "d1736ca2d800651028f16cc7998941ef744a0666df26b30944599d71cd1a4a10",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_05_boiler.png",
+    "bytes": 205052,
+    "sha256": "6f85b1feaee8e5df206ecf6e17d2da99dfcc094f2ae555a8299ad6ed3f098ac1",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_05_boiler.webm",
+    "bytes": 221909,
+    "sha256": "2c5f287b5cc8f9e92a3f4faf8e20d5bf145e0b8dbc6f6f0e79c789334a28a676",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_06_mill.png",
+    "bytes": 70554,
+    "sha256": "1bc15e7759cf940e9155f0c4e0ed3a239e0b0ca275c1769eb1fc1c581fe73ca8",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  },
+  {
+    "name": "scene3d_06_mill.webm",
+    "bytes": 557043,
+    "sha256": "fe339ce398a87ad46bf697e1e06842ab74b4b260bb39d83132fdb0065753872b",
+    "commit": "2a5a84588282edd2db6bff2f97d63e9d8183ad73"
+  }
+]
