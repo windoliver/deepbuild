@@ -5,6 +5,7 @@ export const ENGINE = {
   sha256: 'abb7cabe99fead0bd63ce03bd8c611734b2941f9b90051e8e3b5c6691527954d',
   program: 'Godot.app/Contents/MacOS/Godot',
   cacheFolder: '.godot',
+  binaryExtensions: ['anim', 'atlastex', 'curvetex', 'dpitex', 'fontdata', 'lmbake', 'material', 'mesh', 'meshlib', 'meshtex', 'mp3str', 'multimesh', 'occ', 'oggvorbisstr', 'phymat', 'repl', 'res', 'sample', 'scn', 'shape', 'stylebox', 'tex', 'theme', 'translation'],
   selfContained: '_sc_',
   editorData: 'editor_data',
   docsCache: {

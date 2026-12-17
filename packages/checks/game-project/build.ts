@@ -6,6 +6,7 @@ import { basename, dirname, join, posix, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { CheckContext, CheckResult, Failure } from '@deepbuild/conformance';
 import { ENGINE } from './engine.ts';
+import { duplicateUids } from './uids.ts';
 
 export const KIND = 'game.build';
 
@@ -100,6 +101,9 @@ export async function build(input: BuildInput, ctx: CheckContext): Promise<Check
     const result = (outcome: CheckResult['outcome'], failures: Failure[]): CheckResult => ({
       outcome, testsRun: 1, failures, evidence: [], read: receipt.inputs.map(({ path }) => posix.join(input.project, path)), mask: null, readout: [JSON.stringify(receipt)],
     });
+
+    const duplicates = (await duplicateUids(project)).map(({ uid, owners }) => ({ uid, owners: owners.map((path) => posix.join(input.project, path)) }));
+    if (duplicates.length) return result('failed', duplicates.map(({ uid, owners }) => failure(`${owners.join(' and ')} each declare the project UID ${uid}, which only one resource may hold`, owners[0])));
 
     await mkdir(unpacked);
     const unpacking = await launch('unpack', ['/usr/bin/ditto', '-xk', engine.file, unpacked], [engine.file]);
