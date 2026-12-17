@@ -120,17 +120,17 @@ and which the base's file doesn't list yet.
 ## Twins
 
 `twins.json` maps each tag to wrong programs the proof lanes lay over the change (`scripts/proof-runs.mjs`, `twinsOf`).
-Each is the base's whole `crates/deep-scene3d-render/src/scene3d.wgsl` with the shadow lookups' bias lines changed (the
-switch lives in the test harness only; the product has no option for it):
+Each is a `lines.json` laid over today's shader files in `crates/deep-scene3d-render/src/` (`scene3d.wgsl`,
+`sun_plane.wgsl` and `local_lit.wgsl`) that changes only the shadow lookups' bias lines (`twins/README.md`; the switch
+lives in the test harness only; the product has no option for it):
 
 | Twin | The wrong program | Tags |
 |---|---|---|
 | `no-bias` | `cascade_lit` looks up at `world` (no bias toward the sun, no normal offset on curved faces) and compares at `t.z` (no `1e-4`); `local_lit` looks up at `world` with `bias = 0.0` | AC1, AC3 |
 | `two-metre-bias` | `cascade_lit` looks up at `world + toward_sun × 2 m`, compared at `t.z`; `local_lit` at `world − ray × 2 m` (2 m toward the light), `bias = 0.0` | AC2, AC4 |
 
-The soft-shadow paths (`cascade_pcss`, PCSS in `local_lit`) and `tiles.wgsl` are left alone: no fixture draws them. Being
-the base's whole file, a twin laid over a change that also edits the shader's bindings elsewhere may not build, which
-the lanes read as BLOCKED, never as a pass.
+The soft-shadow paths (`cascade_pcss`, PCSS in `local_lit`) and `tiles.wgsl` are left alone: no fixture draws them. A
+twin whose lines no longer match the change's shader reads as BLOCKED, never as a pass.
 
 ## What was run
 
