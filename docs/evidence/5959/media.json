@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-logic-game.png",
+    "bytes": 15991,
+    "sha256": "d0c70c330b2e9225fe8e4dd84ab765f1eb3e9c7c97b008e98c64512a6880e6f4",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  },
+  {
+    "name": "after-shell-game.png",
+    "bytes": 23288,
+    "sha256": "d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  },
+  {
+    "name": "before-logic-game.png",
+    "bytes": 15991,
+    "sha256": "97aab24d3c9ccb94368c5953dfbce4f4c34fd7541e252dcf3b0d3ff5c112ceb8",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  },
+  {
+    "name": "before-shell-game.png",
+    "bytes": 23288,
+    "sha256": "d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  }
+]
