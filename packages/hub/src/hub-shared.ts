@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { availableParallelism, loadavg } from 'node:os';
@@ -120,10 +120,14 @@ export const PROMPT_PLACE_MS = 3000;
 
 /** The cores the check slots are half of: this machine's, or DEEP_HUB_TEST_CORES's, which only tests set (#965). */
 export const CORES = Number(process.env.DEEP_HUB_TEST_CORES) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_CORES)) : availableParallelism();
-export async function performanceCores(): Promise<number> {
+export function performanceCores(): number {
   if (Number(process.env.DEEP_HUB_TEST_CORES) > 0 || process.platform !== 'darwin') return CORES;
-  const read = await new Promise<number>((done) => execFile('sysctl', ['-n', 'hw.perflevel0.physicalcpu'], (error, out) => done(error ? NaN : Number(String(out).trim()))));
-  return read > 0 ? read : CORES;
+  try {
+    const read = Number(execFileSync('sysctl', ['-n', 'hw.perflevel0.physicalcpu'], { encoding: 'utf8' }).trim());
+    return read > 0 ? read : CORES;
+  } catch {
+    return CORES;
+  }
 }
 /** The `mem` pool's size in MB, DEEP_HUB_TEST_MEM_MB's, which only tests set (#3220); this machine's memory less what it keeps without it. */
 export const TEST_MEM_MB = Number(process.env.DEEP_HUB_TEST_MEM_MB) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_MEM_MB)) : undefined;

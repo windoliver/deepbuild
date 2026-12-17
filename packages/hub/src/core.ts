@@ -96,7 +96,7 @@ import { Variants, variantSealer } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
 
-import { replicaLease, Replicas } from './drive.js';
+import { Replicas, REPLICA_LEASE } from './drive.js';
 import { plantedKeeps, plantedStatusClaim, plantedStop } from './plant.js';
 import type { ReadingCode } from './reading-codes.js';
 import { draftedPools, entryMemory, HeavyQueue, JobPool, poolTokens } from './heavy.js';
@@ -761,8 +761,8 @@ export class Core {
     for (const kind of this.providers.environment.leaseKinds) await leases.declare('env-local', kind, [port, compose].find((k) => k.kind === kind.name)?.free);
     // deep_drive's replicas (#124): a replica's process ends with the hub that started it, whose pipe was its stdin,
     // so a replica lease an earlier hub left is released.
-    await leases.declare('core', await replicaLease());
-    for (const v of await leases.leases()) if (v.lease.resource.kind === 'replica') await leases.release(v.lease.id, []);
+    await leases.declare('core', REPLICA_LEASE);
+    for (const v of await leases.leases()) if (v.lease.resource.kind === REPLICA_LEASE.name) await leases.release(v.lease.id, []);
     this.beats.start('leases', 1000, () => leases.tick());
     // Heavy commands' kinds beside cpu.slot (#1015): browsers and stacks as pools drafted from the machine; the GPU
     // is env-local's, shared or exclusive.
@@ -929,7 +929,7 @@ export class Core {
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
-      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => (call.call === 'replicas' ? this.replicas.play(call) : this.play(call)), decode: async (path, out) => (await import('./canvas.js')).decodeFrames(path, out), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
+      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), decode: async (path, out) => (await import('./canvas.js')).decodeFrames(path, out), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
       // Nothing in the hub records its source calls, so it keeps no answer (#2650).
       recording: false });
     this.jobKinds = new Jobs({

@@ -26,16 +26,11 @@ import type { Bot, Outcome, Play, PlayAnswer, PlayRun, PlaytestInput, Span } fro
 const AT_ONCE = 2;
 
 type Replicas = (want: number) => Promise<unknown>;
-const GRANT_ASKED_AGAIN_MS = 1000;
-
 async function grantOf(replicas: Replicas, want: number): Promise<{ at_once: number; why: string }> {
-  for (;;) {
-    const got = (await replicas(want).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }))) as { at_once?: unknown; why?: unknown } | null | undefined;
-    const n = got?.at_once;
-    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) return { at_once: AT_ONCE, why: `the replica lease gave no count (${JSON.stringify(got).slice(0, 200)}): ${AT_ONCE} at a time` };
-    if (n >= 1) return { at_once: n, why: String(got?.why ?? 'the replica lease gave no reason') };
-    await new Promise((asked) => setTimeout(asked, GRANT_ASKED_AGAIN_MS));
-  }
+  const got = (await replicas(want).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }))) as { at_once?: unknown; why?: unknown } | null | undefined;
+  const n = got?.at_once;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) return { at_once: AT_ONCE, why: `the replica lease gave no count (${JSON.stringify(got).slice(0, 200)}): ${AT_ONCE} at a time` };
+  return { at_once: n, why: String(got?.why ?? 'the replica lease gave no reason') };
 }
 
 /** Run i's seed: hash(the check's seed, i), the first 8 bytes of SHA-256(seed as u64 LE, i as u32 LE) big-endian, shifted right 11 bits to stay a JSON-safe integer. */

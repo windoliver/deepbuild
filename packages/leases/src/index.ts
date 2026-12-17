@@ -14,6 +14,7 @@ import { validate } from '@deepbuild/contracts';
 import { readSince, ulid, type Connection, type Event, type EventInput, type RecordStore } from '@deepbuild/record';
 import { ulidTime } from '@deepbuild/record/ids';
 
+export { Turns } from './turns.js';
 /** lease.kind@1: a resource kind, as data a plug-in's manifest (or the core) declares. */
 export interface LeaseKind {
   name: string;
@@ -63,7 +64,7 @@ export type Plant =
   | 'ignores-mode' | 'pool-as-exact-key' | 'pool-ignores-n' | 'any-match-form' | 'redeclare-replaces' | 'fixed-kinds'
   | 'releases-at-expiry' | 'ignores-cooldown' | 'ignores-cap' | 'checks-held-mode-only' | 'await-before-append'
   | 'pid-only-liveness' | 'host-blind' | 'pool-across-hosts' | 'fills-every-slot'
-  | 'counts-holders' | 'queues-past-size' | 'one-kind-at-a-time' | 'fold-drops-units';
+  | 'counts-holders' | 'queues-past-size' | 'one-kind-at-a-time' | 'fold-drops-units' | 'lease-grants-one-session-every-replica';
 export interface LeasesOptions {
   /** Grants, stale marks and releases are appended here as `core`; holders' ends and the supervisor's proofs are read from it. */
   record: RecordStore;
@@ -349,6 +350,9 @@ class Table implements LeaseTable {
     if (this.plant === 'one-kind-at-a-time') return this.oneAtATime(caller, asks, kinds);
     // The planted wrong program of #3218's AC3: an ask past its pool's size waits for room that never comes.
     while (this.plant === 'queues-past-size' && asks.some((ask, i) => (ask.units ?? 1) > (kinds[i]!.n ?? Infinity))) await new Promise((r) => setTimeout(r, 250).unref());
+    const owner = this.plant === 'lease-grants-one-session-every-replica' && asks.some((ask) => ask.resource.kind === 'replica')
+      ? [...this.held.values()].find((h) => h.lease.resource.kind === 'replica' && h.lease.holder !== caller.holder) : undefined;
+    if (owner) return { status: 'refused', reason: 'taken', holders: [owner.lease], message: `${owner.lease.holder} holds every replica`, resource: asks[0]!.resource };
     return this.grant(caller, asks, kinds);
   }
 

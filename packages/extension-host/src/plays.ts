@@ -1,7 +1,8 @@
 // The plays a running check's `deep.canvas.play` may make (Check input: extension reads, #184): what its input gives,
 // the plays it made, (#832) what a catalog.dominance check's pairs take and what a pass of it must have played, and
 // (#1047) where each play started, so a pass whose run started anywhere but where its input gives is refused.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { Turns, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import type { CheckResult } from '@deepbuild/conformance';
 import { isPlain } from './host-shared.js';
 
@@ -137,8 +138,28 @@ export function replicaOf(replica: Replica | undefined): Replica {
   if (!replica) throw Error('deep.canvas: this hub has no replica');
   return replica;
 }
-export function replicasFor(replica: Replica | undefined, running: unknown, want: unknown): Promise<Record<string, unknown>> {
+const turnsByTable = new WeakMap<LeaseTable, Turns>();
+const poolOf = (kinds: readonly LeaseKind[], name: string): number => Number(/^pool\((\d+)\)$/.exec(kinds.find((k) => k.name === name)?.match ?? '')?.[1]);
+
+export async function replicasFor(table: LeaseTable | undefined, running: unknown, want: unknown, checks: number): Promise<{ at_once: number; why: string }> {
   if (!running) throw Error('deep.canvas.replicas: only a running check asks for replicas');
   if (!Number.isSafeInteger(want) || (want as number) < 1) throw Error(`deep.canvas.replicas takes the count of runs to play, at least 1, not ${String(want)}`);
-  return replicaOf(replica)({ call: 'replicas', want, session: (running as { holder?: string }).holder });
+  const kinds = table ? await table.kinds() : [];
+  const n = poolOf(kinds, 'replica');
+  if (!(n >= 1)) throw Error('deep.canvas.replicas: this hub declares no replica lease');
+  const share = Math.max(1, Math.floor(n / Math.max(1, checks)));
+  const cores = kinds.find((k) => k.name === 'cpu.slot')?.cap;
+  return { at_once: Math.min(want as number, share), why: `the replica lease allows ${n} at once on this host's ${String(cores)} cores and ${String(poolOf(kinds, 'mem'))} MB of memory${checks > 1 ? `, ${share} each for the ${checks} checks running` : ''}` };
+}
+
+export async function inTurn<T>(table: LeaseTable | undefined, holder: string, play: (lease?: string) => Promise<T>): Promise<T> {
+  if (!table || !(poolOf(await table.kinds(), 'replica') >= 1)) return play();
+  let turns = turnsByTable.get(table);
+  if (!turns) turnsByTable.set(table, turns = new Turns(() => table, 'replica'));
+  const lease = await turns.take(holder, `play:${randomUUID()}`);
+  try {
+    return await play(lease);
+  } finally {
+    await turns.give(lease);
+  }
 }
