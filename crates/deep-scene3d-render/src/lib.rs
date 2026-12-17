@@ -60,6 +60,7 @@ pub mod history;
 mod images;
 pub mod inset;
 mod inset_views;
+mod kept_items;
 mod kept;
 mod lanes;
 mod lend;
@@ -5969,64 +5970,6 @@ impl Renderer {
             }
         }
         rows
-    }
-
-    /// Which whole solids each pass drew, by ID, read once the frame has drawn (#1637): a culled
-    /// set of items as its list kept them, every other set's solids whole. The camera's passes
-    /// are `view`, the key light's map `key`, cascade k `cascade<k>`, and each probe's capture
-    /// `probe:<id>`, which sees every solid. Nothing a frame draws reads this.
-    pub fn read_kept_items(&self, device: &Device) -> Vec<(String, Vec<String>)> {
-        let hidden = self.hidden_from_camera(device);
-        let mut views: Vec<usize> = vec![cull::CAMERA];
-        if self.shadow.clip.is_some() {
-            views.push(cull::KEY_MAP);
-        }
-        views.extend((0..self.cascaded.list.len()).map(|i| cull::CASCADES + i));
-        let mut out: Vec<(String, Vec<String>)> =
-            views.iter().map(|k| (view_name(*k), Vec::new())).collect();
-        let mut seen = Vec::new();
-        for id in &self.order {
-            let Some(batch) = self.batches.get(id) else {
-                continue;
-            };
-            let sets = batch
-                .solids
-                .iter()
-                .map(|s| (s, false))
-                .chain(batch.casters.iter().map(|s| (s, true)));
-            for ((key, set), caster) in sets {
-                if set.cull.is_some() && key.3 != 0 {
-                    continue;
-                }
-                let owners = &set.owners[..set.count.min(set.owners.len())];
-                seen.extend(owners.iter().cloned());
-                for (slot, k) in views.iter().enumerate() {
-                    // A caster set draws only into the shadow maps.
-                    let drawn: Vec<String> =
-                        match set.cull.as_ref().and_then(|c| c.views[*k].as_ref()) {
-                            _ if caster && *k == cull::CAMERA => Vec::new(),
-                            Some(view) => read_list(device, view)
-                                .iter()
-                                .filter_map(|r| owners.get(*r as usize).cloned())
-                                .collect(),
-                            None => owners.to_vec(),
-                        };
-                    out[slot].1.extend(drawn);
-                }
-            }
-            let clear = &batch.clear.owners[..batch.clear.count.min(batch.clear.owners.len())];
-            seen.extend(clear.iter().cloned());
-            out[0].1.extend(clear.iter().cloned());
-        }
-        for probe in &self.probe_ids {
-            let kept = seen
-                .iter()
-                .filter(|o| !hidden.contains(*o))
-                .cloned()
-                .collect();
-            out.push((format!("probe:{probe}"), kept));
-        }
-        out
     }
 
     /// Whether the geometry pass draws a set from the rows a cull kept (#3507).
