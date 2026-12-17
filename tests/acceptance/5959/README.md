@@ -72,6 +72,9 @@ hour, which each test sets itself. It has no `lane.json`: each run has its own b
 runs with `--autoplay-policy=no-user-gesture-required`, so a page may sound with no gesture, and with `--mute-audio`, which
 silences the Mac's output and leaves the mix as it is.
 
+`BASE-FAILURE.txt` is the one run on the base commit. A line of the fixture that draws the star changed after it, and the run of
+`shown.test.ts` asked for then got no grant, so AC6's picture of the logic game has not been taken with that line.
+
 ## The taste call
 
 AC6's pictures are of the page 2 s into its clock after the player is ready. The test gives that page `performance.now` and
