@@ -9,7 +9,7 @@
     "pause.png": "63c8a7534ad51c5e9f77f587c7b41acf2e3a9604cd7fc3190f31915ee3dfbfcd",
     "level-select.png": "d0aabc7c6402651865ec2ad98f8689839adced9b5388377f583ee2d7ea74560d"
   },
-  "note": "Read from the three PNGs at 1280 x 720. Each screen draws its own heading, its controls with their words centered, and its prompt as the last device's key: Enter on the title and the level select, Esc on the pause screen. Level 2's control draws at the same strength as level 1's, so it reads as open. No control shows focus because no key has been pressed on these screens since they opened, which is the shell's rule. The one-pixel blue line around the picture is the browser's own focus outline on the canvas.",
+  "note": "Read from the three PNGs at 1280 x 720. Each screen draws its own heading, its controls with their words centered, and its prompt as the last device's key: Enter on the title and the level select, Esc on the pause screen. The picture alone doesn't show that level 2 is open: the fixture's level select draws a locked level like an open one, since drawing the lock is the screen document's part, and the run's rows say both levels are unlocked in it. No control shows focus because no key has been pressed on these screens since they opened, which is the shell's rule; a ring draws around the focused control after the first one, seen in further pictures on the PR. The one-pixel blue line around the picture is the browser's own focus outline on the canvas.",
   "maker": {
     "agent": {
       "model": "claude-opus-5-5",
