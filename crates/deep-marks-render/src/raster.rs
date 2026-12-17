@@ -986,6 +986,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     let mut frame =
         scene::frame_planted(&req.doc, &items, (palette, ty), &record, zoom, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
+    crate::whole::fills(&mut frame, zoom, req.antialias);
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
     let marks =
@@ -1013,7 +1014,6 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             },
         );
         ctx.set_transform(Affine::scale(zoom));
-        // #399: a frame drawn without antialiasing paints a pixel whole or not at all.
         if !req.antialias {
             ctx.set_aliasing_threshold(Some(127));
         }

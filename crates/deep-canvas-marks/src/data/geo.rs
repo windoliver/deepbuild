@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use deep_canvas_geo::chain::chained;
 use deep_canvas_geo::layer::{self, Sheet, Side, Stroke};
 use deep_canvas_geo::line::{traced, Follows};
 use deep_canvas_geo::map::SCALE;
@@ -150,8 +151,21 @@ impl Lines<'_> {
     }
 }
 
+pub fn restored(item: &mut Value, written: &Value) {
+    if deep_canvas_geo::map::is_map(written) {
+        item["kind"] = written["kind"].clone();
+    }
+}
+
 pub fn is_regions(item: &Value) -> bool {
     item["kind"] == "marks@1" && item["params"]["mark"] == MARK
+}
+
+pub(super) fn only_maps_read(scale: &str, items: &Map<String, Value>) -> bool {
+    let mut readers = (items.values())
+        .filter(|item| item["params"]["encode"]["role"]["scale"] == scale)
+        .peekable();
+    readers.peek().is_some() && readers.all(is_regions)
 }
 
 pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a str> {
@@ -426,7 +440,7 @@ pub(super) fn regions(
         );
     }
     let mut pens: Vec<(bool, usize)> = vec![(true, 0)];
-    pens.extend((0..drawn.borders.len()).map(|k| (false, k)));
+    pens.extend((0..drawn.borders.len()).rev().map(|k| (false, k)));
     for (ghost, border) in pens {
         let mut held = (drawn.strokes.iter())
             .filter(|s| s.ghost == ghost && (ghost || s.border == border))
@@ -444,10 +458,17 @@ pub(super) fn regions(
         };
         let pen = pen(paint, palette, &at)?;
         let mut verbs = Vec::new();
-        for line in held.flat_map(|s| &sheet.arcs[s.arc]) {
-            match &pen.dash {
-                None => moved(line, by, false, &mut verbs),
-                Some(dash) => {
+        let lines: Vec<&[[f64; 2]]> = (held.flat_map(|s| &sheet.arcs[s.arc]))
+            .map(Vec::as_slice)
+            .collect();
+        match &pen.dash {
+            None => {
+                for chain in chained(&lines) {
+                    moved(&chain.points, by, chain.closed, &mut verbs);
+                }
+            }
+            Some(dash) => {
+                for line in lines {
                     let placed: Vec<[f64; 2]> =
                         line.iter().map(|p| [p[0] + by[0], p[1] + by[1]]).collect();
                     let d = dashed(&placed, &how.dash(dash), &format!("{at}/stroke/dash"))?;
@@ -624,6 +645,18 @@ pub fn load(
         }
     }
     Ok(())
+}
+
+pub fn unread(doc: &Value) -> bool {
+    let held = |items: Option<&Value>| items.and_then(Value::as_object).is_some_and(names_shapes);
+    let items = doc.get("items").and_then(Value::as_object);
+    let mut insets =
+        (items.into_iter().flat_map(Map::values)).map(|i| i.pointer("/params/content"));
+    held(doc.get("items")) || insets.any(held)
+}
+
+fn names_shapes(items: &Map<String, Value>) -> bool {
+    (items.values()).any(|item| is_regions(item) && item["params"]["shapes"].is_string())
 }
 
 pub fn inlined(

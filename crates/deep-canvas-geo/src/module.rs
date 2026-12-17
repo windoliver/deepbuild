@@ -58,10 +58,10 @@ fn projection() -> Entry {
             major: 1,
             minor: 0,
             params: vec![
-                shaped("kind", "geo.projection@1 entry", ""),
+                shaped("kind", "name (a geo.projection@1 entry)", ""),
                 shaped("center", "[lon, lat]", "deg"),
                 shaped("parallels", "[deg, deg]", "deg"),
-                shaped("scale", "u per km", ""),
+                shaped("scale", "f64 (u a km)", ""),
                 param(
                     "placement",
                     ParamType::Json(
@@ -109,6 +109,18 @@ fn fixture(id: &str, params: Value) -> Value {
     }})
 }
 
+fn torn() -> (Value, Vec<u8>) {
+    let bytes = b"regions torn from their arcs".to_vec();
+    let sha = deep_canvas::canon::sha256_hex(&bytes);
+    let params = json!({"kind": "equirectangular", "center": [110, 34], "scale": 0.5});
+    let mut doc = fixture("geo-torn-shapes", params);
+    doc["assets"] = json!({"land": {"sha256": sha, "license": "CC0-1.0"}});
+    doc["description"] = json!("A map whose shapes file isn't one.");
+    doc["items"]["cities"]["params"] = json!({"mark": "regions", "shapes": "land",
+        "borders": [{"by": "key", "paint": {"stroke": {"role": "ink", "width": 1}}}]});
+    (doc, bytes)
+}
+
 fn register(r: &mut Registrar) {
     r.kind(projection(), &[], "")
         .closes(
@@ -119,6 +131,7 @@ fn register(r: &mut Registrar) {
                 "a projected inset lands a flat map on any surface",
             ),
         )
+        .drawn(Value::clone)
         .described(
             "where longitude and latitude land: one projection a map's marks, lines and regions read",
         );
@@ -149,7 +162,7 @@ fn register(r: &mut Registrar) {
         None,
     )
     .sidecar(
-        json!({"checks": [{"kind": "document.validate"}], "oracles": ["analytic"], "codes": []}),
+        json!({"checks": [{"kind": "document.validate"}], "oracles": ["analytic"], "codes": ["unknown_kind"]}),
     );
     r.fixture(
         "geo-flat-cone",
@@ -160,5 +173,10 @@ fn register(r: &mut Registrar) {
         None,
     )
     .planted()
-    .sidecar(json!({"codes": [NO_PROJECTION], "checks": [{"kind": "document.validate"}]}));
+    .sidecar(json!({"codes": [NO_PROJECTION, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
+    let (torn, bytes) = torn();
+    r.fixture("geo-torn-shapes", torn, None)
+        .planted()
+        .fixture_assets(vec![bytes])
+        .sidecar(json!({"codes": [BAD_SHAPES, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
 }

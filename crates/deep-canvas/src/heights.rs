@@ -287,9 +287,10 @@ impl Heights {
     /// outside the plate.
     pub fn height(&self, x: f64, z: f64) -> Option<f64> {
         let (c, r) = self.cell_at(x, z)?;
+        let (u, v) = self.grid(x, z);
+        let far = (u - c as f64) + (v - r as f64) > 1.0;
         let tris = self.cell(c, r, false);
-        let (y0, in0) = over(&tris[0], x, z);
-        Some(if in0 { y0 } else { over(&tris[1], x, z).0 })
+        Some(over(&tris[usize::from(far)], x, z).0)
     }
 
     /// Its world bounds: the plate's rectangle from its lowest sample to its highest.

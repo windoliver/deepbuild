@@ -70,7 +70,9 @@ const DISTANCES = [
   [[12.5, -40, 12.5, -40], 0],
 ];
 const BEARINGS = [[[0, 0, 0, 10], 0], [[0, 0, 10, 0], 90], [[0, 0, 0, -10], 180], [[0, 0, -10, 0], 270]];
-const stored = (name, rows, at) => rows.map(([place], i) => `    (f64.store (i32.const ${at + 8 * i}) (call $${name} ${place.map((v) => `(f64.const ${v})`).join(' ')}))`).join('\n');
+const WITHIN = 1e-9;
+const given = (place) => place.map((v) => `(f64.const ${v})`).join(' ');
+const holds = (name, rows, at) => rows.map(([place, want], i) => `    (f64.store (i32.const ${at + 8 * i}) (f64.convert_i32_u (f64.le (f64.abs (f64.sub (call $${name} ${given(place)}) (f64.const ${want}))) (f64.const ${WITHIN}))))`).join('\n');
 const text = `(module
   (import "env" "__linear_memory" (memory 1 1))
   (import "lib:geo.sphere" "geo_km" (func $km (param f64 f64 f64 f64) (result f64)))
@@ -79,8 +81,8 @@ const text = `(module
   (global (export "writes_at") i32 (i32.const ${WRITES_AT}))
   (func (export "init") (param $seed i64))
   (func (export "step") (param $k i64)
-${stored('bearing', BEARINGS, WRITES_AT)}
-${stored('km', DISTANCES, WRITES_AT + 8 * BEARINGS.length)})
+${holds('bearing', BEARINGS, WRITES_AT)}
+${holds('km', DISTANCES, WRITES_AT + 8 * BEARINGS.length)})
   (data (i32.const 8192) "\\00"))
 `;
 writeFileSync(join(OUT, 'src', 'measured.wat'), text);
@@ -94,8 +96,8 @@ const fixture = put('fixtures/measured.json', Buffer.from(`${JSON.stringify({
     params: { program, step_rate: 1, writes: { bearing: doubles(BEARINGS), km: doubles(DISTANCES) }, links: [{ name: REF, asset }] },
   },
   track: [], steps: 1,
-  expect: { arrays: { 0: { bearing: BEARINGS.map((row) => row[1]), km: DISTANCES.map((row) => row[1]) } }, tolerance: { abs: 1e-9, rel: 0 } },
-  answer: 'On a sphere of radius 6,371.0088 km a quarter of the equator is π/2 radii, half of it π radii, one degree of a meridian π/180 radii, and a place is 0 km from itself. Seen from (0°, 0°), a place due north bears 0°, east 90°, south 180° and west 270°.',
+  expect: { arrays: { 0: { bearing: BEARINGS.map(() => 1), km: DISTANCES.map(() => 1) } } },
+  answer: 'Each row is 1 where the library is within 1e-9 of its closed form, in km or degrees. On a sphere of radius 6,371.0088 km a quarter of the equator is π/2 radii, half of it π radii, one degree of a meridian π/180 radii, and a place is 0 km from itself. Seen from (0°, 0°), a place due north bears 0°, east 90°, south 180° and west 270°.',
 }, null, 2)}\n`));
 
 writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify({

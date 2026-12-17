@@ -19,7 +19,7 @@
         "geo_bearing"
       ],
       "fixtures": [
-        "48bc23a5b6f96f353e1f275891cb9783203a342fe34c90f088b3c2e7630aa227"
+        "c9fb9b34c7f6d66f2850bb0d3cb3160f39bb6881035752e6ceb80c3ec5fe6005"
       ]
     }
   },
@@ -31,13 +31,13 @@
     },
     {
       "path": "objects/measured.wasm",
-      "sha256": "617e765317b0dc97b12b32bc249dd82c8d1e79e66488a54f071eac7e47e15a61",
-      "size": 660
+      "sha256": "0e412b0c8110211528f1f4d683acd04e55d2f49a958657085e34cfd6c2fb7984",
+      "size": 836
     },
     {
       "path": "fixtures/measured.json",
-      "sha256": "48bc23a5b6f96f353e1f275891cb9783203a342fe34c90f088b3c2e7630aa227",
-      "size": 1180
+      "sha256": "c9fb9b34c7f6d66f2850bb0d3cb3160f39bb6881035752e6ceb80c3ec5fe6005",
+      "size": 1150
     }
   ]
 }

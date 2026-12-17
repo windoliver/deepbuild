@@ -247,8 +247,10 @@ impl Hub<'_> {
         let placed = geo
             .zip(value.get("geo").and_then(pair))
             .and_then(|(map, at)| crate::spatial::regions::place(form, map, at, self.now, flat));
-        let named = jumps(form).into_iter().filter(|jump| jump.to == control);
+        let retargets = geo.is_none() || value["phase"] != "release";
+        let named = jumps(form).into_iter();
         let to: Vec<([f64; 3], f64)> = named
+            .filter(|jump| retargets && jump.to == control)
             .filter_map(|jump| Some((placed.or_else(|| jump.point(value, flat))?, jump.ease)))
             .collect();
         for (point, ease) in to {

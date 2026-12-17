@@ -1,5 +1,8 @@
 use super::*;
 
+mod enlarged;
+use enlarged::{closer, enlarged};
+
 pub(super) fn placed(
     ctx: &ItemCtx<'_>,
     id: &String,
@@ -129,7 +132,7 @@ pub(super) fn placed(
         // overlay frame and a view overlay, and an inset draws in scene3d's frame (#506).
         "mask@1" | "matte@1" | "group@1" | "camera@1" | "graph@1" | "salience@1" | "sheet@1"
         | "axes3d@1" | "logic@1" | "score.music@1" | "overlay.text@1" | "overlay.controls@1"
-        | "overlay.frame@1" | "overlay.view@1" | "inset@1" => return Ok(None),
+        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" => return Ok(None),
         "star@1" => {
             let p = |k: &str| num(params.get(k));
             let star = Star {
@@ -312,15 +315,18 @@ pub(super) fn placed(
             crate::atlas::marks(id, params, &rows, pos, ctx.planted)?
         }
         "marks@1" => {
-            let drawing = data::mapped_set(
+            let grown = data::geo::map_of(item, ctx.items)
+                .filter(|_| place.scale != [1.0, 1.0])
+                .map(|_| place.upright());
+            let mut drawing = data::mapped_set(
                 (id, item, ctx.items),
                 ctx.palette,
-                pos,
+                grown.map_or(pos, |_| [0.0, 0.0]),
                 ctx.row_readings
                     .get(id.as_str())
                     .unwrap_or(&data::BoundRows::new()),
                 data::geo::How {
-                    bucket: ctx.bucket,
+                    bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
                     wrong: match ctx.planted {
                         Planted::Geo(wrong) => Some(wrong),
                         _ => None,
@@ -328,6 +334,10 @@ pub(super) fn placed(
                     sheet: None,
                 },
             )?;
+            if let Some(place) = grown {
+                let marks = drawing.marks.into_iter();
+                drawing.marks = marks.map(|mark| enlarged(mark, &place)).collect();
+            }
             fades = drawing.fades;
             drawing.marks
         }

@@ -88,6 +88,7 @@
     "export/export-status",
     "geo/geo-cities",
     "geo/geo-flat-cone",
+    "geo/geo-torn-shapes",
     "graph/fixed-blocks",
     "graph/flows",
     "graph/layered",

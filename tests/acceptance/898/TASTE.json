@@ -1,0 +1,28 @@
+{
+  "issue": 898,
+  "criterion": "#898.c73eeb4c",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-17T10:29:03Z",
+  "screenshots": {
+    "great-circle.png": "5f36bce5f6fd33d92134fd30f6f0aba1662e2b3724834e2d3ca8fce6fbb51217",
+    "squares-0.125x.png": "1b42a82b44cbe92599999f161893273f3e0ce6e4b4108c7e80a02c2b45cbf031",
+    "squares-0.25x.png": "5a80a20a5eacd4d32db33d994c639b944d2ea9557d115772fa4fecd63e26970e",
+    "squares-0.5x.png": "df8fc34bce5b0969f3551fe354f8f9d6a02bcfbe8172e1c5b8d8836cade025e2",
+    "squares-1x.png": "a460ba4d3a4822ca5822e885b8694e9fa33c43189febf666255ca4a217dd175e",
+    "squares-2x.png": "960376c7ca2e190068b3f50d1d78eb2aaac2c769a40f35aca3ee78af0c81c7a4",
+    "squares-4x.png": "fd72e846b9223d43c60d290bfd88d1f9fb632e0d53a064151f510868945d5dba",
+    "squares-8x.png": "989278e51f568d6bfa4299b0d64b51321919b87f290f4e0d5bf6d5a612aacb59",
+    "squares-16x.png": "2244653009b85b50e0519c13fd46463073d601f9bd25a8c6787db10d2dd7c05e",
+    "grid-period-1.png": "708bc95e982698ed1054a8d95302666ec6600a75883252da19965b3c5df423a3",
+    "grid-period-2.png": "5cf3a935025cbe026d36c1f7136a0893c0b65ac1effdbdf67d99588f6a830e3a",
+    "sphere.png": "857756def421387414507223afbba2188166156ef19bf16d1f0e9817b3fd8df1"
+  },
+  "note": "Looked at each, the eight squares also side by side and enlarged. great-circle.png: one thin line between two ends at the same height, bowed upward, smooth, with nothing else on the page. squares-0.125x.png to squares-16x.png: a blue and a yellow square in one black outline; the jagged edge between them is one black stroke, no white shows between the fills at any zoom, and from 1x up its teeth keep the same shape (at 0.125x the whole picture is 12 px across, so the stroke is only a darker column). grid-period-1.png: three blue provinces left of six yellow ones, one thick black border between the two colors and around the whole, thin gray lines between provinces of one color. grid-period-2.png: the center is blue, the thick border now runs around its other three sides, and its old left side is the one red line, with the gray province border over it. sphere.png: blue and orange cells alternate around a lit globe, edges curve with it, neighbors meet with no gap, and the open top shows the far inside. The issue doesn't ask for a map at the poles, and the cells stop short of them.",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  }
+}

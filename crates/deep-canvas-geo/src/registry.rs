@@ -193,7 +193,7 @@ pub fn registry() -> RegistryDef {
     )
     .rule(
         "round_trips",
-        "a projection whose inverse misses a seeded point of its domain by more than 1e-9°",
+        "a projection whose inverse misses a seeded point of its domain by more than 1e-9°, as the planted inverse_off does",
         round_trips,
     )
     .planted("inverse_off", off)

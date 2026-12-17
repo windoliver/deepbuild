@@ -384,11 +384,9 @@ fn doc(value: Option<&Value>) -> Option<Map<String, Value>> {
 /// module's), R1's mark sets, axes and scales (the data module's) and `graph@1` (the graph
 /// module's since #494, laid out and routed in `graphs`).
 fn drawn_here(kind: &Value) -> bool {
+    const KINDS: &str = "vector marks axis scale tiles.terrain graph sources projection";
     let name = kind.as_str().and_then(|k| k.split('@').next());
-    matches!(
-        name,
-        Some("vector" | "marks" | "axis" | "scale" | "tiles.terrain" | "graph" | "sources")
-    )
+    name.is_some_and(|name| KINDS.split(' ').any(|kind| kind == name))
 }
 
 /// Each imported `vector@1` item by ID (#398).
@@ -437,8 +435,8 @@ fn check(
         .issues
         .into_iter()
         .filter(|i| {
-            let effects = i.path == "requires/modules/effects";
-            !(i.code == "module_missing" && (drawn_here(&i.actual) || effects))
+            let own = i.path == "requires/modules/effects" || i.path == "requires/modules/geo";
+            !(i.code == "module_missing" && (drawn_here(&i.actual) || own))
         })
         .collect();
     // #467: each terrain recipe expands here into its mark set, its choice fixed by its seed.
@@ -1488,6 +1486,7 @@ mod strips;
 mod terrain;
 #[cfg(target_os = "macos")]
 mod video;
+mod whole;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
 use look_answer::{look_answer, under_more_contrast};
 

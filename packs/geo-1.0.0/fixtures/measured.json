@@ -3,7 +3,7 @@
   "item": {
     "kind": "logic@1",
     "params": {
-      "program": "617e765317b0dc97b12b32bc249dd82c8d1e79e66488a54f071eac7e47e15a61",
+      "program": "0e412b0c8110211528f1f4d683acd04e55d2f49a958657085e34cfd6c2fb7984",
       "step_rate": 1,
       "writes": {
         "bearing": {
@@ -29,23 +29,19 @@
     "arrays": {
       "0": {
         "bearing": [
-          0,
-          90,
-          180,
-          270
+          1,
+          1,
+          1,
+          1
         ],
         "km": [
-          10007.557221017962,
-          20015.114442035923,
-          111.1950802335329,
-          0
+          1,
+          1,
+          1,
+          1
         ]
       }
-    },
-    "tolerance": {
-      "abs": 1e-9,
-      "rel": 0
     }
   },
-  "answer": "On a sphere of radius 6,371.0088 km a quarter of the equator is π/2 radii, half of it π radii, one degree of a meridian π/180 radii, and a place is 0 km from itself. Seen from (0°, 0°), a place due north bears 0°, east 90°, south 180° and west 270°."
+  "answer": "Each row is 1 where the library is within 1e-9 of its closed form, in km or degrees. On a sphere of radius 6,371.0088 km a quarter of the equator is π/2 radii, half of it π radii, one degree of a meridian π/180 radii, and a place is 0 km from itself. Seen from (0°, 0°), a place due north bears 0°, east 90°, south 180° and west 270°."
 }

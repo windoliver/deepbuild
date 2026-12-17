@@ -616,6 +616,15 @@ pub(crate) fn inset_content<'a>(
         map.to_string(),
         json!({"kind": KIND, "order": "a0", "params": params, "at": {"pos": [x, z, 0.0]}}),
     );
+    let channels = content
+        .values()
+        .filter_map(|item| item.pointer("/params/encode")?.as_object());
+    for scale in channels.flat_map(Map::values) {
+        let named = scale.get("scale").and_then(Value::as_str);
+        if let Some((id, item)) = named.and_then(|id| Some((id, get(id)?))) {
+            out.entry(id).or_insert_with(|| item.clone());
+        }
+    }
     Some(out)
 }
 
