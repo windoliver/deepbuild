@@ -477,6 +477,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #5923: the replica's play steps a document's worlds beside its logic, its fires in and its occurrence rows out, through the driver the train job's copies step them with."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -3993,6 +3997,22 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #4285: a policy's hash and the train domain's seeds, SHA-256 as the playtest's run seeds are. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-train/Cargo.toml": {
+      "dependencies": {
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #5923: the train job's calls, which this crate builds for wasm32 with worlds handed to them."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #5923: the worlds a play steps beside its logic, the replica's driver, so a train copy steps a piece's physics.world@1 on the pinned backend as its playtests do."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #5923: the calls' JSON and the document the worlds are built from. Already in the workspace tree."
         }
       }
     },

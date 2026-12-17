@@ -7,7 +7,7 @@ const COPIES = 32;
 
 const given = JSON.parse(readFileSync(0, 'utf8'));
 const { play, reward, steps, seed } = given.params;
-const plant = process.env.DEEP_4285_PLANT;
+const plant = process.env.DEEP_4285_PLANT ?? process.env.DEEP_5923_PLANT;
 const opening = { call: 'open', piece: Buffer.from(given.inputs.piece, 'base64').toString('utf8'), play, reward, steps, seed, ...(plant ? { plant } : {}) };
 const answer = (out) => process.stdout.write(JSON.stringify(out));
 const failed = (reply) => reply.what ?? reply.code ?? JSON.stringify(reply);
@@ -35,14 +35,17 @@ if (!opened.ok) {
     let episodes = 0;
     let next = 0;
     let score = 0;
+    let episode;
     const started = performance.now();
     while (stepped < steps) {
       const epsilon = Math.max(0.05, 1 - (0.95 * stepped) / steps);
       const numbers = Array.from({ length: COPIES }, (_, c) => next + c);
-      const replies = await Promise.all(workers.map((w, j) => ask(w, { q, epsilon, episodes: numbers.filter((_, c) => c % workers.length === j) })));
+      const replies = await Promise.all(workers.map((w, j) => ask(w, { q, epsilon, episodes: numbers.filter((_, c) => c % workers.length === j), traced: [0] })));
       const bad = replies.find((r) => !r.ok);
       if (bad) throw Error(failed(bad));
       const ran = replies.flatMap((r) => r.ran).sort((a, b) => a.episode - b.episode);
+      const first = ran.find((r) => r.episode === 0);
+      if (first) episode = { number: 0, seed: first.seed, steps: first.steps, entries: first.entries, checkpoints: first.checkpoints };
       const kept = [];
       for (const r of ran) {
         if (stepped >= steps) break;
@@ -62,7 +65,7 @@ if (!opened.ok) {
     const policy = main({ call: 'policy' });
     const report = {
       reading: true, steps: stepped, episodes, copies: COPIES, cores: workers.length, seconds, steps_per_second: stepped / seconds, score,
-      machine: { arch: arch(), os: platform(), cores },
+      machine: { arch: arch(), os: platform(), cores }, episode,
     };
     answer({ outputs: { policy: policy.policy, report: Buffer.from(JSON.stringify(report)).toString('base64') } });
   } catch (e) {
