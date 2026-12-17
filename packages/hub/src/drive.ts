@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import type { LeaseKind, LeaseTable } from '@deepbuild/leases';
+import { leaseInTurn, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import { performanceCores } from './hub-shared.js';
 import { refuse, ulid, type Plant } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -177,10 +177,10 @@ export class Replicas {
     const play = replicaPlay(rest);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
-    const lease = typeof taken === 'string' ? undefined : await this.o.leases().turn('core', REPLICA_LEASE.name, `play:${id}`);
+    const lease = typeof taken === 'string' ? undefined : await leaseInTurn(this.o.leases(), { holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` });
     const slot = [...Array(this.slots.size + 1).keys()].find((i) => !this.slots.has(i))!;
     this.slots.add(slot);
-    if (this.o.plant === 'replica-index-seed' && typeof play.seed === 'number') play.seed = play.seed + slot;
+    if ((this.o.plant === 'replica-index-seed' || this.o.plant === 'run-seeds-from-replica-index') && typeof play.seed === 'number') play.seed = play.seed + slot;
     try {
       const out = join(this.o.folder, id);
       mkdirSync(out, { recursive: true });

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openRecord, type RecordStore } from '@deepbuild/record';
-import { openLeases, type LeaseTable } from '../src/index.js';
+import { leaseInTurn, openLeases, type LeaseTable } from '../src/index.js';
 
 const T0 = Date.UTC(2026, 11, 17, 12, 0, 0);
 const now = (): number => T0;
@@ -26,17 +26,19 @@ afterEach(async () => {
 const pending = Symbol('pending');
 const settledYet = <T>(turn: Promise<T>): Promise<T | typeof pending> => Promise.race([turn, new Promise<typeof pending>((resolve) => setImmediate(() => resolve(pending)))]);
 
-describe('a turn on a lease kind', () => {
-  it('is granted when a lease taken outside the turns is released, first asked first granted', async () => {
+describe('a lease taken in turn on a pool kind', () => {
+  it('is granted first asked first granted once the pool frees, and a lease asked meanwhile is refused while it waits', async () => {
     const held = await table.lease({ holder: 'mcp:launch' }, replica('replica:launch'), 'exclusive');
     if (held.status !== 'granted') throw Error(`the launch's lease was refused: ${held.message}`);
-    const first = table.turn('core', 'replica', 'play:first');
-    const second = table.turn('ext:deepbuild/playtest#check:b', 'replica', 'play:second');
+    const first = leaseInTurn(table, { holder: 'core' }, replica('play:first'));
+    const second = leaseInTurn(table, { holder: 'ext:deepbuild/playtest#check:b' }, replica('play:second'));
     expect(await settledYet(first), 'no turn is granted while the launch holds the only replica').toBe(pending);
     await table.release(held.lease.id, []);
     const firstLease = await first;
     expect(await settledYet(second), 'the second turn waits while the first holds the only replica').toBe(pending);
     await table.release(firstLease, []);
+    const launch = await table.lease({ holder: 'mcp:launch' }, replica('replica:again'), 'exclusive');
+    expect(launch.status, 'a launch asked while a turn waits for the freed replica is refused').toBe('refused');
     expect(typeof (await second)).toBe('string');
   });
 });

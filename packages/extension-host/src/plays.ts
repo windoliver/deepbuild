@@ -2,7 +2,7 @@
 // the plays it made, (#832) what a catalog.dominance check's pairs take and what a pass of it must have played, and
 // (#1047) where each play started, so a pass whose run started anywhere but where its input gives is refused.
 import { createHash, randomUUID } from 'node:crypto';
-import type { LeaseKind, LeaseTable } from '@deepbuild/leases';
+import { leaseInTurn, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import type { CheckResult } from '@deepbuild/conformance';
 import { isPlain } from './host-shared.js';
 
@@ -151,7 +151,7 @@ export async function replicasFor(table: LeaseTable | undefined, running: unknow
 
 export async function inTurn<T>(table: LeaseTable | undefined, holder: string, play: (lease?: string) => Promise<T>): Promise<T> {
   if (!table || !(poolOf(await table.kinds(), 'replica') >= 1)) return play();
-  const lease = await table.turn(holder, 'replica', `play:${randomUUID()}`);
+  const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` });
   try {
     return await play(lease);
   } finally {

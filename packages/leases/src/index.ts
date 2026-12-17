@@ -14,7 +14,6 @@ import { validate } from '@deepbuild/contracts';
 import { readSince, ulid, type Connection, type Event, type EventInput, type RecordStore } from '@deepbuild/record';
 import { ulidTime } from '@deepbuild/record/ids';
 
-import { Turns } from './turns.js';
 /** lease.kind@1: a resource kind, as data a plug-in's manifest (or the core) declares. */
 export interface LeaseKind {
   name: string;
@@ -46,6 +45,7 @@ export interface Caller {
   agent?: { pid: number; start: string };
   /** When the holder asked, in ms since the Unix epoch: its place in the hub's queue, recorded with the grant (#3219). */
   asked?: number;
+  waits?: number;
 }
 /** A refusal: `free` is a pool's units left on the host; BLOCKED `size` is an ask for more units than its pool holds. */
 type Refusal =
@@ -64,7 +64,7 @@ export type Plant =
   | 'ignores-mode' | 'pool-as-exact-key' | 'pool-ignores-n' | 'any-match-form' | 'redeclare-replaces' | 'fixed-kinds'
   | 'releases-at-expiry' | 'ignores-cooldown' | 'ignores-cap' | 'checks-held-mode-only' | 'await-before-append'
   | 'pid-only-liveness' | 'host-blind' | 'pool-across-hosts' | 'fills-every-slot'
-  | 'counts-holders' | 'queues-past-size' | 'one-kind-at-a-time' | 'fold-drops-units' | 'lease-grants-one-session-every-replica';
+  | 'counts-holders' | 'queues-past-size' | 'one-kind-at-a-time' | 'fold-drops-units' | 'lease-grants-one-session-every-replica' | 'replica-lease-grants-one-session-every-replica';
 export interface LeasesOptions {
   /** Grants, stale marks and releases are appended here as `core`; holders' ends and the supervisor's proofs are read from it. */
   record: RecordStore;
@@ -90,7 +90,6 @@ export interface LeaseTable {
    * refused, naming the kind.
    */
   ask(caller: Caller, needs: readonly Need[]): Promise<AskResult>;
-  turn(holder: string, kind: string, key: string): Promise<string>;
   /** Marks leases past their expiry stale, and ends each whose holder has ended and whose processes are proven gone. */
   tick(): Promise<boolean>;
   /**
@@ -197,10 +196,24 @@ const startOf = (pid: number): Promise<string | null | undefined> => new Promise
   });
 });
 
+const WAITER_MS = 2000;
+const TURN_MS = 50;
+const waiterOf = (caller: Caller, r: Resource): string => `${r.host}\u0000${r.kind}\u0000${caller.holder}\u0000${r.key}`;
+
+export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource): Promise<string> {
+  const waits = performance.timeOrigin + performance.now();
+  for (;;) {
+    const got = await table.lease({ ...caller, waits }, resource, 'exclusive');
+    if (got.status === 'granted') return got.lease.id;
+    if (got.status !== 'refused') throw Error(`no turn on ${resource.kind}: ${got.message}`);
+    await new Promise((wake) => setTimeout(wake, TURN_MS));
+  }
+}
+
 class Table implements LeaseTable {
   private readonly kindsByName = new Map<string, Kind>();
   private readonly held = new Map<string, Held>();
-  private readonly turns = new Map<string, Turns>();
+  private readonly waiters = new Map<string, { waits: number; seen: number; units: number }>();
   /** When each key's last lease ended, for its kind's cooldown. */
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
@@ -262,7 +275,6 @@ class Table implements LeaseTable {
         const h = find();
         if (h) this.held.delete(h.lease.id);
         this.endedAt.set(keyOf(resource!), e.ts);
-        this.turns.get(resource!.kind)?.wake();
         break;
       }
       case 'session.start':
@@ -329,11 +341,6 @@ class Table implements LeaseTable {
     return refusal;
   }
 
-  turn(holder: string, kind: string, key: string): Promise<string> {
-    let turns = this.turns.get(kind);
-    if (!turns) this.turns.set(kind, turns = new Turns(this, kind));
-    return turns.take(holder, key);
-  }
   async ask(caller: Caller, written: readonly Need[]): Promise<AskResult> {
     await this.sync();
     if (!written.length) throw Error('an ask names at least one resource');
@@ -358,10 +365,29 @@ class Table implements LeaseTable {
     if (this.plant === 'one-kind-at-a-time') return this.oneAtATime(caller, asks, kinds);
     // The planted wrong program of #3218's AC3: an ask past its pool's size waits for room that never comes.
     while (this.plant === 'queues-past-size' && asks.some((ask, i) => (ask.units ?? 1) > (kinds[i]!.n ?? Infinity))) await new Promise((r) => setTimeout(r, 250).unref());
-    const owner = this.plant === 'lease-grants-one-session-every-replica' && asks.some((ask) => ask.resource.kind === 'replica')
+    const owner = (this.plant === 'lease-grants-one-session-every-replica' || this.plant === 'replica-lease-grants-one-session-every-replica') && asks.some((ask) => ask.resource.kind === 'replica')
       ? [...this.held.values()].find((h) => h.lease.resource.kind === 'replica' && h.lease.holder !== caller.holder) : undefined;
     if (owner) return { status: 'refused', reason: 'taken', holders: [owner.lease], message: `${owner.lease.holder} holds every replica`, resource: asks[0]!.resource };
-    return this.grant(caller, asks, kinds);
+    const now = this.options.now();
+    for (const [i, ask] of asks.entries()) {
+      const key = waiterOf(caller, ask.resource);
+      if (caller.waits !== undefined && kinds[i]!.n !== undefined) this.waiters.set(key, { waits: caller.waits, seen: now, units: ask.units ?? 1 });
+    }
+    const r = await this.grant(caller, asks, kinds);
+    if (r.status !== 'refused') for (const ask of asks) this.waiters.delete(waiterOf(caller, ask.resource));
+    return r;
+  }
+  private ahead(caller: Caller, kind: Kind, resource: Resource): number {
+    const own = waiterOf(caller, resource);
+    const place = this.waiters.get(own);
+    const prefix = `${resource.host}\u0000${kind.name}\u0000`;
+    let units = 0;
+    for (const [key, w] of this.waiters) {
+      if (!key.startsWith(prefix) || key === own) continue;
+      if (this.options.now() - w.seen > WAITER_MS) this.waiters.delete(key);
+      else if (!place || w.waits < place.waits) units += w.units;
+    }
+    return units;
   }
 
   /** Decides the needs on what the table holds, asks the free checks, decides again, and holds and appends them all. */
@@ -469,6 +495,10 @@ class Table implements LeaseTable {
       if (this.plant !== 'pool-ignores-n' && used + (this.plant === 'counts-holders' ? 1 : units) > kind.n) {
         const free = Math.max(0, kind.n - used);
         return { status: 'refused', reason: 'pool', holders: pool, free, message: `the pool ${where} is full for ${units}: ${used} of ${kind.n} held, ${free} free, by ${names(pool)}` };
+      }
+      const ahead = this.ahead(caller, kind, resource);
+      if (used + units + ahead > kind.n) {
+        return { status: 'refused', reason: 'pool', holders: pool, free: kind.n - used, message: `the pool ${where} keeps its ${kind.n - used} free for ${ahead} asked before it, which wait their turn` };
       }
       const slow = pool.filter((l) => l.resource.key === SLOW_SLOT);
       if (kind.name === 'cpu.slot' && resource.key === SLOW_SLOT && sum(slow) + units > slowSlots(kind.n) && this.plant !== 'fills-every-slot') {
@@ -583,7 +613,6 @@ class Table implements LeaseTable {
     }
     this.held.delete(id);
     this.endedAt.set(keyOf(h.lease.resource), now);
-    this.turns.get(h.lease.resource.kind)?.wake();
     return now;
   }
 
