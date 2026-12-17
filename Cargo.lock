@@ -1348,6 +1348,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-fonts",
  "deep-math-layout",
+ "deep-text",
  "roxmltree",
  "serde_json",
 ]
