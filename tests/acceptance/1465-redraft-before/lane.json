@@ -1,0 +1,1 @@
+{ "alone": false, "why": "copies crates/deep-app into the system temp folder and runs scripts/app-inventory.mjs on it; no build, no app", "slow": [] }
