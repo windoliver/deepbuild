@@ -34,10 +34,10 @@ use deep_gpu::meter::{self, Rung};
 use deep_gpu::surface::Path;
 use serde_json::{json, Map, Value};
 
-use crate::budget::{is_reference, this_machine};
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
 use crate::liveview::{upscale_lane, Drawing, Kit, Timer, View, SLOTS};
 use crate::{refused, App, Planted};
+use deep_gpu::machine::{is_reference, this_machine};
 
 const FLICKS_PER_SECOND: f64 = 705_600_000.0;
 const RUNS: usize = 5;
