@@ -1733,11 +1733,10 @@ fn record(kind: Kind, opened: Option<&str>) -> Record {
         .unwrap_or_else(|| read(&crate::record::View::default(), kind, opened))
 }
 
-/// The session a session's page and its line draw, with its task's title and state.
 fn unbuilt_page(
     page: Stateful<Div>,
     name: &'static str,
-    words: [&str; 2],
+    words: [&'static str; 2],
     now: u64,
     chrome: &'static chrome::Chrome,
     window: &mut Window,
@@ -1760,6 +1759,7 @@ fn unbuilt_page(
     ))
 }
 
+/// The session a session's page and its line draw, with its task's title and state.
 fn first(record: &Record) -> (String, String, states::State) {
     record.sessions[0].clone()
 }

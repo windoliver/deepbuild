@@ -1,5 +1,3 @@
-use deep_shell::ui::prelude::FluentBuilder as _;
-
 use super::*;
 
 pub(super) fn project_page(

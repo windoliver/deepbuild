@@ -1,7 +1,4 @@
-use deep_shell::ui::prelude::FluentBuilder as _;
-
 use super::*;
-use crate::chrome::Typed as _;
 use crate::rows::{bound_panel, bound_values};
 use crate::{bound, text};
 
