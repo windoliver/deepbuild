@@ -1,9 +1,17 @@
 #5869 at the base, b15d8b1968 ("Merge pull request #5370 …"), run on 2026-12-17 in the blind job's worktree, the base
 with only this folder added, on macOS 27.2 arm64, 18 cores, node v26.14.0, vitest 5.0.5, the 1-minute load 60 to 190
-through the run (other sessions share the machine). The command was README.md's (Run them), one test grant of the
-machine's throttle each, the first 49 minutes after it was asked for.
+through the first run and 35 to 41 through the other two (other sessions share the machine). The command was README.md's
+(Run them), under one test grant of the machine's throttle a run: the first came after 49 minutes, the others after 41.
 
-Result of the first run (bounds, record, load, tasks): 12 failed, 3 passed.
+All of it: 12 failed or read INCONCLUSIVE, 5 passed.
+
+- load, run once more after AC3's correction: 6 failed, 2 passed. AC2 reads INCONCLUSIVE, naming both readings: 105.2 us
+  CPU a frame with 8,064 waiting, 49.4 us with none, 2.13 times. AC3 reads INCONCLUSIVE: a p99 forward time of 96.85 ms
+  with 8,064 waiting, 4.85 ms with none, 92.00 ms more. AC4 FAILS: 14.4 KiB a waiting connection, but 62,145 KiB once
+  every connection had closed, after a start of 1,888 KiB. AC1 and AC5's connection 8,193 PASS, the three twins FAIL.
+- kit: AC7 PASSES twice, the relay suite and the two digests being what the criterion keeps.
+
+The first run (bounds, record, load, tasks), before that correction: 12 failed, 3 passed.
 
 - AC1 PASSES on the shipped relay: 8,064 waiting and 128 playing for 60 s, 460,800 frames each to seven copies in order,
   none crossed, none closed. Its twin FAILS: deep-relay has no planted relay forwards_by_seat_alone.
@@ -24,9 +32,6 @@ now has --silent=false.
 Two probes, not committed, ran copies.mjs against the base's debug deep-relay. On --planted forwards_to_other_match, which
 forwards one frame to another match, it counted the 7 copies that frame reached and named its match, player and step. On
 the shipped relay 896 waiting and 16 playing left 16,800 KiB after a start of 2,016 KiB, and 12 s later still did.
-
-NOT RUN yet: kit.test.ts, and load.test.ts after the correction of AC3. Both asked for a test grant at 11:15 and 11:16 and
-wait behind 18 others.
 
 ==== bounds, record, load and tasks, before the correction of AC3 ====
 
@@ -273,3 +278,143 @@ AssertionError: one perf task in benchmarks/tasks with a criteria entry starting
 exit 1
 Thu Dec 17 11:15:35 PST 2026
 11:15  up 19 days, 12:11, 12 users, load averages: 65.45 123.08 163.87
+
+==== load, after it ====
+
+Thu Dec 17 11:16:16 PST 2026
+11:16  up 19 days, 12:12, 12 users, load averages: 60.01 114.61 158.89
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5869-bf113d/agent-a83f6b2941c844222/tests/acceptance/5869
+
+stdout | load.test.ts > the shipped relay with 8,192 connections held > AC1 #5869.ef087a5a with 8,064 waiting and 128 playing in 16 matches, every playing copy's frames reach its match's other seven in order for 60 s, none reaches another match and no connection is closed
+the shipped relay, 8064 waiting, 128 playing 60 s: 105.2 us CPU a frame, p99 forward 96.85 ms, footprint 1888 -> 118273 -> 62145 KiB, 0 closed, 0 crossed
+
+stdout | load.test.ts > the shipped relay with 8,192 connections held > AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting
+the shipped relay, 0 waiting, 128 playing 20 s: 49.4 us CPU a frame, p99 forward 4.85 ms, footprint 1888 -> 1888 -> 5216 KiB, 0 closed, 0 crossed
+
+stdout | load.test.ts > the shipped relay with 8,192 connections held > AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start
+AC4 #5869.336085c8 14.4 KiB a waiting connection
+
+ ❯ load.test.ts (8 tests | 6 failed) 147468ms
+   ❯ the shipped relay with 8,192 connections held (5)
+     × AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting 20437ms
+     × AC3 #5869.5af41bee the playing matches' p99 forward time with 8,064 connections waiting is within 1 ms of the reading with none waiting 0ms
+     × AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start 4ms
+   ❯ planted relays (3)
+     × AC1 #5869.ef087a5a (planted) a relay that forwards by seat alone, ignoring the match (deep-relay --planted forwards_by_seat_alone), is caught, naming the first frame that crossed 12ms
+     × AC2 #5869.cd970f0a (planted) a relay that scans every held socket on each wake (deep-relay --planted scans_every_socket) is caught, naming both readings 9ms
+     × AC4 #5869.336085c8 (planted) a relay that keeps a closed connection's buffers (deep-relay --planted keeps_closed_buffers) is caught, naming the growth 9ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  load.test.ts > the shipped relay with 8,192 connections held > AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting
+Error: INCONCLUSIVE: CPU time a forwarded frame is 105.2 us with 8064 connections waiting and 49.4 us with none waiting: 2.13 times, not within 1.25, with a 1-minute load of 34.9 on 18 cores; this is not a pass
+ ❯ inconclusive ../281/helpers.ts:44:9
+     42| }
+     43| export function inconclusive(why: string): never {
+     44|   throw Error(`INCONCLUSIVE: ${why}; this is not a pass`);
+       |         ^
+     45| }
+     46| export function lateOrInconclusive(what: string): never {
+ ❯ lateOrInconclusive ../281/helpers.ts:48:13
+ ❯ load.test.ts:36:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  load.test.ts > the shipped relay with 8,192 connections held > AC3 #5869.5af41bee the playing matches' p99 forward time with 8,064 connections waiting is within 1 ms of the reading with none waiting
+Error: INCONCLUSIVE: the p99 forward time is 96.85 ms with 8064 connections waiting and 4.85 ms with none waiting: 92.00 ms more, not within 1 ms, with a 1-minute load of 34.9 on 18 cores; this is not a pass
+ ❯ inconclusive ../281/helpers.ts:44:9
+     42| }
+     43| export function inconclusive(why: string): never {
+     44|   throw Error(`INCONCLUSIVE: ${why}; this is not a pass`);
+       |         ^
+     45| }
+     46| export function lateOrInconclusive(what: string): never {
+ ❯ lateOrInconclusive ../281/helpers.ts:48:13
+ ❯ load.test.ts:41:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  load.test.ts > the shipped relay with 8,192 connections held > AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start
+AssertionError: the shipped relay after 8,192 connections:
+  after every connection closed the relay's memory grew by 60256 KiB, from 1888 KiB at its start to 62145 KiB: 3190.8%, not within 10%: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "after every connection closed the relay's memory grew by 60256 KiB, from 1888 KiB at its start to 62145 KiB: 3190.8%, not within 10%",
++ ]
+
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ load.test.ts:47:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  load.test.ts > planted relays > AC1 #5869.ef087a5a (planted) a relay that forwards by seat alone, ignoring the match (deep-relay --planted forwards_by_seat_alone), is caught, naming the first frame that crossed
+Error: deep-relay --planted forwards_by_seat_alone exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay forwards_by_seat_alone
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  load.test.ts > planted relays > AC2 #5869.cd970f0a (planted) a relay that scans every held socket on each wake (deep-relay --planted scans_every_socket) is caught, naming both readings
+Error: deep-relay --planted scans_every_socket exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay scans_every_socket
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  load.test.ts > planted relays > AC4 #5869.336085c8 (planted) a relay that keeps a closed connection's buffers (deep-relay --planted keeps_closed_buffers) is caught, naming the growth
+Error: deep-relay --planted keeps_closed_buffers exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay keeps_closed_buffers
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 2 passed (8)
+   Start at  11:56:54
+   Duration  147.84s (tests 100%)
+
+exit 1
+Thu Dec 17 11:59:22 PST 2026
+11:59  up 19 days, 12:55, 12 users, load averages: 34.92 37.75 49.92
+
+==== kit ====
+
+Thu Dec 17 11:15:37 PST 2026
+11:15  up 19 days, 12:11, 12 users, load averages: 65.45 123.08 163.87
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5869-bf113d/agent-a83f6b2941c844222/tests/acceptance/5869
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  11:56:42
+   Duration  11.58s (tests 98%, transform 2%)
+
+exit 0
+Thu Dec 17 11:56:54 PST 2026
+11:56  up 19 days, 12:52, 12 users, load averages: 37.39 41.34 53.33
