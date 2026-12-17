@@ -37,7 +37,7 @@ import { partOfIssue, prUrlIn } from './pr-links.js';
 import { gatePrBodies } from './pr-commands.js';
 import { claimState, newestClaim, type ClaimState } from './verdict-chat.js';
 import { RUN_AS_YOU, type HeldOutRun } from './runs.js';
-import type { Variant } from './variants.js';
+import { kindCheckOf, type Variant } from './variants.js';
 import type { KindCheck, ReviewOf } from './checks-port.js';
 import { passesAt } from './review-passes.js';
 import type { CheckSpec } from '@deepbuild/conformance';
@@ -1115,11 +1115,6 @@ export class StopJudging {
       // your reserve (#87); the numbers check on every claim whose words state a number or a speed with the check behind it (#1863).
       const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), route: await routeOf(this.options.services.record, r.session) };
       const kinded = new Map<string, KindCheck>();
-      const playtest = async (c: ClaimCheck, spec: CheckSpec): Promise<void> => {
-        const [locked] = c.source === 'definition' ? (await this.options.services.raw(`SELECT hash FROM definitions WHERE task_ref = ? AND state IN ('locked', 'revised') LIMIT 1`, [r.task])) as { hash: string | null }[] : [];
-        c.seeded = true;
-        kinded.set(c.check, { spec, of, definition: locked?.hash ?? sha256Hex(canonicalize(spec as unknown as JsonValue)) });
-      };
       const docs = docChecksIn(approved?.spec);
       const kindSpecs = kindChecksIn(approved?.spec);
       for (const c of checks) {
@@ -1133,14 +1128,12 @@ export class StopJudging {
         }
         const fromSpec = c.source === 'spec' && !c.prerequisite ? kindSpecs.get(c.check) : undefined;
         if (fromSpec) {
-          if (fromSpec.kind === 'playtest') await playtest(c, fromSpec);
-          else if (checkKinds.reaches(fromSpec.kind, 'spec')) kinded.set(c.check, { spec: fromSpec, of });
+          if (fromSpec.kind === 'playtest' || checkKinds.reaches(fromSpec.kind, 'spec')) kinded.set(c.check, await kindCheckOf(this.options.services.raw, r.task, c, fromSpec, of));
           else Object.assign(c, { prerequisite: { outcome: 'missing', cause: `the hub holds no ${fromSpec.kind} check kind for a spec check` }, holds: false });
           continue;
         }
         const spec = bytes ? checkKinds.definitionSpec(bytes) : undefined;
-        if (spec?.kind === 'playtest') await playtest(c, spec);
-        else if (spec) kinded.set(c.check, { spec, of });
+        if (spec) kinded.set(c.check, await kindCheckOf(this.options.services.raw, r.task, c, spec, of));
       }
       if (!r.joins) {
         const add = (check: string, spec: CheckSpec | undefined, command: string): void => {

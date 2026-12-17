@@ -44,7 +44,7 @@ import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Use
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
-import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, heldOutSeeds, holdToInput, mislisted, playInput, runSeed, startedAt, unplayed, type Running } from './plays.js';
+import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, mislisted, playInput, runningOf, runSeed, startedAt, unplayed, type Running } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
@@ -2873,10 +2873,7 @@ class Host implements ExtensionHost {
     const scope = `${CHECK_RUN}${randomUUID()}`;
     try {
       this.canvasKeys.set(scope, { ext, keys: [] });
-      const input = playInput(spec as CheckSpec & { play?: unknown });
-      // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
-      const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      const running: Running = { input, played: [], tracks: new Set(), shell: shellInput, ...(ctx.held_out === undefined ? {} : { heldOut: heldOutSeeds(ctx.held_out, input) }), ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) };
+      const running = runningOf(kind, playInput(spec as CheckSpec & { play?: unknown }), ctx.held_out);
       this.plays.set(ext, running);
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec: outputsRead(spec, ext.checkOutputs.get(kind)), ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];

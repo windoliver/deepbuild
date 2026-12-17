@@ -9,7 +9,7 @@ import { isPlain } from './host-shared.js';
  * What a check's input gives `deep.canvas.play` (Check input: extension reads, #184): the piece, the seed, the runs (20
  * by default), the bots and the recorded tracks it may play; a playtest's input holds more, which the host ignores.
  */
-export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; held_out?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; subject?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
+interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; held_out?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; subject?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
 /**
  * One play a running check made: its seed, its bot, its track's hash, whether it read values, and (#1047) the save its
  * run gave it to start from, none for a play from step 0, with the step it started at, its first checkpoint's.
@@ -103,6 +103,10 @@ const botsOf = (input: PlayInput): (string | undefined)[] => (Array.isArray(inpu
 export function heldOutSeeds(seed: number, input: PlayInput | undefined): number[] {
   const count = input?.held_out ?? 20;
   return Array.from({ length: Number.isInteger(count) && (count as number) >= 0 && (count as number) <= 65_535 ? count as number : 0 }, (_, i) => runSeed(seed, i));
+}
+export function runningOf(kind: string, input: PlayInput | undefined, heldOutSeed: number | undefined): Running {
+  const shell = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
+  return { input, played: [], tracks: new Set(), shell, ...(heldOutSeed === undefined ? {} : { heldOut: heldOutSeeds(heldOutSeed, input) }), ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) };
 }
 type HeldOutRow = { bot?: unknown; seed?: unknown; track?: unknown };
 const heldOutRows = (result: CheckResult & { held_out?: unknown }): HeldOutRow[] => (Array.isArray(result.held_out) ? result.held_out : []);

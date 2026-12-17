@@ -6,8 +6,12 @@
 // task's, never a session's, nothing takes it back, and a spent variant's runs count neither way for the task's claims.
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { basename, join } from 'node:path';
+import type { CheckSpec } from '@deepbuild/conformance';
+import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Sealer } from '@deepbuild/evidence';
 import type { SecretStore } from '@deepbuild/extension-host';
+import type { KindCheck, ReviewOf } from './checks-port.js';
+import type { ClaimCheck } from './claim-types.js';
 import { hubSecrets } from './held.js';
 import { derivedId, ulidTime, type Draft, type HookMeta, type Plant } from './wire.js';
 
@@ -29,6 +33,17 @@ const LAIN = 1000;
  * is missing, never passed.
  */
 export interface HeldOutKey extends Sealer { seed(commit: string, definition: string): Promise<number> }
+export async function kindCheckOf(raw: VariantsOptions['raw'], task: string, check: ClaimCheck, spec: CheckSpec, of: ReviewOf): Promise<KindCheck> {
+  if (spec.kind !== 'playtest') return { spec, of };
+  const [locked] = check.source === 'definition' ? (await raw(`SELECT hash FROM definitions WHERE task_ref = ? AND state IN ('locked', 'revised') LIMIT 1`, [task])) as { hash: string | null }[] : [];
+  check.seeded = true;
+  return { spec, of, definition: locked?.hash ?? sha256Hex(canonicalize(spec as unknown as JsonValue)) };
+}
+export const heldOutSeed = async (key: HeldOutKey, run: { commit: string; definition?: string }): Promise<{ held_out?: number }> => (run.definition === undefined ? {} : { held_out: await key.seed(run.commit, run.definition) });
+export function withListing<T extends object>(kind: unknown, result: T): T {
+  const { runs, held_out } = result as { runs?: unknown; held_out?: unknown };
+  return kind === 'playtest' && runs ? { ...result, stdout: JSON.stringify({ runs, held_out }) } : result;
+}
 const seedIn = (digest: Buffer): number => Number(digest.readBigUInt64BE(0) >> 11n);
 export const variantSealer = (root: string, plant?: Plant): HeldOutKey => sealerIn(hubSecrets(root), plant);
 /** The same, over a secret store given. */

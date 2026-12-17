@@ -92,7 +92,7 @@ import type { CheckSpec } from '@deepbuild/conformance';
 import type { DocSpec } from './doc-checks.js';
 
 import { Stacks } from './stacks.js';
-import { Variants, variantSealer, type HeldOutKey } from './variants.js';
+import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
 
@@ -631,10 +631,7 @@ export class Core {
           if (pass && run.commit === head) await this.reviewPasses.ran(run.claim, head, pass);
           return result;
         }
-        const heldOut = run.definition === undefined ? undefined : await this.heldOutKey.seed(run.commit, run.definition);
-        const ran = await (await this.checkKinds()).run(spec, { checkout, deadline, now: this.now, ...(heldOut === undefined ? {} : { held_out: heldOut }) }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop });
-        const { runs, held_out } = ran as { runs?: unknown; held_out?: unknown };
-        return spec.kind === 'playtest' && runs ? { ...ran, stdout: JSON.stringify({ runs, held_out }) } : ran;
+        return withListing(spec.kind, await (await this.checkKinds()).run(spec, { checkout, deadline, now: this.now, ...await heldOutSeed(this.heldOutKey, run) }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop }));
       },
     });
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.
@@ -672,8 +669,7 @@ export class Core {
     await this.startBackground();
   }
   private async openRecordAndAsks(): Promise<void> {
-    this.heldOutKey = variantSealer(this.root.dir, this.options.plant);
-    this.store = await openEvidenceStore({ root: this.root.evidence, now: this.now, sealer: this.heldOutKey });
+    this.store = await openEvidenceStore({ root: this.root.evidence, now: this.now, sealer: this.heldOutKey = variantSealer(this.root.dir, this.options.plant) });
     const storage = this.durable.backend();
     // Stream events commit in batches; each FULL one commits the batch before it, then itself, and the core's own made in
     // one turn, an answer and the decision it saves, share one (#22, #4425).
