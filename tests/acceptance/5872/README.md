@@ -54,6 +54,16 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/5872/tsconfig.json
 Each file runs `node scripts/release-relay.mjs --out <tmp>/relay` itself. `setup` and `blocked` use one fresh host each and
 `plants` three at once. `release` uses none. A missing tool, build or VM reads `BLOCKED:` and fails.
 
+## What ran
+
+- **The base run**, on 2026-12-17: 16 tests, 16 failed, each for the missing surface (`BASE-FAILURE.txt`). Its clones were
+  deleted after it.
+- **The harness**, by a probe at the base with the check kind `setting` in the relay check's place, on a fresh host: a
+  claim that holds read `PASS`, and one that doesn't read `FAIL`.
+- **Not run:** `match.ts`. `deep-show` wasn't built in the time this job had, and at the base the match test stops at the
+  set-up. The first run on an implementation is the first that plays the two copies. The other judges' passing side has
+  had no implementation to run on either.
+
 ## The world
 
 - **A fresh host** is a clone of the stopped Lima VM `deep-relay-fresh` (Ubuntu, arm64, systemd), named `dh5872-<id>` and
