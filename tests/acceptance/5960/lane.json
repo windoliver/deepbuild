@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen; both files open the app's real window on this Mac's screen, start real hubs and build deep-app, deep-show, deep-drive, deep-hook and deep-evidence with cargo", "slow": ["app-shell.test.ts", "shown.test.ts"] }
