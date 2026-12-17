@@ -48,6 +48,7 @@ mod draws;
 pub mod env;
 mod env_frame;
 pub mod exposure;
+mod face;
 pub mod fill;
 pub mod flare;
 mod forward_draw;
@@ -1693,7 +1694,7 @@ impl Renderer {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
-            source: wgpu::ShaderSource::Wgsl(shader(&planted).into()),
+            source: wgpu::ShaderSource::Wgsl(face::own_triangle(d, shader(&planted)).into()),
         });
         let output = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d output"),

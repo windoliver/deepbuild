@@ -571,7 +571,7 @@ pub(crate) fn compile(
     let scope = pushed(d);
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d material operator"),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
+        source: wgpu::ShaderSource::Wgsl(crate::face::own_triangle(d, source).into()),
     });
     let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("scene3d material operator"),
