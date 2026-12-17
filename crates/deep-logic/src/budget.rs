@@ -27,9 +27,9 @@ const EMPTY: &str = r#"(module (memory (export "memory") 1 1)
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64)) (func (export "step") (param i64)))"#;
 /// The metering benchmark (Logic: work across steps): a dependent chain of `i64.clz`, an
-/// instruction that charges one unit, so its fuel stays as the record read it whatever units the
-/// calibrated instructions take (ADR 0104). LEVEL nests DEPTH deep each iteration; ITER iterations
-/// a step, and its one-iteration twin takes away a step's fixed cost.
+/// instruction that charges one unit, so its fuel a step stays the same whatever units the
+/// calibrated instructions take (ADR 0104). CHAIN nests `METER_LEVEL` `METER_DEPTH` deep each
+/// iteration; ITER iterations a step, and its one-iteration twin takes away a step's fixed cost.
 const METER: &str = r#"(module (memory (export "memory") 1 1) (global $out (mut i64) (i64.const 0))
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64))
