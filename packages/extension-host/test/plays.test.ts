@@ -30,9 +30,12 @@ it('two runs of one package\'s check at once each play their own input\'s piece,
   mkdirSync(join(dir, 'home'));
   let playing = 0;
   let most = 0;
+  let overlap = (): void => undefined;
+  const overlapped = new Promise<void>((r) => { overlap = r; });
   const replica = async (call: Record<string, unknown>): Promise<Record<string, unknown>> => {
     most = Math.max(most, ++playing);
-    await new Promise((r) => setTimeout(r, 100)); // deadline: how long a play holds the replica, the window in which the other run's play would overlap it if plays did not take turns
+    if (playing > 1) overlap();
+    await Promise.race([overlapped, new Promise((r) => setTimeout(r, 100))]); // deadline: how long a play waits for the other run's play to overlap it
     playing--;
     return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
   };
