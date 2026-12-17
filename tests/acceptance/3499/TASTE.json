@@ -1,9 +1,13 @@
 {
   "issue": 3499,
   "criterion": "#3499.80a200f6",
-  "verdict": null,
-  "who": null,
-  "when": null,
-  "files": {},
-  "note": "No call recorded yet. Filled in once, on what one run of card.test.ts wrote to $DA3499_SHOWN: verdict reads_right or reads_wrong, who, when, maker, and files with the SHA-256 of before.txt and of after.txt as that run printed them."
+  "verdict": "reads_right",
+  "who": "the owner (JingW6), typed in the #3499 session",
+  "when": "2026-12-17T00:25:00Z",
+  "files": {
+    "before.txt": "8eada45245a845fbf16822648786a1b49b280715fb1b5a76e95e644c3578873a",
+    "after.txt": "c636c5b720fc3e06140fde5d1740fed8c7ae4c26073fed9011e67edf29c27f42"
+  },
+  "note": "The owner's own call, \"Yes, reads right\", on the batched taste card's line as run mac3499a drew it: before \"Send back · starts another attempt\", after \"Send back · starts the task again\" (docs/evidence/3499/batched-taste-card-before.png and -after.png). The agent drafted the words and recorded the call.",
+  "maker": {"person": "JingW6"}
 }
