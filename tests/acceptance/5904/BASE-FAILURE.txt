@@ -1,34 +1,9 @@
 #5904 acceptance tests at base commit 6926c9064c, 2026-12-16
 
-NOT RUN. The suite needs deep-show and deep-drive built at the base, and the build got no grant:
+The suite's base run is not recorded here yet.
 
-  $ CARGO_TARGET_DIR="$PWD/target" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease sh -c \
-      'cargo build --locked --bin deep-show --no-default-features --features full &&
-       cargo build --locked -p deep-replica --bin deep-drive --features env-plants'
+The fixture game alone, checked by the base's deep-show and played by the base's deep-drive, both built at that commit:
 
-It was queued from 20:34 to the end of this job's 30 minutes with no grant, so it was never run bare. Nothing below is a
-base run's output, and the fixture game has been neither checked by deep-show nor played by the base replica.
-
-What ran:
-
-  tsc -p tests/acceptance/5904/tsconfig.json     exit 0, no error
-  vitest list --root tests/acceptance/5904       13 tests: 12 in web-shell.test.ts, 1 in shown.test.ts
-  the level programs, stepped in Node            valid WebAssembly; level 1 counts, scores and finishes, level 2 starts from
-                                                 a carry record in its read region, and level 1's layout digest is the one
-                                                 level 2's carry_in accepts
-  scripts/repo-rules.mjs                         PASS secrets; no line names tests/acceptance/5904
-  scripts/comment-ratchet.mjs                    PASS
-  scripts/alone-lint.mjs                         no line names 5904
-
-The assertion each test is expected to meet first at the base, read from the base's source and not observed. The base's
-deep-show has no shell@1 kind: it keeps the item and skips it with an unknown_kind notice.
-
-  AC1, AC2, AC4, AC5, AC6 (the shipped player)   "probe().shell gives the game shell the web player plays": the base's probe
-                                                 has no shell. If the base refuses the export instead, "the fixture game
-                                                 exports to the web player"
-  AC1, AC2, AC4, AC5, AC6 (the planted twins)    "deep-show run takes the scenario, planted web_shell_...": the base knows no
-                                                 such planted name
-  AC3                                            "the documents the bundle lacks": all nine
-  AC7                                            "logic.determinism with compare: web reads the fixture game's shell and
-                                                 answers its check": the base answers {"code":"no_logic"}, so it can't pass
-  AC8                                            as AC1
+  the layout probe, the seven screens and the two levels   presented, no issue
+  the shell document                                       presented, shell@1 skipped with an unknown_kind notice
+  the replica's moves journey by keys, a pad and touches   both levels done, one last full-state hash

@@ -12,6 +12,7 @@ export const DOC_SIZE: [number, number] = [1280, 720];
 export const TRANSITION = 12;
 export const LEVEL_NAMES = ['level 1', 'level 2'] as const;
 const LEVEL_IDS = ['l1', 'l2'] as const;
+const LEVEL_WORDS = ['First cave', 'Second cave'] as const;
 export const DEEPEST = 8;
 
 export const KEYS: Record<Action, string> = { collect: 'KeyC', finish: 'KeyF', fall: 'KeyX' };
@@ -28,9 +29,11 @@ export const zoneCentre = (action: Action, [w, h]: [number, number]): [number, n
 export const pauseButton = ([w]: [number, number]): [number, number] => [w - 30, 30];
 
 const ACTIONS = Object.keys(KEYS) as Action[];
+const ACTION_LABELS: Record<Action, string> = { collect: 'Collect', finish: 'Finish', fall: 'Fall' };
+const common = (action: Action): Obj => ({ class: 'document', label: ACTION_LABELS[action], role: 'application' });
 const CONTROLS: Obj = Object.fromEntries(ACTIONS.flatMap((a) => [
-  [`${a}_key`, { kind: 'actions', actions: { [a]: { keys: [KEYS[a]], pad: [PADS[a]] } } }],
-  [`${a}_zone`, { kind: 'touch_zones', actions: `${a}_key`, zones: { [a]: { ...ZONES[a], shape: { circle: { radius: 80 } }, role: { action: a } } } }],
+  [`${a}_key`, { ...common(a), kind: 'actions', actions: { [a]: { keys: [KEYS[a]], pad: [PADS[a]] } } }],
+  [`${a}_zone`, { ...common(a), kind: 'touch_zones', actions: `${a}_key`, zones: { [a]: { ...ZONES[a], shape: { circle: { radius: 80 } }, role: { action: a } } } }],
 ]));
 
 const READS_AT = 0;
@@ -133,9 +136,9 @@ const SCREENS: Record<string, Screen> = {
   levels: {
     heading: 'Level select', prompts: { levels_prompt: 'confirm' },
     buttons: {
-      level_1_button: { label: 'Level 1', box: at(280, 220, 300, 120), does: { start: 0 } },
-      level_2_button: { label: 'Level 2', box: at(700, 220, 300, 120), does: { start: 1 }, enabled: `${GAME.item}.unlocked[1]` },
-      pick_1_button: { label: 'Pick level 1', box: at(490, 400), does: { select: 0 } },
+      level_1_button: { label: LEVEL_WORDS[0], box: at(280, 220, 300, 120), does: { start: 0 } },
+      level_2_button: { label: LEVEL_WORDS[1], box: at(700, 220, 300, 120), does: { start: 1 }, enabled: `${GAME.item}.unlocked[1]` },
+      pick_1_button: { label: 'Pick the first cave', box: at(490, 400), does: { select: 0 } },
       levels_back: { label: 'Back', box: at(490, 484), does: 'back' },
     },
   },
@@ -158,7 +161,7 @@ const screenDoc = (name: string, s: Screen): Obj => board(`${s.heading} screen`,
   ...Object.keys(s.prompts ?? {}).map((id) => text(id, 'Choose', [490, 620, 300, 28], 18)),
 ]);
 const levelDoc = (level: number, program: string): Obj => board(`Level ${level + 1}`, [
-  text(`level_${level + 1}_heading`, `Level ${level + 1}: collect, then finish`, [240, 80, 800, 60], 40),
+  text(`level_${level + 1}_heading`, `${LEVEL_WORDS[level]}: collect, then finish`, [240, 80, 800, 60], 40),
   logic(level, program),
 ], { controls: CONTROLS, assets: { [`level_${level + 1}_rules`]: { sha256: program, license: LICENSE } } });
 

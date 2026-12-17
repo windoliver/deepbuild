@@ -104,7 +104,8 @@ the top right. Each screen's and level's `doc` is a SHA-256.
 
 Each level holds one `logic@1` item, `l1` or `l2`, at 60 steps a second, whose program is WebAssembly bytes encoded in
 `game.ts` against the region map `deep_query` gives. Three actions, each with a key, a pad button and a touch zone: `collect`
-(KeyC, west, bottom left), `finish` (KeyF, north, bottom right), `fall` (KeyX, r1, top left). Every step moves `clock` and a
+(KeyC, west, bottom left), `finish` (KeyF, north, bottom right), `fall` (KeyX, r1, top left). Every control
+states its `class`, `label` and `role`. The screens call the levels First cave and Second cave, since a number on screen needs a source. Every step moves `clock` and a
 mixed `noise` array, so a level one step off, or an input one step off, differs at every later hash. `finish` sets `done`, `fall` sets `lost`.
 Level 1 gives `score` and `collects` as its carry record, and level 2 loads them at its step 0.
 
