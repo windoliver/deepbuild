@@ -12,8 +12,6 @@
       "empties": { "nothing": "Nothing decided yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "first-launch", "title": "First launch", "words": "pages.first_launch", "area": "page", "issue": 1100, "reach": ["view", "commands"], "address": "welcome",
       "empties": { "nothing": "Nothing to set up", "reading": "reading", "unreachable": "The hub isn't answering" } },
-    { "name": "fixture", "title": "Fixture", "area": "page", "issue": 1465, "reach": ["commands"],
-      "empties": { "nothing": "Nothing in the fixture yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "session", "title": "Session", "area": "page", "issue": 1461, "reach": ["commands"],
       "empties": { "nothing": "No turns yet", "reading": "reading", "unreachable": "The hub isn't answering" } },
     { "name": "numbers", "title": "Numbers", "area": "page", "issue": 330, "reach": ["view", "commands"],
