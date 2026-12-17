@@ -14,7 +14,7 @@ import { validate } from '@deepbuild/contracts';
 import { readSince, ulid, type Connection, type Event, type EventInput, type RecordStore } from '@deepbuild/record';
 import { ulidTime } from '@deepbuild/record/ids';
 
-export { Turns } from './turns.js';
+import { Turns } from './turns.js';
 /** lease.kind@1: a resource kind, as data a plug-in's manifest (or the core) declares. */
 export interface LeaseKind {
   name: string;
@@ -90,6 +90,7 @@ export interface LeaseTable {
    * refused, naming the kind.
    */
   ask(caller: Caller, needs: readonly Need[]): Promise<AskResult>;
+  turn(holder: string, kind: string, key: string): Promise<string>;
   /** Marks leases past their expiry stale, and ends each whose holder has ended and whose processes are proven gone. */
   tick(): Promise<boolean>;
   /**
@@ -199,6 +200,7 @@ const startOf = (pid: number): Promise<string | null | undefined> => new Promise
 class Table implements LeaseTable {
   private readonly kindsByName = new Map<string, Kind>();
   private readonly held = new Map<string, Held>();
+  private readonly turns = new Map<string, Turns>();
   /** When each key's last lease ended, for its kind's cooldown. */
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
@@ -260,6 +262,7 @@ class Table implements LeaseTable {
         const h = find();
         if (h) this.held.delete(h.lease.id);
         this.endedAt.set(keyOf(resource!), e.ts);
+        this.turns.get(resource!.kind)?.wake();
         break;
       }
       case 'session.start':
@@ -326,6 +329,11 @@ class Table implements LeaseTable {
     return refusal;
   }
 
+  turn(holder: string, kind: string, key: string): Promise<string> {
+    let turns = this.turns.get(kind);
+    if (!turns) this.turns.set(kind, turns = new Turns(this, kind));
+    return turns.take(holder, key);
+  }
   async ask(caller: Caller, written: readonly Need[]): Promise<AskResult> {
     await this.sync();
     if (!written.length) throw Error('an ask names at least one resource');
@@ -575,6 +583,7 @@ class Table implements LeaseTable {
     }
     this.held.delete(id);
     this.endedAt.set(keyOf(h.lease.resource), now);
+    this.turns.get(h.lease.resource.kind)?.wake();
     return now;
   }
 

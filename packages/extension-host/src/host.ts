@@ -1730,7 +1730,7 @@ class Host implements ExtensionHost {
         for (const run of own ? [own] : open) run.keys.push(...keys);
         return reply;
       }
-      case 'deep.canvas.replicas': return replicasFor(this.options.leases, this.plays.get(given ?? ''), args[0], this.plays.size);
+      case 'deep.canvas.replicas': return replicasFor(this.options.leases, this.plays.get(given ?? ''), args[0]);
       case 'deep.canvas.play': {
         // A piece played headless in a replica, from the seed and entries the running check's input gives, as the
         // writer bot (#184): never a piece outside the grant, a seed, bot or track the input doesn't give.
@@ -1767,7 +1767,7 @@ class Host implements ExtensionHost {
         if (r.off !== undefined && !(off && input.off && off.catalog === input.off.catalog && off.table === input.off.table && Number.isInteger(off.row) && (off.row as number) >= 0 && (off.row as number) < input.off.rows)) {
           throw Error(`deep.canvas.play: the off isn't a row of the catalog and table ${id}'s check input gives`);
         }
-        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, ...(lease ? { lease } : {}) }));
+        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));
         if (reply.ok !== true) {
           const e = (isPlain(reply.error) ? reply.error : {}) as Record<string, unknown>;
           throw Error(`deep.canvas.play: ${String(e.code ?? 'refused')}: ${String(e.message ?? '')}${e.control !== undefined ? ` (control ${String(e.control)})` : ''}`);

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { Turns, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
+import type { LeaseKind, LeaseTable } from '@deepbuild/leases';
 import { performanceCores } from './hub-shared.js';
 import { refuse, ulid, type Plant } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -148,10 +148,7 @@ export class Replicas {
   /** Each replica process a launch started, by the handle the hub gave it: the binary's own handle, its session, and its end. */
   private readonly held = new Map<string, { replica: Replica; own: string; session: string; gone: Promise<void> }>();
   private readonly slots = new Set<number>();
-  private readonly turns: Turns;
-  constructor(private readonly o: ReplicasOptions) {
-    this.turns = new Turns(o.leases, REPLICA_LEASE.name);
-  }
+  constructor(private readonly o: ReplicasOptions) {}
 
   /**
    * One deep_drive call. A launch takes the replica lease, refused naming it when the machine runs as many as it grants, then
@@ -180,7 +177,7 @@ export class Replicas {
     const play = replicaPlay(rest);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
-    const lease = typeof taken === 'string' ? undefined : await this.turns.take('core', `play:${id}`);
+    const lease = typeof taken === 'string' ? undefined : await this.o.leases().turn('core', REPLICA_LEASE.name, `play:${id}`);
     const slot = [...Array(this.slots.size + 1).keys()].find((i) => !this.slots.has(i))!;
     this.slots.add(slot);
     if (this.o.plant === 'replica-index-seed' && typeof play.seed === 'number') play.seed = play.seed + slot;
@@ -195,7 +192,7 @@ export class Replicas {
       }
     } finally {
       this.slots.delete(slot);
-      if (lease) await this.turns.give(lease);
+      if (lease) await this.o.leases().release(lease, []);
     }
   }
   /** A session that ended takes its replicas with it, and their leases (#124). */
@@ -229,7 +226,7 @@ export class Replicas {
     }
     const gone = replica.exited.then(async () => {
       this.held.delete(handle);
-      if (lease) await this.turns.give(lease);
+      if (lease) await this.o.leases().release(lease, []);
     }).catch(() => undefined);
     const entry = { replica, own: '', session, gone };
     this.held.set(handle, entry);
