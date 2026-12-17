@@ -18,7 +18,7 @@ need, and the tests use nothing else that is new.
 2. **With no `ctx.held_out`** the run is a session's: only the locked seeds are played, and the result has no `held_out` key.
 3. **The result's `held_out`** is a list in the order bot, then run. `bot` is the bot's index, a number; `outcome` is the
    object `runs` carries (`{kind: 'reached' | 'ended' | …}`); `track` and `replay` are the hashes `runs` carries. `runs`
-   keeps the locked runs alone.
+   keeps the locked runs alone. A gate's run whose input says `held_out: 0` has the empty list.
 4. **A held-out run is named** `bot <b> held-out run <i>`. Its failures carry that name as `test` and word their message as a
    locked run's: `<code>: bot <b> held-out run <i> (seed <seed>)…`.
 5. **An undecided band of the held-out runs** gives the result the outcome `uncounted`, which the base gives an undecided
@@ -44,3 +44,49 @@ need, and the tests use nothing else that is new.
       text), big-endian, shifted right 11 bits. The commit is `run.started`'s `commit`.
 
 How the real hub derives the held-out seed from the commit, the definition's hash and the key isn't fixed here.
+
+## What each file proves
+
+| Criterion | File | The right program | The planted twin |
+| --- | --- | --- | --- |
+| 1 `#5909.055b3470` | `ac1-overfit-crawler.test.ts` | #555's crawler passes 20 locked and 20 held-out runs, each reaching depth 2 | #556's walled crawler, its condition changed so every seed but the 20 locked run seeds walls its exit rooms: passes as a session's run, fails at the gate with `playtest.goal_missed` on `bot 0 held-out run 0` and its seed, no locked run failing |
+| 2 `#5909.a2eab22a` | `ac2-same-commit.test.ts` | a real hub's gate plays the maze twice on one commit: the same listing; one byte changed in the session's file: no seed shared | `DEEP_HUB_PLANT=held-out-seeds-each-run`: the judge fails, naming both lists |
+| 3 `#5909.22129ae4` | `ac3-sealed-from-the-session.test.ts` | a scripted session's `deep_run` lists the locked seeds and no `held_out`; none of the gate's seeds is in what it got; the key is in no file of the home or the worktree, no environment, reply or event | `DEEP_HUB_PLANT=held-out-seeds-from-commit`: the judge computes the seeds from the commit and fails, naming the first |
+| 4 `#5909.8db814c2` | `ac4-replays.test.ts` | the test replays each listed run on a replica from its listed seed: the same track hash, the same final state | a replica that plays another seed for held-out run 1: `playtest.replay` names `bot 0 held-out run 1` and the listed seed |
+| 5 `#5909.4ae67bf0` | `ac5-undecided-band.test.ts` | band [0.3, 0.95]: 13 of 20 locked runs meet it, 19 of every 20 held-out runs cross its upper edge at 20, 40, 80 and 160 runs: INCONCLUSIVE with the held-out count | the two sets counted as one by the plug-in itself, 32 of 40, pass; the judge fails that result, naming `bot 0` |
+| 6 `#5909.6d7e240a` | `ac6-locked-brief.test.ts` | `held_out: 0` in the brief itself plays the locked runs alone | the patched `play` beside the locked brief's: refused before any play, naming `held_out` |
+| 7 `#5909.41915980` | `ac7-wall-time.test.ts` | after one warm-up, one reading: the gate's run takes at most twice the session's run | none: a timing |
+
+The band's intervals are the base's, Wilson at 1.96: 13 of 20 is 0.433 to 0.819 and 32 of 40 is 0.652 to 0.895, both
+inside the band; 19 of 20 is 0.764 to 0.991 and 152 of 160 is 0.904 to 0.974, both across 0.95.
+
+Criterion 7's base of comparison is the session's run, which plays what the merge base plays for the same input: the
+locked runs alone. It prints its one reading with the load and the machine, and is INCONCLUSIVE, which fails, off a
+reference Mac at rest. It is never retried.
+
+## Real and scripted
+
+- Criteria 1, 4 and 7 play on real `deep-drive` replicas behind a real extension host with the real plug-in.
+- Criteria 5 and 6 use the same host and plug-in over a scripted replica, whose track and state hashes come from the seed.
+- Criteria 2 and 3 start a real `deep hub run` in a temp home, with real `deep-hook` and `deep mcp` children of the
+  session. The plug-in is installed before the hub starts and named in `DEEP_HUB_TEST_RELEASE`; the maze is the plug-in's
+  own `fixtures/maze.wasm`, kept in the evidence store with its `doc.patched`.
+
+## Run it
+
+```
+npm ci
+node scripts/throttle.mjs build --wait 20 -- npm run build --workspaces
+sh scripts/lease cargo build --locked -p deep-replica --bin deep-drive --features env-plants
+sh scripts/lease cargo build --locked -p deep-hook
+node scripts/throttle.mjs test --wait 20 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5909 --testTimeout=600000
+```
+
+`BASE-FAILURE.txt` is this suite at the base.
+
+## Read
+
+The issue and its design sections, AGENTS.md, GLOSSARY.md, and at the base: the playtest plug-in, the extension host, the
+hub's gate, its spec checks and its MCP operations, and the suites of #184, #322, #533, #555, #556, #1723, #1944, #2402,
+#2648, #3229, #3234, #4278, #4285, #4446 and #5923. Imported read-only: the helpers or programs of #26, #184, #533, #555,
+#556 and #3229.
