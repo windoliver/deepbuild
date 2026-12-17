@@ -1138,12 +1138,12 @@ impl<'a> Hub<'a> {
             .collect()
     }
 
-    /// Each provider's output by its hash (#192), then each `logic@1` item's program inlined from
-    /// the evidence store as `params.wasm` (base64) for the logic module's steps (#533, #172).
+    /// Provider outputs (#192), logic programs (#533, #172) and IES files, from the evidence store.
     pub(crate) fn inline_programs(&self, form: &mut Value) {
         self.sandbox.fill(&self.startup.sealed, form);
         let root = &self.scenario.evidence;
         deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
+        deep_canvas_scene3d::sets::inline_distributions(form, &|sha| evidence::read(root, sha));
     }
 
     pub(crate) fn inline_vectors(&self, form: &mut Value) -> Vec<Issue> {

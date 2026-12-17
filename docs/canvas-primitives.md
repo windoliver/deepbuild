@@ -1635,6 +1635,8 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `light.spot@1.power` | `from_file` | closed: determinism | a light's power needs reading from somewhere other than its distribution file | a power in lumens |
 | `light.spot@1.range` | `auto` | closed: determinism | a light's range needs deriving by another rule than auto's, from its power and the threshold | a distance in m |
 | `light.spot@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.sun@1.casters` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.sun@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
 | `light.sun@1.shadow_far` | `auto` | closed: determinism | a sun's shadow reach needs deriving by another rule than auto's | a distance in m |
 
 #### Field lists: `logic`
@@ -1652,7 +1654,6 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `look.finish@1.ao` | `none` | closed: determinism | never: none turns ambient occlusion off | its fields: radius, strength, samples, resolution, multi_bounce, specular |
 | `look.finish@1.bloom` | `none` | closed: determinism | never: none turns bloom off | its fields: intensity, radius, threshold, tint, dirt |
-| `look@1.edges` | `none` | closed: determinism | never: none turns ink edges off | its fields: role, width, angle |
 | `look.finish@1.tone_map` | `none`, `filmic`, `agx`, `neutral` | closed: ring | a look needs a tone curve none of the four draws, reviewed with the app | agx's `white` and `contrast` shape its curve, and `local` compresses a frame's range before the curve |
 
 #### Field lists: `mark`
@@ -1810,6 +1811,15 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `test.defaults@1.pace` | `slow`, `fast` | closed: record | never: a fixture kind of the core's test ring | nothing |
 
+#### Field lists: `text`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `text@1.align` | `start`, `center`, `end` | closed: determinism | never: a line lines up at its box's start, its center or its end | nothing |
+| `text@1.numerals` | `tabular` | closed: determinism | a text needs a numeral form other than the face's own or tabular, such as old-style | nothing |
+| `text@1.overflow` | `ellipsis`, `mask` | closed: determinism | a text past its lines needs to end other than with an ellipsis or a mask | `max_lines` with a shorter text |
+| `text@1.style` | `normal`, `italic` | closed: determinism | a text needs a slant other than upright or italic, such as oblique at an angle | a run's `style` |
+
 #### Field lists: `tree`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -1829,6 +1839,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `tube@1.uv0` | `natural`, `box`, `planar`, `cylinder`, `sphere` | closed: determinism | a texture needs a projection none of the five gives | an imported mesh's own uv0 |
 | `tube@1.uv0.cylinder.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every cylindrical projection | turn the item with `at.rot` |
 | `tube@1.uv0.planar.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every planar projection | turn the item with `at.rot` |
+
+#### Field lists: `ui`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `ui.scroll@1.h_mode` | `off`, `auto`, `show` | closed: determinism | a scroll needs a bar other than never, when its content passes its box, or always | nothing |
+| `ui.scroll@1.v_mode` | `off`, `auto`, `show` | closed: determinism | a scroll needs a bar other than never, when its content passes its box, or always | nothing |
 
 #### Field lists: `vector`
 

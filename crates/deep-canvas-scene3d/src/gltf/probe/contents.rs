@@ -258,14 +258,12 @@ fn state_of(
             ),
         },
         "image" => {
-            let i = index_after(path, "images").unwrap_or(usize::MAX);
-            let bytes = done
-                .im
-                .images
-                .get(i)
+            let i = index_after(path, "images");
+            let bytes = i
+                .and_then(|i| done.im.images.get(i))
                 .map(|(_, b)| b.as_slice())
                 .unwrap_or_default();
-            match image_sha(i).is_some_and(|sha| used.contains(sha)) {
+            match i.and_then(image_sha).is_some_and(|sha| used.contains(sha)) {
                 true if sixteen_bit_png(bytes) => (
                     "dropped",
                     "a PNG of 16 bits a channel, narrowed from 16 bits to 8 bits by the decoder"
@@ -294,16 +292,14 @@ fn state_of(
             }
         }
         "channel" => {
-            let a = index_after(path, "animations").unwrap_or(usize::MAX);
+            let a = index_after(path, "animations");
             let pointer = doc
                 .pointer(&format!(
                     "{path}/target/extensions/KHR_animation_pointer/pointer"
                 ))
                 .and_then(Value::as_str);
-            let dropped = done
-                .im
-                .animations
-                .get(a)
+            let dropped = a
+                .and_then(|a| done.im.animations.get(a))
                 .is_some_and(|an| pointer.is_some_and(|p| an.dropped.iter().any(|d| d == p)));
             match dropped {
                 true => (
@@ -321,20 +317,18 @@ fn state_of(
 }
 
 fn primitive_state(done: &Done, path: &str) -> (&'static str, String) {
-    let m = index_after(path, "meshes").unwrap_or(usize::MAX);
-    let p = path
-        .rsplit('/')
-        .next()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(usize::MAX);
-    if done.primitives.contains(&(m, p)) {
+    let m = index_after(path, "meshes");
+    let p = path.rsplit('/').next().and_then(|p| p.parse().ok());
+    let at = m.zip(p);
+    if at.is_some_and(|mp| done.primitives.contains(&mp)) {
         return ("kept", String::new());
     }
-    let left_out = done
-        .im
-        .dropped_primitives
-        .iter()
-        .find(|(at, _)| *at == format!("{m}/{p}"));
+    let left_out = at.and_then(|(m, p)| {
+        done.im
+            .dropped_primitives
+            .iter()
+            .find(|(at, _)| *at == format!("{m}/{p}"))
+    });
     match left_out {
         Some((_, input)) => (
             "dropped",

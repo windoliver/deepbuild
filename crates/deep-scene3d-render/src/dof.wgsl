@@ -25,6 +25,7 @@ struct Params {
     band: vec4<f32>,
     // blades (0 round), the planted flags, the exposure scale, the tiles across
     bokeh: vec4<f32>,
+    origin: vec4<i32>,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -116,7 +117,7 @@ fn excess(p: vec2<i32>, c: f32) -> vec3<f32> {
         return vec3<f32>(0.0);
     }
     let size = vec2<i32>(params.size.xy);
-    let color = textureLoad(linear, p, 0).rgb;
+    let color = textureLoad(linear, p + params.origin.xy, 0).rgb;
     let exposure = params.bokeh.z;
     if luminance(color) * exposure < 1.0 {
         return vec3<f32>(0.0);
@@ -128,7 +129,7 @@ fn excess(p: vec2<i32>, c: f32) -> vec3<f32> {
                 continue;
             }
             let q = clamp(p + vec2<i32>(i, j), vec2<i32>(0), size - 1);
-            let c = textureLoad(linear, q, 0).rgb;
+            let c = textureLoad(linear, q + params.origin.xy, 0).rgb;
             floor = select(floor, c, luminance(c) < luminance(floor));
         }
     }
@@ -153,12 +154,12 @@ fn prepare(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
             let q = clamp(p + vec2<i32>(i, j), vec2<i32>(0), vec2<i32>(size) - 1);
-            z = min(z, view_depth(textureLoad(depth, q, 0)));
+            z = min(z, view_depth(textureLoad(depth, q + params.origin.xy, 0)));
         }
     }
     let c = coc_at(z, vec2<f32>(id.xy) + 0.5);
     textureStore(coc_out, p, vec4<f32>(c, z, 0.0, 0.0));
-    let color = textureLoad(linear, p, 0);
+    let color = textureLoad(linear, p + params.origin.xy, 0);
     textureStore(base_out, p, vec4<f32>(color.rgb - excess(p, c), color.a));
 }
 

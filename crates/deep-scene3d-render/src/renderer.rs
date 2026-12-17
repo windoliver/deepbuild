@@ -278,6 +278,7 @@ pub struct Renderer {
     pub profiler: Option<Profiler>,
     /// #463: the scene's crop (Scene::crop) this frame.
     pub(super) crop: Option<[f64; 4]>,
+    pub(super) rect: Option<crate::rect::Rect>,
     /// The next frame's HDR surface and the headroom it rolls off to (#177), and the pass once
     /// a view first presents HDR.
     pub hdr: Option<HdrFrame>,

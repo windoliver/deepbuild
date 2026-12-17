@@ -27,8 +27,12 @@ pub mod captures;
 mod casters;
 mod clear;
 pub mod colored;
+mod core_draws;
 mod readback;
-pub(crate) use readback::{read_back, read_back_u32, read_layer, read_level, read_texture};
+pub mod rect;
+pub(crate) use readback::{
+    read_back, read_back_u32, read_half, read_layer, read_level, read_texture,
+};
 mod cascades;
 pub mod clouds;
 mod cover;
@@ -549,6 +553,7 @@ struct ToneUniform {
     power: [f32; 4],
     lut_lo: [f32; 4],
     lut_hi: [f32; 4],
+    place: [i32; 4],
 }
 }
 
@@ -1173,6 +1178,7 @@ struct Batch {
 
 struct Targets {
     size: [u32; 2],
+    rect: Option<rect::Rect>,
     linear: wgpu::Texture,
     linear_view: wgpu::TextureView,
     ids: wgpu::Texture,
@@ -1203,6 +1209,8 @@ struct Drawn {
         Arc<AtomicBool>,
     )>,
     color_resolve: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    at: Option<[u32; 4]>,
+    alone: Option<rect::Alone>,
 }
 
 /// The key light's shadow map and what draws it.
@@ -2297,6 +2305,7 @@ impl Renderer {
             order: Vec::new(),
             ground: [0.0, 0.0, 0.0, 1.0],
             crop: None,
+            rect: None,
             counts: Counts::default(),
             busy,
             shadow: Shadow {
@@ -2350,11 +2359,16 @@ impl Renderer {
     }
 
     fn ensure_targets(&mut self, device: &Device, size: [u32; 2]) {
-        if self.targets.as_ref().is_some_and(|t| t.size == size) {
+        if self
+            .targets
+            .as_ref()
+            .is_some_and(|t| t.size == size && t.rect == self.rect)
+        {
             return;
         }
         let d = &device.device;
-        let texture = |label, format, usage| texture2d(d, label, size, format, usage);
+        let whole = self.rect.map_or(size, |r| r.target);
+        let texture = |label, format, usage| texture2d(d, label, whole, format, usage);
         let attach = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
         let format = self.families.linear;
         let linear = texture(
@@ -2367,7 +2381,7 @@ impl Renderer {
         let ids = texture(
             "scene3d ids",
             IDS,
-            attach | wgpu::TextureUsages::TEXTURE_BINDING,
+            attach | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         );
         let depth = texture(
             "scene3d depth",
@@ -2392,28 +2406,31 @@ impl Renderer {
         } else {
             (linear_view.clone(), None)
         };
+        let at = self.rect.map(|r| r.bounds(size));
+        let origin = rect::origin(device, at);
+        let entry = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let origin_entry = wgpu::BindGroupEntry {
+            binding: 4,
+            resource: origin.as_entire_binding(),
+        };
         let color_resolve = self.color_resolve.clone().map(|p| {
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(RESOLVE_PASS),
                 layout: &p.get_bind_group_layout(0),
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&color.0),
-                }],
+                entries: &[entry(3, &color.0), origin_entry.clone()],
             });
             (p, bind)
         });
         let ids_ms = ms("scene3d ids ms", IDS_MS, read);
         let depth_ms = ms("scene3d depth ms", DEPTH, read);
-        let resolve_bind = bind_group(
-            d,
-            RESOLVE_PASS,
-            &self.resolve.get_bind_group_layout(0),
-            [
-                wgpu::BindingResource::TextureView(&ids_ms),
-                wgpu::BindingResource::TextureView(&depth_ms),
-            ],
-        );
+        let resolve_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(RESOLVE_PASS),
+            layout: &self.resolve.get_bind_group_layout(0),
+            entries: &[entry(0, &ids_ms), entry(1, &depth_ms), origin_entry],
+        });
         let accumulates = self.accumulate.is_some().then(|| {
             let previous = texture2d(
                 d,
@@ -2436,6 +2453,7 @@ impl Renderer {
             (p, bind, previous, Arc::new(AtomicBool::new(false)))
         });
         let drawn = Drawn {
+            alone: at.map(|_| rect::Alone::new(device, size, &self.resolve, [&ids_ms, &depth_ms])),
             color,
             ids_ms,
             depth_ms,
@@ -2444,6 +2462,7 @@ impl Renderer {
             resolve: (self.resolve.clone(), resolve_bind),
             accumulates,
             color_resolve,
+            at,
         };
         let o = &self.outlines;
         self.outlines.binds = Some([&o.display, &o.internal].map(|buffer| {
@@ -2459,6 +2478,7 @@ impl Renderer {
         }));
         self.targets = Some(Targets {
             size,
+            rect: self.rect,
             ids_view,
             depth_view,
             linear,
@@ -3451,8 +3471,16 @@ impl Renderer {
             .filter(|_| self.recorded.has(PassSet::MOTION))
             .zip(self.resolved.as_ref())
             .and_then(|(t, r)| {
-                self.motion
-                    .prepare(device, scene, &self.meshes, &t.linear_view, r, t.size)
+                let origin = t.rect.map_or([0, 0], |r| r.at);
+                self.motion.prepare(
+                    device,
+                    scene,
+                    &self.meshes,
+                    &t.linear_view,
+                    r,
+                    t.size,
+                    origin,
+                )
             });
         let blur = (motion::MOTION_PASS, PassSet::MOTION);
         self.spent(device, blur, scene.motion.is_some(), from);
@@ -3568,10 +3596,18 @@ impl Renderer {
             Some(d) => {
                 let planted = self.planted.dof;
                 let exposure = scene.exposure.unwrap_or(look.exposure);
-                let internal = self.internal();
+                let (internal, origin) = (self.internal(), self.rect.map_or([0, 0], |r| r.at));
                 self.doffer
                     .get_or_insert_with(|| Box::new(dof::Dofer::new(device)))
-                    .prepare(device, d, &scene.camera, internal, exposure, planted);
+                    .prepare(
+                        device,
+                        d,
+                        &scene.camera,
+                        internal,
+                        exposure,
+                        planted,
+                        origin,
+                    );
                 true
             }
             None => {
@@ -3679,11 +3715,12 @@ impl Renderer {
         let Some((size, linear, depth)) = self
             .targets
             .as_ref()
-            .map(|t| (t.size, t.linear_view.clone(), t.depth_view.clone()))
+            .map(|t| (t.size, t.linear_view.clone(), t.drawn.core_depth().clone()))
         else {
             return;
         };
-        self.core.ensure(&device.device, size, edges);
+        let target = self.rect.map(|r| r.target);
+        self.core.ensure(&device.device, (size, target), edges);
         let wanted = self.core.velocity.is_some();
         let skip_elements = self.planted.instanced_skips_velocity;
         self.velocity_frame =
@@ -3766,32 +3803,6 @@ impl Renderer {
             draws,
             threshold,
         );
-    }
-
-    /// The core targets' draws, after the frame's geometry.
-    fn core_draws(&self) -> Option<CoreDraws> {
-        let t = self.targets.as_ref()?;
-        let velocity = self
-            .velocity_frame
-            .as_ref()
-            .zip(self.core.velocity.as_ref())
-            .map(|(f, v)| (f.clone(), v.view.clone()));
-        let emission = self
-            .emission_frame
-            .as_ref()
-            .zip(self.core.emission.as_ref())
-            .map(|(f, e)| (f.clone(), e.view.clone()));
-        let normal = self
-            .normal_frame
-            .as_ref()
-            .zip(self.core.normal.as_ref())
-            .map(|(f, n)| (f.clone(), n.view.clone()));
-        (velocity.is_some() || emission.is_some() || normal.is_some()).then(|| CoreDraws {
-            velocity,
-            emission,
-            normal,
-            depth: t.depth_view.clone(),
-        })
     }
 
     fn prepare_counted_water(
@@ -4554,7 +4565,12 @@ impl Renderer {
                 .contact
                 .zip(scene.sun.as_ref().filter(|s| s.shadow).map(|s| s.toward)),
             scene.light_sample,
-            self.planted.ao,
+            match self.planted.ao {
+                ao::Planted::ScalesByTarget(_) => {
+                    ao::Planted::ScalesByTarget(self.rect.map_or(internal, |r| r.target))
+                }
+                p => p,
+            },
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
         // surface facing it reflects); with none, the view's own key light, w 0.
@@ -4802,6 +4818,7 @@ impl Renderer {
             power: rgb4(look.grade.power),
             lut_lo: pinned.lo,
             lut_hi: pinned.hi,
+            place: self.place(),
         };
         self.deband = tone.deband;
         deep_gpu::alloc::outside(|| {
@@ -6807,6 +6824,7 @@ impl Renderer {
                     .filter_map(|n| Some((n, self.core_target(n)?)))
                     .collect(),
                 crop: self.crop.map(|c| crop_px(c, t.size)),
+                rect: t.rect,
             };
             let (more, source) = post.jobs(device, &frame);
             jobs.extend(more);
@@ -6865,7 +6883,7 @@ impl Renderer {
         // With passes after the finish, the output writes the finished frame, and they write
         // the slot from it (#382). Below scale 1 the output and the guard write the internal
         // frame, which the upscale and sharpen return to the slot's size (#386).
-        let size = t.size;
+        let (size, at) = (t.size, t.drawn.at);
         // A frame of the window draws into its layer, and frame history's resolve returns the
         // window to the slot in place of the upscale (#173).
         let window = self.frame_history.jobs.take();
@@ -6892,7 +6910,11 @@ impl Renderer {
         let profiler = self.profiler.clone();
         let (busy, busy_slot) = (self.busy.clone(), slot.clone());
         // #463: a region's other side writes the frame inside its crop alone.
-        let output_crop = self.crop.map(|c| crop_px(c, size));
+        let output_crop = at.or(self.crop.map(|c| crop_px(c, size)));
+        let black = match at {
+            Some(_) if !self.planted.clears_whole_target => wgpu::LoadOp::Load,
+            _ => wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        };
         let output: Job = Box::new(move |encoder| {
             // The planted slow frame's pass, inside the frame's span of timed passes; it writes
             // the slot, which the output or the passes after it write again.
@@ -6914,7 +6936,6 @@ impl Renderer {
                 pass.draw(0..3, 0..1);
             }
             timed(&profiler, OUTPUT_PASS, encoder, |encoder, timestamps| {
-                let black = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
                 full_pass_in(
                     encoder,
                     OUTPUT_PASS,
@@ -7581,162 +7602,6 @@ impl Renderer {
         self.targets.as_ref().map(|t| (&t.linear, &t.linear_view))
     }
 
-    /// The linear image the frame's output pass read (after the effects and bloom, before
-    /// exposure) as little-endian f32 RGBA, rows top-down (#418).
-    pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
-        let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        read_linear(device, texture, t.size)
-    }
-
-    /// #971: the image the look's local tone map resolved from that one, which the output pass
-    /// read in its place, laid out the same; `None` in a frame with no local tone map.
-    pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
-        let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        read_linear(device, texture, size)
-    }
-
-    /// The frame's linear target as little-endian f32 RGBA and its object-ID target as each
-    /// pixel's u32 in little-endian bytes, rows top-down; `None` on a backend with no pixels.
-    pub fn read_targets(&self, device: &Device) -> Option<(Vec<u8>, Vec<u8>)> {
-        let t = self.targets.as_ref()?;
-        let floats = read_linear(device, &t.linear, t.size)?;
-        let ids = read_texture(device, &t.ids, t.size, 4)?;
-        Some((floats, ids))
-    }
-
-    /// #2513: what render.exposure's reduction reads of the last frame: the linear image the
-    /// output pass read (as [`Self::read_pre_tone`] reads it), its object-ID target, their size.
-    pub fn light_source(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView, [u32; 2])> {
-        let t = self.targets.as_ref()?;
-        let pre_tone = self.pre_tone.as_ref().unwrap_or(&t.linear_view);
-        Some((pre_tone, &t.ids_view, t.size))
-    }
-
-    /// The frame's object-ID target alone, each pixel's u32 in little-endian bytes, rows top-down
-    /// (#1939); `None` on a backend with no pixels.
-    pub fn read_ids(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
-        read_texture(device, &t.ids, t.size, 4)
-    }
-
-    /// The depth target, f32 per pixel (reversed Z: larger is nearer), which a 3D pick's ties
-    /// read (#424).
-    pub fn read_depth(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
-        read_texture(device, t.depth_view.texture(), t.size, 4)
-    }
-
-    /// #166: view3d's `reflection` target, f32 RGBA, rows top-down: each mirror part's lookup.
-    pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
-        let r = self.reflection.as_ref()?;
-        read_half(device, &r.0, r.2)
-    }
-
-    /// #268: view3d's `foam` target, f32 a pixel, rows top-down: the water's foam share.
-    pub fn read_foam(&self, device: &Device) -> Option<Vec<u8>> {
-        let f = self.foam.as_ref()?;
-        read_texture(device, &f.0, f.2, 4)
-    }
-
-    /// #968: view3d's `normal` target, f32 x, y, z a pixel, rows top-down: the water's shaded
-    /// normal, (0, 0, 0) where no water is drawn.
-    pub fn read_normal(&self, device: &Device) -> Option<Vec<u8>> {
-        let n = self.normal.as_ref()?;
-        let raw = read_half(device, &n.0, n.2)?;
-        Some(
-            raw.as_chunks::<16>()
-                .0
-                .iter()
-                .flat_map(|p| p[..12].to_vec())
-                .collect(),
-        )
-    }
-
-    pub fn read_reflection_hit(&self, device: &Device) -> Option<Vec<u8>> {
-        let h = self.reflection_hit.as_ref()?;
-        read_texture(device, &h.0, h.2, 16)
-    }
-
-    /// #458: the normal target, f32 RGBA a pixel (the world normal, 1 where a solid shows), rows
-    /// top-down; `None` in a frame that doesn't build it.
-    pub fn read_geometry_normal(&self, device: &Device) -> Option<Vec<u8>> {
-        let (t, n) = self.targets.as_ref().zip(self.core.normal.as_ref())?;
-        let half = read_texture(device, &n.texture, t.size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
-    }
-
-    /// #458: view3d's `velocity` target, f32 x, y a pixel, rows top-down: the core's velocity
-    /// target as this frame built it; `None` in a frame that doesn't build it.
-    pub fn read_velocity(&self, device: &Device) -> Option<Vec<u8>> {
-        let (t, v) = self.targets.as_ref().zip(self.core.velocity.as_ref())?;
-        let half = read_texture(device, &v.texture, t.size, 4)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
-    }
-
-    /// #166: view3d's `depth` target, f32 a pixel, rows top-down: at each pixel's centre, the
-    /// distance in m along the view axis from the eye to what the depth target holds there;
-    /// infinite where nothing is drawn.
-    /// #468: the depth of field's signed circle of confusion, f32 a pixel in px, rows top-down;
-    /// `None` on a frame with no depth of field.
-    pub fn read_coc(&self, device: &Device) -> Option<Vec<u8>> {
-        let (texture, size) = self.doffer.as_ref().filter(|_| self.dofing)?.coc()?;
-        let raw = read_texture(device, texture, size, 8)?;
-        Some(
-            raw.as_chunks::<8>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0], p[1], p[2], p[3]])
-                .collect(),
-        )
-    }
-
-    pub fn read_view_depth(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
-        let raw = read_texture(device, t.depth_view.texture(), t.size, 4)?;
-        let unclip = water::inverse(&self.camera.0);
-        let (eye, forward) = (self.camera.1, self.forward);
-        let empty = self.clear_depth() as f32;
-        let [w, h] = t.size.map(f64::from);
-        let mut out = Vec::with_capacity(raw.len());
-        for (k, z) in raw.as_chunks::<4>().0.iter().enumerate() {
-            let z = f32::from_le_bytes(*z);
-            let d = if z == empty {
-                f32::INFINITY
-            } else {
-                let (i, j) = (
-                    (k % t.size[0] as usize) as f64,
-                    (k / t.size[0] as usize) as f64,
-                );
-                let ndc = [
-                    (i + 0.5) / w * 2.0 - 1.0,
-                    1.0 - (j + 0.5) / h * 2.0,
-                    f64::from(z),
-                    1.0,
-                ];
-                let p: [f64; 4] =
-                    std::array::from_fn(|r| (0..4).map(|c| unclip[c * 4 + r] * ndc[c]).sum());
-                (0..3)
-                    .map(|a| (p[a] / p[3] - eye[a]) * forward[a])
-                    .sum::<f64>() as f32
-            };
-            out.extend(d.to_le_bytes());
-        }
-        Some(out)
-    }
-
     /// #462: the depth target the last frame drew, reversed Z, and its size, which look regions'
     /// composite reads each pixel's view depth from.
     pub fn depth_target(&self) -> Option<(&wgpu::TextureView, [u32; 2])> {
@@ -7749,24 +7614,6 @@ impl Renderer {
     }
 }
 
-fn read_linear(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
-    if t.format() == wgpu::TextureFormat::Rgba32Float {
-        return read_texture(device, t, size, 16);
-    }
-    read_half(device, t, size)
-}
-
-pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
-    let half = read_texture(device, t, size, 8)?;
-    Some(
-        half.as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-            .collect(),
-    )
-}
-
 /// The sky's draw: its pipeline and the solids' four bind groups.
 type SkyDraw = (wgpu::RenderPipeline, [wgpu::BindGroup; 4]);
 /// The puffs' draw: their pipeline, the solids' bind groups, and their instances back to front.
@@ -7776,57 +7623,6 @@ type PuffDraw = (
     wgpu::Buffer,
     u32,
 );
-
-/// The transmissive parts' pass (#428): each drawn over the targets the geometry pass wrote,
-/// reading the opaque scene's copy.
-#[allow(clippy::type_complexity)]
-/// A frame's draws of the core targets it reads (#431), each into its own view.
-struct CoreDraws {
-    velocity: Option<(motion::TargetFrame, wgpu::TextureView)>,
-    emission: Option<(targets::EmissionFrame, wgpu::TextureView)>,
-    normal: Option<(targets::NormalFrame, wgpu::TextureView)>,
-    depth: wgpu::TextureView,
-}
-
-impl CoreDraws {
-    fn record(&self, encoder: &mut wgpu::CommandEncoder) {
-        if let Some((f, view)) = &self.velocity {
-            f.record(encoder, view, &self.depth);
-        }
-        if let Some((f, view)) = &self.emission {
-            f.record(encoder, view, &self.depth);
-        }
-        if let Some((f, view)) = &self.normal {
-            f.record(encoder, view, &self.depth);
-        }
-    }
-}
-
-/// A scene's evaluations with nothing moving: every solid and the camera where they are at t.
-fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
-    deep_canvas_scene3d::scene::Motion {
-        open: scene.camera.clone(),
-        close: scene.camera.clone(),
-        solids: scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .map(|s| {
-                (
-                    s.id.clone(),
-                    deep_canvas_scene3d::scene::MotionSolid {
-                        open: s.model,
-                        close: s.model,
-                        meshes: None,
-                    },
-                )
-            })
-            .collect(),
-        taps: 2,
-        max_px: f64::MAX,
-        tile_px: 1,
-    }
-}
 
 /// One full-screen triangle into `target` with `pipeline` and its bind group.
 pub(crate) fn full_pass(
