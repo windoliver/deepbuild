@@ -7,7 +7,8 @@ All six tests of the three files that need deep-canvas-render alone fail because
 - ac04 and ac05: the base knows no geo.shapes@1 asset, so before it checks the document it looks for land's column
   `realm` in a table asset, which it reads from a line's `evidence` and not from its `store`, and answers asset_missing.
 
-Not run at the base: ac01, ac02 and ac06 to ac11. Their first call meets the same missing module.
+Not run at the base: ac01, ac02 and ac06 to ac11. A search of the base's crates, packages and packs finds no geo_km,
+geo_bearing, geo.projection@1 or geo.shapes@1 for them to reach.
 
 RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-898-fa8edf/agent-a76dd442755824829/tests/acceptance/898
 
