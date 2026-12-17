@@ -36,11 +36,14 @@ import type { Asks, Delivery } from '@deepbuild/asks';
 import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
-import { RecordError, ulid, type Connection, type EventInput } from '@deepbuild/record';
+import { RecordError, ulid, type Connection, type EventInput, type RecordStore } from '@deepbuild/record';
 import { solveLine } from '@deepbuild/gate';
+import { docCheckIn } from './doc-checks.js';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
+import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { headOf } from './session-facts.js';
+import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
 
@@ -180,6 +183,7 @@ function hasForm(s: Surface): boolean {
 
 interface AskTaskOptions {
   raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
+  resolve?: RecordStore['resolve'];
   asks: () => Asks;
   now: () => number;
   plant: Plant | undefined;
@@ -398,8 +402,10 @@ export class AskTasks {
     await this.o.spaces.fill(t.cwd, handed as unknown as Obj);
     const head = await (this.o.far?.(t.session)?.head(t.cwd) ?? headOf(t.cwd)).catch(() => undefined);
     if (!head) return;
-    // A drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
-    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
+    // A requirement an approved spec check already covers reuses it by name; a drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
+    const spec = this.o.resolve ? await approvedSpec(t.cwd, head.sha, { raw: this.o.raw, resolve: this.o.resolve } as Pick<RecordStore, 'raw' | 'resolve'>).catch(() => undefined) : undefined;
+    const reused = new Map((spec ? approvedChecks(spec) : []).map((c) => [c.check, c.document !== undefined]));
+    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !reused.has(r.check) && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
     if (outsideCheck) {
       const reason = `its drafted check ${String(outsideCheck.check)} is not under ${DRAFTED}, where each definition's drafted checks are kept behind the ${DRAFTED} guard`;
       await this.reading(t.session, t.agent, `The definition of ${t.task_ref} was not locked: ${reason}.`);
@@ -422,9 +428,11 @@ export class AskTasks {
       const references: { path: string; sha256: string }[] = [];
       for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path) });
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
+      const bytes = check && !reused.has(check) ? await this.held(t.session, t.cwd, check) : undefined;
+      const document = check ? reused.get(check) ?? (bytes !== undefined && docCheckIn(bytes) !== undefined) : false;
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
-        check_sha256: check ? await this.approve(t.session, t.cwd, check) : null, on_base: String(r.on_base ?? 'fails'),
+        check_sha256: check && bytes ? await this.o.keep(bytes, check) : null, on_base: String(r.on_base ?? (document ? 'passes' : 'fails')),
         asserts: (r.asserts as string[] | undefined) ?? [], depth: String(r.depth), oracle: String(r.oracle), near_misses: (r.near_misses as string[] | undefined) ?? [],
         author: authorOf(String(r.source_line)), surface: surfaceOf(r.surface),
         ...(typeof r.expected_ms === 'number' ? { expected_ms: r.expected_ms } : {}), ...(typeof r.deadline_ms === 'number' ? { deadline_ms: r.deadline_ms } : {}),
@@ -597,9 +605,12 @@ export class AskTasks {
   }
   /** A check file's bytes in the session's folder, kept by digest; a check the folder doesn't hold as a file refuses the lock. */
   private async approve(session: string, cwd: string, check: string): Promise<string> {
+    return this.o.keep(await this.held(session, cwd, check), check);
+  }
+  private async held(session: string, cwd: string, check: string): Promise<Uint8Array> {
     const bytes = await this.bytesOf(session, cwd, check);
     if (!bytes) throw Error(`its check ${check} is not a file under the session's folder (a path or link out of it, a folder, nothing there, or the folder itself gone)`);
-    return this.o.keep(bytes, check);
+    return bytes;
   }
   /**
    * The verdicts a change to a file would make stale (#323): each standing verdict on another claim in the same repo
@@ -766,7 +777,10 @@ export class AskTasks {
    * A claim on a task with a locked definition: a new claim.made, or, at the lock, the early claim given (`joins`),
    * which then runs the definition's checks beside the spec's it already ran.
    */
-  private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string): Promise<string> {
+  judgeMade(session: string, agent: string, from: string, task_ref: string, claim: string): Promise<string> {
+    return this.judge(session, agent, from, task_ref, claim, false);
+  }
+  private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');
@@ -863,7 +877,7 @@ export class AskTasks {
     }] : []));
     // Each requirement by its handle (req:<task>#R<n>, as verdict.made names them), with the check that covers it.
     const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check }));
-    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(existing ? { joins: true } : {}), ...(state ? { state } : {}) });
+    await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}) });
     return `claim:${id}`;
   }
 

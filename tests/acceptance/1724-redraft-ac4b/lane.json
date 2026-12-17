@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each test puts its own canvas core, one built without logic and one with it, beside the hub's built module (packages/hub/dist/deep-show), which every hub started from this checkout runs, and builds deep-show twice and #1164's rules program twice", "timed": [], "slow": ["game.test.ts"] }

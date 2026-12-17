@@ -1,5 +1,15 @@
-import { expect, it } from 'vitest';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, expect, it } from 'vitest';
+import { openAsks } from '@deepbuild/asks';
+import type { CheckSpec } from '@deepbuild/conformance';
+import { openRecord } from '@deepbuild/record';
+import { openSupervisor } from '@deepbuild/supervisor';
+import { openExtensionHost, openTrust } from '../src/index.js';
 import { holdToInput } from '../src/plays.js';
+import { cleanup, closing, pkgOf, temp } from './package.js';
+
+afterAll(cleanup);
 
 const bundle = { export: { target: 'web', fallback: 'tour_only' } };
 const refusal = (what: string): string => `deep.canvas.play: the ${what} isn't the one test/player's check input gives`;
@@ -10,3 +20,43 @@ it('a play\'s subject and play interface are the ones its check\'s input gives, 
   expect(() => holdToInput('test/player', { subject: { export: { target: 'web', fallback: 'page' } } }, { subject: bundle })).toThrow(refusal('subject'));
   expect(() => holdToInput('test/player', { play: { turn: 'maze.turns' } }, { play: { turn: 'maze.turn' } })).toThrow(refusal('play interface'));
 });
+
+it('two runs of one package\'s check at once each play their own input\'s piece, one after the other', async () => {
+  const dir = temp();
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+  closing.push(record, supervisor);
+  mkdirSync(join(dir, 'home'));
+  let playing = 0;
+  let most = 0;
+  const replica = async (call: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    most = Math.max(most, ++playing);
+    await new Promise((r) => setTimeout(r, 100));
+    playing--;
+    return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
+  };
+  const trust = await openTrust({ record, now: Date.now });
+  const h = await openExtensionHost({ record, supervisor, trust, home: join(dir, 'home'), now: Date.now, release: [], replica });
+  closing.push(h);
+  await h.ready();
+  const kind = 'ext.player.run';
+  const code = `export default function (deep: any): void {
+  deep.registerCheck('${kind}', async (spec: any) => {
+    const failures: unknown[] = [];
+    for (let i = 0; i < 2; i++) {
+      try { await deep.canvas.play(spec.play.piece, { seed: spec.play.seed }); }
+      catch (e) { failures.push({ test: spec.play.piece, file: '', line: 0, stack: null, assertion: false, message: String((e as Error).message) }); }
+    }
+    return { outcome: 'failed', testsRun: 2, failures, evidence: [], read: [], mask: null };
+  });
+}
+`;
+  const p = await h.install({ from: pkgOf('test/player', code, { checks: [kind], requires: { preview: ['deep.canvas.play'] }, access: { words: ['canvas'] } }), builtBy: null });
+  expect((await h.check(p)).passed, 'the package passes its conformance').toBe(true);
+  expect((await h.load(p)).status).toBe('loaded');
+  const run = (piece: string) => h.runCheck(kind, { kind, runner: 'deep.canvas.play', inputs: [], depth: 'journey', oracle: 'code', contract: null, play: { piece, seed: 7 } } as unknown as CheckSpec, { checkout: temp(), deadline: 30_000 });
+  const ran = await Promise.all([run('doc_a@1'), run('doc_b@1')]);
+  expect(ran.map((r) => r.failures.map((f) => f.message))).toEqual([[], []]);
+  expect(most, 'plays at once').toBe(1);
+}, 60_000);

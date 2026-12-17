@@ -113,7 +113,7 @@ impl Loader {
     }
 }
 
-// cache: entries 17, bytes 19_842_760
+// cache: entries 18, bytes 21_149_028
 static LOADER: Mutex<Loader> = Mutex::new(Loader {
     read: None,
     planted: Planted {
@@ -126,10 +126,14 @@ static LOADER: Mutex<Loader> = Mutex::new(Loader {
 
 fn loader() -> MutexGuard<'static, Loader> {
     let mut held = LOADER.lock().unwrap_or_else(|e| e.into_inner());
-    if held.slots.len() < FACES.len() {
-        held.slots.resize(FACES.len(), Slot::Unread);
+    if held.slots.len() <= FACES.len() {
+        held.slots.resize(FACES.len() + 1, Slot::Unread);
     }
     held
+}
+
+fn slot_of(file: &str) -> Option<usize> {
+    FACES.iter().chain([&MATH]).position(|f| f.file == file)
 }
 
 /// Reads the faces through `read`, timed by `clock`, from now on: the binary's font folder.
@@ -163,7 +167,7 @@ fn verified(face: &Face, bytes: &[u8]) -> bool {
 /// The web player's face `file` as its bundle carries it; faces given twice keep the first bytes.
 #[cfg(target_arch = "wasm32")]
 pub fn provide(file: &str, bytes: Vec<u8>) {
-    let Some(at) = FACES.iter().position(|f| f.file == file) else {
+    let Some(at) = slot_of(file) else {
         return;
     };
     let mut held = loader();
@@ -242,18 +246,18 @@ pub const LICENSES: &[(&str, &str)] = &[
 impl Face {
     /// The face's bytes, read and verified the first time they're asked for; `None` once refused.
     pub fn bytes(&self) -> Option<&'static [u8]> {
-        let at = FACES.iter().position(|f| f.file == self.file)?;
+        let at = slot_of(self.file)?;
         let mut held = loader();
         match held.slots[at] {
             Slot::Verified(bytes) => return Some(bytes),
             Slot::Refused => {
-                held.refuse(FACES[at].file);
+                held.refuse(self.file);
                 return None;
             }
             Slot::Unread => {}
         }
         let Some((read, clock)) = held.read else {
-            held.refuse(FACES[at].file);
+            held.refuse(self.file);
             return None;
         };
         let started = clock();
@@ -263,14 +267,14 @@ impl Face {
                 held.slots[at] = Slot::Verified(bytes);
                 let ms = clock() - started;
                 held.loaded.push(Loaded {
-                    file: FACES[at].file,
+                    file: self.file,
                     ms,
                 });
                 Some(bytes)
             }
             None => {
                 held.slots[at] = Slot::Refused;
-                held.refuse(FACES[at].file);
+                held.refuse(self.file);
                 None
             }
         }
@@ -418,6 +422,20 @@ pub static FACES: &[Face] = &[
     },
 ];
 
+pub static MATH: Face = Face {
+    family: "New Computer Modern Math",
+    weight: 400,
+    file: "NewCMMath-Regular.otf",
+    license: "LPPL-1.3c",
+    license_file: "LICENSE-NewCMMath.txt",
+    sha256: "d66ac1cc91c55c24d3636ae2df1238076debdff51841f9893fc5419cc2df3df7",
+};
+
+pub const MATH_LICENSE: (&str, &str) = (
+    "LICENSE-NewCMMath.txt",
+    include_str!("../fonts/LICENSE-NewCMMath.txt"),
+);
+
 pub const SHIPPED_FALLBACK: &[&str] = &[
     "Noto Sans SC",
     "Noto Sans Arabic",
@@ -506,6 +524,7 @@ mod tests {
             "NotoSansTamil-Regular.ttf" => include_bytes!("../fonts/NotoSansTamil-Regular.ttf"),
             "NotoSansTelugu-Regular.ttf" => include_bytes!("../fonts/NotoSansTelugu-Regular.ttf"),
             "NotoSansThai-Regular.ttf" => include_bytes!("../fonts/NotoSansThai-Regular.ttf"),
+            "NewCMMath-Regular.otf" => include_bytes!("../fonts/NewCMMath-Regular.otf"),
             _ => return None,
         })
     }
@@ -516,6 +535,17 @@ mod tests {
         let bytes: Option<usize> = super::FACES.iter().map(|f| Some(f.bytes()?.len())).sum();
         assert_eq!((super::FACES.len(), bytes), (17, Some(19_842_760)));
         assert_eq!(super::take_refused(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_math_face_is_read_from_the_folder_checked_by_its_digest_and_never_a_text_face() {
+        super::set_reader(checkout, || 0.);
+        let math = &super::MATH;
+        assert_eq!(math.bytes().map(<[u8]>::len), Some(1_306_268));
+        assert!(super::verified(math, checkout(math.file).unwrap()));
+        assert!(super::FACES
+            .iter()
+            .all(|f| f.file != math.file && f.family != math.family));
     }
 
     #[test]
