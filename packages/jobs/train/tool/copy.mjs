@@ -1,6 +1,8 @@
-import { parentPort, workerData } from 'node:worker_threads';
 import { caller, compiled } from './logic.mjs';
 
-const call = caller(compiled(workerData.copy));
-const opened = call(workerData.opening);
-parentPort.on('message', (ask) => parentPort.postMessage(opened.ok ? call({ call: 'episodes', ...ask }) : opened));
+const call = caller(compiled());
+let opened;
+process.on('message', (ask) => {
+  if (opened === undefined) { opened = call(ask); return; }
+  process.send(opened.ok ? call({ call: 'episodes', ...ask }) : opened);
+});

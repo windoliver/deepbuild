@@ -1,12 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { initSync } from './glue.mjs';
 
-const COPY_SECTION = [0, 6, 4, ...Buffer.from('copy')];
-
-export function compiled(copy) {
-  const bytes = readFileSync(new URL('./logic_bg.wasm', import.meta.url));
-  return new WebAssembly.Module(copy === undefined ? bytes : Buffer.concat([bytes, Buffer.from([...COPY_SECTION, copy])]));
-}
+export const compiled = () => new WebAssembly.Module(readFileSync(new URL('./logic_bg.wasm', import.meta.url)));
 
 export function caller(module) {
   const wasm = initSync({ module });

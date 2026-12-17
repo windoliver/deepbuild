@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { arch, availableParallelism, platform } from 'node:os';
-import { Worker } from 'node:worker_threads';
+import { fork } from 'node:child_process';
 import { caller, compiled } from './logic.mjs';
 
 const COPIES = 32;
@@ -18,11 +18,16 @@ if (!opened.ok) {
   answer({ refused: failed(opened) });
 } else {
   const cores = availableParallelism();
-  const workers = Array.from({ length: Math.min(cores, COPIES) }, (_, copy) => new Worker(new URL('./copy.mjs', import.meta.url), { workerData: { copy, opening } }));
+  const workers = Array.from({ length: Math.min(cores, COPIES) }, () => fork(new URL('./copy.mjs', import.meta.url), [], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }));
+  workers.forEach((w) => w.send(opening));
   const ask = (worker, message) => new Promise((done, fail) => {
-    worker.once('message', done);
-    worker.once('error', fail);
-    worker.postMessage(message);
+    const exited = (code, signal) => fail(Error(`a copy exited ${code ?? signal}`));
+    worker.once('exit', exited);
+    worker.once('message', (reply) => {
+      worker.off('exit', exited);
+      done(reply);
+    });
+    worker.send(message);
   });
   try {
     let q = [];
@@ -63,6 +68,6 @@ if (!opened.ok) {
   } catch (e) {
     answer({ failed: String(e?.message ?? e) });
   } finally {
-    await Promise.all(workers.map((w) => w.terminate()));
+    workers.forEach((w) => w.kill());
   }
 }
