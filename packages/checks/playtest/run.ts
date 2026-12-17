@@ -26,7 +26,7 @@ import type { Bot, Outcome, Play, PlayAnswer, PlayRun, PlaytestInput, Span } fro
 const AT_ONCE = 2;
 
 type Replicas = (want: number) => Promise<{ at_once: number; why: string }>;
-const GRANT_ASKED_AGAIN_MS = 25;
+const GRANT_ASKED_AGAIN_MS = 1000;
 
 async function grantOf(replicas: Replicas, want: number): Promise<{ at_once: number; why: string }> {
   for (;;) {
