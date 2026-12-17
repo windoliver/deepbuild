@@ -29,7 +29,7 @@ export interface Entry {
   group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string; audit?: Group & { digest: string };
   readings?: Promise<void>;
   loaded?: { run: string; idle: number; load: number; cores: number }; slept?: { run: string; ms: number };
-  personOpened?: boolean; bare?: Bare;
+  personOpened?: boolean; bare?: Bare; carries?: Promise<boolean>;
 }
 
 export interface Claim {
