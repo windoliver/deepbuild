@@ -6,7 +6,7 @@
   "crates/deep-gpu/src/cache.rs": 21,
   "crates/deep-gpu/src/compile.rs": 7,
   "crates/deep-gpu/src/counted.rs": 56,
-  "crates/deep-gpu/src/device.rs": 62,
+  "crates/deep-gpu/src/device.rs": 60,
   "crates/deep-gpu/src/encode.rs": 19,
   "crates/deep-gpu/src/footprint.rs": 52,
   "crates/deep-gpu/src/frame_budget.rs": 15,

@@ -208,6 +208,7 @@ pub fn ten_frames(device: &Device, chain: &Chain, program: Program) -> Vec<Frame
                     picks: &picks,
                     core: Vec::new(),
                     crop: None,
+                    rect: None,
                 },
             );
             let mut encoder = device.device.create_command_encoder(&Default::default());
