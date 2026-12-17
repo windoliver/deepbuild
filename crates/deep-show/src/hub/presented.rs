@@ -264,6 +264,10 @@ impl Hub<'_> {
                 out["picture"] = json!(picture);
                 if let Some(scene) = scene {
                     out["scene"] = json!(scene);
+                    let look = current.and_then(|r| self.session_look_kept(&r.doc));
+                    if let Some(look) = look {
+                        out["look"] = json!(look);
+                    }
                 }
                 out
             })

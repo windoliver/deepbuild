@@ -51,6 +51,7 @@ pub struct Layer {
     pub picture: Option<String>,
     /// #2494: the canonical document of a layer that holds 3D items, by its hash in the evidence store.
     pub scene: Option<String>,
+    pub look: Option<String>,
 }
 
 /// #1498: an item a presented revision draws: its ID, its value and its box in the panel's px.
@@ -109,6 +110,7 @@ impl Presented {
                         .unwrap_or_default(),
                     picture: l["picture"].as_str().map(str::to_string),
                     scene: l["scene"].as_str().map(str::to_string),
+                    look: l["look"].as_str().map(str::to_string),
                 })
             })
             .collect::<Option<_>>()?;
@@ -204,6 +206,7 @@ struct View3 {
     rect: [f32; 4],
     layer: String,
     scene: String,
+    look: Option<String>,
     view: Rc<RefCell<crate::scene_view::SceneView>>,
     reported: Option<String>,
 }
@@ -626,16 +629,18 @@ impl CanvasPanel {
                     rect,
                     layer: l.layer.clone(),
                     scene: String::new(),
+                    look: None,
                     view: Rc::new(RefCell::new(view)),
                     reported: None,
                 });
                 self.views.len() - 1
             });
             let view = &mut self.views[at];
-            if view.scene != scene {
+            if view.scene != scene || view.look != l.look {
                 view.scene = scene.to_owned();
+                view.look = l.look.clone();
                 view.reported = None;
-                view.view.borrow_mut().show(scene);
+                view.view.borrow_mut().show(scene, l.look.as_deref());
             }
         }
     }

@@ -815,6 +815,9 @@ redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 redrafted['tests/acceptance/5143/plays.rs'] = 'tests/acceptance/5143-redraft-5889a/';
 redrafted['tests/acceptance/4402/ac1-heavy-load.test.mjs'] = 'tests/acceptance/4402-redraft-overhead/';
+redrafted['tests/acceptance/5813/outlines.test.ts'] = 'tests/acceptance/5813-redraft-a/';
+redrafted['tests/acceptance/5813/bundle.test.ts'] = 'tests/acceptance/5813-redraft-b/';
+byHand.push('tests/acceptance/5813/outlines.test.ts', 'tests/acceptance/5813/bundle.test.ts');
 redrafted['tests/acceptance/3807/ac6-view-count.test.ts'] = 'tests/acceptance/3807-redraft-ac6/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
@@ -837,6 +840,8 @@ redrafted['tests/acceptance/2889/recorded.test.ts'] = 'tests/acceptance/2889-red
 byHand.push('tests/acceptance/2889/recorded.test.ts');
 redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
 byHand.push('tests/acceptance/303/budgets.test.ts');
+redrafted['tests/acceptance/348/budgets.test.ts'] = 'tests/acceptance/348-redraft-macs/';
+byHand.push('tests/acceptance/348/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
 byHand.push('tests/acceptance/322/github.test.ts');
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
