@@ -305,9 +305,6 @@ impl Device {
                     required_limits: wgpu::Limits {
                         max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
                         max_buffer_size: limits.max_buffer_size,
-                        // A culled element's vertex stage reads its record from a group of its
-                        // own, the fifth (#484).
-                        max_bind_groups: limits.max_bind_groups,
                         max_sampled_textures_per_shader_stage:
                             limits.max_sampled_textures_per_shader_stage,
                         max_storage_buffers_per_shader_stage:
