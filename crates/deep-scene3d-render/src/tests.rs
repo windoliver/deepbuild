@@ -116,6 +116,78 @@ fn glass_blend_and_per_pixel_parts_draw_with_no_validation_error() {
     assert!(raised.is_empty(), "the device raised: {raised:?}");
 }
 
+#[test]
+fn an_instancer_its_shadows_hidden_view_and_core_targets_draw_within_webgpus_four_bind_groups() {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    assert_eq!(device.device.limits().max_bind_groups, 4);
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let culled = deep_canvas_scene3d::cut::GPU_CULLED_ABOVE + 44;
+    let pos: Vec<[f64; 3]> = (0..culled)
+        .map(|k| [(k % 20) as f64 * 0.5 - 5.0, 1.0, -((k / 20) as f64) * 0.5])
+        .collect();
+    let doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 1.2, 8], "target": [0, 1, 0], "fov": 40, "near": 0.1, "far": 100}}),
+            ),
+            (
+                "sun",
+                json!({"kind": "light.sun@1", "params": {"illuminance": 3, "color": [1, 1, 1], "shadow": true},
+                    "at": {"rot": [-35, 25, 0]}}),
+            ),
+            (
+                "clay",
+                json!({"kind": "material@1", "params": {"base_color": [0.85, 0.45, 0.1], "roughness": 1}}),
+            ),
+            (
+                "brick",
+                json!({"kind": "mark.box@1", "params": {"size": [0.4, 0.4, 0.4]}, "material": "clay",
+                    "visible": false}),
+            ),
+            (
+                "bricks",
+                json!({"kind": "instance@1", "params": {"of": ["brick"],
+                    "ids": (0..culled).collect::<Vec<_>>(), "proto": vec![0; culled], "pos": pos},
+                    "hidden_view": {"opacity": 0.4}}),
+            ),
+            (
+                "wall",
+                json!({"kind": "mark.box@1", "params": {"size": [8, 6, 0.2]}, "material": "clay",
+                    "at": {"pos": [0, 1, 3]}}),
+            ),
+        ],
+        json!({}),
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    renderer.core.want = targets::Want {
+        velocity: false,
+        emission: true,
+        normal: true,
+    };
+    draw_offscreen(&device, &mut renderer, frames.scene(), &look, None).expect("a frame");
+    let raised = device.take_raised();
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
+    let counts = renderer.counts();
+    let views: BTreeSet<&str> = (counts.indirect.iter())
+        .filter(|(item, ..)| item == "bricks")
+        .map(|(_, view, _)| view.as_str())
+        .collect();
+    assert!(
+        views.contains("view") && views.len() > 1,
+        "the bricks draw culled into the camera and a shadow map: {views:?}"
+    );
+    assert_eq!(counts.hidden_views, ["bricks"]);
+    assert!(renderer.normal_frame.is_some() && renderer.emission_frame.is_some());
+}
+
 /// A scene document of `items` in one layer, each stamped with its ID, name, order and layer.
 pub(crate) fn stamped(
     items: &[(&str, serde_json::Value)],

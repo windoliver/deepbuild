@@ -289,13 +289,7 @@ impl Device {
         let mut name = String::from("noop");
         let mut info = None;
         let (device, queue) = match backend {
-            Backend::Noop => noop(&wgpu::DeviceDescriptor {
-                required_limits: wgpu::Limits {
-                    max_bind_groups: 5,
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
+            Backend::Noop => noop(&wgpu::DeviceDescriptor::default()),
             Backend::Gpu => {
                 let choice = choice.ok_or("no GPU adapter")?;
                 let adapter = &choice.raw;
