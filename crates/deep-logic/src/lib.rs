@@ -57,6 +57,8 @@ pub mod shell;
 mod sight;
 pub mod tiles;
 pub mod track;
+pub mod train;
+pub mod trained;
 pub mod walker;
 pub mod wiring;
 pub mod world;

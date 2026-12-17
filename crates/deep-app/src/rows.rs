@@ -380,6 +380,9 @@ fn problem_of(session: &str) -> Option<String> {
             Some(failure) if crate::plain::planted("page-shows-trace") => {
                 format!("{problem}\n{failure}")
             }
+            Some(_) if crate::plain::planted("page-line-attempt") => {
+                format!("{problem} {}", crate::plain::PLANTED_ATTEMPT_LINE)
+            }
             _ => problem,
         })
     })

@@ -126,6 +126,7 @@ pub enum Planted {
     ApplyTimeOrderKeys,
     /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
     EstimatesOnThisMachine,
+    FrameCostAnyMachine,
     /// #138: the incremental check after a patch skips the items that refer to what it touched.
     IncrementalCheckSkipsReferrers,
     /// #138: a stale patch rebases when no path it writes changed since its base.
@@ -666,6 +667,8 @@ mod machine;
 mod pack_order;
 mod peer;
 mod planted;
+mod press_phase;
+pub use press_phase::PressPhase;
 pub(crate) mod presented;
 mod record_object;
 mod reply;
@@ -836,14 +839,6 @@ pub type ModeIds = (usize, Vec<(String, [f64; 4])>);
 
 /// A 3D snapshot's straight RGBA, its size, its visible table (#3017) and its overlays (#3807).
 pub type Raster = (Vec<u8>, [u16; 2], crate::scene3d::Shown, Option<Over>);
-
-/// Which half of a press, or a key repeat (#327).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PressPhase {
-    Down,
-    Up,
-    Repeat,
-}
 
 impl<'a> Hub<'a> {
     pub fn new(scenario: &'a Scenario, startup: &'a Startup) -> Self {

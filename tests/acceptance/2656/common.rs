@@ -179,6 +179,7 @@ fn post_frame<'a>(view: &'a View, picks: &'a BTreeMap<String, u32>, turn: f64) -
         picks,
         core: Vec::new(),
         crop: None,
+        rect: None,
     }
 }
 

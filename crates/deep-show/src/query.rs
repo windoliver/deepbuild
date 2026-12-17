@@ -81,6 +81,7 @@ pub enum What {
     /// #1801: the items and assets ranked by the meter's own terms.
     Cost,
     Operators,
+    FrameCost,
 }
 
 impl What {
@@ -88,6 +89,7 @@ impl What {
         match w {
             "cost" => Some(What::Cost),
             "operators" => Some(What::Operators),
+            "frame_cost" => Some(What::FrameCost),
             _ => None,
         }
     }
@@ -175,6 +177,7 @@ pub struct Query {
     pub named: Option<deep_canvas::refs::Name>,
     /// #1801: the column `cost` ranks by.
     pub by: Option<String>,
+    pub frame: Option<Value>,
 }
 
 /// One revision as a query reads it: the document as written, the form that draws, and the
@@ -232,7 +235,10 @@ impl Hub<'_> {
             },
         };
         // #1801: `refs_to` reads the document as written; `cost` checks it as a show does.
-        if matches!(q.what, What::RefsTo | What::Cost | What::Operators) {
+        if matches!(
+            q.what,
+            What::RefsTo | What::Cost | What::Operators | What::FrameCost
+        ) {
             let Some((rev, doc)) = self.query_doc(&q.doc, q.rev) else {
                 return refused("no_revision");
             };
@@ -244,6 +250,12 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
+                What::FrameCost => crate::frame_cost::reply(
+                    rev,
+                    q.frame.clone().unwrap_or_default(),
+                    &deep_gpu::machine::this_machine(),
+                    self.scenario.planted == Some(Planted::FrameCostAnyMachine),
+                ),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
@@ -277,7 +289,7 @@ impl Hub<'_> {
                 }
             }
             What::Rows => self.rows_reply(q, &revision, &hidden),
-            What::RefsTo | What::Cost | What::Operators => refused("bad_input"),
+            What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {

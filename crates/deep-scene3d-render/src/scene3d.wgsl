@@ -537,7 +537,7 @@ struct Element {
     specular: vec4<f32>,
     op: vec4<u32>,
 }
-@group(4) @binding(0) var<storage, read> elements: array<Element>;
+@group(2) @binding(3) var<storage, read> elements: array<Element>;
 
 // The planted wrong object-ID pass: a row's place in the compacted list taken as its element.
 const IDS_BY_PLACE: bool = false;

@@ -317,7 +317,8 @@ impl Hub<'_> {
         doc: &Value,
         refused: &mut Vec<Value>,
     ) -> Result<Option<Carried>, Value> {
-        let Some(strips) = doc
+        let folded = deep_canvas_media::doc::with_strip_items(doc);
+        let Some(strips) = folded
             .get("strips")
             .and_then(Value::as_object)
             .filter(|s| !s.is_empty())

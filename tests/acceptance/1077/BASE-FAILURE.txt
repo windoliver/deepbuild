@@ -1,0 +1,209 @@
+Base failure of tests/acceptance/1077, run on the reference Mac (macOS arm64; the Spark isn't reachable from it) on
+2026-12-17T00:26Z, at base 9df3de1ee4 with only this folder added. deep-show and deep-logic were not built in this
+checkout: the run used base binaries of the same commit, built from a byte-identical tree and copied to
+<tmp>/scratchpad/base-bin, through DEEP_BIN_DIR.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1
+DEEP_BIN_DIR=<tmp>/scratchpad/base-bin node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs
+run --root tests/acceptance/1077 --no-file-parallelism. All 8 tests fail at their first assertion that the installed
+ladder holds scene3d examples ("the ladder holds 0 examples in scene3d, fewer than 4" and each missing number
+scene3d_0N_<idea>), before the part's report, the planted build, Chrome or an export runs; the judges' planted checks
+before it, and taste.test.ts's check that no other file takes a picture or a recording or reads the call, pass. The
+last line is the run's exit.
+
+The base's own listing, read by a probe of the same deep-show (deep_kinds list, kind@1, module "scene3d"), gives 39
+kinds, each available, none unavailable: ball@1 coil@1 curve@1 cutaway@1 display@1 effect@1 extrude@1
+fixture.world@1 hull@1 inset@1 instance@1 lathe@1 light.area@1 light.point@1 light.probe@1 light.spot@1 light.sun@1
+mark.bar@1 mark.box@1 mark.cylinder@1 mark.image@1 mark.line@1 mark.point@1 mark.sphere@1 mark.text@1 material@1
+mesh.asset@1 mesh.logic@1 mesh.ribbon@1 mesh.sequence@1 overlay.frame@1 plate@1 puff@1 sky@1 slab@1 surface@1 tree@1
+tube@1 volume@1, on module set 2ba85715438284428976b7e4607bb04272cacfe89668cff2d898cef177260828. deep_kinds coverage
+with part "scene3d" answers part "scene3d", issue 1077, verdict FAIL, all 39 uncovered, each entry's examples [];
+#945's report lists scene3d as {"name": "scene3d", "state": "part", "issue": 1077}.
+
+The planted build, tried apart at the base: scripts/lease cargo build --locked --bin deep-show --features
+test-scene3d-ladder-kind (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0) exits 101 with
+"error: none of the selected packages contains this feature: test-scene3d-ladder-kind".
+
+taste.test.ts's screenshot and recording steps and web.test.ts's Chrome steps are unreached at the base and were not
+run apart; they follow the merged web and taste steps of #1071 and #1075, whose effects and physics examples are
+scenes played in the same player.
+
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1077-dfc7c2/agent-a6feab5efe3295ac8/tests/acceptance/1077
+
+ ❯ taste.test.ts (1 test | 1 failed) 2779ms
+   ❯ AC3 #1077.c5c748ed a screenshot and a recording of each scene3d example in the web player, from the page, and the one taste call on them (1)
+     × AC3 #1077.c5c748ed the check run takes a screenshot of each scene3d example, at least 4, in the web player from the page in a browser and a recording of each being played there, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS 2765ms
+ ❯ proof.test.ts (2 tests | 2 failed) 2816ms
+   ❯ AC1 #1077.ecc1bf8b each scene3d example passes #945's proof on this core (2)
+     × AC1 #1077.ecc1bf8b each scene3d example plays its declared steps, its seeks to steps 150, 300 and 600 equal play by full-state hash, and its golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash 2800ms
+     × AC1 #1077.ecc1bf8b each scene3d example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed in its row and its run as #945 lists them, never FAIL 1ms
+ ❯ coverage.test.ts (2 tests | 2 failed) 2832ms
+   ❯ AC1 #1077.ecc1bf8b every available kind of scene3d is used by at least one scene3d example, and coverage fails a kind no example uses (2)
+     × AC1 #1077.ecc1bf8b every available kind of scene3d this core lists is used by at least one scene3d example, by its stored document, and the scene3d part's coverage report says so 2816ms
+     × AC1 #1077.ecc1bf8b a planted kind added to scene3d with no example fails coverage, naming the kind 1ms
+ ❯ examples.test.ts (2 tests | 2 failed) 2860ms
+   ❯ AC1 #1077.ecc1bf8b at least 4 examples in scene3d, each within the ladder's rules (2)
+     × AC1 #1077.ecc1bf8b the installed ladder holds at least 4 examples named scene3d_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core, each holding an item of an available kind of scene3d 2834ms
+     × AC1 #1077.ecc1bf8b each scene3d example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash, and declares its span, golden, end state and first-party bot 1ms
+ ❯ web.test.ts (1 test | 1 failed) 2907ms
+   ❯ AC2 #1077.e01a1221 the scene3d examples play in the web player with the app's step hashes (1)
+     × AC2 #1077.e01a1221 each scene3d example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's 2892ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  coverage.test.ts > AC1 #1077.ecc1bf8b every available kind of scene3d is used by at least one scene3d example, and coverage fails a kind no example uses > AC1 #1077.ecc1bf8b every available kind of scene3d this core lists is used by at least one scene3d example, by its stored document, and the scene3d part's coverage report says so
+ FAIL  coverage.test.ts > AC1 #1077.ecc1bf8b every available kind of scene3d is used by at least one scene3d example, and coverage fails a kind no example uses > AC1 #1077.ecc1bf8b a planted kind added to scene3d with no example fails coverage, naming the kind
+AssertionError: the installed ladder's scene3d examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in scene3d, fewer than 4",
++   "the ladder holds 0 examples named scene3d_01_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_02_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_03_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(scene3dLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage.test.ts:19:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  examples.test.ts > AC1 #1077.ecc1bf8b at least 4 examples in scene3d, each within the ladder's rules > AC1 #1077.ecc1bf8b the installed ladder holds at least 4 examples named scene3d_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core, each holding an item of an available kind of scene3d
+ FAIL  examples.test.ts > AC1 #1077.ecc1bf8b at least 4 examples in scene3d, each within the ladder's rules > AC1 #1077.ecc1bf8b each scene3d example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash, and declares its span, golden, end state and first-party bot
+AssertionError: the installed ladder's scene3d examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in scene3d, fewer than 4",
++   "the ladder holds 0 examples named scene3d_01_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_02_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_03_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(scene3dLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ examples.test.ts:17:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  proof.test.ts > AC1 #1077.ecc1bf8b each scene3d example passes #945's proof on this core > AC1 #1077.ecc1bf8b each scene3d example plays its declared steps, its seeks to steps 150, 300 and 600 equal play by full-state hash, and its golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash
+ FAIL  proof.test.ts > AC1 #1077.ecc1bf8b each scene3d example passes #945's proof on this core > AC1 #1077.ecc1bf8b each scene3d example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed in its row and its run as #945 lists them, never FAIL
+AssertionError: the installed ladder's scene3d examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in scene3d, fewer than 4",
++   "the ladder holds 0 examples named scene3d_01_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_02_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_03_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(scene3dLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:12:20
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:38:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  taste.test.ts > AC3 #1077.c5c748ed a screenshot and a recording of each scene3d example in the web player, from the page, and the one taste call on them > AC3 #1077.c5c748ed the check run takes a screenshot of each scene3d example, at least 4, in the web player from the page in a browser and a recording of each being played there, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS
+AssertionError: the installed ladder's scene3d examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in scene3d, fewer than 4",
++   "the ladder holds 0 examples named scene3d_01_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_02_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_03_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(scene3dLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ taste.test.ts:92:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  web.test.ts > AC2 #1077.e01a1221 the scene3d examples play in the web player with the app's step hashes > AC2 #1077.e01a1221 each scene3d example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's
+AssertionError: the installed ladder's scene3d examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in scene3d, fewer than 4",
++   "the ladder holds 0 examples named scene3d_01_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_02_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_03_<idea>, not one",
++   "the ladder holds 0 examples named scene3d_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(scene3dLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ web.test.ts:49:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  16:26:00
+   Duration  15.23s (tests 98%, transform 1%, import 1%)
+
+exit=1
