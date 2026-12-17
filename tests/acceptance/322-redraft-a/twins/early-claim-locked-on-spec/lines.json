@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "    const definition: DefinitionState = this.o.plant === 'spec-only-judges-early-claim' ? 'locked' : why ? { blocked: why } : expected ? 'waiting' : 'pending';"
+      ],
+      "wrong": [
+        "    const definition: DefinitionState = why ? { blocked: why } : expected ? 'locked' : 'pending';"
+      ]
+    }
+  ]
+}
