@@ -111,8 +111,8 @@ const inStore = (db, mode, work, store = 'saves') => new Promise((done, fail) =>
   t.oncomplete = () => done(asked?.result);
   t.onabort = () => fail(t.error);
 });
-/** Whether a stored save reads back whole: its bytes still have the SHA-256 that names it. */
 const GAME_FRAME_MAX = 0.25;
+/** Whether a stored save reads back whole: its bytes still have the SHA-256 that names it. */
 const whole = async (row) => (await sha256(row.bytes)) === row.hash;
 
 // Issue #1040: whether this browser can run the bundle, asked before anything loads. It needs WebGPU, an adapter,
