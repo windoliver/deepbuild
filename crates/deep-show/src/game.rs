@@ -31,7 +31,8 @@ struct Host<'a> {
     maps: Maps,
     size: [u32; 2],
     saves: Option<PathBuf>,
-    unkept: Option<Why>,
+    records: Vec<Value>,
+    profiles: Vec<Value>,
     keeps_rows: bool,
     shown: Vec<u8>,
 }
@@ -57,7 +58,10 @@ pub(crate) fn serve(startup: &'static Startup) {
     let Some(open) = asked.next() else {
         return;
     };
-    let world = Map::from_iter([("evidence".to_string(), open["evidence"].clone())]);
+    let world = Map::from_iter([
+        ("evidence".to_string(), open["evidence"].clone()),
+        ("calls".to_string(), json!([])),
+    ]);
     let opened = crate::scenario(&world)
         .ok_or_else(|| "the game names no evidence folder".to_string())
         .map(Box::new)
@@ -124,7 +128,8 @@ impl<'a> Host<'a> {
             maps: Maps::new(),
             size: size.map(|v| v as u32),
             saves: open["saves"].as_str().map(PathBuf::from),
-            unkept: None,
+            records: Vec::new(),
+            profiles: Vec::new(),
             keeps_rows: open["rows"] == true,
             shown: Vec::new(),
         };
@@ -162,33 +167,35 @@ impl<'a> Host<'a> {
         }
     }
 
-    fn keep(&mut self, records: &[Value], profiles: &[Value]) -> Result<(), Why> {
-        let Some(saves) = &self.saves else {
+    fn keep(&mut self) -> Result<(), Why> {
+        self.records.extend(self.game.records_due());
+        self.profiles.extend(self.game.profiles_due());
+        let kept = self.records.is_empty() && self.profiles.is_empty();
+        let Some(saves) = self.saves.as_ref().filter(|_| !kept) else {
             return Ok(());
         };
         std::fs::create_dir_all(saves).map_err(|e| format!("{}: {e}", saves.display()))?;
         let at = |due: &Value| due["at"].as_u64().unwrap_or_default() as usize;
-        for due in records {
+        for due in &self.records {
             let name = due["hash"].as_str().unwrap_or_default();
             let bytes = self.game.record(at(due)).unwrap_or_default();
             deep_logic::carry::write(saves, name, &bytes)?;
         }
-        for due in profiles {
+        for due in &self.profiles {
             let bytes = self.game.profile(at(due)).unwrap_or_default();
             let record = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             deep_logic::profile::write(saves, &record)?;
         }
+        self.records.clear();
+        self.profiles.clear();
         Ok(())
     }
 
     fn play(&mut self, to: i64, inputs: &Value) -> Result<(Value, Option<Vec<u8>>), Why> {
         let inputs = inputs.as_array().into_iter().flatten();
-        let left = inputs.filter_map(|input| self.take(input)).last();
+        let left = inputs.fold(None, |left, input| self.take(input).or(left));
         self.game.play_to(to as f64 / HZ)?;
-        let (records, profiles) = (self.game.records_due(), self.game.profiles_due());
-        if !(records.is_empty() && profiles.is_empty()) {
-            self.unkept = self.keep(&records, &profiles).err();
-        }
+        let unkept = self.keep().err();
         let drawn = self.drawn().filter(|rgba| *rgba != self.shown);
         let frame = drawn.map(|rgba| {
             let mut bgra = rgba.clone();
@@ -203,7 +210,7 @@ impl<'a> Host<'a> {
         }
         let bytes = frame.as_ref().map_or(0, Vec::len);
         Ok((
-            json!({"step": to - 1, "left": left, "unkept": self.unkept, "frame": bytes}),
+            json!({"step": to - 1, "left": left, "unkept": unkept, "frame": bytes}),
             frame,
         ))
     }

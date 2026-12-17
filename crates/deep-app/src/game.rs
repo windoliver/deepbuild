@@ -161,12 +161,7 @@ impl Game {
             return false;
         };
         let k = (f32::from(panel.size.width) / w).min(f32::from(panel.size.height) / h);
-        let drawn = size(px(w * k), px(h * k));
-        let room = panel.size - drawn;
-        let at = Bounds {
-            origin: panel.origin + point(room.width / 2., room.height / 2.),
-            size: drawn,
-        };
+        let at = Bounds::centered_at(panel.center(), size(px(w * k), px(h * k)));
         self.at = Some(at);
         let replaced = self.painted.replace(frame.clone());
         if let Some(old) = replaced.filter(|old| !Arc::ptr_eq(old, &frame)) {
@@ -361,14 +356,8 @@ fn play(
         if to <= steps {
             continue;
         }
-        #[cfg(feature = "canvas-fixture")]
-        let reads_pads = !crate::canvas_fixture::running();
-        #[cfg(not(feature = "canvas-fixture"))]
-        let reads_pads = true;
-        if reads_pads {
-            let pressed = pads.pressed().into_iter();
-            inputs.extend(pressed.map(|button| json!({"pad": button})));
-        }
+        let pressed = pads.pressed().into_iter();
+        inputs.extend(pressed.map(|button| json!({"pad": button})));
         let ask = json!({"to": to, "inputs": std::mem::take(&mut inputs)});
         let (reply, frame) = core.ask(&ask)?;
         steps = to;

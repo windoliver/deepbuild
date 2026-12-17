@@ -350,7 +350,7 @@ impl Played {
         std::borrow::Cow::Owned(variants::applied(&self.doc, &picked))
     }
 
-    #[cfg(all(feature = "full", any(target_arch = "wasm32", test)))]
+    #[cfg(feature = "full")]
     pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
         use deep_canvas_motion::{eval::Validity, shots};
         shown.get("shots")?.as_object()?;
