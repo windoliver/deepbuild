@@ -128,6 +128,7 @@ pub type ParamAt = fn(&Value, &str, &str, &[i64]) -> Result<Vec<f64>, String>;
 pub struct RuleReads {
     pub cue_rows: Vec<CueRows>,
     pub param_at: Vec<ParamAt>,
+    pub together: Vec<String>,
 }
 
 impl Registrar {
@@ -139,6 +140,12 @@ impl Registrar {
 
     pub fn param_at(&mut self, read: ParamAt) -> &mut Self {
         self.rule_reads.param_at.push(read);
+        self
+    }
+
+    pub fn reads_together(&mut self, kinds: &[&str]) -> &mut Self {
+        let kinds = kinds.iter().map(|k| k.to_string());
+        self.rule_reads.together.extend(kinds);
         self
     }
 

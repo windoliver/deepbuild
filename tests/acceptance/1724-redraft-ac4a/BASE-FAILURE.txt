@@ -1,0 +1,13 @@
+Base commit: 1c55869618 (main's head, the merge base)
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1724-redraft-ac4a --no-file-parallelism --testTimeout=3600000
+
+Not run. The worktree held no node_modules, no built packages (packages/cli/dist/main.js) and no target/ builds
+(deep-hook, deep-show default, deep-show with test-leave-out-logic, #1164's rules program for rules and
+takes_taken_cell). On a shared, loaded Mac under scripts/lease those builds did not fit the job's 30 minutes, so no test
+reached its first call and no outcome at the base is claimed. The type check (tsc) was not run either: it needs
+node_modules.
+
+Expected at the base from reading it, not from a run: the BLOCKED test fails at "exactly one unblock ask", because
+nothing in the hub raises an unblock ask naming #171 for a missing logic module. The PASS test fails where the
+playtest's run, its per-run results or the board_end goal over rules.board[i] are missing. The twin may already avoid
+PASS at the base, which proves nothing on its own; it guards the PASS test against a constant PASS.

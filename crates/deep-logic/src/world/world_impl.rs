@@ -11,9 +11,16 @@ impl World {
         let imports: Vec<Import> = item.synced.iter().map(|s| s.import(asker)).collect();
         #[cfg(not(target_arch = "wasm32"))]
         let made = if std::ptr::eq(bytes, item.bytes.as_slice()) {
-            let compile = match planted.item_compiles_own_program {
-                true => Program::new,
-                false => Program::kept,
+            type Compile = fn(&[u8], Option<u64>, Faults, bool) -> Result<Program, String>;
+            let compile: Compile = match (
+                planted.item_compiles_own_program,
+                item.check_only && imports.is_empty(),
+            ) {
+                (true, _) => Program::new,
+                (false, true) => {
+                    |b, p, f, w| Program::kept_on(b, p, f, w, deep_sandbox_wasmtime::Tier::Fast)
+                }
+                (false, false) => Program::kept,
             };
             let compiled = match item.compiled.get() {
                 Some(p) => Ok(p.clone()),

@@ -1,6 +1,6 @@
 # 0001: Code carries no comments
 
-Status: accepted (#3454). One question is open, under Open below.
+Status: accepted (#3454). What happens to a comment that says what a name means is ruled under Decisions (#3456).
 
 ## The rule
 
@@ -33,9 +33,13 @@ A pass over a folder reads each comment against the code it sits on:
 | explains why the code does less than an open criterion asks | deleted; the criterion's issue holds the gap |
 | records a decision the design or the package's README card already states | deleted |
 | records a decision written nowhere else | moved to a page here, then deleted |
-| says only what a name means: a unit, a default, an invariant | stays for now, and is counted |
+| says only what a name means: a unit, a default, an invariant | deleted, once the name, the type or a test carries what it said (Decisions, #3456) |
 
 `scripts/comment-only.mjs <path>` says whether the files changed under a path hold the code their merge base does, comments and white space aside, so a pass can show it removed nothing else. The steps of a pass are the skill `.claude/skills/comment-pass/SKILL.md`.
+
+## Decisions
+
+- **A comment that says only what a name means goes (#3456).** The unit, the default or the invariant it gives is carried by the code: a unit by the name or the type, a default where the value is read and by a test that reads it absent, an invariant by a test. Then the comment is deleted, like one that repeats the code. A doc comment (`///`, `//!`, `/** */`) is no exception: the ratchet and the lint lane count it like any other comment, so a file's ceiling falls as a pass carries such comments out, and a new file holds none. The maintainer ruled it on 2026-12-16, choosing among the three answers the issue named (left as doc comments the ratchet no longer counts, deleted, or moved to a page per module): "B: they go (Recommended)". Why: a name, a type or a test is checked by the compiler or a test run, and a comment never is; and leaving doc comments uncounted would have hidden about 61,000 of the 91,000 comment lines the ratchet counts (67%, and 78% in `crates/`) from a ratchet that can't tell a unit from a decision or an excuse written as one.
 
 ## Pages
 
@@ -107,7 +111,3 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0067](0067-film-motion-readings.md): the `film.motion` check kind: what a reading samples and projects, a stretch by flicks, the net beside the sampled peak
 - [0069](0069-access-game-reads-data.md): the `access.game` check kind: the replica reports and the plug-in judges, which run judges what, the look it reads, the color, size and tier thresholds, text sizes, captions, reduced motion's flashes and shakes, and its frames as evidence
 - [0078](0078-flow-ribbons.md): flow ribbons: what a 3D flow expands into, where its width and dashes are read, and why items keep anchors
-
-## Open
-
-- **A comment that says only what a name means (#3456).** Whether it stays, moves into the name or a type, or moves to a page is not decided. Until it is, such a comment stays where it is and is counted, so its file keeps a ceiling above zero.
