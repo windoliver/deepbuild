@@ -201,7 +201,9 @@ Every expected value comes from `closed-forms.ts` or the issue's numbers, never 
 ## Run
 
 ```sh
-CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/898 --testTimeout=600000
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- \
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/898 --no-file-parallelism --testTimeout=600000
+rm -rf tests/acceptance/898/node_modules
 ```
 
 It runs alone (`lane.json`). Criterion 2 needs macOS arm64 and Chrome, criteria 9 to 11 a Metal device. Criterion 10 takes one reading: with a load above the core count it is INCONCLUSIVE, whatever the numbers say.
@@ -228,4 +230,8 @@ No record, or one made on other pictures, is INCONCLUSIVE. `looks_wrong` fails.
 
 ## At the base
 
-`BASE-FAILURE.txt` holds the run at `d9d8601feb`.
+`BASE-FAILURE.txt` holds the run of `ac03`, `ac04` and `ac05` at `d9d8601feb`: all six tests fail, two on the missing `geo` module and four on the
+shape asset the base can't read. The other eight files weren't run there.
+
+The base reads a set's `{from, column}` table columns from a line's `evidence` store and images from its `store`. Section 5
+puts the shape file in `store`, so a regions set's columns are read from there.
