@@ -59,6 +59,7 @@ pub mod hidden;
 pub mod history;
 mod images;
 pub mod inset;
+mod inset_views;
 mod kept;
 mod lanes;
 mod lend;
@@ -98,6 +99,7 @@ mod tint;
 mod tone;
 pub mod volumes;
 pub mod water;
+mod watering;
 use atlas::AtlasTexture;
 use band_masks::mask_dump_source;
 use mask_code::mask_code;
@@ -3659,58 +3661,6 @@ impl Renderer {
     /// The core targets this frame reads (#431), made at the internal size, and their draws:
     /// velocity from the scene's evaluations at t ± s/2 (no travel where it has none), emission
     /// from every opaque solid's set.
-    /// #506: each view inset's view at t from its own camera, by a renderer of its own, so its
-    /// levels, light cut, backdrop copy and mirror are its own; its picture is what the window's
-    /// maps read this frame.
-    /// #3016: each draws the scene from the resources this renderer lends it, its scene kept from
-    /// the frame before and made equal to this one in place.
-    fn prepare_views(&mut self, device: &Device, scene: &Scene, look: &Look3) {
-        // A view with no inset, now or before, leaves the maps' inset pictures to the view that
-        // lent it them.
-        if scene.views.is_empty() && self.views.is_empty() {
-            return;
-        }
-        if !self.recorded.has(PassSet::VIEWS) {
-            self.views.clear();
-            let key =
-                |v: &deep_canvas_scene3d::views::View| deep_canvas_scene3d::inset::view_key(&v.id);
-            let blank = scene
-                .views
-                .iter()
-                .map(|v| (key(v), self.glass_stub.clone()));
-            self.maps.set_views(blank.collect());
-            return;
-        }
-        let mut views = std::mem::take(&mut self.views);
-        views.retain(|id, _| scene.views.iter().any(|v| &v.id == id));
-        let mut pictures = BTreeMap::new();
-        for v in &scene.views {
-            if !views.contains_key(&v.id) {
-                views.insert(v.id.clone(), Renderer::view_of(device, self.planted));
-            }
-            let r = views.get_mut(&v.id).expect("inserted above");
-            let seen = match r.seen.take() {
-                Some(mut s) => {
-                    deep_canvas_scene3d::views::seen_into(&mut s, scene, v);
-                    s
-                }
-                None => Box::new(deep_canvas_scene3d::views::seen(scene, v)),
-            };
-            if self.planted.inset_takes_view_cascades {
-                r.planted_view = Some((scene.camera.clone(), self.camera.0));
-            }
-            self.lend(r);
-            r.prepare(device, &seen, look);
-            self.lend(r);
-            r.seen = Some(seen);
-            if let Some((_, view)) = r.linear() {
-                pictures.insert(deep_canvas_scene3d::inset::view_key(&v.id), view.clone());
-            }
-        }
-        self.views = views;
-        self.maps.set_views(pictures);
-    }
-
     fn prepare_core(&mut self, device: &Device, scene: &Scene, edges: bool) {
         let Some((size, linear, depth)) = self
             .targets
@@ -3803,65 +3753,6 @@ impl Renderer {
             draws,
             threshold,
         );
-    }
-
-    fn prepare_counted_water(
-        &mut self,
-        device: &Device,
-        scene: &Scene,
-        w: &deep_canvas_scene3d::water::Water,
-    ) {
-        let from = device.device.counts().read();
-        self.prepare_water(device, scene, w);
-        self.spent(device, (WATER_PASS, PassSet::WATER), true, from);
-    }
-
-    /// #166: the water's parts at t, with their pick IDs, the mirror's picture and the light.
-    fn prepare_water(
-        &mut self,
-        device: &Device,
-        scene: &Scene,
-        w: &deep_canvas_scene3d::water::Water,
-    ) {
-        for id in &w.parts {
-            self.pick(id);
-        }
-        if !self.recorded.has(PassSet::WATER) {
-            return;
-        }
-        let mirror = match (&scene.mirror, &self.mirrorer) {
-            (Some(m), Some(r)) if self.mirroring && m.material == w.material => {
-                r.picture().map(|p| (p, m.strength))
-            }
-            _ => None,
-        };
-        let lighting = water::Lighting::of(scene);
-        let reversed = self.depth_grows_nearer();
-        let samples = self.families.samples;
-        let Some(t) = self.targets.as_ref() else {
-            return;
-        };
-        let (ids, depth) = (t.ids_view.clone(), t.depth_view.clone());
-        let (ids_ms, depth_ms) = (t.drawn.ids_ms.clone(), t.drawn.depth_ms.clone());
-        let frame = water::Frame {
-            camera: &self.camera.0,
-            reversed,
-            size: self.internal(),
-            mirror: mirror.as_ref().map(|(p, s)| (p, *s)),
-            picks: &self.picks,
-            lighting,
-            planted: self.planted.water,
-            above: (!self.sky).then(|| scene.ground.map(decode)),
-        };
-        // #3033: a sea draws through pipelines of its own, made when the water first has one.
-        let sea = w.sea.is_some();
-        if self.waterer.as_ref().is_some_and(|held| held.sea != sea) {
-            self.waterer = None;
-        }
-        self.waterer
-            .get_or_insert_with(|| Box::new(water::Waterer::new(device, reversed, samples, sea)))
-            .prepare(device, scene, w, &frame, &ids, &depth, [&ids_ms, &depth_ms]);
-        self.watering = true;
     }
 
     pub fn probe_irradiance(

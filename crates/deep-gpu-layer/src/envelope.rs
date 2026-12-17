@@ -1151,7 +1151,9 @@ fn first_frame_wait(app: &App, out: &str, args: &Args, call: &Value) -> Result<V
 }
 
 mod opens;
+mod unstamped;
 pub use opens::*;
+use unstamped::unstamped;
 
 /// This process's peak resident memory, in bytes.
 #[cfg(unix)]
@@ -1491,23 +1493,6 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
         }
         json!({"warmup": {"pipelines": warmup}, "frames": frames})
     })
-}
-
-/// A stamped document as its writer sends it: no layers, no item's layer.
-fn unstamped(doc: &Value) -> Value {
-    let mut payload = doc.clone();
-    if let Some(d) = payload.as_object_mut() {
-        d.remove("layers");
-        d.remove("id");
-        if let Some(Value::Object(items)) = d.get_mut("items") {
-            for item in items.values_mut() {
-                if let Some(i) = item.as_object_mut() {
-                    i.remove("layer");
-                }
-            }
-        }
-    }
-    payload
 }
 
 #[cfg(test)]
