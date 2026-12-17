@@ -65,7 +65,7 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "maxLength": 8192,
-          "description": "A SHA-256, in lower-case hex, of the packs' bytes and the reason: what makes a refusal the same one."
+          "description": "A SHA-256, in lower-case hex, of the folder, the packs' bytes and the reason: what makes a refusal the same one."
         },
         "why": {
           "type": "string",

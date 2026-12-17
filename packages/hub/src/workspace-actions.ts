@@ -96,8 +96,13 @@ export class WorkspaceActions {
     const digest = createHash('sha256').update(JSON.stringify([folder, why, ...bytes])).digest('hex');
     if (this.refused.has(digest)) return;
     this.refused.add(digest);
-    const known = await this.options.services.record.raw(`SELECT 1 FROM events WHERE kind = 'pack.refused' AND json_extract(data, '$.digest') = ? LIMIT 1`, [digest]);
-    if (!known.length) await this.options.events.appendCore('pack.refused', { folder, digest, why });
+    try {
+      const known = await this.options.services.record.raw(`SELECT 1 FROM events WHERE kind = 'pack.refused' AND json_extract(data, '$.digest') = ? LIMIT 1`, [digest]);
+      if (!known.length) await this.options.events.appendCore('pack.refused', { folder, digest, why });
+    } catch (error) {
+      this.refused.delete(digest);
+      throw error;
+    }
   }
 
   async leftProject(session: string): Promise<void> {
