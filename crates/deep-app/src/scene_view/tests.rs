@@ -538,7 +538,7 @@ fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
 
 #[test]
 fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
-    let look = include_bytes!("../../deep-canvas-marks/looks/notebook_pencil.json");
+    let look = include_bytes!("../../../deep-canvas-marks/looks/notebook_pencil.json");
     let sha = "c".repeat(64);
     let doc = scene(json!({"size": [64, 64], "camera": "cam",
         "look": {"asset": "notebook_pencil@1"},
@@ -739,7 +739,7 @@ fn a_pass_listed_before_the_operator_it_reads_draws_what_it_draws_listed_after()
 #[test]
 fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
     let evidence: Value =
-        serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
+        serde_json::from_str(include_str!("../../../../docs/evidence/1903/envelope.json"))
             .expect("the #1903 evidence");
     let doc = &evidence["scene"];
     let dir = std::env::temp_dir().join(format!("deep-4632-app-{}", std::process::id()));
