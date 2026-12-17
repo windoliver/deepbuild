@@ -1,0 +1,25 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos",
+      "note": "",
+      "reason": "retired by #3149: the first draft finds Needs you's rows by node names starting ask:, which rows lost with #1172 and #1459, so it counts 0 open asks; its redraft (acceptance_326_panels_redraft) is retired beside it, and tests/acceptance/326-redraft-3149/ is AC4's blind redraft. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#3149's ruling: for AC4's first draft, swap the redraft in; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/326-redraft-3149/"
+    },
+    {
+      "id": "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos",
+      "note": "",
+      "reason": "retired by #3149: it counts every ask row as open, and since #1461 an ask answered elsewhere keeps its slot for 2 s, so Needs you shows 6 rows where the session's page counts 5 open asks; tests/acceptance/326-redraft-3149/ is AC4's blind redraft, which reads the heading's count and leaves out rows valued answered. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#3149's ruling: a redraft of AC4 that leaves out rows valued answered, or reads the heading's count; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/326-redraft-3149/"
+    },
+    {
+      "id": "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound",
+      "note": "",
+      "reason": "retired by #3149: it wants a sound for each of two asks 1.5 s apart, and since #994 the app sounds once for asks due within 2 s, so the second ask plays on no device; tests/acceptance/326-redraft-3149/ is AC2's blind redraft, which keeps one device a sound under #994's rule. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#3149's ruling: #326's test changes to agree with #994's one sound in 2 s; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/326-redraft-3149/"
+    }
+  ]
+}

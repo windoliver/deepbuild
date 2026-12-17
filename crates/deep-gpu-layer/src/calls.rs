@@ -6,7 +6,7 @@ use crate::{
     budget, calibrate, columns, compare, compile, conformance, effects, envelope, film, fix,
     frames, full_lane, golden, guard, host, interp_suite, live, marks2d_call, opframe, parity,
     particles, passes, plugin, records, refused, relation, seam, simplify, steps_ref, textures,
-    timing, tone, trails, validation, view3d_args, worker::Worker, App,
+    timing, tone, trails, validation, view3d_args, view_rectangle, worker::Worker, App,
 };
 
 impl App {
@@ -25,6 +25,7 @@ impl App {
             Some("frames") => frames::call(self, out, call),
             Some("surface") => self.surface(),
             Some("resources") => self.resources(),
+            Some("gpu_counts") => self.gpu_counts(),
             Some("health") => self.health(),
             Some("buffer") => self.buffer(call),
             Some("conformance") => conformance::call(self, out, call),
@@ -43,6 +44,7 @@ impl App {
             Some("view3d") => view3d_args::call(self, out, call),
             Some("light_inputs") => crate::probes::light_inputs(self, out, call),
             Some("relation") => relation::call(self, out, call),
+            Some("view_rectangle") => view_rectangle::call(self, out, call),
             Some("full_lane") => full_lane::call(self, out, call),
             Some("particles") => particles::call(self, out, call),
             Some("trail") => trails::call(self, out, call),
@@ -99,6 +101,10 @@ impl App {
             Some("replay_frame") => crate::saved_frame::replay(self, out, call),
             Some("passes") => passes::passes(),
             Some("kept_targets") => crate::kept::call(self),
+            Some("footprint") => {
+                serde_json::json!({"reading": deep_gpu::footprint::read(deep_gpu::footprint::SYSTEM).json()})
+            }
+            Some("test_adapter") => crate::pass_trail::test_adapter(self, call),
             Some("pass_fixture") => passes::fixture(self, call),
             #[cfg(feature = "test-meter")]
             Some("allocate") => allocations::allocate(self, call),

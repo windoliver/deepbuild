@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/run-procedural.mjs": [
+    {
+      "find": ["    draw(legs.left + swing, roles.shade);"],
+      "wrong": ["    draw(legs.left + swing, roles.body);"]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ pub(crate) fn unaimed(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::r
     times.sort_unstable();
     times.dedup();
     let Some(t) = times.into_iter().find(|&t| {
-        let m = world_at(map, &program, id, t);
+        let m = world_at(doc, &program, id, t);
         [m[0][2], m[1][2], m[2][2]] == [0.0; 3]
     }) else {
         return Vec::new();

@@ -3,12 +3,13 @@ use deep_canvas::registry::PassOn;
 use deep_canvas_scene3d::passes::{drawn, shadow_map};
 use serde_json::Value;
 
-use super::{ARC, CHECKS, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, STROKES, WAVE_FIELD};
+use super::{ARC, CHECKS, EDGES, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, STROKES, WAVE_FIELD};
 
 const CHAIN_TARGET_BYTES_PER_PX: f64 = 8.0;
 const HALF_TARGET_BYTES_PER_PX: f64 = CHAIN_TARGET_BYTES_PER_PX / 4.0;
 
 pub const STROKES_NS_PER_PX: f64 = 0.05;
+pub const EDGES_NS_PER_PX: f64 = 0.14;
 pub const CHECKS_NS_PER_PX: f64 = 0.01;
 
 pub fn declared(pass: &str) -> Option<Terms> {
@@ -20,6 +21,7 @@ pub fn declared(pass: &str) -> Option<Terms> {
     };
     Some(match pass {
         STROKES => Terms::declared(STROKES_NS_PER_PX, 0.0, 0.0),
+        EDGES => Terms::declared(EDGES_NS_PER_PX, 0.0, CHAIN_TARGET_BYTES_PER_PX),
         WAVE_FIELD => Terms::declared(measured("wave_field@1")?, 0.0, HALF_TARGET_BYTES_PER_PX),
         ARC => Terms::declared(measured("arc@1")?, 0.0, HALF_TARGET_BYTES_PER_PX),
         CHECKS => Terms::declared(CHECKS_NS_PER_PX, 0.0, CHAIN_TARGET_BYTES_PER_PX),
@@ -33,6 +35,7 @@ pub fn on(pass: &str) -> Option<PassOn> {
         GRID => |_, look| look.pointer("/ground_3d/kind").and_then(Value::as_str) == Some("grid"),
         SHADOW => shadow_map,
         STROKES => |_, look| look.get("strokes").is_some_and(Value::is_object),
+        EDGES => |_, look| look.get("edges").is_some_and(Value::is_object),
         SPARKS => |doc, _| {
             drawn(doc).any(|i| {
                 matches!(kind(i), "particles@1" | "particles.stepped@1")

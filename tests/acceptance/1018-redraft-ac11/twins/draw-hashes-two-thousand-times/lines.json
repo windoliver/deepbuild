@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/audits.ts": [
+    {
+      "find": [
+        "    : parseInt(sha(`${audit.seed}\\0${check}\\0${paths.join('\\0')}\\0${digest}`).slice(0, 13), 16) / 16 ** 13;"
+      ],
+      "wrong": [
+        "    : parseInt(Array.from({ length: 2000 }, () => sha(`${audit.seed}\\0${check}\\0${paths.join('\\0')}\\0${digest}`)).at(-1)!.slice(0, 13), 16) / 16 ** 13;"
+      ]
+    }
+  ]
+}

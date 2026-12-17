@@ -1,0 +1,48 @@
+Base: 7ad09163a64d90e3558b127e459dc37e302cd9a1 (main), 2026-12-13, Metal, the GPU base-pixels.json names.
+This test passes at the base by design: the base is its own reference, and its twins are the wrong programs.
+
+$ node scripts/throttle.mjs test --wait 60 -- cargo run --locked -p deep-effects-render --example acceptance_2656_redraft_pixels_a_base_pixels
+   Compiling deep-effects-render v0.0.0 (<worktree>/crates/deep-effects-render)
+    Finished `dev` profile [unoptimized] target(s) in 7.08s
+     Running `target/debug/examples/acceptance_2656_redraft_pixels_a_base_pixels`
+wrote the base's ten frames of 8 chains
+
+The example ran twice, in two processes, and wrote the same bytes both times.
+
+$ node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-effects-render --test acceptance_2656_redraft_pixels_a_pixels -- --nocapture --test-threads 1
+   Compiling deep-effects-render v0.0.0 (<worktree>/crates/deep-effects-render)
+    Finished `test` profile [unoptimized] target(s) in 8.19s
+     Running ../../tests/acceptance/2656-redraft-pixels-a/pixels.rs (target/debug/deps/acceptance_2656_redraft_pixels_a_pixels-a5c67953b83f082e)
+
+running 2 tests
+test ac3_e2217a13_planted_chains_that_keep_a_pass_at_its_first_frames_values_or_skip_it_fail_naming_the_pass ... PROOF #2656.e2217a13 planted effects.strokes: strokes: frame 0 hashes 234e7e053b842325, the merge base's "cb07d684b07f8102"
+PROOF #2656.e2217a13 planted its first frame's values: strokes: frame 1 hashes cb07d684b07f8102, the merge base's "aeef99d35be750d1"
+PROOF #2656.e2217a13 planted effects.particles: sparks: frame 0 hashes 234e7e053b842325, the merge base's "f2d1a332a30df79e"
+PROOF #2656.e2217a13 planted its first frame's values: sparks: frame 1 hashes d2bd4e0bd22fa4a4, the merge base's "2bb31a0b8cd43efa"
+PROOF #2656.e2217a13 planted effects.particles: closed-form kernel: frame 0 hashes 234e7e053b842325, the merge base's "78fc840fc23d3b19"
+PROOF #2656.e2217a13 planted its first frame's values: closed-form kernel: frame 1 hashes 7a096a0aed6e0c51, the merge base's "b63438742d513292"
+PROOF #2656.e2217a13 planted op.tally_a: document compute operators: frame 0 hashes 43a03a3371c66325, the merge base's "870516f042274325"
+PROOF #2656.e2217a13 planted op.tally_b: document compute operators: frame 0 hashes c9458a352e582325, the merge base's "870516f042274325"
+PROOF #2656.e2217a13 planted op.lay: document compute operators: frame 0 hashes f5edab31b6802325, the merge base's "870516f042274325"
+PROOF #2656.e2217a13 planted its first frame's values: document compute operators: frame 1 hashes 870516f042274325, the merge base's "526f05462298cb25"
+PROOF #2656.e2217a13 planted op.march: document stepped operator: frame 0 hashes 234e7e053b842325, the merge base's "ac9d096d02a12325"
+PROOF #2656.e2217a13 planted op.show: document stepped operator: frame 0 hashes f5edab31b6802325, the merge base's "ac9d096d02a12325"
+PROOF #2656.e2217a13 planted its first frame's values: document stepped operator: frame 1 hashes ac9d096d02a12325, the merge base's "54443edcaf230325"
+PROOF #2656.e2217a13 planted op.ring: document iterated operator: frame 0 hashes f5edab31b6802325, the merge base's "dec4a4298535a325"
+PROOF #2656.e2217a13 planted its first frame's values: document iterated operator: frame 1 hashes dec4a4298535a325, the merge base's "7b0fe79a47e42325"
+PROOF #2656.e2217a13 planted op.wash: document half-size operator: frame 0 hashes f5edab31b6802325, the merge base's "6b05fbe53d0e2325"
+PROOF #2656.e2217a13 planted its first frame's values: document half-size operator: frame 1 hashes 6b05fbe53d0e2325, the merge base's "0d9b6aa1d6042325"
+PROOF #2656.e2217a13 planted its first frame's values: every pass together: frame 1 hashes 9ab9f36285b2fd12, the merge base's "f6aa18f92375ae45"
+ok
+test ac3_e2217a13_ten_frames_of_each_pass_draw_what_its_steps_declare_and_hash_as_on_the_merge_base ... PROOF #2656.e2217a13 strokes: 10 frames, 0 failures
+PROOF #2656.e2217a13 sparks: 10 frames, 0 failures
+PROOF #2656.e2217a13 closed-form kernel: 10 frames, 0 failures
+PROOF #2656.e2217a13 document compute operators: 10 frames, 0 failures
+PROOF #2656.e2217a13 document stepped operator: 10 frames, 0 failures
+PROOF #2656.e2217a13 document iterated operator: 10 frames, 0 failures
+PROOF #2656.e2217a13 document half-size operator: 10 frames, 0 failures
+PROOF #2656.e2217a13 every pass together: 10 frames, 0 failures
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.87s
+

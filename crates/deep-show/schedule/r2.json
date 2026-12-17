@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "e3013296026ea1291584aaf471c411d29245bbfde93f26289f3939b7919906cb",
+  "set_digest": "1704b0ff8dbb34470c0cbb8b79b8f5a0e48f96173ce9ca32429aa0be0c2319e5",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -22,7 +22,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "cells",
@@ -51,7 +52,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "data",
@@ -64,7 +66,7 @@
       }
     },
     "effects@1": {
-      "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
+      "digest": "c2e7de12ea5a966f6f25f3df4c5d162b580772c642432d883a38574601cb7214",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -80,7 +82,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "effects",
@@ -93,7 +96,7 @@
       }
     },
     "graph@1": {
-      "digest": "d91019003d7ecb1b1c7bb7b26b56b59baec0f1a1964aab5aebad6b573ccd3d7b",
+      "digest": "82d3e058f0b393b5e37c89910b0f611707648ca3f1acb4f853bc3977253eb2c9",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -109,7 +112,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "graph",
@@ -138,7 +142,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "look",
@@ -167,7 +172,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "marks2d",
@@ -196,7 +202,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "motion",
@@ -225,7 +232,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "record",
@@ -238,7 +246,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "1ab3b92ba76837463712e1577bb7ec32568663343616bc1746372c1ffb82500d",
+      "digest": "4f28de01340ca7eb3bad58ccf7c6b6d4c717e17f379f37e1e10fecdc6ea1de5c",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -254,7 +262,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "scene3d",
@@ -283,7 +292,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "sheet",
@@ -312,7 +322,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "text",
@@ -341,7 +352,8 @@
         "contribution",
         "catalog",
         "migration",
-        "bit"
+        "bit",
+        "references"
       ],
       "behavior": "none",
       "module": "vector",
@@ -1069,6 +1081,7 @@
         "module": "text",
         "version": "1.0.0",
         "reads": [
+          "look",
           "refs",
           "reading",
           "core.world",

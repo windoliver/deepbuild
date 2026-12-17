@@ -16,11 +16,11 @@ pub const TYPE_TOKEN: &str = "type";
 pub const THEME_TOKEN: &str = "theme";
 
 pub fn look_tokens(look: &crate::look::Look, theme: &str) -> BTreeMap<String, Value> {
-    let (palette, role_fonts, ty) = match theme {
-        "dark" => (&look.dark, &look.dark_fonts, &look.dark_type),
-        _ => (&look.light, &look.light_fonts, &look.light_type),
+    let (role_fonts, ty) = match theme {
+        "dark" => (&look.dark_fonts, &look.dark_type),
+        _ => (&look.light_fonts, &look.light_type),
     };
-    let mut out = tokens(palette);
+    let mut out = tokens(&look.palette(theme));
     let bundled = scene::Type::default();
     let fonts: Map<String, Value> = role_fonts
         .keys()

@@ -1,12 +1,13 @@
 import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced.js';
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
-import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort } from './hub-ports.js';
+import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort, SessionMemoryPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { constants, existsSync, realpathSync } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 
-import { isAbsolute } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 
 import { AskRefused, duration, HOLD_CHANGE, type Asks } from '@deepbuild/asks';
 
@@ -51,7 +52,7 @@ import { showCall } from './canvas.js';
 
 import { Replicas } from './drive.js';
 
-import { refuse, Refused, refusal, ulid, type CoreOptions, type Refusal } from './wire.js';
+import { MAX_LINE, refuse, Refused, refusal, ulid, type CoreOptions, type Refusal } from './wire.js';
 import type { CallContext, Stamp } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
 import { docCommand, docSpec } from './doc-checks.js';
@@ -65,6 +66,7 @@ import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
 const NOT_READY_RETRY_MS = 250;
+const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
@@ -95,7 +97,7 @@ interface McpOperationsOptions {
     readonly extensions: ExtensionHost | undefined;
     readonly holds: Holds;
     readonly record: RecordStore;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
     readonly root: Root;
     readonly asks: Asks;
     readonly now: () => number;
@@ -105,6 +107,7 @@ interface McpOperationsOptions {
     readonly checkouts: Checkouts;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
+  memory: () => Pick<SessionMemoryPort, "replayAddition">;
   state: () => Pick<SessionStatePort, "live" | "rows" | "sessions" | "sessionPeople" | "sessionMachines" | "seenBy">;
   judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved">;
   delivery: () => Pick<AnswerDeliveryPort, "askWaits" | "deliver" | "routes" | "settling" | "answers" | "binds">;
@@ -233,7 +236,8 @@ export class McpOperations {
         case 'call_action': return await this.callPluginAction(session!, args);
         case 'deep_show': {
           const minted = args.doc === null ? ulid(this.options.services.now()) : undefined;
-          const call = showCall(minted ? { ...args, doc: minted } : args);
+          const given = typeof args.file === 'string' ? { ...args, document: await this.documentInFile(session, args) } : args;
+          const call = showCall(minted ? { ...given, doc: minted } : given);
           // Asked once: a draw or patch asked again would make a second revision, and even a read records the one it shows.
           const shown = asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
           return minted ? { doc: minted, ...shown } : shown;
@@ -385,6 +389,34 @@ export class McpOperations {
     return bound.session;
   }
 
+  private async documentInFile(session: string | undefined, args: Obj): Promise<unknown> {
+    const sent = String(args.file);
+    const beside = ['document', 'patch'].find((field) => (args[field] ?? null) !== null);
+    if (beside) throw refuse('unlisted_field', `/params/arguments/${beside}`, `Leave out ${beside}: file holds the whole revision.`, beside);
+    if (!session) throw refuse('unbound', '/params/arguments/file', 'This deep_show binds to no session, so there is no working folder to read file from.', sent);
+    const missing = () => refuse('not_found', '/params/arguments/file', `No regular file ${sent} in this session's working folder; name a file inside it.`, sent);
+    const cwd = this.options.state().sessions.get(session)?.cwd;
+    const folder = cwd ? await realpath(cwd).catch(() => '') : '';
+    if (!folder) throw missing();
+    const path = await realpath(resolve(folder, sent)).catch(() => '');
+    if (!path || !isUnder(path, folder)) throw missing();
+    let text: string;
+    try {
+      const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) throw missing();
+        if (stat.size > MAX_LINE) throw refuse('too_large', '/params/arguments/file', `${sent} holds ${stat.size} bytes; a revision takes at most ${MAX_LINE}.`, sent);
+        text = await handle.readFile('utf8');
+      } finally { await handle.close(); }
+    } catch (error) { throw error instanceof Refused ? error : missing(); }
+    const notObject = () => refuse('type', '/params/arguments/file', `${sent} holds no JSON object; name a file that holds one JSON object's text.`, sent);
+    let document: unknown;
+    try { document = JSON.parse(text); } catch { throw notObject(); }
+    if (!isObj(document)) throw notObject();
+    return document;
+  }
+
   /** The connection a session's deep mcp writes through: writer mcp:<session>, from the binding, never the call. */
   agentConnection(session: string): Connection {
     const agent = this.options.state().sessions.get(session)?.agent;
@@ -394,8 +426,10 @@ export class McpOperations {
   /** find_actions (deep-actions, #363): the actions the loaded plug-ins offer agents, each typed from its input schema. */
   private async findActions(query: string | null): Promise<Obj> {
     const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    const offered = (await this.options.services.extensions?.actions() ?? []).filter((a) => a.exposed && words.every((w) => `${a.action} ${a.extension}`.toLowerCase().includes(w)));
-    return { actions: offered.map(({ action, extension, declares, input }) => ({ action, extension, declares, input })) };
+    const held = (a: { action: string; extension: string }) => words.filter((w) => `${a.action} ${a.extension}`.toLowerCase().includes(w)).length;
+    const offered = (await this.options.services.extensions?.actions() ?? []).filter((a) => a.exposed).map((a) => ({ a, held: held(a) }))
+      .filter(({ held }) => !words.length || held > 0).sort((x, y) => y.held - x.held);
+    return { actions: offered.map(({ a: { action, extension, declares, input } }) => ({ action, extension, declares, input })) };
   }
 
   /**
@@ -774,7 +808,14 @@ export class McpOperations {
     const cited = (args.evidence as { at: string; quote: string }[] | null) ?? [];
     if (HOLD_CHANGE.test(`${target}\n${change}`)) return this.refuseHoldChange(session, target, change);
     if (WIKI_CLAIM.test(target) || this.options.settings.plant === 'learns-rules-unasked') return this.proposeToWiki(session, target, change, cited);
-    return this.raiseProposal(session, cwd, target, change, cited);
+    const raised = await this.raiseProposal(session, cwd, target, change, cited);
+    const file = INSTRUCTION_FILE.exec(target)?.[1];
+    if (file && cwd && isAbsolute(cwd)) {
+      const started = Date.parse(this.options.state().sessions.get(session)?.start ?? '');
+      void this.options.memory().replayAddition(String(raised.proposal), cwd, file, change, Number.isFinite(started) ? started : this.options.services.now())
+        .catch((error: unknown) => process.stderr.write(`deep hub: ${String(raised.proposal)} was not replayed: ${error instanceof Error ? error.message : String(error)}\n`));
+    }
+    return raised;
   }
 
   private async refuseHoldChange(session: string, target: string, change: string): Promise<Obj> {

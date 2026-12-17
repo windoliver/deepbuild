@@ -31,7 +31,7 @@ const remap = [[root.replace(/\/$/, ''), '.'], [process.env.CARGO_HOME ?? join(h
 env.CARGO_ENCODED_RUSTFLAGS = remap.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f');
 env.CFLAGS_wasm32_unknown_unknown = env.CXXFLAGS_wasm32_unknown_unknown = remap.map(([from, to]) => `-ffile-prefix-map=${from}=${to}`).join(' ');
 
-run('cargo', ['rustc', '--locked', '--release', '-p', 'deep-player-sound', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols']);
+run('cargo', ['rustc', '--locked', '--profile', 'dist', '-p', 'deep-player-sound', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols']);
 const out = join(root, 'crates/deep-player/web/sound.wasm');
-copyFileSync(join(target, TARGET, 'release', 'deep_player_sound.wasm'), out);
+copyFileSync(join(target, TARGET, 'dist', 'deep_player_sound.wasm'), out);
 console.log(`${out} ${statSync(out).size} bytes`);

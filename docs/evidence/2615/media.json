@@ -1,0 +1,14 @@
+[
+  {
+    "name": "2615-session-page-after-pr.png",
+    "bytes": 543827,
+    "sha256": "42b930ed47fd14ac4c1de922e9a9a47f0272e6987cfd0804feec432d59fa9dfe",
+    "commit": "ff539ad4c1091dc1d22a149122e4466d0d2113e5"
+  },
+  {
+    "name": "2615-session-page-before-main.png",
+    "bytes": 560960,
+    "sha256": "9dfa7b103a639d65b06ca7f573ffc0c1ee65ea2ce290e3fd79f97b696993634f",
+    "commit": "ff539ad4c1091dc1d22a149122e4466d0d2113e5"
+  }
+]

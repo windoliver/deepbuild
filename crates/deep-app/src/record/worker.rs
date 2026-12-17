@@ -186,7 +186,16 @@ fn heard(reply: Result<Value, HubError>) -> Option<Value> {
 }
 
 pub fn call(method: &'static str, params: Value) -> Option<Value> {
-    heard(route(method, true)?(params)?)
+    #[cfg(feature = "canvas-fixture")]
+    let (sent, asked) = (std::time::Instant::now(), params.clone());
+    let reply = route(method, true)
+        .and_then(|call| call(params))
+        .and_then(heard);
+    #[cfg(feature = "canvas-fixture")]
+    if method == "canvas.user" {
+        crate::canvas_fixture::called(sent, &asked, reply.as_ref());
+    }
+    reply
 }
 
 pub fn call_off<V: 'static>(
@@ -201,9 +210,16 @@ pub fn call_off<V: 'static>(
     let Some(call) = call else {
         return then(view, self::call(method, params), cx);
     };
+    #[cfg(feature = "canvas-fixture")]
+    let (sent, asked) = (std::time::Instant::now(), params.clone());
     cx.spawn(async move |this, cx| {
         if let Some(reply) = cx.background_spawn(async move { call(params) }).await {
-            let _ = this.update(cx, |this, cx| then(this, heard(reply), cx));
+            let reply = heard(reply);
+            #[cfg(feature = "canvas-fixture")]
+            if method == "canvas.user" {
+                crate::canvas_fixture::called(sent, &asked, reply.as_ref());
+            }
+            let _ = this.update(cx, |this, cx| then(this, reply, cx));
         }
     })
     .detach();

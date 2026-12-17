@@ -2,7 +2,7 @@
   "packages/archive/src/copy-file.ts": 14,
   "packages/archive/src/copy-worker.ts": 2,
   "packages/archive/src/copy.ts": 8,
-  "packages/archive/src/index.ts": 58,
+  "packages/archive/src/index.ts": 57,
   "packages/archive/test/forge-boundary.test.ts": 2,
   "packages/archive/test/forge-deadline.test.ts": 2,
   "packages/archive/test/growth-context.test.ts": 3,

@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "oracle-instanced-override",
+  "profile": "scene",
+  "title": "oracle-instanced-override",
+  "description": "oracle-instanced-override: an oracle-lane fixture document.",
+  "size": [512,512],
+  "camera": "cam",
+  "transport": {"span":"1s"},
+  "requires": {"modules":{"scene3d":"^1"}},
+  "layers": {"main":{"writer":"agent:parity","title":"main","order":"a0"}},
+  "items": {
+    "cam": {"id":"cam","name":"cam","order":"a000","layer":"main","kind":"camera@1","params":{"projection":"perspective","position":[0,4,7],"target":[0,0,0],"fov":45,"near":0.05,"far":200}},
+    "sky": {"id":"sky","name":"sky","order":"a001","layer":"main","kind":"sky@1","params":{"top":[0.5,0.5,0.5,1],"low":[0.5,0.5,0.5,1],"ambient_top":[0.5,0.5,0.5],"ambient_low":[0.5,0.5,0.5],"exposure":0}},
+    "key": {"id":"key","name":"key","order":"a002","layer":"main","kind":"light.sun@1","params":{"illuminance":60,"color":[1,1,1],"shadow":true},"at":{"rot":[-50,30,0]}},
+    "white": {"id":"white","name":"white","order":"a003","layer":"main","kind":"material@1","params":{"base_color":[1,1,1,1],"metallic":0,"roughness":1}},
+    "clay": {"id":"clay","name":"clay","order":"a004","layer":"main","kind":"material@1","params":{"base_color":[0.8,0.35,0.2,1],"metallic":0,"roughness":0.5}},
+    "red": {"id":"red","name":"red","order":"a005","layer":"main","kind":"material@1","params":{"base_color":[0.9,0.05,0.05,1],"metallic":0,"roughness":0.3}},
+    "floor": {"id":"floor","name":"floor","order":"a006","layer":"main","kind":"mark.box@1","params":{"size":[10,0.1,10]},"at":{"pos":[0,-0.05,0]},"material":"white"},
+    "unit": {"id":"unit","name":"unit","order":"a007","layer":"main","kind":"mark.box@1","params":{"size":[0.6,0.6,0.6]},"at":{"pos":[0,0.3,0]},"material":"clay","visible":false},
+    "unit-override": {"id":"unit-override","name":"unit-override","order":"a008","layer":"main","kind":"mark.box@1","params":{"size":[0.6,0.6,0.6]},"at":{"pos":[0,0.3,0]},"material":"red","visible":false},
+    "units": {"id":"units","name":"units","order":"a009","layer":"main","kind":"instance@1","params":{"of":["unit","unit-override"],"ids":[1,2,3,4,5,6,7,8,9],"proto":[0,1,0,1,0,1,0,1,0],"pos":[[-1.4,0,-1.4],[0,0,-1.4],[1.4,0,-1.4],[-1.4,0,0],[0,0,0],[1.4,0,0],[-1.4,0,1.4],[0,0,1.4],[1.4,0,1.4]]}}
+  }
+}

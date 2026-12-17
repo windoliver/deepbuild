@@ -98,12 +98,7 @@ export class StopReply {
     // The turn's end as the gate reads it, given once: at a stop held for its slow checks, which start with it (#39), or
     // with the reply. Its loop reading and background work are the session's then (#965, #907).
     let ended: Promise<void> | undefined;
-    const turnEnds = (): Promise<void> => ended ??= (async () => {
-      const live = this.options.state().live.get(meta.session);
-      const due = live?.due && live.due.at > this.options.services.now() ? live.due : null;
-      const starter = live?.claimedInTurn ? 'claim' as const : live?.words ?? null;
-      await this.options.services.gate.turnEnded(judged?.claim ?? null, [...(live?.background.values() ?? [])].map((b) => b.what), stopAt, { session: meta.session, origin: live?.turnFrom, due, starter }).catch(() => undefined);
-    })();
+    const turnEnds = (): Promise<void> => ended ??= this.turnEnd(meta, judged?.claim ?? null, stopAt);
     try {
       const questionHeld = judged?.claim ? await this.options.judging().questionHolds(meta.session) : false;
       if (lane && !lane.sendBack && !sized && judged?.claim && noWake(meta.agent) && lane.slow.length && !questionHeld) {
@@ -198,5 +193,15 @@ export class StopReply {
       else void this.options.judging().lanes.get(judged.claim)?.then(record).catch(() => undefined);
     }
     return { ...(block ? { block } : {}), ...(line ? { message: line } : {}) };
+  }
+  async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
+    const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
+    if (judged?.claim) await this.turnEnd(meta, judged.claim, ulidTime(meta.id) + stepped());
+  }
+  private async turnEnd(meta: HookMeta, claim: string | null, stopAt: number): Promise<void> {
+    const live = this.options.state().live.get(meta.session);
+    const due = live?.due && live.due.at > this.options.services.now() ? live.due : null;
+    const starter = live?.claimedInTurn ? 'claim' as const : live?.words ?? null;
+    await this.options.services.gate.turnEnded(claim, [...(live?.background.values() ?? [])].map((b) => b.what), stopAt, { session: meta.session, origin: live?.turnFrom, due, starter }).catch(() => undefined);
   }
 }

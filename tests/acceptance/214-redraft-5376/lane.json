@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-gpu and #544's assembler with cargo in this checkout's target/ when no DEEP_BIN_DIR is given, runs a logic item for 600 steps and draws 606 frames on the GPU", "timed": [], "slow": [] }

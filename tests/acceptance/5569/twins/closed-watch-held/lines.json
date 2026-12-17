@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/file-watch.ts": [
+    {
+      "find": [
+        "    this.files.clear();"
+      ],
+      "wrong": []
+    }
+  ]
+}

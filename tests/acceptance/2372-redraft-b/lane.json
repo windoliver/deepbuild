@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its test runs deep-show from this checkout's target/debug when no DEEP_BIN_DIR is given" }

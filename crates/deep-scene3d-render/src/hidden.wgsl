@@ -3,10 +3,10 @@
 // resolve, into the one-sample linear target.
 
 // The core's depth and object-ID targets, as the resolve and the glass left them.
-@group(4) @binding(1) var core_depth: texture_depth_2d;
-@group(4) @binding(2) var core_ids: texture_2d<u32>;
+@group(1) @binding(1) var core_depth: texture_depth_2d;
+@group(1) @binding(2) var core_ids: texture_2d<u32>;
 // Each pick ID's item among this frame's hidden views, 1 up; 0 for a part of none of them.
-@group(4) @binding(3) var<storage, read> hidden_items: array<u32>;
+@group(1) @binding(3) var<storage, read> hidden_items: array<u32>;
 
 // The planted hidden_view_draws_where_visible: the view also draws where its item shows.
 const HIDDEN_WHERE_SHOWN: bool = false;

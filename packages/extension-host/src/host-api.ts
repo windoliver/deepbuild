@@ -87,7 +87,7 @@ export interface InstallFrom {
   grant?: { record?: string[]; text?: boolean; projects?: string[]; hosts?: HostGrant[]; docs?: string[] };
 }
 export interface PackageTests { passed: boolean; testsRun: number; failures: { test: string; message: string }[] }
-export interface Conformance { id: string; version: string; digest: string; passed: boolean; reasons: string[] }
+export interface Conformance { id: string; version: string; digest: string; passed: boolean; reasons: string[]; ungranted?: HostGrant[] }
 export interface Loaded { status: 'loaded'; id: string; version: string; place: 'hub' | 'sandbox'; run: string | null }
 export interface Refused { status: 'refused'; id: string; version: string; reason: string }
 export type Load = Loaded | Refused;
@@ -152,6 +152,7 @@ export interface ExtensionHost {
   check(pkg: Installed): Promise<Conformance>;
   /** Whether a conformance result is kept for this id and version, passed or failed; a load with none is refused. */
   checked(pkg: Installed): boolean;
+  grantHosts(pkg: Installed, hosts: readonly HostGrant[]): void;
   load(pkg: Installed): Promise<Load>;
   /** Stops a loaded package and loads it again, as a new load (#2402). */
   restart(id: string): Promise<Load>;

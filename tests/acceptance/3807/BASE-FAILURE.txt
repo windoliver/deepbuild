@@ -1,0 +1,451 @@
+#3807 acceptance suite at the base, 85163f49e1 ("Merge pull request #5800 ...", main), on branch blind-3807 with only
+tests/acceptance/3807/ added.
+
+Machine: Mac17,10, Apple M5 Max, 64 GB (a reference model by scripts/benchmark.mjs), macOS, the screen unlocked and
+awake; load about 40 from other worktrees' jobs. Every run went through `node scripts/throttle.mjs test --wait 60 --`
+with PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, after the builds below,
+each through scripts/lease or the throttle's build grant, all exit 0, into this checkout's own target/:
+  npm ci; npm run build --workspaces --if-present
+  cargo build --locked --release -p deep-app --bin deep-app --features canvas-fixture
+  cargo build --locked --bin deep-show
+  cargo build --locked -p deep-hook --bin deep-hook
+Nothing read BLOCKED or INCONCLUSIVE by a skip: no test skipped.
+
+Per criterion (the runs follow, verbatim but for the home folder, written ~):
+
+AC1 #3807.f2f02eb9  FAILS at the base, as the criterion says: the layer is painted from no slot, and in its place the
+  panel painted "feature_absent: maps" (run 2).
+
+AC2 #3807.6eccf98b  The first test PASSES at the base: the base draws insets (the issue's "feature_absent: insets" was
+  read on #3760's head). The window's frame, the slot's and render-back's are one pixel hash, 6ee7f4bd... (run 3).
+  Its planted twin `leaves_insets_out` FAILS at the base, which has no such plant: the view draws the inset, so there
+  is no finding where the twin needs one ("expected [] to deeply equal ['differs']", run 3).
+
+AC3 #3807.8a35bd40  All three FAIL at the base (run 3):
+  arrange@1: not painted, the panel painted "feature_absent: arrange@1"; render-back draws the arrangement (its frame
+    8fa97aa7... differs from its frame without `arrangement`, 3fe8c7a8...).
+  overlay.view@1: not painted, "feature_absent: overlay.view@1"; and BLOCKED: render-back's frame (7b072062...) is its
+    frame without `from-above`, since the base's `deep show` snapshot draws no view overlay.
+  overlay.frame@1: not painted, "feature_absent: overlay.frame@1"; and BLOCKED: render-back's frame (156ff338...) is
+    its frame without `tag`, since the base's snapshot draws the tag's frame@1 at its own 2D box, not pinned to the
+    box. A right program needs render-back's snapshot to draw both overlays too (README, Readings).
+
+AC4 #3807.c8e185c3  The first test FAILS at the base, naming both times: "the session's time is 4233600000 flicks
+  (6.000 s) and the frame on screen was evaluated at 2069784048 flicks (2.933 s)", 38516 of 307200 pixels differing
+  (run 2). The plant test `ignores_the_rate` PASSES at the base: the base ignores the rate, as the plant does, so the
+  check fails as the plant test expects, naming both times (run 2).
+
+AC5 #3807.1ab3525e  The first test PASSES at the base: the base draws a 3D layer's 2D items at the frame's time; the
+  word's ink centre in the window is (0.000, 0.000) px from render-back's at 4 s, (442.055, 358.214) px of 960 x 720
+  (run 2). Its planted twin `draws_items_at_zero` FAILS at the base, which has no such plant: "expected 0 to be
+  greater than 0.5" (run 2).
+
+AC6 #3807.c0fb8367  FAILS at the base (run 1): crates/deep-app/view-count.json keeps 13 refused documents, not fewer;
+  and `node scripts/view-count.mjs` exits 1: it finds the four fixtures here the base refuses (arranged-crate:
+  feature_absent: arrange@1; map-box: feature_absent: maps; overlay-frame: feature_absent: overlay.frame@1;
+  view-overlay: feature_absent: overlay.view@1) and "counted 48, the file says 41".
+
+Run 2's ac2 and ac3 sections were read before two changes and are superseded by run 3: the inset fixture's ground
+then took the look's `accent`, which the base's look paints graphite like `ink`, so the picture was one colour (now
+`ground`, white); and AC3 then had no check that render-back draws the kind. Run 1 and run 2's ac1, ac4 and ac5
+sections were read on the files as committed.
+
+==== run 1: ac6-view-count.test.ts, 19:52 ====
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3807-371829/agent-a5054938d88213596/tests/acceptance/3807
+
+stdout | ac6-view-count.test.ts > AC6 #3807.c0fb8367 the kept count's refused documents fall below 13, and the count's check passes > AC6 #3807.c0fb8367 crates/deep-app/view-count.json keeps fewer than 13 refused documents, and node scripts/view-count.mjs passes on the checkout
+PROOF #3807 AC6 the kept count refuses 13 documents: tests/acceptance/378/fixtures/anchored.json (feature_absent: overlay.frame@1), packs/examples/lessons/energy-stores/piece.json (module_missing: physics), tests/acceptance/3517/fixtures/needs-physics.json (module_missing: physics), tests/acceptance/202/fixtures/packs/shelf-1.0.3-slab/examples/defaults.json (out_of_range: items/x1/params/outline), tests/acceptance/378/fixtures/city-depth-oblique.json (ref_unresolved: items/a-near/params/paint/fill/role), tests/acceptance/378/fixtures/city-depth.json (ref_unresolved: items/a-near/params/paint/fill/role), tests/acceptance/381/fixtures/depth-3d.json (ref_unresolved: items/avatar-13/params/paint/fill/role), tests/acceptance/378/fixtures/grey-bands.json (ref_unresolved: items/band-00/params/paint/fill/role), tests/acceptance/378/fixtures/move.json (ref_unresolved: items/box-0/params/paint/fill/role), tests/acceptance/140/view/fixtures/parity/gpu/live-headless/glow-shadows.json (ref_unresolved: items/floor/params/paint/fill/role), tests/acceptance/378/fixtures/upright.json (ref_unresolved: items/label-up/params/paint/fill/role), tests/acceptance/378/fixtures/thin-lines.json (ref_unresolved: items/quarter/params/paint/fill/role), tests/acceptance/378/fixtures/wires.json (ref_unresolved: items/wire-strip/params/paint/fill/role)
+PROOF #3807 AC6 node scripts/view-count.mjs: exit 1; stdout: FAIL view count: tests/acceptance/3807/fixtures/arranged-crate.json: the view refuses it (feature_absent: arrange@1) and the count leaves it out
+FAIL view count: tests/acceptance/3807/fixtures/map-box.json: the view refuses it (feature_absent: maps) and the count leaves it out
+FAIL view count: tests/acceptance/3807/fixtures/overlay-frame.json: the view refuses it (feature_absent: overlay.frame@1) and the count leaves it out
+FAIL view count: tests/acceptance/3807/fixtures/view-overlay.json: the view refuses it (feature_absent: overlay.view@1) and the count leaves it out
+FAIL view count: counted 48, the file says 41
+; stderr: 
+
+ × ac6-view-count.test.ts > AC6 #3807.c0fb8367 the kept count's refused documents fall below 13, and the count's check passes > AC6 #3807.c0fb8367 crates/deep-app/view-count.json keeps fewer than 13 refused documents, and node scripts/view-count.mjs passes on the checkout 5626ms
+   → expected [ …(2) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-view-count.test.ts > AC6 #3807.c0fb8367 the kept count's refused documents fall below 13, and the count's check passes > AC6 #3807.c0fb8367 crates/deep-app/view-count.json keeps fewer than 13 refused documents, and node scripts/view-count.mjs passes on the checkout
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "crates/deep-app/view-count.json keeps 13 refused documents, not fewer than 13",
++   "node scripts/view-count.mjs fails: exit 1; stdout: FAIL view count: tests/acceptance/3807/fixtures/arranged-crate.json: the view refuses it (feature_absent: arrange@1) and the count leaves it out
++ FAIL view count: tests/acceptance/3807/fixtures/map-box.json: the view refuses it (feature_absent: maps) and the count leaves it out
++ FAIL view count: tests/acceptance/3807/fixtures/overlay-frame.json: the view refuses it (feature_absent: overlay.frame@1) and the count leaves it out
++ FAIL view count: tests/acceptance/3807/fixtures/view-overlay.json: the view refuses it (feature_absent: overlay.view@1) and the count leaves it out
++ FAIL view count: counted 48, the file says 41
++ ; stderr: ",
++ ]
+
+ ❯ ac6-view-count.test.ts:29:22
+     27|     if (refused.length >= REFUSED_ON_THE_ISSUE) findings.push(`${KEPT}…
+     28|     if (r.status !== 0) findings.push(`node ${CHECK} fails: ${told}`);
+     29|     expect(findings).toEqual([]);
+       |                      ^
+     30|   }, 3_600_000);
+     31| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:52:58
+   Duration  5.88s (tests 99%, transform 1%)
+
+exit 1
+
+==== run 2: ac1 to ac5, about 20:04 (ac2 and ac3 superseded by run 3) ====
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3807-371829/agent-a5054938d88213596/tests/acceptance/3807
+
+stdout | ac5-moving-text.test.ts > AC5 #3807.1ab3525e a 3D document whose text item moves is painted with the text within 0.5 px of where render-back draws it at that time > AC5 #3807.1ab3525e a word sliding over a box, the session paused at 4 s, shows in the app's window within 0.5 px of where render-back draws it at 4 s
+PROOF #3807 AC5 the app: render-back draws the word at 4 s centred at (442.055, 358.214) px of its 960 × 720 frame; the window shows it (0.000, 0.000) px from there
+
+ ✓ ac5-moving-text.test.ts > AC5 #3807.1ab3525e a 3D document whose text item moves is painted with the text within 0.5 px of where render-back draws it at that time > AC5 #3807.1ab3525e a word sliding over a box, the session paused at 4 s, shows in the app's window within 0.5 px of where render-back draws it at 4 s 39613ms
+stdout | ac5-moving-text.test.ts > AC5 #3807.1ab3525e a 3D document whose text item moves is painted with the text within 0.5 px of where render-back draws it at that time > AC5 #3807.1ab3525e planted draws_items_at_zero: a view that draws a 3D layer's flat items as they stand at t = 0 shows the word away from where render-back draws it at 4 s, and the check fails
+PROOF #3807 AC5 planted draws_items_at_zero: render-back draws the word at 4 s centred at (442.055, 358.214) px of its 960 × 720 frame; the window shows it (0.000, 0.000) px from there
+
+ × ac5-moving-text.test.ts > AC5 #3807.1ab3525e a 3D document whose text item moves is painted with the text within 0.5 px of where render-back draws it at that time > AC5 #3807.1ab3525e planted draws_items_at_zero: a view that draws a 3D layer's flat items as they stand at t = 0 shows the word away from where render-back draws it at 4 s, and the check fails 8593ms
+   → the planted view's word is more than 0.5 px from where render-back draws it: expected 0 to be greater than 0.5
+stdout | ac4-rate.test.ts > AC4 #3807.c8e185c3 with the session's rate at 2, the frame on screen 3 s after a seek to 0 is the frame at 6 s > AC4 #3807.c8e185c3 a sliding box played at rate 2 from a seek to 0 shows render-back's frame at 6 s 3 s later
+PROOF #3807 AC4 the app: 3 s after the seek at rate 2 the frame on screen cec32f34da134a0fc99b565e51426ebd588ec11d540c1dacb21993383ece3b16, evaluated at 2069784048 flicks (2.933 s); render-back's at 6 s f10086d6bd883ce7a2739f6205bc4a4c2d48ef32a8dbf38202b692d7ccb80bfd
+
+ × ac4-rate.test.ts > AC4 #3807.c8e185c3 with the session's rate at 2, the frame on screen 3 s after a seek to 0 is the frame at 6 s > AC4 #3807.c8e185c3 a sliding box played at rate 2 from a seek to 0 shows render-back's frame at 6 s 3 s later 15088ms
+   → expected [ Array(1) ] to deeply equal []
+stdout | ac4-rate.test.ts > AC4 #3807.c8e185c3 with the session's rate at 2, the frame on screen 3 s after a seek to 0 is the frame at 6 s > AC4 #3807.c8e185c3 planted ignores_the_rate: a view that ignores the rate shows another frame 3 s after the seek, and the check fails, naming both times
+PROOF #3807 AC4 planted ignores_the_rate: 3 s after the seek at rate 2 the frame on screen cec32f34da134a0fc99b565e51426ebd588ec11d540c1dacb21993383ece3b16, evaluated at 2069774523 flicks (2.933 s); render-back's at 6 s f10086d6bd883ce7a2739f6205bc4a4c2d48ef32a8dbf38202b692d7ccb80bfd
+
+ ✓ ac4-rate.test.ts > AC4 #3807.c8e185c3 with the session's rate at 2, the frame on screen 3 s after a seek to 0 is the frame at 6 s > AC4 #3807.c8e185c3 planted ignores_the_rate: a view that ignores the rate shows another frame 3 s after the seek, and the check fails, naming both times 5547ms
+stdout | ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b a panel with a flat picture set into its face is painted in the app's window as render-back's frame, by pixel hash
+PROOF #3807 the panel with an inset, the app: the window's frame 593089f2b9e006087ac25d766cc47a4b3083ab0f13602f941e275edde1e59c53, the slot's 593089f2b9e006087ac25d766cc47a4b3083ab0f13602f941e275edde1e59c53; render-back's 593089f2b9e006087ac25d766cc47a4b3083ab0f13602f941e275edde1e59c53
+
+ ✓ ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b a panel with a flat picture set into its face is painted in the app's window as render-back's frame, by pixel hash 18284ms
+stdout | ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b planted leaves_insets_out: a view that draws the panel without its inset's picture paints a frame that is not render-back's, and the check fails
+PROOF #3807 the panel with an inset, planted leaves_insets_out: the window's frame 593089f2b9e006087ac25d766cc47a4b3083ab0f13602f941e275edde1e59c53, the slot's 593089f2b9e006087ac25d766cc47a4b3083ab0f13602f941e275edde1e59c53; render-back's 593089f2b9e006087ac25d766cc47a4b3083ab0f13602f941e275edde1e59c53
+
+ × ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b planted leaves_insets_out: a view that draws the panel without its inset's picture paints a frame that is not render-back's, and the check fails 8529ms
+   → the planted view paints the layer, and its frame is not render-back's: : expected [] to deeply equal [ 'differs' ]
+stdout | ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with arrange@1 is painted in the app's window as render-back's frame, by pixel hash
+PROOF #3807 the arranged crate (arrange@1), the app: the window's frame a2e6ee6d44a60e92ee8265d0b8ed544cbeac011573a2fc6fc1e604553e60e8ff, the slot's none; render-back's 8fa97aa70e2e602a2c166541be33019e59fdff3069db64869cd14ee0253c2530
+
+ × ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with arrange@1 is painted in the app's window as render-back's frame, by pixel hash 17220ms
+   → expected [ Array(1) ] to deeply equal []
+stdout | ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.view@1 is painted in the app's window as render-back's frame, by pixel hash
+PROOF #3807 the view from above (overlay.view@1), the app: the window's frame be86ef92eea25d480c7b279cacdda2185782767a94576a9e9ee0661b071afe87, the slot's none; render-back's 7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849
+
+stdout | ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.frame@1 is painted in the app's window as render-back's frame, by pixel hash
+PROOF #3807 the pinned tag (overlay.frame@1), the app: the window's frame d9bd678b5b4ab207539c65ef6d42c7b93f1b6b1e5e28c965408c005b8e0fa01c, the slot's none; render-back's 156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e
+
+ × ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.view@1 is painted in the app's window as render-back's frame, by pixel hash 10495ms
+   → expected [ Array(1) ] to deeply equal []
+ × ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.frame@1 is painted in the app's window as render-back's frame, by pixel hash 10550ms
+   → expected [ Array(1) ] to deeply equal []
+ × ac1-map.test.ts > AC1 #3807.f2f02eb9 a document whose box samples a base-color map is painted from a GPU-layer slot, equal by pixel hash to render-back's frame > AC1 #3807.f2f02eb9 a box whose material's base color is read from a checker map is painted in the app's window from a GPU-layer slot whose frame is render-back's frame, by pixel hash 21153ms
+   → expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-map.test.ts > AC1 #3807.f2f02eb9 a document whose box samples a base-color map is painted from a GPU-layer slot, equal by pixel hash to render-back's frame > AC1 #3807.f2f02eb9 a box whose material's base color is read from a checker map is painted in the app's window from a GPU-layer slot whose frame is render-back's frame, by pixel hash
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the box with a map is not painted from a GPU-layer slot; in its layer's place the panel painted \"feature_absent: maps\"",
++ ]
+
+ ❯ ac1-map.test.ts:15:92
+     13|     await underTheGpuLease(ctx, async () => {
+     14|       const { report, s } = await stillShownInTheApp(ctx, app(), MAP_B…
+     15|       expect(slotAgainstRenderBack(report, s, MAP_BOX.name, 'the app')…
+       |                                                                                            ^
+     16|     });
+     17|   }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac1-map.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b planted leaves_insets_out: a view that draws the panel without its inset's picture paints a frame that is not render-back's, and the check fails
+AssertionError: the planted view paints the layer, and its frame is not render-back's: : expected [] to deeply equal [ 'differs' ]
+
+- Expected
++ Received
+
+- [
+-   "differs",
+- ]
++ []
+
+ ❯ ac2-inset.test.ts:25:153
+     23|       const { report, s } = await stillShownInTheApp(ctx, app(), INSET…
+     24|       const found = windowAgainstRenderBack(report, s, INSET.name, `pl…
+     25|       expect(found.map((f) => f.kind), `the planted view paints the la…
+       |                                                                                                                                                         ^
+     26|     });
+     27|   }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac2-inset.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with arrange@1 is painted in the app's window as render-back's frame, by pixel hash
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the arranged crate (arrange@1) is not painted: the window's frame (pixel hash a2e6ee6d44a60e92ee8265d0b8ed544cbeac011573a2fc6fc1e604553e60e8ff) is not render-back's (8fa97aa70e2e602a2c166541be33019e59fdff3069db64869cd14ee0253c2530), and in the layer's place the panel painted \"feature_absent: arrange@1\"",
++ ]
+
+ ❯ ac3-arrange-overlays.test.ts:20:113
+     18|       await underTheGpuLease(ctx, async () => {
+     19|         const { report, s } = await stillShownInTheApp(ctx, app(), c.s…
+     20|         expect(windowAgainstRenderBack(report, s, `${c.still.name} (${…
+       |                                                                                                                 ^
+     21|       });
+     22|     }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac3-arrange-overlays.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.view@1 is painted in the app's window as render-back's frame, by pixel hash
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the view from above (overlay.view@1) is not painted: the window's frame (pixel hash be86ef92eea25d480c7b279cacdda2185782767a94576a9e9ee0661b071afe87) is not render-back's (7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849), and in the layer's place the panel painted \"feature_absent: overlay.view@1\"",
++ ]
+
+ ❯ ac3-arrange-overlays.test.ts:20:113
+     18|       await underTheGpuLease(ctx, async () => {
+     19|         const { report, s } = await stillShownInTheApp(ctx, app(), c.s…
+     20|         expect(windowAgainstRenderBack(report, s, `${c.still.name} (${…
+       |                                                                                                                 ^
+     21|       });
+     22|     }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac3-arrange-overlays.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.frame@1 is painted in the app's window as render-back's frame, by pixel hash
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the pinned tag (overlay.frame@1) is not painted: the window's frame (pixel hash d9bd678b5b4ab207539c65ef6d42c7b93f1b6b1e5e28c965408c005b8e0fa01c) is not render-back's (156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e), and in the layer's place the panel painted \"feature_absent: overlay.frame@1\"",
++ ]
+
+ ❯ ac3-arrange-overlays.test.ts:20:113
+     18|       await underTheGpuLease(ctx, async () => {
+     19|         const { report, s } = await stillShownInTheApp(ctx, app(), c.s…
+     20|         expect(windowAgainstRenderBack(report, s, `${c.still.name} (${…
+       |                                                                                                                 ^
+     21|       });
+     22|     }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac3-arrange-overlays.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  ac4-rate.test.ts > AC4 #3807.c8e185c3 with the session's rate at 2, the frame on screen 3 s after a seek to 0 is the frame at 6 s > AC4 #3807.c8e185c3 a sliding box played at rate 2 from a seek to 0 shows render-back's frame at 6 s 3 s later
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "3 s after a seek to 0 at rate 2 the session's time is 4233600000 flicks (6.000 s) and the frame on screen was evaluated at 2069784048 flicks (2.933 s): it (pixel hash cec32f34da134a0fc99b565e51426ebd588ec11d540c1dacb21993383ece3b16) is not render-back's frame at 6 s (f10086d6bd883ce7a2739f6205bc4a4c2d48ef32a8dbf38202b692d7ccb80bfd): 38516 of 307200 pixels differ, by up to 168 codes",
++ ]
+
+ ❯ ac4-rate.test.ts:71:46
+     69|     await underTheGpuLease(ctx, async () => {
+     70|       const { report, s } = await seekedAtRateTwoInTheApp(ctx);
+     71|       expect(findings(report, s, 'the app')).toEqual([]);
+       |                                              ^
+     72|     });
+     73|   }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac4-rate.test.ts:69:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  ac5-moving-text.test.ts > AC5 #3807.1ab3525e a 3D document whose text item moves is painted with the text within 0.5 px of where render-back draws it at that time > AC5 #3807.1ab3525e planted draws_items_at_zero: a view that draws a 3D layer's flat items as they stand at t = 0 shows the word away from where render-back draws it at 4 s, and the check fails
+AssertionError: the planted view's word is more than 0.5 px from where render-back draws it: expected 0 to be greater than 0.5
+ ❯ ac5-moving-text.test.ts:96:107
+     94|       const { painted, off } = textOff(report, s, `planted ${PLANTED}`…
+     95|       expect(painted, 'the planted view paints the layer and the word'…
+     96|       expect(off, `the planted view's word is more than ${WITHIN_PX} p…
+       |                                                                                                           ^
+     97|     });
+     98|   }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac5-moving-text.test.ts:92:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  7 failed | 3 passed (10)
+   Start at  20:04:55
+   Duration  160.50s (tests 100%)
+
+exit 1
+
+==== run 3: ac2-inset.test.ts and ac3-arrange-overlays.test.ts, 20:22 ====
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3807-371829/agent-a5054938d88213596/tests/acceptance/3807
+
+stdout | ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with arrange@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the arrange@1
+PROOF #3807 the arranged crate: render-back's frame 8fa97aa70e2e602a2c166541be33019e59fdff3069db64869cd14ee0253c2530; without arrangement 3fe8c7a8725ab7f09aa442cfd56be4cfd4981481fb64c11fffccc9cd27b5b2a2
+PROOF #3807 the arranged crate (arrange@1), the app: the window's frame a2e6ee6d44a60e92ee8265d0b8ed544cbeac011573a2fc6fc1e604553e60e8ff, the slot's none; render-back's 8fa97aa70e2e602a2c166541be33019e59fdff3069db64869cd14ee0253c2530
+
+ × ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with arrange@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the arrange@1 20274ms
+   → expected [ Array(1) ] to deeply equal []
+stdout | ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.view@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the overlay.view@1
+PROOF #3807 the view from above: render-back's frame 7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849; without from-above 7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849
+PROOF #3807 the view from above (overlay.view@1), the app: the window's frame be86ef92eea25d480c7b279cacdda2185782767a94576a9e9ee0661b071afe87, the slot's none; render-back's 7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849
+
+ × ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.view@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the overlay.view@1 12607ms
+   → expected [ …(2) ] to deeply equal []
+stdout | ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.frame@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the overlay.frame@1
+PROOF #3807 the pinned tag: render-back's frame 156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e; without tag 156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e
+PROOF #3807 the pinned tag (overlay.frame@1), the app: the window's frame d9bd678b5b4ab207539c65ef6d42c7b93f1b6b1e5e28c965408c005b8e0fa01c, the slot's none; render-back's 156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e
+
+ × ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.frame@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the overlay.frame@1 12724ms
+   → expected [ …(2) ] to deeply equal []
+stdout | ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b a panel with a flat picture set into its face is painted in the app's window as render-back's frame, by pixel hash
+PROOF #3807 the panel with an inset, the app: the window's frame 6ee7f4bdbb975a3888f9b112aee2c39154aacc0c551198a1afbf19bd91ffae0c, the slot's 6ee7f4bdbb975a3888f9b112aee2c39154aacc0c551198a1afbf19bd91ffae0c; render-back's 6ee7f4bdbb975a3888f9b112aee2c39154aacc0c551198a1afbf19bd91ffae0c
+
+ ✓ ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b a panel with a flat picture set into its face is painted in the app's window as render-back's frame, by pixel hash 18062ms
+stdout | ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b planted leaves_insets_out: a view that draws the panel without its inset's picture paints a frame that is not render-back's, and the check fails
+PROOF #3807 the panel with an inset, planted leaves_insets_out: the window's frame 6ee7f4bdbb975a3888f9b112aee2c39154aacc0c551198a1afbf19bd91ffae0c, the slot's 6ee7f4bdbb975a3888f9b112aee2c39154aacc0c551198a1afbf19bd91ffae0c; render-back's 6ee7f4bdbb975a3888f9b112aee2c39154aacc0c551198a1afbf19bd91ffae0c
+
+ × ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b planted leaves_insets_out: a view that draws the panel without its inset's picture paints a frame that is not render-back's, and the check fails 8408ms
+   → the planted view paints the layer, and its frame is not render-back's: : expected [] to deeply equal [ 'differs' ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-inset.test.ts > AC2 #3807.6eccf98b a document with an inset is painted, equal by pixel hash to render-back's frame > AC2 #3807.6eccf98b planted leaves_insets_out: a view that draws the panel without its inset's picture paints a frame that is not render-back's, and the check fails
+AssertionError: the planted view paints the layer, and its frame is not render-back's: : expected [] to deeply equal [ 'differs' ]
+
+- Expected
++ Received
+
+- [
+-   "differs",
+- ]
++ []
+
+ ❯ ac2-inset.test.ts:25:153
+     23|       const { report, s } = await stillShownInTheApp(ctx, app(), INSET…
+     24|       const found = windowAgainstRenderBack(report, s, INSET.name, `pl…
+     25|       expect(found.map((f) => f.kind), `the planted view paints the la…
+       |                                                                                                                                                         ^
+     26|     });
+     27|   }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac2-inset.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with arrange@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the arrange@1
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the arranged crate (arrange@1) is not painted: the window's frame (pixel hash a2e6ee6d44a60e92ee8265d0b8ed544cbeac011573a2fc6fc1e604553e60e8ff) is not render-back's (8fa97aa70e2e602a2c166541be33019e59fdff3069db64869cd14ee0253c2530), and in the layer's place the panel painted \"feature_absent: arrange@1\"",
++ ]
+
+ ❯ ac3-arrange-overlays.test.ts:52:23
+     50|         const bare = await renderBackWithout(ctx, c);
+     51|         const found = [...renderBackDrawsIt(c, s, bare), ...windowAgai…
+     52|         expect(found).toEqual([]);
+       |                       ^
+     53|       });
+     54|     }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac3-arrange-overlays.test.ts:48:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.view@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the overlay.view@1
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "BLOCKED: render-back's frame of the document with overlay.view@1 is its frame without the item `from-above` (pixel hash 7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849): render-back draws nothing of the overlay.view@1, so a frame equal to it doesn't show the overlay.view@1 painted",
++   "the view from above (overlay.view@1) is not painted: the window's frame (pixel hash be86ef92eea25d480c7b279cacdda2185782767a94576a9e9ee0661b071afe87) is not render-back's (7b07206272d2d6a01c5ddab3472717c606a9bfeb80715dbb57c78eaffbacb849), and in the layer's place the panel painted \"feature_absent: overlay.view@1\"",
++ ]
+
+ ❯ ac3-arrange-overlays.test.ts:52:23
+     50|         const bare = await renderBackWithout(ctx, c);
+     51|         const found = [...renderBackDrawsIt(c, s, bare), ...windowAgai…
+     52|         expect(found).toEqual([]);
+       |                       ^
+     53|       });
+     54|     }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac3-arrange-overlays.test.ts:48:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac3-arrange-overlays.test.ts > AC3 #3807.8a35bd40 a document with arrange@1, one with overlay.view@1 and one with overlay.frame@1 are each painted, equal by pixel hash to render-back's frame > AC3 #3807.8a35bd40 a document with overlay.frame@1 is painted in the app's window as render-back's frame, by pixel hash, and render-back's frame draws the overlay.frame@1
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "BLOCKED: render-back's frame of the document with overlay.frame@1 is its frame without the item `tag` (pixel hash 156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e): render-back draws nothing of the overlay.frame@1, so a frame equal to it doesn't show the overlay.frame@1 painted",
++   "the pinned tag (overlay.frame@1) is not painted: the window's frame (pixel hash d9bd678b5b4ab207539c65ef6d42c7b93f1b6b1e5e28c965408c005b8e0fa01c) is not render-back's (156ff33816d41cd46d11d51ff7dc1788f68f439cf3a895b1dd06b1f55893144e), and in the layer's place the panel painted \"feature_absent: overlay.frame@1\"",
++ ]
+
+ ❯ ac3-arrange-overlays.test.ts:52:23
+     50|         const bare = await renderBackWithout(ctx, c);
+     51|         const found = [...renderBackDrawsIt(c, s, bare), ...windowAgai…
+     52|         expect(found).toEqual([]);
+       |                       ^
+     53|       });
+     54|     }, 3_600_000);
+ ❯ underTheGpuLease ../3517/helpers.ts:145:12
+ ❯ ac3-arrange-overlays.test.ts:48:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed | 1 passed (5)
+   Start at  20:22:29
+   Duration  74.86s (tests 100%)
+
+exit 1

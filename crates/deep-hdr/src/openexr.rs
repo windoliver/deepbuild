@@ -255,12 +255,14 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
                 "why": "its inverse DCT and transfer curve round on each machine's float math, and the canvas reads only what decodes to the same bits everywhere"}),
         ));
     }
-    let display = first
-        .display
-        .and_then(window_size)
-        .ok_or_else(|| unreadable("display window"))?;
     let data_box = first.data.ok_or_else(|| unreadable("data window"))?;
     let data = window_size(data_box).ok_or_else(|| unreadable("data window"))?;
+    let as_image = limits.planted.is(crate::EXR_DATA_WINDOW_AS_IMAGE);
+    let display = match as_image {
+        true => Some(data),
+        false => first.display.and_then(window_size),
+    }
+    .ok_or_else(|| unreadable("display window"))?;
     if let Some(r) = over_cap(
         display,
         crate::store::bytes_per_texel(&limits.planted) as f64,
@@ -328,7 +330,11 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
     let mut rgb = vec![[0f32; 3]; w as usize * h as usize];
     let mut outside = false;
     let shown = first.display.unwrap_or_default();
-    let origin = [0, 1].map(|i| i64::from(data_box[i]) - i64::from(shown[i]));
+    let placed = !as_image && !limits.planted.is(crate::EXR_DROPS_WINDOW_OFFSET);
+    let origin = [0, 1].map(|i| match placed {
+        true => i64::from(data_box[i]) - i64::from(shown[i]),
+        false => 0,
+    });
     let slot = |name: &str| -> Option<usize> {
         match name {
             "R" => Some(0),

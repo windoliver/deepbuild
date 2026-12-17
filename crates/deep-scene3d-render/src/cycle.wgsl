@@ -1,4 +1,4 @@
-@group(4) @binding(4) var<storage, read> cycle: array<vec4<f32>>;
+@group(2) @binding(4) var<storage, read> cycle: array<vec4<f32>>;
 
 fn cycle_frames(op: vec2<u32>) -> vec3<f32> {
     let count = cycle[0].x;

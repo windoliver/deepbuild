@@ -5,23 +5,23 @@ import { YOUNG } from './settle.js';
 import { Refused, type CoreOptions, type Refusal } from './wire.js';
 
 export interface CoreLink {
-  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' }): void;
+  post(message: CoreMessage & { op: 'hook' | 'replayed' | 'unsubscribe' | 'waiter-gone' | 'notifier-gone' | 'hook-gone' | 'overrun' | 'later' | 'line' | 'denied' | 'call-gone' | 'unheld' }): void;
   request(request: CoreRequest): Promise<unknown>;
   started: Promise<{ hooks: string[] }>;
   close(): Promise<void>;
 }
 type OnFrame = (sub: string, event: string, key?: 'caught_up' | 'push') => void;
 
-export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
+export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void, onRebuilding: (at: Replaying | undefined) => void): CoreLink {
   const worker = new Worker(new URL('./core-worker.js', import.meta.url), { workerData: { core: options }, resourceLimits: YOUNG });
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void }>();
   let n = 0;
   let started!: (v: { hooks: string[] }) => void;
   const ready = new Promise<{ hooks: string[] }>((resolve) => { started = resolve; });
-  worker.on('message', (m: { pathsLeased?: boolean; op?: string; n?: number; sub?: string; event?: string; key?: 'caught_up' | 'push'; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
+  worker.on('message', (m: { pathsLeased?: boolean; op?: string; n?: number; sub?: string; event?: string; key?: 'caught_up' | 'push'; message?: string; result?: unknown; error?: Refusal; hooks?: string[]; sessions?: string[]; judged?: string[]; resend?: string[]; cantRun?: string[]; approved?: string[]; session?: string; values?: string[]; at?: Replaying }) => {
     if (m.op === 'rebuilding') return onRebuilding(m.at);
     if (m.op === 'frame') return onFrame(m.sub!, m.event!, m.key);
-    if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? [], m.pathsLeased === true);
+    if (m.op === 'asking') return onAsking(m.sessions ?? [], m.judged ?? [], m.resend ?? [], m.cantRun ?? [], m.pathsLeased === true, m.approved ?? []);
     if (m.op === 'acking') return onAcking(m.session!);
     if (m.op === 'scrub') return onScrub(m.values ?? []);
     if (m.op === 'forgot') return onForgot(m.session!);
@@ -43,7 +43,7 @@ export function coreWorker(options: CoreOptions, onFrame: OnFrame, onFatal: (why
     close: async () => { await worker.terminate(); },
   };
 }
-export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
+export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal: (why: string) => void, onAsking: (sessions: string[], judged: string[], resend: string[], cantRun: string[], pathsLeased: boolean, approved: string[]) => void, onAcking: (session: string) => void, onScrub: (values: string[]) => void, onForgot: (session: string) => void): Promise<CoreLink> {
   const { createCore } = await import('./hub-runtime.js');
   const { answer, asRefusal } = await import('./core-worker.js');
   const core = createCore(options, onFrame, onAsking, onAcking, onScrub, onForgot);
@@ -62,6 +62,7 @@ export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal
       else if (message.op === 'line') void core.line(message.session, message.agent, message.text).catch(() => undefined);
       else if (message.op === 'denied') core.denied(message.session, message.call, { guard: message.guard, label: message.label });
       else if (message.op === 'call-gone') core.callGone(message.call, message.closed === true);
+      else if (message.op === 'unheld') void core.unheld(message.meta).catch(() => undefined);
       else core.unsubscribe(message.sub);
     },
     request: (request) => answer(core, request).catch((error: unknown) => { throw new Refused(asRefusal(error)); }),

@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/list/patch.rs": [
+    {
+      "find": [
+        "        .filter(|was| !whole && was.start == view.start && was.folded == folded)"
+      ],
+      "wrong": [
+        "        .filter(|was| (!whole || table.listed()) && was.start == view.start && was.folded == folded)"
+      ]
+    }
+  ]
+}

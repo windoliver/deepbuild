@@ -22,6 +22,7 @@ use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
 use crate::snapshot::{self, Drawn, Unfit};
 
+pub(crate) mod disclosure;
 mod drawn2d;
 
 /// An operator's error as a revision's issue.
@@ -556,13 +557,31 @@ impl<'a> Hub<'a> {
             }
         }
         if e.texts {
-            reply["texts"] = Value::Object(
-                drawing
-                    .as_ref()
-                    .and_then(|d| d.drawing.as_deref())
-                    .map(crate::film_audit::drawn_texts)
-                    .unwrap_or_default(),
-            );
+            let mut texts = drawing
+                .as_ref()
+                .and_then(|d| d.drawing.as_deref())
+                .map(crate::film_audit::drawn_texts)
+                .unwrap_or_default();
+            if let Some(d) = document
+                .as_ref()
+                .filter(|d| deep_canvas_scene3d::scene::has_3d(d))
+            {
+                let planted = self.scenario.module_planted.as_deref();
+                let sealed = &self.startup.sealed;
+                match crate::scene3d::scene_at(d, t, &self.look.light, sealed, planted) {
+                    Ok(scene) => {
+                        for l in &scene.readouts {
+                            let shown = texts.entry(l.id.clone()).or_insert_with(|| json!(""));
+                            *shown = json!(format!("{}{}", shown.as_str().unwrap_or(""), l.text));
+                        }
+                    }
+                    Err(u) => reply["issues"].as_array_mut().expect("issues").push(
+                        json!({"code": u.code, "severity": "error", "path": u.path, "ids": []}),
+                    ),
+                }
+            }
+            texts.extend(self.disclosed_texts(document.as_ref(), t));
+            reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
         if e.shown {
@@ -660,7 +679,7 @@ impl<'a> Hub<'a> {
             .renderer
             .prepare_drawing(drawing, &self.scenario.evidence)?;
         let size = size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-        let ground = self.ground_of(doc, &drawn, drawing.camera, size, opaque)?;
+        let ground = self.ground_of(doc, drawing, &drawn, None, size, opaque)?;
         let rgba = if self.renderer.caption.is_some() {
             // #502: the caption layer draws over every item and under the status marks.
             let items = drawn.part(drawn.view, true, false);
@@ -740,8 +759,7 @@ impl<'a> Hub<'a> {
             let mut rgba = match printed {
                 Some(rgba) => rgba,
                 None => {
-                    let camera = drawn2d::pose_view(&side.pose, frame);
-                    let ground = self.ground_of(doc, &drawn, Some(camera), size, opaque)?;
+                    let ground = self.ground_of(doc, drawing, &drawn, Some(side), size, opaque)?;
                     ground.raster(&mut self.renderer, &part, size)
                 }
             };

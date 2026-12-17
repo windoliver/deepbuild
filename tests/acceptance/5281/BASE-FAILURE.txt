@@ -1,0 +1,241 @@
+Run at base e5a61b491633ac255c986314a24d62990cdd1dab on 2026-12-15 (unit blind5281-2 after GO blind5281-2):
+node --test design.test.mjs table.test.mjs release-record.test.mjs committed.test.mjs
+Expected: design.test.mjs passes, since the base commit adds the design; every other test fails because the base reads
+no stop-hold or release record and release-budgets.mjs writes no lane record (it prints PASS for both tasks and exits 0).
+
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds (1.082882ms)
+✔ #5281.2e8ef678 parallel proof 12a names the dogfood stop-hold readings for Stop holds and the release budgets lane record for Release gates (1.001249ms)
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers (792.68085ms)
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it (800.730364ms)
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it (54.817557ms)
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it (61.323229ms)
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it (65.211922ms)
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give (114.394271ms)
+✖ #5281.f997bddc check fails a record with no date, machine or method (119.458198ms)
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED (110.35945ms)
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin (127.218463ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 1
+ℹ fail 10
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2448.857901
+
+✖ failing tests:
+
+test at tests/acceptance/5281/committed.test.mjs:9:1
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds (1.082882ms)
+  AssertionError [ERR_ASSERTION]: the repo holds no benchmarks/dogfood/stop-holds.json: the dogfood week has not been recorded
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/committed.test.mjs:10:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/release-record.test.mjs:18:1
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers (792.68085ms)
+  AssertionError [ERR_ASSERTION]: PASS deep-hook-overhead: p50 within 10% of the last release on overheadP95Ms, comparing 3c5266731dfb (candidate) and 064061e34fe0 (last release release/0.0.1)
+  PASS hub-idle: p50 within 10% of the last release on cpuPercent, comparing 3c5266731dfb (candidate) and 064061e34fe0 (last release release/0.0.1)
+  
+  + actual - expected
+  
+  + []
+  - [
+  -   'release-budgets-3c5266731dfb272d1ab2dbc0b583518ee9b46098.json'
+  - ]
+  
+      at releaseRun (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/release-record.test.mjs:14:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/release-record.test.mjs:19:39)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'release-budgets-3c5266731dfb272d1ab2dbc0b583518ee9b46098.json' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/release-record.test.mjs:33:1
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it (800.730364ms)
+  AssertionError [ERR_ASSERTION]: PASS deep-hook-overhead: p50 within 10% of the last release on overheadP95Ms, comparing 3c5266731dfb (candidate) and 064061e34fe0 (last release release/0.0.1)
+  PASS hub-idle: p50 within 10% of the last release on cpuPercent, comparing 3c5266731dfb (candidate) and 064061e34fe0 (last release release/0.0.1)
+  
+  + actual - expected
+  
+  + []
+  - [
+  -   'release-budgets-3c5266731dfb272d1ab2dbc0b583518ee9b46098.json'
+  - ]
+  
+      at releaseRun (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/release-record.test.mjs:14:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/release-record.test.mjs:34:31)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'release-budgets-3c5266731dfb272d1ab2dbc0b583518ee9b46098.json' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:32:1
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it (54.817557ms)
+  AssertionError [ERR_ASSERTION]: {"Budget":"Stop holds","Measured by":"nothing","Result":"unmeasured: nothing measures hold durations over a week; the 10 s is a proposal until the dogfood week","Reading":"","Date":"","Machine":"","macOS build":"","Load":"","Method":"","Record":""}
+  + actual - expected
+  
+  + 'unmeasured: nothing measures hold durations over a week; the 10 s is a proposal until the dogfood week'
+  - 'PASS'
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:36:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'unmeasured: nothing measures hold durations over a week; the 10 s is a proposal until the dogfood week',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:45:1
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it (61.323229ms)
+  AssertionError [ERR_ASSERTION]: {"Budget":"Release gates","Measured by":"deep-hook-overhead (a reading), hub-idle (a reading)","Result":"unmeasured: the margin over the last release is judged only by the release budgets lane, which needs a last release","Reading":"","Date":"","Machine":"","macOS build":"","Load":"","Method":"","Record":""}
+  + actual - expected
+  
+  + 'unmeasured: the margin over the last release is judged only by the release budgets lane, which needs a last release'
+  - 'FAIL'
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:49:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'unmeasured: the margin over the last release is judged only by the release budgets lane, which needs a last release',
+    expected: 'FAIL',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:58:1
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it (65.211922ms)
+  AssertionError [ERR_ASSERTION]: {"Budget":"Stop holds","Measured by":"nothing","Result":"unmeasured: nothing measures hold durations over a week; the 10 s is a proposal until the dogfood week","Reading":"","Date":"","Machine":"","macOS build":"","Load":"","Method":"","Record":""}
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:63:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:73:1
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give (114.394271ms)
+  AssertionError [ERR_ASSERTION]: PASS budget-table: 0 windows and the table's 13 lines hold
+  
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:80:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:89:1
+✖ #5281.f997bddc check fails a record with no date, machine or method (119.458198ms)
+  AssertionError [ERR_ASSERTION]: check passed a wrong record:
+  PASS budget-table: 0 windows and the table's 13 lines hold
+  
+      at checkFails (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:18:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:91:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:96:1
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED (110.35945ms)
+  AssertionError [ERR_ASSERTION]: check passed a wrong record:
+  PASS budget-table: 0 windows and the table's 13 lines hold
+  
+      at checkFails (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:18:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:97:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5281/table.test.mjs:101:1
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin (127.218463ms)
+  AssertionError [ERR_ASSERTION]: check passed a wrong record:
+  PASS budget-table: 0 windows and the table's 13 lines hold
+  
+      at checkFails (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:18:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-a9b366fc701d2e960/tests/acceptance/5281/table.test.mjs:102:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+exit 1

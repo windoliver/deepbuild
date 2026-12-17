@@ -116,6 +116,78 @@ fn glass_blend_and_per_pixel_parts_draw_with_no_validation_error() {
     assert!(raised.is_empty(), "the device raised: {raised:?}");
 }
 
+#[test]
+fn an_instancer_its_shadows_hidden_view_and_core_targets_draw_within_webgpus_four_bind_groups() {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    assert_eq!(device.device.limits().max_bind_groups, 4);
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let culled = deep_canvas_scene3d::cut::GPU_CULLED_ABOVE + 44;
+    let pos: Vec<[f64; 3]> = (0..culled)
+        .map(|k| [(k % 20) as f64 * 0.5 - 5.0, 1.0, -((k / 20) as f64) * 0.5])
+        .collect();
+    let doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 1.2, 8], "target": [0, 1, 0], "fov": 40, "near": 0.1, "far": 100}}),
+            ),
+            (
+                "sun",
+                json!({"kind": "light.sun@1", "params": {"illuminance": 3, "color": [1, 1, 1], "shadow": true},
+                    "at": {"rot": [-35, 25, 0]}}),
+            ),
+            (
+                "clay",
+                json!({"kind": "material@1", "params": {"base_color": [0.85, 0.45, 0.1], "roughness": 1}}),
+            ),
+            (
+                "brick",
+                json!({"kind": "mark.box@1", "params": {"size": [0.4, 0.4, 0.4]}, "material": "clay",
+                    "visible": false}),
+            ),
+            (
+                "bricks",
+                json!({"kind": "instance@1", "params": {"of": ["brick"],
+                    "ids": (0..culled).collect::<Vec<_>>(), "proto": vec![0; culled], "pos": pos},
+                    "hidden_view": {"opacity": 0.4}}),
+            ),
+            (
+                "wall",
+                json!({"kind": "mark.box@1", "params": {"size": [8, 6, 0.2]}, "material": "clay",
+                    "at": {"pos": [0, 1, 3]}}),
+            ),
+        ],
+        json!({}),
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    renderer.core.want = targets::Want {
+        velocity: false,
+        emission: true,
+        normal: true,
+    };
+    draw_offscreen(&device, &mut renderer, frames.scene(), &look, None).expect("a frame");
+    let raised = device.take_raised();
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
+    let counts = renderer.counts();
+    let views: BTreeSet<&str> = (counts.indirect.iter())
+        .filter(|(item, ..)| item == "bricks")
+        .map(|(_, view, _)| view.as_str())
+        .collect();
+    assert!(
+        views.contains("view") && views.len() > 1,
+        "the bricks draw culled into the camera and a shadow map: {views:?}"
+    );
+    assert_eq!(counts.hidden_views, ["bricks"]);
+    assert!(renderer.normal_frame.is_some() && renderer.emission_frame.is_some());
+}
+
 /// A scene document of `items` in one layer, each stamped with its ID, name, order and layer.
 pub(crate) fn stamped(
     items: &[(&str, serde_json::Value)],
@@ -264,18 +336,33 @@ fn a_frame_after_the_first_makes_no_buffer_and_no_bind_group_for_puffs_a_mirror_
 /// frame, or the geometry's own, binds as it did then.
 #[test]
 fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module() {
-    struct Hands(Option<wgpu::TextureView>);
+    struct Hands {
+        own: bool,
+        made: Option<wgpu::TextureView>,
+    }
     impl Post for Hands {
         fn shadows(&self) -> bool {
             false
         }
         fn jobs(
             &mut self,
-            _: &Device,
+            device: &Device,
             frame: &PostFrame<'_>,
         ) -> (Vec<(String, Job)>, Option<wgpu::TextureView>) {
-            let view = self.0.clone().unwrap_or_else(|| frame.linear.clone());
-            (Vec::new(), Some(view))
+            if !self.own {
+                return (Vec::new(), Some(frame.linear.clone()));
+            }
+            let view = self.made.get_or_insert_with(|| {
+                texture2d(
+                    &device.device,
+                    "test post",
+                    [128, 96],
+                    LINEAR,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                )
+                .counted_view(&Default::default())
+            });
+            (Vec::new(), Some(view.clone()))
         }
     }
     let (cam, channels) = orbiting_camera();
@@ -289,18 +376,21 @@ fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module()
         ],
         channels,
     );
-    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
-    let own = texture2d(
-        &gpu.device().device,
-        "test post",
-        [128, 96],
-        LINEAR,
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-    )
-    .counted_view(&Default::default());
     for (what, mut post) in [
-        ("its own target", Hands(Some(own))),
-        ("the geometry's", Hands(None)),
+        (
+            "its own target",
+            Hands {
+                own: true,
+                made: None,
+            },
+        ),
+        (
+            "the geometry's",
+            Hands {
+                own: false,
+                made: None,
+            },
+        ),
     ] {
         for (n, made) in played(&doc, Some(&mut post), |_, _| {}).iter().enumerate() {
             assert_eq!(
@@ -582,4 +672,304 @@ fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_wit
         vec![("imageop".to_string(), "its fragment stage binds 17 sampled textures and 8 storage buffers with the scene's, past the device's 16 and 8".to_string())]
     );
     assert!(raised.is_empty(), "the device raised: {raised:?}");
+}
+
+fn built(kind: &str, params: serde_json::Value) -> deep_canvas_scene3d::geom::Mesh {
+    let doc = json!({"items": {}});
+    let ctx = deep_canvas_scene3d::builders::Ctx {
+        id: "it",
+        doc: &doc,
+        plants: Default::default(),
+        outlines: &[],
+        planted: None,
+        pool: None,
+    };
+    deep_canvas_scene3d::builders::build(kind, &params, &ctx).expect("the mesh builds")
+}
+
+fn camera(eye: [f64; 3]) -> deep_canvas_scene3d::scene::Camera {
+    let unit = |v: [f64; 3]| {
+        let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        v.map(|x| x / l)
+    };
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let forward = unit(eye.map(|x| -x));
+    let right = unit(cross(forward, [0.0, 1.0, 0.0]));
+    deep_canvas_scene3d::scene::Camera {
+        size: [1280.0, 800.0],
+        eye,
+        target: [0.0; 3],
+        right,
+        up: cross(right, forward),
+        forward,
+        perspective: true,
+        scale: 1400.0,
+        centre: [640.0, 400.0],
+        roll: [1.0, 0.0],
+        near: 0.01,
+        far: 0.0,
+    }
+}
+
+#[test]
+fn a_point_the_cover_finds_covered_is_one_some_triangle_covers() {
+    let meshes = [
+        built(
+            "lathe@1",
+            json!({"outline": [[0, 0], [0.4, 0], [0.4, 0.9], [0.45, 1.0], [0.3, 1.0], [0.3, 0.05], [0, 0.05]], "segments": 40}),
+        ),
+        built("ball@1", json!({"radius": 0.5, "segments": 24})),
+        built("slab@1", json!({"size": [1.0, 0.2, 0.6]})),
+    ];
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for mesh in &meshes {
+        for eye in [[2.0, 1.5, 3.0], [0.0, 4.0, 0.1], [-3.0, -0.5, 1.0]] {
+            let cam = camera(eye);
+            let proj = |p: [f64; 3]| {
+                let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+                let dot = |a: [f64; 3]| d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+                let k = cam.scale / dot(cam.forward);
+                [dot(cam.right) * k, dot(cam.up) * k]
+            };
+            let flat: Vec<[[f64; 2]; 3]> = (mesh.indices.as_chunks::<3>().0)
+                .iter()
+                .map(|t| t.map(|i| proj(mesh.positions[i as usize])))
+                .collect();
+            let cover = outlines::Cover::of(&flat);
+            let (mut hits, mut misses) = (0, 0);
+            for _ in 0..4000 {
+                let q = [next() * 1200.0 - 600.0, next() * 1200.0 - 600.0];
+                let all = flat.iter().any(|t| outlines::inside(t, q));
+                let near = cover
+                    .near(q)
+                    .any(|t| outlines::inside(&flat[t as usize], q));
+                assert_eq!(near, all, "{q:?} from {eye:?}");
+                if all {
+                    hits += 1
+                } else {
+                    misses += 1
+                }
+            }
+            assert!(
+                hits > 100 && misses > 100,
+                "the points miss the mesh: {hits} {misses}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_fine_meshs_contour_takes_a_frames_share_of_time() {
+    let mesh = built("ball@1", json!({"radius": 0.5, "segments": 512}));
+    let model = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let cam = camera([1.2, 0.8, 1.5]);
+    let start = std::time::Instant::now();
+    let edges = outlines::contour(&mesh, &model, &cam);
+    let took = start.elapsed();
+    eprintln!(
+        "contour of {} triangles: {} edges in {took:?}",
+        mesh.triangles(),
+        edges.len()
+    );
+    assert!(
+        edges.len() >= 200,
+        "the ball's outline has {} edges",
+        edges.len()
+    );
+    assert!(
+        took < std::time::Duration::from_millis(600),
+        "the contour took {took:?}"
+    );
+}
+
+#[test]
+fn a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#1aa3c8","ground":"#000000"}})).unwrap();
+    let (camera, channels) = orbiting_camera();
+    let doc = stamped(
+        &[
+            ("cam", camera),
+            (
+                "sky",
+                json!({"kind":"sky@1","params":{"top":[0.3,0.4,0.5,1],"low":[0.4,0.5,0.6,1]}}),
+            ),
+            (
+                "body",
+                json!({"kind":"mark.box@1","params":{"size":3,"paint":{"fill":{"role":"accent"}}}}),
+            ),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["body"],"cap":{"role":"accent"},"class":"document","planes":[{"normal":[0,0,1],"offset":0}]}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let scene = frames.scene();
+    let mut mist = scene.clone();
+    mist.sky.as_mut().unwrap().fog_density = 0.2;
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
+    let clear = draw(&mut renderer, scene);
+    let fogged = draw(&mut renderer, &mist);
+    assert!(clear != fogged);
+    assert!(fogged == draw(&mut Renderer::new(&device, Planted::default()), &mist));
+    let built = renderer.pipelines();
+    assert!(clear == draw(&mut renderer, scene));
+    assert_eq!(renderer.pipelines(), built);
+    assert!(device.take_raised().is_empty());
+    assert!(renderer.compiled_names().contains(&"scene3d.cut"));
+    assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
+}
+
+#[test]
+fn an_outlined_mesh_follows_the_eye_the_solid_and_its_shape_on_seek() {
+    let gpu = Gpu::open(Backend::Noop).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#186493","ground":"#000000"}})).unwrap();
+    let (cam, channels) = orbiting_camera();
+    let doc = stamped(
+        &[
+            ("cam", cam),
+            (
+                "book",
+                json!({"kind":"mark.box@1","params":{"size":1,"paint":{"fill":{"role":"accent"}}}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut view = frames.scene().clone();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let mut outputs = Vec::new();
+    for (eye, x, width) in [
+        ([3., 2., 4.], 0., 1.0_f64),
+        ([-3., 2., 4.], 0., 1.),
+        ([-3., 2., 4.], 0.5, 1.),
+        ([-3., 2., 4.], 0.5, 2.),
+        ([3., 2., 4.], 0., 1.0_f64),
+    ] {
+        view.camera = camera(eye);
+        let s = view
+            .layers
+            .iter_mut()
+            .flat_map(|l| &mut l.solids)
+            .next()
+            .unwrap();
+        s.mesh = Some(std::sync::Arc::new(built(
+            "slab@1",
+            json!({"size":[width,0.2,0.6]}),
+        )));
+        s.shape = Shape::Built(width.to_bits());
+        s.model[0][3] = x;
+        s.stroke = Some(deep_canvas_scene3d::scene::Stroke {
+            color: [10, 11, 12],
+            width: 2.,
+            exact: false,
+        });
+        renderer.prepare_outlines(&device, &view);
+        let mut fresh = Renderer::new(&device, Planted::default());
+        fresh.prepare_outlines(&device, &view);
+        let edges = renderer.outlines.strokes.records.clone();
+        assert!(!edges.is_empty());
+        assert!(edges == fresh.outlines.strokes.records);
+        assert!(outputs.last() != Some(&edges));
+        outputs.push(edges);
+    }
+    assert!(outputs[0] == outputs[4]);
+}
+
+#[test]
+fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#186493","ground":"#000000"}})).unwrap();
+    let (camera, channels) = orbiting_camera();
+    let doc = stamped(
+        &[
+            ("cam", camera),
+            (
+                "sun",
+                json!({"kind":"light.sun@1","at":{"rot":[-40,30,0]},"params":{"angle":8,"shadow":true,"illuminance":3,"color":[1,1,1]}}),
+            ),
+            (
+                "clay",
+                json!({"kind":"material@1","params":{"base_color":[0.8,0.8,0.8,1],"roughness":0.8}}),
+            ),
+            (
+                "floor",
+                json!({"kind":"mark.box@1","params":{"size":[20,0.1,20]},"material":"clay"}),
+            ),
+            (
+                "block",
+                json!({"kind":"mark.box@1","at":{"pos":[0,1.6,0]},"params":{"size":3},"material":"clay"}),
+            ),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["block"],"cap":{"role":"accent"},"class":"document","planes":[{"normal":[0,0,1],"offset":0}]}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let scene = frames.scene();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
+    let tent = draw(&mut renderer, scene);
+    let mut wide = scene.clone();
+    wide.shadowing.soft = deep_canvas_scene3d::light::Shadowing::named().soft;
+    for pcss in [true, false] {
+        wide.shadowing.soft.as_mut().unwrap().pcss = pcss;
+        let filtered = draw(&mut renderer, &wide);
+        assert!(filtered != tent);
+        assert!(filtered == draw(&mut Renderer::new(&device, Planted::default()), &wide));
+        let built = renderer.pipelines();
+        assert!(tent == draw(&mut renderer, scene));
+        assert_eq!(renderer.pipelines(), built);
+    }
+    assert!(device.take_raised().is_empty());
+    assert!(renderer.compiled_names().contains(&"scene3d.cut"));
+    assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
+}
+
+#[test]
+fn a_refitted_outline_cover_only_reports_triangles_of_the_current_solid() {
+    let face = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+    let mut cover = outlines::Cover::of(&[face; 9]);
+    for count in [1, 4, 9, 2] {
+        cover.refit(&vec![face; count]);
+        let mut found = cover.near([0.25, 0.25]).collect::<Vec<_>>();
+        found.sort_unstable();
+        assert_eq!(found, (0..count as u32).collect::<Vec<_>>());
+    }
 }

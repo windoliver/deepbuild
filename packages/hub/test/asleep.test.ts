@@ -4,13 +4,13 @@
 // waiting for a batch at that batch's time, with nothing else due (#22).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { askSources, draftAskSettings } from '@deepbuild/asks';
 import { openRecord, ulid } from '@deepbuild/record';
+import { client } from './hub.js';
 
 const MAIN = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 let dir = '';
@@ -26,25 +26,6 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-type Call = (method: string, params?: Record<string, unknown>) => Promise<Record<string, any>>;
-async function cli(socket: string, token: string): Promise<Call> {
-  const s = net.connect(socket);
-  let buf = '';
-  const lines: Record<string, any>[] = [];
-  s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw Error('no answer from the hub'); };
-  await until(() => lines[0]);
-  s.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`);
-  await until(() => lines.find((l) => l.role));
-  let n = 0;
-  return async (method, params = {}) => {
-    const id = `c${++n}`;
-    s.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-    const reply = await until(() => lines.find((l) => l.id === id));
-    if (reply.error) throw Error(JSON.stringify(reply.error));
-    return reply.result as Record<string, any>;
-  };
-}
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 it('a hub that slept with an ask waiting for its batch moves its deadline later by the time it slept', async () => {
@@ -62,7 +43,7 @@ it('a hub that slept with an ask waiting for its batch moves its deadline later 
   await record.close();
   hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
   const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
   // Every event that names the ask: its creation, a batch that shows it, a move of its deadline.
   const about = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string; writer: string; data: Record<string, unknown> }[])
     .filter((e) => JSON.stringify(e).includes(ask));
@@ -100,7 +81,7 @@ it('a hub that stays up shows an ask waiting for its batch at the batch time, wi
   await record.close();
   hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
   const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
   const batched = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string; data: { batch: string; asks: { ask: string }[] } }[])
     .filter((e) => e.kind === 'ask.batched' && e.data.asks.some((a) => a.ask === `ask:${ask}`));
   await pause(2000);
@@ -134,7 +115,7 @@ it("the hub's list holds an ask from the batch that shows it, not while it waits
   await record.close();
   hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
   const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
-  const call = await cli(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
   // The list's rows every reader draws (#1463): whether the ask's row is in it, as its row.set events last said.
   const listed = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string; data: { id?: string; listed?: boolean } }[])
     .filter((e) => e.kind === 'row.set' && e.data.id === `ask:${ask}`).at(-1)?.data.listed ?? false;

@@ -52,9 +52,12 @@ pub struct Plants {
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
     pub fighter: crate::fighter::Plants,
+    pub live_fallback_answers: bool,
+    pub live_endpoint_unchecked: bool,
+    pub policy_plays_legal: bool,
 }
 
-const WORLD: &str = "world";
+pub(crate) const WORLD: &str = "world";
 
 #[derive(Default)]
 pub struct Bound<'a> {
@@ -104,6 +107,27 @@ fn floor_line(params: &Value) -> Value {
     json!({"verbs": verbs, "pts": pts})
 }
 
+pub(crate) fn image_slots(piece: &mut Value) {
+    let mut images = Map::new();
+    for (_, item) in piece["items"].as_object_mut().into_iter().flatten() {
+        if let Some(params) = item["params"].as_object_mut() {
+            if let Some(Value::Object(slots)) = params.get_mut("images") {
+                images.append(slots);
+                params.remove("images");
+            }
+        }
+    }
+    if !images.is_empty() {
+        piece["images"] = Value::Object(images);
+    }
+}
+
+pub(crate) fn budget_class(doc: &Value, piece: &mut Value) {
+    if let Some(class) = doc.pointer("/budget/class") {
+        piece["class"] = class.clone();
+    }
+}
+
 pub fn piece_of(form: &Value) -> Option<Value> {
     let items: Map<String, Value> = form
         .get("items")
@@ -137,12 +161,11 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     if !lists.is_empty() {
         piece["occurrence_reads"] = json!(lists);
     }
-    if let Some(class) = form.pointer("/budget/class") {
-        piece["class"] = class.clone();
-    }
+    budget_class(form, &mut piece);
     if let Some(sources) = form.get("sources") {
         piece["sources"] = sources.clone();
     }
+    image_slots(&mut piece);
     // #192: the libraries the document's pinned packs carry, a provider's library form among
     // them, which its items' `links` reach (#190).
     if let Some(libraries) = form.get("libraries") {
@@ -270,6 +293,61 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
         b.push(b'\n');
     }
     sha_hex(&b)
+}
+
+pub(crate) fn worlds_to(
+    w: &mut dyn crate::driver::Worlds,
+    world: &mut World,
+    t: i64,
+    fired: &[Value],
+) -> Result<(), Value> {
+    for (name, t, value) in w.step_to(t, fired)? {
+        let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
+        world.append(Entry {
+            t,
+            seq,
+            control: name,
+            value,
+            writer: WORLD.into(),
+            player: 0,
+            as_of: None,
+            arrived: 0,
+        })?;
+    }
+    Ok(())
+}
+
+pub(crate) fn fired_at(rec: &Record, items: &[crate::piece::Item], k: i64) -> Vec<Value> {
+    crate::piece::fires::of(rec, items)
+        .into_iter()
+        .filter(|f| f["step"] == json!(k))
+        .collect()
+}
+
+pub(crate) fn checkpoints(
+    rec: &Record,
+    ids: &[String],
+    worlds: Option<&BTreeMap<i64, String>>,
+) -> Vec<Value> {
+    let mut all = ids.to_vec();
+    if worlds.is_some() {
+        all.push(WORLD.into());
+    }
+    let mut at: BTreeMap<i64, Map<String, Value>> = BTreeMap::new();
+    for id in ids {
+        for (s, h) in rec.deep(id) {
+            at.entry(s).or_default().insert(id.clone(), json!(h));
+        }
+    }
+    for (s, h) in at.iter_mut().filter(|(_, h)| h.len() == ids.len()) {
+        if let Some(w) = worlds.and_then(|w| w.get(s)) {
+            h.insert(WORLD.into(), json!(w));
+        }
+    }
+    at.iter()
+        .filter(|(_, h)| h.len() == all.len())
+        .map(|(s, h)| json!({"step": s, "hash": full(h, &all)}))
+        .collect()
 }
 
 /// A step's time at or after `t`: the stamp of an entry written for `t`.
@@ -589,9 +667,10 @@ pub fn play_bound(
                           "what": format!("the bot names the control {c}, which the piece doesn't declare")}),
         );
     }
-    if piece.pointer(&format!("/items/{BOT}")).is_some()
-        && bot.is_some_and(|b| b.get("logic").is_some())
-    {
+    let logic = bot
+        .and_then(|b| b.get("logic"))
+        .filter(|_| bot.and_then(crate::trained::policy_of).is_none());
+    if piece.pointer(&format!("/items/{BOT}")).is_some() && logic.is_some() {
         return Err(refused(
             "bad_input",
             json!(format!(
@@ -599,9 +678,15 @@ pub fn play_bound(
             )),
         ));
     }
+    let stand_in = crate::pictures::stand_in(
+        call,
+        stored,
+        plants.live_endpoint_unchecked,
+        plants.live_fallback_answers,
+    )?;
+    let mut live = Vec::new();
     // A logic bot: one more item on this copy of the piece, at 60 Hz, its plays as arrays of a
     // value and a serial.
-    let logic = bot.and_then(|b| b.get("logic"));
     let plays: Vec<(String, String)> = logic
         .and_then(|l| l.get("plays"))
         .and_then(Value::as_object)
@@ -649,13 +734,38 @@ pub fn play_bound(
         .filter(|p| !p.is_null())
         .map(|p| Iface::of(p, &piece, plants.side_pos_takes_vec3))
         .transpose()?;
+    let legal_in_place = json!({"legal": {"pick": "seeded", "every": 1}});
     let mut walker = bot
+        .map(|b| match crate::trained::policy_of(b) {
+            Some(_) if plants.policy_plays_legal => &legal_in_place,
+            _ => b,
+        })
         .map(|b| GridBot::of(b, iface.as_ref(), seed))
         .transpose()?
         .flatten();
     if let Some(w) = walker.as_mut() {
         w.ignores_links = plants.ignores_links;
     }
+    let mut trained = bot
+        .filter(|_| !plants.policy_plays_legal)
+        .map(|b| {
+            crate::trained::Trained::of(
+                b,
+                call.get("play").filter(|p| !p.is_null()),
+                &piece,
+                &swapped,
+                seed,
+                &call
+                    .get("seeds")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .transpose()?
+        .flatten();
     let mut jumper = bot
         .map(|b| {
             crate::jumper::Jumper::of(
@@ -900,27 +1010,12 @@ pub fn play_bound(
     let mut world_hashes: BTreeMap<i64, String> = BTreeMap::new();
     for k in first..until {
         if let Some(w) = bound.worlds.as_mut() {
-            for (name, t, value) in w.step_to(k * step, &std::mem::take(&mut fired))? {
-                let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
-                world.append(Entry {
-                    t,
-                    seq,
-                    control: name,
-                    value,
-                    writer: WORLD.into(),
-                    player: 0,
-                    as_of: None,
-                    arrived: 0,
-                })?;
-            }
+            worlds_to(&mut **w, &mut world, k * step, &std::mem::take(&mut fired))?;
             world_hashes.insert(k, w.hash());
         }
         world.run_through(k * step, &mut rec);
         if bound.worlds.is_some() {
-            fired = crate::piece::fires::of(&rec, &piece.items)
-                .into_iter()
-                .filter(|f| f["step"] == json!(k))
-                .collect();
+            fired = fired_at(&rec, &piece.items, k);
         }
         // A bot step that ran: each play whose serial differs from the step before puts its value
         // on the control as one entry, stamped at the bot's next step.
@@ -1037,9 +1132,10 @@ pub fn play_bound(
                     })?;
                 }
             }
-            let row = match walker.as_mut() {
-                Some(b) => b.act(k, &world, iface),
-                None => chosen
+            let row = match (walker.as_mut(), trained.as_mut()) {
+                (Some(b), _) => b.act(k, &world, iface),
+                (None, Some(t)) => t.act(k, &world, iface),
+                (None, None) => chosen
                     .get(&(k - first))
                     .copied()
                     .filter(|r| iface.listed(&world).contains(r)),
@@ -1082,6 +1178,9 @@ pub fn play_bound(
                     arrived: 0,
                 })?;
             }
+        }
+        if let Some(answers) = stand_in.as_ref().filter(|_| k + 1 < until) {
+            live.extend(answers.answer(&mut world, k + 1)?);
         }
         // #552: a piece played alone writes its own bits for each drawn step at the next step.
         if k + 1 < until {
@@ -1173,23 +1272,11 @@ pub fn play_bound(
         ends.insert(WORLD.into(), json!(w.hash()));
     }
     let end = full(&ends, &ids);
-    // The piece's full state at each checkpoint its items took together, step 0 first.
-    let mut at: BTreeMap<i64, Map<String, Value>> = BTreeMap::new();
-    for id in &own_ids {
-        for (s, h) in rec.deep(id) {
-            at.entry(s).or_default().insert(id.clone(), json!(h));
-        }
-    }
-    for (s, h) in at.iter_mut().filter(|(_, h)| h.len() == own_ids.len()) {
-        if let Some(w) = world_hashes.get(s) {
-            h.insert(WORLD.into(), json!(w));
-        }
-    }
-    let checkpoints: Vec<Value> = at
-        .iter()
-        .filter(|(_, h)| h.len() == ids.len())
-        .map(|(s, h)| json!({"step": s, "hash": full(h, &ids)}))
-        .collect();
+    let checkpoints = checkpoints(
+        &rec,
+        &own_ids,
+        bound.worlds.is_some().then_some(&world_hashes),
+    );
     let mut track: Vec<Value> = world
         .entries()
         .iter()
@@ -1245,5 +1332,6 @@ pub fn play_bound(
         "frames": frames,
         "memory": memory,
         "off": off.map(|o| o.answer),
+        "live": stand_in.map(|_| live),
     }))
 }

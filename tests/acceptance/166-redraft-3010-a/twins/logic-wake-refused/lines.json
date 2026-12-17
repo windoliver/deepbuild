@@ -1,0 +1,20 @@
+{
+  "crates/deep-canvas-scene3d/src/water.rs": [
+    {
+      "find": [
+        "    if handles.is_empty() {",
+        "        return Ok(());",
+        "    }"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "        if chain.iter().any(|c| handles.contains(c)) {"
+      ],
+      "wrong": [
+        "        if chain.iter().any(|c| handles.contains(c)) || deep_canvas_motion::trail::logic_moved(doc, wake) {"
+      ]
+    }
+  ]
+}

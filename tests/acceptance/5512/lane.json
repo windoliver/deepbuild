@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo into this checkout's target/ and copies it out, draws 3D frames on the Metal device, and rectangle.test.ts runs the reference modeling tool" }

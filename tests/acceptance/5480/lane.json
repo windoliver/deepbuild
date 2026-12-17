@@ -1,0 +1,5 @@
+{
+  "alone": true,
+  "why": "timing: ac1-slot-switch.test.ts counts the steps a real hub's app play runs on the wall clock while a loopback image model holds its answer 2 s; every file starts real hubs (deep hub run) in temp homes from this checkout's packages/*/dist, with deep-show and deep-logic from its target/, deepbuild/meshgen and a test images@1 model installed",
+  "slow": ["ac1-slot-switch.test.ts", "ac2-replay.test.ts"]
+}

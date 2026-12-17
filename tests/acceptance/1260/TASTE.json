@@ -1,0 +1,15 @@
+{
+  "issue": 1260,
+  "criterion": "#1260.eec801e4",
+  "verdict": "looks_right",
+  "who": "the owner's delegation (AGENTS.md: a taste criterion is delegated), judged by the implementing agent",
+  "when": "2026-12-16T09:05:00-08:00",
+  "screenshots": {
+    "moved-wall.png": "8eee6d41a2de964b08c45febdd8b40f62900ab0fd841c6d2ff6a6ad84728ca22",
+    "plan-pass.png": "d64d0546b78c6bd4338ad18e5bd15293ffe744aed2b9a67cae1ccaf5426a0141",
+    "section-cut.png": "b9d89490c45576cb900a769263bd472f36d2e74031b382a9f358bb4c73de75af",
+    "section-pass.png": "49f8911663fa3da3b804138bd021bf2a813f91bf14bc2dc41c2b5a19c2de5ef6"
+  },
+  "note": "Judged on the four 1500 x 1000 pictures plan.overlay wrote for the fixture sheet at 1:100. The sheet is drawn in grey; each sample is a dot, green within 0.07 m of ink, red where its item fails, orange where it is off ink but its item holds. Plan pass: every declared face and door jamb sits green on the drawn lines, and the dimension line, door leaves and arcs carry no samples. Moved wall: the partition's two faces stand red 0.30 m right of their drawn pair, which stays visible beside them, and every other wall stays green, so the failure reads at a glance. Section pass: the faces cut at 1.2 m sit green on the same lines. Section cut: the cut outline in blue matches the drawing, mitred at the corners and open at both doors. Weak point, not a #1260 defect: the mitre joints and the partition's ends inside the north and south walls are cut faces the drawing never draws, so they show orange; they count against the share (0.976 in the section pass) and stay well inside it. The owner overrules by reopening.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
+}

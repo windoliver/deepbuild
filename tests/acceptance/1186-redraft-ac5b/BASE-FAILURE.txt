@@ -1,0 +1,36 @@
+#1186 redraft b of AC5's first test (#1186.fc83893a) at the base 974eb6fc0: FAIL, for the expected reason
+
+Machine: Mac17,10 (arm64), 18 cores, macOS, Node v26.14.0.
+Worktree: ~/dev/claude-worktrees/<job worktree>, the base 974eb6fc0 with the first draft (37deb4ec72) cherry-picked on
+it, which adds only tests/acceptance/1186/.
+
+One throttle command ran the three redraft folders (1186-redraft-ac2b, 1186-redraft-ac4b, 1186-redraft-ac5b) in turn,
+from the checkout's root:
+
+  CARGO_TARGET_DIR=target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH \
+    node scripts/throttle.mjs test --wait 60 -- sh -c '
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac2b ...;
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac4b ...;
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186-redraft-ac5b --no-file-parallelism --testTimeout=1200000 --hookTimeout=3600000'
+
+Asked at 2026-12-12T06:09Z, load average 79.5 / 127.6 / 166.6. The test grant came after about 28 minutes; this folder
+ran last, from 22:37:50 local, for 2.06 s. Load average 50.9 / 51.9 / 65.5 when the command ended at 06:37:52Z.
+
+  ❯ ac05-bridge.test.ts (1 test | 1 failed) 1514ms
+    × AC5 #1186.fc83893a a test bridge registered for hands@1 that plays the same recorded track drives the fixture to the same occurrences and full-state hashes, every one of its entries stamped as the plug-in 1511ms
+
+  AssertionError: deep-show (clip) builds on this host: cargo build --locked -p deep-show --bin deep-show
+  --features camera-clip: expected 'deep-show declares no cargo feature c…' to be ''
+  + deep-show declares no cargo feature camera-clip (README: Builds), so `cargo build --locked -p deep-show --bin
+    deep-show --features camera-clip` can't build
+   ❯ binOf ../1186/helpers.ts:129:79
+   ❯ runShow ../1186/helpers.ts:261:24
+   ❯ ac05-bridge.test.ts:33:15
+
+  Test Files  1 failed (1)
+       Tests  1 failed (1)
+  Exit 1.
+
+The expected reason: the base has no test camera camera.clip and no hands@1, so the camera's run, whose track the
+bridge plays back, can't be built. The bridge's run has not been seen anywhere.

@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "id": "overlay-frame-3807",
+  "profile": "scene",
+  "title": "A marker held on a box by an overlay frame",
+  "description": "A marker held on a box by an overlay frame: a #3807 acceptance fixture for the app's view count.",
+  "size": [
+    320,
+    240
+  ],
+  "camera": "cam",
+  "seed": 3807,
+  "transport": {
+    "span": "2s"
+  },
+  "requires": {
+    "modules": {
+      "scene3d": "^1"
+    }
+  },
+  "layers": {
+    "scene": {
+      "writer": "agent-a",
+      "title": "Scene",
+      "order": "a0"
+    },
+    "marks": {
+      "writer": "agent-b",
+      "title": "Marks",
+      "order": "a1"
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "name": "cam",
+      "order": "a000",
+      "kind": "camera@1",
+      "params": {
+        "projection": "perspective",
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "orbit": {
+          "azimuth": 25,
+          "elevation": 20,
+          "distance": 7
+        },
+        "fov": 40,
+        "near": 0.1,
+        "far": 100
+      },
+      "layer": "scene"
+    },
+    "sky": {
+      "id": "sky",
+      "name": "sky",
+      "order": "a001",
+      "kind": "sky@1",
+      "params": {
+        "top": [
+          0.3,
+          0.35,
+          0.45,
+          1
+        ],
+        "low": [
+          0.5,
+          0.55,
+          0.6,
+          1
+        ],
+        "ambient_top": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "ambient_low": [
+          0.2,
+          0.2,
+          0.2
+        ]
+      },
+      "layer": "scene"
+    },
+    "sun": {
+      "id": "sun",
+      "name": "sun",
+      "order": "a002",
+      "kind": "light.sun@1",
+      "params": {
+        "illuminance": 3,
+        "color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "at": {
+        "rot": [
+          -40,
+          25,
+          0
+        ]
+      },
+      "layer": "scene"
+    },
+    "beacon": {
+      "id": "beacon",
+      "name": "beacon",
+      "order": "a003",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.6,
+          0.6,
+          0.6
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          1.5,
+          0.3,
+          0
+        ]
+      },
+      "layer": "scene"
+    },
+    "tag-frame": {
+      "id": "tag-frame",
+      "name": "tag-frame",
+      "order": "a004",
+      "kind": "frame@1",
+      "layer": "marks",
+      "params": {
+        "box": [
+          0,
+          0,
+          16,
+          16
+        ]
+      }
+    },
+    "tag-dot": {
+      "id": "tag-dot",
+      "name": "tag-dot",
+      "order": "a005",
+      "kind": "circle@1",
+      "layer": "marks",
+      "parent": "tag-frame",
+      "params": {
+        "center": [
+          8,
+          8
+        ],
+        "r": 3,
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "tag": {
+      "id": "tag",
+      "name": "tag",
+      "order": "a006",
+      "kind": "overlay.frame@1",
+      "layer": "marks",
+      "params": {
+        "frame": "tag-frame",
+        "anchor": {
+          "item": "beacon",
+          "point": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset": [
+          -8,
+          -8
+        ]
+      }
+    }
+  }
+}

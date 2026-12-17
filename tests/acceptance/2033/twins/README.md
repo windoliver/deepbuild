@@ -1,11 +1,14 @@
 # Twins for the 2033 tests
 
-No implementation existed when these tests were drafted, so each twin here is the merge base's whole
-`crates/deep-scene3d-render/src/scene3d.wgsl` (at `1b4929ae7`) with only the shadow lookups' bias lines changed. A
-twin replaces product files only, never a file under `tests/`: it goes at
-`twins/<name>/crates/deep-scene3d-render/src/scene3d.wgsl`. Once the fix is merged, each twin should be that merged
-shader with exactly the one rule below broken and nothing else changed. A twin that no longer builds over the change
-reads as BLOCKED, never as a pass.
+Each twin is kept in the line form (`tests/acceptance/1832/README.md`, The line form): its folder holds only
+`lines.json`, whole-line edits the proof lanes lay over the change's shader (`scripts/proof-runs.mjs`, `twinOverlay`),
+written by this suite's blind redraft job against the shader at `a571594d08`. There the shadow lookups span three
+files of `crates/deep-scene3d-render/src/`: `cascade_lit` in `scene3d.wgsl`, whose flat faces compare in `plane_lit`
+(`sun_plane.wgsl`), and `local_lit` (`local_lit.wgsl`). Each twin edits five lines and nothing else: the point
+`cascade_lit` and `local_lit` look up at, the depth `cascade_lit` compares curved faces at and `plane_lit` flat ones at
+(`t.z`, no `SUN_BIAS_STEPS`, no receiver plane), and `local_lit`'s `bias` (`0.0`). A twin replaces product files
+only, never a file under `tests/`. A twin whose lines no longer match the change reads as BLOCKED, never as a pass;
+its `lines.json` is then written again against the change's shader by a blind redraft of these twins.
 
 | Criterion | Twin | The one rule it breaks | Test it fails, and where |
 |---|---|---|---|

@@ -15,6 +15,7 @@ pub(in crate::document) struct Instance<'a> {
     pub broken: &'a [String],
     pub items: &'a Map<String, Value>,
     pub frame: [f64; 2],
+    pub sections: &'a Map<String, Value>,
 }
 
 pub(in crate::document) fn moved(doc: &Value) -> BTreeMap<String, BTreeSet<String>> {
@@ -78,17 +79,36 @@ pub(in crate::document) fn named(at: &Instance<'_>, rule: &KindRule) -> Map<Stri
 fn with_outputs(
     at: &Instance<'_>,
     rule: &KindRule,
-    mut env: Vec<(String, Value)>,
+    (mut env, kept): (Vec<(String, Value)>, bool),
 ) -> Result<Vec<(String, Value)>, &'static str> {
     let reads = |n: &String| at.recipe.values.iter().any(|(v, _)| v == n);
     if !rule.expr.vars.iter().any(reads) {
         return Ok(env);
     }
-    for (name, t) in at.recipe.lets.iter().chain(&at.recipe.values) {
-        let v = t.eval(&env).map_err(|_| "not_run")?;
+    for (name, t) in &at.recipe.lets {
+        match t.eval(&env) {
+            Ok(v) => env.push((name.clone(), v)),
+            Err(_) if kept => {}
+            Err(_) => return Err("not_run"),
+        }
+    }
+    for (name, t) in &at.recipe.values {
+        let v = match t.eval(&env) {
+            Ok(v) => v,
+            Err(_) if kept => expanded_value(at, name).ok_or("not_run")?,
+            Err(_) => return Err("not_run"),
+        };
         env.push((name.clone(), v));
     }
     Ok(env)
+}
+
+fn expanded_value(at: &Instance<'_>, name: &str) -> Option<Value> {
+    at.sections
+        .get("arrays")?
+        .get(format!("{}.{name}", at.id))?
+        .pointer("/steps/0/values/0/1/0")
+        .cloned()
 }
 
 fn derived_of<'a>(at: &Instance<'a>, step: &str) -> Vec<(&'a str, &'a Value)> {
@@ -146,7 +166,7 @@ pub(in crate::document) fn first_break(
     rule: &KindRule,
     overrides: &[(&str, f64)],
 ) -> Result<Option<Broke>, &'static str> {
-    let env = with_outputs(at, rule, inputs_of(at, overrides))?;
+    let env = with_outputs(at, rule, (inputs_of(at, overrides), overrides.is_empty()))?;
     let mut steps: Vec<(&str, Vec<(&str, &Value)>)> = Vec::new();
     for v in &rule.expr.vars {
         let Some((step, _)) = v.split_once('.') else {

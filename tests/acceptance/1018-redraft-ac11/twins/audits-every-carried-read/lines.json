@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/audits.ts": [
+    {
+      "find": [
+        "  if (audit.rate >= 1) return true;"
+      ],
+      "wrong": [
+        "  if (audit.rate >= 0.01) return true;"
+      ]
+    }
+  ]
+}

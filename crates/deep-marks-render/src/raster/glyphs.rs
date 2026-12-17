@@ -38,7 +38,7 @@ pub(crate) trait Glyphs: Canvas {
 impl<C: Glyphs> Painter<'_, C> {
     pub(super) fn text(&mut self, label: &Label, origin: [f64; 2], color: Rgb) {
         let shaped = shape_label(label);
-        self.glyphs(&shaped, origin, (None, color), (&[], None));
+        self.glyphs(&shaped, (origin, false), (None, color), (&[], None));
     }
 }
 

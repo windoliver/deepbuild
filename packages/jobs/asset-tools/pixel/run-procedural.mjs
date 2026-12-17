@@ -1,4 +1,4 @@
-import { PACK, PLANT, Refused, nearestOf, paletteOf, rgbOf, seedOf, serve, streamOf } from './common.mjs';
+import { GLINT_PLANT, PACK, PALETTE_PLANT, PLANT, Refused, nearestOf, paletteOf, palettesOf, rgbOf, seedOf, serve, streamOf } from './common.mjs';
 import { encodeRgba } from './png.mjs';
 
 const KINDS = ['creature', 'item', 'tile', 'hero'];
@@ -6,6 +6,7 @@ const luma = ([r, g, b]) => 2126 * r + 7152 * g + 722 * b;
 const tri = (t, n) => (t <= n ? t : t <= 3 * n ? 2 * n - t : t - 4 * n);
 const roundDiv = (a, d) => Math.sign(a) * Math.floor((2 * Math.abs(a) + d) / (2 * d));
 const phaseOf = (k, n) => tri((4 * k + n) % (4 * n), n);
+const MERGE_BASE_GLINT = GLINT_PLANT === 'glint_merge_base';
 
 function rolesOf(rgbs, stream) {
   const byLight = rgbs.map((c, i) => [c, i]).sort(([p, i], [q, j]) => luma(p) - luma(q) || i - j).map(([c]) => c);
@@ -121,19 +122,31 @@ function frameOf(kind, c, mask, roles, k, n) {
   }
   if (kind === 'item' && n > 1) {
     const [lo, hi] = glintOf(mask);
-    const gx = lo + roundDiv((hi - lo) * (phaseOf(k, n) + n), 2 * n);
+    const late = MERGE_BASE_GLINT ? 0 : Math.floor((n + 3) / 8);
+    const gx = lo + roundDiv((hi - lo) * (phaseOf(k + n - late, n) + n), 2 * n);
     for (let y = 0; y < c; y++) if (mask[y][gx] && pixels[y][gx]) pixels[y][gx] = roles.light;
   }
   const solid = (x, y) => x >= 0 && y >= 0 && x < c && y < c && pixels[y][x] !== null;
   return pixels.map((row, y) => row.map((p, x) => p ?? ([[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) => solid(nx, ny)) ? roles.outline : null)));
 }
 
-serve('sprite.procedural', async (params) => {
+function snapOf(drawn) {
+  const n = drawn.length;
+  const changed = (a, b) => a.reduce((t, row, y) => t + row.filter((p, x) => String(p) !== String(b[y][x])).length, 0);
+  const steps = drawn.slice(1).map((f, k) => changed(drawn[k], f)).sort((a, b) => a - b);
+  const m = steps.length % 2 ? steps[(steps.length - 1) / 2] : (steps[steps.length / 2 - 1] + steps[steps.length / 2]) / 2;
+  const wrap = n >= 3 ? changed(drawn[n - 1], drawn[0]) : m;
+  if (wrap < m / 2 || wrap > 2 * m) return `its wrap would change ${wrap} pixels, outside half to twice the median change between neighbours (${m})`;
+  if (n % 2 === 0 && drawn.slice(0, n / 2).every((f, k) => changed(drawn[k + n / 2], f) <= Math.floor(m / 4))) return 'its second half would repeat its first';
+  return undefined;
+}
+
+serve('sprite.procedural', async (params, inputs) => {
   if (!KINDS.includes(params.kind)) throw new Refused(`kind ${JSON.stringify(params.kind)} is none of ${KINDS.join(', ')}`);
   if (!PACK.cells.includes(params.cell)) throw new Refused(`cell ${JSON.stringify(params.cell)} is no pixel@1 cell size (${PACK.cells.join(', ')})`);
   const frames = params.frames ?? 1;
   if (!Number.isInteger(frames) || frames < 1 || frames > 255) throw new Refused(`frames ${JSON.stringify(frames)} is no whole number from 1 to 255`);
-  const palette = paletteOf(params.palette);
+  const palette = paletteOf(params.palette, palettesOf(inputs), { draw: PALETTE_PLANT !== 'procedural_draws_past_32' });
   const seed = PLANT === 'procedural_reads_clock' ? `${seedOf(params.seed)}:${Date.now()}` : seedOf(params.seed);
   const { kind, cell: c } = params;
   const stream = streamOf('sprite.procedural', seed, kind, c, palette);
@@ -141,14 +154,20 @@ serve('sprite.procedural', async (params) => {
   const mask = grown(kind, c, stream);
   const most = framesHeld(kind, c, mask);
   if (frames > most) throw new Refused(`a ${c} px ${kind} moves through ${most} distinct frames at most, so ${frames} frames would repeat some and snap at the wrap`);
-  const width = c * frames;
-  const data = new Uint8Array(width * c * 4);
+  const drawn = [];
   for (let k = 0; k < frames; k++) {
     const pixels = frameOf(kind, c, mask, roles, k, frames);
+    drawn.push(pixels);
+  }
+  const snap = kind === 'item' && frames > 1 && !MERGE_BASE_GLINT && snapOf(drawn);
+  if (snap) throw new Refused(`a ${c} px item's glint loops through ${frames} frames with a snap: ${snap}`);
+  const width = c * frames;
+  const data = new Uint8Array(width * c * 4);
+  for (const [k, pixels] of drawn.entries()) {
     for (let y = 0; y < c; y++) for (let x = 0; x < c; x++) {
       const p = pixels[y][x];
       if (p) data.set([...p, 255], (y * width + k * c + x) * 4);
     }
   }
-  return { sprite: encodeRgba(width, c, data) };
+  return { sprite: encodeRgba(width, c, data), clip: Buffer.from(JSON.stringify({ ground: 'all' })) };
 });

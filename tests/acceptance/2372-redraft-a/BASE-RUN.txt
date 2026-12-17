@@ -1,0 +1,34 @@
+#2372 blind redraft a, AC6's last clause, run at the base 2a831022ca on this Mac (one-minute load 17.55 at the end).
+
+Result: PASS, 1 test of 1.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2372-redraft-a --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism --reporter=verbose --silent=false
+deep-show: built at the base into this checkout's target/ (debug) under scripts/lease; the test's own build call found it built.
+
+What it read: sprite.rows (deep-rows@1.0.0, present at the base) wrote the 64 x 16 walk strip as frame.0; the file is the same pixels by #467's encoder.
+Loaded, the least of three passes in each of the 60 frames: 2 operators and 524 allocations from rows, the same from the file.
+Loading (not compared): frame 0 read 9:4771 from rows, shown first, and 5:591 from the file; the rows piece's frames 1 to 6 read 525 to 527 allocations.
+Pixels: both pieces drew the same pixel hash frame by frame over one 24-frame loop, four distinct pictures.
+
+Earlier runs at the base, superseded:
+- The first version played the job's four frame.<i> assets as image@1 children of a group with flip keys, and compared ran and allocs frame by frame. It failed on its own pixel step: one picture over the loop (all four children drawn at once, every frame), and no operator or allocation after frame 0, so that piece played no flipbook. Its frame 0 read 20 operators and 4848 allocations from rows, shown first, and 13 and 663 from the file. Dropped; README, Readings.
+- The revised version passed once with Vitest's default reporter, which printed no reading; the run below repeats it with the reading shown.
+
+The run's output, with the home folder written as ~:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2372-6f3a75/agent-a3fdace0b9aea6b9e/tests/acceptance/2372-redraft-a
+
+stdout | ac6-flipbook-work.test.ts > AC6 #2372.844a7868 a flipbook made from rows > AC6 #2372.844a7868 once loaded, a piece playing a 4-pose walk made by sprite.rows runs no more operators and makes no more allocations in any of 60 frames than the same piece playing the walk from a PNG file
+AC6 #2372.844a7868 reading, ran:allocs a frame.
+loading, rows:  9:4771 2:527 2:526 2:526 2:526 2:525 2:525 2:524 2:524 2:525 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:525 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:525 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524
+loading, files: 5:591 2:526 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:525 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:525 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:525 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524
+loaded (least of 3 passes), rows:  2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524
+loaded (least of 3 passes), files: 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524 2:524
+
+ ✓ ac6-flipbook-work.test.ts > AC6 #2372.844a7868 a flipbook made from rows > AC6 #2372.844a7868 once loaded, a piece playing a 4-pose walk made by sprite.rows runs no more operators and makes no more allocations in any of 60 frames than the same piece playing the walk from a PNG file 10316ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  23:06:02
+   Duration  10.83s (tests 97%, transform 2%, import 1%)
+
+exit 0

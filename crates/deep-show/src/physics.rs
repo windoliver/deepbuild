@@ -511,7 +511,7 @@ impl Hub<'_> {
 
     /// `physics_bake` (#522): the bake of world `b.world` of the document `b.doc` presents, over
     /// its transport's span in its scene, on the core's input track `b.track` with every entry a
-    /// canvas module fires: its key, steps, step hashes and the entries it keeps.
+    /// canvas module fires: its key, steps, step hashes, bodies, occurrences and kept entries.
     pub(crate) fn physics_bake(&self, b: &Bake) -> Value {
         self.physics_bake_read(b, Series::None)
     }
@@ -541,7 +541,14 @@ impl Hub<'_> {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
         };
-        let doc = self.sourced(doc).into_owned();
+        let mut doc = self.sourced(doc).into_owned();
+        if !b.track.is_empty() && deep_play::fires::any(&doc) {
+            let mut fired = doc.clone();
+            if let Err(i) = self.bake_until_rows_settle(&mut fired, &b.track) {
+                return json!({"ok": false, "issues": [i.to_json()]});
+            }
+            doc["logic_fires"] = fired["logic_fires"].take();
+        }
         let Some(world) = doc.pointer(&format!("/worlds/{}", b.world)) else {
             return json!({"ok": false, "code": "ref_unresolved", "path": format!("worlds/{}", b.world)});
         };
@@ -585,7 +592,9 @@ impl Hub<'_> {
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
                           "track": derive::track_of(&kept), "read": []});
         match series {
-            Series::None => {}
+            Series::None => {
+                call.as_object_mut().map(|c| c.remove("read"));
+            }
             Series::All => {
                 call.as_object_mut().map(|c| c.remove("read"));
                 call["values"] = json!(true);
@@ -640,7 +649,10 @@ impl Hub<'_> {
             }
         }
         match series {
-            Series::None => {}
+            Series::None => {
+                out["bodies"] = reply["bodies"].clone();
+                out["occurrences"] = reply["occurrences"].clone();
+            }
             Series::All => {
                 out["bodies"] = reply["bodies"].clone();
                 out["occurrences"] = reply["occurrences"].clone();
@@ -764,6 +776,14 @@ impl Hub<'_> {
         out
     }
 
+    pub(crate) fn adds_outputs(&self, doc: &str) -> bool {
+        self.forms.get(doc).is_some_and(|f| {
+            f.get("channels").is_some()
+                || f.get("occurrences").is_some()
+                || (deep_canvas_physics::skin::writes(f) && f.get("arrays").is_some())
+        })
+    }
+
     /// #2293: `document` with the channels of the form `doc`'s session loads, which hold each
     /// output its worlds write to an item path ([`Hub::inline_worlds`] is the only thing that adds
     /// any): what a 3D frame or a 3D mode draws, so each item stands where the session's frame at
@@ -771,9 +791,10 @@ impl Hub<'_> {
     pub(crate) fn with_outputs(&self, doc: &str, document: &Value) -> Value {
         let mut out = document.clone();
         let form = self.forms.get(doc);
-        let channels = form.and_then(|f| f.get("channels"));
-        if let (Some(channels), Some(map)) = (channels, out.as_object_mut()) {
-            map.insert("channels".into(), channels.clone());
+        for key in ["channels", "occurrences"] {
+            if let (Some(held), Some(map)) = (form.and_then(|f| f.get(key)), out.as_object_mut()) {
+                map.insert(key.into(), held.clone());
+            }
         }
         // #524: and the arrays its skins draw from, which the frame writes at its own time.
         let skins = form.filter(|f| deep_canvas_physics::skin::writes(f));

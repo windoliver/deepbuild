@@ -21,13 +21,6 @@ pub struct Closed {
     layout: wgpu::BindGroupLayout,
 }
 
-/// One item's frame on the kernel: its bind group and the buffers it holds.
-pub struct Bound {
-    pub bind: wgpu::BindGroup,
-    _buffers: [wgpu::Buffer; 3],
-    count: u32,
-}
-
 impl Closed {
     pub fn new(device: &Device) -> Closed {
         let d = &device.device;
@@ -62,39 +55,23 @@ impl Closed {
     }
 
     /// Binds one frame of an item: `uniform` its frame's words, `tables` its bake's on the
-    /// device, `now` the surface it follows as evaluated this frame, writing `count` particles'
+    /// device, `now` the surface it follows as evaluated this frame, writing its particles'
     /// columns into `instances`.
-    pub fn bind(
+    pub fn group(
         &self,
-        device: &Device,
-        uniform: &[u32],
+        device: &deep_gpu::counted::Wgpu,
+        uniform: wgpu::BindingResource<'_>,
         tables: &wgpu::Buffer,
-        now: &[f32],
+        now: wgpu::BindingResource<'_>,
         instances: &wgpu::Buffer,
-        count: u32,
-    ) -> Bound {
-        let d = &device.device;
-        debug_assert_eq!(uniform.len(), SLOTS * 4);
-        let bytes: Vec<u8> = uniform.iter().flat_map(|x| x.to_le_bytes()).collect();
-        let u = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("particles closed form uniform"),
-            contents: &bytes,
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let now = if now.is_empty() { &[0.0; 4][..] } else { now };
-        let now_bytes: Vec<u8> = now.iter().flat_map(|x| x.to_le_bytes()).collect();
-        let n = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("particles closed form surface now"),
-            contents: &now_bytes,
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("particles closed form"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: u.as_entire_binding(),
+                    resource: uniform,
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -106,22 +83,28 @@ impl Closed {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: n.as_entire_binding(),
+                    resource: now,
                 },
             ],
-        });
-        Bound {
-            bind,
-            _buffers: [u, tables.clone(), n],
-            count,
-        }
+        })
+    }
+
+    pub fn words(uniform: &[u32]) -> Vec<u8> {
+        debug_assert_eq!(uniform.len(), SLOTS * 4);
+        uniform.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    pub fn surface(now: &[f32]) -> Vec<u8> {
+        let now = if now.is_empty() { &[0.0; 4][..] } else { now };
+        now.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
 
     /// Encodes the pass: one invocation per particle.
     pub fn dispatch(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        bound: &Bound,
+        group: &wgpu::BindGroup,
+        count: u32,
         timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
         deep_gpu::counted::compute_pass();
@@ -130,8 +113,8 @@ impl Closed {
             timestamp_writes: timestamps,
         });
         pass.uses(&self.pipeline);
-        pass.set_bind_group(0, &bound.bind, &[]);
-        pass.dispatch_workgroups(bound.count.div_ceil(WORKGROUP).max(1), 1, 1);
+        pass.set_bind_group(0, group, &[]);
+        pass.dispatch_workgroups(count.div_ceil(WORKGROUP).max(1), 1, 1);
     }
 
     /// Runs the kernel once for `count` particles and reads its columns back: what the compute
@@ -159,9 +142,22 @@ impl Closed {
             mapped_at_creation: false,
         });
         let tables = Self::tables(device, tables);
-        let bound = self.bind(device, uniform, &tables, now, &out, count);
+        let [u, n] = [Self::words(uniform), Self::surface(now)].map(|contents| {
+            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("particles closed form uniform"),
+                contents: &contents,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::STORAGE,
+            })
+        });
+        let group = self.group(
+            d,
+            u.as_entire_binding(),
+            &tables,
+            n.as_entire_binding(),
+            &out,
+        );
         let mut enc = d.create_command_encoder(&Default::default());
-        self.dispatch(&mut enc, &bound, None);
+        self.dispatch(&mut enc, &group, count, None);
         enc.copy_buffer_to_buffer(&out, 0, &back, 0, size);
         device.queue.submit([enc.finish()]);
         let (tx, rx) = mpsc::channel();

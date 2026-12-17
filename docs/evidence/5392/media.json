@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-flat-plate.png",
+    "bytes": 2601,
+    "sha256": "1047e9a7be52854fc750730e4ec6563f9f733b28b5053db9c11bfbd1191415fc",
+    "commit": "a5a6bbd1080010e4b8ded48f864af50f74c64851"
+  },
+  {
+    "name": "after-heightmap-plate.png",
+    "bytes": 3271,
+    "sha256": "1220349dc8336f05dce48e1e486479191154c2306ecea2ef47a88a5f65f141ec",
+    "commit": "a5a6bbd1080010e4b8ded48f864af50f74c64851"
+  },
+  {
+    "name": "before-flat-plate.png",
+    "bytes": 2601,
+    "sha256": "1047e9a7be52854fc750730e4ec6563f9f733b28b5053db9c11bfbd1191415fc",
+    "commit": "a5a6bbd1080010e4b8ded48f864af50f74c64851"
+  },
+  {
+    "name": "before-heightmap-plate.png",
+    "bytes": 2544,
+    "sha256": "af64319d161e99a8dffdcbd28e4a5775593302671f592509e9b5113042855a97",
+    "commit": "a5a6bbd1080010e4b8ded48f864af50f74c64851"
+  }
+]

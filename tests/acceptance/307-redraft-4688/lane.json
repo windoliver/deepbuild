@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times five deep-gpu runs of 100,000 cycled walkers at 1080p against the showpiece class's 10 ms of frame GPU, judged with each run's cores idle, so nothing else may draw on the GPU or take the cores beside it", "timed": ["budget.test.ts"] }

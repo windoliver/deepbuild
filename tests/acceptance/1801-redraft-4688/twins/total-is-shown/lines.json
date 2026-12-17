@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/query.rs": [
+    {
+      "find": ["            \"coverage\": {\"complete\": complete, \"rows_total\": all.len(), \"rows_shown\": shown,"],
+      "wrong": ["            \"coverage\": {\"complete\": complete, \"rows_total\": shown, \"rows_shown\": shown,"]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
-import { apply, fmt, fmtV, godotWorld, type Box, type M34, type V3 } from './reference.ts';
+import { apply, fmt, fmtV, sceneWorld, type Box, type M34, type V3 } from './reference.ts';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
@@ -112,7 +112,7 @@ export function useDir(): () => string {
 
 export interface Pack { id: string; version: string; dir: string }
 const pack = (name: string): Pack => ({ id: `deepbuild/${name}`, version: '1.0.0', dir: join(REPO, 'packs', `${name}-1.0.0`) });
-export const PACKS = { familiar: pack('familiar'), godot: pack('godot'), unreal: pack('unreal'), blender: pack('blender') } as const;
+export const PACKS = { familiar: pack('familiar'), scene_m: pack('scene_m'), lights_cm: pack('lights_cm'), optics: pack('optics') } as const;
 export const packAt = (p: Pack): string => `${p.id}@${p.version}`;
 
 // ---------------------------------------------------------------------------------------------------
@@ -286,13 +286,13 @@ export function toolCaseProblems(c: JsonObject, reply: JsonObject, rows: Map<str
   const params = obj(c['params'], `${id}.params`);
   const out: string[] = [];
   const close = (a: number, b: number, rel = false): boolean => Math.abs(a - b) <= 1e-9 * (rel ? Math.abs(b) : 1);
-  if (e['world'] === 'godot') {
+  if (e['world'] === 'scene_m') {
     const built = derivedOf(reply, id).filter((d) => rows.has(d.id));
     if (built.length !== 1) return [`${id}: expands to ${built.length} built items, not one (${derivedOf(reply, id).map((d) => `${d.id} ${d.kind}`).join(', ') || 'nothing'})`];
     const A = effectiveWorld(rows.get(built[0]!.id)!, v3(e['size'], `${id}.expect.size`));
-    const G = godotWorld(v3(params['position'], `${id}.params.position`), v3(params['rotation'], `${id}.params.rotation`), v3(params['scale'], `${id}.params.scale`));
+    const expected = sceneWorld(v3(params['position'], `${id}.params.position`), v3(params['rotation'], `${id}.params.rotation`), v3(params['scale'], `${id}.params.scale`));
     for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) {
-      if (!close(A[i]![j]!, G[i]![j]!)) out.push(`${id}: ${j < 3 ? 'rotation' : 'position'}: world[${i}][${j}] is ${fmt(A[i]![j]!, 9)}, Godot's ${fmt(G[i]![j]!, 9)}`);
+      if (!close(A[i]![j]!, expected[i]![j]!)) out.push(`${id}: ${j < 3 ? 'rotation' : 'position'}: world[${i}][${j}] is ${fmt(A[i]![j]!, 9)}, expected ${fmt(expected[i]![j]!, 9)}`);
     }
     return out;
   }

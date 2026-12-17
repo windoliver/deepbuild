@@ -14,7 +14,9 @@ use deep_net::prompt::{self, State};
 use deep_net::{Config, Copy, End, Planted, FLICKS};
 use deep_play::net::Logic;
 use deep_relay::wire::{self, MatchId};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+
+use crate::play::CopyFrame;
 
 pub struct Match {
     cfg: Config,
@@ -46,7 +48,10 @@ pub struct Match {
     /// It told the relay its match finished.
     over: bool,
     limits: wire::Limits,
+    draws_track: bool,
 }
+
+const DRAWS_TRACK: &str = "web_live_draws_track";
 
 /// #280: net.budget's web part (canvas primitives: Check input: net kinds): the match's stepping
 /// on `ask`'s track, measured in this player on the page's clock as `deep_net::window::part`
@@ -148,6 +153,7 @@ impl Match {
             out: Vec::new(),
             over: false,
             limits: wire::SHIPPED,
+            draws_track: false,
         })
     }
 
@@ -484,6 +490,7 @@ impl Match {
 
     /// #277: a planted web copy the page names (`web_catch_up_jumps`), before its match starts.
     pub fn plant(&mut self, name: &str) {
+        self.draws_track = name == DRAWS_TRACK;
         if let (Some(p), true) = (Planted::named(name), name.starts_with("web_")) {
             self.planted = p;
         }
@@ -513,6 +520,26 @@ impl Match {
         playing.map_or(json!([]), |c| c.overlay(flicks(now_ms)))
     }
 
+    pub fn copy_frame(&self) -> Option<CopyFrame> {
+        let copy = self
+            .copy
+            .as_ref()
+            .filter(|c| !self.draws_track && c.ran() > 0)?;
+        Some(CopyFrame {
+            game: copy.game(),
+            t: (copy.ran() - 1) * self.cfg.step(),
+            rollbacks: copy.rolled().len(),
+        })
+    }
+
+    pub fn copy_arrays(&self) -> Option<Map<String, Value>> {
+        let copy = self.copy.as_ref()?;
+        match copy.sim().drawn_at(copy.ran() - 1) {
+            Value::Object(arrays) => Some(arrays),
+            _ => None,
+        }
+    }
+
     /// Whether the match has ended, so the page closes its connection.
     pub fn ended(&self) -> bool {
         matches!(self.state, State::Ended(_) | State::Refused(..))
@@ -540,5 +567,201 @@ impl Match {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::play::{sha256_hex, Played};
+    use deep_net::Stepper;
+
+    struct Arena {
+        sealed: &'static Sealed,
+        doc: Value,
+        wasm: Vec<u8>,
+        sha: String,
+    }
+
+    impl Arena {
+        fn new() -> Arena {
+            let sealed: &'static Sealed =
+                Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../deep-show/gallery/");
+            let doc: Value = serde_json::from_slice(
+                &std::fs::read(format!("{dir}arena-match.json")).expect("the arena"),
+            )
+            .expect("its document");
+            let wasm = std::fs::read(format!("{dir}arena-match.wasm")).expect("its program");
+            let sha = sha256_hex(&wasm);
+            Arena {
+                sealed,
+                doc,
+                wasm,
+                sha,
+            }
+        }
+
+        fn read(&self) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
+            move |s| (s == self.sha).then(|| self.wasm.clone())
+        }
+
+        fn played(&self) -> Played {
+            let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+            let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+            let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+            Played::new(self.sealed, &self.doc, &[], &self.read(), look).expect("it plays")
+        }
+
+        fn copy(&self, played: &Played, player: u64) -> Match {
+            let read = self.read();
+            let piece =
+                deep_play::logic::logic_piece(self.sealed, played.document(), &[], &read, false)
+                    .expect("its logic")
+                    .expect("a logic piece");
+            let mut live = Match::of(
+                self.sealed,
+                &self.doc,
+                Some(piece),
+                &[],
+                "document",
+                "track",
+            )
+            .expect("its match");
+            let game = [7u8; 16];
+            live.join("", game);
+            live.control(&json!({"joined": {"player": player}}).to_string(), 0.0);
+            let start = json!({"start": {"match": wire::hex(&game)}});
+            live.control(&start.to_string(), 0.0);
+            live
+        }
+    }
+
+    fn mover(p: &Played) -> Value {
+        p.probe()["values"]["items/mover1/at/pos/0"].clone()
+    }
+
+    fn numbers(v: &Value) -> Vec<f64> {
+        match v {
+            Value::Array(a) => a.iter().filter_map(Value::as_f64).collect(),
+            v => v.as_f64().into_iter().collect(),
+        }
+    }
+
+    struct Pair {
+        a: Match,
+        b: Match,
+        n: usize,
+    }
+
+    impl Pair {
+        fn new(arena: &Arena, played: &Played) -> Pair {
+            Pair {
+                a: arena.copy(played, 0),
+                b: arena.copy(played, 1),
+                n: 0,
+            }
+        }
+
+        fn ran(&self) -> i64 {
+            self.a.copy.as_ref().map_or(0, |c| c.ran())
+        }
+
+        fn until(&mut self, ran: i64) -> CopyFrame {
+            let keys = ["d", "d", "w", "a", "s", "d"];
+            while self.ran() < ran {
+                self.n += 1;
+                assert!(
+                    self.n <= 2400,
+                    "the copies ran {} of {ran} steps",
+                    self.ran()
+                );
+                let ms = self.n as f64 * 1000.0 / 60.0;
+                if self.n.is_multiple_of(15) {
+                    self.a.key(keys[self.n / 15 % keys.len()]);
+                }
+                let sent = self.a.tick(ms);
+                if !sent.is_empty() {
+                    self.b.receive(&sent, ms);
+                }
+                let sent = self.b.tick(ms);
+                if !sent.is_empty() {
+                    self.a.receive(&sent, ms);
+                }
+            }
+            self.a.copy_frame().expect("the copy's frame")
+        }
+
+        fn whole(&self) -> Map<String, Value> {
+            match self.a.copy.as_ref().and_then(|c| c.sim().drawn()) {
+                Some(Value::Object(all)) => all,
+                _ => panic!("the copy's whole record draws no arrays"),
+            }
+        }
+    }
+
+    #[test]
+    fn before_its_copys_first_step_a_live_match_draws_the_pieces_first_frame() {
+        let arena = Arena::new();
+        let mut played = arena.played();
+        let mut live = arena.copy(&played, 0);
+        played.frame(0);
+        let first = mover(&played);
+        assert!(
+            first.is_number(),
+            "the piece draws mover1 at its first frame: {first}"
+        );
+        match live.copy_frame() {
+            Some(shown) => played.frame_copy(shown, &|| live.copy_arrays()),
+            None => played.frame(0),
+        }
+        assert_eq!(mover(&played), first, "before the copy's first step");
+        live.tick(100.0);
+        let ran = live.copy.as_ref().map_or(0, |c| c.ran());
+        assert!(live.copy_frame().is_some(), "the copy ran {ran} steps");
+    }
+
+    #[test]
+    fn a_live_matchs_frame_reads_only_its_latest_step_and_draws_what_its_whole_record_draws() {
+        let arena = Arena::new();
+        let (mut latest, mut whole) = (arena.played(), arena.played());
+        let mut pair = Pair::new(&arena, &latest);
+        let mut seen = Vec::new();
+        for until in [60, 300] {
+            let shown = pair.until(until);
+            let k = pair.ran() - 1;
+            let arrays = pair.a.copy_arrays().expect("its arrays");
+            for (name, column) in &arrays {
+                let rows = column["steps"].as_array().map_or(0, Vec::len);
+                assert!(rows <= 1, "{name} holds {rows} steps at step {k}");
+            }
+            let all = pair.whole();
+            latest.frame_copy(shown, &|| Some(arrays.clone()));
+            whole.frame_copy(shown, &|| Some(all.clone()));
+            let values = latest.probe()["values"].clone();
+            assert_eq!(values, whole.probe()["values"], "at step {k}");
+            seen.push(mover(&latest));
+        }
+        assert_ne!(seen[0], seen[1], "mover1 moves between the two steps");
+    }
+
+    #[test]
+    fn a_live_matchs_probe_reads_each_logic_array_from_its_copy_at_the_shown_step() {
+        let arena = Arena::new();
+        let mut played = arena.played();
+        let mut pair = Pair::new(&arena, &played);
+        for until in [60, 300] {
+            let shown = pair.until(until);
+            let k = pair.ran() - 1;
+            played.frame_copy(shown, &|| pair.a.copy_arrays());
+            let values = played.probe()["values"].clone();
+            for name in ["arena.movers", "arena.shots", "arena.cover", "arena.digest"] {
+                let column = &pair.whole()[name];
+                let own = deep_canvas::columns::map(column, shown.t, None, false)
+                    .expect("the copy's array at its step")
+                    .values;
+                assert_eq!(numbers(&values[name]), own, "{name} at step {k}");
+            }
+        }
     }
 }

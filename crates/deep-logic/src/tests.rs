@@ -15,6 +15,7 @@ fn a_tour_whose_keys_all_come_before_its_start_plays_once() {
             machine: Vec::new(),
             document: String::new(),
             rewind: None,
+            pictures: None,
         };
         let entries = track(&piece, &json!({}), 0, &Planted::default()).expect("a track");
         let played: Vec<(i64, world::Given)> =

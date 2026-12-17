@@ -104,6 +104,10 @@ pub struct Pass {
 }
 
 impl Pass {
+    pub(crate) fn drawn(&self) -> bool {
+        !self.slots.is_empty()
+    }
+
     pub fn new(
         device: &Device,
         module: &wgpu::ShaderModule,

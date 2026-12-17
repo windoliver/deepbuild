@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU. Its one file runs tests/acceptance/806/'s lane files, whose app replica draws with GPUI's offscreen Metal renderer, after building the hub's binaries with cargo itself.", "slow": ["ac5-806.test.mjs"] }

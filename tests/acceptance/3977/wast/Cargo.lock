@@ -102,10 +102,6 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "fontdb"
-version = "0.23.0"
-
-[[patch.unused]]
 name = "glamx"
 version = "0.3.1"
 

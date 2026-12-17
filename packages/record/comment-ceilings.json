@@ -1,6 +1,6 @@
 {
   "packages/record/build-versions.mjs": 1,
-  "packages/record/src/archive.ts": 25,
+  "packages/record/src/archive.ts": 24,
   "packages/record/src/ids.d.ts": 2,
   "packages/record/src/ids.js": 4,
   "packages/record/src/index.ts": 269,
@@ -18,6 +18,6 @@
   "packages/record/test/lifecycle.test.ts": 4,
   "packages/record/test/record.test.ts": 73,
   "packages/record/test/replay-hash.test.ts": 2,
-  "packages/record/test/sync-order.test.ts": 11,
-  "packages/record/test/until-sync.test.ts": 10
+  "packages/record/test/sync-order.test.ts": 9,
+  "packages/record/test/until-sync.test.ts": 7
 }

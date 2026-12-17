@@ -12,7 +12,7 @@ The 2D marks module's draw list in Vello CPU terms (#373): paints with each OKLa
 
 ## What it may import
 
-A CPU render layer: deep-canvas, deep-canvas-marks and vello_cpu only, each through its crate root. No GPU crate, no GPUI and no app crate.
+A CPU render layer: deep-canvas, deep-canvas-marks, deep-fonts and vello_cpu, each through its crate root. No GPU crate, no GPUI and no app crate.
 
 ## Deviations
 

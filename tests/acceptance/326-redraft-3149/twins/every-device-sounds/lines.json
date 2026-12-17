@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/notify.rs": [
+    {
+      "find": ["            first.sound = (sounds && quiet).then_some(Sound::Question);"],
+      "wrong": ["            first.sound = quiet.then_some(Sound::Question);"]
+    }
+  ]
+}

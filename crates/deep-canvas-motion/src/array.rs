@@ -68,14 +68,15 @@ impl Read {
         })
     }
 
-    /// Its value at document time `t` (flicks): 0 before its first write.
+    /// Its value at document time `t` (flicks), read before 0 as at 0: 0 before its first write.
     pub fn at(&self, t: i64) -> f64 {
+        let t = t.max(0);
         let k = t.div_euclid(self.every);
         let i = self.steps.partition_point(|s| s.0 <= k);
         let Some(&(step, v)) = i.checked_sub(1).map(|i| &self.steps[i]) else {
             return 0.0;
         };
-        if !(self.linear && step == k) {
+        if !(self.linear && step == k && k > 0) {
             return v;
         }
         let before = i.checked_sub(2).map_or(0.0, |j| self.steps[j].1);
@@ -83,7 +84,9 @@ impl Read {
     }
 
     pub fn integral(&self, from: i64, to: i64) -> f64 {
-        let (from, to) = (i128::from(from), i128::from(to.max(from)));
+        let to = to.max(from);
+        let held = (i128::from(to.min(0)) - i128::from(from)).max(0) as f64 * self.at(0);
+        let (from, to) = (i128::from(from.max(0)), i128::from(to.max(0)));
         let every = i128::from(self.every);
         let part = |lo: i128, hi: i128, f_lo: f64, f_hi: f64| {
             let (x0, x1) = (lo.max(from), hi.min(to));
@@ -101,11 +104,15 @@ impl Read {
                 .steps
                 .get(i + 1)
                 .map_or(i128::MAX / 2, |s| i128::from(s.0) * every);
-            let ramp = if self.linear { a + every } else { a };
+            let ramp = if self.linear && step > 0 {
+                a + every
+            } else {
+                a
+            };
             sum += part(a, ramp, before, v) + part(ramp, end, v, v);
             before = v;
         }
-        sum
+        held + sum
     }
 
     /// #204: its step, in flicks.
