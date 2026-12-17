@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { none, useDir } from '../425/helpers.ts';
 import {
-  AC3, FIX, REPO, REPORT, TASTE_425, TASTE_425_PICTURES, git, readReport, tasteChangesSince, tasteOf425BeforeTheFix, wrongTasteChanges, type Taste,
+  AC3, BEFORE_THE_FIX, REPO, REPORT, TASTE_425, TASTE_425_PICTURES, git, readReport, tasteChangesSince, tasteOf425BeforeTheFix, wrongTasteChanges, type Taste,
 } from './helpers.ts';
 
 const dir = useDir();
@@ -31,7 +31,7 @@ describe(`${AC3} #425's taste record`, () => {
     const { hashes } = readReport();
     const rebased = TASTE_425_PICTURES.filter((name) => hashes[`425/taste/${name}`]?.recorded !== left.screenshots[name]);
     none(rebased.map((name) => `${name}: #425's call before #1297 held ${left.screenshots[name]}, the report says ${hashes[`425/taste/${name}`]?.recorded}`), `${REPORT} holds #425's own record`);
-    none(wrongTasteChanges(tasteChangesSince(REPO, `${FIX}^`)), `${TASTE_425} changes only by #425's own call`);
+    none(wrongTasteChanges(tasteChangesSince(REPO, BEFORE_THE_FIX)), `${TASTE_425} changes only by #425's own call`);
 
     const root = dir();
     git(root, ['init', '-q'], PLAIN_GIT);

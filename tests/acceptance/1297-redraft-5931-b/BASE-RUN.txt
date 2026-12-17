@@ -1,3 +1,12 @@
+NOT RUN as the suite stands now. On 16 December 2026, after the suite was changed to read the issues' records at
+5f5791e2d2 on main, its run on the base got no test grant in 60 minutes:
+$ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1297-redraft-5931-b --reporter=verbose --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+exit 3
+
+The run below is of the suite before that change, when it read the same records at the fix's own, unpushed commit.
+
 The suite on the base, 6926c9064c, 16 December 2026: PASS, 2 tests of 2.
 $ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1297-redraft-5931-b --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
 

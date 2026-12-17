@@ -9,7 +9,7 @@ export const AC3 = 'AC3 #1297.a04bad6a';
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const REPORT = 'docs/evidence/1297/moved-hashes.json';
 export const TASTE_425 = 'tests/acceptance/425/TASTE.json';
-export const FIX = 'ed28a8dce9b85323d3b32e323663a8524678fa4b';
+export const BEFORE_THE_FIX = '5f5791e2d211cc2ac6cb9498917e387a3a7361b4';
 
 export const TASTE_422_PICTURES = ['castle-t0.png', 'castle-t1.png', 'castle-t2.png', 'castle-t3.png', 'furnace-metal.png', 'sunlit-metal.png', 'castle-orbit.apng'] as const;
 export const TASTE_424_PICTURES = ['engine-block.png', 'cutaway-shells.png', 'cutaway-section.png', 'additive-beams.png'] as const;
@@ -35,13 +35,13 @@ function tasteAt(root: string, rev: string): Taste | null {
 }
 
 export function tasteOf425BeforeTheFix(): Taste {
-  const taste = tasteAt(REPO, `${FIX}^`);
-  expect(taste, `#425 held a taste record before ${FIX}`).not.toBeNull();
+  const taste = tasteAt(REPO, BEFORE_THE_FIX);
+  expect(taste, `#425 held a taste record at ${BEFORE_THE_FIX}`).not.toBeNull();
   return taste!;
 }
 
-export function recordedAtTheFix(): Hashes {
-  const held = (path: string): Buffer => git(REPO, ['show', `${FIX}:${path}`]);
+export function recordedBeforeTheFix(): Hashes {
+  const held = (path: string): Buffer => git(REPO, ['show', `${BEFORE_THE_FIX}:${path}`]);
   const tasteOf = (issue: number): Hashes => (JSON.parse(String(held(`tests/acceptance/${issue}/TASTE.json`))) as Taste).screenshots;
   const recorded: Hashes = {};
   for (const k of [0, 1, 2, 3]) recorded[`422/golden/castle-t${k}`] = (JSON.parse(String(held(`tests/goldens/422/castle-t${k}.golden.json`))) as { digest: string }).digest;

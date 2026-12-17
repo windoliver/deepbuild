@@ -18,8 +18,9 @@ another blind redraft.
 - The owning suites' files that draw and hold the pictures: `tests/acceptance/422/` (`helpers.ts`, `castle.test.ts`,
   `taste.test.ts`, `TASTE.json`), `tests/acceptance/424/` (`helpers.ts`, `taste.test.ts`), `tests/acceptance/425/`
   (`helpers.ts`, `TASTE.json`, `redraft/`) and `tests/goldens/422/`.
-- The records those issues held at `ed28a8dce`, with `git show`, and the names of the files that commit changed; its
-  diff and its message were not read.
+- The records those issues held when #1297's fix was written, with `git show`: first at the fix's own commit, which was
+  never pushed, then at its parent `5f5791e2d2`, which is on main and holds the same records. Of the fix's commit, only
+  the names of the files it changed were seen, not its diff or its message.
 - The subjects of the commits in `git log -- tests/acceptance/425/TASTE.json`.
 - To learn the surfaces: `crates/deep-gpu-layer/src/golden.rs` (the `golden` call), `cascade_lit` in
   `crates/deep-scene3d-render/src/scene3d.wgsl` (where the twin goes), `scripts/taste.mjs`, `scripts/proof-runs.mjs`,
@@ -37,9 +38,10 @@ hashes to something else than what its issue held when #1297's fix was written. 
 the hash it draws, one whose `recorded` isn't what its issue held, or one whose `moved` says otherwise than those two.
 
 `moved-hashes.test.ts` holds it. It draws the nineteen pictures with the owning suites' own helpers and calls, reads what
-each issue held from `ed28a8dce` (#422's golden digests, the hashes in #422's and #425's `TASTE.json`, and for #424,
-which has no `TASTE.json`, the SHA-256 of its pictures in `docs/evidence/424/`), and compares both with the report. A
-failure names every picture that is wrong, with the hashes found and the hashes reported.
+each issue held from `5f5791e2d2`, the commit on main that the fix was written on, and compares both with the report.
+What was held is #422's golden digests, the hashes in #422's and #425's `TASTE.json`, and for #424, which has no
+`TASTE.json`, the SHA-256 of its pictures in `docs/evidence/424/`. A failure names every picture that is wrong, with the
+hashes found and the hashes reported.
 
 **"#425's `TASTE.json` is left for its owner to re-record."** #1297's change may say that #425's pictures moved; it may
 not make #425's taste call again, nor put other hashes under the call that was made. What refutes it: a change for #1297
@@ -48,7 +50,7 @@ that alters the call; an edit of the hashes or the verdict with no later call; a
 
 `taste-left.test.ts` holds it, with no build and no GPU:
 
-1. The report's `recorded` for #425's four pictures are the hashes #425's call held before `ed28a8dce`.
+1. The report's `recorded` for #425's four pictures are the hashes #425's call held at `5f5791e2d2`.
 2. Every change to `tests/acceptance/425/TASTE.json` since then is judged: each commit up to `HEAD` against its parent,
    and the file on disk against `HEAD`. A change to the verdict, the time or the hashes fails when the commit says it is
    for #1297 (its message has a line that starts `#1297`, a line that ends `(#1297)`, or `Closes`, `Fixes`, `Resolves` or
@@ -101,9 +103,10 @@ scripts/lease cargo build --locked --bin deep-gpu --features test-meter
 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1297-redraft-5931-b --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
 ```
 
-Both recorded runs used `--root` on this folder. Without it vitest loads the repository's `vitest.config.ts`, which needs
+The recorded runs used `--root` on this folder. Without it vitest loads the repository's `vitest.config.ts`, which needs
 the workspace packages built first (`npm run build --workspaces`); this job didn't build them, so a run under that config
 is unproven here. `moved-hashes.test.ts` draws for about 40 s once both binaries are built, and `taste-left.test.ts` takes
 under a second.
 
-`BASE-RUN.txt` is the run on the base and `TWINS-RUN.txt` the run on each twin.
+`BASE-RUN.txt` is the run on the base and `TWINS-RUN.txt` the run on each twin. Both were made before the suite was
+changed to read the records at `5f5791e2d2`; the base run after that change got no grant, so it is still to be made.
