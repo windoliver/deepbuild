@@ -1,25 +1,47 @@
-#5960 acceptance tests at base commit b3b1799ab2, 2026-12-17: NOT RUN. No test of this suite has run anywhere yet, so
-nothing here shows one failing, and no picture from before the change was taken.
+#5960 acceptance tests at base commit b3b1799ab2, with this suite at b55a4a1d36, 2026-12-17, started 15:15:46 PST. Every
+test fails for the expected reason: the base app refuses an input given by step (`at_step`) with "each input is
+{at_ms, event}", so the window plays nothing and prints no report. Each planted run fails the same way, naming its plant.
 
-Neither build the run needs got a grant in its 30 minutes, and nothing is run bare (load averages 63 to 312):
+Run under the machine's test throttle:
+node node_modules/vitest/vitest.mjs run --root tests/acceptance/5960 --no-file-parallelism
 
-scripts/lease npm run build --workspaces                                asked 09:57, ended 10:25
-scripts/lease sh prebuild.sh (deep-show, deep-hook, deep-evidence,
-  deep-drive and deep-app with canvas-fixture, each with cargo)         asked 09:59, ended 10:29
+ ❯ app-shell.test.ts (10 tests | 10 failed) 39854ms
+     × AC1 #5960.5d8bdd57 the fixture game, shown with deep show and played by keys in the app's window from the title to the end of level 2, gives at every step the screen, the focus and the full-state hash of the replica's run on the inputs the window took 17198ms
+     × AC1 #5960.5d8bdd57 a planted app that draws the screens and never loads a level's document fails, naming the level 2296ms
+     × AC2 #5960.e22fcde3 the same journey by a pad and by presses in the window gives the replica's full-state hash at every step of each run, and all three runs write the same entries in the same order 0ms
+     × AC2 #5960.e22fcde3 a planted app that keeps the focused control in the shell's arrays fails, naming the array 1652ms
+     × AC3 #5960.b48be0ad finishing level 1 writes its carry record and level 2 starts with it at step 0 on the replica's hash; after the app is closed and started again level 2 is unlocked, level 1 done, and level 2 takes the stored record at its step 0 1442ms
+     × AC3 #5960.b48be0ad a planted app that keeps the carry record and the profile record in memory loses them on the relaunch and fails, naming each 1916ms
+     × AC4 #5960.aead83c7 a level paused for 600 shell steps and resumed gives at each later level step the hash of a run never paused that took the same inputs at the same level steps 2469ms
+     × AC4 #5960.aead83c7 a planted app that steps the level behind the pause screen fails, naming the first step 2833ms
+     × AC5 #5960.f6e912d8 with eight modal layers open, the activation that would open a ninth writes its entry, changes nothing and is recorded as ui.modal_depth, as in the replica 3687ms
+     × AC5 #5960.f6e912d8 a planted app that opens the ninth modal layer fails, naming the layer 4419ms
+ ❯ shown.test.ts (1 test | 1 failed) 32656ms
+     × AC6 #5960.89747375 the recorded call on exactly this run's pictures of the title, the level select with level 2 unlocked and the pause screen over level 1, made beside the app's picture from before the change, says they look right; without it the run is INCONCLUSIVE 31456ms
 
-INCONCLUSIVE no grant: no build grant came within 30 min
-  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+AC1 by keys, and AC2, which reuses that run, fail on one error:
+Error: deep-app --canvas ended without a report, code 101: thread 'main' (533220441) panicked at crates/deep-app/src/probes/canvas.rs:11:31:
+deep-app --canvas: each input is {at_ms, event}
 
-What did run: node node_modules/typescript/bin/tsc -p tests/acceptance/5960/tsconfig.json, with no error;
-scripts/repo-rules.mjs, "PASS secrets"; scripts/alone-lint.mjs, "PASS alone"; scripts/comment-ratchet.mjs, "PASS comments".
+Each other failure, with the same panic at crates/deep-app/src/probes/canvas.rs:11:31:
+AC1 planted:  Error: deep-app --canvas, planted never-loads-level, ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC2 planted:  Error: deep-app --canvas, planted focus-in-arrays, ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC3:          Error: deep-app --canvas ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC3 planted:  Error: deep-app --canvas, planted records-in-memory, ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC4:          Error: deep-app --canvas ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC4 planted:  Error: deep-app --canvas, planted pause-runs-level-clock, ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC5:          Error: deep-app --canvas ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC5 planted:  Error: deep-app --canvas, planted opens-ninth-layer, ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
+AC6:          Error: deep-app --canvas ended without a report, code 101: … deep-app --canvas: each input is {at_ms, event}
 
-Expected from reading the base, not from a run:
+Each is raised at helpers.ts:78:17, where the app's run ends without a report line.
 
-- crates/deep-app/src/canvas_fixture.rs refuses a scenario whose input gives no at_ms with "each input is {at_ms, event}", so
-  every test that hands the window an input with at_step should fail with "deep-app --canvas ended without a report, code 101: …
-  deep-app --canvas: each input is {at_ms, event}", the planted ones with the plant's name in it.
-- shown.test.ts first captures the opened window with only fields the base has, which should write the picture from before the
-  change to target/evidence/5960/title.png, and then fails on the same refusal.
+ Test Files  2 failed (2)
+      Tests  11 failed (11)
+   Start at  15:15:46
+   Duration  73.48s (tests 100%)
 
-To run at the base: the commands under "Running it" in README.md, in this commit's own tree, which holds no
-implementation. Replace this file with that run's output.
+The picture from before the change: AC6's first app run, which opens the window for 10 s with no input and only fields the
+base has, wrote target/evidence/5960/title.png (git-ignored), sha256
+e546bf43e08ff2d51898a841cc4e5ebf4d3e3f5672984bfb35db0e70ade66a16, read from the file: an empty white panel. AC6 then
+failed on its second app run, which hands the window inputs by step.
