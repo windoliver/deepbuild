@@ -69,8 +69,10 @@ impl Hub<'_> {
                 .ok_or_else(|| json!(format!("the store holds no {sha}, which {path} names")))?;
             put(bytes);
         }
+        let math = deep_canvas_vector::formula::in_document(&presented).then_some(&deep_text::MATH);
         let fonts = deep_text::FACES
             .iter()
+            .chain(math)
             .map(|f| {
                 let bytes = f.bytes().ok_or_else(|| {
                     json!(format!("the font folder holds no verified {}", f.file))

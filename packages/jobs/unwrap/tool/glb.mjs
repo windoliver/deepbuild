@@ -5,7 +5,7 @@ const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const COMPONENT = { 5120: ['getInt8', 1, 127], 5121: ['getUint8', 1, 255], 5122: ['getInt16', 2, 32767], 5123: ['getUint16', 2, 65535], 5125: ['getUint32', 4, 1], 5126: ['getFloat32', 4, 1] };
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const NAMES = { positions: 'POSITION', normals: 'NORMAL', uv0: 'TEXCOORD_0', joints: 'JOINTS_0', weights: 'WEIGHTS_0', uv1: 'TEXCOORD_1', source: '_SOURCE' };
-const NODE_FIELDS = ['name', 'children', 'matrix', 'translation', 'rotation', 'scale'];
+const NODE_FIELDS = ['name', 'children', 'matrix', 'translation', 'rotation', 'scale', 'skin'];
 
 export class Refused extends Error {}
 
@@ -122,7 +122,7 @@ export function writeGlb(json, bin) {
   return Buffer.concat([head, ...chunk(JSON_CHUNK, text), ...(data.length ? chunk(BIN_CHUNK, data) : [])]);
 }
 
-export function writePlaced(json, items, primitives, groups) {
+export function writePlaced(json, items, primitives, groups, bin = Buffer.alloc(0)) {
   const bufferViews = [];
   const accessors = [];
   const parts = [];
@@ -136,8 +136,19 @@ export function writePlaced(json, items, primitives, groups) {
     return accessors.length - 1;
   };
   const floats = (values) => Buffer.from(Float32Array.from(values).buffer);
-  const meshes = groups.map((byPrimitive) => ({
+  const views = new Map();
+  const viewOf = (i) => {
+    if (!views.has(i)) {
+      const v = json.bufferViews[i];
+      add(bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength), {}, v.target, v.byteStride);
+      accessors.pop();
+      views.set(i, bufferViews.length - 1);
+    }
+    return views.get(i);
+  };
+  const meshes = groups.map((byPrimitive, k) => ({
     primitives: byPrimitive.map((g, q) => {
+      const material = json.meshes?.[items[k]?.mesh]?.primitives?.[q]?.material;
       const count = g.source.length;
       const attributes = {};
       for (const [name, a] of Object.entries(primitives[q].attributes)) {
@@ -156,7 +167,7 @@ export function writePlaced(json, items, primitives, groups) {
       attributes.TEXCOORD_1 = add(floats(g.uv1.flat()), { componentType: 5126, count, type: 'VEC2' }, 34962);
       attributes._SOURCE = add(floats(g.source), { componentType: 5126, count, type: 'SCALAR' }, 34962);
       const indices = add(Buffer.from(Uint32Array.from(g.faces.flat()).buffer), { componentType: 5125, count: g.faces.length * 3, type: 'SCALAR' }, 34963);
-      return { attributes, indices, mode: 4 };
+      return { attributes, indices, mode: 4, ...(material !== undefined ? { material } : {}) };
     }),
   }));
   const placed = new Map(items.map((item, k) => [item.node, k]));
@@ -164,11 +175,25 @@ export function writePlaced(json, items, primitives, groups) {
     const kept = Object.fromEntries(NODE_FIELDS.filter((f) => n[f] !== undefined).map((f) => [f, n[f]]));
     return placed.has(i) ? { ...kept, mesh: placed.get(i) } : kept;
   });
+  const kept = {
+    ...(json.materials ? { materials: json.materials } : {}),
+    ...(json.textures ? { textures: json.textures } : {}),
+    ...(json.samplers ? { samplers: json.samplers } : {}),
+    ...(json.images ? { images: json.images.map((im) => (im.bufferView === undefined ? im : { ...im, bufferView: viewOf(im.bufferView) })) } : {}),
+    ...(json.skins ? {
+      skins: json.skins.map((s) => {
+        if (s.inverseBindMatrices === undefined) return s;
+        const a = json.accessors[s.inverseBindMatrices];
+        accessors.push({ ...a, bufferView: viewOf(a.bufferView) });
+        return { ...s, inverseBindMatrices: accessors.length - 1 };
+      }),
+    } : {}),
+  };
   const out = {
     asset: { version: '2.0' },
     ...(json.scene !== undefined ? { scene: json.scene } : {}),
     ...(json.scenes ? { scenes: json.scenes.map(({ name, nodes: roots }) => ({ name, nodes: roots })) } : {}),
-    nodes, meshes, accessors, bufferViews, buffers: [{ byteLength: length }],
+    nodes, meshes, ...kept, accessors, bufferViews, buffers: [{ byteLength: length }],
   };
   return writeGlb(out, Buffer.concat(parts));
 }

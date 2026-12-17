@@ -27,6 +27,7 @@ export interface JobKind {
   pick?: { pictures: string[]; beside?: Record<string, string>; when?: string; question: string };
   candidates?: string;
   images?: { dir: string; entry: string };
+  expand?: boolean;
 }
 export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
@@ -177,6 +178,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
   if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
+  if (k.expand !== undefined && typeof k.expand !== 'boolean') throw Error(`the job kind ${kind}'s expand is true for a kind whose tool first plans the jobs its inputs come from`);
   const images = k.images as { dir?: unknown; entry?: unknown } | undefined;
   if (images !== undefined && !(isPlain(images) && [images.dir, images.entry].every((p) => typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')))) throw Error(`the job kind ${kind}'s images names the files that turn a registered image model's pictures into its outputs, as {dir, entry} inside its package`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);

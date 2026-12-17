@@ -29,6 +29,7 @@ uint32_t *unwrap(uint32_t items, uint32_t vertexCount, const float *positions, u
   pack.texelsPerUnit = texelsPerUnit;
   pack.padding = padding;
   pack.rotateCharts = false;
+  pack.bruteForce = true;
   pack.rotateChartsToAxis = rotate != 0;
   xatlas::Generate(atlas, chart, pack);
   size_t words = 3;

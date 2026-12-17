@@ -2850,6 +2850,10 @@
           "spec": "* path=../deep-math-layout",
           "why": "Issue #4378: a vector item's live formula typeset in the canvas from its parts' LaTeX at its channel- and driver-bound values, as placed glyphs and rules, with no job."
         },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #5813: the math face read from the font folder and checked by its SHA-256 (ADR 0069), not compiled into every binary and player."
+        },
         "roxmltree": {
           "spec": "^0.20",
           "why": "Issue #398: the SVG's XML read once, refusing a DTD; no float math (lint/canvas/crates.json). Issue #4980: 0.20, the one version in the lockfile."
@@ -3387,6 +3391,22 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-game-check/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #936: geometry.shading's own UV, hidden-face and island readings, built to wasm for the asset.game check."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #936: physics.agree on a prop's static shape, linked whole so its own WebAssembly calls ship in game.wasm."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #936: the check's calls in and the readings out, as JSON. Already in the workspace tree."
         }
       }
     },
