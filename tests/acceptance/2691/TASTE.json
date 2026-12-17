@@ -2,12 +2,12 @@
   "issue": 2691,
   "criterion": "#2691.bf51397a",
   "verdict": "looks_right",
-  "who": "the session's agent, on the owner's delegation",
-  "when": "2026-11-21T02:58:50Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-17T05:37:43Z",
   "screenshots": {
     "lake-merge-base.png": "26568c3046cbfbac574ac46cc21ccaf47cfa4ff9faf1b6d2cc51329bafea6316",
-    "lake-change.png": "268f076c9a292fbc83c12183535a14a9ce90477a360169ce2467263efb97a9f0"
+    "lake-change.png": "e4982a03d63a493d72cd7c5f500c343d3fb79e0be38c996d5f08bbb6d2e34b8d"
   },
-  "note": "Both pictures were shown to the owner in the session and in PR #2885. The owner then asked the session to close the gaps so the issue can close, and gave no visual assessment of their own. The agent's reading: at the whole frame the two are alike; at full size the reflected windows and battlements are softer on the change, with nothing misplaced and no artifact. The owner may overturn this call.",
-  "maker": {"agent":{"model":null,"session":null}}
+  "note": "Judged on main at 6926c9064c against the merge base's picture and the Nov 21 one. At the whole frame the two are alike. At 4x the reflected windows and battlements are softer than the merge base's, as on Nov 21, with nothing misplaced. Against Nov 21, 2.6% of pixels moved, nearly all by 1 code value of 255; the rest is a faint sun-shadow line beside the windows and tower corners, in the castle and its reflection alike. That line is the sun's shadow, not the reflection's size.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": "859c07b4-b393-4568-bb2c-21fe04b5768a"}}
 }

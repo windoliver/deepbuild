@@ -1,0 +1,129 @@
+Base commit 2d0c875754, Node v22.22.1
+$ node --test 'tests/acceptance/3456/*.test.mjs'
+✖ #3456.8da3b67b docs/adr/0001 states under Decisions that a comment saying what a name means goes, the name, the type and a test carrying the meaning, and has no Open section (3.243625ms)
+✖ #3456.cfe6557b the comment pass's written steps give the ruling's answer for mb, needed? and blanked: the comment goes, and the name, the type or a test carries it (1.757ms)
+✔ #3456.0be35b6e the lint lane fails a planted ts file whose one comment is a doc comment giving a field's unit, naming the file, and passes it with the comment gone (1151.0985ms)
+✔ #3456.0be35b6e the lint lane fails a planted rust file whose one comment is a doc comment giving a field's unit, naming the file, and passes it with the comment gone (1107.10075ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2451.695917
+
+✖ failing tests:
+
+test at tests/acceptance/3456/docs.test.mjs:7:1
+✖ #3456.8da3b67b docs/adr/0001 states under Decisions that a comment saying what a name means goes, the name, the type and a test carrying the meaning, and has no Open section (3.243625ms)
+  AssertionError [ERR_ASSERTION]: docs/adr/0001-code-carries-no-comments.md still has an Open section
+  + actual - expected
+  
+  + [
+  +   '## Open'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3456/docs.test.mjs:10:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ '## Open' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3456/docs.test.mjs:29:1
+✖ #3456.cfe6557b the comment pass's written steps give the ruling's answer for mb, needed? and blanked: the comment goes, and the name, the type or a test carries it (1.757ms)
+  AssertionError [ERR_ASSERTION]: .claude/skills/comment-pass/SKILL.md still leaves a comment that says what a name means where it is
+  + actual - expected
+  
+  + [
+  +   '| says only what a name means: a unit, a default, an invariant | leave it, until #3456 is ruled |'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/3456/docs.test.mjs:33:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ '| says only what a name means: a unit, a default, an invariant | leave it, until #3456 is ruled |' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1
+
+Twin doc-comments-stay (tests/acceptance/3456/twins/doc-comments-stay/lines.json) laid over the base: scripts/comment-ratchet.mjs keeps a doc comment (///, //!, /**) uncounted, as the ruling's 'they stay' choice would. Run in a copy holding the base's scripts/ with the twin's edit, this suite and a link to node_modules, written as <twin>.
+$ node --test 'tests/acceptance/3456/lint.test.mjs'
+✖ #3456.0be35b6e the lint lane fails a planted ts file whose one comment is a doc comment giving a field's unit, naming the file, and passes it with the comment gone (821.070667ms)
+✖ #3456.0be35b6e the lint lane fails a planted rust file whose one comment is a doc comment giving a field's unit, naming the file, and passes it with the comment gone (778.367583ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1632.912708
+
+✖ failing tests:
+
+test at tests/acceptance/3456/lint.test.mjs:5:3
+✖ #3456.0be35b6e the lint lane fails a planted ts file whose one comment is a doc comment giving a field's unit, naming the file, and passes it with the comment gone (821.070667ms)
+  AssertionError [ERR_ASSERTION]: no FAIL line naming packages/fixture/src/slot.ts (packages/fixture/src/slot.ts, new since the merge base, whose one comment is a doc comment on the field mb giving its unit, MB; the ruling: such a comment goes)
+  exit 0
+  stdout:
+  PASS comments: 2 hand-written source files, 1 of them listed with 1 comment line in all, each at its ceiling
+  
+  stderr:
+  
+      at assertFailsNaming (file://<twin>/tests/acceptance/3456/helpers.mjs:45:10)
+      at TestContext.<anonymous> (file://<twin>/tests/acceptance/3456/lint.test.mjs:11:5)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3456/lint.test.mjs:5:3
+✖ #3456.0be35b6e the lint lane fails a planted rust file whose one comment is a doc comment giving a field's unit, naming the file, and passes it with the comment gone (778.367583ms)
+  AssertionError [ERR_ASSERTION]: no FAIL line naming crates/fixture/src/slot.rs (crates/fixture/src/slot.rs, new since the merge base, whose one comment is a doc comment on the field mb giving its unit, MB; the ruling: such a comment goes)
+  exit 0
+  stdout:
+  PASS comments: 2 hand-written source files, 1 of them listed with 1 comment line in all, each at its ceiling
+  
+  stderr:
+  
+      at assertFailsNaming (file://<twin>/tests/acceptance/3456/helpers.mjs:45:10)
+      at TestContext.<anonymous> (file://<twin>/tests/acceptance/3456/lint.test.mjs:11:5)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1

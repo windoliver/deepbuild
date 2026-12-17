@@ -1126,6 +1126,16 @@ impl Hub<'_> {
         for (_, text) in deep_text::LICENSES {
             files.put(text.as_bytes().to_vec(), Some("txt"), Map::new());
         }
+        if deep_canvas_vector::formula::in_document(doc) {
+            let math = &deep_text::MATH;
+            let whole = math.bytes().ok_or_else(
+                || json!({"outcome": "failed", "code": "font_refused", "file": math.file}),
+            )?;
+            let (_, sha) = files.put(whole.to_vec(), Some("otf"), Map::new());
+            fonts.push(json!({"file": math.file, "sha256": sha}));
+            let license = deep_text::MATH_LICENSE.1.as_bytes().to_vec();
+            files.put(license, Some("txt"), Map::new());
+        }
         // #2892: each file as the bundle stores it; the index lists each by its stored name with what
         // it inflates to, and the page keys it by the SHA-256 the document names it by.
         // Planted (#2892 AC4): the player stored as it is.

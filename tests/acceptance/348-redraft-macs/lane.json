@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts runs benchmarks/extension-host.mjs seven times, one of them a warm-up, and judges five runs' load and per-event times by scripts/benchmark.mjs judgeLimit on the cores left idle over each run, so another suite beside it would take the cores it times", "timed": ["budgets.test.ts"] }
