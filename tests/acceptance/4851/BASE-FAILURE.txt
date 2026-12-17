@@ -1,0 +1,163 @@
+# #4851 acceptance suite, run blind at the base 9df3de1ee4 on 2026-12-16
+
+## The suite at the base
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test --test-reporter=spec tests/acceptance/4851/
+(granted after about 5 minutes in line; exit 1)
+
+✖ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (2.311958ms)
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.403375ms)
+✔ a planted record whose gpui-base reading is within 4 ms, read on a reference Mac at nominal thermal state beside #1477's gpui-component reading, meets both criteria (1.048708ms)
+✔ a planted record whose gpui-base reading misses 4 ms, saying so and naming deep-app's TableView instead, meets both criteria (0.147125ms)
+✔ AC1 twin: a gpui-base reading taken at thermal state fair, or #1477's gpui-component reading relabelled as gpui-base's, fails AC1 (0.2665ms)
+ℹ INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"
+ℹ INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+INCONCLUSIVE: arms.kit was read at a load of 29.94091796875 to 30.2470703125, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+FAIL: arms.kit.raw is the gpui-component reading itself, relabelled, not a reading of gpui-base's Table
+✔ AC2 twin: a gpui-base reading 4.48 ms net of the blank arm whose record calls it within 4 ms and names no list instead fails AC2 (0.233167ms)
+ℹ FAIL: arms.kit.misses_4ms is false, but its p99 net of the blank arm is 4.480 ms, so it misses #1477's 4 ms
+FAIL: the gpui-base table misses 4 ms (p99 4.480 ms net of the blank arm), and arms.kit.instead is null: it names no list the app uses instead
+ℹ FAIL: arms.kit.misses_4ms is false, but its p99 net of the blank arm is 4.480 ms, so it misses #1477's 4 ms
+FAIL: the gpui-base table misses 4 ms (p99 4.480 ms net of the blank arm), and arms.kit.instead is null: it names no list the app uses instead
+ℹ tests 6
+ℹ suites 0
+ℹ pass 4
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 109.839791
+
+✖ failing tests:
+
+test at tests/acceptance/4851/record.test.mjs:7:1
+✖ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (2.311958ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+  INCONCLUSIVE: arms.kit was read at a load of 29.94091796875 to 30.2470703125, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+  FAIL: arms.kit.table is null: it doesn't say the reading timed gpui-base's Table
+  FAIL: the record holds no arms["kit-gpui-component"], #1477's gpui-component reading, beside arms.kit
+  
+  
+
+test at tests/acceptance/4851/record.test.mjs:11:1
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.403375ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the gpui-base table can't be judged against #1477's 4 ms
+  INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+  INCONCLUSIVE: arms.kit was read at a load of 29.94091796875 to 30.2470703125, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+  FAIL: arms.kit.table is null: it doesn't say the reading timed gpui-base's Table
+  INCONCLUSIVE: arms.blank: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+  INCONCLUSIVE: arms.blank was read at a load of 31.10986328125 to 29.94091796875, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+  
+  
+
+Both record tests fail for the expected reasons: arms.kit is still #1477's gpui-component reading (read on battery at a
+load of about 30 on a 12-core Mac15,7, with no table), there is no arms["kit-gpui-component"] beside it, and AC2 is
+BLOCKED because there is no gpui-base reading on a reference Mac to judge against 4 ms. The four twins.test.mjs tests
+pass: the planted right records meet both criteria, and each planted wrong record fails its criterion for its reason.
+
+## record.test.mjs on each planted record, placed as docs/spikes/1477/record.json in a scratch tree
+
+$ node scripts/throttle.mjs test --wait 30 -- sh -c 'for d in ac1-thermal-fair ac1-relabelled ac2-miss-unsaid right-within right-miss-said; do …; node --test <tmp>/blind-4851/trees/$d/tests/acceptance/4851/record.test.mjs; done'
+
+== ac1-thermal-fair
+✖ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (2.510459ms)
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.390792ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.973875
+
+✖ failing tests:
+
+test at <tmp>/blind-4851/trees/ac1-thermal-fair/tests/acceptance/4851/record.test.mjs:7:1
+✖ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (2.510459ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"
+  
+  
+
+test at <tmp>/blind-4851/trees/ac1-thermal-fair/tests/acceptance/4851/record.test.mjs:11:1
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.390792ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the gpui-base table can't be judged against #1477's 4 ms
+  INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"
+  
+  
+
+== ac1-relabelled
+✖ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (1.969917ms)
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.45125ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 131.157083
+
+✖ failing tests:
+
+test at <tmp>/blind-4851/trees/ac1-relabelled/tests/acceptance/4851/record.test.mjs:7:1
+✖ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (1.969917ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+  INCONCLUSIVE: arms.kit was read at a load of 29.94091796875 to 30.2470703125, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+  FAIL: arms.kit.raw is the gpui-component reading itself, relabelled, not a reading of gpui-base's Table
+  
+  
+
+test at <tmp>/blind-4851/trees/ac1-relabelled/tests/acceptance/4851/record.test.mjs:11:1
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.45125ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the gpui-base table can't be judged against #1477's 4 ms
+  INCONCLUSIVE: arms.kit: this machine (model is "Mac15,7", chip is "Apple M3 Pro", memoryBytes is 38654705664) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"
+  INCONCLUSIVE: arms.kit was read at a load of 29.94091796875 to 30.2470703125, not below the 12 cores of Mac15,7 (M3 Pro, 36 GB): loaded, so no budget result
+  
+  
+
+== ac2-miss-unsaid
+✔ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (1.205875ms)
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (1.45675ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.418833
+
+✖ failing tests:
+
+test at <tmp>/blind-4851/trees/ac2-miss-unsaid/tests/acceptance/4851/record.test.mjs:11:1
+✖ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (1.45675ms)
+  AssertionError [ERR_ASSERTION]: FAIL: arms.kit.misses_4ms is false, but its p99 net of the blank arm is 4.480 ms, so it misses #1477's 4 ms
+  FAIL: the gpui-base table misses 4 ms (p99 4.480 ms net of the blank arm), and arms.kit.instead is null: it names no list the app uses instead
+  
+  
+
+== right-within
+✔ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (1.812958ms)
+✔ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.5685ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.410291
+
+== right-miss-said
+✔ #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms["kit-gpui-component"], each table naming the one it timed (2.286208ms)
+✔ #4851.b4de82f3 AC2: when the gpui-base table's p99 net of the blank arm misses #1477's 4 ms, the record says so in arms.kit.misses_4ms and names the list the app uses instead in arms.kit.instead (0.27925ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 126.571209
+

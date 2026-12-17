@@ -190,6 +190,7 @@ impl Dofer {
 
     /// This frame's parameters: `dof` through `camera` on a frame of `size`, with the output's
     /// `exposure` scale saying what counts as a bright point.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         device: &Device,

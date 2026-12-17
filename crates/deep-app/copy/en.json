@@ -254,7 +254,7 @@
     "one": "Approve: runs {0} step · {2} can't be undone",
     "other": "Approve: runs {1} of {0} steps · {2} can't be undone"
   },
-  "kinds.attempts": "starts another attempt",
+  "kinds.attempts": "starts the task again",
   "kinds.changed_since": "changed since {0}: now at {1}",
   "kinds.check_running": "{0} running",
   "kinds.check_still_running": "{0}, still running",

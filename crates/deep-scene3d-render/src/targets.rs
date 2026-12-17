@@ -104,7 +104,7 @@ pub enum EmissionFrame {
     /// Every opaque solid's emission where its depth shows, under the frame's bind groups.
     Draws {
         pipe: wgpu::RenderPipeline,
-        binds: [wgpu::BindGroup; 3],
+        binds: [wgpu::BindGroup; 2],
         draws: Vec<EmissionDraw>,
         shown: wgpu::BindGroup,
     },
@@ -155,16 +155,10 @@ impl Core {
                     count: None,
                 }],
             });
-            let [frame, lights, ao, maps] = groups;
+            let [frame, lights, _, maps] = groups;
             let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("scene3d.shown"),
-                bind_group_layouts: &[
-                    Some(frame),
-                    Some(lights),
-                    Some(ao),
-                    Some(maps),
-                    Some(&depth),
-                ],
+                bind_group_layouts: &[Some(frame), Some(lights), Some(&depth), Some(maps)],
                 immediate_size: 0,
             });
             (depth, layout)
@@ -276,7 +270,7 @@ impl Core {
         device: &Device,
         module: &wgpu::ShaderModule,
         (groups, depth): (&[wgpu::BindGroupLayout; 4], &wgpu::TextureView),
-        binds: [wgpu::BindGroup; 3],
+        binds: [wgpu::BindGroup; 2],
         draws: Vec<EmissionDraw>,
         threshold_of: Option<&wgpu::TextureView>,
     ) -> Option<EmissionFrame> {
@@ -356,7 +350,6 @@ impl Core {
 pub struct NormalFrame {
     pub pipe: wgpu::RenderPipeline,
     pub binds: [wgpu::BindGroup; 4],
-    pub shown: wgpu::BindGroup,
     pub instances: wgpu::Buffer,
     /// Each solid's vertices, indices and index count, at its instance.
     pub draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32)>,
@@ -428,7 +421,6 @@ impl NormalFrame {
         for (i, b) in self.binds.iter().enumerate() {
             pass.set_bind_group(i as u32, b, &[]);
         }
-        pass.set_bind_group(4, &self.shown, &[]);
         pass.set_vertex_buffer(1, self.instances.slice(..));
         for (k, (vertices, indices, count)) in self.draws.iter().enumerate() {
             pass.set_vertex_buffer(0, vertices.slice(..));
@@ -486,7 +478,7 @@ impl EmissionFrame {
                 for (i, b) in binds.iter().enumerate() {
                     pass.set_bind_group(i as u32, b, &[]);
                 }
-                pass.set_bind_group(4, shown, &[]);
+                pass.set_bind_group(2, shown, &[]);
                 for (vertices, indices, count, instances, len, maps) in draws {
                     pass.set_bind_group(3, maps, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
