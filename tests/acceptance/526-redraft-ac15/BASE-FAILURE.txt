@@ -1,12 +1,13 @@
+
  RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-526-24cc84/blind-ac15/tests/acceptance/526-redraft-ac15
 
- ❯ ac15-taste.test.ts (2 tests | 1 failed) 2514ms
+ ❯ ac15-taste.test.ts (2 tests | 1 failed) 4891ms
    ❯ AC15 #526.f9e932b6 a person walks past: the screenshots, the recording and the one taste call on them (2)
-     × AC15 #526.f9e932b6 the run writes the walk at four points of a cycle and a recording of two whole cycles from the renderer's own output, and the owner's recorded call on exactly those says they look right 1277ms
+     × AC15 #526.f9e932b6 the run writes the walk at four points of a cycle and a recording of the person crossing the whole frame from the renderer's own output, and the owner's recorded call on exactly those says they look right 2093ms
 
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
- FAIL  ac15-taste.test.ts > AC15 #526.f9e932b6 a person walks past: the screenshots, the recording and the one taste call on them > AC15 #526.f9e932b6 the run writes the walk at four points of a cycle and a recording of two whole cycles from the renderer's own output, and the owner's recorded call on exactly those says they look right
+ FAIL  ac15-taste.test.ts > AC15 #526.f9e932b6 a person walks past: the screenshots, the recording and the one taste call on them > AC15 #526.f9e932b6 the run writes the walk at four points of a cycle and a recording of the person crossing the whole frame from the renderer's own output, and the owner's recorded call on exactly those says they look right
 AssertionError: the walk was drawn, not refused: {"code":"bad_time","reason":"clips/walk/span"}: expected 'bad_time' to be undefined
 
 - Expected:
@@ -22,14 +23,14 @@ undefined
        |                                                                                   ^
     100|   return arr(reply['frames'], `${what}: frames`).map((f, i) => obj(f, …
     101| }
- ❯ ac15-taste.test.ts:81:20
+ ❯ ac15-taste.test.ts:85:20
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
 
 
  Test Files  1 failed (1)
       Tests  1 failed | 1 passed (2)
-   Start at  01:58:41
-   Duration  2.83s (tests 93%, transform 4%, import 3%)
+   Start at  13:55:52
+   Duration  9.98s (tests 50%, import 48%, transform 2%)
 
 exit 1
