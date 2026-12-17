@@ -19,6 +19,16 @@ The fault is the fixture's motion data, which no renderer can draw as a natural 
 
 One blind job wrote this folder from the issue, the design, the base with the first draft, and a brief naming the faults above. Its gait test holds the clip's own f64 pose to a person's walk, so a figure with those faults fails before any picture is judged.
 
-It passes 2 of 2 on the work, on the Mac17,10 on 2026-12-17, with the call in this folder's `TASTE.json`.
+### Second round
+
+The session called the redraft's first figure "looks right". The owner saw it and wrote "still wierd... pelaese deep rearch web and make the ifx", and the session withdrew the call. Measured against people, that figure was wrong where its own test could not see:
+
+- At 56% of the cycle the rear foot was pitched 48° against people's 32°, and at 64% its ankle was at −25° against −13°.
+- Its knee was still 9° bent just before landing, where people are straight.
+- Its arms were mirror-image sine waves, and its body had no shoulders, with two-colour trousers and sleeves.
+
+The same blind job then rebuilt the figure, its clip and its gait test from measured data, which `gait.json` credits: the mean leg and pelvis angles of 24 adults, and the arms and trunk of a motion-captured walk. The test now holds each leg within 7° of the measured mean at every point of the cycle and 4° by root mean square, and the arms within 6° of the capture. Run on the first figure, it finds 36 faults (README).
+
+A reviewer who knew nothing of the work watched the new walk and judged that an ordinary viewer would not call it weird. Its one complaint visible at normal speed, arms reaching further forward than back, was fixed before the pictures in `TASTE.json` were drawn.
 
 There is one redraft, not two: the owner's words above ask for it, and the PR's merge gives the approval (#3850). `scripts/known-failures.json` lists the first draft as retired.
