@@ -1231,6 +1231,7 @@ mod tests {
 
     fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
         let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this probe, made once a call
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
         let sha = sha256_hex(&bytes);

@@ -74,7 +74,7 @@ fn turned_roll(pose: &Pose) -> f64 {
         return 0.0;
     };
     let (right, level) = screen_basis(pose.basis().2);
-    (-dot(up, right)).atan2(dot(up, level)).to_degrees()
+    deep_canvas::ops::atan2(-dot(up, right), dot(up, level)).to_degrees()
 }
 
 pub fn posed(form: &mut Value, pose: &Pose) {
