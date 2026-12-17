@@ -1,0 +1,36 @@
+Issue #5364's blind suite at the base dd5bb7de3a, on the Linux build machine (12 cores), Dec 16, 2026.
+
+The blind job wrote the suite. Its base run was approved (b5364b) but never started, so the implementing session ran it
+in its unit i5364d, as below. Nothing in this folder changed for the run.
+
+The base lacks the three [[test]] entries (README: Wiring). For this run three untracked one-line files in
+crates/deep-logic/tests/ include!-d fuel.rs, reading.rs and chains.rs; they were deleted afterwards.
+
+Build: scripts/lease cargo test -j 2 --locked -p deep-logic --test acceptance_5364_fuel --test acceptance_5364_reading
+--test acceptance_5364_chains --no-run (CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, a target directory shared
+with another worktree at the same Cargo.lock). It finished in 3m 29s, at 22:11 UTC, 1-minute load 18.2. All three
+files compiled with no warning.
+
+Runs: node scripts/throttle.mjs test --wait 90 -- cargo test --locked -p deep-logic --test <file> -- --nocapture,
+one file at a time, 22:11 UTC, 1-minute load 18.2 to 18.3.
+
+fuel.rs: FAILED, both tests, for the expected reasons.
+
+    the benchmark holds instructions ADR 0094 or 0095 charge: f64.mul, f64.add, f64.sqrt, f64.div
+    the benchmark's fuel a step changes with the units: [("the units the checkout gives", 9300007),
+      ("every scalar float instruction at 1 unit", 5900007), ("every vector float lane instruction at 2 units",
+      9300007), ("both", 5900007)]
+    the record is the metering benchmark's reading, so it holds the fuel a step of the benchmark (9300007) and of
+      its twin (100) spend now: "Mac17,10"'s reading holds fuel {"bench":4800007,"twin":47}
+
+reading.rs: INCONCLUSIVE, as it must off a reference Mac.
+
+    INCONCLUSIVE: #5364.f78194e1: read on a linux machine, not a Mac, which is not a reference Mac the record holds
+    a reading of; this is not a pass
+    the metering benchmark reads 0.2877 ns a fuel unit in the app, the median of 5 readings at fuel [9300007, 100]
+
+chains.rs: INCONCLUSIVE, as it must off a reference Mac. It read 76 chains against the record's 0.25; the slowest
+were f64.div 0.393, f32x4.nearest 0.381 and f32x4.div 0.372 ns a fuel unit.
+
+    INCONCLUSIVE: #5364.fbfc22d0: read on a linux machine, not a Mac, which is not a reference Mac the record holds
+    a reading of (Mac17,10); this is not a pass

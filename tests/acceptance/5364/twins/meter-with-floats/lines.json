@@ -1,0 +1,30 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "pub fn meter() -> [Value; 2] {"
+      ],
+      "wrong": [
+        "pub fn meter() -> [Value; 2] {",
+        "    const METER_WITH_FLOATS: &str = r#\"(module (memory (export \"memory\") 32 32)",
+        "  (global (export \"reads_at\") i32 (i32.const 0)) (global (export \"writes_at\") i32 (i32.const 1024))",
+        "  (func (export \"init\") (param i64))",
+        "  (func (export \"step\") (param i64) (local $n i32) (local $p i32) (local $q i64) (local $x f64)",
+        "    (local.set $n (i32.const ITER)) (local.set $x (f64.const 2))",
+        "    (loop $l",
+        "      (local.set $q (i64.add (i64.add (i64.mul (local.get $q) (i64.const 6364136223846793005))",
+        "        (i64.load (local.get $p))) (i64.const 1442695040888963407)))",
+        "      (local.set $x (f64.div (f64.sqrt (f64.add (f64.mul (local.get $x) (local.get $x))",
+        "        (f64.convert_i64_u (i64.div_u (local.get $q)",
+        "          (i64.or (i64.shr_u (local.get $q) (i64.const 60)) (i64.const 3))))))",
+        "        (f64.const 1.0000001)))",
+        "      (i64.store (local.tee $p (i32.and (i32.wrap_i64 (i64.shr_u",
+        "        (i64.reinterpret_f64 (local.get $x)) (i64.const 8))) (i32.const 0x1ffff8))) (local.get $q))",
+        "      (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))))\"#;",
+        "    if true {",
+        "        return [100_000u32, 1].map(|n| calibration(&METER_WITH_FLOATS.replace(\"ITER\", &n.to_string()), 10_000_000));",
+        "    }"
+      ]
+    }
+  ]
+}
