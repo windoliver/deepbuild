@@ -5,7 +5,7 @@ The real names DeepBuild's design and code use for the work an agent does for yo
 - Canvas words: the canvas reference, under [One word per idea](docs/canvas-primitives.md#one-word-per-idea).
 - The state words a person sees: the technical design, under [States people see](docs/technical-design.md#states-people-see).
 - The plain words on the page, the card and notices: [contracts/plain-words.json](contracts/plain-words.json).
-- The window's words for person-facing and plug-in-facing docs: window, list, row, page, card and box, with the words they never say, in [contracts/window-words.json](contracts/window-words.json), checked by `node scripts/word-list.mjs`.
+- The words person-facing and extension-facing docs never say for the window's page, and the word to say instead: [contracts/window-words.json](contracts/window-words.json), checked by `node scripts/word-list.mjs`.
 
 ## Language
 

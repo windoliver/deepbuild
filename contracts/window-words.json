@@ -1,10 +1,10 @@
 {
   "docs": {
     "person-facing": ["README.md"],
-    "plug-in-facing": ["docs/extension-guide.md"]
+    "extension-facing": ["docs/extension-guide.md"]
   },
   "words": [
-    { "never": "surface", "say": "page", "in": ["person-facing", "plug-in-facing"] },
+    { "never": "surface", "say": "page", "in": ["person-facing", "extension-facing"] },
     { "never": "slot", "say": "page", "in": ["person-facing"] }
   ]
 }
