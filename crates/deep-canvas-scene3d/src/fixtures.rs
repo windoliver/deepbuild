@@ -4,11 +4,12 @@
 //! pure function of its params and t: a pre-skin per time, a bake read at t, a frame by t.
 
 use deep_canvas::ops;
-use serde_json::Value;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::geom::{Mesh, V3};
 use crate::scene::Refused;
+use crate::spec::{item, p, Spec, G, PAINT, S};
 
 const FLICKS: i128 = deep_canvas::camera::FLICKS_PER_SECOND as i128;
 
@@ -446,6 +447,54 @@ impl World {
             .zip(b)
             .map(|((p, _), (q, _))| [0, 1, 2].map(|i| p[i] + (q[i] - p[i]) * f))
             .collect()
+    }
+}
+
+pub(crate) fn world_spec() -> Spec {
+    let ball = |radius: f64| json!({"ball": {"radius": radius, "pos": [0, 1, 0]}});
+    let param =
+        |name, form, class, from: Value, to: Value| p(name, form, "", Value::Null, class, from, to);
+    let poke = json!([{"step": 5, "kind": "poke", "target": "ball", "data": {"push": [1, 0, 0]}}]);
+    Spec {
+        kind: "fixture.world@1",
+        module: "scene3d",
+        params: vec![
+            param("step_hz", "Hz", G, json!(60), json!(120)),
+            param("span", "s | time", G, json!("1s"), json!("2s")),
+            param("gravity", "number (m/s²)", G, json!(-9.81), json!(-5)),
+            param("floor", "m", G, json!(0), json!(0.5)),
+            param("restitution", "f32", G, json!(0.5), json!(0.8)),
+            param(
+                "bodies",
+                "{ID → {radius: m, pos: [x, y, z], vel: [x, y, z], density: f32}}",
+                G,
+                ball(0.2),
+                ball(0.3),
+            ),
+            param(
+                "buoyancy",
+                "{level: m, density: f32}",
+                G,
+                Value::Null,
+                json!({"level": 0.5, "density": 1000}),
+            ),
+            param(
+                "inputs",
+                "[{step: u32, kind: poke, target: ID, data: {push: [x, y, z]}}]",
+                G,
+                json!([]),
+                poke,
+            ),
+            param(
+                "paint",
+                PAINT,
+                S,
+                json!({"fill": {"role": "accent"}}),
+                json!({"fill": {"role": "muted"}}),
+            ),
+        ],
+        reads: None,
+        fixture: json!({"it": item("fixture.world@1", json!({"bodies": ball(0.2), "span": "1s"}))}),
     }
 }
 

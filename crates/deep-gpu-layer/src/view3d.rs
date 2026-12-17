@@ -10,6 +10,7 @@
 mod budget_notices;
 mod history;
 mod pixels;
+mod read_back;
 mod views;
 
 use std::collections::BTreeMap;
@@ -201,22 +202,7 @@ pub(crate) fn play(
     let mut strokes = false;
     // Held slots, each with the frame whose present releases it.
     let mut held: Vec<(u64, usize)> = Vec::new();
-    let wants_targets = [
-        "linear",
-        "ids",
-        "pre_tone",
-        "pre_curve",
-        "backdrop",
-        "depth",
-        "reflection",
-        "foam",
-        "normal",
-        "coc",
-        "checks",
-        "velocity",
-    ]
-    .iter()
-    .any(|t| args.targets.contains(*t))
+    let wants_targets = read_back::TARGETS.iter().any(|t| args.targets.contains(*t))
         || !app.relation_reads.is_empty();
     // The bloom's lens dirt (#418): a PNG the assets name, its red channel ÷ 255, or seeded, made
     // once for the whole call; and as the `dirt` target, sampled at each pixel of the frame.
@@ -564,6 +550,7 @@ pub(crate) fn play(
             scene.read_foam = args.targets.contains("foam");
             // #968: the water's shaded normal, read back as the `normal` target.
             scene.read_normal = args.targets.contains("normal");
+            scene.read_reflection_hit = args.targets.contains("reflection_hit");
             let shore = (args.shore)
                 .then(|| {
                     let w = scene.water.as_ref()?;

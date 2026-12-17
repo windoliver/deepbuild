@@ -267,6 +267,7 @@ const usage = [
   'deep rules session <session> [--json]   the set of rules a session runs under',
   'deep undo staged:<id> | sync:<id>   a destructive command\'s run put back from the copy staged before it, or an Agents page sync put back where you haven\'t edited a file since',
   'deep undo ask:<id> | decision:<id>   a defaulted ask opened again or your held yes withdrawn, or a rejection or kept lesson overruled *',
+  'deep undo learned --since <time>   every learned change in force since then rolled back, newest first, nothing deleted',
   'deep mcp-exec <name>   what an agent\'s entry for a synced MCP server runs: its command, its secrets by handle',
   'deep secret add <package> <name> | list [--json]   a package\'s secret, typed at your terminal and kept in the OS secret store',
   'deep join <repo link> --invite <invite>   a project\'s hub on another machine, from a clone of its repo',

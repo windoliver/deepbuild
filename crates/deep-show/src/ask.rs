@@ -476,7 +476,7 @@ impl Hub<'_> {
         let three = crate::probe::draws_3d(&document) || self.draws_3d(&document);
         if three && self.planted(Planted::RenderBack2dOnly) {
             // Planted (#1722): a 3D revision's 3D writer layers dropped, its 2D marks drawn alone.
-            document = crate::over3d::only(&document, |_| true).into();
+            document = deep_canvas_marks::scene::items_2d(&document, |_| true).into();
         } else if three {
             // A 3D revision is evaluated whole: its materials, cameras and meshes are items too.
             // The current revision draws each item where its world's outputs put it at `t`, as

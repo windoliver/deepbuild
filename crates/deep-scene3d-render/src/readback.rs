@@ -2,6 +2,9 @@ use std::sync::mpsc;
 
 use deep_gpu::device::Device;
 
+use crate::env::f16_to_f32;
+use crate::water;
+
 pub(crate) fn read_back(
     device: &Device,
     label: &str,
@@ -95,4 +98,155 @@ pub(crate) fn read_layer(
         out.extend_from_slice(&data[start..start + row as usize]);
     }
     Some(out)
+}
+
+impl crate::Renderer {
+    pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
+        let t = self.targets.as_ref()?;
+        let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
+        read_linear(device, texture, t.size)
+    }
+
+    pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
+        let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
+        read_linear(device, texture, size)
+    }
+
+    pub fn read_targets(&self, device: &Device) -> Option<(Vec<u8>, Vec<u8>)> {
+        let t = self.targets.as_ref()?;
+        let floats = read_linear(device, &t.linear, t.whole())?;
+        let ids = read_texture(device, &t.ids, t.whole(), 4)?;
+        Some((floats, ids))
+    }
+
+    pub fn light_source(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView, [u32; 2])> {
+        let t = self.targets.as_ref()?;
+        let pre_tone = self.pre_tone.as_ref().unwrap_or(&t.linear_view);
+        Some((pre_tone, &t.ids_view, t.size))
+    }
+
+    pub fn read_ids(&self, device: &Device) -> Option<Vec<u8>> {
+        let t = self.targets.as_ref()?;
+        read_texture(device, &t.ids, t.whole(), 4)
+    }
+
+    pub fn read_depth(&self, device: &Device) -> Option<Vec<u8>> {
+        let t = self.targets.as_ref()?;
+        read_texture(device, t.depth_view.texture(), t.whole(), 4)
+    }
+
+    pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
+        let r = self.reflection.as_ref()?;
+        read_half(device, &r.0, r.2)
+    }
+
+    pub fn read_foam(&self, device: &Device) -> Option<Vec<u8>> {
+        let f = self.foam.as_ref()?;
+        read_texture(device, &f.0, f.2, 4)
+    }
+
+    pub fn read_normal(&self, device: &Device) -> Option<Vec<u8>> {
+        let n = self.normal.as_ref()?;
+        let raw = read_half(device, &n.0, n.2)?;
+        Some(
+            raw.as_chunks::<16>()
+                .0
+                .iter()
+                .flat_map(|p| p[..12].to_vec())
+                .collect(),
+        )
+    }
+
+    pub fn read_reflection_hit(&self, device: &Device) -> Option<Vec<u8>> {
+        let h = self.reflection_hit.as_ref()?;
+        read_texture(device, &h.0, h.2, 16)
+    }
+
+    pub fn read_geometry_normal(&self, device: &Device) -> Option<Vec<u8>> {
+        let (t, n) = self.targets.as_ref().zip(self.core.normal.as_ref())?;
+        let half = read_texture(device, &n.texture, t.whole(), 8)?;
+        Some(
+            half.as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+                .collect(),
+        )
+    }
+
+    pub fn read_velocity(&self, device: &Device) -> Option<Vec<u8>> {
+        let (t, v) = self.targets.as_ref().zip(self.core.velocity.as_ref())?;
+        let half = read_texture(device, &v.texture, t.whole(), 4)?;
+        Some(
+            half.as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+                .collect(),
+        )
+    }
+
+    pub fn read_coc(&self, device: &Device) -> Option<Vec<u8>> {
+        let (texture, size) = self.doffer.as_ref().filter(|_| self.dofing)?.coc()?;
+        let raw = read_texture(device, texture, size, 8)?;
+        Some(
+            raw.as_chunks::<8>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[1], p[2], p[3]])
+                .collect(),
+        )
+    }
+
+    pub fn read_view_depth(&self, device: &Device) -> Option<Vec<u8>> {
+        let t = self.targets.as_ref()?;
+        let raw = read_texture(device, t.depth_view.texture(), t.size, 4)?;
+        let unclip = water::inverse(&self.camera.0);
+        let (eye, forward) = (self.camera.1, self.forward);
+        let empty = self.clear_depth() as f32;
+        let [w, h] = t.size.map(f64::from);
+        let mut out = Vec::with_capacity(raw.len());
+        for (k, z) in raw.as_chunks::<4>().0.iter().enumerate() {
+            let z = f32::from_le_bytes(*z);
+            let d = if z == empty {
+                f32::INFINITY
+            } else {
+                let (i, j) = (
+                    (k % t.size[0] as usize) as f64,
+                    (k / t.size[0] as usize) as f64,
+                );
+                let ndc = [
+                    (i + 0.5) / w * 2.0 - 1.0,
+                    1.0 - (j + 0.5) / h * 2.0,
+                    f64::from(z),
+                    1.0,
+                ];
+                let p: [f64; 4] =
+                    std::array::from_fn(|r| (0..4).map(|c| unclip[c * 4 + r] * ndc[c]).sum());
+                (0..3)
+                    .map(|a| (p[a] / p[3] - eye[a]) * forward[a])
+                    .sum::<f64>() as f32
+            };
+            out.extend(d.to_le_bytes());
+        }
+        Some(out)
+    }
+}
+
+fn read_linear(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    if t.format() == wgpu::TextureFormat::Rgba32Float {
+        return read_texture(device, t, size, 16);
+    }
+    read_half(device, t, size)
+}
+
+pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    let half = read_texture(device, t, size, 8)?;
+    Some(
+        half.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+            .collect(),
+    )
 }

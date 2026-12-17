@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::ops::Index;
 use std::sync::Arc;
 
-use deep_canvas::camera::{screen_basis, Offsets, Rig, Spec, Vec3};
+use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
 use deep_canvas::kinds::with_defaults;
 use deep_canvas::ops::{cos, rad, sin, sqrt, tan};
 use deep_canvas_motion::eval;
@@ -735,6 +735,7 @@ pub struct Scene {
     pub read_foam: bool,
     /// #968: whether a frame reads the water's shaded normal (view3d's `normal` target).
     pub read_normal: bool,
+    pub read_reflection_hit: bool,
     /// Its light probes (#427; Light probe `light.probe@1`), each with its own capture or bake,
     /// in item order. They draw nothing in the look.
     pub probes: Vec<crate::probe::Probe>,
@@ -988,24 +989,10 @@ fn moves(items: &Items<'_>, program: &Program, id: &str) -> bool {
     false
 }
 
-/// The rotation of `m` (its rows): its columns at unit length.
-fn rotation_of(m: &Affine3) -> [Vec3; 3] {
-    let mut out = [[0.0; 3]; 3];
-    for j in 0..3 {
-        let l = sqrt(m[0][j] * m[0][j] + m[1][j] * m[1][j] + m[2][j] * m[2][j]);
-        for (i, row) in out.iter_mut().enumerate() {
-            row[j] = if l > 0.0 {
-                m[i][j] / l
-            } else {
-                f64::from(u8::from(i == j))
-            };
-        }
-    }
-    out
-}
-
 mod rest;
+mod rotation;
 pub use rest::*;
+use rotation::rotation_of;
 mod layer_items;
 mod spare;
 pub use spare::Spare;
@@ -1188,8 +1175,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
     } else {
         size[0] / pose.view_width
     };
-    let forward = normalize(sub(pose.target, pose.position));
-    let (right, up) = screen_basis(forward);
+    let (right, up, forward) = pose.basis_in_3d();
     Camera {
         size,
         eye: pose.position,
@@ -2615,6 +2601,7 @@ fn evaluate_one(
         read_reflection: false,
         read_foam: false,
         read_normal: false,
+        read_reflection_hit: false,
         probes,
         media,
         grids: Vec::new(),

@@ -372,6 +372,7 @@ impl Camera {
             ],
             t: self.t as f32,
             seed: self.seed,
+            window: None,
         }
     }
 

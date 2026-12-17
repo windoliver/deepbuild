@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/fixtures.rs": [
+    {
+      "find": ["                if let Some(twice) = nodes.windows(2).find(doubled) {"],
+      "wrong": ["                if let Some(twice) = nodes.windows(2).find(doubled).filter(|_| false) {"]
+    }
+  ]
+}

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use deep_canvas::camera::Offsets;
+use deep_canvas::camera::{Offsets, NO_TURN};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_marks::scene::Record;
@@ -86,6 +86,7 @@ impl Session {
                 elevation: user["elevation"].as_f64()?,
                 zoom: user["zoom"].as_f64()?,
                 pan: [axis(0)?, axis(1)?, axis(2)?],
+                turn: serde_json::from_value(user["turn"].clone()).unwrap_or(NO_TURN),
             },
         })
     }
@@ -162,7 +163,7 @@ struct Told {
     items: Option<Arc<RenderImage>>,
     views: Vec<hosted::Laid>,
     #[cfg(feature = "canvas-fixture")]
-    times: Vec<(u64, i64)>,
+    times: Vec<(u64, i64, Value)>,
     #[cfg(feature = "canvas-fixture")]
     finished: Vec<(u64, Instant)>,
 }
@@ -179,6 +180,7 @@ pub struct SceneView {
     asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    pub(crate) caught_up: bool,
     items: Vec<Arc<RenderImage>>,
     wake_at: Option<(i64, Task<()>)>,
     /// #2494's fixture: the frame the last paint latched.
@@ -207,6 +209,7 @@ impl SceneView {
             asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            caught_up: true,
             items: Vec::new(),
             wake_at: None,
             #[cfg(feature = "canvas-fixture")]
@@ -238,13 +241,23 @@ impl SceneView {
         if let (Some(at), None) = (self.session.playhead, session.playhead) {
             self.clock = (Instant::now(), at);
         } else if playing && session.rate != self.session.rate {
-            self.clock = (Instant::now(), self.t());
+            self.clock = (Instant::now(), self.now());
         }
         self.session = session;
-        self.fresh = true;
+        (self.fresh, self.caught_up) = (true, false);
+        if self.room != [0, 0] && self.asked.get() == lock(&self.told).answered {
+            self.ask(self.now(), self.room);
+        }
     }
 
-    fn t(&self) -> i64 {
+    fn ask(&mut self, t: i64, room: [u32; 2]) {
+        (self.fresh, self.room) = (false, room);
+        self.asked.set(self.asked.get() + 1);
+        let offsets = self.session.offsets;
+        let _ = self.asks.send(Ask::Frame { t, room, offsets });
+    }
+
+    pub fn now(&self) -> i64 {
         let (since, from) = self.clock;
         let elapsed = (since.elapsed().as_nanos() * FLICKS / 1_000_000_000) as f64;
         let played = from + (elapsed * self.rate()) as i64;
@@ -309,15 +322,16 @@ impl SceneView {
         }
         #[cfg(feature = "canvas-fixture")]
         {
-            (self.latched, self.latched_at) = (shown, self.t());
+            (self.latched, self.latched_at) = (shown, self.now());
         }
+        self.caught_up = told.reason.is_some();
         if told.reason.is_some() && !self.fresh {
             return shown;
         }
         let device =
             |side: Pixels| (f32::from(side) * window.scale_factor()).round().max(1.) as u32;
         let room = [device(bounds.size.width), device(bounds.size.height)];
-        let t = self.t();
+        let t = self.now();
         let playing = self.session.playhead.is_none();
         let under_way = self.asked.get() > told.answered;
         let stale = match playing {
@@ -325,11 +339,9 @@ impl SceneView {
             false => told.t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
+        self.caught_up |= !due && !under_way && shown == Some(told.drawn);
         if due && !under_way {
-            (self.fresh, self.room) = (false, room);
-            self.asked.set(self.asked.get() + 1);
-            let offsets = self.session.offsets;
-            let _ = self.asks.send(Ask::Frame { t, room, offsets });
+            self.ask(t, room);
         }
         let draws_again = due || under_way || shown.unwrap_or(0) != told.drawn;
         #[cfg(feature = "canvas-fixture")]
@@ -393,12 +405,10 @@ impl SceneView {
     }
 
     #[cfg(feature = "canvas-fixture")]
-    pub(crate) fn time_of(&self, frame: u64) -> Option<i64> {
+    pub(crate) fn drawn_at(&self, frame: u64) -> Option<(i64, Value)> {
         let told = lock(&self.told);
-        told.times
-            .iter()
-            .find(|(f, _)| *f == frame)
-            .map(|(_, t)| *t)
+        let mut times = told.times.iter().filter(|(f, ..)| *f == frame);
+        times.next().map(|(_, t, pose)| (*t, pose.clone()))
     }
 
     /// #2494's fixture: the bytes the slot holding `frame` holds, as GPUI samples them, and the slot's size.
@@ -721,7 +731,8 @@ fn render(
             #[cfg(feature = "canvas-fixture")]
             if let Some(d) = &drawn {
                 let mut told = lock(&told);
-                told.times.push((d.frame, t));
+                let pose = crate::canvas_fixture::pose(&next.0.camera);
+                told.times.push((d.frame, t, pose));
                 let kept = told.times.len().saturating_sub(8);
                 told.times.drain(..kept);
             }
@@ -1294,7 +1305,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_with_shots_and_2d_items_loads() {
+    fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
         let doc = json!({"size": [480, 300], "camera": "cam",
             "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
             "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
@@ -1308,6 +1319,13 @@ mod tests {
                 "stages": {"wide": {}, "close": {"shot": "close"}}}}});
         let held = super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
         assert!(held.items.is_some(), "the 2D items are left out");
+        let mut painter = super::Painter::default();
+        let drawn = painter.items(&held, 705_600_000, [480, 300], &std::env::temp_dir());
+        assert!(
+            drawn.as_ref().is_ok_and(Option::is_some),
+            "the 2D items beside a staged shot don't draw: {:?}",
+            drawn.err()
+        );
     }
 
     #[test]
