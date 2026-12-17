@@ -1203,7 +1203,7 @@ struct Drawn {
     depth_ms: wgpu::TextureView,
     ids: wgpu::TextureView,
     depth: wgpu::TextureView,
-    resolve: (wgpu::RenderPipeline, wgpu::BindGroup),
+    resolve: (wgpu::RenderPipeline, wgpu::BindGroup, bool),
     /// The planted resolve_accumulates_frames: its blend, the previous frame's copy, and whether
     /// one was drawn yet.
     accumulates: Option<(
@@ -2464,7 +2464,7 @@ impl Renderer {
             depth_ms,
             ids: ids_view.clone(),
             depth: depth_view.clone(),
-            resolve: (self.resolve.clone(), resolve_bind),
+            resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
             accumulates,
             color_resolve,
             at,

@@ -111,6 +111,9 @@ pub(super) fn cut_for(scene: &Scene) -> (bool, bool) {
 impl Renderer {
     pub(super) fn prepare_cut(&mut self, device: &Device, scene: &Scene) {
         (self.capped, self.cut_clear) = cut_for(scene);
+        if let Some(t) = &mut self.targets {
+            t.drawn.resolve.2 = self.cut_clear;
+        }
         let slot = &mut self.cut_pipeline[usize::from(self.cut_clear)];
         if self.capped && slot.is_none() {
             let (name, constants): (_, &[(&str, f64)]) = if self.cut_clear {
