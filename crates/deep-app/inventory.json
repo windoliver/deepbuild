@@ -17,6 +17,14 @@
       "literals": []
     },
     {
+      "panel": "deepbuild/document",
+      "entry": "crates/deep-app/src/views.rs Shipped, Kind::Document",
+      "roles": [
+        "ink_primary"
+      ],
+      "literals": []
+    },
+    {
       "panel": "deepbuild/extension",
       "entry": "crates/deep-app/src/views.rs Slot",
       "roles": [],
@@ -31,9 +39,18 @@
       "literals": []
     },
     {
+      "panel": "deepbuild/index",
+      "entry": "crates/deep-app/src/views.rs Shipped, Kind::Index",
+      "roles": [
+        "ink_primary"
+      ],
+      "literals": []
+    },
+    {
       "panel": "deepbuild/line",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Line",
       "roles": [
+        "dark",
         "ink_primary"
       ],
       "literals": []
@@ -47,11 +64,18 @@
       "literals": []
     },
     {
+      "panel": "deepbuild/numbers",
+      "entry": "crates/deep-app/src/views.rs Shipped, Kind::Numbers",
+      "roles": [
+        "ink_primary"
+      ],
+      "literals": []
+    },
+    {
       "panel": "deepbuild/rules",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Rules",
       "roles": [
-        "ink_primary",
-        "ink_secondary"
+        "ink_primary"
       ],
       "literals": []
     },
@@ -59,11 +83,7 @@
       "panel": "deepbuild/session",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Session",
       "roles": [
-        "divider",
-        "ink_primary",
-        "ink_secondary",
-        "session_line",
-        "session_readout"
+        "ink_primary"
       ],
       "literals": []
     },
@@ -71,7 +91,8 @@
       "panel": "deepbuild/sidebar",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Sidebar",
       "roles": [
-        "divider",
+        "dark",
+        "edge",
         "ground",
         "ink_primary",
         "ink_secondary"
@@ -82,8 +103,82 @@
       "panel": "deepbuild/welcome",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Welcome",
       "roles": [
-        "ground",
         "ink_primary"
+      ],
+      "literals": []
+    }
+  ],
+  "pages": [
+    {
+      "page": "agents",
+      "entry": "crates/deep-app/src/pages/agents.rs",
+      "roles": [],
+      "literals": []
+    },
+    {
+      "page": "ask",
+      "entry": "crates/deep-app/src/pages/ask.rs",
+      "roles": [
+        "ink_primary"
+      ],
+      "literals": []
+    },
+    {
+      "page": "decided",
+      "entry": "crates/deep-app/src/pages/decided.rs",
+      "roles": [
+        "ink_secondary"
+      ],
+      "literals": []
+    },
+    {
+      "page": "document",
+      "entry": "crates/deep-app/src/pages/document.rs",
+      "roles": [],
+      "literals": []
+    },
+    {
+      "page": "first-launch",
+      "entry": "crates/deep-app/src/pages/first_launch.rs",
+      "roles": [],
+      "literals": []
+    },
+    {
+      "page": "index",
+      "entry": "crates/deep-app/src/pages/index.rs",
+      "roles": [],
+      "literals": []
+    },
+    {
+      "page": "numbers",
+      "entry": "crates/deep-app/src/pages/numbers.rs",
+      "roles": [],
+      "literals": []
+    },
+    {
+      "page": "project",
+      "entry": "crates/deep-app/src/pages/project.rs",
+      "roles": [],
+      "literals": []
+    },
+    {
+      "page": "session",
+      "entry": "crates/deep-app/src/pages/session.rs",
+      "roles": [
+        "dark",
+        "focus",
+        "ink_primary",
+        "ink_secondary",
+        "session_line"
+      ],
+      "literals": []
+    },
+    {
+      "page": "wiki",
+      "entry": "crates/deep-app/src/pages/wiki.rs",
+      "roles": [
+        "ink_primary",
+        "ink_secondary"
       ],
       "literals": []
     }

@@ -1,0 +1,228 @@
+Blind redraft of #1297's AC3: the suite on its planted wrong programs, each laid by hand over the base commit
+6926c9064c, run with BASE-RUN.txt's command and restored with git checkout. git status was clean but for this folder after.
+
+1. twins/report-leaves-a-move-out: FAIL at its assertion, naming 425/taste/mesh-levels.png.
+2. twins/wider-bias-unreported: deep-gpu rebuilt; FAIL at its assertion, naming six moved hashes of #422 and #425.
+3. A wrong TASTE.json by hand, not a twin folder: one hash swapped under the old call; FAIL at its assertion.
+4. whyNotItsOwnersCall alone, run by a probe script on wrong records edited and committed in a detached checkout.
+
+==== 1. twins/report-leaves-a-move-out
+
+diff --git a/docs/evidence/1297/moved-hashes.json b/docs/evidence/1297/moved-hashes.json
+index 216274c410..6ca1767a04 100644
+--- a/docs/evidence/1297/moved-hashes.json
++++ b/docs/evidence/1297/moved-hashes.json
+@@ -93,7 +93,7 @@
+       "drawn": "f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870",
+       "moved": true
+     },
+-    "425/taste/mesh-levels.png": {
++    "425/taste/another-picture.png": {
+       "recorded": "685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1",
+       "drawn": "22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38",
+       "moved": true
+
+Wed Dec 16 21:32:53 PST 2026
+21:32  up 18 days, 22:28, 12 users, load averages: 17.70 21.66 24.13
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1297-redraft-5931
+
+stdout | moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded
+18 of 19 hashes moved:
+422/golden/castle-t0: recorded 5268e5c1d1c1813b44e125fdfff5dc933da618a93284fc785e40af8a1367479c, drawn 7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71
+422/golden/castle-t1: recorded 88da4bfa3c147d3017be6feabd0d69d6a8f510c50df5bc069bedd1e52765feaf, drawn 563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee
+422/golden/castle-t2: recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a
+422/golden/castle-t3: recorded 8ab6c4c982e8582a2584ae8b2849d5d4f0e51843494c887e74793dcdaa20d2f9, drawn 5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e
+422/taste/castle-orbit.apng: recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00
+422/taste/castle-t0.png: recorded 0450b7d4af9aa25b28f8b398ce40931a5a867d3ba0097b6d2d091cc4615c442f, drawn 7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71
+422/taste/castle-t1.png: recorded 319b10fcbb6c55d4ac839454d5f86e72d2f9a323fe7de44b3130f75ebcef52e9, drawn 563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee
+422/taste/castle-t2.png: recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a
+422/taste/castle-t3.png: recorded 7b653b2f1a471bf9513639fe80ef4bc1a2601e18a230f24e279da8e0327fd2f6, drawn 5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e
+422/taste/sunlit-metal.png: recorded bdde86802a4e7d9eb8ef8421c2e845587924c810a189da47b159748113d37b99, drawn 07e3a89e02f2584042676037dc09ea5a88b077529a108837fee540369eac0bda
+424/taste/additive-beams.png: recorded d89d318182c0b127da110b25f331b6cd6ad92cfafd17a6c2ac9c859466a9b3f3, drawn 178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098
+424/taste/cutaway-section.png: recorded d1d8d79d6b52929c93a00847e579bd7cd067fd1f6b17e7c78550382e15d7d8ed, drawn a59ed2e761fbeada4c2f3d99ac4bf5efd6a92ebc54710930aa69d24907199d11
+424/taste/cutaway-shells.png: recorded 3c5bc1a2da5e05d5f74ef473617f2b424135b5b650e066d21f29b307c0d153d8, drawn 8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095
+424/taste/engine-block.png: recorded dd69dd9c050e9bb2e1d3c68cf7525b391bce9f4e11c3c857b3c2ca533c1b68f8, drawn 0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff
+425/taste/band-blend.png: recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8
+425/taste/ladder-climb.png: recorded 6fba2461e57a5777cdc4d918127b8d4de1f758b91a7f333703cad83dec828423, drawn f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870
+425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38
+425/taste/orbit-zoom.apng: recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136
+
+ × moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded 31424ms
+   → moved hashes nobody reported: expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded
+AssertionError: moved hashes nobody reported: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38",
++ ]
+
+ ❯ moved-hashes.test.ts:36:92
+     34|   const reported = Object.entries(report.hashes).filter(([, entry]) =>…
+     35|   console.log(`${moved.length} of ${Object.keys(drawn).length} hashes …
+     36|   expect(moved.filter((line) => !reported.includes(line)), 'moved hash…
+       |                                                                                            ^
+     37|   expect(reported.filter((line) => !moved.includes(line)), 'reported m…
+     38| }, 3_600_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:32:53
+   Duration  32.99s (tests 100%)
+
+exit 1
+
+==== 2. twins/wider-bias-unreported
+
+diff --git a/crates/deep-scene3d-render/src/scene3d.wgsl b/crates/deep-scene3d-render/src/scene3d.wgsl
+index f69acc5689..00221a5a64 100644
+--- a/crates/deep-scene3d-render/src/scene3d.wgsl
++++ b/crates/deep-scene3d-render/src/scene3d.wgsl
+@@ -1591,7 +1591,7 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
+     // curved face is pushed along its normal by a texel and a half instead: its facets lie off
+     // the surface its normal describes, steeper to the light than the normal says, and a bias by
+     // the normal's slope draws hatched stripes across the ones that graze the sun (#1297).
+-    let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];
++    let p = world + select(frame.light.xyz, n * 2.0, curved) * lights.texels[i];
+     let t = cascade_tap(i, p);
+     if !inside_map(t) {
+         return 1.0;
+
+Wed Dec 16 21:33:29 PST 2026
+21:33  up 18 days, 22:29, 12 users, load averages: 17.32 21.05 23.80
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1297-redraft-5931
+
+stdout | moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded
+18 of 19 hashes moved:
+422/golden/castle-t0: recorded 5268e5c1d1c1813b44e125fdfff5dc933da618a93284fc785e40af8a1367479c, drawn 7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71
+422/golden/castle-t1: recorded 88da4bfa3c147d3017be6feabd0d69d6a8f510c50df5bc069bedd1e52765feaf, drawn 563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee
+422/golden/castle-t2: recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn 86e58946c852f4f855265832fa076ce187135f5c6062f2fc244eac71a225cc03
+422/golden/castle-t3: recorded 8ab6c4c982e8582a2584ae8b2849d5d4f0e51843494c887e74793dcdaa20d2f9, drawn 5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e
+422/taste/castle-orbit.apng: recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn 525a8418150ef4eac43833a4a2fa0a09df5c2033b0c5bca5592b2d52673d5cf2
+422/taste/castle-t0.png: recorded 0450b7d4af9aa25b28f8b398ce40931a5a867d3ba0097b6d2d091cc4615c442f, drawn 7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71
+422/taste/castle-t1.png: recorded 319b10fcbb6c55d4ac839454d5f86e72d2f9a323fe7de44b3130f75ebcef52e9, drawn 563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee
+422/taste/castle-t2.png: recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn 86e58946c852f4f855265832fa076ce187135f5c6062f2fc244eac71a225cc03
+422/taste/castle-t3.png: recorded 7b653b2f1a471bf9513639fe80ef4bc1a2601e18a230f24e279da8e0327fd2f6, drawn 5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e
+422/taste/sunlit-metal.png: recorded bdde86802a4e7d9eb8ef8421c2e845587924c810a189da47b159748113d37b99, drawn 07e3a89e02f2584042676037dc09ea5a88b077529a108837fee540369eac0bda
+424/taste/additive-beams.png: recorded d89d318182c0b127da110b25f331b6cd6ad92cfafd17a6c2ac9c859466a9b3f3, drawn 178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098
+424/taste/cutaway-section.png: recorded d1d8d79d6b52929c93a00847e579bd7cd067fd1f6b17e7c78550382e15d7d8ed, drawn a59ed2e761fbeada4c2f3d99ac4bf5efd6a92ebc54710930aa69d24907199d11
+424/taste/cutaway-shells.png: recorded 3c5bc1a2da5e05d5f74ef473617f2b424135b5b650e066d21f29b307c0d153d8, drawn 8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095
+424/taste/engine-block.png: recorded dd69dd9c050e9bb2e1d3c68cf7525b391bce9f4e11c3c857b3c2ca533c1b68f8, drawn 0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff
+425/taste/band-blend.png: recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn 3f5a58d9dc0e59b4eed732320c1553f791c9cb17b8395700fdc9674590b9144f
+425/taste/ladder-climb.png: recorded 6fba2461e57a5777cdc4d918127b8d4de1f758b91a7f333703cad83dec828423, drawn f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870
+425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 1e22f8d5379ff446c416d284e2e3b1c1ac49ac3e8ca10b20b9fc922b44380b8f
+425/taste/orbit-zoom.apng: recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn b65114eea43737c42b1c0745652a8fd975566e056c6ab59ad0d79b75e6c88f7e
+
+ × moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded 62367ms
+   → moved hashes nobody reported: expected [ …(6) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded
+AssertionError: moved hashes nobody reported: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "422/golden/castle-t2: recorded 5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a, drawn 86e58946c852f4f855265832fa076ce187135f5c6062f2fc244eac71a225cc03",
++   "422/taste/castle-orbit.apng: recorded 1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7, drawn 525a8418150ef4eac43833a4a2fa0a09df5c2033b0c5bca5592b2d52673d5cf2",
++   "422/taste/castle-t2.png: recorded 2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b, drawn 86e58946c852f4f855265832fa076ce187135f5c6062f2fc244eac71a225cc03",
++   "425/taste/band-blend.png: recorded b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494, drawn 3f5a58d9dc0e59b4eed732320c1553f791c9cb17b8395700fdc9674590b9144f",
++   "425/taste/mesh-levels.png: recorded 685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1, drawn 1e22f8d5379ff446c416d284e2e3b1c1ac49ac3e8ca10b20b9fc922b44380b8f",
++   "425/taste/orbit-zoom.apng: recorded 230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa, drawn b65114eea43737c42b1c0745652a8fd975566e056c6ab59ad0d79b75e6c88f7e",
++ ]
+
+ ❯ moved-hashes.test.ts:36:92
+     34|   const reported = Object.entries(report.hashes).filter(([, entry]) =>…
+     35|   console.log(`${moved.length} of ${Object.keys(drawn).length} hashes …
+     36|   expect(moved.filter((line) => !reported.includes(line)), 'moved hash…
+       |                                                                                            ^
+     37|   expect(reported.filter((line) => !moved.includes(line)), 'reported m…
+     38| }, 3_600_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:33:30
+   Duration  439.73s (tests 100%)
+
+exit 1
+
+==== 3. One hash of #425's TASTE.json swapped under the old call
+
+diff --git a/tests/acceptance/425/TASTE.json b/tests/acceptance/425/TASTE.json
+index 8cdd5b704e..7367ef602f 100644
+--- a/tests/acceptance/425/TASTE.json
++++ b/tests/acceptance/425/TASTE.json
+@@ -5,7 +5,7 @@
+   "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+   "when": "2026-12-16T16:45:30Z",
+   "screenshots": {
+-    "mesh-levels.png": "22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38",
++    "mesh-levels.png": "1111111111111111111111111111111111111111111111111111111111111111",
+     "band-blend.png": "a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8",
+     "ladder-climb.png": "f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870",
+     "orbit-zoom.apng": "ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136"
+
+Wed Dec 16 21:33:27 PST 2026
+21:33  up 18 days, 22:29, 12 users, load averages: 15.52 20.76 23.72
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1297-redraft-5931
+
+ × moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded 582ms
+   → tests/acceptance/425/TASTE.json was re-recorded under the call of 2026-12-16T16:45:30Z, which was made on other pictures or with another verdict: expected 'tests/acceptance/425/TASTE.json was r…' to be null
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  moved-hashes.test.ts > AC3 #1297.a04bad6a every golden, taste and pixel hash of #422, #424 and #425 that moved is reported with the hash recorded and the hash drawn, and #425's TASTE.json holds its owner's call, not one #1297 re-recorded
+AssertionError: tests/acceptance/425/TASTE.json was re-recorded under the call of 2026-12-16T16:45:30Z, which was made on other pictures or with another verdict: expected 'tests/acceptance/425/TASTE.json was r…' to be null
+
+- Expected:
+null
+
++ Received:
+"tests/acceptance/425/TASTE.json was re-recorded under the call of 2026-12-16T16:45:30Z, which was made on other pictures or with another verdict"
+
+ ❯ moved-hashes.test.ts:17:26
+     15|   const brought = tasteCallsBroughtFor425();
+     16|   const why = whyNotItsOwnersCall(held, brought);
+     17|   expect(why, why ?? '').toBeNull();
+       |                          ^
+     18|
+     19|   const otherPictures = { ...held, screenshots: { ...held.screenshots,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:33:27
+   Duration  2.29s (tests 99%, import 1%)
+
+exit 1
+
+==== 4. whyNotItsOwnersCall on records edited and committed for real
+
+TASTE.json's mesh-levels.png hash swapped, uncommitted:
+  tests/acceptance/425/TASTE.json was re-recorded under the call of 2026-12-16T16:45:30Z, which was made on other pictures or with another verdict
+The same with a new `when`, uncommitted:
+  INCONCLUSIVE: no commit brings tests/acceptance/425/TASTE.json's call of 2026-12-16T20:00:00Z, so nothing says whose it is
+That committed as "#1297: the rock re-recorded as the new bias draws it":
+  #1297's own change re-recorded tests/acceptance/425/TASTE.json: "#1297: the rock re-recorded as the new bias draws it"
+That committed as "#425 AC6: the taste call again on main's pictures after #1297's bias":
+  null (accepted)
