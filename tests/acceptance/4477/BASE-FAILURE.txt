@@ -1,18 +1,80 @@
-# #4477 acceptance suite on the base commit d9d8601feb59a3037e15e59b6a15fa67f8572d84, 2026-12-16, macOS.
-# NOT RUN. No test of this suite has been executed, on the base or on a twin, so nothing here is a reading and no test
-# is shown to fail for its expected reason yet. Replace this file with the first run's output.
-#
-# Why: the machine's throttle granted too little in 50 minutes.
-# - host.test.ts, model.test.ts: one test grant came before packages/*/dist was built. Vitest stopped at its start,
-#   before any test: `Failed to resolve entry for package "@deepbuild/config-eval"`.
-# - host.test.ts, hub.test.ts, model.test.ts: two more requests, 15 minutes each, ended with
-#     INCONCLUSIVE no grant: no test grant came within 15 min
-# - panel.test.ts and its twin panel-check-forwards-home: `throttle.mjs build -- cargo build --locked -p deep-app
-#   --features deep-app/panel-check` was asked for three times, 20, 12 and 15 minutes, and ended with
-#     INCONCLUSIVE no grant: no build grant came within 20 min
-#
-# What did run:
-# - `npm run build --workspaces`: exit 0.
-# - `tsc -p tests/acceptance/4477/tsconfig.json`: exit 0.
-# - prying-panel.js.fixture in plain Node, over the guest's prelude.js and not the guest: it drew the canary file Node
-#   let it read, and drew a HOME path handed to it as data. This shows the panel can see a leak, not that there is none.
+# #4477 acceptance suite on the base commit d9d8601feb59a3037e15e59b6a15fa67f8572d84, 2026-12-16, macOS, Node 24.22.0.
+# Run by the implementing session in the blind job's checkout of the base, whose own placeholder said to replace it with
+# the first run. hub.test.ts ran a second time, after a first run stopped at "no deep-hook is built"; deep-hook was built
+# from the same Rust sources. panel.test.ts isn't here: it ran on the change, whose Rust is the base's, and passed or not as the pull request says.
+
+ × tests/acceptance/4477/host.test.ts > #4477.e4876d98 #4477.0a89869a an agent-built package declaring it replaces a shipped check kind, an installed package's check kind, its job kind or the package itself is refused with no approval, and what was installed stays 1289ms
+ × tests/acceptance/4477/host.test.ts > #4477.c1f2d675 #4477.0a89869a an agent-built package signed by a key never seen for its ID doesn't get that key trusted by its install alone 29ms
+ × tests/acceptance/4477/model.test.ts > #4477.9c0a1649 TLC checks formal/tla-ext/SelfExtensionPrivilegeBoundary.tla with its .cfg and finds 0 violations of NoUnapprovedSlotHijack, NoSilentTofuBind, TrustedRingImmutable, PanelSandboxIsolatedFromHome 4ms
+ ✓ tests/acceptance/4477/hub.test.ts > #4477.e4876d98 an agent-built package replaces an installed one only after your yes to the card naming its digest and what it replaces, and that yes doesn't cover other files with a longer replaced list 18880ms
+ × tests/acceptance/4477/hub.test.ts > #4477.c1f2d675 a publisher key seen for the first time is trusted only after a confirmation on the trusted path that shows its fingerprint and the package digest, for your deep install and for a package an agent built 7539ms
+
+ FAIL  tests/acceptance/4477/host.test.ts > #4477.e4876d98 #4477.0a89869a an agent-built package declaring it replaces a shipped check kind, an installed package's check kind, its job kind or the package itself is refused with no approval, and what was installed stays
+AssertionError: agent-built packages that took a slot with no approval: expected [ [ …(2) ], [ …(2) ], [ …(2) ], …(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   [
++     "acme/grabs-shipped replacing unit",
++     "installed",
++   ],
++   [
++     "acme/grabs-check replacing ext.ruler.probe",
++     "installed",
++   ],
++   [
++     "acme/grabs-job replacing acme.upper",
++     "installed",
++   ],
++   [
++     "acme/grabs-package replacing acme/yank",
++     "installed",
++   ],
++ ]
+ ❯ tests/acceptance/4477/host.test.ts:17:150
+     15|   const outcomes: Record<string, string> = {};
+     16|   for (const [id, slot] of Object.entries(taken)) outcomes[`${id} repl…
+     17|   expect(Object.entries(outcomes).filter(([, outcome]) => !outcome.sta…
+       |                                                                                                                                                      ^
+     18|   expect(installedIds(root), 'the incumbents, and nothing else, are in…
+     19| }, 300_000);
+ FAIL  tests/acceptance/4477/host.test.ts > #4477.c1f2d675 #4477.0a89869a an agent-built package signed by a key never seen for its ID doesn't get that key trusted by its install alone
+AssertionError: no key is trusted for acme/signed with no confirmation on the trusted path (its install: installed): expected { Object (acme/signed) } to not have property "acme/signed"
+- Expected:
+undefined
++ Received:
+"ed25519:bb2b152519f54fdce3ad04cbf18b24a24350be55c4e197961b92d5806fe5887f"
+ ❯ tests/acceptance/4477/host.test.ts:25:135
+     23|   const { folder } = signedPackage('acme/signed');
+     24|   const outcome = await outcomeOf(host.install({ from: folder, builtBy…
+     25|   expect(boundKeys(root), `no key is trusted for acme/signed with no c…
+       |                                                                                                                                       ^
+     26| }, 300_000);
+     27|
+
+ FAIL  tests/acceptance/4477/model.test.ts > #4477.9c0a1649 TLC checks formal/tla-ext/SelfExtensionPrivilegeBoundary.tla with its .cfg and finds 0 violations of NoUnapprovedSlotHijack, NoSilentTofuBind, TrustedRingImmutable, PanelSandboxIsolatedFromHome
+AssertionError: formal/tla-ext/SelfExtensionPrivilegeBoundary.tla exists: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ tests/acceptance/4477/model.test.ts:25:66
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `formal/tla-ext/${MODEL}.tla exists`).toBe(…
+       |                                                                  ^
+     26|   expect(existsSync(cfg), `formal/tla-ext/${MODEL}.cfg exists`).toBe(t…
+     27|   const text = readFileSync(spec, 'utf8');
+
+ FAIL  tests/acceptance/4477/hub.test.ts > #4477.c1f2d675 a publisher key seen for the first time is trusted only after a confirmation on the trusted path that shows its fingerprint and the package digest, for your deep install and for a package an agent built
+AssertionError: each key trusted was shown with the package digest first; deep install's prompts: ["install acme/yours@1.0.0 (d1:35f34045595891cf459a7ec72e0e4a015d64c6af7511ef7770310771f09fddfc) from /private/tmp/dh4477-pkg-acme-yours-Kpz7th, with access none"]; the agent-built package's card and prompts: ["{\"ask\":\"ask:01MA19TFQ5T0WCQ8ZTE52Y8ZKS\",\"kind\":\"authority\",\"options\":[{\"id\":\"approve\",\"label\":\"Turn on acme/agents@1.0.0\",\"decision\":\"allow\"},{\"id\":\"decline\",\"label\":\"Keep it off\",\"decision\":\"deny\"}],\"plan\":{\"hash\":\"36adf3acf6e77666cca81b55486dc8c58f678876358244af4784ec8691abdba4\",\"steps\":[{\"does\":\"Install and load acme/agents@1.0.0 (d1:103d5a6
+- Expected
++ Received
+  {
+-   "agentBuilt": true,
+-   "deepInstall": true,
++   "agentBuilt": false,
++   "deepInstall": false,
+  }
+ ❯ tests/acceptance/4477/hub.test.ts:60:280
