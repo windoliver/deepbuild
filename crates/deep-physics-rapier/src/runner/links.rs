@@ -10,12 +10,16 @@ use deep_canvas_physics::check::ARTICULATION_TREE;
 use super::*;
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 5] = [
+pub const PLANTED: [&str; 9] = [
     "articulated_built_separate",
     "articulated_drops_limits",
     "articulated_tree_counts_only",
     "articulated_starts_at_zero",
     "checkpoint_drops_joint_coordinates",
+    "coupling_dropped",
+    "coupled_hinges_damped",
+    "rack_opposite_sign",
+    "checkpoint_drops_couplings",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -26,6 +30,10 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "articulated_tree_counts_only" => run.twin = Twin::TreeCountsOnly,
         "articulated_starts_at_zero" => run.twin = Twin::LinksAtZero,
         "checkpoint_drops_joint_coordinates" => run.restore = Restore::NoCoordinates,
+        "coupling_dropped" => run.twin = Twin::CouplingsDropped,
+        "coupled_hinges_damped" => run.twin = Twin::CouplingsDamped,
+        "rack_opposite_sign" => run.twin = Twin::RackReversed,
+        "checkpoint_drops_couplings" => run.restore = Restore::NoCouplings,
         _ => return false,
     }
     true
@@ -34,6 +42,13 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
 /// The world check (centre.rs); under the planted `articulated_tree_counts_only`, a world with
 /// no more articulated joints than bodies passes whatever trees they form.
 pub(super) fn check(v: &Value, run: &Run) -> Result<World, Vec<Refusal>> {
+    if run.twin == Twin::EveryGearAdmitted {
+        let mut open = v.clone();
+        if let Some(joints) = open["joints"].as_object_mut() {
+            joints.retain(|_, j| j["kind"] != "gear");
+        }
+        return centre::check(&open, run);
+    }
     let checked = centre::check(v, run);
     let Err(refused) = &checked else {
         return checked;
