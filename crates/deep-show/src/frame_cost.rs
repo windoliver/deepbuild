@@ -89,7 +89,7 @@ impl Hub<'_> {
                 "frame_cost's against and trace come in a later part".into(),
             );
         }
-        let step = if read["at"] == "step" { STEP } else { 0 };
+        let step = if read["at"] == "step" { STEP } else { 1 };
         let window = read["window"].as_u64().unwrap_or(WINDOW);
         let planted = self.scenario.module_planted.clone();
         let lease = GpuLease::take(
@@ -98,6 +98,13 @@ impl Hub<'_> {
             None,
             planted.as_deref(),
         );
+        if !lease.held() {
+            let why = lease.reply()["why"]
+                .as_str()
+                .unwrap_or("the GPU lease wasn't held")
+                .to_string();
+            return said(&mut out, "BLOCKED", why);
+        }
         let mark = others::mark();
         let measured = self.measure(doc, t, step, window);
         let shared = others::since(&mark, false);
@@ -145,6 +152,7 @@ impl Hub<'_> {
             let gpu = self.gpu3().ok_or("no GPU to draw the frame on")?;
             let ms = gpu
                 .timed_passes(&frame)
+                .filter(|ms| !ms.is_empty())
                 .ok_or("the GPU gave no pass timings")?;
             w.gpu.push(ms.values().sum());
             for (pass, v) in ms {
@@ -165,18 +173,23 @@ impl Hub<'_> {
 fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<Value> {
     let frame = median(&w.gpu);
     let share = |ms: f64| if frame > 0.0 { ms / frame } else { 0.0 };
-    let own: BTreeMap<&str, f64> = e.passes.iter().map(|p| (p.id.as_str(), p.gpu_ns)).collect();
-    let charged: BTreeMap<&str, &[(String, f64)]> = e
-        .by_pass
-        .iter()
-        .map(|(p, items)| (p.as_str(), items.as_slice()))
-        .collect();
+    let mut own: BTreeMap<&str, f64> = BTreeMap::new();
+    for p in &e.passes {
+        *own.entry(p.id.as_str()).or_default() += p.gpu_ns;
+    }
+    let mut charged: BTreeMap<&str, Vec<(String, f64)>> = BTreeMap::new();
+    for (p, items) in &e.by_pass {
+        charged
+            .entry(p.as_str())
+            .or_default()
+            .extend(items.iter().cloned());
+    }
     let mut passes: Vec<(f64, Option<f64>, Value)> = w
         .passes
         .iter()
         .map(|(pass, times)| {
             let gpu_ms = median(times);
-            let items = charged.get(pass.as_str()).copied().unwrap_or_default();
+            let items = charged.get(pass.as_str()).map(Vec::as_slice).unwrap_or_default();
             let saves = own.get(pass.as_str()).map(|ns| (ns + items.iter().map(|(_, n)| n).sum::<f64>()) / 1e6);
             let row = json!({"kind": "pass", "id": pass, "gpu_ms": round(gpu_ms), "share": round(share(gpu_ms)),
                              "saves_ms": saves.map(round)});
@@ -190,7 +203,7 @@ fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<V
         .iter()
         .flat_map(|(_, _, r)| {
             let pass = r["id"].as_str().unwrap_or_default();
-            let mut top = charged.get(pass).copied().unwrap_or_default().to_vec();
+            let mut top = charged.get(pass).cloned().unwrap_or_default();
             top.sort_by(|a, b| b.1.total_cmp(&a.1));
             top.into_iter().take(ITEMS_PER_PASS).map(move |(id, ns)| {
                 let ms = ns / 1e6;
@@ -304,6 +317,22 @@ mod tests {
         let r = rows(&w, &estimate(), false);
         assert_eq!(r[0]["id"], "scene3d.glass");
         assert_eq!(r[0]["saves_ms"], Value::Null);
+    }
+
+    #[test]
+    fn two_modules_charging_one_pass_add_up() {
+        let mut e = estimate();
+        e.passes.push(ItemCost {
+            id: "cheap.but.slow".into(),
+            cpu_ns: 0.0,
+            gpu_ns: 0.15e6,
+            bytes: 0.0,
+        });
+        e.by_pass
+            .push(("cheap.but.slow".into(), vec![("glass".into(), 0.5e6)]));
+        let r = rows(&window(), &e, false);
+        assert_eq!(r[0]["saves_ms"], 1.5);
+        assert_eq!(r[2]["id"], "glass");
     }
 
     #[test]
