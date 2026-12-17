@@ -3,10 +3,14 @@ use std::sync::Arc;
 use deep_canvas::registry::Sealed;
 use serde_json::{json, Value};
 
-use super::Draw;
-use crate::play::{sha256_hex, Played};
+use super::{Draw, Frame, Maps};
+use crate::play::{sha256_hex, Played, FLICKS};
 
 const MAP: &[u8] = include_bytes!("../../../deep-canvas-scene3d/fixtures/pillow-16-bit-33x17.png");
+const OVERLAY_FRAME: &str =
+    include_str!("../../../../tests/acceptance/3807/fixtures/overlay-frame.json");
+const WIDE: usize = 640;
+const HIGH: usize = 480;
 const COLS: usize = 33;
 const ROWS: usize = 17;
 const RANGE: [f64; 2] = [2.0, 12.0];
@@ -95,5 +99,98 @@ fn a_bundle_with_a_heightmap_plate_plays_with_the_heights_its_store_holds() {
         met >= COLS * ROWS,
         "every sample is drawn: {met} of {}",
         COLS * ROWS
+    );
+}
+
+fn played(doc: &Value, store: &Arc<deep_images::Store>) -> Played {
+    let set = crate::seal::sealed().expect("the sealed set");
+    // fixed: the sealed set a test plays, made once
+    let sealed: &'static Sealed = Box::leak(Box::new(set));
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+    let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+    let held = store.clone();
+    let read = move |s: &str| held.read(&deep_images::hash_of(s)?).ok();
+    Played::new(sealed, doc, &[], &read, look).expect("the document plays")
+}
+
+type TagOriginAndOverlay = (Option<[f64; 2]>, Arc<Vec<u8>>);
+
+fn tag_drawn(doc: &Value, times: &[i64]) -> Vec<TagOriginAndOverlay> {
+    let store = Arc::new(deep_images::Store::memory());
+    let mut played = played(doc, &store);
+    let mut draw = Draw::new(store);
+    times
+        .iter()
+        .map(|&t| {
+            played.frame(t);
+            let size = [WIDE as u32, HIGH as u32];
+            let Frame::Scene(scene, _, _, over) = draw.frame(&played, size, &Maps::new(), None)
+            else {
+                panic!("a 3D frame");
+            };
+            let tag = scene.overlays.iter().find(|o| o.id == "tag");
+            (tag.and_then(|o| o.origin), over)
+        })
+        .collect()
+}
+
+fn on_a_writer_layer(mut doc: Value) -> Value {
+    doc["layers"] = json!({"main": {"writer": "agent:a", "title": "Main", "order": "a0"}});
+    for item in doc["items"].as_object_mut().expect("items").values_mut() {
+        item["layer"] = json!("main");
+    }
+    doc
+}
+
+fn alpha(over: &[u8], x: f64, y: f64) -> u8 {
+    over[(y as usize * WIDE + x as usize) * 4 + 3]
+}
+
+#[test]
+fn an_overlay_frame_follows_its_anchors_projection_and_never_draws_where_its_frame_stands() {
+    let mut doc = on_a_writer_layer(serde_json::from_str(OVERLAY_FRAME).expect("the fixture"));
+    doc["channels"] = json!({"slide": {"type": "f32", "target": "items/box/at/pos/0", "keys": {
+        "a": {"t": "0s", "value": -0.5}, "b": {"t": "1s", "value": 0.5}}}});
+    let drawn = tag_drawn(&doc, &[0, FLICKS]);
+    for (origin, over) in &drawn {
+        let [x, y] = origin.expect("the box's corner is in view");
+        let seen = [
+            alpha(over, x + 2.0, y + 2.0),
+            alpha(over, x + 52.0, y + 36.0),
+            alpha(over, 4.0, 4.0),
+        ];
+        assert_eq!(
+            seen,
+            [255, 0, 0],
+            "the 48 x 32 px tag stands at {origin:?}, and nothing at its frame's own place"
+        );
+    }
+    assert_ne!(drawn[0].0, drawn[1].0, "the anchor moves");
+}
+
+#[test]
+fn an_overlay_frame_whose_anchor_is_behind_the_camera_draws_nothing() {
+    let mut doc = on_a_writer_layer(serde_json::from_str(OVERLAY_FRAME).expect("the fixture"));
+    doc["items"]["cam"]["params"]["position"] = json!([0.5, 1, -2]);
+    doc["items"]["cam"]["params"]["target"] = json!([0.5, 1, -10]);
+    let drawn = tag_drawn(&doc, &[0]);
+    let (origin, over) = &drawn[0];
+    let opaque = over.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
+    assert_eq!((*origin, opaque), (None, 0));
+}
+
+#[test]
+fn an_overlay_frames_soft_edge_keeps_its_color_where_nothing_lies_under_it() {
+    let doc = on_a_writer_layer(serde_json::from_str(OVERLAY_FRAME).expect("the fixture"));
+    let drawn = tag_drawn(&doc, &[0]);
+    let (origin, over) = &drawn[0];
+    let [x, y] = origin.expect("the box's corner is in view");
+    let rgba = |x: f64, y: f64| over[(y as usize * WIDE + x as usize) * 4..][..4].to_vec();
+    let (inside, edge) = (rgba(x + 2.0, y + 2.0), rgba(x + 24.0, y + 32.0));
+    let near = (0..3).all(|c| inside[c].abs_diff(edge[c]) <= 4);
+    assert!(
+        near && (32..255).contains(&edge[3]),
+        "the tag's partly covered lower edge keeps its color: inside {inside:?}, edge {edge:?}"
     );
 }

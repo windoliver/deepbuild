@@ -43,7 +43,7 @@ pub enum Frame {
 struct Overlay {
     size: [u16; 2],
     camera: Option<deep_canvas_marks::drawn::View>,
-    marks: Vec<u8>,
+    marks_and_places: Vec<u8>,
     pixels: Arc<Vec<u8>>,
 }
 
@@ -251,9 +251,23 @@ impl Draw {
     }
 
     #[cfg(feature = "full")]
-    fn overlay(&mut self, p: &Played, size: [u16; 2]) -> Option<Arc<Vec<u8>>> {
+    fn overlay(
+        &mut self,
+        p: &Played,
+        doc: &serde_json::Value,
+        scene: &Scene,
+        size: [u16; 2],
+    ) -> Option<Arc<Vec<u8>>> {
         use deep_canvas::schedule::Canonical;
         let painting = p.painted()?;
+        let framed = deep_canvas_scene3d::views::framed(doc);
+        let placed: Vec<_> = framed
+            .iter()
+            .filter_map(|f| {
+                let overlay = scene.overlays.iter().find(|o| o.id == f.overlay)?;
+                Some((f, overlay.origin?))
+            })
+            .collect();
         let key = painting
             .drawing
             .as_ref()
@@ -269,22 +283,56 @@ impl Draw {
                 if let Some(status) = &painting.status {
                     status.encode(&mut marks);
                 }
+                for (f, origin) in &placed {
+                    marks.extend(f.overlay.bytes().chain([0]));
+                    marks.extend(origin.iter().flat_map(|v| v.to_le_bytes()));
+                }
                 marks
             });
         if let Some(previous) = &self.overlay {
             if previous.size == size
                 && previous.camera == painting.camera
-                && key.as_ref() == Some(&previous.marks)
+                && key.as_ref() == Some(&previous.marks_and_places)
             {
                 return Some(previous.pixels.clone());
             }
         }
-        let drawn = self.renderer.prepare_drawing(&painting, &self.store).ok()?;
-        let pixels = Arc::new(self.renderer.raster(&drawn, size, None));
-        self.overlay = key.map(|marks| Overlay {
+        let mut drawn = self.renderer.prepare_drawing(&painting, &self.store).ok()?;
+        for layer in &mut drawn.frame.layers {
+            let unpinned = (layer.marks.iter())
+                .filter(|m| !framed.iter().any(|f| f.items.contains(item_of(m))));
+            layer.marks = unpinned.cloned().collect();
+        }
+        let mut pixels = self.renderer.raster(&drawn, size, None);
+        let scale = drawn.scale(size);
+        for (f, origin) in &placed {
+            let at_anchor = deep_marks_raster::Painted {
+                drawing: painting.drawing.clone(),
+                boxes: Vec::new(),
+                status: None,
+                size: painting.size,
+                camera: Some(deep_canvas_marks::drawn::View {
+                    target: f.corner,
+                    k: 1.0 / scale,
+                    center: origin.map(|v| v / scale),
+                }),
+                evaluated: painting.evaluated.clone(),
+            };
+            let mut part = self
+                .renderer
+                .prepare_drawing(&at_anchor, &self.store)
+                .ok()?;
+            for layer in &mut part.frame.layers {
+                let pinned = layer.marks.iter().filter(|m| f.items.contains(item_of(m)));
+                layer.marks = pinned.cloned().collect();
+            }
+            straight_over(&mut pixels, &self.renderer.raster(&part, size, None));
+        }
+        let pixels = Arc::new(pixels);
+        self.overlay = key.map(|marks_and_places| Overlay {
             size,
             camera: painting.camera,
-            marks,
+            marks_and_places,
             pixels: pixels.clone(),
         });
         Some(pixels)
@@ -336,7 +384,9 @@ impl Draw {
             t: all.t,
             ..Light::default()
         };
-        let over = self.overlay(p, px).unwrap_or_else(|| Arc::new(clear()));
+        let over = self
+            .overlay(p, &shown, &scene, px)
+            .unwrap_or_else(|| Arc::new(clear()));
         Some(Frame::Scene(
             Box::new(scene),
             Box::new(look),
@@ -344,6 +394,29 @@ impl Draw {
             over,
         ))
     }
+}
+
+#[cfg(feature = "full")]
+fn straight_over(base: &mut [u8], top: &[u8]) {
+    for (b, t) in (base.as_chunks_mut::<4>().0.iter_mut()).zip(top.as_chunks::<4>().0) {
+        let (ta, ba) = (u32::from(t[3]), u32::from(b[3]));
+        if ta == 0 {
+            continue;
+        }
+        let under = ba * (255 - ta);
+        let whole = ta * 255 + under;
+        for c in 0..3 {
+            let mixed = u32::from(t[c]) * ta * 255 + u32::from(b[c]) * under;
+            b[c] = ((mixed + whole / 2) / whole) as u8;
+        }
+        b[3] = ((whole + 127) / 255) as u8;
+    }
+}
+
+#[cfg(feature = "full")]
+fn item_of(mark: &deep_canvas_marks::scene::Drawn) -> &str {
+    let id = mark.mark.item();
+    id.split('#').next().unwrap_or(id)
 }
 
 #[cfg(test)]
