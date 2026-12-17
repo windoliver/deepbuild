@@ -1,30 +1,32 @@
-import { cpus, loadavg } from 'node:os';
+import { arch, cpus, loadavg, totalmem } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { pieceOf } from '../556/helpers.ts';
-import { AC, RUNS, SEED, TIMEOUT, logicBin, openStage, platformerInput, platformerPiece, playtestIn, prebuild, shown } from './stage.ts';
+import { GAP_COURSE, TIMEOUT, courseInput, inconclusive, keep, lockedSide, logicBin, openStage, playsHere, playtest, prebuild, show, type Played } from './stage.ts';
+import { driveBin } from '../184/helpers.ts';
 
-prebuild(() => { logicBin(); });
+prebuild(() => { logicBin(); driveBin('debug'); });
 
-const SPAN_S = 120;
-const WALL_MS = 60_000;
-const SAME_RATE = 0.8;
+const SPAN_120_S = { steps: 7_200 };
 
-describe(`${AC[3]} the reference Mac's reading of twenty runs`, () => {
-  it(`${AC[3]} twenty runs of 120 s of play finish in under 60 s of wall time at the count the lease grants, each replica's steps a second within 20% of one alone`, async () => {
-    if (process.platform !== 'darwin' || process.arch !== 'arm64') throw Error(`BLOCKED: the reading runs on the reference Mac (macOS arm64); this host is ${process.platform}/${process.arch}`);
-    const s = await openStage(undefined);
-    const aloneStart = performance.now();
-    const alone = (await s.replicas['play']({ piece: pieceOf(platformerPiece()), seed: SEED, span: SPAN_S, track: [], values: [], frames: [] })) as Record<string, unknown>;
-    const aloneRate = Number(alone['steps']) / ((performance.now() - aloneStart) / 1000);
-    expect(alone['ok'], `one replica alone plays: ${JSON.stringify(alone).slice(0, 400)}`).toBe(true);
-    const started = performance.now();
-    const r = await playtestIn(await s.session('mac'), await platformerInput({ span: SPAN_S }));
-    const wall = performance.now() - started;
-    const rates = s.calls.filter((c) => c.bot && c.reply['ok'] === true && Number(c.reply['steps']) > 0).map((c) => Number(c.reply['steps']) / ((c.end - c.start) / 1000));
-    console.log(`#5877 reading ${JSON.stringify({ machine: cpus()[0]?.model, cores: cpus().length, at_once: r.at_once, wall_ms: Math.round(wall), alone_steps_s: Math.round(aloneRate), steps_s: rates.map(Math.round), load: loadavg()[0] })}`);
-    expect(typeof r.at_once, `the result names the count granted: ${shown(r)}`).toBe('number');
-    expect(rates.length, 'twenty runs played').toBe(RUNS);
-    expect(wall, `twenty runs finish in under 60 s at ${String(r.at_once)} at once`).toBeLessThan(WALL_MS);
-    expect(rates.filter((x) => x < SAME_RATE * aloneRate), `each replica's steps a second within 20% of one alone (${Math.round(aloneRate)})`).toEqual([]);
+const stepsPerSecond = (plays: Played[]): number[] => plays.filter((p) => p.steps > 0 && p.bot).map((p) => (p.steps * 1000) / p.ms);
+
+describe('#5877 criterion 3: the reference Mac reading', () => {
+  it('twenty runs of 120 s of play finish in under 60 s at the count the lease grants, each replica within 20% of one alone, recorded with the machine and count', async () => {
+    if (process.platform !== 'darwin' || arch() !== 'arm64') inconclusive('the reading is the reference Mac\'s');
+    const at = keep({ course: GAP_COURSE });
+    const input = courseInput(at, await lockedSide(GAP_COURSE), { span: SPAN_120_S });
+    const alone = await openStage({});
+    await playsHere(alone, at);
+    await playtest(alone, { ...input, runs: 1 });
+    const aloneRate = stepsPerSecond(alone.plays)[0]!;
+    const s = await openStage({});
+    const t0 = performance.now();
+    const r = await playtest(s, input);
+    const wallMs = performance.now() - t0;
+    const rates = stepsPerSecond(s.plays);
+    console.log(JSON.stringify({ reading: '#5877 criterion 3', machine: { cpu: cpus()[0]?.model, cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30), arch: arch() }, at_once: r.at_once, wall_s: wallMs / 1000, alone_steps_s: aloneRate, steps_s: rates, load: loadavg()[0] }));
+    expect(r.testsRun, show(r, 800)).toBe(20);
+    expect(Number.isInteger(r.at_once) && r.at_once! >= 1, `the reading records the count granted: ${show(r, 400)}`).toBe(true);
+    expect(wallMs).toBeLessThan(60_000); // deadline: criterion 3's budget, twenty runs of 120 s in under 60 s
+    for (const rate of rates) expect(Math.abs(rate - aloneRate) / aloneRate).toBeLessThanOrEqual(0.2); // deadline: criterion 3's budget, each replica within 20% of one alone
   }, TIMEOUT);
 });

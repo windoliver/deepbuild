@@ -1,34 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { AC, RUNS, TIMEOUT, logicBin, longestWait, machineFor, openStage, platformerInput, playtestIn, prebuild, runLength, runsOf } from './stage.ts';
+import { GAP_COURSE, PLANT, ROOMY_MB, TIMEOUT, WIDE_COURSE, courseInput, keep, lockedSide, logicBin, longWaits, openStage, playsHere, playtest, prebuild, show } from './stage.ts';
+import { driveBin } from '../184/helpers.ts';
 
-prebuild(() => { logicBin(); });
+prebuild(() => { logicBin(); driveBin('debug'); });
 
-async function twoSessions(plant?: string): Promise<{ waits: Record<string, number>; run: number }> {
-  const s = await openStage(machineFor(4), plant);
-  const [a, b] = [await s.session('a'), await s.session('b')];
-  const input = await platformerInput();
-  const askedA = performance.now();
-  const first = playtestIn(a, input);
-  while (!s.calls.some((c) => c.session === 'a' && c.bot)) await new Promise((r) => setTimeout(r, 20));
-  const askedB = performance.now();
-  const [ra, rb] = await Promise.all([first, playtestIn(b, input)]);
-  expect(runsOf(ra, 'session a').length + runsOf(rb, 'session b').length, 'each session plays its twenty').toBe(2 * RUNS);
-  return { run: runLength(s.calls), waits: { a: longestWait(s.calls, 'a', 'b', askedA), b: longestWait(s.calls, 'b', 'a', askedB) } };
+async function twoSessions(plant?: string): Promise<string[]> {
+  const a = keep({ course: GAP_COURSE });
+  const b = keep({ course: WIDE_COURSE });
+  const inputs = [courseInput(a, await lockedSide(GAP_COURSE)), courseInput(b, await lockedSide(WIDE_COURSE))];
+  const s = await openStage({ cores: 6, freeMb: ROOMY_MB, ...(plant ? { plant } : {}) });
+  await playsHere(s, a);
+  const asked = s.seq();
+  const results = await Promise.all(inputs.map((input) => playtest(s, input)));
+  for (const r of results) expect(r.testsRun, `each session's twenty runs played: ${show(r, 800)}`).toBe(20);
+  expect(s.most(), 'the two sessions share the lease bound of four').toBeLessThanOrEqual(4);
+  return [...longWaits(s.plays, a, b, asked), ...longWaits(s.plays, b, a, asked)];
 }
 
-const overlong = (waits: Record<string, number>, run: number): string[] =>
-  Object.entries(waits).filter(([, ms]) => ms > run).map(([who, ms]) => `session ${who} waited ${Math.round(ms)} ms while the other held a replica, longer than one run's ${Math.round(run)} ms`);
-
-describe(`${AC[4]} two sessions' playtests share the replicas in turn`, () => {
-  it(`${AC[4]} two sessions that each ask for twenty are granted in turn, and neither waits longer than one run's length while the other holds a replica`, async () => {
-    const { waits, run } = await twoSessions();
-    expect(overlong(waits, run)).toEqual([]);
+describe('#5877 criterion 4: two sessions share the bound in turn', () => {
+  it('two sessions that each ask for twenty are granted in turn, and neither waits a whole run while the other holds a replica', async () => {
+    expect(await twoSessions()).toEqual([]);
   }, TIMEOUT);
 
-  it(`${AC[4]} a planted lease that grants one session every replica fails, naming the wait`, async () => {
-    const { waits, run } = await twoSessions('replica-lease-grants-all');
-    const found = overlong(waits, run);
-    expect(found.length, `the planted lease makes one session wait: ${JSON.stringify(waits)}, one run ${run} ms`).toBeGreaterThan(0);
-    expect(found.join(' | ')).toMatch(/waited \d+ ms/);
+  it('a planted lease that grants one session every replica fails, naming the wait', async () => {
+    const waits = await twoSessions(PLANT.oneSessionTakesEveryReplica);
+    expect(waits.some((w) => / waited from event \d+ to \d+ /.test(w)), waits.join('\n') || 'no wait found').toBe(true);
   }, TIMEOUT);
 });
