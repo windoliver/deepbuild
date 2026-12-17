@@ -213,6 +213,8 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
   }
 }
 
+const isTest = (id) => /^(cargo .+|\S+) › /.test(id);
+const laneOf = (id) => (id.startsWith('lane ') ? id.slice(5) : id.startsWith('cargo ') || isTest(id) ? null : 'lint');
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * A failure run alone: its test with its own runner, a lint finding's lane, or the lane that failed outside a test;
@@ -220,25 +222,30 @@ const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 function aloneLanes(id) {
   const lane = (commands) => ({ lanes: [{ name: 'main-watch', commands, fix: 'Repair the behavior named by the failing test.' }] });
-  if (id.startsWith('lane ')) return { names: [id.slice(5)] };
+  const whole = laneOf(id);
+  if (whole) return { names: [whole] };
   if (id.startsWith('cargo ')) {
     const [target, name] = id.slice(6).split(' › ');
     return lane([['cargo', 'test', '--locked', ...target.split(' '), ...(name ? ['--', '--exact', name] : [])]]);
   }
   const [file, ...names] = id.split(' › ');
   const name = names.at(-1);
-  if (!name) return { names: ['lint'] };
   if (!existsSync(join(tree, file))) return null;
   const source = readFileSync(join(tree, file), 'utf8');
   if (file.endsWith('.ts') || /from ['"]vitest['"]/.test(source)) return lane([[process.execPath, 'node_modules/vitest/vitest.mjs', 'run', file, '-t', escape(name)]]);
   return lane([[process.execPath, '--test', `--test-name-pattern=${escape(name)}`, file]]);
 }
 /** Whether a run shows `id` cleared: a test or lane that passed, or a lint finding no longer found. */
-const cleared = ({ failing, passed }, id) => !failing.has(id) && (passed.has(id) || !(id.includes(' › ') || id.startsWith('lane ')));
+const cleared = ({ failing, passed }, id) => !failing.has(id) && (passed.has(id) || !(isTest(id) || id.startsWith('lane ')));
+const verdictOf = (run, id) => (run.failing.has(id) ? true : cleared(run, id) ? false : null);
 /** Whether `id` fails run alone at `sha`: true, false, or null when that commit doesn't run it. */
-function failsAt(sha, id) {
-  const run = runAt(sha, () => aloneLanes(id));
-  return run.failing.has(id) ? true : cleared(run, id) ? false : null;
+const failsAt = (sha, id) => verdictOf(runAt(sha, () => aloneLanes(id)), id);
+const laneRuns = new Map();
+function failsInRound(round, sha, id) {
+  const lane = laneOf(id), key = `${round} ${sha} ${lane}`;
+  if (!lane) return failsAt(sha, id);
+  if (!laneRuns.has(key)) laneRuns.set(key, runAt(sha, { names: [lane] }));
+  return verdictOf(laneRuns.get(key), id);
 }
 
 /** A landing's issue and pull request, from its message, or the body of the pull request its subject names. */
@@ -308,15 +315,16 @@ function revert(red, head, failingAtHead) {
  * A headless agent run on the issue, in a checkout of main's head; it ends when the agent exits. The agent runs under
  * its own settings and the user-level DeepBuild hooks, so it can't change a check.
  */
-function attempt(red, head, why) {
+function attempt(reds, issue, head, why) {
   const bin = ['claude', 'codex'].find((name) => spawnSync('sh', ['-c', `command -v ${name}`]).status === 0);
   if (!bin) {
-    say(`NOTE main-watch: no claude or codex on PATH, so no attempt on #${red.issue} starts`);
+    say(`NOTE main-watch: no claude or codex on PATH, so no attempt on #${issue} starts`);
     return;
   }
   checkout(head);
-  const prompt = `Main is red: ${red.id} fails on main at ${short(head)}${red.landing ? `, since landing ${short(red.landing)}` : ''}, and ${why}. Work issue #${red.issue}: make that test pass on main without weakening, skipping or editing any check, on a branch of your own, and open a pull request that says Fixes #${red.issue}.`;
-  say(`RUN main-watch: an attempt on #${red.issue} with ${bin}`);
+  const [red] = reds, one = reds.length === 1;
+  const prompt = `Main is red: ${one ? `${red.id} fails` : `${reds.length} failures`} on main at ${short(head)}${red.landing ? `, since landing ${short(red.landing)}` : ''}, and ${why}.${one ? '' : `\n\n${listOf(reds)}\n\n`} Work issue #${issue}: make ${one ? 'that test' : 'each of them'} pass on main without weakening, skipping or editing any check, on a branch of your own, and open a pull request that says Fixes #${issue}.`;
+  say(`RUN main-watch: an attempt on #${issue} with ${bin}`);
   spawnSync(bin, bin === 'claude' ? ['-p', prompt] : ['exec', prompt], { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], timeout: ATTEMPT_HOURS * 3_600_000 });
 }
 
@@ -325,39 +333,42 @@ function fetchHead() {
   return git(repo, 'rev-parse', 'origin/main');
 }
 
-/** Carries one held failure as far as it goes: named, reverted, attempted, asked. Each step is kept, so none repeats. */
-function settle(state, red, head, failingAtHead) {
-  if (!red.named) {
-    red.landing = bisect(red, state.clean) ?? undefined;
-    Object.assign(red, red.landing ? issueOf(red.landing) : {});
-    red.named = true;
-    if (red.landing) say(`FAIL main-watch: ${red.id} fails on main since landing ${short(red.landing)}${red.issue ? ` (#${red.issue}` : ' (no issue'}${red.pr ? `, PR #${red.pr})` : ')'}`);
-    else say(`FAIL main-watch: ${red.id} fails on main, and no landing since the last clean run ${state.clean ? short(state.clean) : '(none yet)'} caused it`);
+const listOf = (reds) => reds.map(({ id }) => `- ${id}`).join('\n');
+const titleOf = (reds) => (reds.length === 1 ? reds[0].id : `${reds.length} failures with no landing to blame`);
+
+function name(state, red) {
+  if (red.named) return;
+  red.landing = bisect(red, state.clean) ?? undefined;
+  Object.assign(red, red.landing ? issueOf(red.landing) : {});
+  red.named = true;
+  if (red.landing) say(`FAIL main-watch: ${red.id} fails on main since landing ${short(red.landing)}${red.issue ? ` (#${red.issue}` : ' (no issue'}${red.pr ? `, PR #${red.pr})` : ')'}`);
+  else say(`FAIL main-watch: ${red.id} fails on main, and no landing since the last clean run ${state.clean ? short(state.clean) : '(none yet)'} caused it`);
+  save(state);
+}
+
+function settle(state, reds, head, failingAtHead) {
+  const [red] = reds, one = reds.length === 1;
+  const mark = (fields) => {
+    for (const each of reds) Object.assign(each, fields);
     save(state);
-  }
-  if (!red.issue) {
-    red.issue = file(`Main is red: ${red.id}`, `The main watch (#1333) found ${red.id} failing on main at ${short(red.since)}${red.landing ? `, since landing ${short(red.landing)}` : ', with no landing to blame'}.\n\n${red.message ?? ''}`);
-    save(state);
-  }
+  };
+  if (!red.issue) mark({ issue: file(`Main is red: ${titleOf(reds)}`, `The main watch (#1333) found ${one ? red.id : `these ${reds.length}`} failing on main at ${short(red.since)}${red.landing ? `, since landing ${short(red.landing)}` : ', with no landing to blame'}.\n\n${one ? red.message ?? '' : listOf(reds)}`) });
   if (red.landing && !red.revert) {
-    red.revert = revert(red, head, failingAtHead);
-    save(state);
+    mark({ revert: revert(red, head, failingAtHead) });
     if (red.revert === 'landed') return 'landed';
   }
   if (!red.attempted) {
-    attempt(red, head, red.landing ? (red.revert === 'conflicts' ? 'its revert conflicts' : 'its revert does not clear main') : 'no landing since the last clean run caused it');
-    red.attempted = Date.now();
-    save(state);
+    attempt(reds, red.issue, head, red.landing ? (red.revert === 'conflicts' ? 'its revert conflicts' : 'its revert does not clear main') : `no landing since the last clean run caused ${one ? 'it' : 'them'}`);
+    mark({ attempted: Date.now() });
   }
   if (!red.asked) {
-    const now = fetchHead();
-    if (failsAt(now, red.id) === false) {
-      say(`NOTE main-watch: ${red.id} passes on main at ${short(now)} after the attempt; the next tick runs the lanes there`);
+    const now = fetchHead(), left = reds.filter(({ id }) => failsInRound('ask', now, id) !== false);
+    if (!left.length) {
+      say(`NOTE main-watch: ${titleOf(reds)} ${one ? 'passes' : 'pass'} on main at ${short(now)} after the attempt; the next tick runs the lanes there`);
       return 'red';
     }
-    red.asked = file(`Ask: main is red: ${red.id} (#${red.issue})`, `${red.id} fails on main at ${short(now)}${red.landing ? `, since landing ${short(red.landing)}` : ''}. The automatic recoveries ended without clearing it: ${red.revert === 'conflicts' ? 'its revert conflicts' : red.revert ? 'its revert does not clear main' : 'there was no landing to revert'}, and the attempt on #${red.issue} ended. Landings stay paused until main is clean.`);
-    say(`ASK main-watch: #${red.asked} for ${red.id}; landings stay paused`);
-    save(state);
+    mark({ asked: file(`Ask: main is red: ${titleOf(left)} (#${red.issue})`, `${left.length === 1 ? `${left[0].id} fails` : `These ${left.length} fail`} on main at ${short(now)}${red.landing ? `, since landing ${short(red.landing)}` : ''}. The automatic recoveries ended without clearing ${left.length === 1 ? 'it' : 'them'}: ${red.revert === 'conflicts' ? 'its revert conflicts' : red.revert ? 'its revert does not clear main' : 'there was no landing to revert'}, and the attempt on #${red.issue} ended. Landings stay paused until main is clean.${left.length === 1 ? '' : `\n\n${listOf(left)}`}`) });
+    say(`ASK main-watch: #${red.asked} for ${titleOf(left)}; landings stay paused`);
   }
   return 'red';
 }
@@ -465,7 +476,7 @@ function run() {
     const runs = [`FAIL on ${short(head)} in the ${LANES.join(' and ')} lanes`];
     let passes = false;
     for (let k = 1; k <= REPEATS && !passes; k++) {
-      passes = failsAt(head, id) === false;
+      passes = failsInRound(`repeat ${k}`, head, id) === false;
       runs.push(`${passes ? 'PASS' : 'FAIL'} on ${short(head)} run alone, repeat ${k} of ${REPEATS}`);
     }
     if (passes) {
@@ -479,8 +490,9 @@ function run() {
   }
   let landed = false;
   for (const red of paused(state)) {
+    name(state, red);
     // A revert's run reads budgets strictly, so what the head's run excused is the head's too, not the revert's (#1873).
-    if (settle(state, red, head, new Set([...failing.keys(), ...excused])) !== 'landed') continue;
+    if (!red.landing || settle(state, [red], head, new Set([...failing.keys(), ...excused])) !== 'landed') continue;
     // The revert's tree was run whole. Main is clean there if it holds nothing else and nothing else landed since;
     // otherwise the failure stays held until a tick runs the lanes on main without it.
     landed = true;
@@ -492,6 +504,8 @@ function run() {
     }
     break;
   }
+  const unblamed = landed ? [] : paused(state).filter(({ landing }) => !landing);
+  for (const reds of Map.groupBy(unblamed, ({ issue }) => issue).values()) settle(state, reds, head);
   if (!landed && !paused(state).length && !unproven.length && !stale.size) state.clean = head;
   save(state);
   say(paused(state).length ? `landings paused: main is red: ${paused(state).map(({ id }) => id).join(', ')}` : 'landings open');
