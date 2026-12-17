@@ -5,6 +5,7 @@
 //! its fallback.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::mirror::Mirror;
@@ -14,6 +15,12 @@ use deep_gpu::encode::Job;
 
 use crate::{Renderer, LINEAR, MIRROR_PASS, OUTPUT_PASS};
 use deep_gpu::degradations::Pipelined as _;
+
+static MADE: AtomicU64 = AtomicU64::new(0);
+
+pub fn renderers_made() -> u64 {
+    MADE.load(Ordering::Relaxed)
+}
 
 const SOURCE: &str = include_str!("mirror.wgsl");
 /// What the planted overlay changes in [`SOURCE`]: its uniform gains the frame's full size, and
@@ -69,6 +76,7 @@ impl Renderer {
 
 impl Mirrorer {
     pub fn new(device: &Device, planted: crate::Planted) -> Self {
+        MADE.fetch_add(1, Ordering::Relaxed);
         let d = &device.device;
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,

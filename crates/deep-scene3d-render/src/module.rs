@@ -152,6 +152,7 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+    pub prepared: Vec<(&'static str, bool, deep_gpu::counted::Reading)>,
 }
 
 impl Counts {
