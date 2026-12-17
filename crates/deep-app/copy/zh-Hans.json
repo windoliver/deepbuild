@@ -903,6 +903,10 @@
     "text": "它没有指明文件夹",
     "source": "4ca3e3b19ca0095b3e7fd21108f7476b10f906640df88c668c4189e092d98984"
   },
+  "installed.packs_didnt_load": {
+    "text": "{0} 的包没有加载：{1}",
+    "source": "3aa5c8cd0867b0bef1e2d2ed0009a989d2a55fae6d527eecd16a35cbf6d2082a"
+  },
   "installed.quarantined": {
     "text": "{0} 已崩溃 3 次，因此在应用重新启动前保持关闭：{1}",
     "source": "2edf6243070185b6401f1176ac4b8b7886d0c48865d43adbc942005449e0754d"

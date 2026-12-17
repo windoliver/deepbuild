@@ -12591,6 +12591,40 @@ deep_contracts::record!(OpenItemOpenedV4 {
 } {}}
 
 deep_contracts::hub! {{
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackRefusedKind;
+
+impl Contract for PackRefusedKind {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"pack.refused\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"pack.refused\"");
+    }
+}
+
+deep_contracts::record!(PackRefusedData {
+    pub folder: String => req, RULE_6;
+    pub digest: String => req, RULE_99;
+    pub why: String => req, RULE_6;
+} [req digest, req folder, req why]);
+
+deep_contracts::record!(PackRefused {
+    pub v: AcceptanceStateV => req;
+    pub id: String => req, RULE_0;
+    pub kind: PackRefusedKind => req;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: PackRefusedData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
 deep_contracts::record!(PackageEnvelope {
     pub id: String => req, RULE_215;
     pub version: String => req, RULE_226;
@@ -20085,6 +20119,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "open_item.opened@2" => deep_contracts::hub!({deep_contracts::encode::<OpenItemOpenedV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "open_item.opened@3" => deep_contracts::hub!({deep_contracts::encode::<OpenItemOpenedV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "open_item.opened@4" => deep_contracts::hub!({deep_contracts::encode::<OpenItemOpenedV4>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "pack.refused@1" => deep_contracts::hub!({deep_contracts::encode::<PackRefused>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "package.envelope@1" => deep_contracts::hub!({deep_contracts::encode::<PackageEnvelope>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "package.signature@1" => deep_contracts::hub!({deep_contracts::encode::<PackageSignature>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "permission.answer@1" => deep_contracts::app!({deep_contracts::encode::<PermissionAnswer>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
