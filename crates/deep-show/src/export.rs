@@ -568,11 +568,17 @@ pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
 pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
 pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
 pub const WEB_SHIPS_IMAGE_MARKS_ALONE: &str = "web_ships_image_marks_alone";
-pub const WEB_PLANTED: [&str; 4] = [
+pub const WEB_IGNORES_AUTOPLAY: &str = "web_ignores_autoplay";
+pub const WEB_AUTOPLAY_EVERY_PIECE: &str = "web_autoplay_every_piece";
+pub const WEB_AUTOPLAY_NOT_MUTED: &str = "web_autoplay_not_muted";
+pub const WEB_PLANTED: [&str; 7] = [
     WEB_SYSTEMS_SWAPPED,
     WEB_LIVE_DRAWS_TRACK,
     WEB_TRANSFORM_DROPPED,
     WEB_SHIPS_IMAGE_MARKS_ALONE,
+    WEB_IGNORES_AUTOPLAY,
+    WEB_AUTOPLAY_EVERY_PIECE,
+    WEB_AUTOPLAY_NOT_MUTED,
 ];
 
 /// What an export takes in: the request fields the issue names.

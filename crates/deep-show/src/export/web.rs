@@ -45,6 +45,7 @@ const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/figure.js"),
     include_str!("../../../deep-player/web/refusals.js"),
     include_str!("../../../deep-player/web/view.js"),
+    include_str!("../../../deep-player/web/bundle.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -563,6 +564,14 @@ fn integrity(text: &[u8]) -> String {
     )
 }
 
+fn steps_by_keys(doc: &Value) -> bool {
+    let holds = |section: &str, kind: &str| {
+        let mut of = doc[section].as_object().into_iter().flatten();
+        of.any(|(_, of)| of["kind"] == kind)
+    };
+    holds("items", "logic@1") && holds("controls", deep_canvas_input::actions::KIND)
+}
+
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
@@ -571,8 +580,8 @@ fn index_html(
     glue: (&str, &[u8]),
     element: (&str, &[u8]),
     stamp: Option<String>,
-    relay: Option<&str>,
-    sources: &[Value],
+    (relay, sources): (Option<&str>, &[Value]),
+    autoplay: bool,
 ) -> String {
     let map = json!({"imports": {"deep-player-glue": format!("./{}", glue.0)},
                      "integrity": {format!("./{}", glue.0): integrity(glue.1)}})
@@ -600,6 +609,7 @@ fn index_html(
     // The element's script is render-blocking: the page paints nothing until it has arrived, so an untouched page
     // doesn't flash the line while the script loads.
     let fallback = escape(manifest["fallback"]["index"].as_str().unwrap_or_default());
+    let autoplay = if autoplay { " autoplay" } else { "" };
     let (card, title, foot) = match card {
         Some(c) => (c.head.as_str(), String::new(), c.foot.as_str()),
         None => ("", format!("<title>{}</title>\n", escape(title)), ""),
@@ -616,7 +626,7 @@ deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object
 [data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
 [data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
-<deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
+<deep-player{autoplay}><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
         element.0,
         integrity(element.1),
@@ -1052,6 +1062,10 @@ impl Hub<'_> {
                 &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
             ),
             Some(name) if shells::PLANTED.contains(&name) => shells::planted_element(ELEMENT, name),
+            Some(super::WEB_IGNORES_AUTOPLAY) => {
+                ELEMENT.replace("    this.#alone = this.hasAttribute('autoplay');\n", "")
+            }
+            Some(super::WEB_AUTOPLAY_NOT_MUTED) => ELEMENT.replace("!sound || this.#alone", "!sound"),
             Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
                 ADDS_FILE,
                 &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
@@ -1264,17 +1278,22 @@ impl Hub<'_> {
             .and_then(Value::as_str)
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
+        let net = deep_net::Config::of(doc);
+        let relay = (net.as_ref())
+            .map(|c| c.host.as_str())
+            .filter(|h| !h.is_empty());
+        let every =
+            self.scenario.module_planted.as_deref() == Some(super::WEB_AUTOPLAY_EVERY_PIECE);
+        let keyed = !parts.is_empty() || steps_by_keys(doc);
+        let autoplay = every || relay.is_none() && keyed;
         let index = index_html(
             (title, shared.as_ref().map(|s| &s.written)),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
             stamp,
-            deep_net::Config::of(doc)
-                .as_ref()
-                .map(|c| c.host.as_str())
-                .filter(|h| !h.is_empty()),
-            &sources,
+            (relay, &sources),
+            autoplay,
         );
         // Every file the document, the player and the fallback page name, with what it is.
         let mut named: Vec<(String, String, String)> = Vec::new();

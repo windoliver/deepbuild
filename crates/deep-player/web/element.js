@@ -55,39 +55,6 @@
 // gives enters the input track as a reading at the first step not yet run, and the page shows it with its source
 // and its age. An ask that fails or answers no number gives no value, and the last one goes on ageing.
 
-const bundle = JSON.parse(document.getElementById('deep-bundle').textContent);
-const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-const sha256 = async (bytes) => hex(await crypto.subtle.digest('SHA-256', bytes));
-const base64 = (bytes) => {
-  let text = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return btoa(text);
-};
-
-/** #2892: a stored file's bytes inflated by the browser's gzip stream inflater into the size the index gives (`f.inflated`),
- * stopping as soon as they would pass it, and checked against the SHA-256 the document names the file by. */
-async function inflate(f, stored) {
-  const { bytes: size, sha256: want } = f.inflated;
-  const stop = (why) => Error(`the file ${f.path} ${why}; the player doesn't start`);
-  const out = new Uint8Array(size);
-  let at = 0;
-  const reader = new Blob([stored]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-  for (;;) {
-    const { done, value } = await reader.read().catch((e) => { throw stop(`doesn't inflate (${e?.message ?? e})`); });
-    if (done) break;
-    if (value.length > size - at) {
-      reader.cancel().catch(() => {});
-      throw stop(`inflates past the ${size} bytes the index gives it`);
-    }
-    out.set(value, at);
-    at += value.length;
-  }
-  if (at !== size) throw stop(`inflates to ${at} bytes, not the ${size} the index gives it`);
-  const got = await sha256(out);
-  if (got !== want) throw stop(`inflates to bytes that don't match its SHA-256 ${want} (they hash to ${got})`);
-  return out;
-}
-
 /** The origin's store of saves in the browser's storage: one row a save, `{piece, slot, seq, hash, step, ended,
  * deep_hash, bytes}`, keyed by the piece, its slot and the save's number in it; of carry records, one row a record,
  * `{hash, piece, step, layout, at, bytes}`, keyed by its SHA-256; and of profile records, one row a record, `{piece,
@@ -114,31 +81,6 @@ const inStore = (db, mode, work, store = 'saves') => new Promise((done, fail) =>
 const GAME_FRAME_MAX = 0.25;
 /** Whether a stored save reads back whole: its bytes still have the SHA-256 that names it. */
 const whole = async (row) => (await sha256(row.bytes)) === row.hash;
-
-// Issue #1040: whether this browser can run the bundle, asked before anything loads. It needs WebGPU, an adapter,
-// every feature the bundle's gpu_needs lists, one feature of each of its any_of sets and every limit it lists. The
-// device request it answers asks for exactly those, the first feature of each set the adapter has; what it lacks it
-// names, and the index page then opens the fallback page in the player's place, so the player never starts.
-async function gate(needs) {
-  if (!navigator.gpu) return { lacks: 'WebGPU' };
-  const adapter = await navigator.gpu.requestAdapter().catch(() => null);
-  if (!adapter) return { lacks: 'a WebGPU adapter' };
-  const features = [];
-  for (const f of needs.features) {
-    if (!adapter.features.has(f)) return { lacks: f };
-    features.push(f);
-  }
-  for (const set of needs.any_of) {
-    const f = set.find((x) => adapter.features.has(x));
-    if (!f) return { lacks: set.join(' or ') };
-    features.push(f);
-  }
-  for (const [k, v] of Object.entries(needs.limits)) {
-    const has = adapter.limits[k];
-    if (has === undefined || (k.startsWith('min') ? v < has : v > has)) return { lacks: k };
-  }
-  return { request: { features, any_of: [], limits: needs.limits } };
-}
 
 class DeepPlayer extends HTMLElement {
   #started = false;
@@ -211,6 +153,7 @@ class DeepPlayer extends HTMLElement {
   #unadjusted = false;
   #sound = null;
   #heard = null;
+  #alone = false;
   #view = null;
 
   connectedCallback() {
@@ -472,6 +415,10 @@ class DeepPlayer extends HTMLElement {
   }
 
   play() {
+    this.#alone = false;
+    this.#play();
+  }
+  #play() {
     if (!this.#ready || this.#stopped) return;
     if (this.#ending) this.#t = this.#clock(performance.now());
     if (this.#t >= this.#duration) this.#seek(0);
@@ -481,7 +428,13 @@ class DeepPlayer extends HTMLElement {
     this.#run();
     this.#away(true);
   }
+  #begin() {
+    if (!this.#alone) return;
+    this.#play();
+    if (document.activeElement === document.body) this.#canvas.focus({ preventScroll: true });
+  }
   pause() {
+    this.#alone = false;
     if (this.#ending) this.#t = this.#clock(performance.now());
     this.#paused = true;
     this.#away(true);
@@ -554,7 +507,12 @@ class DeepPlayer extends HTMLElement {
     const decoder = (await WebAssembly.instantiate(module, {})).instance.exports;
     node.port.postMessage({ module });
     this.#sound = { ctx, node, asks, plan, decoder, rate: sound.rate, files: {}, asked: 0 };
-    this.#wake = () => { if (!this.#paused && ctx.state !== 'running') this.#hear(); };
+    this.#wake = (e) => {
+      if (this.#paused) return;
+      const muted = this.#alone && e.isTrusted;
+      if (muted) this.#alone = false;
+      if (muted || ctx.state !== 'running') this.#hear();
+    };
     if (this.#hooks) for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, this.#wake, { capture: true, signal: this.#hooks.signal });
   }
 
@@ -596,7 +554,7 @@ class DeepPlayer extends HTMLElement {
 
   #hear() {
     const sound = this.#sound;
-    if (!sound) return;
+    if (!sound || this.#alone) return;
     const start = () => {
       if (this.#paused) return;
       const at = Math.ceil(sound.ctx.currentTime * sound.rate) + 512;
@@ -1157,6 +1115,7 @@ class DeepPlayer extends HTMLElement {
     this.#view = viewer({ host: this, canvas: this.#canvas, player, draw: () => this.#redraw(), notice: (text, kind) => this.#notice(text, kind),
       box: () => this.#frameBox(), free: () => !this.#game && !this.measure && !player.look_control() });
     this.#ready = true;
+    this.#alone = this.hasAttribute('autoplay');
     this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), this.#stages, (id, value) => {
       if (this.#stopped) return;
       this.#player.input(id, JSON.stringify(value));
@@ -1167,6 +1126,7 @@ class DeepPlayer extends HTMLElement {
     this.#link();
     this.#prompt();
     this.#watch();
+    requestAnimationFrame(() => this.#begin());
   }
 
   /** #1042: starts asking each public source the bundle declares, and keeps each one's age in words. An ended or
@@ -1258,6 +1218,7 @@ class DeepPlayer extends HTMLElement {
       this.#notice(`The link's fragment "${fragment}" isn't a time, a marker or a stage of this piece; it opens at the start.`);
       return;
     }
+    this.#alone = false;
     this.#seek(at);
   }
 
