@@ -140,5 +140,5 @@ export function replicaOf(replica: Replica | undefined): Replica {
 export function replicasFor(replica: Replica | undefined, running: unknown, want: unknown): Promise<Record<string, unknown>> {
   if (!running) throw Error('deep.canvas.replicas: only a running check asks for replicas');
   if (!Number.isSafeInteger(want) || (want as number) < 1) throw Error(`deep.canvas.replicas takes the count of runs to play, at least 1, not ${String(want)}`);
-  return replicaOf(replica)({ call: 'replicas', want });
+  return replicaOf(replica)({ call: 'replicas', want, session: (running as { holder?: string }).holder });
 }

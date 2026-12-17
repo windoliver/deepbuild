@@ -26,6 +26,15 @@ import type { Bot, Outcome, Play, PlayAnswer, PlayRun, PlaytestInput, Span } fro
 const AT_ONCE = 2;
 
 type Replicas = (want: number) => Promise<{ at_once: number; why: string }>;
+const GRANT_ASKED_AGAIN_MS = 25;
+
+async function grantOf(replicas: Replicas, want: number): Promise<{ at_once: number; why: string }> {
+  for (;;) {
+    const got = await replicas(want);
+    if (got.at_once >= 1) return got;
+    await new Promise((asked) => setTimeout(asked, GRANT_ASKED_AGAIN_MS));
+  }
+}
 
 /** Run i's seed: hash(the check's seed, i), the first 8 bytes of SHA-256(seed as u64 LE, i as u32 LE) big-endian, shifted right 11 bits to stay a JSON-safe integer. */
 export function runSeed(seed: number, i: number): number {
@@ -211,7 +220,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   }
   const longHold = (input.goals ?? []).map((g) => holdRefusal(g.name, g.hold, span, step)).find((why) => why);
   if (longHold && !refused) return { ...ended([failure('goals', `refused before any run: ${longHold}`, false)]), runs: [] };
-  const granted = refused ? undefined : replicas ? await replicas(jobs.length) : { at_once: AT_ONCE, why: `no replica lease to ask: ${AT_ONCE} at a time` };
+  const granted = refused ? undefined : replicas ? await grantOf(replicas, jobs.length) : { at_once: AT_ONCE, why: `no replica lease to ask: ${AT_ONCE} at a time` };
   const together = { at_once: granted?.at_once ?? 0, at_once_why: granted?.why ?? 'refused before any run' };
   if (!refused) await Promise.all(Array.from({ length: together.at_once }, next));
   for (let look = 0, played = runs; look < LOOKS_AFTER_FIRST && !refused; look++, played *= 2) {

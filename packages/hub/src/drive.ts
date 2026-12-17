@@ -144,10 +144,10 @@ interface ReplicasOptions { folder: string; now: () => number; leases: () => Lea
 export class Replicas {
   /** Each replica process a launch started, by the handle the hub gave it: the binary's own handle, its session, and its end. */
   private readonly held = new Map<string, { replica: Replica; own: string; session: string; gone: Promise<void> }>();
-  private readonly waiting: { holder: string; key: string; granted: (lease: Lease) => void; failed: (error: unknown) => void }[] = [];
-  private readonly playing = new Map<string, number>();
+  private readonly waiting: { key: string; granted: (lease: Lease) => void; failed: (error: unknown) => void }[] = [];
   private readonly slots = new Set<number>();
   private serving: Promise<void> = Promise.resolve();
+  private owner: { holder: string; left: number } | undefined;
   constructor(private readonly o: ReplicasOptions) {}
 
   private async bound(): Promise<number> {
@@ -155,13 +155,17 @@ export class Replicas {
     return Number(/^pool\((\d+)\)$/.exec(kind?.match ?? '')?.[1] ?? 1);
   }
 
-  private async replicas(want: unknown): Promise<Obj> {
+  private async replicas(want: unknown, holder: unknown): Promise<Obj> {
     const n = await this.bound();
+    if (this.o.plant === 'replica-lease-grants-all' && typeof holder === 'string') {
+      if (this.owner && this.owner.left > 0 && this.owner.holder !== holder) return { ok: true, at_once: 0, why: `${this.owner.holder} holds every replica` };
+      this.owner = { holder, left: Number(want) || 1 };
+    }
     return { ok: true, at_once: Math.max(1, Math.min(Number(want) || 1, n)), why: `the replica lease allows ${n} at once: ${reasons.get(n) ?? 'as declared'}` };
   }
 
-  private inTurn(holder: string, key: string): Promise<Lease> {
-    const turn = new Promise<Lease>((granted, failed) => this.waiting.push({ holder, key, granted, failed }));
+  private inTurn(key: string): Promise<Lease> {
+    const turn = new Promise<Lease>((granted, failed) => this.waiting.push({ key, granted, failed }));
     this.serve();
     return turn;
   }
@@ -169,18 +173,15 @@ export class Replicas {
   private serve(): void {
     this.serving = this.serving.then(async () => {
       while (this.waiting.length) {
-        const turn = this.o.plant === 'replica-lease-grants-all' && this.playing.size ? this.waiting.findIndex((w) => this.playing.has(w.holder)) : 0;
-        if (turn < 0) return;
-        const next = this.waiting[turn]!;
+        const next = this.waiting[0]!;
         const got = await this.o.leases().lease({ holder: 'core' }, { host: 'local', kind: 'replica', key: next.key }, 'exclusive').catch((error: unknown) => {
-          this.waiting.splice(this.waiting.indexOf(next), 1);
+          this.waiting.shift();
           next.failed(error);
           return undefined;
         });
         if (!got) continue;
         if (got.status !== 'granted') return;
-        this.waiting.splice(turn, 1);
-        this.playing.set(next.holder, (this.playing.get(next.holder) ?? 0) + 1);
+        this.waiting.shift();
         next.granted(got.lease);
       }
     }).catch(() => undefined);
@@ -188,11 +189,7 @@ export class Replicas {
 
   private async released(lease: string, holder?: string): Promise<void> {
     await this.o.leases().release(lease, []);
-    if (holder !== undefined) {
-      const n = (this.playing.get(holder) ?? 1) - 1;
-      if (n > 0) this.playing.set(holder, n);
-      else this.playing.delete(holder);
-    }
+    if (holder !== undefined && this.owner?.holder === holder) this.owner.left--;
     this.serve();
   }
 
@@ -220,12 +217,12 @@ export class Replicas {
    */
   async play(call: Obj): Promise<Obj> {
     const { session, ...rest } = call;
-    if (rest.call === 'replicas') return this.replicas(rest.want);
+    if (rest.call === 'replicas') return this.replicas(rest.want, session);
     const play = replicaPlay(rest);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
     const holder = typeof session === 'string' ? session : `play:${id}`;
-    const lease = await this.inTurn(holder, `play:${id}`);
+    const lease = await this.inTurn(`play:${id}`);
     const slot = [...Array(this.slots.size + 1).keys()].find((i) => !this.slots.has(i))!;
     this.slots.add(slot);
     if (this.o.plant === 'play-seeds-from-replica-index' && typeof play.seed === 'number') play.seed = play.seed + slot;
