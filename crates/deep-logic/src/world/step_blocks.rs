@@ -209,10 +209,13 @@ impl Host {
     }
 
     pub fn app(class: Class) -> Host {
-        Host {
-            form: verdict(),
-            threads: verdict().logic_threads(class),
-            ..Host::checks()
+        match verdict().logic_threads(class) {
+            1 => Host::checks(),
+            threads => Host {
+                form: verdict(),
+                threads,
+                ..Host::checks()
+            },
         }
     }
 

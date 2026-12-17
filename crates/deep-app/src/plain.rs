@@ -14,24 +14,39 @@ use crate::states::{State, Table, SEND_BACKS};
 pub fn words() -> &'static [(String, String)] {
     // fixed: the plain-words list, read on first use
     static WORDS: OnceLock<Vec<(String, String)>> = OnceLock::new();
-    WORDS.get_or_init(|| {
-        let list: Value = serde_json::from_str(include_str!("../../../contracts/plain-words.json"))
-            .expect("contracts/plain-words.json is JSON");
-        let mut words: Vec<(String, String)> = list["words"]
-            .as_object()
-            .expect("contracts/plain-words.json holds a words object")
-            .iter()
-            .map(|(word, plain)| (word.clone(), plain.as_str().unwrap_or_default().to_owned()))
-            .collect();
-        words.sort_by_key(|(word, _)| std::cmp::Reverse(word.len()));
-        words
-    })
+    WORDS.get_or_init(|| entries("words"))
+}
+
+pub fn detail_only() -> &'static [(String, String)] {
+    // fixed: the plain-words list's detail-only words, read on first use
+    static WORDS: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    WORDS.get_or_init(|| entries("detail_only"))
+}
+
+fn entries(key: &str) -> Vec<(String, String)> {
+    let list: Value = serde_json::from_str(include_str!("../../../contracts/plain-words.json"))
+        .expect("contracts/plain-words.json is JSON");
+    let mut words: Vec<(String, String)> = list[key]
+        .as_object()
+        .unwrap_or_else(|| panic!("contracts/plain-words.json holds a {key} object"))
+        .iter()
+        .map(|(word, plain)| (word.clone(), plain.as_str().unwrap_or_default().to_owned()))
+        .collect();
+    words.sort_by_key(|(word, _)| std::cmp::Reverse(word.len()));
+    words
 }
 
 /// The listed words `text` holds, each with its plain word: as a whole word, in any case, or with a plural ending.
 pub fn listed(text: &str) -> Vec<(&'static str, &'static str)> {
-    words()
-        .iter()
+    found(words(), text)
+}
+
+pub fn detailed(text: &str) -> Vec<(&'static str, &'static str)> {
+    found(detail_only(), text)
+}
+
+fn found(list: &'static [(String, String)], text: &str) -> Vec<(&'static str, &'static str)> {
+    list.iter()
         .filter(|(word, _)| holds(text, word))
         .map(|(word, plain)| (word.as_str(), plain.as_str()))
         .collect()
@@ -132,6 +147,10 @@ pub fn planted(name: &str) -> bool {
 
 /// `card-line-pr`'s planted card line, and `session-page-line-pr`'s on a session's page.
 pub const PLANTED_PR_LINE: &str = "PR #12 is ready for review"; // copy-exception: planted
+pub const PLANTED_ATTEMPT_LINE: &str = "attempt 2 started"; // copy-exception: planted
+pub const PLANTED_MILESTONE_LINE: &str = "Milestone: Version 1"; // copy-exception: planted
+pub const PLANTED_TITLE_LINE: &str = "Version 1"; // copy-exception: planted
+pub const PLANTED_ATTEMPTS: &str = "starts another attempt"; // copy-exception: planted
 
 #[cfg(test)]
 mod tests {

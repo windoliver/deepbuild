@@ -46,7 +46,7 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, MAX_LINE, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { noticed, versionRefusal } from './line-replies.js';
@@ -60,7 +60,6 @@ import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
 /** How often the hub checks that its lock file is still the one it holds (#909): the design says at least once a minute. */
-const MAX_LINE = 64 << 20;
 /**
  * A consumer more than this many frames behind is cut off with fell_behind, never dropped silently (#34): the
  * socket holds at most this many of its frames, and one that takes none of them for STALL_MS while more wait is cut.
@@ -87,7 +86,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A permission you said yes to in the terminal, offered back, saved as a decision with one click (#23).
   ['offer.save', ['app', 'cli']],
   // A run of a destructive command undone from the copy staged before it ran (#347).
-  ['staged.undo', ['app', 'cli']],
+  ['staged.undo', ['app', 'cli']], ['learned.undo', ['app', 'cli']],
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.subscribe', ['app']], ['terminal.subscribe', ['app']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['box.read', ['app']], ['mcp.exec', ['cli']],
@@ -102,7 +101,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A person added to a project, with a credential of their own (#1337).
   ['person.add', ['cli']],
   // An online model library turned on or off, and your standing rule for it (#1731).
-  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']],
+  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']], ['live.play', ['app', 'cli']], ['live.replay', ['app', 'cli']], ['live.run', ['app', 'cli']], ['live.release', ['app', 'cli']],
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
@@ -179,7 +178,6 @@ type Obj = Record<string, unknown>;
  */
 /** A file's identity, size and times, so a change is read once, one to its mode alone included; 'none' while it is missing. */
 const fileKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return 'none'; } };
-
 
 /**
  * One subscription: how many of its frames the socket holds and hasn't taken, and their bytes, the frames waiting
@@ -700,6 +698,7 @@ class Hub {
     else if (gated) void this.gateReply(conn, meta, gated, hold!, before?.data, ruled);
     else if (before) void this.extensionReply(conn, meta, before.data, hold!, ruled);
     else if (held !== null) void this.coreReply(conn, meta, held, ruled);
+    else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop && !keepsCodexSettings(meta.agent)) this.core.post({ op: 'unheld', meta });
   }
 
   private versionHeard(meta: HookMeta): void {

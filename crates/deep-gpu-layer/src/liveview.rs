@@ -1231,6 +1231,7 @@ impl View {
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
                 .roles

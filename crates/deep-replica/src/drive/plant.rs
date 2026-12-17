@@ -71,6 +71,8 @@ pub enum Plant {
     ShellDoneOnEnter,
     ShellDoneInSave,
     ShellSettingInReadRegion,
+    ShellFocusResetsOnBack,
+    ShellFocusEscapesModal,
     /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
     FootprintReadFails,
     /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).
@@ -109,6 +111,10 @@ pub enum Plant {
     ShaperIgnoresOuter,
     TerminalKeepsStartColors,
     GridIgnoresAttributes,
+    LiveFallbackAnswers,
+    LiveEndpointUnchecked,
+    PolicyPlaysLegal,
+    NoArabicFallback,
 }
 
 impl Plant {
@@ -145,6 +151,8 @@ impl Plant {
             "done-on-enter" => Some(Plant::ShellDoneOnEnter),
             "done-in-save" => Some(Plant::ShellDoneInSave),
             "setting-through-reads" => Some(Plant::ShellSettingInReadRegion),
+            "focus-resets-on-back" => Some(Plant::ShellFocusResetsOnBack),
+            "focus-escapes-modal" => Some(Plant::ShellFocusEscapesModal),
             "footprint-read-fails" => Some(Plant::FootprintReadFails),
             "footprint-reads-zero" => Some(Plant::FootprintReadsZero),
             "leaks-ungauged-buffer" => Some(Plant::LeaksUngaugedBuffer),
@@ -175,6 +183,10 @@ impl Plant {
             "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
             "terminal-keeps-start-colors" => Some(Plant::TerminalKeepsStartColors),
             "grid-ignores-attributes" => Some(Plant::GridIgnoresAttributes),
+            "live-fallback-answers" => Some(Plant::LiveFallbackAnswers),
+            "no_arabic_fallback" => Some(Plant::NoArabicFallback),
+            "live-endpoint-unchecked" => Some(Plant::LiveEndpointUnchecked),
+            "policy-plays-legal" => Some(Plant::PolicyPlaysLegal),
             _ => None,
         }
     }

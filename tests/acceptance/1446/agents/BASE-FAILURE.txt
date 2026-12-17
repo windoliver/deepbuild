@@ -1,0 +1,28 @@
+#1446 part A (tests/acceptance/1446/agents), at the base commit fe5c2e690bedc82f8401154dbf9e04985882cbdb, on 2026-12-11.
+
+Command (both runs):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1446/agents --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run 1 (a test grant came; the suite as it stood then, before it built deep-hook itself):
+  Test Files  1 failed (1)
+  Tests  2 failed (2)
+  No test passed. Both are BLOCKED before any session starts or any plan usage is spent: this tree had no
+  target/debug/deep-hook, so the hub didn't start.
+
+  × AC1 #1446.059cab05 a real claude-code session's drawing job on pictures-a@1.0.0 ends done with frame.0 kept by hash, its bytes the fixture's answer, its made_by filled, and the fixture's answers counting no plan usage
+  × AC1 #1446.059cab05 a real codex session's drawing job on pictures-a@1.0.0 ends done with frame.0 kept by hash, its bytes the fixture's answer, its made_by filled, and the fixture's answers counting no plan usage
+  Error: BLOCKED: the hub didn't start:  deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-1446-3c7e29/agent-a5ed2374e2e51d4ce/target; run cargo build -p deep-hook first
+   ❯ startHub ../../125/jobs/helpers.ts:176:36
+   ❯ openWorld ../../125/jobs/helpers.ts:253:15
+   ❯ openDrawingWorld helpers.ts:106:13
+   ❯ ac1-agents.live.test.ts:7:17
+
+Then the suite was changed to build deep-hook first through 1915's deepHook (cargo under scripts/throttle.mjs build
+and scripts/lease), as 125's suite does.
+
+Run 2 (the suite as committed): not run.
+  INCONCLUSIVE no grant: no test grant came within 60 min
+  exit 3
+
+Not proven at the base: the expected failure, which is the image model package's install refused, or deep_job
+listing no pictures-a@1.0.0 for drawing, since the base has no images@1 provider. Neither run reached that step.

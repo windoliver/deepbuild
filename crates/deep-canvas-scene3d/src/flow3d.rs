@@ -103,12 +103,16 @@ fn carried(map: &Map<String, Value>, program: &Program, derived: &str, value: f6
     if let Some(read) = bound_array(map, program, derived) {
         return read.integral(start, t);
     }
-    if value_at(program, derived, t).is_none() {
+    let keyed = program.scalar_keys(derived, &VALUE);
+    if keyed.is_none() && value_at(program, derived, t).is_none() {
         return value * (t - start).max(0) as f64;
     }
     let (num, den) = program.motion.frame_rate;
     let step = (FLICKS_PER_SECOND * i64::from(den) / i64::from(num.max(1))).max(1);
-    let at = |t: i64| value_at(program, derived, t).unwrap_or(value);
+    let at = |t| match &keyed {
+        Some(sample) => sample(t),
+        None => value_at(program, derived, t).unwrap_or(value),
+    };
     let (mut sum, mut a, mut va) = (0.0, start, at(start));
     while a < t {
         let b = (a + step).min(t);
@@ -240,31 +244,52 @@ fn tinted(m: &mut Mesh, p: V3, n: V3, color: [f64; 3]) -> u32 {
 }
 
 pub(crate) fn spec() -> KindSpec {
-    let param = |name: &'static str, ty: &'static str, unit: &'static str, default: Value| {
-        p(
-            name,
-            ty,
-            unit,
-            default,
-            "geometry",
-            Value::Null,
-            Value::Null,
-        )
-    };
+    let param =
+        |name, ty, unit, default, from, to| p(name, ty, unit, default, "geometry", from, to);
+    let boxed = |pos: [i32; 3]| json!({"kind": "mark.box@1", "params": {"size": [0.5, 0.5, 0.5]}, "at": {"pos": pos}});
     KindSpec {
         kind: KIND,
         module: "scene3d",
         params: vec![
-            param("from", "ID", "", Value::Null).takes("ID (or ID#anchor)"),
-            param("to", "ID", "", Value::Null).takes("ID (or ID#anchor)"),
-            param("via", "curve ID | auto", "", json!("auto")),
-            param("value", "number", "", Value::Null),
-            param("scale", "number", "m", Value::Null),
-            param("profile", "flat | round", "", json!("flat")),
-            param("dash", "{length: m, speed: m/s} | none", "", json!("none")),
+            param("from", "ID", "", Value::Null, json!("src"), json!("far"))
+                .takes("ID (or ID#anchor)"),
+            param("to", "ID", "", Value::Null, json!("dst"), json!("far"))
+                .takes("ID (or ID#anchor)"),
+            param(
+                "via",
+                "curve ID | auto",
+                "",
+                json!("auto"),
+                json!("auto"),
+                json!("path"),
+            ),
+            param("value", "number", "", Value::Null, json!(1), json!(2)),
+            param("scale", "number", "m", Value::Null, json!(0.1), json!(0.2)),
+            param(
+                "profile",
+                "flat | round",
+                "",
+                json!("flat"),
+                json!("flat"),
+                json!("round"),
+            ),
+            param(
+                "dash",
+                "{length: m, speed: m/s} | none",
+                "",
+                json!("none"),
+                json!("none"),
+                json!({"length": 0.2, "speed": 0.5}),
+            ),
         ],
         reads: None,
-        fixture: json!({}),
+        fixture: json!({
+            "src": boxed([0, 0, 0]),
+            "dst": boxed([3, 0, 0]),
+            "far": boxed([0, 0, 3]),
+            "path": {"kind": "curve@1", "params": {"points": [[0, 0, 0], [1.5, 1, 0], [3, 0, 0]]}},
+            "it": {"kind": KIND, "parent": "src", "params": {"from": "src", "to": "dst", "value": 1, "scale": 0.1}},
+        }),
     }
 }
 
@@ -295,12 +320,12 @@ fn parent_of_ribbon(item: &Value) -> Option<&str> {
         .flatten()
 }
 
-fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> Option<V3> {
+fn point(doc: &Value, program: &Program, handle: &str, t: i64) -> Option<V3> {
     let (id, anchor) = match handle.split_once('#') {
         Some((id, a)) => (id, Some(a)),
         None => (handle, None),
     };
-    let item = map.get("items")?.get(id)?;
+    let item = doc.get("items")?.get(id)?;
     let local = match anchor {
         Some(a) => {
             let pos = item.pointer(&format!("/anchors/{a}/pos"))?.as_array()?;
@@ -310,7 +335,7 @@ fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> O
         None => [0.0; 3],
     };
     Some(crate::scene::apply(
-        &crate::scene::world_at(map, program, id, t),
+        &crate::scene::world_at(doc, program, id, t),
         local,
     ))
 }
@@ -331,8 +356,8 @@ fn ribbon(v: &mut View<'_>) -> Result<(), OpError> {
     };
     let value = value_at(&program, derived, t).unwrap_or(p.value);
     let (Some(start), Some(end)) = (
-        point(map, &program, &p.from, t),
-        point(map, &program, &p.to, t),
+        point(doc, &program, &p.from, t),
+        point(doc, &program, &p.to, t),
     ) else {
         return Ok(());
     };

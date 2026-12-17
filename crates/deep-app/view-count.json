@@ -1,13 +1,8 @@
 {
-  "counted": 34,
+  "counted": 54,
   "refused": {
-    "feature_absent: overlay.frame@1": [
-      "tests/acceptance/378/fixtures/anchored.json"
-    ],
-    "module_missing: data": [
-      "tests/acceptance/1162/fixtures/piece.json"
-    ],
     "module_missing: physics": [
+      "packs/examples/lessons/energy-stores/piece.json",
       "tests/acceptance/3517/fixtures/needs-physics.json"
     ],
     "out_of_range: items/x1/params/outline": [
@@ -22,6 +17,9 @@
     ],
     "ref_unresolved: items/band-00/params/paint/fill/role": [
       "tests/acceptance/378/fixtures/grey-bands.json"
+    ],
+    "ref_unresolved: items/beacon/params/paint/fill/role": [
+      "tests/acceptance/378/fixtures/anchored.json"
     ],
     "ref_unresolved: items/box-0/params/paint/fill/role": [
       "tests/acceptance/378/fixtures/move.json"

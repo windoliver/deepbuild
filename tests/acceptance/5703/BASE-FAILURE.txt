@@ -1,0 +1,27 @@
+#5703 suite at the base 80408a1fe0 (main), on a Mac17,10 (Apple M5 Max, macOS 27.2, Metal), 2026-12-15, load about 21.
+
+Run, under PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5703
+--testTimeout=600000 --no-file-parallelism: exit 1, 531.9 s, of which the first file to run, ac2-diagonal.test.ts, built
+deep-gpu in its beforeAll through scripts/lease cargo build --locked -q --bin deep-gpu in this tree's target (about
+527 s); the second file's build was a no-op.
+Tests 3 failed, 1 passed (4).
+tsc --noEmit -p tests/acceptance/5703/tsconfig.json: exit 0.
+
+#5703.371c1907 ac1-coverage.test.ts, first test: FAIL, 1.2 s. Main fails, naming both items:
+    triangle: coverage centroid (58.500, 98.251) by deep-shell against (58.490, 98.479) by Vello CPU, 0.227 device px apart, more than 0.1
+    glyph: coverage centroid (180.082, 88.423) by deep-shell against (180.056, 88.624) by Vello CPU, 0.203 device px apart, more than 0.1
+  Both summed coverages are within 2% at the base; the centroids are what one sample a pixel moves.
+
+#5703.371c1907 ac1-coverage.test.ts, second test: FAIL, 15 ms. The base has no planted name paths_without_edge_coverage:
+    deep-gpu run --planted paths_without_edge_coverage exited 2; stdout: {"ok":false,"code":"bad_input"}
+  After the change it must pass, the planted program failing the first test's reading the way the base does above.
+
+#5703.be3fab37 ac2-diagonal.test.ts, first test: PASS. A guard: at the base deep-shell paints each triangle at one sample
+  a pixel, so every one of the 6,400 pixels inside the square is painted once, at alpha 0.5, one color.
+
+#5703.be3fab37 ac2-diagonal.test.ts, second test: FAIL, 15 ms. The base has no planted name triangles_covered_apart:
+    deep-gpu run --planted triangles_covered_apart exited 2; stdout: {"ok":false,"code":"bad_input"}
+  After the change it must pass, the planted program showing a seam or a pixel painted twice along the diagonal.
+
+#5703.5b4b4d36 has no test (README: proven by pictures from the real app).

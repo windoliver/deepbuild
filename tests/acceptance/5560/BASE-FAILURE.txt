@@ -1,0 +1,68 @@
+
+ RUN  v5.0.5 /var/tmp/blind-5560/5560/tests/acceptance/5560
+
+ ❯ machine.test.ts (3 tests | 3 failed) 51ms
+   ❯ #5560.e4e0f9f5 the machine check for drawn readings judges the machine alone (3)
+     × #5560.e4e0f9f5 every reference Mac on mains power, Low Power Mode off and thermal state nominal passes with no idle readings 49ms
+     × #5560.e4e0f9f5 a machine off the reference list, or a reference Mac off mains power, is INCONCLUSIVE naming its model, chip and memory 1ms
+     × #5560.e4e0f9f5 judging this machine by default agrees with its fingerprint against the reference list and never passes off it 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  machine.test.ts > #5560.e4e0f9f5 the machine check for drawn readings judges the machine alone > #5560.e4e0f9f5 every reference Mac on mains power, Low Power Mode off and thermal state nominal passes with no idle readings
+AssertionError: scripts/benchmark.mjs exports judgeMachine(fingerprint?): expected 'undefined' to be 'function' // Object.is equality
+
+Expected: "function"
+Received: "undefined"
+
+ ❯ loadBenchmark helpers.ts:39:98
+     37| export async function loadBenchmark(): Promise<Benchmark> {
+     38|   const module = (await import(join(REPO, 'scripts/benchmark.mjs'))) a…
+     39|   expect(typeof module.judgeMachine, 'scripts/benchmark.mjs exports ju…
+       |                                                                                                  ^
+     40|   expect(Array.isArray(module.references) && module.references.length …
+     41|   return module as Benchmark;
+ ❯ machine.test.ts:8:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  machine.test.ts > #5560.e4e0f9f5 the machine check for drawn readings judges the machine alone > #5560.e4e0f9f5 a machine off the reference list, or a reference Mac off mains power, is INCONCLUSIVE naming its model, chip and memory
+AssertionError: scripts/benchmark.mjs exports judgeMachine(fingerprint?): expected 'undefined' to be 'function' // Object.is equality
+
+Expected: "function"
+Received: "undefined"
+
+ ❯ loadBenchmark helpers.ts:39:98
+     37| export async function loadBenchmark(): Promise<Benchmark> {
+     38|   const module = (await import(join(REPO, 'scripts/benchmark.mjs'))) a…
+     39|   expect(typeof module.judgeMachine, 'scripts/benchmark.mjs exports ju…
+       |                                                                                                  ^
+     40|   expect(Array.isArray(module.references) && module.references.length …
+     41|   return module as Benchmark;
+ ❯ machine.test.ts:16:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  machine.test.ts > #5560.e4e0f9f5 the machine check for drawn readings judges the machine alone > #5560.e4e0f9f5 judging this machine by default agrees with its fingerprint against the reference list and never passes off it
+AssertionError: scripts/benchmark.mjs exports judgeMachine(fingerprint?): expected 'undefined' to be 'function' // Object.is equality
+
+Expected: "function"
+Received: "undefined"
+
+ ❯ loadBenchmark helpers.ts:39:98
+     37| export async function loadBenchmark(): Promise<Benchmark> {
+     38|   const module = (await import(join(REPO, 'scripts/benchmark.mjs'))) a…
+     39|   expect(typeof module.judgeMachine, 'scripts/benchmark.mjs exports ju…
+       |                                                                                                  ^
+     40|   expect(Array.isArray(module.references) && module.references.length …
+     41|   return module as Benchmark;
+ ❯ machine.test.ts:34:55
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  23:27:29
+   Duration  230ms (tests 64%, transform 24%, import 9%, worker 3%)
+

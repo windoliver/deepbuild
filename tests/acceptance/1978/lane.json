@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; web.test.ts plays each data example's web bundle in headless Chrome with WebGPU and taste.test.ts exports stills and films, and every file builds deep-show with cargo into this checkout's target/, coverage-kind.test.ts also with the Cargo feature test-data-ladder-kind", "slow": ["web.test.ts"] }

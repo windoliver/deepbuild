@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/common.mjs": [
+    {
+      "find": ["  const rows = Math.floor((size + padding) / (h + 2 * padding));"],
+      "wrong": ["  const rows = Math.floor((size + padding) / (h + 2 * padding)) + 1;"]
+    }
+  ]
+}

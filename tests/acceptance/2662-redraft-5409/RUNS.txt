@@ -1,0 +1,31 @@
+# Runs of this folder's tests, unit i5409d at base 24996ee784c06b729f3fd7d01988ed98e7567186, Spark (Linux, 20 cores); the '| load' column is the 1-, 5- and 15-minute load
+
+## Recording at the base (unit i5409c recorded base.json and the golden; unit i5409d the live bake)
+
+recorded the live bake at 24996ee784c06b729f3fd7d01988ed98e7567186
+
+## At the base: passes
+
+== TEST GRANT for base-tests | load 102.82 55.86 30.99 | 2026-12-13T11:46:41Z | free 334G
+== CARGO TEST --test acceptance_5335_redraft_5409_float_free --test acceptance_2662_redraft_5409_goldens --test acceptance_2662_redraft_5409_live_record --no-fail-fast | load 102.82 55.86 30.99 | 2026-12-13T11:46:43Z | free 335G
+test ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0096s_units_matches_step_for_step_and_verifies_pass ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0096s_units ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+## On the twin divide-multiply-convert-one-unit: fails
+
+== TEST GRANT for unit-twin-tests | load 111.77 82.49 69.69 | 2026-12-13T12:06:10Z | free 314G
+== CARGO TEST --test acceptance_5335_redraft_5409_float_free --test acceptance_2662_redraft_5409_goldens --test acceptance_2662_redraft_5409_live_record --no-fail-fast | load 111.77 82.49 69.69 | 2026-12-13T12:06:10Z | free 314G
+test ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0096s_units_matches_step_for_step_and_verifies_pass ... FAILED
+thread 'ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0096s_units_matches_step_for_step_and_verifies_pass' (2591496) panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5409/goldens.rs:86:5:
+assertion `left == right` failed: #2662.7a6f9cf9: the golden recorded at "24996ee784c06b729f3fd7d01988ed98e7567186" verifies against this build's bake: {"ok":true,"verdict":"FAIL","machines":"same","first_step":null,"report":null,"keys_match":false}
+  left: String("FAIL")
+ right: String("PASS")
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0096s_units ... FAILED
+thread 'ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0096s_units' (2591543) panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5409/live_record.rs:89:5:
+assertion `left == right` failed: #2662.671c059c: the bake's steps, checkpoints, traps and ranges, less their times and with each step's fuel at ADR 0096's units, are the record recorded at "24996ee784c06b729f3fd7d01988ed98e7567186"
+  left: String("f9bffe00532e5cb09d4139145b75254d8da132e3ef136885821e2cbe1f902690")
+ right: String("487320a65d30d4ca242a29f67d7de8a8fec8ac04851951303a32a7d10773443f")
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s

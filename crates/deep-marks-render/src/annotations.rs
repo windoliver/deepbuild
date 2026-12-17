@@ -74,7 +74,7 @@ fn checked(
     vectors: &crate::Vectors,
     ctx: &crate::formulas::Ctx,
 ) -> (BTreeMap<String, Value>, Vec<Issue>) {
-    let Ok((mut items, _)) = crate::formulas::formulas_at(doc, 0, vectors, ctx) else {
+    let Ok((mut items, ..)) = crate::formulas::formulas_at(doc, 0, vectors, ctx) else {
         return Default::default();
     };
     let marks: Vec<String> = items

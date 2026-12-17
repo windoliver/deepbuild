@@ -46,6 +46,7 @@ pub fn looks_of(call: &Value, theme: Option<&str>) -> Result<BTreeMap<String, Na
     };
     // #463: a name may give a pack look by its ID, from the call's packs.
     let manifests = crate::op_transition::manifests(call)?;
+    let assets = crate::color_transform::assets_of(call);
     for (name, def) in all {
         let def = &match def {
             Value::String(id) => crate::look_ops::pack_look(id, &manifests).ok_or_else(|| {
@@ -57,8 +58,7 @@ pub fn looks_of(call: &Value, theme: Option<&str>) -> Result<BTreeMap<String, Na
             _ => def.clone(),
         };
         let json = theme.map_or_else(|| def.clone(), |t| crate::status::themed(def, t));
-        let look =
-            Look3::read(&json).map_err(|e| refused("bad_input", format!("looks/{name}: {e}")))?;
+        let look = crate::color_transform::look_of(&json, &assets, &format!("looks/{name}"), None)?;
         out.insert(name.clone(), Named { look, json });
     }
     Ok(out)

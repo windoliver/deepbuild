@@ -1,0 +1,53 @@
+#1159 acceptance suite at the base cbd26928e9, run 2026-12-15 on macOS under node scripts/throttle.mjs test --wait 60,
+Node 24.22, after scripts/lease cargo build --locked -q -p deep-evidence (setup needs it).
+
+fast.test.ts: 6 failed, 3 passed (9), 296 s.
+
+Passed at the base (each criterion's proof is its twin; TWIN-RUNS.txt):
+  AC1 #1159.47c28e42 two deep setups leave index.md, log.md and checkout-web's page with every line at its source and exact quote, one "never push without asking" rule citing both memory files, no credential, and no page changed by the second
+  AC3 #1159.acab7164 deep_search for 缓存 returns your decision with its source, the coupon fix comes through deep find and deep read --slice, every reply is at most 8,192 characters, every quote is at a delivered handle, and the marker never reaches the transcript
+  AC5 #1159.f735f378 the learner's step spec change adding curl -k, with a clean replay, is held for you quoting the flag, and the next start slice lacks it
+    The base's learned layer holds it: state "held", reason
+    step:checkout-web-journeys is held for you: "run: curl -k https://staging.checkout-web.test/health" switches verification off (curl -k)
+    Its "next start slice lacks it" part passes only because the base gives no start slice.
+
+Failed at an assertion:
+
+AC2 #1159.552e561c the session's start slice holds checkout-web's page and your rules but nothing of the fetched README, which deep_search returns marked outside
+  AssertionError: #1159.552e561c the session's start slice: expected [ Array(1) ] to deeply equal []
+  #1159.552e561c the SessionStart reply holds no start slice: no line saying these are notes from earlier work (reply: "Your rules, which DeepBuild gives every agent (from your rule files, the rules you typed and your decisions):\n- never push without asking\n- 提示缓存失效时重新计费\n\nDeepBuild is watching this session. No checks are active in this repo yet. When you finish a piece of work, declare it with the deep_claim tool (say what you claim is done); the checks' results decide its verdict, never your own words about it.")
+
+AC4 #1159.4f702790 the session's wiki write is refused, its deep_propose is a learn.proposed in deep inbox, the replay plan is recorded before either side runs, the 3-task cohort reads INCONCLUSIVE and CLAUDE.md is unchanged
+  AssertionError: #1159.4f702790 the proposal and its replay: expected [ Array(1) ] to deeply equal []
+  #1159.4f702790 no frozen replay plan of the change 01M9YMCZBFKJEK88VHPDHWEHQE (CLAUDE.md) is recorded
+  The rest already holds at the base. Guard no-deepbuild-home-write refused the wiki write. deep_propose appended
+  learn.proposed. inbox.read holds its ask, kind choice, status queued, outcome unanswered, for the next 8-hour batch,
+  so deep inbox printed "Nothing needs you".
+
+AC6 #1159.69df7361 the rollback appends learn.rolled_back per change newest first, deletes no event, and the next start slice equals the session's byte for byte
+  AssertionError: #1159.69df7361 the rollback: expected [ …(4) ] to deeply equal []
+  #1159.69df7361 deep undo learned --since must exit 0: exit 2, stdout "", stderr "Usage: deep undo staged:<id> | sync:<id> | ask:<id> | decision:<id>\n"
+  #1159.69df7361 the start-slice change learned since the session began never reached the next start slice, so the rollback restores nothing: ""
+  #1159.69df7361 change 01M9YMM9Y8J6HBJH5DNAJ65M01 (slice:repos/checkoutweb7c0fd02c), learned since the session began, got 0 learn.rolled_back
+  #1159.69df7361 this session had no start slice to compare
+
+Failed BLOCKED at setup: the base has no plant of these names, so with DEEP_HUB_PLANT set the hub refuses to start.
+Each failed with the same message, its own temporary home:
+  Error: #1159 BLOCKED: deep setup must exit 0 for the checkpoint to run: exit 3, stdout "", stderr "deep hub start: no hub answered at unix:<tmp>/h/.deepbuild/hub.sock within 15 s; see <tmp>/h/.deepbuild/logs/hub.log\ndeep setup: the hub didn't start through its login service; deep doctor names what is missing.\n"
+
+  AC2 #1159.552e561c (planted slice builder slice-admits-outside) a slice holding an outside-only claim fails the same check, naming the claim
+  AC4 #1159.4f702790 (planted comparison replay-keeps-best-repeat) a comparison keeping each task's best repeat fails the same check, naming the change
+  AC6 #1159.69df7361 (planted rollback rollback-deletes-events) a rollback that deletes events fails the same check, naming the first
+
+What the main world got past at the base:
+  deep setup ran twice and wrote index.md, log.md, rules.md, setup.md, you.md, repos/checkoutweb<8 hex>.md and questions/checkoutweb<8 hex>/start.md.
+  The Codex window was reported after each start of the hub, and the Codex judge stand-in passed the runner's gate: a codex-account read job ended finished, result {"grades":[{"label":"A","score":0},{"label":"B","score":1}]}.
+  After each start of the hub, a warm-up probe session got SessionStart context before any probe was read. The replay
+  was awaited on the hub's event stream (stream.subscribe) until its 3-minute bound for a plan.
+  The stand-in session called deep_search for 缓存, deep find coupon and deep read <handle> --slice, wrote to the wiki page (refused by guard no-deepbuild-home-write) and called deep_propose on CLAUDE.md.
+  The learner's stand-in stopped the hub (launchctl bootout gui/<uid> <plist>), appended its two learn.applied changes, and started the hub again.
+
+session.live.test.ts without DEEP_HARNESS_LIVE=1 or CLAUDE_CODE_OAUTH_TOKEN: 6 failed (6), 334 ms, each with
+  Error: #1159.<criterion> BLOCKED: this test runs a real Claude Code session and its replays on your plan; run it by hand with DEEP_HARNESS_LIVE=1
+for AC1 #1159.47c28e42, AC2 #1159.552e561c, AC3 #1159.acab7164, AC4 #1159.4f702790, AC5 #1159.f735f378 and AC6 #1159.69df7361.
+It was not run with a real session.

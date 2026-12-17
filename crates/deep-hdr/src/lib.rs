@@ -20,6 +20,8 @@ pub const STORES_8_BYTES: &str = "hdr_stores_8_bytes";
 pub const CLAMPS_TO_ONE: &str = "hdr_clamps_to_one";
 pub const DWAA_SIZES_FROM_COUNT: &str = "dwaa_sizes_from_count";
 pub const GAINMAP_IGNORES_GAMMA: &str = "gainmap_ignores_gamma";
+pub const EXR_DROPS_WINDOW_OFFSET: &str = "exr_drops_window_offset";
+pub const EXR_DATA_WINDOW_AS_IMAGE: &str = "exr_data_window_as_image";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

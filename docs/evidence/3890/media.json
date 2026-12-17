@@ -1,0 +1,26 @@
+[
+  {
+    "name": "litho-2d-after.png",
+    "bytes": 3787386,
+    "sha256": "4d95f60fc7e3ae81f0c3d0e6606aed83ecde428cd67a15d264bc8d0e7c27b235",
+    "commit": "2d25fbda59ee28acd7c89cfe9046eb56c8f6b73a"
+  },
+  {
+    "name": "litho-2d-before.png",
+    "bytes": 3785829,
+    "sha256": "f5a304eed26b9cd5d3b1330456b1dea722c59c94cca37de4b6263b22e1f3ff27",
+    "commit": "2d25fbda59ee28acd7c89cfe9046eb56c8f6b73a"
+  },
+  {
+    "name": "litho-2d-changed-pixels.png",
+    "bytes": 1620819,
+    "sha256": "032b4607a4d7c525511de8941ec2743e2d2e4e946b01ffcac2affcb0d9ae3282",
+    "commit": "2d25fbda59ee28acd7c89cfe9046eb56c8f6b73a"
+  },
+  {
+    "name": "print-2d-14-looks-before-after.png",
+    "bytes": 3427714,
+    "sha256": "7748f6a5b8b73770eb962eaeddca273b0cbd43b2f29b952010caff9615581e81",
+    "commit": "2d25fbda59ee28acd7c89cfe9046eb56c8f6b73a"
+  }
+]

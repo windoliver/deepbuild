@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: this checkout's target/; through ../945/helpers.ts the file builds deep-show and deep-logic with cargo into target/ unless DEEP_BIN_DIR names them, then plays the installed ladder by corpus_run" }

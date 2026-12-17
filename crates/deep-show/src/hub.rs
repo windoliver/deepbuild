@@ -26,12 +26,13 @@ use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
 };
-use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
 use crate::frames::{op_issue, overflows, unfit_issue};
+use crate::over3d::Over;
 use crate::placement::{self, Placement};
 use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
@@ -53,9 +54,10 @@ pub enum Planted {
     CostWithoutSharedAssets,
     PricesPixelsAlone,
     ChargesEveryPass,
-    /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
-    /// evaluates at or after the occurrence.
+    /// #544: a start_on run starts at its session's first frame at or after the occurrence.
     StartOnAtFirstFrame,
+    ProveReadsCurrentChoice,
+    HatchSeedFollowsPlayback,
     PresentsUnnamedRemoval,
     DiffsItemsOnly,
     InlinesEveryIssue,
@@ -124,6 +126,7 @@ pub enum Planted {
     ApplyTimeOrderKeys,
     /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
     EstimatesOnThisMachine,
+    FrameCostAnyMachine,
     /// #138: the incremental check after a patch skips the items that refer to what it touched.
     IncrementalCheckSkipsReferrers,
     /// #138: a stale patch rebases when no path it writes changed since its base.
@@ -192,6 +195,8 @@ pub enum Planted {
     ProbeNearestItem,
     /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
     RenderBack2dOnly,
+    KeepsFirstSizeProgram,
+    RenderBackDrawsUnplayed,
     /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
     SkipsMissingMeshAsset,
     /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
@@ -497,6 +502,7 @@ pub enum Planted {
     WakerIgnoresScheduleFrame,
     /// #1551: a restarted link sits out a full refresh before its first callback.
     LinkRestartsARefreshLate,
+    LadderPinnedTop,
     /// #1901: the fingerprint kept output is keyed by leaves out the source digest.
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
@@ -608,13 +614,6 @@ pub struct Panel {
     pub shipped: Option<String>,
 }
 
-pub struct RecordObject {
-    pub session: Option<String>,
-    pub state: Option<String>,
-    pub value: Option<f64>,
-    pub as_of: Option<i64>,
-}
-
 pub struct Card {
     pub question: String,
     pub options: Vec<String>,
@@ -642,13 +641,6 @@ pub enum Via {
     Cli(u64, i64),
 }
 
-pub enum Include {
-    Issues,
-    Audit,
-    Timing,
-    Pixels,
-}
-
 /// A `frames` call: `count` frames of a session, `step` apart from `from`; with `paced`, on the
 /// wall clock a step apart; with `revise`, a whole revision arriving at a frame's latch; with
 /// `pixels`, each frame's pixel hash (#387, #856).
@@ -664,41 +656,28 @@ pub struct Frames {
     pub view: Map<String, Value>,
 }
 
-pub struct Show {
-    pub via: Via,
-    pub doc: String,
-    pub document: Value,
-    pub removes: Vec<String>,
-    pub t: i64,
-    pub size: Option<[u16; 2]>,
-    pub include: Vec<Include>,
-    pub check: bool,
-    pub dry_run: bool,
-    pub claim: Option<String>,
-}
-
-/// What a patch call carries: a patch, or the undo of an earlier one.
-pub enum Body {
-    Patch(Value),
-    Undo { patch: String, of: String },
-}
-
 mod back;
 mod bands;
 mod call;
 mod claim;
-mod dry_run;
+pub(crate) mod dry_run;
 mod flicks;
 mod job;
 mod machine;
 mod pack_order;
+mod peer;
 mod planted;
+mod press_phase;
+pub use press_phase::PressPhase;
 pub(crate) mod presented;
+mod record_object;
 mod reply;
 mod revise;
 mod schedule_options;
 mod session;
 mod settle;
+mod shipped_look;
+mod show_call;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
@@ -708,11 +687,14 @@ use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+pub(crate) use record_object::record_objects;
+pub use record_object::RecordObject;
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
 pub(crate) use session::planted as session_planted;
+pub use shipped_look::shipped_look;
+pub use show_call::{Body, Include, Show};
 
-/// One revision of a document (Revision).
 pub struct Row {
     pub rev: u64,
     pub base_rev: u64,
@@ -721,8 +703,7 @@ pub struct Row {
     pub patch: Option<String>,
     pub hash: String,
     pub state: &'static str,
-    /// The stamped document; kept for the current revision's diff and drawing.
-    pub doc: Value,
+    pub doc: std::sync::Arc<Value>,
     pub(crate) back: Option<back::Back>,
 }
 
@@ -730,7 +711,6 @@ pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> O
     revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
 
-/// The hub's state while a scenario runs.
 pub struct Hub<'a> {
     pub scenario: &'a Scenario,
     pub startup: &'a Startup,
@@ -824,6 +804,8 @@ pub struct Hub<'a> {
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
+    // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
+    pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -855,23 +837,8 @@ pub struct Hub<'a> {
 /// A document's item count, and its mode visible table as first seen at that count.
 pub type ModeIds = (usize, Vec<(String, [f64; 4])>);
 
-/// A 3D snapshot's straight RGBA, its size and its visible table (#3017).
-pub type Raster = (Vec<u8>, [u16; 2], crate::scene3d::Shown);
-
-/// Which half of a press, or a key repeat (#327).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PressPhase {
-    Down,
-    Up,
-    Repeat,
-}
-
-/// The look render-back draws in: the shipped clean look, light.
-pub fn shipped_look() -> Look {
-    let def = look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    look::resolve(&def, &bundled).expect("the clean look resolves")
-}
+/// A 3D snapshot's straight RGBA, its size, its visible table (#3017) and its overlays (#3807).
+pub type Raster = (Vec<u8>, [u16; 2], crate::scene3d::Shown, Option<Over>);
 
 impl<'a> Hub<'a> {
     pub fn new(scenario: &'a Scenario, startup: &'a Startup) -> Self {
@@ -944,6 +911,7 @@ impl<'a> Hub<'a> {
             first_orders: BTreeMap::new(),
             compares: Default::default(),
             layer_pictures: Default::default(),
+            programs: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1122,7 +1090,10 @@ impl<'a> Hub<'a> {
         // #3017: its visible table from the object-ID pass it drew.
         self.begin_render();
         let drawn = self.shown3d(doc, t, size);
-        drawn.map(|(rgba, shown, _)| (rgba, size, self.listed(shown)))
+        drawn.map(|(rgba, shown, scene)| {
+            let over = crate::over3d::kept(doc, scene);
+            (rgba, size, self.listed(shown), over)
+        })
     }
 
     /// Whether a panel is on screen: as the scenario set it, or as a `panel` call left it.
@@ -1162,24 +1133,12 @@ impl<'a> Hub<'a> {
             .collect()
     }
 
-    /// Mark set columns that read the agent's table, inlined from the evidence store as
-    /// `deep-canvas-render` reads them (#397, #1162): what every frame of a revision draws.
-    pub(crate) fn inline_tables(
-        &self,
-        form: &mut Value,
-    ) -> Result<(), deep_marks_vello::tables::Refused> {
-        match form {
-            Value::Object(map) => deep_marks_vello::tables::tables(map, self.tables_store()),
-            _ => Ok(()),
-        }
-    }
-
-    /// Each provider's output by its hash (#192), then each `logic@1` item's program inlined from
-    /// the evidence store as `params.wasm` (base64) for the logic module's steps (#533, #172).
+    /// Provider outputs (#192), logic programs (#533, #172) and IES files, from the evidence store.
     pub(crate) fn inline_programs(&self, form: &mut Value) {
         self.sandbox.fill(&self.startup.sealed, form);
         let root = &self.scenario.evidence;
         deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
+        deep_canvas_scene3d::sets::inline_distributions(form, &|sha| evidence::read(root, sha));
     }
 
     pub(crate) fn inline_vectors(&self, form: &mut Value) -> Vec<Issue> {
@@ -1238,44 +1197,6 @@ impl<'a> Hub<'a> {
         record
     }
 
-    /// The peer check: the agent whose process tree the peer runs in, matched by PID and start
-    /// time, never by PID alone; outside every agent's tree, you.
-    fn peer_writer(&self, pid: u64, start: i64) -> (Writer, Option<&'a str>) {
-        let s = self.scenario;
-        let mut at = s
-            .processes
-            .iter()
-            .find(|p| p.pid == pid && p.start == start);
-        let mut steps = 0;
-        while let Some(p) = at {
-            if let Some(session) = s.sessions.values().find(|x| x.process == (p.pid, p.start)) {
-                return (
-                    Writer {
-                        kind: WriterKind::Agent,
-                        id: session.thread.clone(),
-                    },
-                    Some(session.name.as_str()),
-                );
-            }
-            // A parent started before its child; a later start is another process on a reused PID.
-            at = s
-                .processes
-                .iter()
-                .find(|q| q.pid == p.ppid && q.start <= p.start && q.pid != p.pid);
-            steps += 1;
-            if steps > s.processes.len() {
-                break;
-            }
-        }
-        (
-            Writer {
-                kind: WriterKind::You,
-                id: "you".into(),
-            },
-            None,
-        )
-    }
-
     /// Who a call writes as, with the name an agent's outline shows; `None` for a call bound to
     /// no session.
     pub fn writer(&self, via: &Via) -> Option<(Writer, Option<&'a str>)> {
@@ -1322,7 +1243,7 @@ impl<'a> Hub<'a> {
         if self.shared.contains_key(&show.doc) {
             return crate::seams::named(self.show_shared(show));
         }
-        let reply = crate::seams::named(self.show(show));
+        let reply = crate::seams::named(self.show_or_dry_run(show));
         let rev = self.current(&show.doc).map(|r| r.rev);
         let seen = self.shown_at.entry(show.doc.clone()).or_default();
         if let Some(rev) = rev.filter(|r| seen.last().is_none_or(|(_, l)| l != r)) {
@@ -1382,14 +1303,14 @@ impl<'a> Hub<'a> {
             Call::History { doc, item } => self.as_shared(doc, |hub| hub.history(doc, item)),
             Call::ByWriter(doc) => self.as_shared(doc, |hub| hub.by_writer(doc)),
             Call::Registry => self.registry_reply(),
-            Call::Geometry(g) => self.geometry(g),
+            Call::Geometry(_) | Call::Projected(_) => self.geometry_reply(call),
             Call::KindSchemas => self.kind_schemas_reply(),
             Call::Spatial(s) => self.spatial(s),
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
             Call::Steps(s) => self.steps_call(s),
-            Call::SceneQuery(q) => self.scene_query(q),
+            Call::SceneQuery(_) | Call::Pixels(_) => self.query_reply(call),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
                 self.install_pack(id, dir, session.as_deref())
@@ -1593,6 +1514,7 @@ impl<'a> Hub<'a> {
             } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
+            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
@@ -1689,12 +1611,9 @@ impl<'a> Hub<'a> {
         let title = name.map_or_else(|| "You".to_string(), str::to_string);
         // A doc ID is the record's ULID; the document holds it in lower case, as the ID grammar
         // reads it (a ULID's letters are case-insensitive).
-        let stamped = stamp(
-            show.document.clone(),
-            &show.doc.to_ascii_lowercase(),
-            &writer,
-            &title,
-        );
+        let stamped = self
+            .gallery_document(&show.document)
+            .and_then(|document| stamp(document, &show.doc.to_ascii_lowercase(), &writer, &title));
         // #1721: the layers other writers hold there stay as they are.
         let mut probe_issues = Vec::new();
         let mut beside = None;
@@ -1718,9 +1637,8 @@ impl<'a> Hub<'a> {
             probe_issues.extend(self.stages_in_narration(&doc));
             self.stored_atlases(doc)
         });
-        // The document's look (Document envelope: `look: {asset: look@major}`), read from the
-        // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
-        if let (Ok(doc), false) = (&stamped, show.dry_run) {
+        // The document's look (Document envelope: `look: {asset: look@major}`), from the store.
+        if let (Ok(doc), true) = (&stamped, self.takes_look(show)) {
             self.take_look(doc);
         }
         let mut notices = Vec::new();
@@ -1735,7 +1653,7 @@ impl<'a> Hub<'a> {
             Err(issues) => (None, issues, None),
             Ok(mut doc) => {
                 // #1732: a revision that moves an arranged item breaks it out of its arrangement.
-                deep_canvas_motion::arrange::carry_break_outs(current_doc.as_ref(), &mut doc);
+                deep_canvas_motion::arrange::carry_break_outs(current_doc.as_deref(), &mut doc);
                 if self.scenario.planted == Some(Planted::ReadsWasmBytes) {
                     read_programs(&doc, &self.scenario.evidence);
                 }
@@ -1783,11 +1701,12 @@ impl<'a> Hub<'a> {
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
+                issues.extend(crate::over3d::inset_refusals(&built));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
                 };
-                let current = current_doc.as_ref();
+                let current = current_doc.as_deref();
                 let diffed = |doc: &Value, removes: &[String]| match &beside {
                     Some(b) => b.diff(current, doc, removes),
                     None => whole_diff(current, doc, &writer.layer_id(), removes, scope),
@@ -1928,7 +1847,7 @@ impl<'a> Hub<'a> {
                 patch: None,
                 hash,
                 state: if error { "refused" } else { "current" },
-                doc: doc.clone(),
+                doc: doc.clone().into(),
                 back: None,
             };
             self.push_row(&show.doc, row);
@@ -1954,7 +1873,7 @@ impl<'a> Hub<'a> {
         let three = visible && wants_pixels && self.draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
-        let drawn = if visible && wants_pixels {
+        let mut drawn = if visible && wants_pixels {
             self.live_drawn(&show.doc, show.t)
         } else {
             None
@@ -1962,8 +1881,9 @@ impl<'a> Hub<'a> {
         if three {
             let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
             let placed = self.arranged(&show.doc, &shown);
+            crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
-            self.pending_light = self.light3d(&placed, show.t);
+            self.pending_light = self.light3d(&placed, show.t, show.size);
         }
         self.present(show, visible, drawn.as_ref(), reply)
     }
@@ -2115,24 +2035,7 @@ impl<'a> Hub<'a> {
                     // #1729: a frame that can't be drawn as its document says (an asset that
                     // isn't in the store) is answered at what it names, never presented.
                     let drawn3d = match drawn3d {
-                        Some(Err(u)) => {
-                            if u.code != "unsupported_platform" {
-                                let issue = snapshot::issue(&u);
-                                match reply.get_mut("issues").and_then(Value::as_array_mut) {
-                                    Some(list) => list.push(issue),
-                                    None => {
-                                        reply.insert("issues".into(), json!([issue]));
-                                    }
-                                }
-                            }
-                            reply.insert("outcome".into(), json!("not_presented"));
-                            reply.insert("reason".into(), json!(u.code));
-                            reply.insert("snapshots".into(), json!([]));
-                            if show.check {
-                                reply.insert("result".into(), json!(self.verdict(show, false)));
-                            }
-                            return Value::Object(reply);
-                        }
+                        Some(Err(u)) => return self.unfit_frame(u, show, reply),
                         Some(Ok(raster)) => Some(raster),
                         None => None,
                     };
@@ -2140,7 +2043,7 @@ impl<'a> Hub<'a> {
                         return self.refused_frame(issue, show, reply);
                     }
                     let (mut rgba, size, shown) = match drawn3d {
-                        Some((mut rgba, size, mut shown)) => {
+                        Some((mut rgba, size, mut shown, overlays)) => {
                             // The 2D items over the 3D frame, with no ground of their own.
                             if let Some(d) = drawn {
                                 let (over, drew) =
@@ -2148,6 +2051,10 @@ impl<'a> Hub<'a> {
                                 batches = drew;
                                 snapshot::over(&mut rgba, &over);
                                 shown.over(d.boxes(), d.scale(size), size);
+                            }
+                            let laid = self.overlaid(overlays.as_ref(), show.t, size, &mut rgba);
+                            if let Err(u) = laid {
+                                return self.unfit_frame(u, show, reply);
                             }
                             (rgba, size, shown)
                         }

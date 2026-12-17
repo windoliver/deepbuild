@@ -1,0 +1,8 @@
+{
+  "#2372.3d47fbd4": ["rows_bottom_up"],
+  "#2372.f57dbebd": ["pads_short_row"],
+  "#2372.814100d9": ["pixels_nearest_color"],
+  "#2372.b18f53e3": ["pixels_changed_opaque_only"],
+  "#2372.91e55f63": ["pixels_lone_diagonal"],
+  "#2372.844a7868": []
+}

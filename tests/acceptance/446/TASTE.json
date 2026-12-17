@@ -2,15 +2,20 @@
   "issue": 446,
   "criterion": "#446.cf21f50f",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation in the #1173 session (\"record them\")",
-  "when": "2026-11-07T07:55:25Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated), retaken for #5256",
+  "when": "2026-12-11T20:11:30Z",
   "screenshots": {
-    "house-day.png": "976c6fabecdd444456e7e93d2b83f90cd8d7a911da2104dccdee3e948b86c880",
-    "house-night.png": "b9f2341afa844ec6742ae946dc7ddafe27b82d5f6709600c01cdf4168d6a4c0d",
-    "soft-contact.png": "2420da569733e22c138a3fd8f0e61e1f8d2f859773ff5cb3194a6beb9155c125",
-    "soft-widened.png": "29c27c92cd4b99ca32436aa14e1830c625805993a80a1c51066998dd36ff503b",
-    "engine-cut.png": "eacb33ba3c160f39410670ad17598beb433ee136f87bd0ac2c10ee95c14f3f27"
+    "house-day.png": "a26f2eae77710e7d6a8aeb4ec2a82d6e20a4ad2a767fd8babdb5d7f0dc13ae00",
+    "house-night.png": "612cabb6d16c13aa9a094db374a8878356aee0cd5bd5d26b343815dd8b104c8d",
+    "soft-contact.png": "9c5fe66252a470aafcfda6a11879115af48f0df63733a406977dc5f227404933",
+    "soft-widened.png": "b9ef66a7791895372b8ae019d91a658d88f1d2817c8bc714e693b076d9040caf",
+    "engine-cut.png": "d8c784837b1366d6795646d0e6867fcd53836cd806c79c69ebaea9ed4fded44f"
   },
-  "note": "Remade for #1173's 4x MSAA on Mac run 7's pictures (Apple M3, Metal, bf6cf9ab), each compared with the previous call's at 1x and 4x zoom. soft-contact.png and soft-widened.png are byte-identical to the previous call's. house-day, house-night and engine-cut differ only along edges (engine-cut: 816 of 172,800 px by more than 2 codes): silhouettes, the eave and window frames and the cut plate's edges are antialiased, and no shadow, light or penumbra moves. One new detail: in engine-cut a 1 px column at x=205, y 208-263 now reads about half the piston's colour inside the black strip, a lit face nearly edge-on that a single centre sample missed; 4 samples catch it. The previous call's notes still hold: Each picture zoomed 4x. Odd details traced to the fixtures' geometry: the step in the eave shadow is the corner wall standing 0.1 m proud; the engine's black L and strip are faces edge-on to the sun under a black sky. Two things to know: the night ground glows past the walls because the fixture's lamps name only furniture as casters, and the widest penumbra (9 deg sun) shows per-pixel grain from the design's rotated 16-tap disk; at the real 0.53 deg sun it isn't visible. A contact-shadow fault this check found (a false wedge on the post's shadow) was fixed before these pictures were taken.",
-  "maker": {"agent":{"model":null,"session":null}}
+  "note": "Retaken for #5256 on Mac round mac5256b's pictures (Mac18,1, Metal, head 46c88aed2, the landing merge of main cb7f02178). All five differ from the 2026-11-07 call's: house-day because #5256 stops the contact march shadowing the floor it starts from, so the sun's pool on the floor inside the right window now reads fully lit where main drew it near-black; the other four by main's renderer changes since that call, not compared picture by picture with main's. Each picture judged at full size: house-day's walls, roof and the pool read sunlit, the eave shadow keeps the step where the corner wall stands 0.1 m proud, and the wall foot carries a thin contact line; house-night's windows glow and the ground glows past the walls because the fixture's lamps name only furniture as casters; soft-contact's shadow is crisp at contact; soft-widened's 9 deg sun spreads a wide penumbra with the per-pixel grain of the design's rotated 16-tap disk; engine-cut's black L and strip are faces edge-on to the sun under a black sky. Nothing reads wrong.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": "d2d782f9-73eb-4a28-9a8d-a6dd8e947ba0"
+    }
+  }
 }

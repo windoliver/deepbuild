@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/check/pixel.mjs": [
+    {
+      "find": ["    const missing = masks.filter((m) => !names.has(`${a}.${b}.${m}`));"],
+      "wrong": ["    const missing = [];"]
+    }
+  ]
+}

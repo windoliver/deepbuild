@@ -2,14 +2,14 @@
   "issue": 425,
   "criterion": "#425.e26677a1",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation (Tao Feng asked in session: \"can you judge for me\")",
-  "when": "2026-11-05T02:16:12Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-16T16:45:30Z",
   "screenshots": {
-    "mesh-levels.png": "685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1",
-    "band-blend.png": "b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494",
-    "ladder-climb.png": "6fba2461e57a5777cdc4d918127b8d4de1f758b91a7f333703cad83dec828423",
-    "orbit-zoom.apng": "230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa"
+    "mesh-levels.png": "22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38",
+    "band-blend.png": "a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8",
+    "ladder-climb.png": "f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870",
+    "orbit-zoom.apng": "ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136"
   },
-  "note": "The rock gets coarser with distance without visible popping between levels. The ball reads as itself at full band and as its box below 48 px; inside the margin both draw through the per-pixel dither the design specifies (speckled at 320x240, the design's own revisit trigger). The climb's second frame is sharper than the first (scale 0.5 to 1). The orbit and zoom shows the ball, the blend and the box in turn. Recorded on the pictures after main's #424 merge: the rock's shaded underside, mostly in the close-up panel, shows hatched shadow-edge aliasing from #424's light-direction shadow bias (the old normal-offset bias draws the same frame smoothly). That is #424's shadow quality, not this issue's level of detail, and is tracked as its own follow-up.",
-  "maker": {"agent":{"model":null,"session":null}}
+  "note": "Judged at main 1675e699fe against the Nov 5 pictures. The rock gets coarser with distance with no visible popping; levels 2 to 5 first draw at the same sizes as on Nov 5, while level 1 now first draws while the rock still fills the frame, where its surface shows no facets. The shadowed underside shows less of #424's hatched shadow-edge aliasing than on Nov 5. The ball reads as itself at full band, through the design's per-pixel dither inside the margin, and as its box past it. The climb's second frame (scale 1) is sharper than the first (scale 0.5). The orbit and zoom shows the ball, the blend and the box in turn, frame for frame as on Nov 5.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": "b4c18809-4d2d-4e66-a0d1-b42902aa6918"}}
 }

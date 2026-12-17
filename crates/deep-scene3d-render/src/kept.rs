@@ -242,7 +242,9 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         motion,
         velocity,
         readouts,
+        readout_lines,
         texels,
+        op_arrays,
         jitter,
         light_cut,
         cutaway,
@@ -264,6 +266,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         read_reflection,
         read_foam,
         read_normal,
+        read_reflection_hit,
         probes,
         grids,
         tints,
@@ -292,7 +295,9 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && arc(motion, &b.motion)
         && arc(velocity, &b.velocity)
         && *readouts == b.readouts
+        && *readout_lines == b.readout_lines
         && arcs(texels, &b.texels)
+        && *op_arrays == b.op_arrays
         && *light_cut == b.light_cut
         && *cutaway == b.cutaway
         && *crop == b.crop
@@ -314,6 +319,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *read_reflection == b.read_reflection
         && *read_foam == b.read_foam
         && *read_normal == b.read_normal
+        && *read_reflection_hit == b.read_reflection_hit
         && *probes == b.probes
         && *grids == b.grids
         && *tints == b.tints

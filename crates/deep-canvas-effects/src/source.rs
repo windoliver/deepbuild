@@ -111,6 +111,7 @@ pub fn refs(v: &Value, out: &mut Vec<String>) {
 const EFFECTS: &[&str] = &[
     "discard_if@1",
     "write@1",
+    "store@1",
     "atomic_add@1",
     "atomic_min@1",
     "atomic_max@1",

@@ -227,7 +227,7 @@ impl Hub<'_> {
                     patch: r.patch.clone(),
                     hash: r.hash.clone(),
                     state: "current",
-                    doc: r.doc.clone().expect("read from the store"),
+                    doc: r.doc.clone().expect("read from the store").into(),
                     back: None,
                 };
                 let seen = self.shown_at.entry(id.clone()).or_default();
@@ -324,7 +324,7 @@ impl Hub<'_> {
             patch: r.patch.clone(),
             hash: shared.hash(k, &self.startup.sealed).to_string(),
             state: "current",
-            doc: shared.doc.clone(),
+            doc: shared.doc.clone().into(),
             back: None,
         };
         let at = r.current_at.unwrap_or(self.now);

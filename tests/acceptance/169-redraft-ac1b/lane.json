@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the machine's cores; the one file builds deep-show (full) with cargo and copies it out of target/, renders the page's stills and clips and 24 app stills through the export on the GPU, and drives headless Google Chrome through 70 edges", "slow": ["walkthrough.test.ts"] }

@@ -1,0 +1,89 @@
+{
+  "name": "own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "e30faf30bfea17749c458c4843be3514b30c0f48bedfe2cc8dd91e3d4f072743",
+      "writes": {
+        "terrain": {
+          "type": "i32",
+          "count": 9
+        },
+        "tile": {
+          "type": "i32",
+          "count": 9
+        },
+        "flip": {
+          "type": "i32",
+          "count": 9
+        }
+      },
+      "budget": {
+        "fuel": 10000000
+      },
+      "tiles": {
+        "grid": {
+          "shape": "square",
+          "size": [
+            3,
+            3
+          ]
+        },
+        "rules": "sides",
+        "seed": 934,
+        "terrains": [
+          "grass"
+        ],
+        "tiles": [
+          {
+            "tile": 0,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "name": "tiles.masks@1.0.0",
+          "asset": "2502b031c6612def030d94cc1c52396eb3ba8d081a3e2ebc37e8f4301be4d153"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "tile": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "answer": "tiles.masks by its own name: a 3 × 3 grass grid under sides with one tile, tile 0 and flip 0 in every cell."
+}

@@ -1,0 +1,21 @@
+{
+  "#492.77bbe5c2": [
+    "ping-pong-runs-forward",
+    "placement-rate-ignored",
+    "add-ignores-influence",
+    "frame-index-rounds",
+    "hash-reads-the-times"
+  ],
+  "#492.853d06ee": [
+    "look-step-dropped",
+    "remap-after-the-wrap"
+  ],
+  "#492.4cc26973": [
+    "unkeyed-reset-swapped",
+    "strip-start-exclusive"
+  ],
+  "#492.f704c8e6": [
+    "shortest-angle-goes-the-long-way",
+    "play-shows-the-previous-frame"
+  ]
+}

@@ -206,7 +206,7 @@ impl Hidden {
         });
         let reading = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(DEPTH_PASS),
-            bind_group_layouts: &[Some(&r.row_groups[0]), None, None, None, Some(&layout)],
+            bind_group_layouts: &[Some(&r.row_groups[0]), Some(&layout)],
             immediate_size: 0,
         });
         // Its nearest surface; the planted hidden_view_without_own_depth keeps its farthest, and
@@ -511,7 +511,7 @@ impl Frame {
                         ..Default::default()
                     });
                     pass.uses(&self.depth);
-                    pass.set_bind_group(4, &self.reads, &[]);
+                    pass.set_bind_group(1, &self.reads, &[]);
                     draw(&mut pass, draws, false);
                 },
             );

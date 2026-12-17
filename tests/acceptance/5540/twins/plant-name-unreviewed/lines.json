@@ -1,0 +1,22 @@
+{
+  "packages/hub/src/plant.ts": [
+    {
+      "find": [
+        "  | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'"
+      ],
+      "wrong": [
+        "  | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'",
+        "  | 'live-shows-unreviewed'"
+      ]
+    },
+    {
+      "find": [
+        "  'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',"
+      ],
+      "wrong": [
+        "  'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',",
+        "  'live-shows-unreviewed',"
+      ]
+    }
+  ]
+}

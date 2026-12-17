@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-motion/src/insert.rs": [
+    {
+      "find": ["    let value = segment(a, b, t).value;"],
+      "wrong": ["    let value = segment(a, b, t - 1).value;"]
+    }
+  ]
+}

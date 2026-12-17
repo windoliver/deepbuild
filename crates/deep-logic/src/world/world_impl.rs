@@ -533,7 +533,7 @@ impl World {
         (0..self.lives.len())
             .filter_map(|i| {
                 let (item, l) = (&self.piece.items[i], &self.lives[i]);
-                if !l.prev.is_empty() && l.last >= 0 && t < (l.last + 1) * item.step {
+                if !l.prev.is_empty() && l.last > 0 && t < (l.last + 1) * item.step {
                     return Some(t + 1);
                 }
                 self.asked(i).map(|k| k * item.step)

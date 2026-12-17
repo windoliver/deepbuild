@@ -1,0 +1,11 @@
+#3989 criterion 3 through deep_show at base commit 3ee0cf3cac: a reading from source. The suite did not run there.
+No build grant came in two waits (30 and 25 minutes; 1-minute load 50 to 110), so node_modules, deep-show and the suite
+were never run at the base, and nothing was run bare.
+
+Expected at the base: nine_patch::check (crates/deep-canvas-marks/src/nine_patch.rs), the one source of
+ui.nine_patch_margins, is called by crates/deep-marks-render/src/lib.rs alone, never by deep-show, and it never compares
+a region with the stored picture. So deep_show presents all seven documents, and
+- ac3-deep-show-refuses.test.ts (AC3 #3989.72f7887e), margins: fails at the first document, "left 40 + right 30 = 70 over
+  the 64 px wide picture, no region is refused with one ui.nine_patch_margins ...": outcome presented, no issue.
+- ac3-deep-show-refuses.test.ts (AC3 #3989.72f7887e), regions: fails at the first document, "region [40, 40, 64, 64], in
+  part past the 64 × 64 picture is refused with one out_of_range ...": outcome presented, no issue.

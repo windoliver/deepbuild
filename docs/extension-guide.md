@@ -433,14 +433,14 @@ A model job on your own agent, headless on your plan, with its inputs by handle,
 
 ### `deep.registerModel`
 
-Arrives in R3 · preview · `d1:2a364534c66e7f31b4f6ce33c33e6b8c3ac9ae640677de215b40fe9ae97b6a2d`
+Arrives in R3 · preview · `d1:2f249206b772878a810be793946f82bbb74a4aaa65b29817fa75f1d6d2b12eee`
 
-A model the runner can use: its name, one per name and one its manifest lists under `models`, the `http://127.0.0.1:<port>/v1` address its OpenAI-compatible API answers at on the machine that serves it, and that machine when it is one of your hosts, a name your SSH config gives. DeepBuild reaches a host's service only through its own SSH tunnel. A service that listens wider than localhost is used only once you approve its authority ask and an API key protects it, the secret the manifest names on the model's row. At install each model is held to `model@1`'s kit through its endpoint.
+A model the runner can use: its name, one per name and one its manifest lists under `models`, the `http://127.0.0.1:<port>/v1` address its OpenAI-compatible API answers at on the machine that serves it, and that machine when it is one of your hosts, a name your SSH config gives. DeepBuild reaches a host's service only through its own SSH tunnel. A service that listens wider than localhost is used only once you approve its authority ask and an API key protects it, the secret the manifest names on the model's row. At install each model is held to `model@1`'s kit through its endpoint. A row with `provider: "images@1"` is an image model instead: its `model` ID, `license`, `sizes`, `timeout`, `max_bytes`, `concurrent` and, for a hosted one, `usd` per picture, at an https endpoint or plain http on loopback. At install two seeded prompts qualify it, and it joins each job kind that turns pictures into outputs, such as `drawing` and `texture`, as the tool `<name>@<version>`.
 
 | Parameter | Type | Required |
 |---|---|---|
 | `name` | string, `^[a-z][a-z0-9-]*$` | yes |
-| `endpoint` | string, `^http://[^\s/]+(/[^\s]*)?$` | yes |
+| `endpoint` | string, `^https?://[^\s/]+(/[^\s]*)?$` | yes |
 | `host` | string | no |
 
 ### `deep.read`

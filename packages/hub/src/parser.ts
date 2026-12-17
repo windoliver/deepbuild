@@ -1,5 +1,6 @@
 // A parser worker: parses each line the event loop hands it and maps a hook request to its events, so a large
 // line never holds up the acknowledgements of other sessions. It also reads the rules a call's paths meet (#344).
+import './test-adapters.js';
 import { parentPort, workerData } from 'node:worker_threads';
 import { parseLine, warm } from './hookmap.js';
 import { scopedAt, warmRules } from './rules.js';

@@ -43,6 +43,24 @@ impl Hub<'_> {
         }
     }
 
+    pub(crate) fn shot_camera(&mut self, panel: &str, doc: &str, t: i64) -> Result<(), Value> {
+        let Some(form) = self.forms.get(doc) else {
+            return Ok(());
+        };
+        let posed = crate::film::posed(&self.played(doc, form), t);
+        let params = posed.as_ref().and_then(|p| {
+            let id = p["camera"].as_str()?;
+            p.pointer(&format!("/items/{id}/params"))?.as_object()
+        });
+        match self.scopes.get_mut(panel) {
+            Some(s) => s
+                .scope
+                .shot_camera(params)
+                .map_err(|r| json!({"code": r.code, "path": r.path})),
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn placed_where_drawn(&self, doc: &str, t: i64, into: &mut Value) {
         let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
             return;
@@ -85,7 +103,7 @@ impl Hub<'_> {
         self.camera_seen(panel, at);
     }
 
-    fn latches(&self, panel: &str) -> Option<(Grid, i64)> {
+    pub(super) fn latches(&self, panel: &str) -> Option<(Grid, i64)> {
         let clock = self.scenario.clock?;
         let grid = match (self.placement.pacing(panel), clock.refresh_hz) {
             (Some((_, display)), _) => display.grid(),

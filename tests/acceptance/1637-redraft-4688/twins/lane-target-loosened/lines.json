@@ -1,0 +1,12 @@
+{
+  "benchmarks/tasks/0100-canvas-occlusion.json": [
+    {
+      "find": [
+        "    \"gpu_fall\": 0.7,"
+      ],
+      "wrong": [
+        "    \"gpu_fall\": 0.8,"
+      ]
+    }
+  ]
+}

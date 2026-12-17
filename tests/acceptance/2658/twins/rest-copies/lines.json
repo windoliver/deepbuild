@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-scene3d/src/scene/rest.rs": [
+    {
+      "find": [
+        "    left.sort_by(|a, b| a.0.cmp(b.0));"
+      ],
+      "wrong": [
+        "    left.sort_by(|a, b| a.0.cmp(b.0));",
+        "    let _copied = std::hint::black_box(doc.clone());"
+      ]
+    }
+  ]
+}

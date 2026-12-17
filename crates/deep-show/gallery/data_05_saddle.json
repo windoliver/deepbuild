@@ -1,0 +1,35 @@
+{
+  "format": 1, "profile": "scene", "title": "Saddle: walk down to where the slope goes flat",
+  "description": "Three scale@1 items set an axes3d@1; one vector_field@1 on it draws the saddle's slope across the plane, and a second, one upright arrow, marks the walker, its place read from the logic item. Each key moves the walker half a unit; at the saddle point the slope is flat and the walk is won.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"data": "^1", "input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "left": {"kind": "press", "class": "document", "role": "button", "label": "Left", "keys": {"ArrowLeft": 1}},
+    "right": {"kind": "press", "class": "document", "role": "button", "label": "Right", "keys": {"ArrowRight": 1}},
+    "back": {"kind": "press", "class": "document", "role": "button", "label": "Back", "keys": {"ArrowDown": 1}},
+    "ahead": {"kind": "press", "class": "document", "role": "button", "label": "Ahead", "keys": {"ArrowUp": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [0, 0, 0], "orbit": {"azimuth": 35, "elevation": 25, "distance": 30}, "view_width": 14, "near": 0.1, "far": 200}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.15, 0.3, 0.75, 1], "low": [0.6, 0.7, 0.85, 1], "ambient_top": [0.6, 0.65, 0.75], "ambient_low": [0.25, 0.25, 0.25]}},
+    "xs": {"id": "xs", "kind": "scale@1", "name": "X", "order": "a02", "params": {"type": "linear", "domain": [-4, 4], "range": "x", "nice": false}},
+    "ys": {"id": "ys", "kind": "scale@1", "name": "Y", "order": "a03", "params": {"type": "linear", "domain": [-4, 4], "range": "y", "nice": false}},
+    "zs": {"id": "zs", "kind": "scale@1", "name": "Z", "order": "a04", "params": {"type": "linear", "domain": [-4, 4], "range": "z", "nice": false}},
+    "axes": {"id": "axes", "kind": "axes3d@1", "name": "Axes", "order": "a1", "params": {"x": "xs", "y": "ys", "z": "zs", "lengths": [8, 8, 8], "up": "z", "planes": ["xy"]}},
+    "slope": {"id": "slope", "kind": "vector_field@1", "name": "Slope", "order": "a2", "params": {"fn": {"x": "x / 2", "y": "0 - y / 2", "z": "0"}, "axes": "axes",
+      "arrows": {"grid": {"x": [-3, 3, 1], "y": [-3, 3, 1], "z": [0, 0, 1]}, "length": {"by": "linear", "max": 0.8}, "color": {"by": "magnitude", "ramp": ["muted", "muted"], "domain": [0, 2]}}}},
+    "walker": {"id": "walker", "kind": "vector_field@1", "name": "Walker", "order": "a3", "params": {"fn": {"x": "0", "y": "0", "z": "1"}, "axes": "axes",
+      "arrows": {"grid": {"x": [3, 3, 1], "y": [-3, -3, 1], "z": [0, 0, 1]}, "length": {"by": "constant", "max": 2}, "color": {"by": "magnitude", "ramp": ["ink", "ink"], "domain": [0, 2]}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "5cbca60dc2536b95c92c758a25c30df694f0f4adc7ee39d2014220c72d416b66", "reads": ["left", "right", "back", "ahead"],
+      "writes": {"x": {"type": "f64"}, "y": {"type": "f64"}, "z": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "walker_x0": {"target": "items/walker/params/arrows/grid/x/0", "expr": "x", "vars": {"x": "game.x"}},
+    "walker_x1": {"target": "items/walker/params/arrows/grid/x/1", "expr": "x", "vars": {"x": "game.x"}},
+    "walker_y0": {"target": "items/walker/params/arrows/grid/y/0", "expr": "y", "vars": {"y": "game.y"}},
+    "walker_y1": {"target": "items/walker/params/arrows/grid/y/1", "expr": "y", "vars": {"y": "game.y"}},
+    "walker_z0": {"target": "items/walker/params/arrows/grid/z/0", "expr": "z", "vars": {"z": "game.z"}},
+    "walker_z1": {"target": "items/walker/params/arrows/grid/z/1", "expr": "z", "vars": {"z": "game.z"}}
+  },
+  "assets": {"game_program": {"sha256": "5cbca60dc2536b95c92c758a25c30df694f0f4adc7ee39d2014220c72d416b66", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

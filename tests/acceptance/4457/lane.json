@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: build.test.mjs times ten clean release builds of deep-app and deep-show with every core, five of PR #4751's merge base 64dbbd524 and five of the head, each in its own empty target folder, so nothing else may run beside it; judge.test.mjs only judges planted readings", "timed": ["build.test.mjs"], "slow": ["build.test.mjs"] }

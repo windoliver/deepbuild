@@ -1,0 +1,26 @@
+[
+  {
+    "name": "moved-wall.png",
+    "bytes": 69424,
+    "sha256": "8eee6d41a2de964b08c45febdd8b40f62900ab0fd841c6d2ff6a6ad84728ca22",
+    "commit": "f9e0faeba296c1a0d25ad63071b052cdf8b3235d"
+  },
+  {
+    "name": "plan-pass.png",
+    "bytes": 69275,
+    "sha256": "d64d0546b78c6bd4338ad18e5bd15293ffe744aed2b9a67cae1ccaf5426a0141",
+    "commit": "f9e0faeba296c1a0d25ad63071b052cdf8b3235d"
+  },
+  {
+    "name": "section-cut.png",
+    "bytes": 29046,
+    "sha256": "b9d89490c45576cb900a769263bd472f36d2e74031b382a9f358bb4c73de75af",
+    "commit": "f9e0faeba296c1a0d25ad63071b052cdf8b3235d"
+  },
+  {
+    "name": "section-pass.png",
+    "bytes": 70072,
+    "sha256": "49f8911663fa3da3b804138bd021bf2a813f91bf14bc2dc41c2b5a19c2de5ef6",
+    "commit": "f9e0faeba296c1a0d25ad63071b052cdf8b3235d"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-motion/src/program.rs": [
+    {
+      "find": [
+        "                    if self.options.planted == Planted::UnkeyedResetsToBase"
+      ],
+      "wrong": [
+        "                    if self.options.planted != Planted::UnkeyedResetsToBase"
+      ]
+    }
+  ]
+}

@@ -94,7 +94,7 @@ fn a_label_that_fills_the_atlas_is_drawn_whole_and_so_are_its_neighbors() {
     // 175 distinct letters and digits, Latin, Greek and Cyrillic, eight times over so each glyph
     // meets all eight sub-pixel phases: 1,400 rasters a label. Glyphs above 64 device px draw as
     // paths (#1479), so the big labels stay at 64 px and under, one size each; drawn alone they
-    // take 11 pages between them, more than the atlas's eight, so a later one starts it over.
+    // take 9 pages between them, more than the atlas's eight, so a later one starts it over.
     let alphabet: String = (0x41..0x5b)
         .chain(0x61..0x7b)
         .chain(0x30..0x3a)
@@ -110,6 +110,7 @@ fn a_label_that_fills_the_atlas_is_drawn_whole_and_so_are_its_neighbors() {
         (390, 60, [0, 255, 0]),
         (480, 56, [0, 0, 255]),
         (570, 52, [255, 255, 0]),
+        (660, 48, [0, 255, 255]),
     ];
     let dir =
         std::env::temp_dir().join(format!("deep-text-render-rollover-{}", std::process::id()));

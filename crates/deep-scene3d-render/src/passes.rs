@@ -2,9 +2,13 @@
 
 use super::*;
 
+const HALF_AWAY: &str =
+    "return vec4<f32>(half_away(mean.r), half_away(mean.g), half_away(mean.b), half_away(mean.a));";
+
 pub(super) fn resolve_pipelines(
     d: &deep_gpu::counted::Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     first_sample: bool,
     accumulates: bool,
 ) -> (
@@ -16,6 +20,7 @@ pub(super) fn resolve_pipelines(
     let source = match (samples, first_sample) {
         (1, _) => one_sample.replace("multisampled_2d", "2d"),
         (_, true) => one_sample,
+        _ if linear != LINEAR => RESOLVE.replace(HALF_AWAY, "return mean;"),
         _ => RESOLVE.to_string(),
     };
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -45,13 +50,13 @@ pub(super) fn resolve_pipelines(
         alpha: half,
     };
     let accumulate =
-        accumulates.then(|| full_screen("previous_fs", target(LINEAR, Some(blend)), None));
+        accumulates.then(|| full_screen("previous_fs", target(linear, Some(blend)), None));
     let color_entry = if first_sample {
         "first_sample_fs"
     } else {
         "color_fs"
     };
-    let color = (samples > 1).then(|| full_screen(color_entry, target(LINEAR, None), None));
+    let color = (samples > 1).then(|| full_screen(color_entry, target(linear, None), None));
     let resolve = full_screen(
         "resolve_fs",
         target(IDS, None),
@@ -78,34 +83,9 @@ pub(super) fn resolve_ids(
     rect: Option<[u32; 4]>,
     timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
 ) {
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(RESOLVE_PASS),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &drawn.ids,
-            resolve_target: None,
-            depth_slice: None,
-            ops: wgpu::Operations {
-                load: match rect {
-                    Some(_) => wgpu::LoadOp::Load,
-                    None => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                },
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &drawn.depth,
-            depth_ops: Some(wgpu::Operations {
-                load: match rect {
-                    Some(_) => wgpu::LoadOp::Load,
-                    None => wgpu::LoadOp::Clear(clear_depth as f32),
-                },
-                store: wgpu::StoreOp::Store,
-            }),
-            stencil_ops: None,
-        }),
-        timestamp_writes: timestamps,
-        ..Default::default()
-    });
+    let clear = rect.or(drawn.at).is_none().then_some(clear_depth);
+    let mut pass = resolve_pass(encoder, [&drawn.ids, &drawn.depth], clear, timestamps);
+    crate::rect::place(&mut pass, drawn.at);
     // Again inside a rectangle (#166's water): what lies outside it is as the first resolve left
     // it.
     if let Some([x, y, w, h]) = rect {
@@ -114,6 +94,45 @@ pub(super) fn resolve_ids(
     pass.uses(&drawn.resolve.0);
     pass.set_bind_group(0, &drawn.resolve.1, &[]);
     pass.draw(0..3, 0..1);
+    drop(pass);
+    if let Some(alone) = &drawn.alone {
+        let mut pass = resolve_pass(encoder, [&alone.ids, &alone.depth], Some(clear_depth), None);
+        pass.uses(&drawn.resolve.0);
+        pass.set_bind_group(0, &alone.resolve, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+fn resolve_pass<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    [ids, depth]: [&wgpu::TextureView; 2],
+    clear: Option<f64>,
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(RESOLVE_PASS),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: ids,
+            resolve_target: None,
+            depth_slice: None,
+            ops: wgpu::Operations {
+                load: clear.map_or(wgpu::LoadOp::Load, |_| {
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                }),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth,
+            depth_ops: Some(wgpu::Operations {
+                load: clear.map_or(wgpu::LoadOp::Load, |d| wgpu::LoadOp::Clear(d as f32)),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: timestamps,
+        ..Default::default()
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -193,12 +212,13 @@ pub(super) fn geometry_pass<'a>(
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: crate::rect::cleared(drawn.at),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
                 ..Default::default()
             });
+            crate::rect::place(&mut pass, drawn.at);
             pass.uses(pipeline);
             pass.set_bind_group(0, bind, &[]);
             pass.draw(0..3, 0..1);

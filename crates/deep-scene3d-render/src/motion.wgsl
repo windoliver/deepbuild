@@ -14,6 +14,7 @@ struct U {
     size: vec4<f32>,
     // Tile px, tiles across, tiles down.
     tile: vec4<u32>,
+    origin: vec4<u32>,
 }
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -202,6 +203,10 @@ const MAX_TAPS: u32 = 64u;
 // none does, what lies behind: the pixel itself if it stays, else the farthest still candidate.
 // Candidates that move alike (within a hundredth of a pixel) trace the same way, so each distinct
 // velocity is traced once.
+fn lin_at(p: vec2<i32>) -> vec4<f32> {
+    return textureLoad(lin, p + vec2<i32>(u.origin.xy), 0);
+}
+
 @compute @workgroup_size(8, 8)
 fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
     let size = vec2<i32>(u.size.xy);
@@ -209,7 +214,7 @@ fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
     if (p.x >= size.x || p.y >= size.y) {
         return;
     }
-    let here = textureLoad(lin, p, 0);
+    let here = lin_at(p);
     let nb = textureLoad(near_in, p / i32(u.tile.x), 0);
     let vn = nb.xy;
     if (length(vn) < 0.5) {
@@ -226,7 +231,7 @@ fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
         var sum = vec3<f32>(0.0);
         for (var s = 0u; s < taps; s++) {
             let tau = (f32(s) + 0.5) / f32(taps) - 0.5;
-            sum += textureLoad(lin, vec2<i32>(floor(vec2<f32>(p) + 0.5 - vx.xy * tau)), 0).rgb;
+            sum += lin_at(vec2<i32>(floor(vec2<f32>(p) + 0.5 - vx.xy * tau))).rgb;
         }
         textureStore(out, p, vec4<f32>(sum / f32(taps), here.a));
         return;
@@ -288,7 +293,7 @@ fn gather(@builtin(global_invocation_id) g: vec3<u32>) {
         if (best.x < 0) {
             shown = select(behind, p, stays);
         }
-        sum += textureLoad(lin, shown, 0).rgb;
+        sum += lin_at(shown).rgb;
     }
     textureStore(out, p, vec4<f32>(sum / f32(taps), here.a));
 }

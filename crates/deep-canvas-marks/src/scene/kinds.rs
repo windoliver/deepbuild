@@ -18,6 +18,7 @@ pub const KINDS: &[&str] = &[
     "vector_field@1",
     "grid_image@1",
     "sources@1",
+    "nine_patch@1",
 ];
 
 /// The kinds of [`KINDS`] the data module owns: R1's mark sets, scales and axes, which marks2d
@@ -39,4 +40,24 @@ pub fn module_of(kind: &str) -> &'static str {
     } else {
         "marks2d"
     }
+}
+
+pub fn items_2d(doc: &serde_json::Value, keep: impl Fn(&str) -> bool) -> serde_json::Value {
+    use serde_json::Value;
+    let mut out = doc.clone();
+    if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
+        items.retain(|id, item| {
+            let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+            keep(id) && KINDS.contains(&kind)
+        });
+    }
+    let stages = (out.get_mut("controls").and_then(Value::as_object_mut))
+        .into_iter()
+        .flat_map(|controls| controls.values_mut())
+        .filter_map(|control| control.get_mut("stages")?.as_object_mut())
+        .flat_map(|stages| stages.values_mut());
+    for stage in stages.filter_map(Value::as_object_mut) {
+        stage.remove("shot");
+    }
+    out
 }

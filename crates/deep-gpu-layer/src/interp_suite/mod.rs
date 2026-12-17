@@ -255,6 +255,7 @@ fn hold_pass(device: &Device, c: &Compiled, cpu_c: &Checked) -> Result<Held, Str
         eye: [eye[0] as f32, eye[1] as f32, eye[2] as f32, 0.1],
         t: T,
         seed: SEED,
+        window: None,
     };
     let mut textures = Vec::new();
     let mut held: BTreeMap<String, Image> = BTreeMap::new();

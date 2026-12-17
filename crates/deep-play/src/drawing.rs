@@ -84,10 +84,15 @@ fn cell_grids(
     sched: &deep_canvas::schedule::Scheduler<'_>,
     session: &Session,
     doc: &Value,
-) -> Vec<deep_canvas_marks::scene::Drawn> {
+) -> (
+    Vec<deep_canvas_marks::scene::Drawn>,
+    deep_canvas_marks::key::ContentKey,
+) {
+    use deep_canvas::schedule::Canonical;
     use deep_canvas_cells::module::Grid;
     use deep_canvas_marks::scene::{self, Fill, Mark};
     let mut out = Vec::new();
+    let mut key = deep_canvas_marks::key::KeyBuilder::new("grid@cells.1");
     // Each grid by its item, read once from the grid operator's own nodes (#854: a lookup per
     // item scanned every node, which a 10,000-item board paid on every frame).
     let grids: BTreeMap<&str, Val> = session
@@ -96,12 +101,15 @@ fn cell_grids(
         .filter_map(|(id, v)| Some((id?, v)))
         .collect();
     if grids.is_empty() {
-        return out;
+        return (out, key.finish());
     }
     for (id, _) in doc["items"].as_object().into_iter().flatten() {
         let Some(g) = grids.get(id.as_str()).and_then(|v| v.as_typed::<Grid>()) else {
             continue;
         };
+        let mut bytes = Vec::new();
+        g.encode(&mut bytes);
+        key.text(id).bytes(&bytes);
         let mark = |m: Mark| scene::Drawn {
             mark: m,
             clip: None,
@@ -171,7 +179,7 @@ fn cell_grids(
             }));
         }
     }
-    out
+    (out, key.finish())
 }
 
 /// #220: each match morph between two vector items as a frame draws it: before its window only its
@@ -681,15 +689,16 @@ pub fn drawing_of(
         .and_then(|v| v.as_typed::<Drawing>());
     // #402: each cell grid's rows, drawn through the one shaper over the frame's marks.
     #[cfg(feature = "cells")]
-    let grids = cell_grids(sched, session, doc);
+    let (grids, key) = cell_grids(sched, session, doc);
     #[cfg(not(feature = "cells"))]
-    let grids: Vec<deep_canvas_marks::scene::Drawn> = Vec::new();
+    let (grids, key): (Vec<deep_canvas_marks::scene::Drawn>, _) =
+        (Vec::new(), deep_canvas_marks::key::ContentKey([0; 16]));
     if let (Some(d), false) = (&mut drawing, grids.is_empty()) {
         let mut frame = d.frame.clone();
         frame.layers.push(deep_canvas_marks::scene::Layer {
             id: "cells".into(),
             marks: grids.into_iter().map(Arc::new).collect(),
-            key: deep_canvas_marks::key::ContentKey([0; 16]),
+            key,
         });
         *d = Arc::new(Drawing {
             frame,
@@ -749,6 +758,7 @@ pub fn drawing_of(
         status,
         size: [side(0), side(1)],
         camera: camera_at(sched, session, program_of, doc),
+        evaluated: program_of(sched, session).map(|p| (p, session.t())),
     })
 }
 

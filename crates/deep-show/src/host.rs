@@ -5,8 +5,8 @@
 //! took its terminal back), or `Q` and a query (its grid, rows of it, its modes, or a resize),
 //! answered on stdout as one JSON line, after every byte that came before it in the stream is
 //! applied. After each `D` frame it writes `R <hex>`, the emulator's answers to the program's
-//! queries in their order, for the hub to write to the program, `S <hex>` for each program-status
-//! report, and `A <bytes applied>`.
+//! queries in their order, for the hub to write to the program, `S <state>;<reading>` in hex for
+//! each program-status report it keeps as a record (#2615; `status_records` reads them), and `A n`.
 //!
 //! A clipboard read through the terminal's escape is counted and never answered. Only the planted
 //! twins report each read (`C <terminator>`) for the hub to answer, or drop every answer.
@@ -16,6 +16,7 @@ use std::io::{BufWriter, Read, Write};
 use std::time::{Duration, Instant};
 
 use deep_canvas_cells::emulator::Terminal;
+use deep_canvas_cells::status::{self, Dropped, Records, Report};
 use serde_json::{json, Value};
 
 use crate::terminal::{appearance, cell_json, grid_json, with_runs, Colors};
@@ -45,6 +46,8 @@ pub fn run(args: &[String]) -> i32 {
     let mut out = BufWriter::new(stdout.lock());
     let mut applied: u64 = 0;
     let mut answered = 0usize;
+    let mut records = Records::default();
+    let mut status_answers = 0u64;
     let mut update_opened: Option<(u64, Instant)> = None;
     let mut rows_kept_whole = VecDeque::new();
     let mut head = [0u8; 5];
@@ -81,12 +84,28 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
                 applied += len as u64;
-                let replies = std::mem::take(&mut term.replies);
+                let mut replies = std::mem::take(&mut term.replies);
                 if !replies.is_empty() && planted != Some("queries_dropped") {
+                    let answers = replies
+                        .windows(status::ANSWER.len())
+                        .filter(|w| *w == status::ANSWER.as_bytes())
+                        .count();
+                    status_answers += answers as u64;
+                    if planted == Some("status_query_old_form") && answers > 0 {
+                        replies = String::from_utf8_lossy(&replies)
+                            .replace(status::ANSWER, "\x1b]7501;working;blocked;done;failed")
+                            .into_bytes();
+                    }
                     let _ = writeln!(out, "R {}", hex(&replies));
                 }
-                for status in std::mem::take(&mut term.statuses) {
-                    let _ = writeln!(out, "S {}", hex(status.as_bytes()));
+                for sent in std::mem::take(&mut term.statuses) {
+                    if let Some((report, reading)) = kept(&sent, planted) {
+                        let line = format!("{};{reading}", report.state);
+                        if report.state != "clear" {
+                            let _ = writeln!(out, "S {}", hex(line.as_bytes()));
+                        }
+                        records.apply(report);
+                    }
                 }
                 if planted == Some("answers") {
                     for (_, end) in &term.queries[answered..] {
@@ -96,7 +115,10 @@ pub fn run(args: &[String]) -> i32 {
                 }
                 let _ = writeln!(out, "A {applied}");
             }
-            b'X' => term.reset_modes(),
+            b'X' => {
+                term.reset_modes();
+                records.ended();
+            }
             b'Q' => {
                 let q: Value = serde_json::from_slice(&buf).unwrap_or(Value::Null);
                 let reply = match q.as_object().map(appearance) {
@@ -106,6 +128,13 @@ pub fn run(args: &[String]) -> i32 {
                         term.colors = colors.defaults();
                         query(&mut term, &q, &colors)
                     }
+                    _ if q.get("q").and_then(Value::as_str) == Some("status_records") => json!({
+                        "records": records.all().map(|r| json!({
+                            "id": r.id, "state": r.state, "kind": r.kind, "app": r.app,
+                            "msg": r.msg, "title": r.title, "progress": r.progress,
+                        })).collect::<Vec<_>>(),
+                        "answered": status_answers,
+                    }),
                     _ => query(&mut term, &q, &colors),
                 };
                 let _ = writeln!(out, "{reply}");
@@ -114,6 +143,49 @@ pub fn run(args: &[String]) -> i32 {
         }
         let _ = out.flush();
     }
+}
+
+pub const PLANTED: [&str; 7] = [
+    "status_query_old_form",
+    "status_reader_old_form",
+    "status_keeps_no_state",
+    "status_keeps_unknown_state",
+    "status_keeps_deep_id",
+    "status_keeps_control_msg",
+    "status_keeps_oversize",
+];
+
+fn kept(sent: &str, planted: Option<&str>) -> Option<(Report, String)> {
+    let (bytes, body) = sent.split_once(';')?;
+    let bytes = bytes.parse().unwrap_or(usize::MAX);
+    let report = match (status::read(bytes, body), planted) {
+        (Ok(r), _) => r,
+        (Err(Dropped::NoState), Some("status_keeps_no_state"))
+        | (Err(Dropped::UnknownState), Some("status_keeps_unknown_state"))
+        | (Err(Dropped::Id), Some("status_keeps_deep_id"))
+        | (Err(Dropped::Text), Some("status_keeps_control_msg"))
+        | (Err(Dropped::Size), Some("status_keeps_oversize")) => Report {
+            id: String::new(),
+            state: body.to_string(),
+            kind: None,
+            app: None,
+            progress: None,
+            msg: None,
+            title: None,
+        },
+        (Err(_), _) => return None,
+    };
+    let reading = match planted {
+        Some("status_reader_old_form") => {
+            let body: String = body.chars().take(status::READING_CHARS).collect();
+            match body.split_once(';') {
+                None => format!("its terminal's program reports {body}"),
+                Some((state, t)) => format!("its terminal's program reports {state}: {t}"),
+            }
+        }
+        _ => status::reading(&report),
+    };
+    Some((report, reading))
 }
 
 fn query(term: &mut Terminal, q: &Value, colors: &Colors) -> Value {

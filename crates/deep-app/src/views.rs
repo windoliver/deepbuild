@@ -425,7 +425,6 @@ impl Render for RowView {
                     }
                 })
             })
-            // #1462's planted row draws a control only while the pointer is over it.
             .when(
                 cfg!(feature = "plant-hover-only-control") && id.starts_with("ask:"),
                 |row| {
@@ -741,6 +740,7 @@ impl Shipped {
                 doing: None,
                 hooks: (0, None),
                 flag: None,
+                topic: None,
             })));
         }
         let popped = crate::open::popped(cx) == Some(Kind::NeedsYou);
@@ -2256,10 +2256,10 @@ impl Render for Shipped {
                 } else {
                     (copy::text("views.asks_with_a_deadline"), hours.len())
                 };
-                let caption = text::Label::new(caption);
+                let caption = text::body(caption);
                 let readout = text::Label {
                     bound: true,
-                    ..text::Label::new(counted.to_string())
+                    ..text::body(counted.to_string())
                 };
                 // The line's name, from what it draws.
                 let line_name = copy::fill(
@@ -2315,7 +2315,7 @@ impl Render for Shipped {
                             }),
                         )
                         .child(terminal::terminal_view(tab, chrome))
-                        .children(crate::select::grid_outline(&tab.outline, chrome.focus))
+                        .child(crate::select::grid_selection(&tab.outline, chrome.focus))
                         .children(crate::find::grid(tab.screen.as_ref(), chrome.focus))
                 });
                 // The session's canvas, in the place of its deadlines' line (#1454).
@@ -2645,16 +2645,13 @@ pub struct Shell {
     pub regions: Entity<Regions>,
     commands: Option<Entity<crate::commands::Palette>>,
     focus_handle: FocusHandle,
-    /// Whether the shell draws the window's title bar, as the app's does.
     title_bar: bool,
-    /// The list's width as you left it; the window keeps it between the list's narrowest and the window less the
-    /// page's narrowest, and hides the list where both don't fit.
+    /// The list's width as you left it, at 100% (#1651); the window keeps it between the list's narrowest and the window
+    /// less the page's narrowest, and hides the list where both don't fit.
     list_width: Pixels,
-    /// Whether the list's edge is being dragged.
     resizing: bool,
     /// A window too narrow for both regions shows one of them (#1808): the page while this is set, else the list.
     hidden: bool,
-    /// Whether the window was that narrow when it last drew, once it has drawn.
     was_narrow: Option<bool>,
     /// The app's own window keeps its frame as it changes (#1808).
     _frame: Option<Subscription>,
@@ -2721,7 +2718,7 @@ impl Shell {
             commands: None,
             focus_handle: cx.focus_handle(),
             title_bar: false,
-            list_width: sizes().sidebar,
+            list_width: chrome::at_actual(sizes().sidebar),
             resizing: false,
             hidden: true,
             was_narrow: None,
@@ -2782,7 +2779,7 @@ impl Shell {
     /// Keeps the list at the width you left it, inside the window's bounds, or hidden where it can't fit (#1461).
     fn fit_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wide = window.viewport_size().width;
-        let fitted = chrome::list_width(self.list_width, wide);
+        let fitted = chrome::list_width(chrome::at_scale(self.list_width), wide);
         self.regions
             .update(cx, |regions, cx| regions.set_list_width(fitted, cx));
     }
@@ -2845,7 +2842,7 @@ impl Render for Shell {
                 }
                 let wide = window.viewport_size().width;
                 if let Some(width) = chrome::list_width(event.position.x, wide) {
-                    this.list_width = width;
+                    this.list_width = chrome::at_actual(width);
                     cx.notify();
                 }
             }))
@@ -2898,7 +2895,7 @@ impl Render for Shell {
                             )
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                                 if event.click_count() == 2 {
-                                    this.list_width = sizes().sidebar;
+                                    this.list_width = chrome::at_actual(sizes().sidebar);
                                     this.resizing = false;
                                     let width = f32::from(this.list_width);
                                     crate::frame::keep(|kept| kept.list = Some(width));

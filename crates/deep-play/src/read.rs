@@ -46,13 +46,15 @@ pub fn item_value(
             }
             at_field(&at, rest)?.clone()
         }
-        _ => at_field(&val.as_typed::<Fields>()?.to_json(), rest)?.clone(),
+        _ => {
+            let fields = val.as_typed::<Fields>()?;
+            at_field(&fields.to_json_of(rest.split('/').next()?), rest)?.clone()
+        }
     };
     Some((value, keys))
 }
 
-/// #1918: each item path's value in `s` (`eval`'s `paths`), read as `deep_query` reads one, null
-/// for a path it can't read.
+/// #1918, #5604: each path's value in `s` (`eval`'s `paths`) as `deep_query` reads it, else null.
 pub fn values(
     sched: &Scheduler<'_>,
     s: &Session,
@@ -62,12 +64,28 @@ pub fn values(
 ) -> Value {
     #[cfg(not(feature = "physics"))]
     let _ = planted;
+    let frame = std::cell::OnceCell::new();
+    let shown = || {
+        frame
+            .get_or_init(|| driven_values(sched, s, s.document()?))
+            .as_ref()
+    };
     let mut read = |p: &String| {
         #[cfg(feature = "physics")]
         if planted == Some("replay_reads_world_at_parent_time") {
             if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
                 return Some(v);
             }
+        }
+        if let Some(name) = p.strip_prefix("data/") {
+            let entry = shown()?.get("data")?.get(name)?;
+            return Some(entry.get("value").unwrap_or(entry).clone());
+        }
+        if let Some(id) = p
+            .strip_prefix("assemblies/")
+            .and_then(|r| r.strip_suffix("/value"))
+        {
+            return assembly_value(sched, s, id);
         }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
@@ -80,11 +98,10 @@ pub fn values(
         };
         // #2248: a readout's text as the frame shows it: its template, each slot filled from the
         // frame's document, the value a world's output writes there included.
-        let shown = || {
+        let readout = || {
             let doc = s.document()?;
             let template = doc.get("items")?.get(id)?.pointer("/params/template")?;
-            let driven = driven_values(sched, s, doc);
-            let doc = driven.as_ref().unwrap_or(doc);
+            let doc = shown().unwrap_or(doc);
             let text = deep_canvas::template::expand_in(doc, id, template.as_str()?);
             text.ok().map(Value::String)
         };
@@ -113,7 +130,7 @@ pub fn values(
             .or_else(drawn)
             .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
-            .or_else(|| (field == "params/text").then(shown).flatten())
+            .or_else(|| (field == "params/text").then(readout).flatten())
     };
     Value::Object(
         paths
@@ -133,6 +150,17 @@ fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
     let frame = deep_canvas::grammar::FLICKS_PER_SECOND * rate[1].as_i64()? / rate[0].as_i64()?;
     let keyed = |k: i64| channel["keys"].get(format!("f{k}"))?.get("value").cloned();
     keyed(t / frame.max(1))
+}
+
+/// #5604: assembly `id`'s value as the frame moves it, held to its range; None for no assembly.
+fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value> {
+    use deep_canvas_motion::eval::Validity;
+    let held = s.value(sched, "motion.program", None)?;
+    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let a = program.assemblies.iter().find(|a| a.id == id)?;
+    let mut state = program.state();
+    program.evaluate(s.t(), Validity::Full, &mut state);
+    Some(json!(a.held(state.slots[a.slot])))
 }
 
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {

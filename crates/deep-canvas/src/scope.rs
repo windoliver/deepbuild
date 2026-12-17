@@ -30,12 +30,18 @@ use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
 use crate::document::member;
 use crate::kinds::with_defaults;
 
+mod axes;
 mod depth;
 pub mod follow;
 mod glide;
+mod nav;
 mod picks;
+pub mod places;
+mod view;
+pub use axes::{Marker, DOT};
 use depth::{face_depth, path_depth};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
+pub use view::Clamp;
 
 /// The verb the full-screen button is bound to (Control: `verb`).
 pub const FULL_SCREEN: &str = "canvas.full_screen";
@@ -151,6 +157,7 @@ struct View {
     compare: Option<u64>,
     /// The transport's playhead, paused at this time in flicks; playing without one.
     playhead: Option<i64>,
+    rate: Option<f64>,
 }
 
 /// How each item differs between two revisions, by ID.
@@ -333,6 +340,7 @@ struct Kept {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hit {
     Button,
+    Axis(&'static str),
     Item(String),
     Empty,
 }
@@ -385,6 +393,8 @@ pub struct Scope {
     text: Option<TextRange>,
     glide: glide::Glide,
     follow: Option<follow::Follow>,
+    nav: nav::Nav,
+    size: Option<[f64; 2]>,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -544,6 +554,11 @@ impl Scope {
             text: None,
             glide: Default::default(),
             follow: None,
+            nav: Default::default(),
+            size: member(doc, "size")
+                .and_then(Value::as_array)
+                .and_then(|s| Some([s.first()?.as_f64()?, s.get(1)?.as_f64()?]))
+                .filter(|s| s[0] > 0.0 && s[1] > 0.0),
         })
     }
 
@@ -807,13 +822,36 @@ impl Scope {
             ("playhead", v) if v.as_i64().is_some_and(|t| t >= 0) => {
                 self.view.playhead = v.as_i64()
             }
+            ("rate", Value::Null) => self.view.rate = None,
+            ("rate", v) if v.as_f64().is_some_and(|r| r.is_finite() && r > 0.0) => {
+                self.view.rate = v.as_f64().filter(|r| *r != 1.0)
+            }
             _ => return false,
         }
         true
     }
 
+    fn fitted(&self, room: [f64; 2]) -> [f64; 2] {
+        let Some(size) = self.size else {
+            return room;
+        };
+        let k = (room[0] / size[0]).min(room[1] / size[1]);
+        [size[0] * k, size[1] * k]
+    }
+
     pub fn pose(&self) -> Pose {
         self.spec.pose(&self.rig, &self.offsets)
+    }
+
+    pub fn shot_camera(&mut self, posed: Option<&Map<String, Value>>) -> Result<(), Refused> {
+        let Some(params) = posed else {
+            return Ok(());
+        };
+        let path = "camera/params";
+        let spec = Spec::read(&with_defaults("camera@1", params), path)?;
+        self.rig = spec.rig(path)?;
+        self.spec = spec;
+        Ok(())
     }
 
     /// The panel moved to `panel` (window px) on a display of `display` px: a view popped out
@@ -915,6 +953,7 @@ impl Scope {
                     .map(|t| (control.clone(), Some(t.option.clone()))),
             );
         }
+        out.extend(self.marker_stops());
         out
     }
 
@@ -956,6 +995,9 @@ impl Scope {
         if self.button().is_some_and(|b| within(b, p)) {
             return Hit::Button;
         }
+        if let Some(axis) = self.marker_at(p) {
+            return Hit::Axis(axis);
+        }
         if !within(self.rect(), p) {
             return Hit::Empty;
         }
@@ -975,7 +1017,8 @@ impl Scope {
                 .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)));
         }
         let r = self.rect();
-        let view = Projector::new(&self.pose(), [r[2], r[3]], [r[2], r[3]]);
+        let frame = self.fitted([r[2], r[3]]);
+        let view = Projector::new(&self.pose(), frame, frame);
         let at = [p[0] - r[0], p[1] - r[1]];
         let mut best: Option<(f64, &Target)> = None;
         for t in all.iter().rev() {
@@ -1132,6 +1175,7 @@ impl Scope {
         };
         match hit {
             Hit::Button => self.full_screen = !self.full_screen,
+            Hit::Axis(axis) => self.face(axis),
             Hit::Item(id) if toggle => {
                 match self.selection.iter().position(|s| s == id) {
                     Some(i) => {
@@ -1152,21 +1196,6 @@ impl Scope {
                 self.details = None;
             }
         }
-    }
-
-    /// The camera a drag to `p` leaves: a flat view keeps the grabbed point under the pointer; a
-    /// 3D one turns by the drag's px.
-    fn drag(&mut self, p: [f64; 2]) {
-        let Some(press) = &self.press else { return };
-        let (grabbed, from, at) = (press.grabbed, press.from, press.at);
-        if self.rig.flat {
-            self.offsets.pan = self.pan_to(grabbed, p, self.offsets.zoom);
-            return;
-        }
-        let user = self.spec.user;
-        self.offsets.azimuth = from.azimuth - (p[0] - at[0]) * user.turn;
-        let elevation = self.rig.elevation + from.elevation + (p[1] - at[1]) * user.tilt;
-        self.offsets.elevation = elevation.clamp(user.pitch[0], user.pitch[1]) - self.rig.elevation;
     }
 
     /// #1498: a text drag's focus moved to the caret nearest `p`, on whichever text item it is nearest.
@@ -1200,6 +1229,8 @@ impl Scope {
         let mut done = Done::default();
         let commit = |done: &mut Done| done.commits.push(serial);
         self.follow_input(event);
+        self.nav_before(doc, t, event);
+        let dragged = self.press.as_ref().is_some_and(|press| press.dragging);
         match event {
             Event::Down {
                 pos: p,
@@ -1329,6 +1360,7 @@ impl Scope {
                     ("Tab", false) => self.tab(doc),
                     ("Enter" | "Return", false) if self.palette.is_none() => {
                         done.pick = self.focused_target(doc);
+                        self.face_focused();
                     }
                     ("Escape", _) => self.unfollow_or_back(),
                     ("k", true) => self.palette = Some(String::new()),
@@ -1341,8 +1373,9 @@ impl Scope {
                                 .find(|t| t.name == query)
                                 .or_else(|| all.iter().find(|t| t.name.starts_with(&query)))
                                 .map(|t| t.id.to_string());
-                            if let Some(id) = found {
-                                self.fly(doc, &id);
+                            match found {
+                                Some(id) => self.fly(doc, &id),
+                                None => self.go_to_named(doc, &query, t),
                             }
                         }
                     }
@@ -1362,6 +1395,7 @@ impl Scope {
                 }
             }
         }
+        self.nav_after(t, event, dragged);
         done
     }
 
@@ -1409,9 +1443,10 @@ impl Scope {
             elevation,
             zoom,
             pan,
+            turn,
         } = self.offsets;
-        camera["user"] =
-            json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan});
+        camera["user"] = json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan, "turn": turn});
+        camera["moves_at"] = json!(self.moves_at());
         json!({
             "view": {
                 "filter": (!view.kinds.is_empty() || !view.writers.is_empty())
@@ -1420,6 +1455,7 @@ impl Scope {
                 "time": view.time,
                 "compare": view.compare,
                 "playhead": view.playhead,
+                "rate": view.rate.unwrap_or(1.0),
             },
             "hidden": hidden,
             "changed": changed,
@@ -1445,6 +1481,7 @@ impl Scope {
                 None => json!(control),
             }),
             "hover": self.hover.as_deref(),
+            "axes": {"markers": self.markers().iter().map(Marker::json).collect::<Vec<_>>()},
             "following": self.following_json(),
             "level": self.levels.iter().map(|l| &l.id).collect::<Vec<_>>(),
             "palette": {
