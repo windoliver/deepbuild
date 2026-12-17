@@ -1,0 +1,18 @@
+# #4477 acceptance suite on the base commit d9d8601feb59a3037e15e59b6a15fa67f8572d84, 2026-12-16, macOS.
+# NOT RUN. No test of this suite has been executed, on the base or on a twin, so nothing here is a reading and no test
+# is shown to fail for its expected reason yet. Replace this file with the first run's output.
+#
+# Why: the machine's throttle granted too little in 50 minutes.
+# - host.test.ts, model.test.ts: one test grant came before packages/*/dist was built. Vitest stopped at its start,
+#   before any test: `Failed to resolve entry for package "@deepbuild/config-eval"`.
+# - host.test.ts, hub.test.ts, model.test.ts: two more requests, 15 minutes each, ended with
+#     INCONCLUSIVE no grant: no test grant came within 15 min
+# - panel.test.ts and its twin panel-check-forwards-home: `throttle.mjs build -- cargo build --locked -p deep-app
+#   --features deep-app/panel-check` was asked for three times, 20, 12 and 15 minutes, and ended with
+#     INCONCLUSIVE no grant: no build grant came within 20 min
+#
+# What did run:
+# - `npm run build --workspaces`: exit 0.
+# - `tsc -p tests/acceptance/4477/tsconfig.json`: exit 0.
+# - prying-panel.js.fixture in plain Node, over the guest's prelude.js and not the guest: it drew the canary file Node
+#   let it read, and drew a HOME path handed to it as data. This shows the panel can see a leak, not that there is none.
