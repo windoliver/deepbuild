@@ -1,0 +1,32 @@
+{
+  "packages/jobs/asset-tools/mesh/gltf.mjs": [
+    {
+      "find": [
+        "  const text = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20);"
+      ],
+      "wrong": [
+        "  const text = pad(Buffer.from(JSON.stringify(json.materials && !json.textures ? { ...json, textures: [], images: [] } : json), 'utf8'), 0x20);"
+      ]
+    }
+  ],
+  "packages/jobs/engine/simplify/glb.mjs": [
+    {
+      "find": [
+        "  const text = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20);"
+      ],
+      "wrong": [
+        "  const text = pad(Buffer.from(JSON.stringify(json.materials && !json.textures ? { ...json, textures: [], images: [] } : json), 'utf8'), 0x20);"
+      ]
+    }
+  ],
+  "packages/jobs/engine/tangents/glb.mjs": [
+    {
+      "find": [
+        "  const text = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20);"
+      ],
+      "wrong": [
+        "  const text = pad(Buffer.from(JSON.stringify(json.materials && !json.textures ? { ...json, textures: [], images: [] } : json), 'utf8'), 0x20);"
+      ]
+    }
+  ]
+}
