@@ -22,5 +22,11 @@
     "bytes": 601135,
     "sha256": "63dba28301592a45f0aa80e1808bcef5ba0ea81850d2f8ecab8feb3c45f48a09",
     "commit": "b01326d130e9e59b8fd75417641ec860b5b7d091"
+  },
+  {
+    "name": "5899-plan-overlay-before-after.png",
+    "bytes": 230378,
+    "sha256": "6f7d138628af2ae6a0e71ddf7f5d9a58361cca9a8faaf26412424cbfdd4af34b",
+    "commit": "8e643c88f3d230e3ad2d8095c2bb5841cff96a33"
   }
 ]
