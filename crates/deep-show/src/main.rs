@@ -1138,6 +1138,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             None if physics::planted(p).is_some() => physics::planted(p),
             None if stepped::planted(p).is_some() => stepped::planted(p),
             None if clip::planted(p).is_some() => clip::planted(p),
+            None if frame_cost::planted(p).is_some() => frame_cost::planted(p),
             None => Some(match p {
                 "presents_unnamed_removal" => Planted::PresentsUnnamedRemoval,
                 "diffs_items_only" => Planted::DiffsItemsOnly,
@@ -1199,7 +1200,6 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "every_digest_positive" => Planted::EveryDigestPositive,
                 "checks_share_only" => Planted::ChecksShareOnly,
                 "estimates_on_this_machine" => Planted::EstimatesOnThisMachine,
-                "frame_cost_any_machine" => Planted::FrameCostAnyMachine,
                 "line_scroll_pans" => Planted::LineScrollPans,
                 "commit_every_move" => Planted::CommitEveryMove,
                 "pick_mid_gesture" => Planted::PickMidGesture,
