@@ -1,0 +1,80 @@
+#5446 after · app ~/mac-runs/mac5446-after.noindex/target/debug/deep-app · contract 1.0
+older notice drawn: true
+## older-hub
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXStaticText hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  AXButton hub-down-update "Update the hub"
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+notice controls in order: ["hub-down-update","hub-down-fix"]
+pressed hub-down-update: {"found":true,"code":0,"pressed":true}; it ran ["deep setup"]
+  hub-down-item "The hub's login service isn't loaded."
+  hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
+  hub-down-update "Update the hub"
+  hub-down-fix "Restart the hub"
+## older-hub-after-hub-down-update
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXStaticText hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  AXStaticText hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
+  AXButton hub-down-update "Update the hub"
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+pressed hub-down-fix: {"found":true,"pressed":true,"code":0}; it ran ["dead-launcher /private/tmp/da41-m0OrPV/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
+  hub-down-item "The hub's login service isn't loaded."
+  hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
+  hub-down-update "Update the hub"
+  hub-down-fix "Restart the hub"
+## older-hub-after-hub-down-fix
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXStaticText hub-down-steps "Update the hub to this app's version first, then restart it. A restart alone runs the same older hub again."
+  AXStaticText hub-down-updated "This app's version of the hub is installed. Now restart the hub to run it."
+  AXButton hub-down-update "Update the hub"
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+the restart's launcher ran: the old hub is replaced by one that speaks contract 1.0 and lists every method the app needs
+notice cleared: true
+## older-hub-reconnected
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+older-app screen drawn: false
+## older-app
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXStaticText hub-down-steps "Update this app to the version that matches the hub, then open it again. Restarting the hub won't fix this."
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+hub-down notice drawn: true
+## stopped-service
+  AXButton needs-you-pop-out "Pop out Needs you"
+  AXStaticText hub-down-item "The hub's login service isn't loaded."
+  AXButton hub-down-fix "Restart the hub"
+  AXButton box-send "Send"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""
+pressed hub-down-fix: {"found":true,"pressed":true,"code":0}
+it ran ["dead-launcher /private/tmp/da41-fy44ti/h/Library/LaunchAgents/com.deepbuild.hub.plist"]
+Set up shown: true
+## fresh-home
+  AXButton set-up "Set up"
+  AXButton - ""
+  AXButton - ""
+  AXButton - ""

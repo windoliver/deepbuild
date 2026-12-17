@@ -97,7 +97,7 @@ impl Hub<'_> {
         crate::tour::inline(&mut form);
         if !self.planted(Planted::Export(Guard::ShareEmptyStillAllowed)) {
             let shown = crate::played::at(&form, t).into_owned();
-            let (_, _, boxes, size, _) = self.page_ids(&form, &shown, t, Some(card.size))?;
+            let (_, _, boxes, size, _) = self.page_ids(&form, t, Some(card.size))?;
             let view = camera_at(&shown, t);
             let frame = [0, 1].map(|i| shown["size"][i].as_f64().unwrap_or(1.0));
             let scale = (f64::from(size[0]) / frame[0]).min(f64::from(size[1]) / frame[1]);

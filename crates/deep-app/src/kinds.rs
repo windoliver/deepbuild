@@ -115,8 +115,8 @@ pub struct Scope {
     pub also: usize,
 }
 
-/// What Send back does to a call's change (#1345): reverts it when it landed, else starts another attempt. Each is
-/// its key in the app's table (#2403).
+/// What Send back does to a call's change (#1345): reverts it when it landed, else starts the task again, which a plain
+/// surface says without naming an attempt (#3499). Each is its key in the app's table (#2403).
 pub const REVERTS: &str = "kinds.reverts";
 pub const ATTEMPTS: &str = "kinds.attempts";
 
@@ -645,7 +645,7 @@ impl Model {
 
 /// The batched taste card's rows (#1345): each taste ask shown beside `handle` in its batch of several and still open,
 /// in batch order, `handle` among them. Send back reverts a change the core landed at the commit the ask is pinned
-/// to, and starts another attempt on any other.
+/// to, and starts the task again on any other.
 fn calls(events: &[Value], handle: &str, now: u64) -> Vec<CallRow> {
     let members = batch_of(events, handle);
     let rows: Vec<CallRow> = members

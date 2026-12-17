@@ -1,0 +1,124 @@
+❯ budgets.test.ts (2 tests) 65414ms
+   ✓ AC7 #230.3434e1a6 budgets: the 12 s fixture film at 1080p30 exports in under 120 s on a 4-vCPU, 8 GB x86_64 runner (2)
+     ✓ AC7 #230.3434e1a6 the perf lane's task for #230.3434e1a6 holds the issue's 120 s, or the reason its first measurement moved it once
+     ✓ AC7 #230.3434e1a6 one export of the 12 s fixture film at 1920 × 1080 and 30 fps as H.264 with AAC, in a container held to 4 CPUs and 8 GB, is delivered whole and takes less than the budget from the command to the file
+Tests  2 passed (2)
+
+❯ export.test.ts (14 tests | 8 failed) 21395ms
+   ✓ AC1 #230.cada17cc linux/amd64: the 12 s fixture film exported in a container with no GPU (5)
+     ✓ AC1 #230.cada17cc linux/amd64: in a container with no /dev/dri and no GPU driver, the 12 s fixture film is delivered as an MP4 of 288 H.264 frames with an AAC sound track
+     ✓ AC1 #230.cada17cc linux/amd64: its receipt reads adapter.software true, encoder.hardware false and handoff copy, with H.264 from OpenH264
+     ✓ AC1 #230.cada17cc linux/amd64: export.fidelity and film.blank pass on the delivery, and film.blank still fails four black frames drawn on the software adapter
+     ✓ AC1 #230.cada17cc linux/amd64: deep doctor in the container names the adapter and the encoder this export used
+     ✓ AC1 #230.cada17cc linux/amd64: with no AAC tool qualified, the export is BLOCKED with one unblock ask naming the missing tool, and nothing is left
+   ✓ AC8 #230.a0caa65b linux/amd64: the delivery read back by a Linux decode worker (1)
+     ✓ AC8 #230.a0caa65b linux/amd64: the delivery's export.fidelity ran, and a decode worker in the container reads the same file to the frames and samples it reports
+     × AC9 #230.b4425f65 linux/amd64: the check run takes frames 0, 12 and 24 of the container's delivery and of the reference Mac's from the exported files, and the delivery as the recording
+     × AC1 #230.cada17cc linux/arm64: in a container with no /dev/dri and no GPU driver, the 12 s fixture film is delivered as an MP4 of 288 H.264 frames with an AAC sound track
+     × AC1 #230.cada17cc linux/arm64: its receipt reads adapter.software true, encoder.hardware false and handoff copy, with H.264 from OpenH264
+     × AC1 #230.cada17cc linux/arm64: export.fidelity and film.blank pass on the delivery, and film.blank still fails four black frames drawn on the software adapter
+     × AC1 #230.cada17cc linux/arm64: deep doctor in the container names the adapter and the encoder this export used
+     × AC1 #230.cada17cc linux/arm64: with no AAC tool qualified, the export is BLOCKED with one unblock ask naming the missing tool, and nothing is left
+     × AC8 #230.a0caa65b linux/arm64: the delivery's export.fidelity ran, and a decode worker in the container reads the same file to the frames and samples it reports
+     × AC9 #230.b4425f65 linux/arm64: the check run takes frames 0, 12 and 24 of the container's delivery and of the reference Mac's from the exported files, and the delivery as the recording
+  why AC9 #230.b4425f65 linux/amd64: the check run takes frames 0, 12 and 24 of the container's …: AssertionError: INCONCLUSIVE: the Mac's side of the pictures is a run of a reference Mac's own build, and this machine isn't one (platform linux, not a reference Mac); run this file on a reference Mac; this is not a pass
+  why AC1 #230.cada17cc linux/arm64: in a container with no /dev/dri and no GPU driver, the 12 s…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC1 #230.cada17cc linux/arm64: its receipt reads adapter.software true, encoder.hardware f…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC1 #230.cada17cc linux/arm64: export.fidelity and film.blank pass on the delivery, and fi…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC1 #230.cada17cc linux/arm64: deep doctor in the container names the adapter and the enco…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC8 #230.a0caa65b linux/arm64: the delivery's export.fidelity ran, and a decode worker in …: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC9 #230.b4425f65 linux/arm64: the check run takes frames 0, 12 and 24 of the container's …: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC1 #230.cada17cc linux/arm64: with no AAC tool qualified, the export is BLOCKED with one …: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+Tests  8 failed | 6 passed (14)
+
+❯ adapter.test.ts (2 tests | 1 failed) 11315ms
+   ✓ AC4 #230.c8a1d807 linux/amd64: the export without the bundled adapter (1)
+     ✓ AC4 #230.c8a1d807 linux/amd64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed at
+     × AC4 #230.c8a1d807 linux/arm64: with the bundled adapter removed the export is BLOCKED naming lavapipe and leaves no file, while the same export with it in place leaves its file whatever driver the system's Vulkan loader is pointed at
+  why AC4 #230.c8a1d807 linux/arm64: with the bundled adapter removed the export is BLOCKED nami…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+Tests  1 failed | 1 passed (2)
+
+❯ films.test.ts (6 tests | 5 failed) 158129ms
+     ✓ AC2 #230.8a47990d linux/amd64: each fixture film's first 2 s render twice, in two containers, with equal pixel hashes, of frames that are there, hold a picture and differ from film to film
+     × AC2 #230.8a47990d linux/amd64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte
+     × AC2 #230.8a47990d linux/amd64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict
+     × AC2 #230.8a47990d linux/arm64: each fixture film's first 2 s render twice, in two containers, with equal pixel hashes, of frames that are there, hold a picture and differ from film to film
+     × AC2 #230.8a47990d linux/arm64: each film's evaluated data at every frame of its first 2 s equals the reference Mac's byte for byte
+     × AC2 #230.8a47990d linux/arm64: the comparison of the container's frames with the reference Mac's is recorded as a reading for each film, with its unit, its sources and its time, and is no verdict
+  why AC2 #230.8a47990d linux/amd64: each film's evaluated data at every frame of its first 2 s …: AssertionError: INCONCLUSIVE: the Mac's side of the evaluated data is a run of a reference Mac's own build, and this machine isn't one (platform linux, not a reference Mac); run this file on a reference Mac; this is not a pass
+  why AC2 #230.8a47990d linux/amd64: the comparison of the container's frames with the reference…: AssertionError: INCONCLUSIVE: the Mac's frames is a run of a reference Mac's own build, and this machine isn't one (platform linux, not a reference Mac); run this file on a reference Mac; this is not a pass
+  why AC2 #230.8a47990d linux/arm64: each fixture film's first 2 s render twice, in two containe…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC2 #230.8a47990d linux/arm64: each film's evaluated data at every frame of its first 2 s …: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+  why AC2 #230.8a47990d linux/arm64: the comparison of the container's frames with the reference…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+Tests  5 failed | 1 passed (6)
+
+❯ seams.test.ts (10 tests | 6 failed) 43518ms
+     ✓ AC8 #230.a0caa65b linux/amd64: the GPU seam opens lavapipe through Vulkan, and each feature-gated path's fixtures pass with the feature granted and with it absent, on the fallback its table names
+     × AC8 #230.a0caa65b linux/amd64: the exact-class fixtures give the same bits twice on lavapipe, and the bits the reference Mac's GPU, of another family, gives
+     ✓ AC8 #230.a0caa65b linux/amd64: with a compile job held open and the device lost on lavapipe, nothing from the lost device is drawn and the next settled frame equals a clean start's
+     ✓ AC8 #230.a0caa65b linux/amd64: the headless snapshot suite's three cases draw with no window, the GPU layer on lavapipe and not blank, and a second container gives the same evaluated data, item table, GPU layer and writer layers
+     ✓ AC8 #230.a0caa65b linux/amd64: a document that needs capture, a figure whose control reads the camera's hands, is refused with module_missing, naming the capture seam, and the same figure with its key control alone is presented
+     × AC8 #230.a0caa65b linux/arm64: the GPU seam opens lavapipe through Vulkan, and each feature-gated path's fixtures pass with the feature granted and with it absent, on the fallback its table names
+     × AC8 #230.a0caa65b linux/arm64: the exact-class fixtures give the same bits twice on lavapipe, and the bits the reference Mac's GPU, of another family, gives
+     × AC8 #230.a0caa65b linux/arm64: with a compile job held open and the device lost on lavapipe, nothing from the lost device is drawn and the next settled frame equals a clean start's
+     × AC8 #230.a0caa65b linux/arm64: the headless snapshot suite's three cases draw with no window, the GPU layer on lavapipe and not blank, and a second container gives the same evaluated data, item table, GPU layer and writer layers
+     × AC8 #230.a0caa65b linux/arm64: a document that needs capture, a figure whose control reads the camera's hands, is refused with module_missing, naming the capture seam, and the same figure with its key control alone is presented
+  why AC8 #230.a0caa65b linux/amd64: the exact-class fixtures give the same bits twice on lavapi…: AssertionError: INCONCLUSIVE: the other family's record is a run of a reference Mac's own build, and this machine isn't one (platform linux, not a reference Mac); run this file on a reference Mac; this is not a pass
+  why AC8 #230.a0caa65b linux/arm64: the GPU seam opens lavapipe through Vulkan, and each featur…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+Tests  6 failed | 4 passed (10)
+  why AC8 #230.a0caa65b linux/arm64: the exact-class fixtures give the same bits twice on lavapi…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC8 #230.a0caa65b linux/arm64: with a compile job held open and the device lost on lavapip…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC8 #230.a0caa65b linux/arm64: the headless snapshot suite's three cases draw with no wind…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC8 #230.a0caa65b linux/arm64: a document that needs capture, a figure whose control reads…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+
+❯ openh264.test.ts (4 tests | 2 failed) 6993ms
+   ✓ AC3 #230.7b97295f linux/amd64: H.264 waits for OpenH264's download, and a PNG sequence needs none (2)
+     ✓ AC3 #230.7b97295f linux/amd64: without OpenH264 fetched, the H.264 export is BLOCKED before a frame is drawn, with one unblock ask naming the download and its size, which the download then has
+     ✓ AC3 #230.7b97295f linux/amd64: in the same container a png_seq export of the same film delivers through our PNG sequence writer, each frame handed over by a copy and hashed by the GPU pass on the software adapter
+     × AC3 #230.7b97295f linux/arm64: without OpenH264 fetched, the H.264 export is BLOCKED before a frame is drawn, with one unblock ask naming the download and its size, which the download then has
+     × AC3 #230.7b97295f linux/arm64: in the same container a png_seq export of the same film delivers through our PNG sequence writer, each frame handed over by a copy and hashed by the GPU pass on the software adapter
+  why AC3 #230.7b97295f linux/arm64: without OpenH264 fetched, the H.264 export is BLOCKED befor…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+  why AC3 #230.7b97295f linux/arm64: in the same container a png_seq export of the same film del…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+Tests  2 failed | 2 passed (4)
+
+❯ image.test.ts (8 tests | 4 failed) 1982ms
+   ✓ AC6 #230.920589e5 linux/amd64: what the container image holds (4)
+     ✓ AC6 #230.920589e5 linux/amd64: the image holds no hub secret: no control token, confirm key, record or socket of a hub, and no token, secret or key in its environment
+     ✓ AC6 #230.920589e5 linux/amd64: the image holds no GPL encoder: no x264, x265 or Xvid, no GPL-only FFmpeg library, and no FFmpeg configured with a GPL or non-free option
+     ✓ AC6 #230.920589e5 linux/amd64: nothing in the image fetches one: no file of it names a GPL encoder's download or installs one
+     ✓ AC6 #230.920589e5 linux/amd64: the image read is the one the recipe builds from this tree, which asked again builds nothing, and with no hub secret it runs deep headless: deep export draws a still
+     × AC6 #230.920589e5 linux/arm64: the image holds no hub secret: no control token, confirm key, record or socket of a hub, and no token, secret or key in its environment
+     × AC6 #230.920589e5 linux/arm64: the image holds no GPL encoder: no x264, x265 or Xvid, no GPL-only FFmpeg library, and no FFmpeg configured with a GPL or non-free option
+     × AC6 #230.920589e5 linux/arm64: nothing in the image fetches one: no file of it names a GPL encoder's download or installs one
+     × AC6 #230.920589e5 linux/arm64: the image read is the one the recipe builds from this tree, which asked again builds nothing, and with no hub secret it runs deep headless: deep export draws a still
+  why AC6 #230.920589e5 linux/arm64: the image holds no hub secret: no control token, confirm ke…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+  why AC6 #230.920589e5 linux/arm64: the image holds no GPL encoder: no x264, x265 or Xvid, no G…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+  why AC6 #230.920589e5 linux/arm64: nothing in the image fetches one: no file of it names a GPL…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+  why AC6 #230.920589e5 linux/arm64: the image read is the one the recipe builds from this tree,…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b here, and a check never pulls one: run doc
+Tests  4 failed | 4 passed (8)
+
+❯ scene3d.test.ts (8 tests | 4 failed) 119672ms
+   ✓ AC5 #230.d83951c8 linux/amd64: the export module in a build with scene3d left out (4)
+     ✓ AC5 #230.d83951c8 linux/amd64: in the container a build with scene3d left out seals the export module, as the full build seals both
+     ✓ AC5 #230.d83951c8 linux/amd64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the full build gives in the same container
+     ✓ AC5 #230.d83951c8 linux/amd64: that build refuses a glTF export with module_missing, naming scene3d, and writes nothing, where the full build's refusal of the same 2D film is another
+     ✓ AC5 #230.d83951c8 linux/amd64: a planted export module that declares scene3d among its dependencies is refused at that build's seal, naming scene3d
+     × AC5 #230.d83951c8 linux/arm64: in the container a build with scene3d left out seals the export module, as the full build seals both
+     × AC5 #230.d83951c8 linux/arm64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the full build gives in the same container
+     × AC5 #230.d83951c8 linux/arm64: that build refuses a glTF export with module_missing, naming scene3d, and writes nothing, where the full build's refusal of the same 2D film is another
+     × AC5 #230.d83951c8 linux/arm64: a planted export module that declares scene3d among its dependencies is refused at that build's seal, naming scene3d
+  why AC5 #230.d83951c8 linux/arm64: in the container a build with scene3d left out seals the ex…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64 --features full,test-leave-out-scene3d: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b her
+  why AC5 #230.d83951c8 linux/arm64: that build refuses a glTF export with module_missing, namin…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64 --features full,test-leave-out-scene3d: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b her
+  why AC5 #230.d83951c8 linux/arm64: that build exports the 2D fixture film strokes-and-paper wi…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+Tests  4 failed | 4 passed (8)
+  why AC5 #230.d83951c8 linux/arm64: a planted export module that declares scene3d among its dep…: AssertionError: BLOCKED: node scripts/headless-image.mjs --platform linux/arm64 --features full,test-leave-out-scene3d,test-export-needs-scene3d: Docker has no linux/arm64 image of the pinned debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d0
+
+❯ poison.test.ts (4 tests | 2 failed) 56523ms
+   ✓ AC8 #230.a0caa65b linux/amd64: the upstream GPU library's lavapipe expectations, held to our backend (2)
+     ✓ AC8 #230.a0caa65b linux/amd64: the adapter our backend opens is the one the upstream lists its known failures under, the Vulkan backend's llvmpipe by adapter name and by driver
+     ✓ AC8 #230.a0caa65b linux/amd64: with lavapipe's fresh memory poisoned, as the upstream runs its zero-initialization cases, our exact-class fixtures, headless snapshots and export frames have the bits they have without it
+     × AC8 #230.a0caa65b linux/arm64: the adapter our backend opens is the one the upstream lists its known failures under, the Vulkan backend's llvmpipe by adapter name and by driver
+     × AC8 #230.a0caa65b linux/arm64: with lavapipe's fresh memory poisoned, as the upstream runs its zero-initialization cases, our exact-class fixtures, headless snapshots and export frames have the bits they have without it
+  why AC8 #230.a0caa65b linux/arm64: the adapter our backend opens is the one the upstream lists…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+  why AC8 #230.a0caa65b linux/arm64: with lavapipe's fresh memory poisoned, as the upstream runs…: AssertionError: INCONCLUSIVE: linux/arm64 runs under emulation on this x86_64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a aarch64 Linux host with a 
+Tests  2 failed | 2 passed (4)

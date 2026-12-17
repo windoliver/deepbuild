@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: the web player in headless Chrome on WebGPU, the lab's first frame and its frame time at 1080p, and a piece of 65 pictures until ready; both files build deep-show with cargo", "timed": ["budgets.test.mjs", "images.test.mjs"] }

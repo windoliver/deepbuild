@@ -8,6 +8,15 @@ struct Counting;
 
 static COUNTING_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ALLOCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn heap_asked() -> u64 {
+    ASKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn asked(size: usize) {
+    ASKED.fetch_add(size as u64, std::sync::atomic::Ordering::Relaxed);
+}
 
 fn count() {
     if COUNTING_ON.load(std::sync::atomic::Ordering::Relaxed) {
@@ -19,6 +28,7 @@ fn count() {
 unsafe impl std::alloc::GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
         count();
+        asked(layout.size());
         unsafe { std::alloc::System.alloc(layout) }
     }
 
@@ -28,11 +38,13 @@ unsafe impl std::alloc::GlobalAlloc for Counting {
 
     unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
         count();
+        asked(layout.size());
         unsafe { std::alloc::System.alloc_zeroed(layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
         count();
+        asked(new_size);
         unsafe { std::alloc::System.realloc(ptr, layout, new_size) }
     }
 }

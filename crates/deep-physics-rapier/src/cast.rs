@@ -25,7 +25,7 @@ pub const NAME: &str = "physics.cast@1";
 pub const REQUEST: usize = 160;
 /// A result: a u32 hit count, 4 zero bytes, then [`HITS`] hits of [`HIT`] bytes each.
 pub const RESULT: usize = 8 + HITS * HIT;
-const HITS: usize = 8;
+pub(crate) const HITS: usize = 8;
 /// A hit: u32 id (the body's rank in the world's canonical order), u32 address (its shape use),
 /// vec3 point, vec3 normal, f64 distance.
 const HIT: usize = 64;
@@ -231,6 +231,9 @@ impl Caster {
     pub fn freeze(&mut self, t: i64) {
         for w in 0..self.ids.len() {
             self.at(w, t);
+            if let Some(Some(l)) = self.lives.get_mut(w) {
+                l.freeze();
+            }
         }
     }
 
@@ -373,12 +376,13 @@ pub fn entry() -> Value {
 }
 
 fn answered<'a>(live: impl Fn(usize) -> Option<&'a Live>, requests: &[u8]) -> Vec<u8> {
-    let each = requests.as_chunks::<REQUEST>().0.iter();
-    each.flat_map(|r| {
+    let each = requests.as_chunks::<REQUEST>().0.iter().map(|r| {
         let hits = request(r).and_then(|(w, q, groups)| Some(live(w)?.cast(&q, groups)));
         result(&hits.unwrap_or_default())
-    })
-    .collect()
+    });
+    let mut out = Vec::with_capacity(requests.len() / REQUEST * RESULT);
+    each.for_each(|b| out.extend_from_slice(&b));
+    out
 }
 
 pub fn query_sync(live: &Live, requests: &[u8]) -> Vec<u8> {
@@ -397,11 +401,7 @@ pub fn sync_entry() -> Value {
 mod tests {
     use super::*;
 
-    /// Ten walls across a ray along +x, two of them side by side at the same distance: the result
-    /// holds the nearest 8, by distance, and the pair at one distance by ID, where `q`'s priority
-    /// ranks it before `p` though the engine names `p` first, before the first step and after it.
-    #[test]
-    fn a_result_keeps_the_nearest_8_by_distance_then_id() {
+    fn ten_walls() -> Value {
         let wall = |x: f64, z: f64| json!({"kind": "static", "shapes": [{"shape": "wall", "contact_material": "m"}], "pose": {"pos": [x, 0, z]}});
         let mut bodies = Map::new();
         let mut q = wall(2.0, -0.05);
@@ -411,12 +411,20 @@ mod tests {
         for i in 0..8 {
             bodies.insert(format!("w{i}"), wall(4.0 + f64::from(i), 0.0));
         }
-        let scene = json!({"worlds": {"w": {
+        json!({"worlds": {"w": {
             "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4, "gravity": [0, 0, 0],
             "seed": 213, "mode": "dynamic", "capacity": {"bodies": 16, "shapes": 16, "joints": 0, "contacts": 16, "particles": 0},
             "backend": {"name": "rapier3d", "version": "=0.36.1"},
             "contact_materials": {"m": {"friction": 0, "restitution": 0, "density": 1000}},
-            "shapes": {"wall": {"kind": "box", "half": [0.1, 1, 0.1]}}, "bodies": bodies}}});
+            "shapes": {"wall": {"kind": "box", "half": [0.1, 1, 0.1]}}, "bodies": bodies}}})
+    }
+
+    /// Ten walls across a ray along +x, two of them side by side at the same distance: the result
+    /// holds the nearest 8, by distance, and the pair at one distance by ID, where `q`'s priority
+    /// ranks it before `p` though the engine names `p` first, before the first step and after it.
+    #[test]
+    fn a_result_keeps_the_nearest_8_by_distance_then_id() {
+        let scene = ten_walls();
         let ranks = handles(&scene)["bodies"]["w"].clone();
         let ray = Query::Ray {
             from: [0.0; 3],
@@ -440,6 +448,34 @@ mod tests {
             assert_eq!(hits[0]["distance"], hits[1]["distance"]);
             let d: Vec<f64> = hits.iter().filter_map(|h| h["distance"].as_f64()).collect();
             assert!(d.windows(2).all(|w| w[0] <= w[1]), "{d:?}");
+        }
+    }
+
+    #[test]
+    fn a_frozen_world_answers_rays_with_the_bytes_of_its_full_cast() {
+        let scene = ten_walls();
+        let rays: Vec<u8> = [
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.02],
+            [1.0, 0.3, 0.0],
+            [-1.0, 0.0, 0.0],
+        ]
+        .iter()
+        .flat_map(|dir| {
+            let ray = Query::Ray {
+                from: [0.0; 3],
+                dir: *dir,
+                max: 100.0,
+            };
+            encode(0, &ray, u32::MAX)
+        })
+        .collect();
+        for t in [STEP_60, 2 * STEP_60] {
+            let mut caster = Caster::new(&scene, &[], false);
+            let full = caster.answer(t, &rays).expect("answered");
+            caster.freeze(t);
+            assert_eq!(caster.frozen(&rays), full, "at t = {t}");
+            assert_eq!(u32_at(&full, 0), 8, "at t = {t}");
         }
     }
 }

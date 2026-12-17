@@ -264,7 +264,8 @@ mod macos {
                     move |bounds, window, _| {
                         for (label, origin, _) in prepared.borrow().iter() {
                             let at = bounds.origin + *origin;
-                            deep_shell::ui::label::prepare_at(at, label, window.scale_factor());
+                            let scale = window.scale_factor();
+                            deep_shell::ui::label::prepare_at(at, label, scale, false);
                         }
                     },
                     move |bounds, _, window, _| {
@@ -419,7 +420,7 @@ mod macos {
                     }));
                     if let Some(paths) = out {
                         let image = match self.cx.capture_screenshot(*handle) {
-                            Ok(image) => deep_replica::picture(image),
+                            Ok(shot) => image::shell::picture(shot),
                             Err(_) => return refused("no_capture"),
                         };
                         if image.save(&paths[k]).is_err() {
@@ -446,7 +447,7 @@ mod macos {
 
         pub fn new() -> Self {
             Renderer {
-                cx: deep_replica::headless_context(),
+                cx: deep_shell::ui::headless_context(),
             }
         }
 
@@ -481,7 +482,7 @@ mod macos {
             }
             let runs = deep_shell::ui::label::frame_runs();
             let image = match self.cx.capture_screenshot(handle) {
-                Ok(image) => deep_replica::picture(image),
+                Ok(shot) => image::shell::picture(shot),
                 Err(_) => return refused("no_capture"),
             };
             let _ = self

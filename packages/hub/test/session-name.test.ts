@@ -1,36 +1,15 @@
 // A session's one name and its why, through the hub (#2018): an untitled session's row is named by its first prompt,
 // the agent's own title replaces that, Rename from the app replaces both and moves neither its time in its state nor
 // when it was last seen, and row.why gives the one reading with facts the record holds at their log_pos.
-import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, session, withHub } from './hub.js';
+import { client, hookLine, reply, session, withHub } from './hub.js';
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 type Answer = Record<string, any>;
-
-/** A line client of the hub's socket that says hello as `role`. */
-async function connect(socket: string, token: string, role: 'app' | 'cli'): Promise<(method: string, params: object) => Promise<Answer>> {
-  const s = net.connect(socket);
-  let buf = '';
-  const lines: Answer[] = [];
-  s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await sleep(50); } throw Error('no answer from the hub'); };
-  await until(() => lines[0]);
-  s.write(`${JSON.stringify({ v: 1, hello: role, token })}\n`);
-  await until(() => lines.find((l) => l.role));
-  let n = 0;
-  return async (method, params) => {
-    const id = `t${++n}`;
-    s.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-    const answered = await until(() => lines.find((l) => l.id === id));
-    if (answered.error) throw Error(JSON.stringify(answered.error));
-    return answered.result as Answer;
-  };
-}
 
 it('names a session by its first prompt, then its agent\'s title, then your Rename, and says why it reads as it does', async () => {
   const id = '7c4d5e60-2018-4222-8333-444455552018';
@@ -40,8 +19,8 @@ it('names a session by its first prompt, then its agent\'s title, then your Rena
     await hook('SessionStart', { source: 'startup' });
     await hook('UserPromptSubmit', { prompt: 'fix the flaky checkout test\nit fails one run in five' });
     const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
-    const cli = await connect(join(root, 'hub.sock'), token, 'cli');
-    const app = await connect(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
+    const cli = await client(join(root, 'hub.sock'), token);
+    const app = await client(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
     const row = async (): Promise<Answer> => ((await cli('rows.read', {})).rows as Answer[]).find((r) => r.id === `session:${id}`)!;
     const titled = async (title: string): Promise<Answer> => { for (let i = 0; i < 100; i++) { const r = await row(); if (r?.title === title) return r; await sleep(100); } return row(); };
     const first = await titled('fix the flaky checkout test');

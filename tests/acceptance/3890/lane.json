@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times a release deep-gpu of the change against one of the merge base on a reference Mac and reads the cores left idle over each run; every file also builds deep-gpu with cargo, and separations-464.test.ts runs #464's suite in a child Vitest", "timed": ["budget.test.ts"] }

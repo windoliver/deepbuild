@@ -1,0 +1,12 @@
+{
+  "issue": 2425,
+  "criterion": "#2425.2895c1da",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #2425)",
+  "when": "2026-12-12T14:40:00-08:00",
+  "recordings": {
+    "walk-alone-and-held-8x.apng": "f09847d7321b0baf6b3258ce2156e3523e6c8d48be21031b10309b74372a74ad"
+  },
+  "note": "Judged on all 24 frames of the recording the suite's AC7 run wrote, and on its 5 x 5 sheen cropped at full size over frames 0 to 7 (sheen-alone-over-held-frames-0-7.png on refs/evidence/2425). Snapped frame by frame, the sheen's pixels reshuffle between the two shirt colors every frame, a crawl on the chest at 12 fps. Held, the sheen keeps frame 0's pattern in every frame, so the chest reads as still. The legs swing and the buckle turns at frame.7 the same in both walks, so the hold keeps what moves moving.",
+  "maker": {"agent": {"model": null, "session": null}}
+}

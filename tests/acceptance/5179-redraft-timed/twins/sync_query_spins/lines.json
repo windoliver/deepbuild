@@ -1,0 +1,16 @@
+{
+  "crates/deep-logic/src/services.rs": [
+    {
+      "find": [
+        "                let out = frozen.query(asker, asked);"
+      ],
+      "wrong": [
+        "                let spun = web_time::Instant::now();",
+        "                while spun.elapsed() < std::time::Duration::from_micros(20) {",
+        "                    std::hint::spin_loop();",
+        "                }",
+        "                let out = frozen.query(asker, asked);"
+      ]
+    }
+  ]
+}

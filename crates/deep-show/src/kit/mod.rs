@@ -25,6 +25,7 @@ mod fixtures;
 mod fuzz;
 pub mod goldens;
 mod gpu;
+pub mod history;
 pub(crate) mod instance;
 mod interface;
 mod laws;
@@ -34,6 +35,7 @@ pub mod manifest;
 mod migration;
 pub mod modules;
 mod order;
+mod readers;
 mod repair;
 mod time_order;
 pub mod trial;
@@ -83,18 +85,24 @@ pub const REGISTRY_PART: &str = "registries";
 /// items that names another item or an asset is one its kind declares, so `refs_to` lists it.
 pub const REFERENCES_PART: &str = "references";
 
-/// The kit parts a canvas module's interface lists: every part, and `bit`; an interface with a
-/// behavior part lists it too.
+/// The kit parts a canvas module's interface lists: every part, `bit` and `references`; an
+/// interface with a behavior part lists it too.
 pub fn interface_parts() -> Vec<String> {
     PARTS
         .iter()
         .chain(&INTERFACE_PARTS[..1])
+        .chain(&[REFERENCES_PART])
         .map(|p| p.to_string())
         .collect()
 }
 
 /// The backends a case can run on: Vello CPU, wgpu's noop backend and the GPU.
 pub const BACKENDS: [&str; 3] = ["vello_cpu", "noop", "gpu"];
+
+pub fn backend(c: &Map<String, Value>) -> Option<String> {
+    let b = c.get("backend")?.as_str()?;
+    BACKENDS.contains(&b).then(|| b.to_string())
+}
 
 /// The issue's sizes.
 pub const SEQUENCES: u32 = 10_000;
@@ -529,7 +537,7 @@ impl<'a> Hub<'a> {
     fn run_part(&mut self, part: &str, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         match part {
             "fixtures" => fixtures::run(self, ctx),
-            "clean_rebuild" => fuzz::clean_rebuild(self, ctx),
+            "clean_rebuild" => history::clean_rebuild(self, ctx),
             "patch_fuzz" => fuzz::patch_fuzz(self, ctx),
             "read_set" => order::read_set(self, ctx),
             "order" => order::order(self, ctx),

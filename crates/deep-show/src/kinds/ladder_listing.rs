@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use super::{ladder, Corpus, Example, Planted};
 use crate::hub::Hub;
 
+const BODY_KIND: &str = "body@1.";
+
 pub(crate) struct Held<'a> {
     pub(crate) example: &'a Example,
     pub(crate) name: &'a str,
@@ -246,5 +248,76 @@ impl Hub<'_> {
         }
         let verdict = if uncovered.is_empty() { "PASS" } else { "FAIL" };
         json!({"module_set": set, "verdict": verdict, "uncovered": uncovered, "modules": modules, "entries": entries})
+    }
+
+    pub(super) fn kinds_part_coverage(&self, part: &str) -> Value {
+        let Some((_, issue)) = ladder::PARTS.iter().find(|(m, _)| *m == part) else {
+            let names: Vec<&str> = ladder::PARTS.iter().map(|(m, _)| *m).collect();
+            let how = format!("Give part as one of {}.", names.join(", "));
+            return super::refused("enum", "/part", &how, part);
+        };
+        let set = &self.startup.sealed.set_digest;
+        let corpus = self.corpus();
+        let (held, _) = corpus.as_ref().map(held).unwrap_or_default();
+        let own = |document: &Value| -> BTreeSet<String> {
+            let tables = [&document["controls"], &document["items"]];
+            let all = tables.into_iter().filter_map(Value::as_object).flatten();
+            let kinds = all.filter_map(|(_, v)| v["kind"].as_str().map(str::to_string));
+            let worlds = document["worlds"].as_object().into_iter().flatten();
+            let bodies = worlds.flat_map(|(_, w)| w["bodies"].as_object().into_iter().flatten());
+            let body_kinds =
+                bodies.filter_map(|(_, b)| Some(format!("{BODY_KIND}{}", b["kind"].as_str()?)));
+            kinds.chain(body_kinds).collect()
+        };
+        let users: Vec<(&Held<'_>, BTreeSet<String>)> = held
+            .iter()
+            .filter(|h| h.module == part)
+            .map(|h| (h, own(&h.document)))
+            .collect();
+        let listing = self.kinds_listing();
+        let registries = [deep_canvas_input::kit::REGISTRY, "kind@1"];
+        let rows = listing.rows.iter().filter(|row| {
+            row["name"]
+                .as_str()
+                .is_some_and(|name| registries.contains(&name))
+        });
+        let modules = listing.header["modules"].as_array().into_iter().flatten();
+        let body_kinds = modules
+            .filter(|m| m["name"] == part)
+            .flat_map(|m| m["lists"].as_array().into_iter().flatten())
+            .filter_map(|e| e["name"].as_str())
+            .filter(|name| name.starts_with(BODY_KIND));
+        let named: BTreeSet<&str> = rows
+            .flat_map(|row| row["entries"].as_array().into_iter().flatten())
+            .filter(|e| e["available"] == true && e["module"] == part)
+            .filter_map(|e| e["name"].as_str())
+            .chain(body_kinds)
+            .collect();
+        let mut uncovered = Vec::new();
+        let mut entries = Vec::new();
+        for entry in named {
+            let mut using: Vec<&Held<'_>> = users
+                .iter()
+                .filter(|(_, uses)| uses.contains(entry))
+                .map(|(h, _)| *h)
+                .collect();
+            let smallest = using
+                .iter()
+                .min_by_key(|h| (h.lines, h.number))
+                .map(|h| h.name);
+            using.sort_by_key(|h| h.name);
+            let examples: Vec<&str> = using.iter().map(|h| h.name).collect();
+            if examples.is_empty() {
+                uncovered.push(entry);
+            }
+            entries.push(json!({"entry": entry, "examples": examples, "smallest": smallest}));
+        }
+        let verdict = match (entries.is_empty(), uncovered.is_empty()) {
+            (true, _) => "BLOCKED",
+            (false, true) => "PASS",
+            (false, false) => "FAIL",
+        };
+        json!({"module_set": set, "part": part, "issue": issue, "verdict": verdict,
+            "uncovered": uncovered, "entries": entries})
     }
 }

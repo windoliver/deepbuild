@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hub.test.ts starts a hub per test, which runs deep-hook from this checkout's target/, in #322's /tmp/dh322-* worlds, and judges durations of each side's work steps by the wall clock", "timed": ["hub.test.ts"] }

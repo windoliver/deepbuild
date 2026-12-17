@@ -372,6 +372,12 @@ pub fn page_issues(
     out
 }
 
+pub fn size(store: Option<&Path>, asset: &str) -> Option<[u32; 2]> {
+    images()
+        .size(&store_of(store), &deep_images::hash_of(asset)?)
+        .ok()
+}
+
 /// #2053: a page's size and its image's, as a refusal names them.
 pub fn sizes(page: [u32; 2], image: [u32; 2]) -> String {
     format!(
@@ -474,6 +480,15 @@ pub struct Kept {
 }
 
 impl Kept {
+    pub fn sized(&mut self, store: Option<&Path>, asset: &str, tile: AtlasCell) -> AtlasCell {
+        if tile.cell != deep_canvas_marks::atlas::WHOLE {
+            return tile;
+        }
+        let store = self.store(store);
+        let size = deep_images::hash_of(asset).and_then(|h| images().size(&store, &h).ok());
+        size.map_or(tile, |s| tile.sized(s))
+    }
+
     fn store(&mut self, store: Option<&Path>) -> Arc<Store> {
         match &self.store {
             Some((path, kept)) if path.as_deref() == store => kept.clone(),

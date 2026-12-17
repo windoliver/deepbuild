@@ -41,7 +41,7 @@ pub const HASH: &str = "fn deep_hash1(x: u32) -> u32 {
 ";
 
 /// The seeded noise step `noise@1`, as `deep_canvas::steps::noise2` writes it in f64 (`fbm@1`
-/// is its octaves written out, its octave count being a literal): written into a module only
+/// is one loop over its octaves, its octave count being a literal): written into a module only
 /// when one of its steps uses it.
 pub const NOISE: &str = "fn deep_corner2(hs: u32, c: vec2<i32>, period: vec2<u32>, d: vec2<f32>) -> f32 {
     var q = c;
@@ -245,8 +245,11 @@ mod input_bytes;
 pub use input_bytes::*;
 mod options;
 pub use options::Options;
+mod bindings;
+mod fbm;
 mod mat_outputs;
 mod procedural;
+use bindings::bindings;
 pub mod vertex;
 use mat_outputs::mat_output_ty;
 pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
@@ -400,8 +403,42 @@ impl W<'_> {
         s.args.get(port).map(|a| self.arg(a).0).unwrap_or_default()
     }
 
+    fn windowed(&self, s: &Step, read: &str, e: String) -> String {
+        let at = match s.args.get("tex") {
+            Some(Arg::Ref(name, None)) if self.options.windowed => {
+                self.c.textures.iter().position(|t| t == name)
+            }
+            _ => None,
+        };
+        match at {
+            Some(i) => format!("deep_window_{read}({i}u, {e})"),
+            None => e,
+        }
+    }
+
     fn arg_ty(&self, s: &Step, port: &str) -> Ty {
         s.args.get(port).map(|a| self.arg(a).1).unwrap_or(Ty::F32)
+    }
+
+    fn input_of(&self, s: &Step, port: &str) -> Option<&crate::graph::Input> {
+        match s.args.get(port) {
+            Some(Arg::Ref(name, None)) => self.c.op.inputs.get(name),
+            _ => None,
+        }
+    }
+
+    fn layer(&self, s: &Step) -> String {
+        let Some(From::Layers(maps)) = self.input_of(s, "tex").map(|i| &i.from) else {
+            return String::new();
+        };
+        let last = maps.len().saturating_sub(1);
+        match self.arg_ty(s, "layer") {
+            Ty::V(Sc::U32, 1) => format!(", min({}, {last}u)", self.raw(s, "layer")),
+            _ => format!(
+                ", u32(clamp({}, 0i, {last}i))",
+                self.arg_as(s, "layer", &Ty::I32)
+            ),
+        }
     }
 
     fn step(&mut self, id: &str, s: &Step) {
@@ -779,28 +816,7 @@ impl W<'_> {
                 if name == "noise" {
                     format!("deep_noise2({p}, {seed}, {})", per2(f.period))
                 } else {
-                    // Each octave written out: k at p × lacunarity^k, seed + k, weight gain^k.
-                    let (mut terms, mut amp, mut scale, mut per, mut norm) =
-                        (Vec::new(), 1.0, 1.0, f.period, 0.0);
-                    for k in 0..f.octaves {
-                        // #431's planted fbm wraps only its first octave on the period.
-                        let wraps = k == 0 || !self.options.period_first_octave;
-                        terms.push(format!(
-                            "{} * deep_noise2({p} * {}, {seed} + {k}u, {})",
-                            lit(&serde_json::json!(amp), &Ty::F32),
-                            lit(&serde_json::json!(scale), &Ty::F32),
-                            per2(if wraps { per } else { [0; 3] }),
-                        ));
-                        norm += amp;
-                        amp *= f.gain;
-                        scale *= f.lacunarity;
-                        per = per.map(|x| x.wrapping_mul(f.lacunarity as u32));
-                    }
-                    format!(
-                        "({}) / {}",
-                        terms.join(" + "),
-                        lit(&serde_json::json!(norm), &Ty::F32)
-                    )
+                    self.fbm(id, &f, &p, &seed)
                 }
             }
             "noise3" => {
@@ -868,14 +884,16 @@ impl W<'_> {
                 }
             }
             "sample_grad" if self.options.sample_grad_implicit => format!(
-                "textureSample({}, smp, {})",
-                self.raw(s, "tex"),
-                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2))
-            ),
-            "sample_grad" => format!(
-                "textureSampleGrad({}, smp, {}, {}, {})",
+                "textureSample({}, smp, {}{})",
                 self.raw(s, "tex"),
                 self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.layer(s)
+            ),
+            "sample_grad" => format!(
+                "textureSampleGrad({}, smp, {}{}, {}, {})",
+                self.raw(s, "tex"),
+                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.layer(s),
                 self.arg_as(s, "dx", &Ty::V(Sc::F32, 2)),
                 self.arg_as(s, "dy", &Ty::V(Sc::F32, 2))
             ),
@@ -920,21 +938,24 @@ impl W<'_> {
             "sample" => {
                 let tex = self.raw(s, "tex");
                 let uv = self.arg_as(s, "uv", &Ty::V(Sc::F32, 2));
+                let uv = self.windowed(s, "uv", uv);
+                let layer = self.layer(s);
                 match s.args.get("lod") {
                     Some(_) => format!(
-                        "textureSampleLevel({tex}, smp, {uv}, {})",
+                        "textureSampleLevel({tex}, smp, {uv}{layer}, {})",
                         self.arg_as(s, "lod", &Ty::F32)
                     ),
-                    None => format!("textureSample({tex}, smp, {uv})"),
+                    None => format!("textureSample({tex}, smp, {uv}{layer})"),
                 }
             }
             "load" => {
                 let tex = self.raw(s, "tex");
                 let ixy = self.arg_as(s, "ixy", &Ty::V(Sc::I32, 2));
-                let at = format!("clamp({ixy}, vec2<i32>(0), last_{tex})");
+                let at = self.windowed(s, "px", format!("clamp({ixy}, vec2<i32>(0), last_{tex})"));
+                let layer = self.layer(s);
                 match self.arg_ty(s, "tex") {
-                    Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}, 0).x"),
-                    _ => format!("textureLoad({tex}, {at}, 0)"),
+                    Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}{layer}, 0).x"),
+                    _ => format!("textureLoad({tex}, {at}{layer}, 0)"),
                 }
             }
             "load3d" => {
@@ -951,7 +972,11 @@ impl W<'_> {
                 self.raw(s, "tex"),
                 self.arg_as(s, "uvw", &Ty::V(Sc::F32, 3))
             ),
-            "size" => format!("textureDimensions({})", self.raw(s, "tex")),
+            "size" => self.windowed(
+                s,
+                "dims",
+                format!("textureDimensions({})", self.raw(s, "tex")),
+            ),
             "element" => "e".into(),
             "bitcast" => match (self.arg_ty(s, "x"), &out) {
                 // A scalar's bits splat into every lane.
@@ -987,7 +1012,12 @@ impl W<'_> {
                 } else {
                     format!("{buf}[min({i}, arrayLength(&{buf}) - 1u)]")
                 };
-                if let (Ty::V(_, l @ 2..), false) = (&out, self.options.attribute_stride_16) {
+                let stride_16 = self.options.attribute_stride_16
+                    && matches!(
+                        self.input_of(s, "buf").map(|i| &i.from),
+                        Some(From::Attribute { .. })
+                    );
+                if let (Ty::V(_, l @ 2..), false) = (&out, stride_16) {
                     // An attribute's element at its packed stride, by the core's own indexing.
                     let last = if n > 0 {
                         format!("{}u", n - 1)
@@ -1133,77 +1163,6 @@ fn crate_unify(a: &Ty, b: &Ty) -> Ty {
             Ty::V(sc, (*na).max(*nb))
         }
         (t, _) => t.clone(),
-    }
-}
-
-/// The inputs' uniform, the sampler and the texture and storage bindings, in binding order.
-fn bindings(c: &Checked, options: Options, m: &mut String) {
-    m.push_str(FRAME);
-    m.push_str(HASH);
-    if uses_noise(&c.op.steps) || c.responses.values().any(|r| uses_noise(&r.op.steps)) {
-        m.push_str(NOISE);
-    }
-    if c.op.steps.values().any(|s| s.op == "sample3d@1") {
-        m.push_str(SAMPLE3D);
-    }
-    m.push_str("struct Inputs {\n    unused: vec4<f32>,\n");
-    for (n, i) in &c.op.inputs {
-        if !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
-            && !matches!(i.from, From::Time | From::Seed)
-        {
-            let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
-        }
-    }
-    m.push_str("};\n@group(1) @binding(0) var<uniform> inputs: Inputs;\n");
-    m.push_str("@group(1) @binding(1) var smp: sampler;\n");
-    let mut b = 2;
-    for name in &c.textures {
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var {}: {};",
-            input_ident(name),
-            c.op.inputs[name].ty.wgsl()
-        );
-        b += 1;
-    }
-    for name in &c.storage_inputs {
-        let input = &c.op.inputs[name];
-        let ty = match (&input.from, &input.ty) {
-            (From::Attribute { lanes: l @ 2.., .. }, Ty::Storage(sc, _))
-                if options.attribute_stride_16 =>
-            {
-                format!("array<vec{l}<{}>>", sc.wgsl())
-            }
-            _ => input.ty.wgsl(),
-        };
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var<storage, read> {}: {ty};",
-            input_ident(name),
-        );
-        b += 1;
-    }
-    let atomic = atomic_bufs(&c.op.steps);
-    for (name, out) in &c.op.storage {
-        let ty = if atomic.contains(name) {
-            format!("array<atomic<{}>>", out.sc.wgsl())
-        } else {
-            Ty::Storage(out.sc, out.count).wgsl()
-        };
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var<storage, read_write> out_{name}: {ty};"
-        );
-        b += 1;
-    }
-    for (name, t) in &c.op.textures {
-        let dim = if t.dim3 { "3d" } else { "2d" };
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var out_{name}: texture_storage_{dim}<{}, write>;",
-            t.format
-        );
-        b += 1;
     }
 }
 

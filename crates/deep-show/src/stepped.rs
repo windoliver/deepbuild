@@ -284,7 +284,7 @@ impl crate::hub::Hub<'_> {
         opened: &Value,
         master: usize,
     ) -> Result<Option<Worlds>, Value> {
-        let mut plain = opened.clone();
+        let mut plain = deep_canvas_media::doc::with_strip_items(opened).into_owned();
         let mut ons = Vec::new();
         for (sid, s) in plain
             .get_mut("strips")

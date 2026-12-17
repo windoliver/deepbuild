@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use deep_canvas::document::packs::resolve;
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
 use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::scene::Scene;
@@ -24,10 +25,27 @@ use crate::snapshot::Unfit;
 
 pub(crate) mod imports;
 
+const SIZES_KEPT: usize = 4;
+
+#[derive(Default)]
+pub(crate) struct Programs {
+    revision: Option<deep_canvas::schedule::Key>,
+    sized: Vec<([u16; 2], Arc<Program>)>,
+}
+
 fn unfit(code: &'static str, path: impl Into<String>) -> Unfit {
     Unfit {
         code,
         path: path.into(),
+    }
+}
+
+fn drawn_refusal(r: Value) -> Unfit {
+    let reason = r["reason"].as_str().unwrap_or_default();
+    let at = reason.split_once(": ").map_or(reason, |(at, _)| at);
+    match r["code"].as_str() {
+        Some("fill_unresolved") => unfit("fill_unresolved", at),
+        _ => unfit("bad_look", "look/asset"),
     }
 }
 
@@ -57,6 +75,53 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
     ) -> Result<Frame3d, Unfit> {
+        self.evaluate3d_held(doc, t, size, None)
+    }
+
+    pub(crate) fn program3d(&self, doc: &Value, size: [u16; 2]) -> Option<Arc<Program>> {
+        let revision = deep_canvas_scene3d::scene::revision_key(doc.as_object()?);
+        let mut kept = self.programs.borrow_mut();
+        if kept.revision != Some(revision) {
+            *kept = Programs {
+                revision: Some(revision),
+                sized: Vec::new(),
+            };
+        }
+        let first = self.planted(crate::hub::Planted::KeepsFirstSizeProgram);
+        if let Some((_, program)) = kept.sized.iter().find(|(s, _)| first || *s == size) {
+            return Some(program.clone());
+        }
+        let wanted = Some(size.map(u32::from));
+        let program = deep_canvas_scene3d::scene::program_any(doc, wanted).ok()?;
+        if kept.sized.len() == SIZES_KEPT {
+            kept.sized.remove(0);
+        }
+        kept.sized.push((size, program.clone()));
+        Some(program)
+    }
+
+    pub(crate) fn posed3d(
+        &self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+    ) -> (Option<Value>, Option<Arc<Program>>) {
+        match self.program3d(doc, size) {
+            Some(held) => (
+                deep_canvas_motion::shots::posed_with(doc, &held, t, t),
+                Some(held),
+            ),
+            None => (crate::film::posed(doc, t), None),
+        }
+    }
+
+    pub(crate) fn evaluate3d_held(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+        held: Option<Arc<Program>>,
+    ) -> Result<Frame3d, Unfit> {
         let kept = self.kept_imports(doc);
         let doc = kept.as_ref().unwrap_or(doc);
         let evidence = self.scenario.evidence.clone();
@@ -67,17 +132,25 @@ impl Hub<'_> {
         let doc = expanded.as_ref().unwrap_or(doc);
         let stood = crate::geometry::popup::lowered(doc, t);
         let doc = stood.as_ref().unwrap_or(doc);
+        let unchanged =
+            kept.is_none() && skipped.is_none() && expanded.is_none() && stood.is_none();
+        let held = held.filter(|_| unchanged);
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         let dressed = self.look3(doc)?;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
-        let mut staged = staged(doc, t, &dressed.json, &mut |doc, t| {
-            gpu.evaluate(doc, t, dressed.look.clone(), size, &read)
+        let mut staged = staged(doc, t, &dressed.json, &mut |d, t| {
+            let held = held.as_deref().filter(|_| std::ptr::eq(d, doc));
+            gpu.evaluate(d, t, dressed.look.clone(), size, &read, held)
                 .map_err(|u| Refusal::new(u.code, u.path, ""))
         })
         .map_err(|r| unfit(r.code, r.path))?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
+        let gpu = self
+            .gpu3()
+            .ok_or_else(|| unfit("unsupported_platform", ""))?;
+        gpu.paint(doc, t, &staged.look, &mut staged.scene)?;
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
         let lens = open.map(|open| open.staged(doc, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
@@ -88,7 +161,7 @@ impl Hub<'_> {
         }
         let Staged { scene, look, .. } = &staged;
         let drawn = deep_groups_render::drawn::frame3(doc, look, &Map::new(), scene, None)
-            .map_err(|r| unfit("bad_look", r["path"].as_str().unwrap_or("look/asset")))?;
+            .map_err(drawn_refusal)?;
         Ok(Frame3d {
             staged,
             drawn,

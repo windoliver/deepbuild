@@ -17,12 +17,13 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
-use crate::shared::knows;
+use crate::{evidence::keep_pictures, shared::knows};
 
 mod certainty;
 mod changes;
 mod missing;
-use missing::{missing_packs, missing_rows};
+mod stylized;
+use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -118,14 +119,6 @@ fn done(mut row: Map<String, Value>, result: &str, blocked: Vec<Value>) -> Value
 
 fn list_of(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
-}
-
-/// Why checks are BLOCKED, one row per kind the build doesn't know with the items of that kind.
-fn blocked_rows(by_kind: BTreeMap<String, Vec<String>>) -> Vec<Value> {
-    by_kind
-        .into_iter()
-        .map(|(kind, ids)| json!({"code": "unknown_kind", "kind": kind, "ids": ids}))
-        .collect()
 }
 
 impl<'a> Hub<'a> {
@@ -417,6 +410,7 @@ impl<'a> Hub<'a> {
         if !missing && !docs.is_empty() {
             rows.extend(briefed);
         }
+        self.ask_stylized_once(&mut rows);
         self.returned(claim, &revisions, &mut rows);
         // A deliverable the hub doesn't hold is INVALID; a definition with no requirement checks
         // nothing, so it never passes.
@@ -866,6 +860,9 @@ impl<'a> Hub<'a> {
             row.insert("issues".into(), Value::Array(raised));
             return done(row, if failed { "FAIL" } else { "PASS" }, Vec::new());
         }
+        if let Some(judged) = self.material_plausible(r, docs, &row) {
+            return judged;
+        }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
         if !core && registered.is_none() {
@@ -1107,7 +1104,7 @@ impl<'a> Hub<'a> {
                             .unwrap_or_default()
                     };
                     // #1938: a pixel check runs on the frames drawn for it here, or not at all.
-                    let out = match (check.frames, drawn.and_then(|d| d.get(doc))) {
+                    let mut out = match (check.frames, drawn.and_then(|d| d.get(doc))) {
                         (_, Some(crate::pixels::Drawn::Refused(issue))) => {
                             let mut issue = issue.clone();
                             issue["requirement_check"] = json!(kind);
@@ -1190,6 +1187,7 @@ impl<'a> Hub<'a> {
                         issue["actual"] = actual;
                         raised.push(issue);
                     }
+                    keep_pictures(&self.scenario.evidence, &kind, &mut out.results);
                     results.extend(out.results.into_iter().map(in_doc));
                     blocked.extend(out.blocked.into_iter().map(in_doc));
                     refused.extend(out.refused.into_iter().map(in_doc));
@@ -1353,7 +1351,7 @@ impl<'a> Hub<'a> {
 
     /// The bytes of every asset a lowered document's items name by hash that the evidence store
     /// holds, in base64 by hash (#453).
-    fn assets_of(&self, lowered: &Value) -> Value {
+    pub(crate) fn assets_of(&self, lowered: &Value) -> Value {
         let mut out = Map::new();
         for item in lowered
             .get("items")
@@ -1369,6 +1367,7 @@ impl<'a> Hub<'a> {
                 "/params/program",
                 "/params/debug",
                 "/params/asset",
+                "/params/image",
             ] {
                 if let Some(sha) = item.pointer(at).and_then(Value::as_str) {
                     if let Some(b) = crate::evidence::read(&self.scenario.evidence, sha) {

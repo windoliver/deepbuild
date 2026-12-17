@@ -1,0 +1,18 @@
+Base 3e6297ec75f83b02f5020e53d680926fb645798f, 2026-12-11, macOS, Node v26.14.0, the same builds as BASE-RUN.txt.
+Command (exit 0):
+node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec --test-name-pattern=^twin tests/acceptance/5493-redraft-b/ac1.test.mjs
+Each twin test passes only when the AC1 assertion rejects its planted wrong program: the planted helper's crossings to all four providers are reported and the boundary assertion throws; the eager start loads both providers' modules and the start assertion throws.
+An earlier run of the same twins without the two diagnostic lines passed 2/2 as well; this is the run of the committed file.
+
+✔ twin: a hub helper that brings every provider back into the core is rejected in source and emitted JavaScript (2773.381667ms)
+ℹ rejected crossings from the planted helper: packages/hub/src/planted-providers.ts -> @deepbuild/checks-command (packages/checks-command/src/index.ts); packages/hub/src/planted-providers.ts -> @deepbuild/checks-review (packages/checks-review/src/index.ts); packages/hub/src/planted-providers.ts -> @deepbuild/github (packages/github/src/index.ts); packages/hub/src/planted-providers.ts -> @deepbuild/otlp (packages/otlp/src/index.ts); packages/hub/dist/planted-providers.js -> @deepbuild/checks-command (packages/checks-command/dist/index.js); packages/hub/dist/planted-providers.js -> @deepbuild/checks-review (packages/checks-review/dist/index.js); packages/hub/dist/planted-providers.js -> @deepbuild/github (packages/github/dist/index.js); packages/hub/dist/planted-providers.js -> @deepbuild/otlp (packages/otlp/dist/index.js)
+✔ twin: a hub start that loads the command and review providers eagerly is rejected (12240.153ms)
+ℹ command and review modules the eager start loaded: 15
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 75213.5735

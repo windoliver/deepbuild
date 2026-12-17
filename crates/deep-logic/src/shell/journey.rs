@@ -119,7 +119,10 @@ impl<'r, 'a> J<'r, 'a> {
                 Input::Key(k.into())
             }
         };
-        if !self.run.engaged {
+        for _ in 0..2 {
+            if self.run.engaged {
+                break;
+            }
             let dev = self.device.clone();
             self.tick(Some(input(down, &dev)))?;
         }
@@ -165,6 +168,24 @@ impl<'r, 'a> J<'r, 'a> {
         Ok(())
     }
 
+    fn reveal(&mut self, s: usize, i: usize) -> Result<(), Stop> {
+        let Some((o, to, at, ky)) = self.run.row_reach(s, i) else {
+            return Ok(());
+        };
+        let mut left = (o[1] - to[1]) * ky;
+        let most = at[3] * 0.8;
+        let (x, mid) = (at[0] + at[2] / 2.0, at[1] + at[3] / 2.0);
+        while left.abs() > 1e-9 && most > 0.0 {
+            let d = left.clamp(-most, most);
+            self.tick(Some(Input::Drag(vec![
+                [x, mid - d / 2.0],
+                [x, mid + d / 2.0],
+            ])))?;
+            left -= d;
+        }
+        Ok(())
+    }
+
     fn center(&mut self, s: usize, i: usize, name: &str) -> Result<[f64; 4], Stop> {
         self.run.control_boxes(s)[i].ok_or_else(|| {
             device_stop(
@@ -188,6 +209,9 @@ impl<'r, 'a> J<'r, 'a> {
             .expect("a control the script found");
         let kind = self.shell().screens[s].controls[i].kind;
         if self.device == "touch" {
+            if self.run.control_boxes(s)[i].is_none() {
+                self.reveal(s, i)?;
+            }
             let b = self.center(s, i, id)?;
             if kind == Kind::DragAlong {
                 return Err(device_stop(
@@ -551,11 +575,25 @@ pub fn play(
             Err(e) => (Default::default(), Some(e)),
         };
         let enabled = run.enabled(s);
+        let boxes = run.control_boxes(s);
+        let colors = if journey == "layout" && screen.modal {
+            let doc = run.prompted(s);
+            run.screens.colors(&doc, size).ok()
+        } else {
+            None
+        };
+        let contrast = |c: &super::Control| {
+            let (ground, colors) = colors.as_ref()?;
+            let ink = colors.get(c.text.as_ref()?)?;
+            let under = colors.get(&c.item).unwrap_or(ground);
+            Some(deep_canvas_marks::look::contrast(*ink, *under))
+        };
         let controls: Map<String, Value> = screen
             .controls
             .iter()
             .zip(&enabled)
-            .map(|(c, e)| {
+            .zip(&boxes)
+            .map(|((c, e), b)| {
                 let kind = match c.kind {
                     Kind::Press => "press",
                     Kind::Toggle => "toggle",
@@ -573,12 +611,14 @@ pub fn play(
                     Does::Quit => "quit".into(),
                     Does::Set(f) => format!("set {f}"),
                 });
-                (c.id.clone(), json!({"box": items.get(&c.item), "enabled": e, "kind": kind, "item": c.item,
-                                      "text": c.text.as_ref().and_then(|t| items.get(t)), "does": does}))
+                (c.id.clone(), json!({"box": b, "enabled": e, "kind": kind, "item": c.item, "row": c.row,
+                                      "text": c.text.as_ref().and_then(|t| items.get(t)), "does": does,
+                                      "contrast": contrast(c)}))
             })
             .collect();
+        let (under, pictured) = run.stacked(s);
+        let frame = run.screens.frame(&under, &pictured, size, 0.0);
         let doc = run.prompted(s);
-        let frame = run.screens.frame(&doc, size, 0.0);
         let texts = run.screens.texts(&doc, size).unwrap_or_default();
         let mut v = json!({"controls": controls, "frame": frame, "size": size, "texts": texts,
                            "items": items.iter().map(|(k, b)| (k.clone(), json!(b))).collect::<Map<_, _>>()});
@@ -596,6 +636,9 @@ pub fn play(
         if let super::Back::Nothing = screen.back {
             v["back"] = json!("none");
         }
+        if screen.modal {
+            v["modal"] = json!(true);
+        }
         // A screen whose document the canvas doesn't evaluate gives no boxes, and says why.
         if let Some(e) = unevaluated {
             v["unevaluated"] = e;
@@ -611,6 +654,7 @@ pub fn play(
         "journey": journey, "device": device, "size": size,
         "steps": run.rows, "screens": shown, "entered": run.entered, "carry": run.carry,
         "track": run.track, "refused": null, "stopped": stopped.err(), "recording": recording,
+        "refusals": run.refusals,
         "levels": shell.levels.len(),
         "profile": profile, "profiles": run.keeper.written, "level_tracks": run.tracks,
         "completions": run.completions,

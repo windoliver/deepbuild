@@ -184,7 +184,7 @@ impl Hub<'_> {
             .get(doc)?
             .iter()
             .find(|x| x.state == "current")
-            .map(|r| r.doc.clone())
+            .map(|r| Value::clone(&r.doc))
     }
 
     /// `{"call": "resolve", "doc", "registry", "name", "runs"?}`: the entry through the document's

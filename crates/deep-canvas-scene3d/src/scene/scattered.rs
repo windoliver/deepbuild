@@ -23,11 +23,71 @@ pub fn evaluate_any(
     assets: Option<Assets<'_>>,
     outlines: Outlines<'_>,
 ) -> Result<Scene, Refused> {
-    let program = program_any(doc)?;
-    evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
+    evaluate_beside(
+        doc,
+        &Beside::default(),
+        None,
+        t,
+        look,
+        labels,
+        assets,
+        outlines,
+    )
 }
 
-pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_beside(
+    doc: &Value,
+    beside: &Beside,
+    held: Option<&Program>,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Option<Assets<'_>>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    if let Some(program) = held {
+        return evaluate_compiled(doc, beside, program, t, look, labels, assets, outlines);
+    }
+    let program = program_any(doc, beside.size)?;
+    evaluate_compiled(doc, beside, &program, t, look, labels, assets, outlines)
+}
+
+pub fn evaluate_posed(
+    doc: &Value,
+    motion: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Assets<'_>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    let Some(map) = doc.as_object() else {
+        return refused("out_of_range", "");
+    };
+    let camera = map.get("camera").and_then(Value::as_str);
+    let bound = motion.fields.iter().any(|f| {
+        f.item
+            .is_some_and(|i| Some(motion.items[i].as_str()) == camera)
+    });
+    if bound || bound_hidden(map).is_some() {
+        return evaluate_any(doc, t, look, labels, Some(assets), outlines);
+    }
+    check_motion(map)?;
+    let beside = Beside::default();
+    evaluate_compiled(
+        doc,
+        &beside,
+        motion,
+        t,
+        look,
+        labels,
+        Some(assets),
+        outlines,
+    )
+}
+
+pub fn program_any(doc: &Value, size: Option<[u32; 2]>) -> Result<Arc<Program>, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -35,12 +95,17 @@ pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     // the core's draw reads it), such as a card its close button closed.
     let unbound = bound_hidden(map);
     let map = unbound.as_ref().unwrap_or(map);
+    check_motion(map)?;
+    let size = size.filter(|s| map.get("size") != Some(&Value::from(s.to_vec())));
+    compiled_once(map, size)
+}
+
+fn check_motion(map: &Map<String, Value>) -> Result<(), Refused> {
     // #265: a wake or a trail behind an item a live drag moves, refused at check before anything
     // else.
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
-    crate::shore::static_items(map)?;
-    compiled_once(map)
+    crate::shore::static_items(map)
 }
 
 type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);
@@ -50,11 +115,26 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
+pub fn revision_key(doc: &Map<String, Value>) -> deep_canvas::schedule::Key {
+    revision_hasher(doc).finish()
+}
+
+fn revision_hasher(doc: &Map<String, Value>) -> deep_canvas::schedule::Hasher {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
-    for (k, v) in map {
+    for (k, v) in doc {
         h.text(k);
         fingerprint(&mut h, v);
+    }
+    h
+}
+
+fn compiled_once(
+    map: &Map<String, Value>,
+    size: Option<[u32; 2]>,
+) -> Result<Arc<Program>, Refused> {
+    let mut h = revision_hasher(map);
+    if let Some([w, h_]) = size {
+        h.int(i64::from(w)).int(i64::from(h_));
     }
     let of = h.finish();
     let last = LAST_COMPILED.with_borrow(|last| {
@@ -65,7 +145,11 @@ fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
     if let Some(program) = last {
         return Ok(program);
     }
-    let program = Arc::new(Program::compile(map).map_err(|r| Refused {
+    let options = deep_canvas_motion::program::Options {
+        size: size.map(|s| s.map(f64::from)),
+        ..Default::default()
+    };
+    let program = Arc::new(Program::compile_with(map, options).map_err(|r| Refused {
         code: r.code,
         path: r.path,
     })?);
@@ -166,7 +250,7 @@ pub(super) fn named_items(
 }
 
 /// The faces of `on` (`<item>` or `<item>#<part>`) in the world: a builder's mesh, or a box's
-/// six sides, whose parts are `top`, `bottom` and `side`.
+/// six sides, whose parts are `top`, `bottom` and `side`, and `front`, `back`, `right` and `left`.
 pub(super) fn faces_of(
     doc: &Value,
     items: &Items<'_>,
@@ -191,7 +275,14 @@ pub(super) fn faces_of(
                     (1, false) => "bottom",
                     _ => "side",
                 };
-                if part.is_some_and(|p| p != name) {
+                let facing = match (axis, sign > 0.0) {
+                    (0, true) => "right",
+                    (0, false) => "left",
+                    (2, true) => "front",
+                    (2, false) => "back",
+                    _ => name,
+                };
+                if part.is_some_and(|p| p != name && p != facing) {
                     continue;
                 }
                 let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -384,7 +475,7 @@ pub fn elements_at(
     let mut items = Items::new(doc_items, &written, &state, &program);
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     rest(
-        map,
+        doc,
         &program,
         &mut items,
         seconds,
@@ -442,7 +533,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
-    let program = compiled_once(map)?;
+    let program = compiled_once(map, None)?;
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();
@@ -454,7 +545,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
     let mut items = Items::new(doc_items, &written, &state, &program);
     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
     rest(
-        map,
+        doc,
         &program,
         &mut items,
         seconds,
@@ -491,7 +582,7 @@ pub(super) fn inked(
     if own.is_some() {
         return Ok(own);
     }
-    if shape != Shape::Box {
+    if !matches!(shape, Shape::Box | Shape::Built(_)) {
         return refused("stroke_shape", format!("{path}/material"));
     }
     Ok(Some(Stroke {
@@ -621,17 +712,14 @@ pub(crate) fn corners_of(s: &Solid) -> Vec<Vec3> {
     let Some(mesh) = &s.mesh else {
         return Vec::new();
     };
-    let [lo, hi] = mesh.bounds();
-    (0..8)
-        .map(|c| {
-            let p = [
-                if c & 1 == 0 { lo[0] } else { hi[0] },
-                if c & 2 == 0 { lo[1] } else { hi[1] },
-                if c & 4 == 0 { lo[2] } else { hi[2] },
-            ];
-            apply(&s.model, p)
-        })
-        .collect()
+    bounds_corners(&s.model, mesh.bounds()).into()
+}
+
+pub(super) fn bounds_corners(model: &Affine3, bounds: [Vec3; 2]) -> [Vec3; 8] {
+    std::array::from_fn(|c| {
+        let point = std::array::from_fn(|axis| bounds[(c >> axis) & 1][axis]);
+        apply(model, point)
+    })
 }
 
 /// Object: `materials` (#1636): an item's mesh split by material, each part `named` drawn in its
@@ -799,6 +887,7 @@ pub(super) fn asset_scene(
                 t: 0.0,
                 doc_seed: 0,
                 lobe_inputs: true,
+                wide_fetches: false,
             })
         })
         .collect();
@@ -1000,5 +1089,9 @@ pub(super) fn solid_op(
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
         lobe_inputs: false,
+        wide_fetches: matches!(
+            map.get("budget").and_then(|b| b["class"].as_str()),
+            Some("showpiece" | "export")
+        ),
     }))
 }

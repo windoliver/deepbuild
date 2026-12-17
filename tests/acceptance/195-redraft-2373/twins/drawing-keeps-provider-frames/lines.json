@@ -1,0 +1,15 @@
+{
+  "packages/jobs/meshgen/tool/hosted.mjs": [
+    {
+      "find": [
+        "    if (one.refused) throw new Stopped({ refused: one.refused });",
+        "    outputs[name] = one.bytes;",
+        "    return one;"
+      ],
+      "wrong": [
+        "    if (one.refused) throw new Stopped({ refused: one.refused });",
+        "    return one;"
+      ]
+    }
+  ]
+}

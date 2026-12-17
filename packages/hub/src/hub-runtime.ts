@@ -4,8 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { registry } from './adapter-facts.js';
 import { cwdOf, openArchive } from '@deepbuild/archive';
 import { answers, composeKind, downStack, environmentOf, keysOf, leaseKinds, newRun, portKind, SESSION_KINDS, upStack, WarmStack } from '@deepbuild/env-local';
-import { gateTokens, openGitHub, repoOf, revoke, sessionToken } from '@deepbuild/github';
+import { forgeFetch, gateTokens, openGitHub, repoOf, revoke, sessionToken } from '@deepbuild/github';
 import { evidence, judge, resolverDecisions } from '@deepbuild/resolver-decisions';
+import type { Launcher } from '@deepbuild/config-eval';
 import type { Host } from '@deepbuild/supervisor';
 import { writtenOf } from '@deepbuild/wiki';
 import { renamedSince } from '@deepbuild/workspaces';
@@ -20,8 +21,16 @@ import type { WikiBuild } from './knowledge-port.js';
 import type { CoreOptions } from './wire.js';
 import { Intake } from './intake.js';
 import { Workspaces } from './workspaces.js';
+import { Forge } from './forge.js';
+import { liveFetch, liveGraphql } from './github-source.js';
+import { Numbers } from './numbers.js';
 
 const RECEIVER_CLOSE_MS = 5000;
+
+const testLauncher = async (): Promise<{ launcher?: Launcher }> => {
+  const module = process.env.DEEP_HUB_TEST_LAUNCHER;
+  return module ? { launcher: ((await import(pathToFileURL(module).href)) as { default: () => Launcher }).default() } : {};
+};
 
 /** Synchronous construction; started() still waits for the original ordered asynchronous initialization. */
 export function createCore(
@@ -42,6 +51,7 @@ export function createCore(
         return () => (kinds ??= openKinds(o));
       },
       reviewOutcomes: async (...args) => (await import('@deepbuild/checks-review')).itemOutcomes(...args),
+      rulesRead: async () => (await import('@deepbuild/checks-review')).RULES_READ,
     },
     environment: {
       resources: (folder, free) => {
@@ -63,7 +73,12 @@ export function createCore(
       removal: async (reader, read, change) => {
         const { removalPlan, runEval } = await import('@deepbuild/config-eval');
         const input = await removalPlan(reader, read, change);
-        return { plan: input.plan, evaluate: ({ folder, ...context }) => runEval({ ...input, ...context, root: folder }) };
+        return { plan: input.plan, evaluate: async ({ folder, ...context }) => runEval({ ...input, ...context, root: folder, ...(await testLauncher()) }) };
+      },
+      addition: async (reader, read, change) => {
+        const { additionPlan, runEval } = await import('@deepbuild/config-eval');
+        const input = await additionPlan(reader, read, change);
+        return { plan: input.plan, evaluate: async ({ folder, ...context }) => runEval({ ...input, ...context, root: folder, ...(await testLauncher()) }) };
       },
       archive: ({ plant, ...o }) => openArchive({
         ...o, adapters: registry(), transcripts: MEMORY_TRANSCRIPTS,
@@ -82,7 +97,8 @@ export function createCore(
         return fill;
       },
     },
-    forge: { open: openGitHub, gateTokens, repoOf, revoke, sessionToken },
+    forge: { open: openGitHub, gateTokens, repoOf, revoke, sessionToken, request: forgeFetch, reads: (api, token) => new Forge(api, token), issues: liveFetch, graphql: liveGraphql },
+    numbers: (o) => new Numbers(o),
     workspaces: { create: (o) => new Workspaces(o), renamedSince, intake: (o) => new Intake(o) },
     telemetry: async (o, asked) => {
       const otlp = await import('@deepbuild/otlp');
@@ -90,6 +106,7 @@ export function createCore(
       const receiver = await otlp.startReceiver(o);
       return { close: () => Promise.race([receiver.close(), new Promise<void>((done) => { setTimeout(done, RECEIVER_CLOSE_MS).unref(); })]) };
     },
+    telemetryDoctor: async (env) => (await import('@deepbuild/otlp')).doctor(env),
   };
   return new Core(options, emit, providers, asking, acking, scrubbing, forgot, replayTold);
 }

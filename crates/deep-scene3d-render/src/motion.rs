@@ -76,6 +76,7 @@ struct Uniform {
     sky_c: [[f32; 4]; 4],
     size: [f32; 4],
     tile: [u32; 4],
+    origin: [u32; 4],
 }
 }
 
@@ -141,6 +142,7 @@ pub struct Frame {
     resolved: wgpu::Texture,
     tiles: [u32; 2],
     size: [u32; 2],
+    origin: [u32; 2],
 }
 
 /// The pass's targets at one size, kept from frame to frame.
@@ -382,6 +384,7 @@ fn uniform_of(
     size: [u32; 2],
     tile: u32,
     tiles: [u32; 2],
+    origin: [u32; 2],
 ) -> Uniform {
     let cam = &scene.camera;
     let back = inverse(&clip_rows(cam, scene.jitter, size));
@@ -404,6 +407,7 @@ fn uniform_of(
             motion.max_px.min(HALF_MAX) as f32,
         ],
         tile: [tile, tiles[0], tiles[1], 0],
+        origin: [origin[0], origin[1], 0, 0],
     }
 }
 
@@ -530,7 +534,7 @@ impl MotionPass {
         let motion = match &scene.velocity {
             Some(m) => m.as_ref(),
             None => {
-                still = crate::still_motion(scene);
+                still = still_motion(scene);
                 &still
             }
         };
@@ -600,7 +604,7 @@ impl MotionPass {
         }
         let pipe = self.target.clone().expect("built above");
         let (draws, instances) = draw_list(device, scene, motion, meshes, skip_elements);
-        let uniform = uniform_of(scene, motion, size, 1, size);
+        let uniform = uniform_of(scene, motion, size, 1, size, [0, 0]);
         let (held, bind) = self.travel.get_or_insert_with(|| {
             let held = Held::new(d, "scene3d.velocity uniform");
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -624,6 +628,7 @@ impl MotionPass {
 
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
     /// from `meshes`; `None` when the scene doesn't blur by velocity.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         device: &Device,
@@ -632,6 +637,7 @@ impl MotionPass {
         linear: &wgpu::TextureView,
         resolved: &(wgpu::Texture, wgpu::TextureView),
         size: [u32; 2],
+        origin: [u32; 2],
     ) -> Option<Frame> {
         // A frame that doesn't blur lets go of the blur's buffers and of the targets its bind
         // groups hold, and compiles nothing.
@@ -649,7 +655,7 @@ impl MotionPass {
         let (draws, instances) = draw_list(device, scene, motion, meshes, false);
         let tile = motion.tile_px.max(1);
         let tiles = [size[0].div_ceil(tile), size[1].div_ceil(tile)];
-        let uniform = uniform_of(scene, motion, size, tile, tiles);
+        let uniform = uniform_of(scene, motion, size, tile, tiles, origin);
         let held = self
             .blur
             .get_or_insert_with(|| Held::new(d, "scene3d.motion uniform"));
@@ -771,6 +777,7 @@ impl MotionPass {
             resolved: resolved.0.clone(),
             tiles,
             size,
+            origin,
         })
     }
 }
@@ -901,13 +908,45 @@ impl Frame {
         end(encoder, q);
         encoder.copy_texture_to_texture(
             self.resolved.as_image_copy(),
-            linear.as_image_copy(),
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d {
+                    x: self.origin[0],
+                    y: self.origin[1],
+                    z: 0,
+                },
+                ..linear.as_image_copy()
+            },
             wgpu::Extent3d {
                 width: self.size[0],
                 height: self.size[1],
                 depth_or_array_layers: 1,
             },
         );
+    }
+}
+
+fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
+    deep_canvas_scene3d::scene::Motion {
+        open: scene.camera.clone(),
+        close: scene.camera.clone(),
+        solids: scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .map(|s| {
+                (
+                    s.id.clone(),
+                    deep_canvas_scene3d::scene::MotionSolid {
+                        open: s.model,
+                        close: s.model,
+                        meshes: None,
+                    },
+                )
+            })
+            .collect(),
+        taps: 2,
+        max_px: f64::MAX,
+        tile_px: 1,
     }
 }
 
@@ -938,7 +977,7 @@ mod tests {
         ] {
             let frames = played(&doc, None, |renderer, scene| {
                 if blur {
-                    scene.motion = Some(std::sync::Arc::new(crate::still_motion(scene)));
+                    scene.motion = Some(std::sync::Arc::new(super::still_motion(scene)));
                 }
                 renderer.core.want.velocity = target;
             });

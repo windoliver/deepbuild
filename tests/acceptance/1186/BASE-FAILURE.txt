@@ -1,0 +1,38 @@
+#1186 acceptance tests at the base 974eb6fc0: INCONCLUSIVE, the base run got no test grant
+
+Machine: Mac17,10 (a reference Mac in crates/deep-show/reference-macs.json), 18 cores, macOS, Node v24.22.0.
+Worktree: ~/dev/claude-worktrees/<job worktree>, detached at 974eb6fc0.
+
+Command, from the checkout's root, both times:
+
+  CARGO_TARGET_DIR=target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH \
+    node scripts/throttle.mjs test --wait <min> -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1186 --no-file-parallelism \
+    --testTimeout=600000 --hookTimeout=3600000
+
+Attempt 1: 2026-12-07T01:58Z, --wait 60, load average 69.67 / 71.60 / 59.40 at the start.
+  Output: INCONCLUSIVE no grant: no test grant came within 60 min
+  Exit 3.
+
+Attempt 2: 2026-12-07T02:09Z, --wait 30, load average 56.67 / 71.33 / 68.33 at the start; 174.60 / 141.23 / 101.69
+when it was read after it ended.
+  Output: INCONCLUSIVE no grant: no test grant came within 30 min
+  Exit 3.
+
+No test file ran, so no test has been seen failing at the base, and no planted twin has been seen refused. This is not a
+pass (AGENTS.md: no grant in the wait means not run). The suite was never run bare.
+
+What ran outside the throttle: `npm ci --offline --ignore-scripts` (the worktree had no node_modules), the type-check
+`node node_modules/typescript/bin/tsc -p tests/acceptance/1186/tsconfig.json` (no errors), `node scripts/public-text.mjs`
+(0 studied names in the change; 2 in open issues #4813 and #4443, main's), and
+`node scripts/repo-rules.mjs` (secrets PASS; its FAIL lines name only tests/acceptance/4759/probe, main's).
+
+Expected failures at the base, from reading the base and not from a run (to be confirmed by the first run with a grant):
+- ac01 to ac07: `crates/deep-show/Cargo.toml` declares no feature `camera-clip`, so `binOf('clip')` fails each test with
+  "deep-show declares no cargo feature camera-clip (README: Builds)": the test camera camera.clip is missing. ac05 (2) also
+  lacks `test-leave-out-camera-backend`; ac05 (3) fails at "declares the feature camera-clip". In ac01 (1) and ac02 (1)
+  the mirror clip is made with ffmpeg first, and ac02 (1) runs the scan's control on the clip before the build is needed.
+- ac08: the default build of deep-show; `device.class@1` holds no hands@1 (test 1), and the unknown plants
+  input_hands_hardware_serial and input_pen_hardware_no_serial are answered bad_input with exit 2, not seal_refused
+  (tests 2 and 3).

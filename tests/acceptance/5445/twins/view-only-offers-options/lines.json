@@ -1,0 +1,12 @@
+{
+  "packages/paseo/index.client.tsx": [
+    {
+      "find": [
+        "          {item.answerable === 'answer'"
+      ],
+      "wrong": [
+        "          {item.options.length > 0"
+      ]
+    }
+  ]
+}

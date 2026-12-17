@@ -1,0 +1,13 @@
+{
+  "scripts/budget-window.mjs": [
+    {
+      "find": [
+        "  if (result.status !== 0) throw Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(result.stderr || result.error?.message || '').trim()}`);"
+      ],
+      "wrong": [
+        "  if (result.status !== 0) throw Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(result.stderr || result.error?.message || '').trim()}`);",
+        "  if (args[1] === 'view') return result.stdout.replace(/###(?=\\s+Acceptance criteria)/g, '####');"
+      ]
+    }
+  ]
+}

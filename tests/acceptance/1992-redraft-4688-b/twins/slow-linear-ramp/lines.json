@@ -1,0 +1,14 @@
+{
+  "crates/deep-scene3d-render/src/fog.wgsl": [
+    {
+      "find": ["        keep = 1.0 - clamp((dist - env.range.x) / (env.range.y - env.range.x), 0.0, 1.0);"],
+      "wrong": [
+        "        var spent = 0.0;",
+        "        for (var i = 0u; i < 512u; i = i + 1u) {",
+        "            spent = spent + sin(dist * 0.001 + f32(i)) * 1e-30;",
+        "        }",
+        "        keep = 1.0 - clamp((dist - env.range.x) / (env.range.y - env.range.x), 0.0, 1.0) + spent;"
+      ]
+    }
+  ]
+}

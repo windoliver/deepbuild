@@ -16,8 +16,8 @@ import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
 import { addedLines, errorShape, leftOpen, limitsIn, openTasks, placeholders, type LeftOpen, type TaskListFacts } from '@deepbuild/gate';
 import { ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { openItemId } from '@deepbuild/verdicts';
-import { parsePrUrl } from './forge.js';
-import type { Answer, Fetch, Graphql } from './github-source.js';
+import { parsePrUrl } from './pr-links.js';
+import type { Answer, Fetch, Graphql } from './issue-source.js';
 import type { Plant } from './plant.js';
 
 type Obj = Record<string, unknown>;

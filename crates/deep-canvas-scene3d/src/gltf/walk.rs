@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use serde_json::{json, Value};
 
 use super::{
-    accessor_in, bad, buffer, import_ids, listed, lobe_map, lobe_params, local, mul, primitive,
-    probe, reads, topology, trs, wrap_name, Fault, Imported, ImportedMaterial, LobeMap, Node,
-    Primitive, LOBES, READ,
+    accessor_in, bad, buffer, data_uri, import_ids, listed, lobe_map, lobe_params, local, mul,
+    primitive, probe, reads, topology, trs, wrap_name, Fault, Imported, ImportedMaterial, LobeMap,
+    Node, Primitive, Rows, LOBES, READ,
 };
 
 pub(super) fn import_from(
@@ -18,8 +18,7 @@ pub(super) fn import_from(
     let list = |k: &str| {
         doc.get(k)
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
+            .map_or(&[][..], Vec::as_slice)
     };
     let external = |uri: &str| -> Result<Vec<u8>, Fault> {
         read(&format!("{sha}/{uri}"))
@@ -29,7 +28,8 @@ pub(super) fn import_from(
     for b in list("buffers") {
         ext.push(match b.get("uri").and_then(Value::as_str) {
             Some(uri) if !uri.starts_with("data:") => Some(external(uri)?),
-            _ => None,
+            Some(uri) => data_uri(uri),
+            None => None,
         });
     }
     let view_bytes = |i: usize| -> Result<Vec<u8>, Fault> {
@@ -336,7 +336,7 @@ fn instance_rows(
     if probe::planted("instancing_ignored") {
         return Ok(Vec::new());
     }
-    let column = |k: &str, width: usize| -> Result<Option<Vec<Vec<f64>>>, Fault> {
+    let column = |k: &str, width: usize| -> Result<Option<Rows>, Fault> {
         match attrs.get(k).and_then(Value::as_u64) {
             Some(a) => accessor_in(doc, bin, ext, a as usize, width).map(Some),
             None => Ok(None),
@@ -347,7 +347,7 @@ fn instance_rows(
         column("ROTATION", 4)?,
         column("SCALE", 3)?,
     );
-    let counts: BTreeSet<usize> = [&t, &r, &s].into_iter().flatten().map(Vec::len).collect();
+    let counts: BTreeSet<usize> = [&t, &r, &s].into_iter().flatten().map(Rows::len).collect();
     if counts.len() > 1 {
         return Err(bad(&format!(
             "node {i}'s EXT_mesh_gpu_instancing accessors of {counts:?} rows, not one count"

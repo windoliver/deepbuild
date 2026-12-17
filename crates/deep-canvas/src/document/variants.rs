@@ -89,6 +89,53 @@ pub fn applied(doc: &Value, picked: &BTreeMap<String, String>) -> Value {
     out
 }
 
+pub fn bind_toggle(doc: &mut Value, control: &Value, on: bool) {
+    let pick = |k: &str| {
+        control[k]
+            .as_array()
+            .and_then(|a| a.get(usize::from(on)))
+            .cloned()
+    };
+    let value = pick("range")
+        .or_else(|| pick("options"))
+        .unwrap_or(json!(on));
+    for path in control["binds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        set_path(doc, path, value.clone());
+    }
+}
+
+pub fn toggles_at(form: &Value, t: i64) -> BTreeMap<String, bool> {
+    let entries = form.get("track").and_then(Value::as_array);
+    let mut out = BTreeMap::new();
+    for (id, c) in form
+        .get("controls")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        if c.get("kind").and_then(Value::as_str) != Some("toggle") || c.get("binds").is_none() {
+            continue;
+        }
+        let entry = (c.get("class").and_then(Value::as_str) != Some("view"))
+            .then(|| {
+                entries?.iter().rfind(|e| {
+                    e["control"] == id.as_str() && e["t"].as_i64().is_some_and(|et| et <= t)
+                })
+            })
+            .flatten();
+        let on = entry.map(|e| &e["value"]).or_else(|| c.get("default"));
+        if let Some(on) = on.and_then(Value::as_bool) {
+            out.insert(id.clone(), on);
+        }
+    }
+    out
+}
+
 pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
     let entries = form.get("track").and_then(Value::as_array);
     let mut out = BTreeMap::new();
@@ -239,12 +286,12 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         };
         if let Some(set) = c.get("variant") {
-            if c["kind"].as_str() != Some("choice") {
+            if !matches!(c["kind"].as_str(), Some("choice" | "stages")) {
                 bad(
                     "out_of_range",
                     "variant",
                     set.clone(),
-                    "only a choice picks a variant",
+                    "only a choice or stages picks a variant",
                 );
             } else if !set
                 .as_str()
@@ -346,6 +393,16 @@ mod tests {
         assert!(
             paths.contains(&"out_of_range controls/other/variant".to_string()),
             "{paths:?}"
+        );
+        let mut staged = doc();
+        staged["controls"]["pick"] = json!({"kind": "stages", "variant": "color", "role": "radiogroup",
+            "stages": {"red": {"label": "Red"}, "blue": {"label": "Blue"}}});
+        let mut stages_pick = Vec::new();
+        check(&staged, &mut stages_pick);
+        assert!(
+            stages_pick.is_empty(),
+            "{:?}",
+            stages_pick.iter().map(|i| &i.path).collect::<Vec<_>>()
         );
         let mut clean = Vec::new();
         check(&doc(), &mut clean);

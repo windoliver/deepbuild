@@ -28,8 +28,9 @@ const LIVE_QUOTA: shared::Quota = shared::Quota {
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
 /// otherwise evaluate every earlier page again on each new one. A render-back is one (#3262): it
 /// mints no revision and writes nothing but its snapshot, by hash.
-const READS: [&str; 9] = [
+const READS: [&str; 11] = [
     "deep_kinds",
+    "scope",
     "cells",
     "cell",
     "updates",
@@ -38,6 +39,7 @@ const READS: [&str; 9] = [
     "revisions",
     "deep_query",
     "render_back",
+    "live_run",
 ];
 
 struct CanvasSide {
@@ -53,10 +55,12 @@ struct CanvasSide {
     /// newest whole and each older one as a reverse delta, rebuilt only by a hub that plays them.
     calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
-    played: i64,
+    clock: i64,
+    lag: i64,
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
     shown_at: BTreeMap<String, Shown>,
+    answered_layers: hub::presented::AnsweredLayers,
     again: BTreeSet<String>,
     reread: bool,
     beside_world: Option<Arc<World>>,
@@ -418,10 +422,12 @@ impl CanvasSide {
             record: Default::default(),
             recorded: Default::default(),
             calls: Default::default(),
-            played: 0,
+            clock: 0,
+            lag: 0,
             sessions_held: Map::new(),
             bound: BTreeMap::new(),
             shown_at: BTreeMap::new(),
+            answered_layers: Default::default(),
             again: BTreeSet::new(),
             reread: false,
             beside_world: None,
@@ -564,15 +570,25 @@ impl CanvasSide {
         }
     }
 
-    /// Stamps a call with the time it is played at, one spacing after the call before it.
-    fn timed(&self, call: &mut Map<String, Value>) {
+    /// Stamps a call with its time, one spacing after the call before it, and gives what its own time gained.
+    fn timed(&mut self, call: &mut Map<String, Value>) -> i64 {
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
         // deep_query's `at` is the times it reads, geometry's and fn's what they read at (#1718).
         let key = match ["deep_query", "geometry", "fn", "deep_kinds"].contains(&name) {
             true => "arrives",
             false => "at",
         };
-        call.insert(key.into(), json!((self.played + 1) * CANVAS_SPACING));
+        let framed = ["input", "scope", "pointer_lock"].contains(&name);
+        let own = call.get("at").and_then(Value::as_i64).filter(|_| framed);
+        self.clock = match own {
+            Some(own) => {
+                self.lag = self.lag.max(self.clock + 1 - own);
+                own + self.lag
+            }
+            None => self.clock + CANVAS_SPACING,
+        };
+        call.insert(key.into(), json!(self.clock));
+        own.map_or(0, |_| self.lag)
     }
 
     /// A line answered here (the world, a line that can't be read), or the call it holds. A world
@@ -717,11 +733,12 @@ impl CanvasSide {
         if call.get("call").and_then(Value::as_str) == Some("presented") {
             let doc = call.get("doc").and_then(Value::as_str);
             let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
+            let presented = presented.map(|p| self.answered_layers.only_changed(p));
             let held = self.calls.count();
             let answer = json!({"ok": true, "reply": {}, "presented": presented, "held": held, "played": replayed});
             return (begin(false), Turn::Answer(answer));
         }
-        self.timed(&mut call);
+        let moved_on = self.timed(&mut call);
         let Some(parsed) = crate::call(&call) else {
             let bad = json!({"ok": false, "code": "bad_input", "played": replayed});
             return (begin(false), Turn::Answer(bad));
@@ -738,10 +755,15 @@ impl CanvasSide {
                 Call::Patch(_) | Call::RenderBack { .. } | Call::Revisions(_)
             );
         let ran = begin(!beside || out.is_some());
-        self.played += 1;
-        let at = self.played * CANVAS_SPACING;
+        let at = self.clock;
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
-        let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
+        let session = call
+            .get("session")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
+        let read = READS.contains(&name)
+            || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
             self.keep(call);
@@ -783,8 +805,13 @@ impl CanvasSide {
             call if drawn.is_some() => hub::Played::Answered(hub.call(call)),
             call => hub.reply_or_back(call),
         };
+        let mut reply = reply;
+        if let (Call::Input { panel, .. }, hub::Played::Answered(answered)) = (&parsed, &mut reply)
+        {
+            hub.present_entries(panel, answered, session.as_deref(), scale);
+        }
         query::set_room(None);
-        let reply = match reply {
+        let mut reply = match reply {
             hub::Played::Answered(reply) => reply,
             hub::Played::Drawing(back) => {
                 return (
@@ -793,6 +820,9 @@ impl CanvasSide {
                 );
             }
         };
+        if let Some(Value::Number(moves)) = reply.pointer_mut("/state/camera/moves_at") {
+            *moves = (moves.as_i64().unwrap_or_default() - moved_on).into();
+        }
         if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {
             if show.claim.is_none() && reply["outcome"] == "presented" {
                 let has = |i: fn(&hub::Include) -> bool| show.include.iter().any(i);
@@ -840,7 +870,7 @@ impl CanvasSide {
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
     fn answer(
-        &self,
+        &mut self,
         hub: &hub::Hub,
         reply: Value,
         doc: Option<&str>,
@@ -860,6 +890,7 @@ impl CanvasSide {
             }
             _ => None,
         };
+        let presented = presented.map(|p| self.answered_layers.only_changed(p));
         let held = self.calls.count();
         json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
     }
@@ -937,6 +968,7 @@ impl hub::Hub<'_> {
             loads: BTreeMap::new(),
             compares: self.compares,
             layer_pictures: self.layer_pictures,
+            programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,

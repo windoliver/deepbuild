@@ -41,6 +41,7 @@ struct Params {
     band_at: [f32; 4],
     band: [f32; 4],
     bokeh: [f32; 4],
+    origin: [i32; 4],
 }
 }
 
@@ -64,6 +65,7 @@ pub struct Dofer {
     sized: Option<Sized>,
     /// The wrong programs the last frame's prepare was given.
     planted: Planted,
+    origin: [u32; 2],
 }
 
 impl Dofer {
@@ -171,6 +173,7 @@ impl Dofer {
             written: Written::default(),
             sized: None,
             planted: Planted::default(),
+            origin: [0, 0],
         }
     }
 
@@ -187,6 +190,7 @@ impl Dofer {
 
     /// This frame's parameters: `dof` through `camera` on a frame of `size`, with the output's
     /// `exposure` scale saying what counts as a bright point.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         device: &Device,
@@ -195,8 +199,10 @@ impl Dofer {
         size: [u32; 2],
         exposure: f64,
         planted: Planted,
+        origin: [u32; 2],
     ) {
         self.planted = planted;
+        self.origin = origin;
         let [w, h] = [size[0] as f32, size[1] as f32];
         // The CoC is in px of the scene's frame; the targets may draw at another size.
         let scale = f64::from(size[0]) / camera.size[0].max(1.0);
@@ -237,6 +243,7 @@ impl Dofer {
                 exposure as f32,
                 size[0].div_ceil(TILE) as f32,
             ],
+            origin: [origin[0] as i32, origin[1] as i32, 0, 0],
         };
         deep_gpu::alloc::outside(|| {
             device
@@ -382,12 +389,17 @@ impl Dofer {
             depth_or_array_layers: 1,
         };
         let early = self.planted.reads_shared_before_write;
+        let [x, y] = self.origin;
         Box::new(move |encoder| {
             encoder.clear_buffer(&scattered, 0, None);
             // Each pass is timed under DOF_PASS; the profiler sums them by label.
             for (k, (pipe, bind)) in pipes.iter().zip(&binds).enumerate() {
                 if early && k == 3 {
-                    let (from, to) = (resolved.as_image_copy(), linear_texture.as_image_copy());
+                    let to = wgpu::TexelCopyTextureInfo {
+                        origin: wgpu::Origin3d { x, y, z: 0 },
+                        ..linear_texture.as_image_copy()
+                    };
+                    let from = resolved.as_image_copy();
                     encoder.copy_texture_to_texture(from, to, extent);
                 }
                 let query = profiler
@@ -411,7 +423,11 @@ impl Dofer {
                 }
             }
             if !early {
-                let (from, to) = (resolved.as_image_copy(), linear_texture.as_image_copy());
+                let to = wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    ..linear_texture.as_image_copy()
+                };
+                let from = resolved.as_image_copy();
                 encoder.copy_texture_to_texture(from, to, extent);
             }
         })

@@ -324,6 +324,13 @@ impl Record {
             .map(|w| (w.form.clone(), w.baked().to_json()))
             .collect()
     }
+
+    pub fn arrays_view_at(&self, piece: &Piece, k: i64) -> Map<String, Value> {
+        read::written_at(self, piece, k)
+            .into_iter()
+            .map(|(form, baked)| (form, baked.to_json()))
+            .collect()
+    }
 }
 
 /// #2035: the runs `[start, end)` of the true elements of `marks`, ascending.

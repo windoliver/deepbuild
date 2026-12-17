@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/probe.rs": [
+    {
+      "find": [
+        "    let admitted = unread_required(&doc).filter(|_| planted(\"admits_required_extension\"));"
+      ],
+      "wrong": [
+        "    let admitted = unread_required(&doc);"
+      ]
+    }
+  ]
+}

@@ -36,6 +36,9 @@ mod drawn;
 mod increased;
 mod lit;
 mod pairs;
+mod palette;
+mod refusal;
+mod unguarded;
 
 pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
 use color::{delta, encode, lab, luminance, ratio};
@@ -43,6 +46,7 @@ use increased::increased;
 pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
 pub use pairs::status_pairs;
+pub use unguarded::unguarded;
 
 use std::collections::BTreeMap;
 
@@ -252,15 +256,6 @@ pub struct Look {
     pub increased: Option<Increased>,
 }
 
-impl Look {
-    pub fn palette(&self, theme: &str) -> &Palette {
-        match theme {
-            "dark" => &self.dark,
-            _ => &self.light,
-        }
-    }
-}
-
 pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
     match doc.get("look").and_then(|l| l.get("theme")) {
         Some(Value::String(t)) if t == "dark" => "dark",
@@ -456,10 +451,10 @@ impl Refusal {
     pub fn to_json(&self) -> Value {
         match self {
             Refusal::GlyphShared(pair) => {
-                json!({"ok": false, "code": "status_glyph_shared", "pair": pair})
+                json!({"ok": false, "code": self.code(), "pair": pair})
             }
             Refusal::MarkShared { pair, share } => json!({
-                "ok": false, "code": "status_mark_shared", "pair": pair, "share": share,
+                "ok": false, "code": self.code(), "pair": pair, "share": share,
                 "message": format!(
                     "the status marks of {} and {} can't be told apart with color off: only one covers {:.1}% of what either covers, under {}%",
                     pair[0], pair[1], share * 100.0, TOLD_APART * 100.0
@@ -471,11 +466,11 @@ impl Refusal {
                 state,
                 distance,
             } => json!({
-                "ok": false, "code": "status_distance", "theme": theme, "role": role, "state": state,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "state": state,
                 "distance": distance,
             }),
             Refusal::NotInk { theme, role } => {
-                json!({"ok": false, "code": "chrome_not_ink", "theme": theme, "role": role})
+                json!({"ok": false, "code": self.code(), "theme": theme, "role": role})
             }
             Refusal::InkContrast {
                 theme,
@@ -483,13 +478,13 @@ impl Refusal {
                 on,
                 ratio,
             } => json!({
-                "ok": false, "code": "ink_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "on": on, "ratio": ratio,
             }),
             Refusal::FocusContrast { theme, on, ratio } => json!({
-                "ok": false, "code": "focus_contrast", "theme": theme, "role": "focus", "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": "focus", "on": on, "ratio": ratio,
             }),
             Refusal::AccentContrast { theme, on, ratio } => json!({
-                "ok": false, "code": "accent_contrast", "theme": theme, "role": "accent", "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": "accent", "on": on, "ratio": ratio,
             }),
             Refusal::IncreasedContrast {
                 theme,
@@ -497,30 +492,30 @@ impl Refusal {
                 on,
                 ratio,
             } => json!({
-                "ok": false, "code": "increased_contrast", "theme": theme, "role": role, "on": on, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "on": on, "ratio": ratio,
             }),
             Refusal::StatusPair {
                 theme,
                 pair,
                 distance,
             } => json!({
-                "ok": false, "code": "status_pair_distance", "theme": theme, "pair": pair, "distance": distance,
+                "ok": false, "code": self.code(), "theme": theme, "pair": pair, "distance": distance,
             }),
             Refusal::TerminalContrast { theme, role, ratio } => json!({
-                "ok": false, "code": "terminal_contrast", "theme": theme, "role": role, "ratio": ratio,
+                "ok": false, "code": self.code(), "theme": theme, "role": role, "ratio": ratio,
             }),
             Refusal::Contrast {
                 theme,
                 state,
                 against,
             } => json!({
-                "ok": false, "code": "status_contrast", "theme": theme, "state": state, "against": against,
+                "ok": false, "code": self.code(), "theme": theme, "state": state, "against": against,
             }),
-            Refusal::Font(font) => json!({"ok": false, "code": "font_unshippable", "font": font}),
-            Refusal::Bad(path) => json!({"ok": false, "code": "bad_look", "path": path}),
-            Refusal::Range(path) => json!({"ok": false, "code": "out_of_range", "path": path}),
+            Refusal::Font(font) => json!({"ok": false, "code": self.code(), "font": font}),
+            Refusal::Bad(path) => json!({"ok": false, "code": self.code(), "path": path}),
+            Refusal::Range(path) => json!({"ok": false, "code": self.code(), "path": path}),
             Refusal::LitFixedRole(role) => {
-                json!({"ok": false, "code": "lit_fixed_role", "role": role})
+                json!({"ok": false, "code": self.code(), "role": role})
             }
         }
     }
@@ -1132,6 +1127,19 @@ pub fn resolve(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
     resolve_in(def, bundled, Distance::Everywhere)
 }
 
+fn drawn_fields(def: &Map<String, Value>) -> Result<(), Refusal> {
+    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
+    let mut drawn = Value::Object(def.clone());
+    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
+    match &drawn {
+        Value::Object(drawn) => deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
+            "out_of_range" => Refusal::Range(r.path),
+            _ => Refusal::Bad(r.path),
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// [`resolve`], with the status distance held `where` the look is shown (#417).
 pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, Refusal> {
     let Value::Object(def) = def else {
@@ -1140,15 +1148,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
     if def.get("legend").is_some_and(|l| l != "auto") {
         return Err(Refusal::Bad("legend".into()));
     }
-    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
-    let mut drawn = Value::Object(def.clone());
-    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
-    if let Value::Object(drawn) = &drawn {
-        deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
-            "out_of_range" => Refusal::Range(r.path),
-            _ => Refusal::Bad(r.path),
-        })?;
-    }
+    drawn_fields(def)?;
     let status = status_map(def)?;
     lit::lit(def)?;
     let fonts = fonts(def, bundled)?;
@@ -1286,14 +1286,25 @@ pub fn light_roles(def: &Value, bundled: &[&str]) -> Result<Palette, Refusal> {
         return Err(Refusal::Bad(String::new()));
     };
     fonts(def, bundled)?;
-    let (light, ..) = theme(def, "light")?;
+    let (light, alpha, ..) = theme(def, "light")?;
     for role in ["ground", "ink"] {
         if !light.contains_key(role) {
             return Err(Refusal::Bad(format!("roles/{role}")));
         }
     }
-    Ok(light)
+    Ok(over_ground(&light, &alpha))
 }
+
+pub fn light_type(def: &Value, bundled: &[&str]) -> Result<Type, Refusal> {
+    let Value::Object(def) = def else {
+        return Err(Refusal::Bad(String::new()));
+    };
+    let fonts = fonts(def, bundled)?;
+    let (.., font_roles) = theme(def, "light")?;
+    type_of(def, &fonts, &font_roles)
+}
+
+pub use palette::over_ground;
 
 /// The first role of `look` within the status distance of a status color (`min`, or the look's
 /// own): an opaque role but the ground, which sits behind them, or a role at an alpha over the
@@ -1332,7 +1343,7 @@ pub fn clash_of(look: &Look, min: Option<f64>) -> Option<Refusal> {
     }
     None
 }
-/// The chrome's half of the guard for one theme (#882): a role at an alpha is the one ink's color,
+/// The chrome's half of the guard for one theme (#882): where status shows, a role at an alpha is the one ink's color,
 /// and keeps the status distance (`status`, where it holds) over the ground and the raised ground; each ink tier keeps its
 /// contrast floor on the ground, the raised ground and hover over either. A look without chrome
 /// roles or a focus ring has nothing here to hold.
@@ -1348,7 +1359,7 @@ fn chrome(
     let raised = palette.get("raised").copied().unwrap_or(ground);
     let color = |role: &str| role_color(palette, alpha, role);
     for (role, c) in alpha {
-        if c[..3] != ink {
+        if status.is_some() && c[..3] != ink {
             return Err(Refusal::NotInk {
                 theme,
                 role: role.clone(),

@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "id": "arrange-3807",
+  "profile": "scene",
+  "title": "A crate arranged on a floor",
+  "description": "A crate arranged on a floor: a #3807 acceptance fixture for the app's view count.",
+  "size": [
+    320,
+    240
+  ],
+  "camera": "cam",
+  "seed": 3807,
+  "transport": {
+    "span": "2s"
+  },
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "motion": "^1"
+    }
+  },
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a0"
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "name": "cam",
+      "order": "a000",
+      "layer": "main",
+      "kind": "camera@1",
+      "params": {
+        "projection": "perspective",
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "orbit": {
+          "azimuth": 25,
+          "elevation": 20,
+          "distance": 7
+        },
+        "fov": 40,
+        "near": 0.1,
+        "far": 100
+      }
+    },
+    "sky": {
+      "id": "sky",
+      "name": "sky",
+      "order": "a001",
+      "layer": "main",
+      "kind": "sky@1",
+      "params": {
+        "top": [
+          0.3,
+          0.35,
+          0.45,
+          1
+        ],
+        "low": [
+          0.5,
+          0.55,
+          0.6,
+          1
+        ],
+        "ambient_top": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "ambient_low": [
+          0.2,
+          0.2,
+          0.2
+        ]
+      }
+    },
+    "sun": {
+      "id": "sun",
+      "name": "sun",
+      "order": "a002",
+      "layer": "main",
+      "kind": "light.sun@1",
+      "params": {
+        "illuminance": 3,
+        "color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "at": {
+        "rot": [
+          -40,
+          25,
+          0
+        ]
+      }
+    },
+    "floor": {
+      "id": "floor",
+      "name": "floor",
+      "order": "a003",
+      "layer": "main",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          4,
+          0.1,
+          3
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          -0.05,
+          0
+        ]
+      }
+    },
+    "crate": {
+      "id": "crate",
+      "name": "crate",
+      "order": "a004",
+      "layer": "main",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          0.8,
+          0.8,
+          0.8
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.4,
+          0.4,
+          0.2
+        ]
+      }
+    },
+    "arrangement": {
+      "id": "arrangement",
+      "name": "arrangement",
+      "order": "a005",
+      "layer": "main",
+      "kind": "arrange@1",
+      "params": {
+        "items": [
+          "crate"
+        ],
+        "relations": [
+          {
+            "a": "crate",
+            "rel": "on",
+            "b": "floor"
+          }
+        ]
+      }
+    }
+  }
+}

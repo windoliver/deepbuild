@@ -111,7 +111,7 @@ fn try_connect(out: &mut File, op: &str, target: &str) {
         let bytes = target.as_bytes();
         let n = bytes.len().min(a.sun_path.len() - 1);
         unsafe {
-            ptr::copy_nonoverlapping(bytes.as_ptr(), a.sun_path.as_mut_ptr() as *mut u8, n);
+            ptr::copy_nonoverlapping(bytes.as_ptr(), a.sun_path.as_mut_ptr().cast::<u8>(), n);
             libc::connect(
                 fd,
                 &a as *const _ as *const libc::sockaddr,

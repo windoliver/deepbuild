@@ -425,6 +425,11 @@ fn of_building(kind: &str) -> Option<Spec> {
                     json!("right"),
                 ),
                 ranged(
+                    p("risers", "u16", "", json!(0), G, json!(0), json!(15)),
+                    0.0,
+                    1000.0,
+                ),
+                ranged(
                     p("split", "u16", "", json!(0), G, json!(0), json!(6)),
                     0.0,
                     1000.0,
@@ -545,6 +550,47 @@ fn of_building(kind: &str) -> Option<Spec> {
                 "it": item("arch.guard_rail@1", json!({"around": "deck"})),
             })),
         },
+        "plan.sheet@1" => {
+            let (a, b) = ("aa".repeat(32), "bb".repeat(32));
+            Spec {
+                kind: "plan.sheet@1",
+                module: "building",
+                params: vec![
+                    p("image", "sha256", "", Value::Null, G, json!(a), json!(b)),
+                    p(
+                        "license",
+                        "{id: text, terms?, shareable?, credit?}",
+                        "",
+                        Value::Null,
+                        S,
+                        json!({"id": "CC0-1.0"}),
+                        json!({"id": "CC-BY-4.0"}),
+                    ),
+                    p(
+                        "calibrate",
+                        "{a: [px, px], b: [px, px], length: m} | {bar: [[px, px], [px, px]], length: m}",
+                        "",
+                        Value::Null,
+                        G,
+                        json!({"a": [0, 0], "b": [590.551, 0], "length": 5}),
+                        json!({"bar": [[0, 0], [590.551, 0]], "length": 5}),
+                    ),
+                    p("origin", "[px, px]", "px", json!([0, 0]), G, json!([0, 0]), json!([100, 100])),
+                    p("level", "level ID", "", Value::Null, G, json!("l1"), json!("l2")),
+                    ranged(
+                        p("ink_below", "0..1", "", json!(0.5), G, json!(0.5), json!(0.4)),
+                        0.0,
+                        1.0,
+                    ),
+                ],
+                reads: Some(&["refs"]),
+                fixture: json!({
+                    "l1": item("arch.level@1", json!({"elevation": 0, "height": 2.7})),
+                    "l2": item("arch.level@1", json!({"elevation": 3, "height": 2.7})),
+                    "it": item("plan.sheet@1", json!({"image": a, "calibrate": {"a": [0, 0], "b": [590.551, 0], "length": 5}, "level": "l1"})),
+                }),
+            }
+        }
         _ => return None,
     })
 }
@@ -603,4 +649,5 @@ pub fn of(kind: &str) -> Option<Spec> {
         .or_else(|| (kind == crate::inset::KIND).then(crate::inset::schema))
         .or_else(|| (kind == crate::bars::KIND).then(crate::bars::spec))
         .or_else(|| (kind == crate::volume::KIND).then(crate::volume::schema))
+        .or_else(|| (kind == "fixture.world@1").then(crate::fixtures::world_spec))
 }

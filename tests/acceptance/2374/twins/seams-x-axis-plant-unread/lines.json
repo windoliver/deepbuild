@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/seams.mjs": [
+    {
+      "find": [
+        "  const axes = SEAMS_PLANT === 'seams_x_axis_only' ? ['x'] : wrap === 'both' ? ['x', 'y'] : [wrap];"
+      ],
+      "wrong": [
+        "  const axes = wrap === 'both' ? ['x', 'y'] : [wrap];"
+      ]
+    }
+  ]
+}

@@ -51,6 +51,11 @@ describe('the lint refuses schemas the validator or a generator cannot serve', (
     expect(problemsOf(record({ a: { type: ['string', 'null'], enum: ['x'] } as unknown as Schema })).length).toBeGreaterThan(0);
   });
 
+  it('a uniqueItems that is no boolean, beside an array that takes uniqueItems', () => {
+    expect(problemsOf(record({ a: { type: 'array', items: { type: 'string' }, uniqueItems: true } }))).toEqual([]);
+    expect(problemsOf(record({ a: { type: 'array', items: { type: 'string' }, uniqueItems: 1 } as unknown as Schema }))).toEqual([expect.objectContaining({ path: '/properties/a/uniqueItems', reason: 'uniqueItems must be a boolean' })]);
+  });
+
   it('an exclusive bound that is no number, beside a number and an integer that take exclusive bounds', () => {
     expect(problemsOf(record({ a: { type: 'number', exclusiveMinimum: 0 }, b: { type: 'integer', exclusiveMaximum: 10 } }))).toEqual([]);
     expect(problemsOf(record({ a: { type: 'number', exclusiveMinimum: '0' } as unknown as Schema }))).toEqual([expect.objectContaining({ path: '/properties/a/exclusiveMinimum', reason: 'exclusiveMinimum must be a number' })]);

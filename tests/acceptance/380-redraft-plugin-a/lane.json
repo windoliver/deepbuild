@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file draws the plug-in's window and its described scene on Metal and builds deep-gpu" }

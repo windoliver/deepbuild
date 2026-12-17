@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A slab in a stage's shot",
+  "description": "A red slab and a green post in a group under a blue sky, still, seen through the shot the default stage names, after an opening shot on the timeline, with a 2D text off the frame and a hidden overlay text: a #5826 acceptance fixture for shots that name the document's camera beside 2D items.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "8s" },
+  "requires": { "modules": { "scene3d": "^1", "motion": "^1" } },
+  "controls": {
+    "beat": {
+      "kind": "stages", "class": "document", "label": "Beat", "role": "radiogroup", "default": "close",
+      "stages": { "wide": { "label": "Wide" }, "close": { "label": "Close", "shot": "close" } }
+    }
+  },
+  "shots": {
+    "opening": {
+      "camera": "cam", "start": "0s", "end": "2s", "move": "hold",
+      "target": [0, 0, 0], "orbit": { "azimuth": -60, "elevation": 15, "distance": 28 }
+    },
+    "close": {
+      "camera": "cam", "move": "hold",
+      "target": [0, 0, 0], "orbit": { "azimuth": 35, "elevation": 30, "distance": 20 }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "target": [0, 0, 0], "orbit": { "azimuth": -40, "elevation": 10, "distance": 30 }, "fov": 30, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.05, 0.1, 0.4, 1], "low": [0.05, 0.1, 0.4, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "red": {
+      "id": "red", "name": "red", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [0.8, 0.05, 0.05, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "green": {
+      "id": "green", "name": "green", "order": "a003", "kind": "material@1",
+      "params": { "base_color": [0.1, 0.7, 0.2, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "scene": {
+      "id": "scene", "name": "scene", "order": "a004", "kind": "group@1",
+      "params": {}, "at": { "pos": [0, 0, 0] }
+    },
+    "slab": {
+      "id": "slab", "name": "slab", "order": "a005", "kind": "mark.box@1",
+      "params": { "size": [8, 1, 4] }, "at": { "pos": [0, -1, 0] }, "material": "red", "parent": "scene"
+    },
+    "post": {
+      "id": "post", "name": "post", "order": "a006", "kind": "mark.box@1",
+      "params": { "size": [1, 3, 1] }, "at": { "pos": [3, 1, 1] }, "material": "green", "parent": "scene"
+    },
+    "note": {
+      "id": "note", "name": "note", "order": "a007", "kind": "text@1",
+      "params": { "text": "Stage", "at": [-400, -400], "size": 16, "font": "body", "paint": { "fill": { "role": "ink" } } }
+    },
+    "caption": {
+      "id": "caption", "name": "caption", "order": "a008", "kind": "overlay.text@1",
+      "params": { "role": "ink", "template": "Close.", "anchor": "s", "margin": 16, "max_width": 280, "show": false, "size": 16 }
+    }
+  }
+}

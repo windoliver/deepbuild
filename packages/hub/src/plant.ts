@@ -170,6 +170,7 @@ export type Plant =
   | 'line-at-stop'
   // #1014's: the record's turn walk takes a subagent's stop as a turn end.
   | 'turn-closes-at-child-stop'
+  | 'replay-keeps-best-repeat' | 'rollback-deletes-events'
   | 'commit-each'
   // #67's: a workspace verdict's key of only the commit, document revisions, check digests, environment and tools.
   | 'state-left-out-of-key'
@@ -340,7 +341,12 @@ export type Plant =
   | 'job-speech-tools-enum'
   | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
   | 'gen-rig-unchecked' | 'gen-rotates-vertices' | 'gen-forward-unchecked' | 'gen-whole-map' | 'gen-polls-fast'
+  | 'gen-keeps-changed-prompt' | 'gen-asks-per-candidate'
   | 'images-placeholder-on-down' | 'images-stores-any' | 'images-unbounded'
+  | 'live-ask-waits' | 'live-replay-calls' | 'live-slots-unchecked' | 'live-no-reuse' | 'live-no-rate' | 'live-replay-draws-missing' | 'live-app-ask-waits' | 'live-app-keeps-fallback'
+  | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'
+  | 'key-always-magenta' | 'key-magenta-or-green' | 'key-magenta-reads-red-only' | 'key-clash-asks-magenta' | 'key-named-recorded-auto' | 'key-read-slow'
+  | 'clip-crops-to-bounds' | 'clip-keys-asked' | 'clip-readings-skipped' | 'clip-pixel-unread' | 'clip-keeps-sound' | 'clip-key-slow' | 'drawing-still-slow'
   // #1942's: a host link that drops every connection to a host when one stalls, and one that sends an unknown start again.
   | 'host-link-drops-every-connection' | 'host-link-resends-on-reconnect'
   // #1946's: a sudo rule that names only the script's path, a Remove it that undoes every change as root, and one that
@@ -402,7 +408,14 @@ export type Plant =
   | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only'
   | 'deep-show-rasterizes-each-drawn'
-  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs';
+  | 'hub-process-open-to-runs' | 'restart-token-open-to-runs'
+  | 'drawing_unsnapped' | 'snap_block_top_left' | 'snap_without_support' | 'snap_ties_by_visit_order'
+  | 'reduce_cell_mean' | 'reduce_cell_center' | 'lone_changes_every_one' | 'outline_across_corners' | 'grid_refusal_kept_as_flat' | 'reduce_without_floor'
+  | 'reduce_each_frame_alone'
+  | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
+  | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
+  | 'beside-reads-on-ruler-lines'
+  | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -455,6 +468,7 @@ const PLANTS: readonly string[] = [
   'new-run-is-evidence', 'counts-waiting-stops',
   'line-at-stop',
   'turn-closes-at-child-stop',
+  'replay-keeps-best-repeat', 'rollback-deletes-events',
   'commit-each',
   'state-left-out-of-key',
   'app-note-unrecorded', 'app-note-as-person',
@@ -536,7 +550,12 @@ const PLANTS: readonly string[] = [
   'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
+  'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
   'images-placeholder-on-down', 'images-stores-any', 'images-unbounded',
+  'live-ask-waits', 'live-replay-calls', 'live-slots-unchecked', 'live-no-reuse', 'live-no-rate', 'live-replay-draws-missing', 'live-app-ask-waits', 'live-app-keeps-fallback',
+  'live-shows-then-checks', 'live-cap-hosted-only', 'live-license-unchecked', 'live-first-release-keeps',
+  'key-always-magenta', 'key-magenta-or-green', 'key-magenta-reads-red-only', 'key-clash-asks-magenta', 'key-named-recorded-auto', 'key-read-slow',
+  'clip-crops-to-bounds', 'clip-keys-asked', 'clip-readings-skipped', 'clip-pixel-unread', 'clip-keeps-sound', 'clip-key-slow', 'drawing-still-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
@@ -569,12 +588,27 @@ const PLANTS: readonly string[] = [
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
   'deep-show-rasterizes-each-drawn',
   'hub-process-open-to-runs', 'restart-token-open-to-runs',
+  'drawing_unsnapped', 'snap_block_top_left', 'snap_without_support', 'snap_ties_by_visit_order',
+  'reduce_cell_mean', 'reduce_cell_center', 'lone_changes_every_one', 'outline_across_corners', 'grid_refusal_kept_as_flat', 'reduce_without_floor',
+  'reduce_each_frame_alone',
+  'snap_each_frame_alone', 'hold_while_second_nearest', 'hold_starts_cold',
+  'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
+  'beside-reads-on-ruler-lines',
+  'program-status-claims', 'program-status-verdicts', 'program-status-passes', 'status-done-claims', 'status-done-passes',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
   if (!PLANTS.includes(value)) throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
   return value as Plant;
 }
+
+const plantedStatuses = (text: string | undefined): string[] => [...(text ?? '').matchAll(/\u001b\]7501;(?:[^\u0007\u001b]*:)?state=([a-z]+)/g)].map((m) => m[1]!);
+export const plantedStatusClaim = <C extends { changed?: boolean }>(plant: string | undefined, said: string | undefined, count: C): C =>
+  (plant === 'program-status-claims' || plant === 'status-done-claims') && plantedStatuses(said).includes('done') ? { ...count, changed: true } : count;
+export const plantedStatusVerdict = <V extends { outcome: string }>(v: V, plant: string | undefined, said: string | undefined): V => {
+  const status = plant === 'program-status-verdicts' || ((plant === 'status-done-passes' || plant === 'program-status-passes') && plantedStatuses(said).includes('done')) ? plantedStatuses(said).at(-1) : undefined;
+  return status === 'done' || status === 'error' ? { ...v, outcome: status === 'done' ? 'PASS' : 'FAIL' } : v;
+};
 
 /** The plant the CLI's side of a command acts as (setup, undo, the doctor, status, the bundle): the hub's variable. */
 export const activePlant = (): string | undefined => process.env.DEEP_HUB_PLANT || undefined;

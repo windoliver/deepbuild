@@ -103,7 +103,7 @@ pub(crate) fn read_light_in(
     let layer = match tables.iter().position(|t| t.sha == sha) {
         Some(i) => i,
         None => {
-            let Some(bytes) = assets.and_then(|a| a(sha)) else {
+            let Some(bytes) = assets.and_then(|a| a(sha)).or_else(|| inlined(doc, sha)) else {
                 return refused("asset_missing", field("distribution"));
             };
             let table =
@@ -158,6 +158,28 @@ pub(crate) fn read_light_in(
 }
 
 /// `bytes` parsed once per hash in `memo`, however many frames read them.
+const FILES: &str = "distribution_files";
+
+pub fn inline_distributions(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) {
+    let files: Map<String, Value> = (form["items"].as_object().into_iter().flatten())
+        .filter_map(|(_, item)| item.pointer("/params/distribution")?.as_str())
+        .filter_map(|sha| {
+            let bytes = read(sha)?;
+            Some((
+                sha.to_string(),
+                Value::String(deep_canvas::base64::encode(&bytes)),
+            ))
+        })
+        .collect();
+    if !files.is_empty() {
+        form[FILES] = Value::Object(files);
+    }
+}
+
+fn inlined(doc: &Map<String, Value>, sha: &str) -> Option<Vec<u8>> {
+    deep_canvas::base64::decode(doc.get(FILES)?.get(sha)?.as_str()?)
+}
+
 fn parsed(sha: &str, bytes: &[u8], memo: &Memo) -> Result<Arc<Distribution>, &'static str> {
     memo.table(sha, || ies::parse(sha, &String::from_utf8_lossy(bytes)))
 }

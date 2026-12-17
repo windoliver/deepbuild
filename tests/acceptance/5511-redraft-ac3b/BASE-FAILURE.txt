@@ -1,0 +1,91 @@
+Run at the base 2f4303fcdd, deep-show built with --features full,test-export-guards,test-encode-tools, on Dec 13, 2026,
+on an Apple silicon Mac (Metal), under node scripts/throttle.mjs test --wait 60:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/5511-redraft-ac3b --testTimeout=600000 --no-file-parallelism recovery.test.ts
+
+Each test fails for the expected reason: the clean control exports (on the direct route by surface hand-off, with
+3 draws and no frame read back, since the route checks come first), but its reply has no `handed`, a surface the base
+does not have. The faulted run is never reached.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5511-6c4302/agent-a0679980dea0f7358/tests/acceptance/5511-redraft-ac3b
+
+ ❯ recovery.test.ts (3 tests | 3 failed) 35362ms
+   ❯ AC3 #5511.9eb43c1f a fresh clean export on the same device after an injected validation error matches the route's clean control (3)
+     × AC3 #5511.9eb43c1f direct video: after the bare texture draw of frame 1 raises a validation error, a fresh clean export in the same process hands the encode tool the clean control's three frames and writes their PNGs 4427ms
+     × AC3 #5511.9eb43c1f EXR: after the layer draw of frame 1 raises a validation error, a fresh clean export in the same process writes the clean control's three frame files 18328ms
+     × AC3 #5511.9eb43c1f HDR video: after the layer draw of frame 1 raises a validation error, a fresh clean export in the same process hands the wide encoder the clean control's three frames and its delivery decodes as the control's 10202ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  recovery.test.ts > AC3 #5511.9eb43c1f a fresh clean export on the same device after an injected validation error matches the route's clean control > AC3 #5511.9eb43c1f direct video: after the bare texture draw of frame 1 raises a validation error, a fresh clean export in the same process hands the encode tool the clean control's three frames and writes their PNGs
+AssertionError: the direct route's clean control: handed is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../501/helpers.ts:65:72
+     63| }
+     64| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     65|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     66|   return v as JsonValue[];
+     67| }
+ ❯ handedOf recovery.test.ts:81:10
+ ❯ cleanControl recovery.test.ts:170:18
+ ❯ recovery.test.ts:227:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  recovery.test.ts > AC3 #5511.9eb43c1f a fresh clean export on the same device after an injected validation error matches the route's clean control > AC3 #5511.9eb43c1f EXR: after the layer draw of frame 1 raises a validation error, a fresh clean export in the same process writes the clean control's three frame files
+AssertionError: the exr route's clean control: handed is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../501/helpers.ts:65:72
+     63| }
+     64| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     65|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     66|   return v as JsonValue[];
+     67| }
+ ❯ handedOf recovery.test.ts:81:10
+ ❯ cleanControl recovery.test.ts:170:18
+ ❯ recovery.test.ts:232:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  recovery.test.ts > AC3 #5511.9eb43c1f a fresh clean export on the same device after an injected validation error matches the route's clean control > AC3 #5511.9eb43c1f HDR video: after the layer draw of frame 1 raises a validation error, a fresh clean export in the same process hands the wide encoder the clean control's three frames and its delivery decodes as the control's
+AssertionError: the hdr route's clean control: handed is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../501/helpers.ts:65:72
+     63| }
+     64| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     65|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     66|   return v as JsonValue[];
+     67| }
+ ❯ handedOf recovery.test.ts:81:10
+ ❯ cleanControl recovery.test.ts:170:18
+ ❯ recovery.test.ts:238:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  16:42:33
+   Duration  35.81s (tests 100%)
+

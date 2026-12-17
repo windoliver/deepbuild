@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "    let mut m = Mesh::default();",
+        "    for (p, n) in positions.iter().zip(&normals) {",
+        "        m.vertex(*p, *n);",
+        "    }"
+      ],
+      "wrong": [
+        "    let mut m = Mesh::default();",
+        "    for (p, _) in positions.iter().zip(&normals) {",
+        "        m.vertex(*p, normals[0]);",
+        "    }"
+      ]
+    }
+  ]
+}

@@ -189,6 +189,9 @@
         },
         "paths": {
           "$ref": "#/$defs/paths"
+        },
+        "module": {
+          "type": "string"
         }
       },
       "required": [

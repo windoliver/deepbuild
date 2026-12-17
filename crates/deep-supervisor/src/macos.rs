@@ -119,6 +119,7 @@ fn with_sysctl_kinfo<T>(
     f: impl FnOnce(&[u8]) -> T,
 ) -> io::Result<T> {
     thread_local! {
+        // cache: entries 1 per thread, bytes the largest process table sysctl has answered
         static BUF: RefCell<Vec<u8>> = RefCell::new(Vec::with_capacity(1024 * 1024));
     }
     BUF.with(|cell| {

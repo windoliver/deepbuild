@@ -1,0 +1,32 @@
+[
+  {
+    "name": "2378-indexed-merge-frame1.png",
+    "bytes": 1557,
+    "sha256": "d78c3e1f1fd5029c8b8fe8af86377835c91b6a0a2850a8845484c762b27aeb96",
+    "commit": "bdd6d478a767223ed4641bded298302401c70773"
+  },
+  {
+    "name": "2378-stack-each-base-idle.png",
+    "bytes": 666,
+    "sha256": "8cb28fc1d6b7a93f1401ed3ea3719f452eba0f837635f57140bd1da1ec25cfc4",
+    "commit": "bdd6d478a767223ed4641bded298302401c70773"
+  },
+  {
+    "name": "2378-stack-each-half-idle.png",
+    "bytes": 1019,
+    "sha256": "d240bc96f3a49b8035cfd4f853664e2ff05432a00910db4dd03e2a1ff7e36c71",
+    "commit": "bdd6d478a767223ed4641bded298302401c70773"
+  },
+  {
+    "name": "2378-stack-each-shade-mul-idle.png",
+    "bytes": 1018,
+    "sha256": "3c21f0e9b47aa0dbd9a76250164cf05d34cfc0bc0d6cbb7127b82b3785b06cf6",
+    "commit": "bdd6d478a767223ed4641bded298302401c70773"
+  },
+  {
+    "name": "2378-stack-merge-frame1.png",
+    "bytes": 1502,
+    "sha256": "decba2d176e13c3c05d76a15b24a9730d29658d8ffc49987e9673b2318ae051e",
+    "commit": "bdd6d478a767223ed4641bded298302401c70773"
+  }
+]

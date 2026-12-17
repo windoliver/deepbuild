@@ -113,33 +113,6 @@ const inStore = (db, mode, work, store = 'saves') => new Promise((done, fail) =>
 });
 /** Whether a stored save reads back whole: its bytes still have the SHA-256 that names it. */
 const whole = async (row) => (await sha256(row.bytes)) === row.hash;
-/** Why the player didn't open a save, in words. */
-function refusal(e) {
-  let r;
-  try { r = JSON.parse(String(e)); } catch { return String(e); }
-  if (typeof r !== 'object' || !r) return String(r);
-  const save = r.save ?? r.damaged?.[0]?.hash;
-  if (r.code === 'save_damaged') return `The save ${save} fails its hash, so it isn't opened.`;
-  const differs = (r.differs ?? []).map((d) => (d.what === 'play' ? `the state this piece's recorded play holds at step ${d.step}` : `this piece's ${d.what}`));
-  return `The save ${save} isn't opened: it doesn't match ${differs.join(', ') || 'this piece'}.`;
-}
-/** Why the player didn't take the carry record `hash`, in words naming it. */
-function recordRefusal(e, hash) {
-  let r;
-  try { r = JSON.parse(String(e)); } catch { r = {}; }
-  const said = (r?.differs ?? []).map((d) => (d.what === 'hash' ? 'its bytes fail the SHA-256 that names it'
-    : d.what === 'array' ? `its ${d.array} isn't the ${d.piece ? `${d.piece.count} ${d.piece.type}` : 'nothing'} this piece takes`
-    : d.what === 'layout' ? `its layout ${d.record} isn't one this piece takes (${(d.accepts ?? []).join(', ')})`
-    : `it doesn't fit this piece's ${d.what}`));
-  return `The record ${hash} isn't taken: ${said.join('; ') || String(e)}.`;
-}
-/** Why the player didn't reopen the profile record `hash`, in words naming it and the first array that differs. */
-function profileRefusal(e, hash) {
-  let r;
-  try { r = JSON.parse(String(e)); } catch { r = {}; }
-  return r?.notice ?? (r?.code === 'profile_damaged' ? `The profile record ${hash} fails the SHA-256 that names it, so it isn't opened.`
-    : `The profile record ${hash} isn't opened: ${r?.what ?? String(e)}.`);
-}
 
 // Issue #1040: whether this browser can run the bundle, asked before anything loads. It needs WebGPU, an adapter,
 // every feature the bundle's gpu_needs lists, one feature of each of its any_of sets and every limit it lists. The
@@ -183,6 +156,11 @@ class DeepPlayer extends HTMLElement {
   #inflateMs = null;
   #decoded = {};
   #last = 0;
+  #frame = null;
+  #ending = null;
+  #undrawn = false;
+  #hooks = null;
+  #wake = null;
   #canvas = null;
   #backend = 'none';
   #adapter = null;
@@ -199,6 +177,7 @@ class DeepPlayer extends HTMLElement {
   #asked = false;
   #live = null;
   #said = new Map();
+  #card;
   #disclosing = 0;
   #join = null;
   #start = null;
@@ -208,6 +187,8 @@ class DeepPlayer extends HTMLElement {
   // #2856: where a failure the player can't recover from stopped the play, `{step, message}`, or null.
   #stopped = null;
   #unmapped = new Set();
+  #standardSlots = new Set();
+  #keysDown = new Set();
   #raised = [];
   // #1042: the piece's public sources, each with where the page shows it and the value it last gave.
   #sources = [];
@@ -221,16 +202,27 @@ class DeepPlayer extends HTMLElement {
   }
   #down = null;
   #pressed = null;
+  #target = null;
+  #picks = Promise.resolve();
   #lock = null;
   #unadjusted = false;
   #sound = null;
   #heard = null;
+  #view = null;
 
   connectedCallback() {
     // #2856: the index page's line saying the player hasn't started goes first, so only a page whose script never ran
     // shows it.
     this.querySelector('[data-deep-unstarted]')?.remove();
-    if (this.#started) return;
+    this.#hook();
+    if (this.#started) {
+      if (this.#ending) [this.#t, this.#last] = [this.#clock(performance.now()), performance.now()];
+      this.#away(true);
+      if (this.#undrawn && this.#paused && !this.#stopped) this.#redraw();
+      this.#undrawn = false;
+      this.#run();
+      return;
+    }
     this.#started = true;
     this.#canvas = document.createElement('canvas');
     this.#canvas.width = bundle.size[0];
@@ -241,23 +233,43 @@ class DeepPlayer extends HTMLElement {
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
       if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
+      this.#cancelTarget();
+      if (e.isTrusted && e.isPrimary && e.button === 0 && !look && !this.measure && this.#ready && !this.#stopped) {
+        const box = this.#frameBox();
+        const x = (e.clientX - box.left) / box.k;
+        const y = (e.clientY - box.top) / box.k;
+        if (x < 0 || y < 0 || x >= this.#canvas.width || y >= this.#canvas.height) return;
+        const press = this.#player.target_press?.();
+        if (press) this.#target = { press, x, y, id: e.pointerId };
+      }
     });
-    document.addEventListener('pointerlockchange', () => {
-      this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
+    this.#canvas.addEventListener('pointermove', (e) => {
+      if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) {
+        this.#unfollow();
+        this.#cancelTarget();
+      }
     });
-    document.addEventListener('mousemove', (e) => {
-      if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
-      this.#player.look(e.movementX, e.movementY, this.#unadjusted);
+    this.#canvas.addEventListener('pointercancel', () => {
+      this.#cancelTarget();
+      this.#down = this.#pressed = null;
     });
-    this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
-    this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
     this.#canvas.addEventListener('wheel', () => this.#unfollow(), { passive: true });
     this.#canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', (e) => {
       const down = this.#down;
-      this.#down = null;
+      const at = this.#pressed;
+      this.#down = this.#pressed = null;
+      if (this.#target && this.#target.id === e.pointerId && e.isTrusted && e.button === 0 && at &&
+          Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 3) {
+        const target = this.#target;
+        this.#target = null;
+        this.#picks = this.#picks.then(() => this.#pickTarget(target));
+      } else this.#cancelTarget();
       if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 3) this.#place(down);
     });
+    this.#canvas.addEventListener('keydown', (e) => this.#actionKey(e, true));
+    this.#canvas.addEventListener('keyup', (e) => this.#actionKey(e, false));
+    this.#canvas.addEventListener('blur', () => this.#releaseKeys());
     this.#canvas.addEventListener('keydown', (e) => {
       if (!this.measure || e.metaKey || e.ctrlKey || e.altKey) return;
       const took = e.key === 'Escape' ? this.#player.measure_clear() : !e.shiftKey && this.#player.measure_key(e.key);
@@ -266,6 +278,73 @@ class DeepPlayer extends HTMLElement {
       this.#draw();
     });
     this.#load().catch((e) => this.#notice(String((e && e.message) || e)));
+  }
+
+  disconnectedCallback() {
+    this.#cancelTarget();
+    this.#hooks?.abort();
+    this.#hooks = null;
+    this.#halt();
+    this.#undrawn = this.#ready && !this.#paused;
+    this.#away(false);
+  }
+
+  #redraw() {
+    try {
+      this.#draw();
+    } catch (e) {
+      this.#stop(e);
+    }
+  }
+
+  #away(moved) {
+    clearTimeout(this.#ending);
+    this.#ending = null;
+    if (this.#paused || this.isConnected || !this.#ready) return;
+    const now = performance.now();
+    if (!moved) this.#t = this.#clock(now);
+    this.#last = now;
+    this.#ending = setTimeout(() => this.#end(), (this.#duration - this.#clock(now)) * 1000);
+  }
+
+  #end() {
+    this.#ending = null;
+    this.#t = this.#duration;
+    this.#paused = true;
+    this.#hush();
+    this.#staged();
+    this.dispatchEvent(new Event('timeupdate'));
+    this.dispatchEvent(new Event('ended'));
+  }
+
+  #hook() {
+    this.#hooks?.abort();
+    this.#hooks = new AbortController();
+    const signal = this.#hooks.signal;
+    document.addEventListener('pointerlockchange', () => {
+      this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
+    }, { signal });
+    document.addEventListener('mousemove', (e) => {
+      if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
+      this.#player.look(e.movementX, e.movementY, this.#unadjusted);
+    }, { signal });
+    if (this.#wake) for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, this.#wake, { capture: true, signal });
+  }
+
+  #run() {
+    if (this.#paused || this.#frame || !this.isConnected) return;
+    const frame = {};
+    this.#frame = frame;
+    frame.id = requestAnimationFrame((now) => {
+      if (this.#frame !== frame) return;
+      this.#frame = null;
+      this.#tick(now);
+    });
+  }
+
+  #halt() {
+    if (this.#frame) cancelAnimationFrame(this.#frame.id);
+    this.#frame = null;
   }
 
   async follow(id, distance = 'mid') {
@@ -287,8 +366,7 @@ class DeepPlayer extends HTMLElement {
   set measure(on) {
     if (!this.#ready || !this.#player.measure_set) return;
     this.#player.measure_set(!!on);
-    // The canvas takes the tool's keys only while it is on.
-    if (this.measure) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
+    if (this.measure || this.#player.takes_keys()) this.#canvas.tabIndex = 0; else this.#canvas.removeAttribute('tabindex');
     this.#draw();
   }
 
@@ -298,6 +376,26 @@ class DeepPlayer extends HTMLElement {
     const k = Math.min(r.width / this.#canvas.width, r.height / this.#canvas.height);
     const [w, h] = [this.#canvas.width * k, this.#canvas.height * k];
     return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, k };
+  }
+
+  #cancelTarget() {
+    this.#target?.press.free();
+    this.#target = null;
+  }
+
+  async #pickTarget({ press, x, y }) {
+    try {
+      while (this.isConnected && !this.#stopped && !this.measure) {
+        const picked = this.#player.target_click(press, x, y);
+        if (picked === 1) this.#draw();
+        if (picked !== 0) return;
+        await new Promise((next) => setTimeout(next, 4));
+      }
+    } catch (e) {
+      this.#notice(String(e?.message ?? e));
+    } finally {
+      press.free();
+    }
   }
 
   /** A click at client point `at` with the tool on: a point where its ray meets what the frame shows there. */
@@ -350,7 +448,7 @@ class DeepPlayer extends HTMLElement {
   get ready() { return this.#ready; }
   get paused() { return this.#paused; }
   get duration() { return this.#duration; }
-  get currentTime() { return this.#t; }
+  get currentTime() { return this.#ending ? this.#clock(performance.now()) : this.#t; }
   set currentTime(s) { if (this.#ready) this.#seek(Number(s)); }
   get stage() { return this.#stage; }
   set stage(id) {
@@ -360,14 +458,19 @@ class DeepPlayer extends HTMLElement {
 
   play() {
     if (!this.#ready || this.#stopped) return;
+    if (this.#ending) this.#t = this.#clock(performance.now());
     if (this.#t >= this.#duration) this.#seek(0);
     this.#paused = false;
     this.#last = performance.now();
     this.#hear();
-    requestAnimationFrame((now) => this.#tick(now));
+    this.#run();
+    this.#away(true);
   }
   pause() {
+    if (this.#ending) this.#t = this.#clock(performance.now());
     this.#paused = true;
+    this.#away(true);
+    this.#halt();
     this.#hush();
   }
   next() {
@@ -387,6 +490,7 @@ class DeepPlayer extends HTMLElement {
 
   /** What the player holds: its step, step and full-state hashes, backend, adapter and evaluated data. It reads only. */
   async probe(ask) {
+    await this.#picks;
     if (!this.#player) return null;
     let p;
     try {
@@ -434,8 +538,8 @@ class DeepPlayer extends HTMLElement {
     const decoder = (await WebAssembly.instantiate(module, {})).instance.exports;
     node.port.postMessage({ module });
     this.#sound = { ctx, node, asks, plan, decoder, rate: sound.rate, files: {}, asked: 0 };
-    const wake = () => { if (!this.#paused && ctx.state !== 'running') this.#hear(); };
-    for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, wake, true);
+    this.#wake = () => { if (!this.#paused && ctx.state !== 'running') this.#hear(); };
+    if (this.#hooks) for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, this.#wake, { capture: true, signal: this.#hooks.signal });
   }
 
   #heldSound(file) {
@@ -938,6 +1042,7 @@ class DeepPlayer extends HTMLElement {
     const said = [];
     for (const [id, text] of Object.entries(JSON.parse(this.#player.readouts()))) {
       const was = this.#said.get(id);
+      if (was !== text) this.#card?.(id, text);
       if (was !== undefined && was !== text) said.push(text);
       this.#said.set(id, text);
     }
@@ -1021,7 +1126,16 @@ class DeepPlayer extends HTMLElement {
     if (saves.profile && this.#db) await this.#reopen();
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
+    if (player.takes_keys()) this.#canvas.tabIndex = 0;
+    this.#view = viewer({ host: this, canvas: this.#canvas, player, draw: () => this.#redraw(), notice: (text, kind) => this.#notice(text, kind),
+      box: () => this.#frameBox(), free: () => !this.measure && !player.look_control() });
     this.#ready = true;
+    this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), this.#stages, (id, value) => {
+      if (this.#stopped) return;
+      this.#player.input(id, JSON.stringify(value));
+      this.#draw();
+    });
+    if (this.#card) for (const [id, text] of this.#said) this.#card(id, text);
     this.dispatchEvent(new Event('ready'));
     this.#link();
     this.#prompt();
@@ -1107,6 +1221,7 @@ class DeepPlayer extends HTMLElement {
     // A match's link names no place in the piece: its fragment is the Join's.
     if (!fragment || fragment.startsWith('match=')) return;
     const [key, value] = [fragment.slice(0, fragment.indexOf('=')), fragment.slice(fragment.indexOf('=') + 1)];
+    if (key === 'view') return this.#view.read(value);
     const t = key === 't' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : null;
     const at = t !== null && t <= this.#duration ? t
       : key === 'marker' ? this.#markers.find((m) => m.id === value)?.t
@@ -1197,6 +1312,7 @@ class DeepPlayer extends HTMLElement {
       const now = performance.now();
       const frame = this.#player.net_tick(now);
       if (frame.length && ws.readyState === WebSocket.OPEN) ws.send(frame);
+      if (this.#player.net_moved()) this.#redraw();
       sends();
       this.#notify(this.#player.net_waiting(now));
       if (now >= lagsDue && this.#player.net_overlay) { lagsDue = now + 1000; this.#lags(JSON.parse(this.#player.net_overlay(now))); }
@@ -1208,6 +1324,7 @@ class DeepPlayer extends HTMLElement {
     const shown = () => {
       const frame = this.#player.net_visible(document.visibilityState === 'hidden', performance.now());
       if (frame.length && ws.readyState === WebSocket.OPEN) ws.send(frame);
+      if (this.#player.net_moved()) this.#redraw();
       sends();
     };
     ws.addEventListener('message', (e) => {
@@ -1216,6 +1333,7 @@ class DeepPlayer extends HTMLElement {
         const answer = JSON.parse(this.#player.net_control(e.data, now));
         if (answer.send) ws.send(answer.send);
         if (answer.close) ws.close();
+        if (this.#player.net_moved()) this.#redraw();
         this.#prompt();
       } else {
         // What arrived may let steps run: their messages go out at once, one frame a match step at most.
@@ -1261,6 +1379,7 @@ class DeepPlayer extends HTMLElement {
     this.#t = t;
     if (!this.#paused) this.#hear();
     this.#draw();
+    this.#away(true);
     this.dispatchEvent(new Event('timeupdate'));
   }
 
@@ -1274,6 +1393,10 @@ class DeepPlayer extends HTMLElement {
     this.#announce();
     this.#disclose();
     this.#overlay();
+    this.#staged();
+  }
+
+  #staged() {
     const now = this.#stages.filter((s) => s.t <= this.#t).pop()?.id ?? null;
     if (now !== this.#stage) {
       this.#stage = now;
@@ -1281,8 +1404,30 @@ class DeepPlayer extends HTMLElement {
     }
   }
 
+  #actionKey(e, down) {
+    if (!e.isTrusted || e.repeat || this.#socket || !this.#ready) return;
+    if (down && (this.#paused || this.measure)) return;
+    if (!down) this.#keysDown.delete(e.code);
+    if (!this.#player.action_key(e.code, down)) return;
+    if (down) this.#keysDown.add(e.code);
+    e.preventDefault();
+  }
+
+  #releaseKeys() {
+    const held = [...this.#keysDown];
+    this.#keysDown.clear();
+    if (this.#socket || !this.#ready) return;
+    for (const code of held) this.#player.action_key(code, false);
+  }
+
   #pads() {
-    for (const pad of navigator.getGamepads?.() ?? []) {
+    const pads = navigator.getGamepads?.() ?? [];
+    for (const slot of this.#standardSlots) {
+      if (pads[slot]?.mapping === 'standard') continue;
+      this.#standardSlots.delete(slot);
+      this.#player.pad_gone(slot);
+    }
+    for (const pad of pads) {
       if (!pad) continue;
       if (pad.mapping !== 'standard') {
         if (!this.#unmapped.has(pad.id)) this.#raised.push({ reading: 'control.pad_unmapped', id: pad.id });
@@ -1291,8 +1436,16 @@ class DeepPlayer extends HTMLElement {
       }
       const buttons = pad.buttons.slice(0, 16).map((b) => b.value);
       const axes = pad.axes.slice(0, 4);
+      this.#standardSlots.add(pad.index);
       this.#player.pad(pad.index, Float64Array.from(buttons), Float64Array.from(axes));
     }
+    this.#player.pads_due();
+  }
+
+  #clock(now) {
+    const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
+    const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + (now - this.#last) / 1000;
+    return Math.min(t, this.#duration);
   }
 
   #tick(now) {
@@ -1316,7 +1469,7 @@ class DeepPlayer extends HTMLElement {
       this.dispatchEvent(new Event('ended'));
       return;
     }
-    requestAnimationFrame((n) => this.#tick(n));
+    this.#run();
   }
 
   /** A throw from the core while the piece plays (#2856), which the player can't recover from: the play stops there,
@@ -1324,6 +1477,7 @@ class DeepPlayer extends HTMLElement {
    * the step the player held and the failure's first line, and probe() reads them as `stopped`. */
   #stop(e) {
     this.#paused = true;
+    this.#away(true);
     this.#hush();
     this.#stopped = { step: this.#held(), message: String(e?.message ?? e).split('\n')[0] };
     this.#notice(`The piece stopped at step ${this.#stopped.step}: ${this.#stopped.message}`, 'stopped');

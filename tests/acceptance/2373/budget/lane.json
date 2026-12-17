@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac6-budget.test.ts takes one reading of the snap and pixel.grid budget tasks with the machine's load", "timed": ["ac6-budget.test.ts"], "slow": ["ac6-budget.test.ts"] }

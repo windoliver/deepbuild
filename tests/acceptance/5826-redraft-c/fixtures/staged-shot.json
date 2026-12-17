@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A slab seen through a staged shot",
+  "description": "A red slab on a stand under a blue sky, still, seen through the shot its stages control's default stage names, with one flat word below the frame: a #5826 acceptance fixture for a shot that names the document's camera beside 2D items.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1", "motion": "^1" } },
+  "controls": {
+    "view": {
+      "kind": "stages",
+      "class": "document",
+      "label": "View",
+      "role": "tablist",
+      "default": "close",
+      "stages": {
+        "all": { "label": "All" },
+        "close": { "label": "Close", "shot": "close-slab" }
+      }
+    }
+  },
+  "shots": {
+    "close-slab": {
+      "camera": "cam", "move": "hold",
+      "target": [0, 0, 0], "orbit": { "azimuth": 35, "elevation": 25, "distance": 22 }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "position": [0, 0, 30], "target": [0, 0, 0], "fov": 30, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.05, 0.1, 0.4, 1], "low": [0.05, 0.1, 0.4, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "red": {
+      "id": "red", "name": "red", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [0.8, 0.05, 0.05, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "stand": {
+      "id": "stand", "name": "stand", "order": "a003", "kind": "group@1",
+      "params": { "opacity": 1 }
+    },
+    "slab": {
+      "id": "slab", "name": "slab", "order": "a004", "kind": "mark.box@1", "parent": "stand",
+      "params": { "size": [8, 2, 4] }, "material": "red"
+    },
+    "word": {
+      "id": "word", "name": "word", "order": "a005", "kind": "text@1",
+      "at": { "pos": [40, 600, 0] },
+      "params": { "text": "Slab", "font": "body", "size": 24, "weight": 400, "paint": { "fill": { "role": "ink" } } }
+    }
+  }
+}

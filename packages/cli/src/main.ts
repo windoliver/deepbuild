@@ -2,6 +2,7 @@
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { nearest } from '@deepbuild/hub/nearest';
 import { endpoint, installedRoot } from '@deepbuild/hub/paths';
 import type { Verdict } from '@deepbuild/conformance';
 const { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } = process.getBuiltinModule('node:fs');
@@ -20,6 +21,7 @@ if (apart !== undefined && (found[apart] ?? 0) < (wanted[apart] ?? 0)) {
   process.exit(2);
 }
 
+if (process.env.DEEP_HUB_TEST_FACTS) await import('@deepbuild/hub/test-adapters');
 const args = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const jsonLines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as Record<string, unknown>) : []);
@@ -265,6 +267,7 @@ const usage = [
   'deep rules session <session> [--json]   the set of rules a session runs under',
   'deep undo staged:<id> | sync:<id>   a destructive command\'s run put back from the copy staged before it, or an Agents page sync put back where you haven\'t edited a file since',
   'deep undo ask:<id> | decision:<id>   a defaulted ask opened again or your held yes withdrawn, or a rejection or kept lesson overruled *',
+  'deep undo learned --since <time>   every learned change in force since then rolled back, newest first, nothing deleted',
   'deep mcp-exec <name>   what an agent\'s entry for a synced MCP server runs: its command, its secrets by handle',
   'deep secret add <package> <name> | list [--json]   a package\'s secret, typed at your terminal and kept in the OS secret store',
   'deep join <repo link> --invite <invite>   a project\'s hub on another machine, from a clone of its repo',
@@ -365,40 +368,25 @@ const usageOf = (word: string): string => {
   return lines.length ? `Usage: ${lines.join('\n       ')}${lines.some((line) => line.endsWith(' *')) ? `\n${CONFIRMS}` : ''}` : '';
 };
 function printHelp(): void {
-  if (helpWords.includes(args[0]!) || args[0] === '--version') {
+  const topic = args[0] === 'help' && args[1] !== undefined && !args[1].startsWith('-') ? args[1] : args[0]!;
+  if (helpWords.includes(topic) || topic === '--version') {
     console.log(`${banner()}\nUsage: deep [--help | --version]\n\n${groups.map(([title, names], at) => `${title}:\n${usage
       .filter((line) => groupOf(line) === at)
       .sort((a, b) => names.indexOf(commandsOf(a)[0]!) - names.indexOf(commandsOf(b)[0]!))
       .map((line) => `  ${line}`)
       .join('\n')}`).join('\n\n')}\n\n${CONFIRMS}\n\n${EXITS}`);
-  } else if (usageOf(args[0] ?? '')) {
-    console.log(usageOf(args[0]!));
+  } else if (usageOf(topic)) {
+    console.log(usageOf(topic));
   } else {
-    unsupported(args[0]!);
+    unsupported(topic);
   }
 }
 
-// An unknown command names the nearest listed one, by the canvas's close names' distance and reach (#412,
-// crates/deep-canvas/src/document/close.rs): an edit distance that counts a swap of two neighbours as one edit, within
-// a third of the word's length, at least 1, the nearest first, then by name.
-function distance(a: string, b: string): number {
-  const [x, y] = [[...a], [...b]];
-  const d = Array.from({ length: x.length + 1 }, (_, i) => Array.from({ length: y.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= x.length; i++) {
-    for (let j = 1; j <= y.length; j++) {
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
-    }
-  }
-  return d[x.length]![y.length]!;
-}
 function unsupported(word: string): void {
-  const reach = Math.max(1, Math.floor([...word].length / 3));
   process.exitCode = 2;
   // A listed command whose arguments fit none of its forms prints its own usage (#1812).
   if (commands.includes(word)) return console.error(usageOf(word));
-  const near = commands.map((command) => [distance(word, command), command] as const)
-    .filter(([apart]) => apart <= reach).sort(([a, x], [b, y]) => a - b || (x < y ? -1 : 1))[0]?.[1];
+  const near = nearest(word, commands);
   console.error(`Unsupported command ${JSON.stringify(word)}.${near ? ` Did you mean deep ${near}?` : ''} Run deep --help for available commands.`);
 }
 

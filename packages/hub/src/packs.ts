@@ -162,6 +162,7 @@ export class Packs {
   /** The release's packs, read, checked and installed once a process, as the canvas core starts (#1720). */
   private shipping?: ReturnType<typeof releasePacks>;
   private release?: Promise<Obj[]>;
+  private checking = Promise.resolve();
   constructor(root: string, safe = false) {
     this.folder = join(root, 'packs');
     this.checks = { dir: join(this.folder, 'checked'), key: randomBytes(32).toString('hex') };
@@ -185,18 +186,33 @@ export class Packs {
    * the canvas core, a version the store has no check of is checked once, by its pack check, and installed if it
    * passes, so a restart checks nothing again.
    */
-  shipped(canvas?: Canvas): Promise<Obj[]> {
-    if (!canvas) return this.release ?? this.ship();
-    const release = this.release ??= this.ship(canvas).then((rows) => {
+  shipped(canvas?: Canvas, pins?: readonly unknown[]): Promise<Obj[]> {
+    if (this.release) return this.release;
+    if (!canvas) return this.ship();
+    const checked = this.checking.then(() => this.ship(canvas, pins));
+    this.checking = checked.then(() => {}, () => {});
+    if (pins) return checked;
+    const release: Promise<Obj[]> = this.release = checked.then((rows) => {
       if (rows.some((row) => row.state === 'not_checked') && this.release === release) delete this.release;
       return rows;
     });
     return release;
   }
-  private async ship(canvas?: Canvas): Promise<Obj[]> {
+  private async ship(canvas?: Canvas, pins?: readonly unknown[]): Promise<Obj[]> {
+    const shipping = this.shipping ??= releasePacks();
+    const versions = new Map(shipping.flatMap(({ pack }) => pack ? [[pack.ref, pack] as const] : []));
+    const wanted = new Set(pins ? pins.filter((pin): pin is string => typeof pin === 'string') : versions.keys());
+    const dependencies = new Set<string>();
+    for (const ref of wanted) {
+      const needs = versions.get(ref)?.manifest.requires;
+      if (object(needs) && Array.isArray(needs.packs)) for (const dep of needs.packs) {
+        if (typeof dep === 'string') { wanted.add(dep); dependencies.add(dep); }
+      }
+    }
     const rows: Obj[] = [];
     const fresh: { folder: string; pack: PackVersion }[] = [];
-    for (const { folder, pack, error } of (this.shipping ??= releasePacks())) {
+    for (const { folder, pack, error } of shipping) {
+      if (pack && !wanted.has(pack.ref)) continue;
       if (!pack) { rows.push({ folder, state: 'refused', issues: [error] }); continue; }
       const row = { folder, pack: pack.id, version: pack.version };
       const held = this.held.get(pack.ref);
@@ -211,7 +227,12 @@ export class Packs {
     const staged = fresh.map(({ folder, pack }) => ({ folder, pack, dir: this.stage(pack) }));
     let checked: Obj[];
     try {
-      checked = await checkPacks(canvas, staged.map(({ pack, dir }) => ({ id: pack.id, dir })), this.checks);
+      const inputs = staged.map(({ pack, dir }) => ({ id: pack.id, dir }));
+      for (const ref of dependencies) {
+        const held = this.held.get(ref);
+        if (held) inputs.push({ id: held.id, dir: this.directory(held) });
+      }
+      checked = await checkPacks(canvas, inputs, this.checks);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       return [...rows, ...fresh.map(({ folder, pack }) => ({ folder, pack: pack.id, version: pack.version, state: 'not_checked', issues: [why] }))];

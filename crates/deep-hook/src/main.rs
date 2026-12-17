@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, io};
 
 use deep_contracts::generated::{HookAckV2, HookReplyV2};
-use deep_contracts::{parse, parse_lossy, Doc, Value};
+use deep_contracts::{parse, parse_lossy, Value};
 
 use deep_hook::{matcher, reach};
 
@@ -35,6 +35,7 @@ mod lines;
 mod local;
 mod matching;
 mod remote;
+mod request_line;
 mod rules_bin;
 mod session_start;
 mod spool_file;
@@ -48,6 +49,7 @@ use holds::{denials, late_denials};
 use lines::{read_line, Got};
 use local::{alive, home, user_home, Local};
 use matching::matching;
+use request_line::{around, mark_late, owned, pending, reads_as_an_object, with_f_test, F_TEST};
 
 /// How long the hub has to acknowledge a request, from the hook's start: the 20 ms the hub has to acknowledge
 /// once it reads it. The rest of the design's 50 ms is for the process to start, decide, spool and exit.
@@ -922,25 +924,6 @@ fn unreadable(utf8: Result<(), bool>, text: &str, read: &Result<Value, String>) 
     Some(format!("is {error}"))
 }
 
-/// Marks a request line late: a call let through because the hub was late is spooled so.
-fn mark_late(request: &mut String) {
-    request.truncate(request.len() - 2);
-    request.push_str(LATE);
-}
-
-const LATE: &str = ",\"late\":true}\n";
-
-const F_TEST: &str = ",\"f_test\":true";
-
-fn reads_as_an_object(text: &str) -> bool {
-    match Doc::of(text) {
-        Ok(doc) => doc.root().members().is_some(),
-        Err(error) => {
-            error.contains("a lone surrogate") && matches!(parse_lossy(text), Ok(Value::Object(_)))
-        }
-    }
-}
-
 fn forward(agent: &str, event: &str) -> ExitCode {
     let start = Instant::now();
     // Guards hold a tool's call before it runs, so only a PreToolUse reads rules.json: no other hook waits on it.
@@ -1138,15 +1121,11 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         agent_pid(),
     );
     let end = format!("{billing}{head}{}}}\n", if force { F_TEST } else { "" });
-    let mut request_line = payload;
-    request_line.reserve_exact(fields.len() + end.len() + LATE.len());
-    request_line.insert_str(0, &fields);
-    request_line.push_str(&end);
-    let request_line = Arc::new(request_line);
+    let request_line = around(payload, &fields, &end);
     *pending() = Some((request_line.clone(), id.clone()));
     let line = |on: &[&str]| {
         if on.contains(&"f_test") && !force {
-            Cow::Owned([&request_line[..request_line.len() - 2], F_TEST, "}\n"].concat())
+            Cow::Owned(with_f_test(&request_line))
         } else {
             Cow::Borrowed(request_line.as_str())
         }
@@ -1196,14 +1175,9 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     if cfg!(feature = "plant-print-reply") {
         print!("{last}");
     }
-    let sent = sent.and_then(|sent| match sent {
-        Cow::Owned(text) => Some(text),
-        Cow::Borrowed(_) => None,
-    });
+    let sent = owned(sent);
     decide();
-    if let Some((shared, _)) = pending().as_mut() {
-        *shared = Arc::default();
-    }
+    request_line::release_pending();
     let mut request = sent.unwrap_or_else(|| Arc::unwrap_or_clone(request_line));
     if late {
         mark_late(&mut request);
@@ -1307,12 +1281,6 @@ static RULING: AtomicBool = AtomicBool::new(false);
 static RULED: AtomicBool = AtomicBool::new(false);
 /// Set once rules.json is read, before the call is.
 static READ_RULES: AtomicBool = AtomicBool::new(false);
-/// The request line as the hook would send it and its ID, once the call is read and matched: what the watchdog spools.
-static PENDING: Mutex<Option<(Arc<String>, String)>> = Mutex::new(None);
-
-fn pending() -> std::sync::MutexGuard<'static, Option<(Arc<String>, String)>> {
-    PENDING.lock().unwrap_or_else(|e| e.into_inner())
-}
 /// Set once a hub was reached, or a joined project's route tried: a call the watchdog decides from then is late.
 static REACHED: AtomicBool = AtomicBool::new(false);
 /// When, after the hook's start, the watchdog decides for a hook the hub hasn't acknowledged.

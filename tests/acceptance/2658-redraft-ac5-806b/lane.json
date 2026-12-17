@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac5-806.test.ts runs tests/acceptance/806/'s lane files, whose app replica draws on the machine's GPU offscreen, and which build deep-show and the replica with cargo and start a hub that reads this checkout's target/", "slow": ["ac5-806.test.ts"] }

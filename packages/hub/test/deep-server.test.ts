@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -155,6 +156,28 @@ describe('tools/list is deep mcp\'s, byte for byte', () => {
     }
   }, 120_000);
 });
+
+it('deep-hook returns the verified preview once and omits missing, corrupt and non-PNG snapshots', async () => {
+  const dir = home();
+  const hub = new FixtureHub(dir, ['deep_show']);
+  const server = new Server('rust', dir);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const hold = (bytes: Buffer, sha = createHash('sha256').update(bytes).digest('hex')) => {
+    const root = join(dir, '.deepbuild', 'evidence', sha.slice(0, 2));
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, sha.slice(2)), bytes);
+    return sha;
+  };
+  const shot = hold(png);
+  const snapshots = [shot, shot, 'f'.repeat(64), hold(png, 'a'.repeat(64)), hold(Buffer.from('{}'))].map(sha256 => ({ sha256 }));
+  await server.open();
+  await server.send(2, 'tools/call', { name: 'deep_show', arguments: { doc: null, include: ['pixels'] } });
+  expect(await hub.until(() => hub.calls.length === 1)).toBe(true);
+  hub.answer(hub.calls[0]!.id, { outcome: 'presented', snapshots });
+  const { result } = JSON.parse((await server.reply(2))!);
+  expect(result.structuredContent.snapshots).toEqual(snapshots);
+  expect(result.content.slice(1)).toEqual([{ type: 'image', mimeType: 'image/png', data: png.toString('base64') }]);
+}, 60_000);
 
 describe('each deep_* tool called once through both servers against one fixture hub', () => {
   it('returns equal results, the call\'s arguments and client reaching the hub', async () => {

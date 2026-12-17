@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { compare, judgeLimit, judgeTask, measure, measureOnce, parseCpuMs, parsePeakRss, summarize, validateBudgets } from '../scripts/benchmark.mjs';
+import { compare, judgeLimit, judgeMachine, judgeTask, measure, measureOnce, parseCpuMs, parsePeakRss, summarize, validateBudgets } from '../scripts/benchmark.mjs';
 import { judgeWork } from '../scripts/benchmark.mjs';
 
 const budget = { id: 'startup', command: ['binary'], margin: 0.5, limits: { peakBytes: 10_000_000 }, initialReason: 'First measured executable in issue #12.' };
@@ -237,23 +237,56 @@ test('a budget counts on any reference Mac and is a reading on any other', () =>
   const m6 = { model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, ...conditions };
   const within = [90, 92, 95, 91, 99], over = [110, 111, 110, 112, 111];
   const loads = within.map(() => ({ start: 0.5, end: 0.5 }));
+  const idle = within.map(() => 4000);
   for (const machine of [pro, air, max, m6]) {
-    assert.equal(judgeLimit({ limit: 100, runs: within, fingerprint: machine, loads }).status, 'PASS', machine.model);
-    assert.equal(judgeLimit({ limit: 100, runs: over, fingerprint: machine, loads }).status, 'FAIL', machine.model);
+    assert.equal(judgeLimit({ limit: 100, runs: within, fingerprint: machine, loads, idle }).status, 'PASS', machine.model);
+    assert.equal(judgeLimit({ limit: 100, runs: over, fingerprint: machine, loads, idle }).status, 'FAIL', machine.model);
+    assert.equal(judgeMachine(machine).status, 'PASS', machine.model);
   }
   // The Air's chip with the Pro's memory, or the other way round, is neither machine.
   // So is the M5 Max's model with an M3's chip or memory.
   for (const mixed of [{ ...air, memoryBytes: pro.memoryBytes }, { ...pro, chip: air.chip }, { ...air, model: 'Mac15,13' },
     { ...max, chip: pro.chip }, { ...max, memoryBytes: pro.memoryBytes }, { ...m6, chip: max.chip }, { ...m6, memoryBytes: air.memoryBytes }]) {
-    const result = judgeLimit({ limit: 100, runs: within, fingerprint: mixed, loads });
-    assert.equal(result.status, 'INCONCLUSIVE', JSON.stringify(mixed));
-    assert.match(result.reason, /Mac15,7/);
-    assert.match(result.reason, /Mac15,12/);
-    assert.match(result.reason, /Mac17,10/);
-    assert.match(result.reason, /Mac18,1/);
+    for (const result of [judgeLimit({ limit: 100, runs: within, fingerprint: mixed, loads, idle }), judgeMachine(mixed)]) {
+      assert.equal(result.status, 'INCONCLUSIVE', JSON.stringify(mixed));
+      assert.match(result.reason, /Mac15,7/);
+      assert.match(result.reason, /Mac15,12/);
+      assert.match(result.reason, /Mac17,10/);
+      assert.match(result.reason, /Mac18,1/);
+      assert.ok(result.reason.includes(`model is ${JSON.stringify(mixed.model)}, chip is ${JSON.stringify(mixed.chip)}, memoryBytes is ${mixed.memoryBytes}`), result.reason);
+    }
   }
   // Conditions still hold on both.
-  assert.equal(judgeLimit({ limit: 100, runs: within, fingerprint: { ...air, power: 'battery' }, loads }).status, 'INCONCLUSIVE');
+  assert.equal(judgeLimit({ limit: 100, runs: within, fingerprint: { ...air, power: 'battery' }, loads, idle }).status, 'INCONCLUSIVE');
+  for (const unfit of [{ power: 'battery' }, { lowPowerMode: true }, { thermalState: 'fair' }, { macosBuild: null }])
+    assert.equal(judgeMachine({ ...air, ...unfit }).status, 'INCONCLUSIVE', JSON.stringify(unfit));
+  assert.match(judgeLimit({ limit: 100, runs: within, fingerprint: air, loads }).reason, /the cores weren't read/);
+});
+
+test("#2332: no more than main passes a change within main's own run-to-run spread and fails a real increase", () => {
+  const m6 = { model: 'Mac18,1', chip: 'Apple M6', memoryBytes: 32 * 2 ** 30, power: 'ac', lowPowerMode: false, thermalState: 'nominal', macosBuild: '23H723' };
+  const mib = (values) => values.map((v) => Math.round(v * 2 ** 20));
+  const main = mib([140.70, 140.58, 140.44, 140.44, 140.47]);
+  const change = mib([140.06, 140.75, 140.88, 140.16, 140.70]);
+  const loads = main.map(() => ({ start: 37, end: 37 }));
+  const idle = main.map(() => 10_760);
+  const judged = (runs, extra = { main }) => judgeLimit({ limit: Math.max(...main), runs, fingerprint: m6, loads, idle, ...extra });
+  assert.equal(judged(change, {}).status, 'INCONCLUSIVE');
+  const equal = judged(change);
+  assert.equal(equal.status, 'PASS', equal.reason);
+  assert.equal(equal.limit, Math.max(...main));
+  assert.equal(equal.margin, (Math.max(...main) - Math.min(...main)) / Math.max(...main));
+  assert.ok(equal.margin < 0.002, String(equal.margin));
+  const line = Math.max(...main) * (1 + equal.margin);
+  assert.equal(judged(main.map(() => Math.ceil(line) + 1)).status, 'FAIL');
+  assert.equal(judged(main.map(() => Math.floor(line))).status, 'PASS');
+  assert.equal(judged(mib([256, 256, 256, 256, 256])).status, 'FAIL');
+  assert.equal(judged(change.map((v) => Math.round(v * 1.06))).status, 'FAIL');
+  assert.equal(judged(change.map((v, k) => (k === 0 ? Math.round(v * 1.06) : v))).status, 'INCONCLUSIVE');
+  const wide = mib([100, 120, 110, 105, 115]);
+  assert.equal(judged(mib([125, 128, 130, 126, 129]), { main: wide }).status, 'PASS');
+  assert.equal(judged(mib([145, 146, 147, 145, 146]), { main: wide }).status, 'FAIL');
+  assert.equal(judged(change, { main: main.slice(0, 4) }).status, 'BLOCKED');
 });
 
 // #1404: what the real benches do. Each of these left a parent's child time unaccounted for until it was

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each test builds deep-show with cargo and draws a 3D frame on the Metal device through deep-show run, and compares its pixel hash with one recorded on the merge base on this machine model, so it needs the device to itself" }

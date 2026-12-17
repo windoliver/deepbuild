@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-motion/src/eval.rs": [
+    {
+      "find": [
+        "            let back = t.repeat == Repeat::PingPong && k % 2 == 1;"
+      ],
+      "wrong": [
+        "            let back = false;"
+      ]
+    }
+  ]
+}

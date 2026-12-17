@@ -73,7 +73,10 @@ it('refuses one flat colour under any filter, and keeps a picture one pixel apar
   await fc.assert(fc.asyncProperty(fc.integer({ min: 2, max: 9 }), fc.integer({ min: 2, max: 9 }), fc.uint8Array({ minLength: 4, maxLength: 4 }), fc.array(fc.integer({ min: 0, max: 4 }), { minLength: 1, maxLength: 9 }), fc.nat(), async (width, height, rgba, filters, at) => {
     const samples = new Uint8Array(width * height * 4).map((_, i) => rgba[i % 4]!);
     expect(await reader.read(answerOf(pngOf(width, height, 6, 8, samples, filters)), [width, height], MAX, false)).toEqual({ refused: expect.stringMatching(/^flat: /) });
-    samples[(at % (width * height)) * 4] ^= 1;
+    const changed = (at % (width * height)) * 4;
+    const sample = samples[changed];
+    if (sample === undefined) throw new Error(`sample ${changed} is past the ${width}x${height} picture`);
+    samples[changed] = sample ^ 1;
     expect(await reader.read(answerOf(pngOf(width, height, 6, 8, samples, filters)), [width, height], MAX, false)).toHaveProperty('pixels');
   }), { numRuns: 100 });
 });

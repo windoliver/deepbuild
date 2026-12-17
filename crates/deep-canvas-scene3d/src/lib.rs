@@ -19,11 +19,13 @@ pub mod cover;
 pub mod curve;
 pub mod cut;
 pub mod cycle;
+pub mod data_roles;
 pub mod descriptions;
 pub mod deviation;
 pub mod disclosure;
 pub mod distribute;
 pub mod dof;
+pub mod dress;
 pub mod emission;
 pub mod emitters;
 pub mod faces;
@@ -81,6 +83,7 @@ pub mod shapes;
 pub mod shore;
 pub mod skin;
 pub mod sky;
+pub mod sloped;
 pub mod slots;
 pub mod spans;
 pub mod spatial;
@@ -106,8 +109,10 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 89] = [
+pub const PLANTED: [&str; 102] = [
     logic_mesh::REGISTERS_COLLIDER,
+    build::KEEPS_MESH_BY_POSITIONS,
+    build::SWEEP_KEYED_BY_CURVE_ID,
     logic_mesh::PLANTED[0],
     logic_mesh::PLANTED[1],
     logic_mesh::PLANTED[2],
@@ -219,4 +224,15 @@ pub const PLANTED: [&str; 89] = [
     building::timber::PLANTED[3],
     building::rules::PLANTED[0],
     building::rules::PLANTED[1],
+    building::plan::PLANTED[0],
+    building::plan::PLANTED[1],
+    building::plan::PLANTED[2],
+    bevel::params::PLANTS[0],
+    bevel::params::PLANTS[1],
+    bevel::params::PLANTS[2],
+    bevel::params::PLANTS[3],
+    bevel::params::PLANTS[4],
+    bevel::params::PLANTS[5],
+    bevel::params::PLANTS[6],
+    bevel::params::PLANTS[7],
 ];

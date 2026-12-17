@@ -171,7 +171,15 @@ deep-scene3d-render = { path = "../deep-scene3d-render" }
 deep-effects-render = { path = "../deep-effects-render" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
+deep-canvas-input = { path = "../deep-canvas-input" }
+deep-canvas-vector = { path = "../deep-canvas-vector" }
 deep-play = { path = "../deep-play", default-features = false, features = ["scene3d"] }
+deep-marks-raster = { path = "../deep-marks-raster" }
+deep-codecs = { path = "../deep-codecs" }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Issue #5310: the device key in the Secret Service through the trusted ring's own client, with no secret-tool spawn.
+deep-supervisor = { path = "../deep-supervisor" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -180,10 +188,10 @@ security-framework = { version = "3", default-features = false }
 # Issue #2403 adds NSLocale: the system's preferred languages, read at launch.
 # Issue #79 adds NSData, NSImage, NSImageRep, NSBitmapImageRep and NSCell: the dock icon and the
 # menu-bar template from the kit's bytes.
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSGeometry", "NSError", "NSURL", "NSArray", "NSBundle", "NSEnumerator", "NSDictionary", "NSValue", "NSNotification", "NSOperation", "NSDate", "NSRunLoop", "NSLocale", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSGeometry", "NSError", "NSURL", "NSArray", "NSBundle", "NSEnumerator", "NSDictionary", "NSValue", "NSNotification", "NSOperation", "NSDate", "NSRunLoop", "NSLocale", "NSUserDefaults", "block2"] }
 # Issue #883: `--notification-center` reads what Notification Center holds from the app (the version the shell uses).
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationRequest", "UNNotificationContent", "UNNotificationSettings"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "block2", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSCell", "NSScreen", "NSGraphics", "NSSound", "NSWorkspace", "NSMenu", "NSMenuItem", "NSRunningApplication", "NSAccessibility", "objc2-quartz-core"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "block2", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSCell", "NSScreen", "NSGraphics", "NSSound", "NSWorkspace", "NSMenu", "NSMenuItem", "NSRunningApplication", "NSAccessibility", "NSAccessibilityProtocols", "objc2-quartz-core"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFData", "CFDictionary", "CFString", "CFRunLoop"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColorSpace", "CGError", "CGEvent", "CGEventSource", "CGEventTypes", "CGWindow", "CGDirectDisplay", "CGImage", "CGDataProvider", "CGGeometry", "CGRemoteOperation", "CGDisplayConfiguration", "CGSession", "libc"] }
 block2 = "0.6"
@@ -232,6 +240,12 @@ path = "../../tests/acceptance/1141/app/folded.rs"
 [[test]]
 name = "acceptance_1141_memory"
 path = "../../tests/acceptance/1141/app/memory.rs"
+
+# Issue #3149: #1141's AC2 redrafted blind in tests/acceptance/1141-redraft-3149, with the notifier's later rules (#994,
+# #1458) in its reference.
+[[test]]
+name = "acceptance_1141_redraft_3149"
+path = "../../tests/acceptance/1141-redraft-3149/app/equal_reads.rs"
 
 # Issue #1510: the question card's text, its invisible and direction-changing characters marked, written blind in
 # tests/acceptance/1510.
@@ -303,3 +317,7 @@ harness = false
 [[test]]
 name = "acceptance_5014"
 path = "../../tests/acceptance/5014-redraft-lint/main.rs"
+
+[[test]]
+name = "acceptance_5310"
+path = "../../tests/acceptance/5310/main.rs"

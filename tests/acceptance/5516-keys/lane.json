@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; it exports bundles with deep-show and plays them in headless Chrome with WebGPU, through #5516's acceptance helpers, which build deep-show with cargo", "slow": ["held-keys.test.ts"] }
