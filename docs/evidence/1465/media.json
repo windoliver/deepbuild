@@ -1,5 +1,65 @@
 [
   {
+    "name": "after-commandk.png",
+    "bytes": 271799,
+    "sha256": "3415d1dac64b26ff6c849e9aca783c60ef5af39b3d5b1f7bf30e3fb175fbd8a7",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "after-page-document.png",
+    "bytes": 200855,
+    "sha256": "b1bb5cb69ff7b4fea30e9f7142aaecb498639df82b77fd5e625afa48b2a092d4",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "after-page-index.png",
+    "bytes": 201798,
+    "sha256": "b3c0ce871a578565fcc5ee3fb463681f7415b38ff8db99cbddb3bbf5153a21ba",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "after-page-numbers.png",
+    "bytes": 199288,
+    "sha256": "9f199ffc5cdd8059fa1f09017480354fa32568592a43bdc035cf573dd86ac071",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "after-window.png",
+    "bytes": 253958,
+    "sha256": "2b73e91c8c34984f11db488365c6e42b941c89350ef63e3f4f6beffb7ec3946b",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "before-commandk.png",
+    "bytes": 276487,
+    "sha256": "c105be574ffab252e8a2a243a710bf1974af73624bbd484e3beb52a4488257ba",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "before-page-document.png",
+    "bytes": 264647,
+    "sha256": "17750436492197cde64cb8bdf8d9676562731e3c46ec30c92b9e3deba517e385",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "before-page-index.png",
+    "bytes": 263335,
+    "sha256": "a95441de737d118ea0822769dced2fa0aceaad0b2e1d76e81a09d198f752efd1",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "before-page-numbers.png",
+    "bytes": 264145,
+    "sha256": "6a00ff29779131c6208ccc667de6524865661e2c98b5138b28366cff3a20118c",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
+    "name": "before-window.png",
+    "bytes": 253958,
+    "sha256": "2b73e91c8c34984f11db488365c6e42b941c89350ef63e3f4f6beffb7ec3946b",
+    "commit": "fe659372e7b9e46bca4afaedc8548e0bb4a05a15"
+  },
+  {
     "name": "commandk-after.png",
     "bytes": 275891,
     "sha256": "de26a399f3c683597145899dafd94e17af2787426f420d085416647a4e8f94de",
