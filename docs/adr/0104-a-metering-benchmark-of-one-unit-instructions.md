@@ -10,24 +10,27 @@ Status: accepted (#5364). The design states the outcome under Logic: sandbox (`d
 
 ## Which chain
 
-- **The benchmark is one dependent chain of `i64.add`**, each adding an operand that comes in at run time, nested 64 deep an iteration, 70,000 iterations a step. An iteration charges 135 units: 64 `i64.add`, their 64 `local.get` and the loop's own 7. A step spends 9,450,011, under the 10,000,000 cap, and the one-iteration twin's 146 takes away a step's fixed cost.
-- **It is the slowest chain a unit among the one-unit instructions it may hold**, by a probe on the Linux build machine, each nested as tightly as a program can write it, best of 15 runs of 400,000 iterations by thread CPU time less a one-iteration run, at a 1-minute load of 17.9:
+- **The benchmark is one dependent chain of `i64.clz`**, each counting the previous one's leading zeros, nested 64 deep an iteration from the step's run-time parameter, 130,000 iterations a step. An iteration charges 71 units: 64 `i64.clz` and the loop's own 7. A step spends 9,230,009, under the 10,000,000 cap, and the one-iteration twin's 80 takes away a step's fixed cost.
+- **Every unit is one dependent operation.** A chain that reads an operand each level, such as `(i64.add (local.get $y) …)`, charges the `local.get` a unit that compiles to nothing. Its time a unit is then half its operation's: inside the benchmark an `i64.add` chain read 0.122 ns a unit where `i64.clz` reads about 0.23.
+- **It is the slowest chain a unit among the one-unit instructions it may hold**, by a probe on the Linux build machine. Each chain is nested as tightly as a program can write it, best of 15 runs of 400,000 iterations by thread CPU time less a one-iteration run, pinned to one core of each kind the machine has, at a 1-minute load of 21.7:
 
-  | Chain | ns a unit |
-  | --- | --- |
-  | `i64.add` of a run-time operand, 64 deep | 0.244 |
-  | `i64.clz` into `i64.extend32_s`, 32 deep | 0.205 |
-  | `i64.xor` of a run-time operand into `i64.rotl`, 32 deep | 0.122 |
-  | `select` on `i64.eqz`, 32 deep | 0.122 |
-  | `i32.wrap_i64`, `i64.extend_i32_s` and `i64.rotl`, 32 deep | 0.103 |
-  | `i64.shl` by 1 into `i64.xor`, 32 deep | 0.061 |
-  | `i64.eqz` into `i64.extend_i32_u`, 32 deep | 0.023, folded by the compiler |
+  | Chain | Cortex-X925, ns a unit | Cortex-A725, ns a unit |
+  | --- | --- | --- |
+  | `i64.clz`, 64 deep | 0.232 | 0.322 |
+  | `i64.clz` into `i64.extend32_s`, 32 deep | 0.206 | 0.322 |
+  | `i64.add` of a run-time operand, 64 deep | 0.244 | 0.338 |
+  | `i64.sub` of a run-time operand, 64 deep | 0.122 | 0.169 |
+  | `i32.clz` between `i32.wrap_i64` and `i64.extend_i32_u`, 21 deep | 0.077 | 0.107 |
+  | `i64.extend8_s` into `i64.extend16_s`, 32 deep | 0.023, folded | 0.030, folded |
+  | `i32.wrap_i64` into `i64.extend_i32_s`, 32 deep | 0.023, folded | 0.030, folded |
 
+  The probe's `i64.add` chain ran two cycles an add, its `i64.sub` chain one. Inside the benchmark the same `i64.add` chain ran one (0.122), so the probe's add reading comes from its loop, not from `i64.add`. The `i64.clz` chain reads the same in the probe and in the benchmark. An earlier, unpinned probe ranked `xor` into `rotl` and `select` on `eqz` at 0.122 and `shl` into `xor` at 0.061.
 - **No load or store.** The issue named memory, 64-bit multiply and divide. Multiply and divide already charge their own units (ADR 0096), so they would tie the benchmark's fuel to a calibration again. Loads charge one unit today, but #5771 decides how memory latency is bounded, and a load in the benchmark would move its fuel with that decision. A pointer chase within 16 KiB reads 0.715 ns a unit and one over 2 MiB 4.13, so memory stays #5771's to bound, as ADR 0100 says.
 - **No float, vector, `popcnt` or `ctz` instruction**, for the same reason: each charges its own units.
 
 ## The record, and what stays open
 
-- **On the build machine the old benchmark read 0.288 ns a unit at today's units and the new one 0.122**, each the median of 5 readings by `budget::metered()`, at 9,300,007 and 9,450,011 fuel a step and a 1-minute load of 18.2 and 13.9. Its test cores mix Cortex-X925 at 3.9 GHz and Cortex-A725 at 2.8 GHz, and no reading was pinned to one kind, which likely explains why the probe's add chain read twice the benchmark's 0.122. So these readings rank chains within one run and set no number. The record holds only reference Macs' readings.
+- **On the build machine the old benchmark read 0.278 ns a unit at today's units on a Cortex-X925 and 0.361 on a Cortex-A725 (the probe's), and the new one 0.235 and 0.327** (`budget::metered()`, the median of 5, at 1-minute loads of 21.1 and 21.8). These readings rank chains on one machine and set no number. The record holds only reference Macs' readings.
+- **The web runner in headless Chrome spends the app's fuel and reads 0.231 ns a unit beside the app's 0.235** (`node benchmarks/logic.mjs` without `--write`, unpinned, at a load of 14), so V8 folds the chain no more than wasmtime does.
 - **The record in `crates/deep-logic/metering.json` is still the old benchmark's reading** (4,800,007 fuel a step, 47 its twin). Only the reference Mac can read it again, with `node benchmarks/logic.mjs --write`, which reads the app and headless Chrome.
-- **Once it is read, ADR 0095's and 0100's chains are read against it.** The new record will likely be lower than 0.25, since the add chain runs faster a unit than the old benchmark did. Every unit calibrated against 0.24 is then re-derived against the new record less 4%, as ADR 0096 does, and the design's figure moves with it.
+- **Once it is read, ADR 0095's and 0100's chains are read against it.** The new record will likely be lower than 0.25, since the new chain charges more of its time's units than the old benchmark did. Every unit calibrated against 0.24 is then re-derived against the new record less 4%, as ADR 0096 does, and the design's figure moves with it.

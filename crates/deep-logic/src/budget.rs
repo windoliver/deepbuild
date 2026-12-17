@@ -26,23 +26,23 @@ const FRAME: i64 = 705_600_000 / 60;
 const EMPTY: &str = r#"(module (memory (export "memory") 1 1)
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64)) (func (export "step") (param i64)))"#;
-/// The metering benchmark (Logic: work across steps): a dependent chain of `i64.add`, an
+/// The metering benchmark (Logic: work across steps): a dependent chain of `i64.clz`, an
 /// instruction that charges one unit, so its fuel stays as the record read it whatever units the
 /// calibrated instructions take (ADR 0104). LEVEL nests DEPTH deep each iteration; ITER iterations
 /// a step, and its one-iteration twin takes away a step's fixed cost.
 const METER: &str = r#"(module (memory (export "memory") 1 1) (global $out (mut i64) (i64.const 0))
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
   (func (export "init") (param i64))
-  (func (export "step") (param i64) (local $n i32) (local $x i64) (local $y i64)
-    (local.set $n (i32.const ITER)) (local.set $x (local.get 0)) (local.set $y (local.get 0))
+  (func (export "step") (param i64) (local $n i32) (local $x i64)
+    (local.set $n (i32.const ITER)) (local.set $x (local.get 0))
     (loop $l
       (local.set $x CHAIN)
       (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
     (global.set $out (local.get $x))))"#;
-const METER_LEVEL: [&str; 2] = ["(i64.add (local.get $y) ", ")"];
+const METER_LEVEL: [&str; 2] = ["(i64.clz ", ")"];
 const METER_DEPTH: usize = 64;
-/// The benchmark's iterations a step: about 9.5M fuel, under the 10M fuel budget.
-const METER_ITER: u32 = 70_000;
+/// The benchmark's iterations a step: about 9.2M fuel, under the 10M fuel budget.
+const METER_ITER: u32 = 130_000;
 
 fn meter_program(iterations: u32) -> String {
     let chain = format!(
