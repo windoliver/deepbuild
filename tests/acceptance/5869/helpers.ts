@@ -26,6 +26,7 @@ export const STEPS_PER_S = 60;
 export const FRAME_BYTES = 77;
 export const CPU_RATIO = 1.25;
 export const FORWARD_MS = 1;
+export const FULL_FORWARD_MS = 5;
 export const KIB_PER_WAITING = 64;
 export const BACK_WITHIN = 0.1;
 
@@ -221,6 +222,7 @@ export function cpuMisses(quiet: LoadReading, held: LoadReading): string[] {
 
 export function forwardMisses(quiet: LoadReading, held: LoadReading): string[] {
   const more = held.forwardMs - quiet.forwardMs;
+  if (quiet.forwardMs > FULL_FORWARD_MS) return [`the p99 forward time is ${quiet.forwardMs.toFixed(2)} ms with none waiting, past the ${FULL_FORWARD_MS} ms at which a relay is full, so no reading beside it says what waiting costs (${held.forwardMs.toFixed(2)} ms with ${held.waiting} waiting)`];
   return more <= FORWARD_MS ? [] : [`the p99 forward time is ${held.forwardMs.toFixed(2)} ms with ${held.waiting} connections waiting and ${quiet.forwardMs.toFixed(2)} ms with none waiting: ${more.toFixed(2)} ms more, not within ${FORWARD_MS} ms`];
 }
 

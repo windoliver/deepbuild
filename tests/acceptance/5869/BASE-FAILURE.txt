@@ -1,0 +1,275 @@
+#5869 at the base, b15d8b1968 ("Merge pull request #5370 …"), run on 2026-12-17 in the blind job's worktree, the base
+with only this folder added, on macOS 27.2 arm64, 18 cores, node v26.14.0, vitest 5.0.5, the 1-minute load 60 to 190
+through the run (other sessions share the machine). The command was README.md's (Run them), one test grant of the
+machine's throttle each, the first 49 minutes after it was asked for.
+
+Result of the first run (bounds, record, load, tasks): 12 failed, 3 passed.
+
+- AC1 PASSES on the shipped relay: 8,064 waiting and 128 playing for 60 s, 460,800 frames each to seven copies in order,
+  none crossed, none closed. Its twin FAILS: deep-relay has no planted relay forwards_by_seat_alone.
+- AC2 reads INCONCLUSIVE, naming both readings: 56.2 us CPU a frame with 8,064 waiting, 35.1 us with none, 1.60 times,
+  at a 1-minute load of 63.1 on 18 cores. Its twin FAILS: no planted relay scans_every_socket.
+- AC3 passed, and that pass proved nothing: the quiet run's own p99 was 519 ms on the loaded machine, so any held reading
+  was within 1 ms of it. forwardMisses was then corrected to refuse a quiet reading past 5 ms.
+- AC4 FAILS: 14.5 KiB a waiting connection (under 64), but 61,825 KiB once every connection had closed, after a start of
+  1,888 KiB. Its twin FAILS: no planted relay keeps_closed_buffers.
+- AC5: --connections 70000 and --connections 8192 under ulimit -n 1024 both listen, so both refusals FAIL; connection
+  8,193 of a relay started with --connections 8192 is closed as it arrives, so that test PASSES.
+- AC6 FAILS twice: docs/evidence/5869/readings.json doesn't exist.
+- AC8 FAILS three times: no perf task in benchmarks/tasks has a criteria entry starting "#5869.".
+
+Vitest printed no console line of a passing test in that run, so the held run's own line isn't in it; README.md's command
+now has --silent=false.
+
+Two probes, not committed, ran copies.mjs against the base's debug deep-relay. On --planted forwards_to_other_match, which
+forwards one frame to another match, it counted the 7 copies that frame reached and named its match, player and step. On
+the shipped relay 896 waiting and 16 playing left 16,800 KiB after a start of 2,016 KiB, and 12 s later still did.
+
+NOT RUN yet: kit.test.ts, and load.test.ts after the correction of AC3. Both asked for a test grant at 11:15 and 11:16 and
+wait behind 18 others.
+
+==== bounds, record, load and tasks, before the correction of AC3 ====
+
+Thu Dec 17 10:22:17 PST 2026
+10:22  up 19 days, 11:18, 12 users, load averages: 82.31 114.20 125.02
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5869-bf113d/agent-a83f6b2941c844222/tests/acceptance/5869
+
+stdout | load.test.ts > the shipped relay with 8,192 connections held > AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting
+the shipped relay, 0 waiting, 128 playing 20 s: 35.1 us CPU a frame, p99 forward 519.40 ms, footprint 1904 -> 1904 -> 7504 KiB, 0 closed, 0 crossed
+
+stdout | load.test.ts > the shipped relay with 8,192 connections held > AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start
+AC4 #5869.336085c8 14.5 KiB a waiting connection
+
+ ❯ load.test.ts (8 tests | 5 failed) 224619ms
+   ❯ the shipped relay with 8,192 connections held (5)
+     × AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting 21121ms
+     × AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start 4ms
+   ❯ planted relays (3)
+     × AC1 #5869.ef087a5a (planted) a relay that forwards by seat alone, ignoring the match (deep-relay --planted forwards_by_seat_alone), is caught, naming the first frame that crossed 27ms
+     × AC2 #5869.cd970f0a (planted) a relay that scans every held socket on each wake (deep-relay --planted scans_every_socket) is caught, naming both readings 15ms
+     × AC4 #5869.336085c8 (planted) a relay that keeps a closed connection's buffers (deep-relay --planted keeps_closed_buffers) is caught, naming the growth 13ms
+ ❯ record.test.ts (2 tests | 2 failed) 7ms
+   ❯ AC6 #5869.d8da8744 the count where one relay is full is on record (2)
+     × AC6 #5869.d8da8744 the ceiling reading is recorded with its machine, its load and its build profile, and the README's sentence states the same count 5ms
+     × AC6 #5869.d8da8744 (planted) a README sentence that states another count than the recorded one is caught 0ms
+ ❯ tasks.test.ts (3 tests | 3 failed) 1252ms
+   ❯ AC8 #5869.49b2f010 what a load task's line may be (3)
+     × AC8 #5869.49b2f010 each load task's last line holds the four fields, with no connection closed, from a release build with its load beside it 35ms
+     × AC8 #5869.49b2f010 (planted) a load task handed a debug build of the relay refuses the reading, naming the profile 8ms
+     × AC8 #5869.49b2f010 (planted) on a machine whose open-file limit can't hold 8,064 waiting connections, the task reads INCONCLUSIVE, naming the limit 7ms
+ ❯ bounds.test.ts (2 tests | 2 failed) 583ms
+   ❯ AC5 #5869.1f644057 --connections is bounded by 65,536 and by what the process may open (2)
+     × AC5 #5869.1f644057 --connections 70000 is refused at start, naming the bound 65,536, and 65,536 itself is taken 119ms
+     × AC5 #5869.1f644057 --connections 8192 in a process that may open 1,024 files is refused at start, naming both numbers 37ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  bounds.test.ts > AC5 #5869.1f644057 --connections is bounded by 65,536 and by what the process may open > AC5 #5869.1f644057 --connections 70000 is refused at start, naming the bound 65,536, and 65,536 itself is taken
+AssertionError: deep-relay --connections 70000 is refused at start, not listening; stderr: : expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ refused bounds.test.ts:9:89
+      7|
+      8| function refused(r: Started, named: RegExp[], what: string): void {
+      9|   expect(r.listened, `${what} is refused at start, not listening; stde…
+       |                                                                                         ^
+     10|   expect(r.exit, `${what} exits with a failure; stderr: ${r.stderr}`).…
+     11|   expect(r.exit, `${what} exits by itself within 10 s; stderr: ${r.std…
+ ❯ bounds.test.ts:17:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  bounds.test.ts > AC5 #5869.1f644057 --connections is bounded by 65,536 and by what the process may open > AC5 #5869.1f644057 --connections 8192 in a process that may open 1,024 files is refused at start, naming both numbers
+AssertionError: deep-relay --connections 8192 under ulimit -n 1024 is refused at start, not listening; stderr: : expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ refused bounds.test.ts:9:89
+      7|
+      8| function refused(r: Started, named: RegExp[], what: string): void {
+      9|   expect(r.listened, `${what} is refused at start, not listening; stde…
+       |                                                                                         ^
+     10|   expect(r.exit, `${what} exits with a failure; stderr: ${r.stderr}`).…
+     11|   expect(r.exit, `${what} exits by itself within 10 s; stderr: ${r.std…
+ ❯ bounds.test.ts:23:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  load.test.ts > the shipped relay with 8,192 connections held > AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting
+Error: INCONCLUSIVE: CPU time a forwarded frame is 56.2 us with 8064 connections waiting and 35.1 us with none waiting: 1.60 times, not within 1.25, with a 1-minute load of 63.1 on 18 cores; this is not a pass
+ ❯ inconclusive ../281/helpers.ts:44:9
+     42| }
+     43| export function inconclusive(why: string): never {
+     44|   throw Error(`INCONCLUSIVE: ${why}; this is not a pass`);
+       |         ^
+     45| }
+     46| export function lateOrInconclusive(what: string): never {
+ ❯ lateOrInconclusive ../281/helpers.ts:48:13
+ ❯ load.test.ts:36:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  load.test.ts > the shipped relay with 8,192 connections held > AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start
+AssertionError: the shipped relay after 8,192 connections:
+  after every connection closed the relay's memory grew by 59936 KiB, from 1888 KiB at its start to 61825 KiB: 3173.9%, not within 10%: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "after every connection closed the relay's memory grew by 59936 KiB, from 1888 KiB at its start to 61825 KiB: 3173.9%, not within 10%",
++ ]
+
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ load.test.ts:47:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  load.test.ts > planted relays > AC1 #5869.ef087a5a (planted) a relay that forwards by seat alone, ignoring the match (deep-relay --planted forwards_by_seat_alone), is caught, naming the first frame that crossed
+Error: deep-relay --planted forwards_by_seat_alone exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay forwards_by_seat_alone
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  load.test.ts > planted relays > AC2 #5869.cd970f0a (planted) a relay that scans every held socket on each wake (deep-relay --planted scans_every_socket) is caught, naming both readings
+Error: deep-relay --planted scans_every_socket exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay scans_every_socket
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  load.test.ts > planted relays > AC4 #5869.336085c8 (planted) a relay that keeps a closed connection's buffers (deep-relay --planted keeps_closed_buffers) is caught, naming the growth
+Error: deep-relay --planted keeps_closed_buffers exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay keeps_closed_buffers
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  record.test.ts > AC6 #5869.d8da8744 the count where one relay is full is on record > AC6 #5869.d8da8744 the ceiling reading is recorded with its machine, its load and its build profile, and the README's sentence states the same count
+AssertionError: docs/evidence/5869/readings.json exists (README: The ceiling reading): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ read record.test.ts:11:88
+      9|
+     10| const read = (path: string): string => {
+     11|   expect(existsSync(join(REPO, path)), `${path} exists (README: The ce…
+       |                                                                                        ^
+     12|   return readFileSync(join(REPO, path), 'utf8');
+     13| };
+ ❯ recordedCeiling record.test.ts:15:29
+ ❯ record.test.ts:48:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  record.test.ts > AC6 #5869.d8da8744 the count where one relay is full is on record > AC6 #5869.d8da8744 (planted) a README sentence that states another count than the recorded one is caught
+AssertionError: docs/evidence/5869/readings.json exists (README: The ceiling reading): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ read record.test.ts:11:88
+      9|
+     10| const read = (path: string): string => {
+     11|   expect(existsSync(join(REPO, path)), `${path} exists (README: The ce…
+       |                                                                                        ^
+     12|   return readFileSync(join(REPO, path), 'utf8');
+     13| };
+ ❯ recordedCeiling record.test.ts:15:29
+ ❯ record.test.ts:54:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 each load task's last line holds the four fields, with no connection closed, from a release build with its load beside it
+AssertionError: one perf task in benchmarks/tasks with a criteria entry starting "#5869." has the argument 0 in its command (README: The perf tasks); the tasks: []: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ taskOf helpers.ts:246:197
+
+ ❯ tasks.test.ts:26:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 (planted) a load task handed a debug build of the relay refuses the reading, naming the profile
+AssertionError: one perf task in benchmarks/tasks with a criteria entry starting "#5869." has the argument 0 in its command (README: The perf tasks); the tasks: []: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ taskOf helpers.ts:246:197
+
+ ❯ tasks.test.ts:39:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 (planted) on a machine whose open-file limit can't hold 8,064 waiting connections, the task reads INCONCLUSIVE, naming the limit
+AssertionError: one perf task in benchmarks/tasks with a criteria entry starting "#5869." has the argument 8064 in its command (README: The perf tasks); the tasks: []: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ taskOf helpers.ts:246:197
+
+ ❯ tasks.test.ts:47:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+ Test Files  4 failed (4)
+      Tests  12 failed | 3 passed (15)
+   Start at  11:11:45
+   Duration  229.73s (tests 99%)
+
+exit 1
+Thu Dec 17 11:15:35 PST 2026
+11:15  up 19 days, 12:11, 12 users, load averages: 65.45 123.08 163.87

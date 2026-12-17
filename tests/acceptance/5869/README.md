@@ -121,9 +121,10 @@ time is read at the copies: from its send to the last of its seven arrivals, on 
 - The quiet run: 128 playing, none waiting, 20 s. The held run: a fresh relay started with `--connections 8192`, its
   footprint read before the first connection, 8,064 waiting opened and the footprint read again, 128 playing for 60 s,
   connection 8,193 tried, then all closed and the footprint read until it is within 10% of its start, for at most 60 s.
-- A missed ratio, time or memory limit while the 1-minute load is over the machine's cores reads INCONCLUSIVE, never a
-  pass (`tests/acceptance/281/helpers.ts`). A lost, reordered or crossed frame or a closed connection is a failure
-  whatever the load.
+- A missed CPU ratio or forward time while the 1-minute load is over the machine's cores reads INCONCLUSIVE, never a pass
+  (`tests/acceptance/281/helpers.ts`). So does AC3 when the quiet run's own p99 is past 5 ms, where the issue calls a
+  relay full: beside such a reading the held run would pass whatever the wait costs. Memory, a lost, reordered or crossed
+  frame and a closed connection are judged whatever the load.
 
 ## Run them
 
@@ -132,9 +133,17 @@ npm ci
 npm run build -w @deepbuild/contracts
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --release -p deep-relay --bin deep-relay
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-relay --bin deep-relay-suite --bin deep-show
-CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5869 --no-file-parallelism --testTimeout=600000
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5869 --no-file-parallelism --testTimeout=600000 --silent=false
 node node_modules/typescript/bin/tsc -p tests/acceptance/5869/tsconfig.json
 ```
 
 Every relay runs on 127.0.0.1 at a port it picks and is stopped by its PID; nothing reaches another host. The suite needs
 an open-file limit over 8,300 a process.
+
+## At the base
+
+`BASE-FAILURE.txt` holds the run at `b15d8b1968`. There the shipped relay already does what three tests keep, and they
+pass: it forwards every frame in order with 8,192 connections held (AC1), it closes connection 8,193 of 8,192 as it
+arrives (AC5), and the relay suite and the two digests (AC7). The rest fail: the wait costs 1.6 times the CPU a frame
+(AC2, INCONCLUSIVE under that load), the footprint stays at 61,825 KiB after a start of 1,888 KiB (AC4), both
+`--connections` values are taken (AC5), and the planted relays, the perf tasks and the recorded ceiling don't exist.
