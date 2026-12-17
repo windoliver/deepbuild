@@ -628,6 +628,7 @@ impl MotionPass {
 
     /// The frame's velocity pass and resolve for `scene` drawn at `size`, its solids' meshes at t
     /// from `meshes`; `None` when the scene doesn't blur by velocity.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         device: &Device,
@@ -924,6 +925,31 @@ impl Frame {
     }
 }
 
+fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
+    deep_canvas_scene3d::scene::Motion {
+        open: scene.camera.clone(),
+        close: scene.camera.clone(),
+        solids: scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .map(|s| {
+                (
+                    s.id.clone(),
+                    deep_canvas_scene3d::scene::MotionSolid {
+                        open: s.model,
+                        close: s.model,
+                        meshes: None,
+                    },
+                )
+            })
+            .collect(),
+        taps: 2,
+        max_px: f64::MAX,
+        tile_px: 1,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -964,30 +990,5 @@ mod tests {
                 );
             }
         }
-    }
-}
-
-fn still_motion(scene: &Scene) -> deep_canvas_scene3d::scene::Motion {
-    deep_canvas_scene3d::scene::Motion {
-        open: scene.camera.clone(),
-        close: scene.camera.clone(),
-        solids: scene
-            .layers
-            .iter()
-            .flat_map(|l| &l.solids)
-            .map(|s| {
-                (
-                    s.id.clone(),
-                    deep_canvas_scene3d::scene::MotionSolid {
-                        open: s.model,
-                        close: s.model,
-                        meshes: None,
-                    },
-                )
-            })
-            .collect(),
-        taps: 2,
-        max_px: f64::MAX,
-        tile_px: 1,
     }
 }
