@@ -84,6 +84,7 @@ impl Bound {
     }
 }
 
+// cache: entries 4, bytes 9_600_000
 static AT_PREVIOUS: Mutex<Vec<(String, Vec<V3>)>> = Mutex::new(Vec::new());
 
 pub fn reading(scene: &crate::scene::Scene, item: &str, previous: bool) -> Option<Value> {
@@ -118,6 +119,8 @@ fn at_previous(item: &str, now: Vec<V3>) -> Vec<V3> {
     };
     let before = (held.iter().position(|(i, _)| i == item)).map(|k| held.swap_remove(k).1);
     held.push((item.to_string(), now.clone()));
+    let over = held.len().saturating_sub(4);
+    held.drain(..over);
     before.unwrap_or(now)
 }
 
