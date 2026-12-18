@@ -1,5 +1,17 @@
 [
   {
+    "name": "5977-demo-before-after.png",
+    "bytes": 329981,
+    "sha256": "60d2c76f89b1a0790cec72e96b7267a28c8cd7c3e434d05c8ae1e0f93954d9a2",
+    "commit": "4b42c433a49141aa07cb9043cc519402f51b5fa4"
+  },
+  {
+    "name": "5977-digests-twin.png",
+    "bytes": 382991,
+    "sha256": "32505118450e2bd73e0466ab8d8719c2c8f92a690c514f298318905ece7d1783",
+    "commit": "4b42c433a49141aa07cb9043cc519402f51b5fa4"
+  },
+  {
     "name": "5977-tests-before-after.png",
     "bytes": 453319,
     "sha256": "820876a99531e2c1063e3fd65841984fa033ca302ad226df47c04485c537f1e1",
