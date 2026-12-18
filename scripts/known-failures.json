@@ -909,7 +909,7 @@
       "id": "tests/acceptance/5942/ac2-apart-faces.test.ts › AC2 #5942.91ca9379 A planted output that lays two charts edge to edge where the faces don't meet on the mesh still fails the padding rule, naming both. › AC2 #5942.91ca9379 a planted output laying two squares that share no edge on the mesh edge to edge in uv1 fails unwrap.charts under the padding rule, naming both charts",
       "note": "",
       "reason": "retired by #5942's blind redraft of its twins: the first draft's twin touching-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
-      "approval": "#5942, the owner's word in the parent session (transcript e2a05331), a human turn at 2026-12-18T05:54:33Z answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\" (verified by the merger; coord-test-runs RULING and CORRECTION r5942)",
+      "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
       "redraft": "tests/acceptance/5942-redraft-twins/",
       "retired": true
     },
@@ -917,7 +917,7 @@
       "id": "tests/acceptance/5942/ac3-meeting-faces.test.ts › AC3 #5942.0ca7e2ed A planted output that lays two faces that do meet on the mesh edge to edge with their uv1 1 px apart along that edge still fails the padding rule, naming both. › AC3 #5942.0ca7e2ed a planted output laying two squares that share an edge on the mesh edge to edge with their uv1 1 px apart along that edge fails unwrap.charts under the padding rule, naming both charts",
       "note": "",
       "reason": "retired by #5942's blind redraft of its twins: the first draft's twin position-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
-      "approval": "#5942, the owner's word in the parent session (transcript e2a05331), a human turn at 2026-12-18T05:54:33Z answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\" (verified by the merger; coord-test-runs RULING and CORRECTION r5942)",
+      "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
       "redraft": "tests/acceptance/5942-redraft-twins/",
       "retired": true
     }
