@@ -1842,7 +1842,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
         });
         // Issue #308: controls and the input track's handling, with control@1.
         out.extend([input::module(), deep_canvas_export::module::module()]);
-        out.extend(geometry::with_popup(physics::module(), net::module()));
+        out.extend(geometry::with_popup_geo(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest

@@ -52,6 +52,7 @@ pub(crate) fn shipped_modules() -> Vec<Module> {
         deep_canvas_marks::modules::look(),
         deep_canvas_marks::modules::marks2d(),
         deep_canvas_marks::modules::data(),
+        deep_canvas_geo::module::module(),
         deep_canvas_graph::module::module(),
         deep_canvas_record::module::module(),
         deep_canvas_sheet::module::module(),

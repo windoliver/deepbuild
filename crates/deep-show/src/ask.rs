@@ -116,6 +116,16 @@ impl Hub<'_> {
                     }
                 }
             }
+            let row =
+                pointer.and_then(|p| self.region_at(panel, &doc, pointed.id.as_deref(), (t, p)));
+            if let Some(row) = row {
+                pointed = Pointed {
+                    id: Some(row),
+                    precision: Precision::Id,
+                    region: None,
+                    quote: None,
+                };
+            }
             // #1498: a live text selection is the quote of an ask about the selection, or one pointing into it.
             let into = self.scopes[panel].scope.text_selection().is_some_and(|r| {
                 pointer.is_none()
@@ -255,7 +265,8 @@ impl Hub<'_> {
         };
         let item = |rev: u64| {
             let d = self.revision(doc, rev)?;
-            d.get("items")?.get(id).cloned()
+            let region = || crate::spatial::regions::held(&d, id, &|sha| self.stored(sha).ok());
+            d.get("items")?.get(id).or_else(region).cloned()
         };
         let name = |item: &Value| item.get("name").cloned().unwrap_or(Value::Null);
         if let Some(it) = item(now) {

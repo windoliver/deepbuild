@@ -392,16 +392,6 @@ impl Admitted {
     }
 }
 
-/// A writer's payload checked as its session's next revision, before it shows: stamped by the
-/// core, checked in the build's sealed set, compiled for its frames and fitted to the window's
-/// GPU memory.
-pub(crate) fn read_payload(path: &PathBuf) -> Result<Value, Vec<Value>> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| vec![issue("out_of_range", "doc", json!(path), &e.to_string())])?;
-    serde_json::from_str(&text)
-        .map_err(|e| vec![issue("out_of_range", "doc", Value::Null, &e.to_string())])
-}
-
 /// The warm-up a writer's revision runs at check (#432): every state its controls reach, each
 /// evaluated at t = 0, at each channel key and at its span's end; refused past the look's 32
 /// reachable feature sets. Under the planted warms_in_use_at_t0 it holds nothing past what the
@@ -499,9 +489,10 @@ pub(crate) fn admit(
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
     // The motion program reads what the check reads and never the size set below, so it
     // compiles beside the check, and is dropped with the document if the check refuses it.
-    let (checked, program) = std::thread::scope(|s| {
+    let (checked, program, simplified) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
-        (sized::checked(&doc), program.join())
+        let simplified = s.spawn(|| crate::flat::simplified(&doc));
+        (sized::checked(&doc), program.join(), simplified.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -536,8 +527,11 @@ pub(crate) fn admit(
         let what = "the document can't be evaluated";
         vec![issue(code, &path, Value::Null, what)]
     };
-    let frames =
+    let mut frames =
         Content::of(&doc, program, look, labels, assets.clone(), planted).map_err(unevaluated)?;
+    if let Content::Flat(flat) = &mut frames {
+        flat.simplified_before(simplified.unwrap_or_default());
+    }
     let moving = camera_moves(&doc);
     // Frame history's upscale renders at the look's scale (#173).
     let base_scale = match look.history.mode {
@@ -2570,7 +2564,7 @@ impl Live {
         let session_rows: Vec<Value> = sessions
             .iter()
             .map(|s| {
-                json!({
+                let mut row = json!({
                     "session": s.id, "writer": s.writer,
                     "state": match s.state { State::Live => "live", State::Refused => "refused", State::Closed => "closed" },
                     "class": s.class().map(Class::name), "issues": s.issues,
@@ -2582,7 +2576,11 @@ impl Live {
                         }
                         r
                     }).collect::<Vec<_>>(),
-                })
+                });
+                if let Some(simplified) = s.view.as_ref().and_then(|v| v.simplified()) {
+                    row["simplified"] = simplified;
+                }
+                row
             })
             .collect();
         let mut out = json!({
@@ -2652,6 +2650,8 @@ use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
 mod canonical;
 pub use canonical::*;
 mod args;
+mod payload;
+pub(crate) use payload::{read_payload, shaped};
 mod sized;
 mod stub;
 mod writer;

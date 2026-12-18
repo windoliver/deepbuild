@@ -18,6 +18,7 @@ fn modules() -> Vec<Module> {
         deep_canvas_marks::modules::data(),
         deep_canvas_motion::module::module(),
         deep_canvas_input::module::module(),
+        deep_canvas_geo::module::module(),
         physics(),
         deep_canvas_sandbox::module::module(),
         deep_logic::module::module(),

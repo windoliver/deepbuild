@@ -15,6 +15,7 @@ deep-canvas-seams = { path = "../deep-canvas-seams" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-canvas-input = { path = "../deep-canvas-input" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-physics = { path = "../deep-canvas-physics" }
 deep-physics-rapier = { path = "../deep-physics-rapier" }
 deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
