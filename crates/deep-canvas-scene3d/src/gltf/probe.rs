@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 21] = [
+pub const PLANTED: [&str; 29] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -33,6 +33,14 @@ pub const PLANTED: [&str; 21] = [
     "probe-counts-instances",
     "unkeyed_joints_identity",
     "channels_by_position",
+    "bone_channel_add_replaces",
+    "bone_channel_replace_adds",
+    "skin_pose_ignored",
+    "skin_pose_always_bind",
+    "from_asset_by_position",
+    "skeleton_mismatch_unchecked",
+    "skeleton_mismatch_names_by_position",
+    "bone_map_ignored",
     "tangent_sign_flipped",
     "pointer_light_applied",
 ];
@@ -44,7 +52,7 @@ pub fn plant(name: &str) {
     let _ = PLANTED_NOW.set(name.to_string());
 }
 
-pub(super) fn planted(name: &str) -> bool {
+pub(crate) fn planted(name: &str) -> bool {
     PLANTED_NOW.get().is_some_and(|p| p == name)
 }
 
