@@ -1,0 +1,2 @@
+Base 6b41dfceab: not run yet.
+The debug deep-gpu build waits for its throttle grant (DEEP_LEASE_WAIT=120); this file is rewritten with the run's output when the grant comes.
