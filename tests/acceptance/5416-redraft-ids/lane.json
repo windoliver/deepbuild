@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu through scripts/lease and draws on the machine's Metal device", "slow": ["ac1-bone-channels.test.ts", "ac2-skin-pose.test.ts", "ac3-from-asset.test.ts", "ac4-bone-map.test.ts"] }

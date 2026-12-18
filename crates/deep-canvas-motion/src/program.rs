@@ -1765,11 +1765,9 @@ impl Program {
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
+        let path = crate::channel_values::field_path(item, owner, &target.field);
         if let Some(f) = self.fields.iter().find(|f| {
-            f.item == item
-                && f.path == target.field
-                && f.data == data
-                && (item.is_some() || data.is_some())
+            f.item == item && f.path == path && f.data == data && (item.is_some() || data.is_some())
         }) {
             return f.slot;
         }
@@ -1785,7 +1783,7 @@ impl Program {
         }
         self.fields.push(Field {
             item,
-            path: target.field.clone(),
+            path,
             slot,
             width,
             boolean: false,
@@ -2641,13 +2639,6 @@ impl Program {
                 .any(|w| hits(w.slot, w.width.min(3)))
             || self.drivers.iter().any(|(at, _)| hits(*at, 1))
             || self.limits.iter().any(|(first, _)| hits(*first, 3))
-    }
-
-    /// Document channel `id`'s value at `state`'s time, its first component, before it is
-    /// stored in its target: what a light's `flicker` scales its power by (#421).
-    pub fn channel_value(&self, state: &State, id: &str) -> Option<f64> {
-        let c = self.motion.channels.iter().position(|c| c.id == id)?;
-        state.values.get(*self.values.get(c)?).copied()
     }
 
     /// The slot the field `field` of item `owner` takes, if anything in the program reads or
