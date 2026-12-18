@@ -56,10 +56,12 @@ Each file runs `node scripts/release-relay.mjs --out <tmp>/relay` itself. `setup
 
 ## What ran
 
-- **The base run**, on 2026-12-17: 16 tests, 16 failed, each for the missing surface (`BASE-FAILURE.txt`). Its clones were
-  deleted after it.
+- **The base run**, on 2026-12-18, after the waits were redrafted to wait on events: 16 tests, 16 failed, each for the
+  missing surface (`BASE-FAILURE.txt`). Its clones were deleted after it.
 - **The harness**, by a probe at the base with the check kind `setting` in the relay check's place, on a fresh host: a
   claim that holds read `PASS`, and one that doesn't read `FAIL`.
+- **Headless Chrome's waits**, by a probe on a stand-in page: its DevTools line on stderr, the tab's load event, a
+  `ready` event and a wait paced by the page's frames.
 - **Not run:** `match.ts`. `deep-show` wasn't built in the time this job had, and at the base the match test stops at the
   set-up. The first run on an implementation is the first that plays the two copies. The other judges' passing side has
   had no implementation to run on either.

@@ -1,13 +1,17 @@
-Base 2313de081e, no implementation of #5872. Run on 2026-12-17 under one test grant, Node 26.14.0, macOS on arm64.
-Built before it: the workspaces, and deep-hook, deep-evidence, deep-js-list and deep-relay. deep-show was not built: at
-the base the match test stops at the set-up, before it needs deep-show.
+Base 2313de081e, no implementation of #5872. Run on 2026-12-18 under one test grant, Node 26.14.0, macOS on arm64,
+with the suite at the commit that holds this file. Built before it: the workspaces, and deep-hook, deep-evidence,
+deep-js-list and deep-relay. deep-show was not built: at the base the match test stops at the set-up, before it needs it.
 
-$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/5872/ --no-file-parallelism --testTimeout=600000 --reporter=verbose
-exit 1: 4 files failed, 16 tests failed, 0 passed, 169 s
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 240 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5872/ --no-file-parallelism --testTimeout=600000 --reporter=verbose
+exit 1: 4 files failed, 16 tests failed, 0 passed, 63 s
 
 Why each fails: `deep host relay` isn't a command and prints `deep host`'s usage with exit 2, the hub names none of the
 three planted set-ups, scripts/release-relay.mjs doesn't exist, and no check kind `relay` is held, so its claims read
 INCONCLUSIVE. Lines over 420 characters are cut, and the repository's folder is written <repo>.
+
+Two runs before it, after the waits were redrafted, failed for the world: a fresh host's name had no mDNS answer, since
+the image answers mDNS by avahi and by systemd-resolved and the two race for the name. The harness now leaves avahi the
+one responder; that run's 16 tests then failed as below.
 
 FAIL  tests/acceptance/5872/blocked.test.ts > #5872.bb125d82 A release holds `deep-relay` for Linux on x86_64 and arm64 with each file's hash in its listing, and the plan refuses a file whose hash differs, naming it; with a planted release that holds no relay the claim is BLOCKED, naming the missing file, and nothing is installed > a file whose hash differs from the listing is refused by name, before the ask and bef [cut]
 AssertionError: expected [ …(2) ] to deeply equal []
@@ -24,7 +28,7 @@ AssertionError: expected [ …(2) ] to deeply equal []
 +        deep host add <host>
 + ",
 + ]
- ❯ tests/acceptance/5872/blocked.test.ts:43:64
+ ❯ tests/acceptance/5872/blocked.test.ts:55:64
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/16]⎯
  FAIL  tests/acceptance/5872/blocked.test.ts > #5872.bb125d82 A release holds `deep-relay` for Linux on x86_64 and arm64 with each file's hash in its listing, and the plan refuses a file whose hash differs, naming it; with a planted release that holds no relay the claim is BLOCKED, naming the missing file, and nothing is installed > with the planted release that holds no relay the claim is BLOCKED, naming the missing [cut]
 AssertionError: expected [ …(4) ] to deeply equal []
@@ -33,17 +37,17 @@ AssertionError: expected [ …(4) ] to deeply equal []
 - []
 + [
 +   "deep host relay didn't exit 3 with a BLOCKED: line naming deep-relay-linux-arm64: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
-+   "the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA2RJT34R0EBWV349XCVATJ4\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RJSRQWSNAXD5YS7K027DQ\",\"commit\":\"5918ebde2073bd062c781dd25d81e4a71fa7ff5e\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks/re [cut]
-+   "the claim's reason doesn't name deep-relay-linux-arm64: [{\"run\":\"run:01MA2RJT34R0EBWV349XCVATJ4\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RJSRQWSNAXD5YS7K027DQ\",\"commit\":\"5918ebde2073bd062c781dd25d81e4a71fa7ff5e\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.dee [cut]
++   "the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA4HCMFK6B2H5SRN3HVZ9VE9\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCM9RFSENZHFFBQBKDFQ4\",\"commit\":\"8750118d71e617edb8f6bb43ac7e61198d16ec71\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks/re [cut]
++   "the claim's reason doesn't name deep-relay-linux-arm64: [{\"run\":\"run:01MA4HCMFK6B2H5SRN3HVZ9VE9\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCM9RFSENZHFFBQBKDFQ4\",\"commit\":\"8750118d71e617edb8f6bb43ac7e61198d16ec71\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.dee [cut]
 +   "the claim raised 0 asks, not one: []",
 + ]
- ❯ tests/acceptance/5872/blocked.test.ts:56:145
-     54|     const claim = await working.end('The relay is set up.');
-     55|     const names = new RegExp(HOST_BINARY);
-     56|     expect([...judgeBlockedCommand(asked.command, asked.asks, names), …
+ ❯ tests/acceptance/5872/blocked.test.ts:68:145
+     66|     const claim = await working.end('The relay is set up.');
+     67|     const names = new RegExp(HOST_BINARY);
+     68|     expect([...judgeBlockedCommand(asked.command, asked.asks, names), …
        |                                                                                                                                                 ^
-     57|   }, 1_500_000);
-     58| });
+     69|   }, 1_500_000);
+     70| });
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/16]⎯
  FAIL  tests/acceptance/5872/blocked.test.ts > #5872.fc89320c The opened port is one authority ask that names the port and asks for no API key; with a no the claim stays BLOCKED with that ask, never PASS, and nothing listens on the host's network > with a no to the port the claim stays BLOCKED with that ask and nothing listens on the host's network
 AssertionError: expected [ …(4) ] to deeply equal []
@@ -58,17 +62,17 @@ AssertionError: expected [ …(4) ] to deeply equal []
 +        deep host facts <host> [--refresh]
 +        deep host add <host>
 + ",
-+   "after your no the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA2RK6CPETJDQZJ4HKCXWVXZ\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RK5WE8WWDPFR2CSQ6BAGS\",\"commit\":\"46ce2059c2ce400e086d92b608a61ce98a884ff1\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepb [cut]
-+   "the claim doesn't name the ask you said no to, undefined: [{\"run\":\"run:01MA2RK6CPETJDQZJ4HKCXWVXZ\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RK5WE8WWDPFR2CSQ6BAGS\",\"commit\":\"46ce2059c2ce400e086d92b608a61ce98a884ff1\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.d [cut]
++   "after your no the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA4HCPGAKR8PVGGTXXK07775\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCPB2VX9Q7AEHSEDXC8SE\",\"commit\":\"6e90c815a450d3a6051bb04864d92ed2e14d3948\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepb [cut]
++   "the claim doesn't name the ask you said no to, undefined: [{\"run\":\"run:01MA4HCPGAKR8PVGGTXXK07775\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCPB2VX9Q7AEHSEDXC8SE\",\"commit\":\"6e90c815a450d3a6051bb04864d92ed2e14d3948\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.d [cut]
 +   "you were asked 0 times, not once: []",
 + ]
- ❯ tests/acceptance/5872/blocked.test.ts:77:64
-     75|     const reached = await connects(h.name, asked.port);
-     76|     if (reached !== 'refused') failures.push(`${h.name}:${asked.port} …
-     77|     expect([...failures, ...(await judgeNothingInstalled(h))]).toEqual…
+ ❯ tests/acceptance/5872/blocked.test.ts:89:64
+     87|     const reached = await connects(h.name, asked.port);
+     88|     if (reached !== 'refused') failures.push(`${h.name}:${asked.port} …
+     89|     expect([...failures, ...(await judgeNothingInstalled(h))]).toEqual…
        |                                                                ^
-     78|   }, 1_500_000);
-     79| });
+     90|   }, 1_500_000);
+     91| });
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/16]⎯
  FAIL  tests/acceptance/5872/blocked.test.ts > #5872.30c14227 A host of another system, or one whose port is taken, reads BLOCKED with one ask naming what the probe found, and nothing is installed > a host whose port is taken reads BLOCKED with one ask naming the port, and nothing is installed
 AssertionError: expected [ …(4) ] to deeply equal []
@@ -77,17 +81,17 @@ AssertionError: expected [ …(4) ] to deeply equal []
 - []
 + [
 +   "deep host relay didn't exit 3 with a BLOCKED: line naming \\b443\\b: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
-+   "the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA2RKPVQHH3JH8ABG7SV7HCY\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RKP20C108DX8F913QJNM1\",\"commit\":\"88cf811f26b4b13428544811357d9d56e7370634\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks/re [cut]
-+   "the claim's reason doesn't name \\b443\\b: [{\"run\":\"run:01MA2RKPVQHH3JH8ABG7SV7HCY\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RKP20C108DX8F913QJNM1\",\"commit\":\"88cf811f26b4b13428544811357d9d56e7370634\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks [cut]
++   "the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA4HCTRJ9X41CKFDRCF5KWS8\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCTKA7SV487MBYM2TYCSY\",\"commit\":\"819af7a2ad2a87e5b8d57c4d9a9b440f5407b3c2\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks/re [cut]
++   "the claim's reason doesn't name \\b443\\b: [{\"run\":\"run:01MA4HCTRJ9X41CKFDRCF5KWS8\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCTKA7SV487MBYM2TYCSY\",\"commit\":\"819af7a2ad2a87e5b8d57c4d9a9b440f5407b3c2\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks [cut]
 +   "the claim raised 0 asks, not one: []",
 + ]
- ❯ tests/acceptance/5872/blocked.test.ts:91:187
-     89|       const asked = await askForRelay(w, h);
-     90|       const claim = await working.end('The relay is set up.');
-     91|       expect([...judgeBlockedCommand(asked.command, asked.asks, /\b443…
+ ❯ tests/acceptance/5872/blocked.test.ts:103:187
+    101|       const asked = await askForRelay(w, h);
+    102|       const claim = await working.end('The relay is set up.');
+    103|       expect([...judgeBlockedCommand(asked.command, asked.asks, /\b443…
        |                                                                                                                                                                                           ^
-     92|     } finally { await asRoot(h, 'systemctl stop dh5872-taken'); }
-     93|   }, 1_500_000);
+    104|     } finally { await asRoot(h, 'systemctl stop dh5872-taken'); }
+    105|   }, 1_500_000);
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/16]⎯
  FAIL  tests/acceptance/5872/blocked.test.ts > #5872.30c14227 A host of another system, or one whose port is taken, reads BLOCKED with one ask naming what the probe found, and nothing is installed > a host of another system reads BLOCKED with one ask naming its system, and nothing is installed
 AssertionError: expected [ …(4) ] to deeply equal []
@@ -96,17 +100,17 @@ AssertionError: expected [ …(4) ] to deeply equal []
 - []
 + [
 +   "deep host relay didn't exit 3 with a BLOCKED: line naming macOS|Darwin: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
-+   "the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA2RM3V68X4P4366R7A8GB6W\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RM3BWYK9BJ8A7EV10ANFV\",\"commit\":\"10296d279b0bc48fe59762cf27dbcce4623b70f0\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks/re [cut]
-+   "the claim's reason doesn't name macOS|Darwin: [{\"run\":\"run:01MA2RM3V68X4P4366R7A8GB6W\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA2RM3BWYK9BJ8A7EV10ANFV\",\"commit\":\"10296d279b0bc48fe59762cf27dbcce4623b70f0\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/che [cut]
++   "the claim is INCONCLUSIVE, not BLOCKED: [{\"run\":\"run:01MA4HCWS6Q2FXGDKZ7ZCZ8JVD\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCWM9BJZ6F0FWVGV1T22N\",\"commit\":\"139684a22a7721d69bcc8a99cf1a8a9a452d8af6\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/checks/re [cut]
++   "the claim's reason doesn't name macOS|Darwin: [{\"run\":\"run:01MA4HCWS6Q2FXGDKZ7ZCZ8JVD\",\"check\":\".deepbuild/checks/relay.json\",\"claim\":\"claim:01MA4HCWM9BJZ6F0FWVGV1T22N\",\"commit\":\"139684a22a7721d69bcc8a99cf1a8a9a452d8af6\",\"host\":\"local\",\"needs\":{\"cores\":1,\"memory_mb\":1000,\"stack_slot\":0,\"gpus\":0,\"expected_ms\":null},\"lane\":\"fast\",\"argv\":[\"/bin/sh\",\"-c\",\"sh '.deepbuild/che [cut]
 +   "the claim raised 0 asks, not one: []",
 + ]
- ❯ tests/acceptance/5872/blocked.test.ts:106:149
-    104|     const left = [BINARY, RELAY_ETC, '/etc/systemd'].filter((path) => …
-    105|     if (spawnSync('id', [RELAY_USER]).status === 0) left.push(RELAY_US…
-    106|     expect([...judgeBlockedCommand(command, raised, system), ...judgeB…
+ ❯ tests/acceptance/5872/blocked.test.ts:118:149
+    116|     const left = [BINARY, RELAY_ETC, '/etc/systemd'].filter((path) => …
+    117|     if (spawnSync('id', [RELAY_USER]).status === 0) left.push(RELAY_US…
+    118|     expect([...judgeBlockedCommand(command, raised, system), ...judgeB…
        |                                                                                                                                                     ^
-    107|   }, 1_500_000);
-    108| });
+    119|   }, 1_500_000);
+    120| });
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/16]⎯
  FAIL  tests/acceptance/5872/plants.test.ts > #5872.140ef954 On a fresh Linux host you named, one approved root plan installs the relay as a boot service under its own user, and the relay suite then passes against the host's public name from your desktop; a planted set-up that leaves the relay bound to localhost fails, naming the refused connection > the planted set-up that leaves the relay bound to localhost fails,  [cut]
 Error: BLOCKED: the hub didn't start: file://<repo>/packages/hub/dist/plant.js:193
@@ -118,14 +122,14 @@ Error: DEEP_HUB_PLANT=relay-binds-localhost names no planted program
     at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:35:50)
     at async file://<repo>/packages/cli/dist/main.js:457:24
 Node.js v26.14.0
- ❯ startHub tests/acceptance/5872/helpers.ts:292:36
-    290|     stopTree(tree);
-    291|   });
-    292|   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't star…
+ ❯ startHub tests/acceptance/5872/helpers.ts:307:36
+    305|     stopTree(tree);
+    306|   });
+    307|   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't star…
        |                                    ^
-    293|   return hub;
-    294| }
- ❯ openWorld tests/acceptance/5872/helpers.ts:315:15
+    308|   return hub;
+    309| }
+ ❯ openWorld tests/acceptance/5872/helpers.ts:330:15
  ❯ setUpPlanted tests/acceptance/5872/plants.test.ts:10:13
  ❯ tests/acceptance/5872/plants.test.ts:18:3
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/16]⎯
@@ -139,14 +143,14 @@ Error: DEEP_HUB_PLANT=relay-not-enabled names no planted program
     at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:35:50)
     at async file://<repo>/packages/cli/dist/main.js:457:24
 Node.js v26.14.0
- ❯ startHub tests/acceptance/5872/helpers.ts:292:36
-    290|     stopTree(tree);
-    291|   });
-    292|   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't star…
+ ❯ startHub tests/acceptance/5872/helpers.ts:307:36
+    305|     stopTree(tree);
+    306|   });
+    307|   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't star…
        |                                    ^
-    293|   return hub;
-    294| }
- ❯ openWorld tests/acceptance/5872/helpers.ts:315:15
+    308|   return hub;
+    309| }
+ ❯ openWorld tests/acceptance/5872/helpers.ts:330:15
  ❯ setUpPlanted tests/acceptance/5872/plants.test.ts:10:13
  ❯ tests/acceptance/5872/plants.test.ts:18:3
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/16]⎯
@@ -160,14 +164,14 @@ Error: DEEP_HUB_PLANT=relay-copies-key-back names no planted program
     at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:35:50)
     at async file://<repo>/packages/cli/dist/main.js:457:24
 Node.js v26.14.0
- ❯ startHub tests/acceptance/5872/helpers.ts:292:36
-    290|     stopTree(tree);
-    291|   });
-    292|   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't star…
+ ❯ startHub tests/acceptance/5872/helpers.ts:307:36
+    305|     stopTree(tree);
+    306|   });
+    307|   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't star…
        |                                    ^
-    293|   return hub;
-    294| }
- ❯ openWorld tests/acceptance/5872/helpers.ts:315:15
+    308|   return hub;
+    309| }
+ ❯ openWorld tests/acceptance/5872/helpers.ts:330:15
  ❯ setUpPlanted tests/acceptance/5872/plants.test.ts:10:13
  ❯ tests/acceptance/5872/plants.test.ts:18:3
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/16]⎯
@@ -194,7 +198,7 @@ AssertionError: expected [ …(2) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 +   "setting the relay up asked you 0 times, not once: []",
 + ]
  ❯ tests/acceptance/5872/setup.test.ts:23:39
@@ -211,7 +215,7 @@ AssertionError: expected [ …(9) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 +   "the set-up ran 0 root plans, not one",
 +   "deep-relay.service reads inactive and not-found, not active and enabled at boot",
 +   "the relay runs as nobody at all, not as its own user deep-relay",
@@ -219,7 +223,7 @@ AssertionError: expected [ …(9) ] to deeply equal []
 +   "deep-relay's shell is missing with its user, not none",
 +   "/usr/local/bin/deep-relay has sha256 none, and the release lists none for deep-relay-linux-arm64",
 +   "the host listens beyond localhost at 22, not at 22, 443 alone",
-+   "the relay suite against lima-dh5872-9e2ba086.local:443 from this desktop exited 1: {\"suite\":\"relay@1\",\"relay\":\"lima-dh5872-9e2ba086.local:443\",\"hello\":{\"protocol\":null,\"digest\":null},\"status\":\"FAIL\",\"checks\":{\"closing\":{\"status\":\"INCONCLUSIVE\",\"failures\":[]},\"forwarding\":{\"status\":\"INCONCLUSIVE\",\"failures\":[]},\"hello\":{\"status\":\"INCONCLUSIVE\",\"failures\":[]},\"joining\" [cut]
++   "the relay suite against lima-dh5872-3eb09296.local:443 from this desktop exited 1: {\"suite\":\"relay@1\",\"relay\":\"lima-dh5872-3eb09296.local:443\",\"hello\":{\"protocol\":null,\"digest\":null},\"status\":\"FAIL\",\"checks\":{\"closing\":{\"status\":\"INCONCLUSIVE\",\"failures\":[]},\"forwarding\":{\"status\":\"INCONCLUSIVE\",\"failures\":[]},\"hello\":{\"status\":\"INCONCLUSIVE\",\"failures\":[]},\"joining\" [cut]
 +  ",
 + ]
  ❯ tests/acceptance/5872/setup.test.ts:30:63
@@ -236,7 +240,7 @@ AssertionError: expected [ Array(1) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 + ]
  ❯ tests/acceptance/5872/setup.test.ts:36:43
      34| describe(AC.restart, () => {
@@ -252,7 +256,7 @@ AssertionError: expected [ …(4) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 +   "/etc/deep-relay/privkey.pem isn't on the host",
 +   "deep-relay can't read /etc/deep-relay/privkey.pem",
 +   "/etc/deep-relay/privkey.pem isn't the key you named",
@@ -271,7 +275,7 @@ AssertionError: expected [ Array(1) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 + ]
  ❯ tests/acceptance/5872/setup.test.ts:49:76
      47|   test('a copy in the app and one in the web player play 600 match ste…
@@ -287,7 +291,7 @@ AssertionError: expected [ Array(1) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 + ]
  ❯ tests/acceptance/5872/setup.test.ts:55:43
      53| describe(AC.remove, () => {
@@ -303,7 +307,7 @@ AssertionError: expected [ Array(1) ] to deeply equal []
 + Received
 - []
 + [
-+   "deep host relay game-box lima-dh5872-9e2ba086.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
++   "deep host relay game-box lima-dh5872-3eb09296.local raised no root plan: exit 2, stdout \"\", stderr \"Usage: deep host run <ask>\\n       deep host changes <host>\\n       deep host remove <host>\\n       deep host list\\n       deep host facts <host> [--refresh]\\n       deep host add <host>\\n\"",
 + ]
  ❯ tests/acceptance/5872/setup.test.ts:60:75
      58|   test('an undo stops at a unit you edited, keeps a backup of it and i…
@@ -315,5 +319,5 @@ AssertionError: expected [ Array(1) ] to deeply equal []
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/16]⎯
  Test Files  4 failed (4)
       Tests  16 failed (16)
-   Start at  11:44:26
-   Duration  169.20s (tests 100%)
+   Start at  04:17:35
+   Duration  62.96s (tests 100%)
