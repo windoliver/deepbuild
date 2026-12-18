@@ -230,6 +230,7 @@ fn loop_fixtures(r: &mut Registrar) {
 
 pub fn register(r: &mut Registrar) {
     loop_fixtures(r);
+    crate::walk_fixtures::register(r);
     // A tetrahedron, wound out; its faces' corners in turn.
     let tet = [
         [0.0, 0.0, 0.0],

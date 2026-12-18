@@ -20,6 +20,7 @@ export interface ClaimCheck {
   seeded?: true;
   document?: string;
   review?: true;
+  fresh?: true;
 }
 export interface StatePin { digests: string[]; files: Record<string, string>; pinned: Record<string, string> }
 export type DefinitionState = 'locked' | 'waiting' | 'pending' | 'none' | { blocked: string };
