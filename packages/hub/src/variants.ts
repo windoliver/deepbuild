@@ -4,12 +4,16 @@
 // recorded call of a session working on a task, or of a session one of them started, that names a variant's digest, or a
 // path in a checkout while a variant lies there, spends that variant for that task (variant.spent). The mark is the
 // task's, never a session's, nothing takes it back, and a spent variant's runs count neither way for the task's claims.
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { basename, join } from 'node:path';
+import type { CheckSpec } from '@deepbuild/conformance';
+import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Sealer } from '@deepbuild/evidence';
 import type { SecretStore } from '@deepbuild/extension-host';
+import type { KindCheck, ReviewOf } from './checks-port.js';
+import type { ClaimCheck } from './claim-types.js';
 import { hubSecrets } from './held.js';
-import { derivedId, ulidTime, type Draft, type HookMeta } from './wire.js';
+import { derivedId, ulidTime, type Draft, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 
@@ -28,21 +32,35 @@ const LAIN = 1000;
  * a test's home) the key lives in this process alone: a variant sealed by an earlier hub then doesn't open, and its run
  * is missing, never passed.
  */
-export const variantSealer = (root: string): Sealer => sealerIn(hubSecrets(root));
+export interface HeldOutKey extends Sealer { seed(commit: string, definition: string): Promise<number> }
+export async function kindCheckOf(raw: VariantsOptions['raw'], task: string, check: ClaimCheck, spec: CheckSpec, of: ReviewOf): Promise<KindCheck> {
+  if (spec.kind !== 'playtest') return { spec, of };
+  const [locked] = check.source === 'definition' ? (await raw(`SELECT hash FROM definitions WHERE task_ref = ? AND state IN ('locked', 'revised') LIMIT 1`, [task])) as { hash: string | null }[] : [];
+  check.seeded = true;
+  return { spec, of, definition: locked?.hash ?? sha256Hex(canonicalize(spec as unknown as JsonValue)) };
+}
+export const heldOutSeed = async (key: HeldOutKey, run: { commit: string; definition?: string }): Promise<{ held_out?: number }> => (run.definition === undefined ? {} : { held_out: await key.seed(run.commit, run.definition) });
+export function withListing<T extends object>(kind: unknown, result: T): T {
+  const { runs, held_out } = result as { runs?: unknown; held_out?: unknown };
+  return kind === 'playtest' && runs ? { ...result, stdout: JSON.stringify({ runs, held_out }) } : result;
+}
+const seedIn = (digest: Buffer): number => Number(digest.readBigUInt64BE(0) >> 11n);
+export const variantSealer = (root: string, plant?: Plant): HeldOutKey => sealerIn(hubSecrets(root), plant);
 /** The same, over a secret store given. */
-export function sealerIn(store: SecretStore | undefined): Sealer {
-  let held: Promise<{ seal: Buffer; nonce: Buffer }> | undefined;
-  const read = async (): Promise<{ seal: Buffer; nonce: Buffer }> => {
+export function sealerIn(store: SecretStore | undefined, plant?: Plant): HeldOutKey {
+  type Keys = Record<'seal' | 'nonce' | 'seeds', Buffer>;
+  let held: Promise<Keys> | undefined;
+  const read = async (): Promise<Keys> => {
     let hex = await store?.get(KEY);
     if (hex === undefined) {
       hex = randomBytes(32).toString('hex');
       await store?.set(KEY, hex);
     }
     const of = (use: string): Buffer => Buffer.from(hkdfSync('sha256', Buffer.from(hex, 'hex'), '', `deepbuild held-out ${use}`, 32));
-    return { seal: of('seal'), nonce: of('nonce') };
+    return { seal: of('seal'), nonce: of('nonce'), seeds: of('seeds') };
   };
   // A secret store that didn't answer is asked again by the next.
-  const keys = (): Promise<{ seal: Buffer; nonce: Buffer }> => (held ??= read().catch((error: unknown) => { held = undefined; throw error; }));
+  const keys = (): Promise<Keys> => (held ??= read().catch((error: unknown) => { held = undefined; throw error; }));
   return {
     async seal(bytes) {
       const k = await keys();
@@ -61,6 +79,11 @@ export function sealerIn(store: SecretStore | undefined): Sealer {
       } catch {
         throw Error('it was sealed under a key this hub no longer holds');
       }
+    },
+    async seed(commit, definition) {
+      if (plant === 'held-out-seeds-each-run') return seedIn(randomBytes(8));
+      if (plant === 'held-out-seeds-from-commit') return seedIn(createHash('sha256').update(commit).digest());
+      return seedIn(createHmac('sha256', (await keys()).seeds).update(JSON.stringify([commit, definition])).digest());
     },
   };
 }

@@ -150,14 +150,6 @@ impl Channel {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Clip {
-    pub id: String,
-    /// The clip's span: its own, or its last key's time (`span: auto`).
-    pub span: i64,
-    pub channels: Vec<Channel>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extend {
     None,
@@ -1810,6 +1802,8 @@ pub fn follow_spec(f: &Map<String, Value>, path: &str) -> Result<follow::Spec, R
 
 mod channel_of;
 pub use channel_of::*;
+mod clip;
+pub use clip::{Clip, UNREAD_ASSET_SPAN};
 
 /// The document's time remaps (Time remap), outer targets first, so nested remaps compose outer
 /// to inner. Each map compiles to closed-form pieces, here or, for what reads occurrences or the

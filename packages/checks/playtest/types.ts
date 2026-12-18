@@ -47,6 +47,7 @@ export interface PlaytestInput {
   subject?: Subject;
   bots: Bot[];
   runs?: number;
+  held_out?: number;
   seed: number;
   span?: Span;
   stuck?: { measure: string; by?: number; within?: Span };

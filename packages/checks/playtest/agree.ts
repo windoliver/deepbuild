@@ -50,6 +50,14 @@ export function unlike(definition: unknown, brief: unknown, at = ''): string[] {
   return keys.flatMap((k) => unlike(definition[k], brief[k], at ? `${at}.${k}` : k));
 }
 
+export function unlockedPlay(play: PlaytestInput, brief: PlaytestInput | undefined): string | undefined {
+  const { held_out: heldOut = 20 } = play;
+  if (!Number.isInteger(heldOut) || heldOut < 0 || heldOut > 65_535) return `INVALID: held_out reads ${JSON.stringify(heldOut)}, which is no count of runs a bot`;
+  if (!brief) return heldOut === 0 ? 'INVALID: held_out reads 0, which only the locked brief may set' : undefined;
+  const each = unlike(play, brief).map((f) => `${f} reads ${JSON.stringify(pick(play, f))} where the brief says ${JSON.stringify(pick(brief, f))}`);
+  return each.length ? `INVALID: the definition's playtest differs from the locked brief's by hash: ${each.join('; ')}` : undefined;
+}
+
 function probesOf(iface: PlayIface, form: Form, expect: Record<string, Expectation>): { probes: Probe[]; unexpected: string[] } {
   const probes: Probe[] = [];
   const unexpected: string[] = [];

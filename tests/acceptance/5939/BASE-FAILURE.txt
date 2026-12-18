@@ -1,0 +1,130 @@
+tests/acceptance/5939 at e85beb58f4 (main before #5945), Spark run i5939t, 2026-12-18: node node_modules/vitest/vitest.mjs run --root tests/acceptance/5939 --no-file-parallelism, after npm ci, the workspace build and cargo build --locked -p deep-hook -p deep-js-list -p deep-evidence. Exit 1.
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/5939
+
+ ❯ held-stops.test.ts (5 tests | 5 failed) 289430ms
+   ❯ #5939.bd44171f the five stops are held once each test's repo has its checks approved (5)
+     × #5939.bd44171f gate-stop: a claim citing a file the session never read goes back naming it 285220ms
+     × #5939.bd44171f gate-stop: a claim's check runs in a checkout of its snapshot, in the fast lane 2ms
+     × #5939.bd44171f gate-stop: a fast-lane check that fails sends the stop back in the same reply 2ms
+     × #5939.bd44171f gate-stop: a later stop on the same claim counts only its own hold 3ms
+     × #5939.bd44171f claim-replay: recorded after the replayed call, so the stop keeps the claim 4202ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  held-stops.test.ts > #5939.bd44171f the five stops are held once each test's repo has its checks approved > #5939.bd44171f gate-stop: a claim citing a file the session never read goes back naming it
+AssertionError: packages/hub/test/gate-stop.test.ts "a claim citing a file the session never read goes back naming it, and no check runs" passes with its repo's checks approved: AssertionError: the stop is sent back: : expected undefined to be 'block' // Object.is equality
+    at <repo>/packages/hub/test/gate-stop.test.ts:73:68
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<repo>/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20: expected 'failed' to be 'passed' // Object.is equality
+
+Expected: "passed"
+Received: "failed"
+
+ ❯ ../../../packages/hub/test/gate-stop.test.ts:73:68
+ ❯ proves held-stops.test.ts:105:121
+    103|   expect(forgedApprovals(pinned.file), `${pinned.file}: the approval c…
+    104|   const outcome = runFile(pinned.file).get(pinned.title)!;
+    105|   expect(outcome.status, `${pinned.file} "${pinned.title}" passes with…
+       |                                                                                                                         ^
+    106| }
+    107|
+ ❯ held-stops.test.ts:116:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  held-stops.test.ts > #5939.bd44171f the five stops are held once each test's repo has its checks approved > #5939.bd44171f gate-stop: a claim's check runs in a checkout of its snapshot, in the fast lane
+AssertionError: packages/hub/test/gate-stop.test.ts "a claim's check runs in a checkout of its snapshot, in the fast lane, through the command check kind, and its verdict is recorded" passes with its repo's checks approved: TypeError: Cannot read properties of undefined (reading 'data')
+    at <repo>/packages/hub/test/gate-stop.test.ts:108:19
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<repo>/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20: expected 'failed' to be 'passed' // Object.is equality
+
+Expected: "passed"
+Received: "failed"
+
+ ❯ ../../../packages/hub/test/gate-stop.test.ts:108:19
+ ❯ proves held-stops.test.ts:105:121
+    103|   expect(forgedApprovals(pinned.file), `${pinned.file}: the approval c…
+    104|   const outcome = runFile(pinned.file).get(pinned.title)!;
+    105|   expect(outcome.status, `${pinned.file} "${pinned.title}" passes with…
+       |                                                                                                                         ^
+    106| }
+    107|
+ ❯ held-stops.test.ts:120:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  held-stops.test.ts > #5939.bd44171f the five stops are held once each test's repo has its checks approved > #5939.bd44171f gate-stop: a fast-lane check that fails sends the stop back in the same reply
+AssertionError: packages/hub/test/gate-stop.test.ts "a fast-lane check that fails sends the stop back in the same reply, naming the check" passes with its repo's checks approved: AssertionError: sent back: : expected undefined to be 'block' // Object.is equality
+    at <repo>/packages/hub/test/gate-stop.test.ts:187:56
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<repo>/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20: expected 'failed' to be 'passed' // Object.is equality
+
+Expected: "passed"
+Received: "failed"
+
+ ❯ ../../../packages/hub/test/gate-stop.test.ts:187:56
+ ❯ proves held-stops.test.ts:105:121
+    103|   expect(forgedApprovals(pinned.file), `${pinned.file}: the approval c…
+    104|   const outcome = runFile(pinned.file).get(pinned.title)!;
+    105|   expect(outcome.status, `${pinned.file} "${pinned.title}" passes with…
+       |                                                                                                                         ^
+    106| }
+    107|
+ ❯ held-stops.test.ts:124:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  held-stops.test.ts > #5939.bd44171f the five stops are held once each test's repo has its checks approved > #5939.bd44171f gate-stop: a later stop on the same claim counts only its own hold
+AssertionError: packages/hub/test/gate-stop.test.ts "a later stop on the same claim counts only its own hold, not the lane's times again, and changes no code (#45)" passes with its repo's checks approved: TypeError: Cannot read properties of undefined (reading 'data')
+    at <repo>/packages/hub/test/gate-stop.test.ts:210:24
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<repo>/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20: expected 'failed' to be 'passed' // Object.is equality
+
+Expected: "passed"
+Received: "failed"
+
+ ❯ ../../../packages/hub/test/gate-stop.test.ts:210:24
+ ❯ proves held-stops.test.ts:105:121
+    103|   expect(forgedApprovals(pinned.file), `${pinned.file}: the approval c…
+    104|   const outcome = runFile(pinned.file).get(pinned.title)!;
+    105|   expect(outcome.status, `${pinned.file} "${pinned.title}" passes with…
+       |                                                                                                                         ^
+    106| }
+    107|
+ ❯ held-stops.test.ts:128:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  held-stops.test.ts > #5939.bd44171f the five stops are held once each test's repo has its checks approved > #5939.bd44171f claim-replay: recorded after the replayed call, so the stop keeps the claim
+AssertionError: packages/hub/test/claim-replay.test.ts "is recorded after the replayed call, so the stop keeps the claim: one claim.made, the call before it" passes with its repo's checks approved: AssertionError: the stop is judged and carries the line: expected '' to match /"systemMessage":"says done/
+    at <repo>/packages/hub/test/claim-replay.test.ts:45:75
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at withHub (<repo>/packages/hub/test/hub.ts:99:5)
+    at <repo>/packages/hub/test/claim-replay.test.ts:14:5
+    at async file://<repo>/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20: expected 'failed' to be 'passed' // Object.is equality
+
+Expected: "passed"
+Received: "failed"
+
+ ❯ ../../../packages/hub/test/claim-replay.test.ts:45:75
+ ❯ withHub ../../../packages/hub/test/hub.ts:99:5
+ ❯ ../../../packages/hub/test/claim-replay.test.ts:14:5
+ ❯ proves held-stops.test.ts:105:121
+    103|   expect(forgedApprovals(pinned.file), `${pinned.file}: the approval c…
+    104|   const outcome = runFile(pinned.file).get(pinned.title)!;
+    105|   expect(outcome.status, `${pinned.file} "${pinned.title}" passes with…
+       |                                                                                                                         ^
+    106| }
+    107|
+ ❯ held-stops.test.ts:132:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  19:32:29
+   Duration  289.82s (tests 100%)
+
