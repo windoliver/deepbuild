@@ -194,7 +194,7 @@
     },
     {
       "file": "crates/deep-scene3d-render/src/area.rs",
-      "oracle": "tests/acceptance/459-fixtures: the ltc-edge formula, area.wgsl's area_irradiance run on the GPU over 1,000 seeded inputs, against parity/formulas/ltc-edge.mjs within its tolerance, and its shifted twin fails"
+      "oracle": "tests/acceptance/459-redraft-names: the ltc-edge formula, area.wgsl's area_irradiance run on the GPU over 1,000 seeded inputs, against parity/formulas/ltc-edge.mjs within its tolerance, and its shifted twin fails"
     },
     {
       "file": "crates/deep-scene3d-render/src/rect.rs",
