@@ -6,6 +6,12 @@
     "commit": "3e93cce56bd47055915148884f61ff77ed91da14"
   },
   {
+    "name": "app-window.png",
+    "bytes": 125795,
+    "sha256": "69190b841024f414dc02024e50a0b60295e3ab7be0f34fcdbfbc99f723bdcfb5",
+    "commit": "bddae05cece19e5e6820ca94b303bee54c2b6c2f"
+  },
+  {
     "name": "chart-half-page.png",
     "bytes": 58482,
     "sha256": "8a043fdad3aa899b54ac732bf36f4e375db29ffa5dbe8cef1322f6808f668f01",
