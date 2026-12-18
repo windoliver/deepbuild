@@ -2,42 +2,21 @@
 // of the replica, which hosts one headless copy of the app and answers each call as one JSON line. The hub forwards a
 // session's calls to the process its launch started and its reply back, as the binary gave it; the core takes the
 // replica lease before a launch, as many per machine as its bound, and releases it once the process has exited.
-import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { leaseInTurn, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
-import { performanceCores } from './hub-shared.js';
+import { leaseInTurn, replicaLease, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import { refuse, ulid, type Plant } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
 
-const REPLICA_MB = 500;
-
 /** The replica's lease kind, read once from the machine: as many replicas run on it at once as its bound grants (Replica, Cost). */
-export const REPLICA_LEASE: LeaseKind = replicaKind(performanceCores(), freeMbNow());
-
-function replicaKind(performanceCores: number, freeMb: number | undefined): LeaseKind {
-  const n = Math.max(1, Math.min(performanceCores - 2, freeMb !== undefined && Number.isFinite(freeMb) ? Math.floor(freeMb / REPLICA_MB) : Infinity));
-  return { name: 'replica', match: `pool(${n})`, cap: n, cooldown: 0, cost: 0 };
-}
-
-function freeMbNow(): number | undefined {
-  const file = process.env.DEEP_TEST_MEMORY_AVAILABLE_FILE;
-  try {
-    if (file) return Number(readFileSync(file, 'utf8').trim());
-    if (process.platform === 'darwin') return (totalmem() / 2 ** 20) * (Number(execFileSync('sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8' }).trim()) / 100);
-    if (process.platform === 'linux') return Number(/^MemAvailable:\s+(\d+) kB/m.exec(readFileSync('/proc/meminfo', 'utf8'))?.[1]) / 1024;
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
+export const REPLICA_LEASE: LeaseKind = replicaLease();
 
 /** How long a replica has to exit once its stdin ends before it is sent SIGTERM. */
 const END_MS = 2000;

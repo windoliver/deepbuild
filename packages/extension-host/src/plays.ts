@@ -2,7 +2,7 @@
 // the plays it made, (#832) what a catalog.dominance check's pairs take and what a pass of it must have played, and
 // (#1047) where each play started, so a pass whose run started anywhere but where its input gives is refused.
 import { createHash, randomUUID } from 'node:crypto';
-import { leaseInTurn, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
+import { leaseInTurn, replicaLease, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import type { CheckResult } from '@deepbuild/conformance';
 import { isPlain } from './host-shared.js';
 
@@ -143,9 +143,8 @@ const poolOf = (kinds: readonly LeaseKind[], name: string): number => Number(/^p
 export async function replicasFor(table: LeaseTable | undefined, running: unknown, want: unknown): Promise<{ at_once: number; why: string }> {
   if (!running) throw Error('deep.canvas.replicas: only a running check asks for replicas');
   if (!Number.isSafeInteger(want) || (want as number) < 1) throw Error(`deep.canvas.replicas takes the count of runs to play, at least 1, not ${String(want)}`);
-  const kinds = table ? await table.kinds() : [];
-  const n = poolOf(kinds, 'replica');
-  if (!(n >= 1)) throw Error('deep.canvas.replicas: this hub declares no replica lease');
+  const declared = poolOf(table ? await table.kinds() : [], 'replica');
+  const n = declared >= 1 ? declared : replicaLease().cap;
   return { at_once: Math.min(want as number, n), why: `the replica lease allows ${n} at once on this machine, the lesser of its performance cores less two and its free memory over 500 MB, never under one; checks running at once take turns for them` };
 }
 

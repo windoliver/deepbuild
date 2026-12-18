@@ -8,7 +8,8 @@
 // and appends, with no await between that decision and the append (design: Budget). Past its expiry a lease is only
 // stale. It ends when its holder has ended (its SessionEnd, or its agent's process gone by ID and start time) and
 // every process the supervisor recorded for its run is proven gone, and the release cites those events.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { availableParallelism, totalmem } from 'node:os';
 import { validate } from '@deepbuild/contracts';
 import { readSince, ulid, type Connection, type Event, type EventInput, type RecordStore } from '@deepbuild/record';
@@ -195,6 +196,38 @@ const startOf = (pid: number): Promise<string | null | undefined> => new Promise
     else resolve(error.code === 1 && !error.signal && !start ? null : undefined);
   });
 });
+
+const REPLICA_MB = 500;
+
+export function replicaLease(): LeaseKind {
+  const freeMb = freeMbNow();
+  const n = Math.max(1, Math.min(performanceCores() - 2, freeMb !== undefined && Number.isFinite(freeMb) ? Math.floor(freeMb / REPLICA_MB) : Infinity));
+  return { name: 'replica', match: `pool(${n})`, cap: n, cooldown: 0, cost: 0 };
+}
+
+function performanceCores(): number {
+  const given = Number(process.env.DEEP_HUB_TEST_CORES);
+  if (given > 0) return Math.floor(given);
+  if (process.platform !== 'darwin') return availableParallelism();
+  try {
+    const read = Number(execFileSync('sysctl', ['-n', 'hw.perflevel0.physicalcpu'], { encoding: 'utf8' }).trim());
+    return read > 0 ? read : availableParallelism();
+  } catch {
+    return availableParallelism();
+  }
+}
+
+function freeMbNow(): number | undefined {
+  const file = process.env.DEEP_TEST_MEMORY_AVAILABLE_FILE;
+  try {
+    if (file) return Number(readFileSync(file, 'utf8').trim());
+    if (process.platform === 'darwin') return (totalmem() / 2 ** 20) * (Number(execFileSync('sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8' }).trim()) / 100);
+    if (process.platform === 'linux') return Number(/^MemAvailable:\s+(\d+) kB/m.exec(readFileSync('/proc/meminfo', 'utf8'))?.[1]) / 1024;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 
 const WAITER_MS = 2000;
 const TURN_MS = 50;
@@ -496,7 +529,7 @@ class Table implements LeaseTable {
         const free = Math.max(0, kind.n - used);
         return { status: 'refused', reason: 'pool', holders: pool, free, message: `the pool ${where} is full for ${units}: ${used} of ${kind.n} held, ${free} free, by ${names(pool)}` };
       }
-      const ahead = this.ahead(caller, kind, resource);
+      const ahead = this.plant === 'lease-grants-one-session-every-replica' || this.plant === 'replica-lease-grants-one-session-every-replica' ? 0 : this.ahead(caller, kind, resource);
       if (used + units + ahead > kind.n) {
         return { status: 'refused', reason: 'pool', holders: pool, free: kind.n - used, message: `the pool ${where} keeps its ${kind.n - used} free for ${ahead} asked before it, which wait their turn` };
       }
