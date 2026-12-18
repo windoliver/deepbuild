@@ -107,7 +107,7 @@ starts, the carrying claim's places and the reading, as the issue's Proof asks.
 
 - **AC1** (`pass.test.ts`): both slots taken, the planted claim waits; after 6 minutes on the hub's clock the run is
   approved. The approval must hold the bound. Within 3 minutes a pass must record #100's state naming the check queue;
-  10 s later (five more passes) no attempt has started on #100 (`start.started`), and the record's word and `deep work
+  a start on #100 (`start.started`) is then waited for up to 10 s (five more passes) and none may come, and the record's word and `deep work
   show`'s row read as surface 3 says. Then the slots free; once every run of the claim has finished (`run.finished`), an
   attempt must start on #100 within 3 minutes. A start before the slots free fails naming the claim and how many whole
   minutes it had waited at that start.

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { control, REPO } from '../29/h-d.ts';
-import { iso, issueOf, MIN, must, shown, sleep, waitUntil, World, type Ev, type Line, type Ran } from '../1332/helpers.ts';
+import { iso, issueOf, MIN, must, shown, waitUntil, World, type Ev, type Line, type Ran } from '../1332/helpers.ts';
 
 export { iso, MIN, must, shown, waitUntil, World };
 
@@ -116,7 +116,7 @@ export async function startsNothingPastTheBound(w: World, waiting: Waiting): Pro
   const { ask, approval } = await approvedAfterWaiting(w, waiting.heldAt);
   mustHoldFiveMinutes(ask, approval);
   await waitUntil(async () => { const events = await w.events(); return startsOn(events).length > 0 || rowNamesTheCheckQueue(newestStateOf(events, ask)); }, 3 * MIN);
-  await sleep(10_000);
+  await waitUntil(async () => startsOn(await w.events())[0], 10_000);
   const events = await w.events();
   const start = startsOn(events)[0];
   must(start === undefined, start ? `an attempt on #${ISSUE} started at ${iso(start.ts)} (${String(start.data.run)}) while ${waiting.claim} had waited ${Math.floor((start.ts - waiting.heldAt) / MIN)} min for checks, past the 5 min bound` : '');
