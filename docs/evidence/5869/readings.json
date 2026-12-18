@@ -94,5 +94,53 @@
         ]
       }
     }
+  },
+  "recording": {
+    "media": "relay-under-load.png, relay-under-load-live.mp4 in media.json",
+    "machine": "Mac17,10, Apple M5 Max",
+    "cores": 18,
+    "profile": "release",
+    "change": {
+      "cpu_us_per_frame": {
+        "0": 35.31,
+        "8064": 35.75
+      },
+      "forward_ms_p99": {
+        "0": 75.28,
+        "8064": 4.23
+      },
+      "load": {
+        "0": 74.53,
+        "8064": 77.74
+      },
+      "memory_kib": {
+        "start": 1936,
+        "per_waiting_connection": 13.88,
+        "fifteen_s_after_all_closed": 1936
+      },
+      "wrong": 0,
+      "closed": 0
+    },
+    "main": {
+      "cpu_us_per_frame": {
+        "0": 46.59,
+        "8064": 74.15
+      },
+      "forward_ms_p99": {
+        "0": 40.52,
+        "8064": 220.4
+      },
+      "load": {
+        "0": 76.5,
+        "8064": 74.09
+      },
+      "memory_kib": {
+        "start": 1920,
+        "per_waiting_connection": 14.29,
+        "fifteen_s_after_all_closed": 59137
+      },
+      "wrong": 0,
+      "closed": 0
+    }
   }
 }
