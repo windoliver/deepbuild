@@ -1,0 +1,22 @@
+{
+  "packages/hub/test/hub.ts": [
+    {
+      "find": [
+        "  return (async () => { try { for (const until = Date.now() + 10_000; Date.now() < until && count() < n; await new Promise((r) => setTimeout(r, 50))); return count(); } finally { db.close(); } })();"
+      ],
+      "wrong": [
+        "  return (async () => { try { void n; return count(); } finally { db.close(); } })();"
+      ]
+    }
+  ],
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "    const intake = Promise.all([prior, replayed, tried, item]).then(async () => {"
+      ],
+      "wrong": [
+        "    const intake = Promise.all([prior, replayed, tried, item, new Promise((r) => setTimeout(r, 1500))]).then(async () => {"
+      ]
+    }
+  ]
+}

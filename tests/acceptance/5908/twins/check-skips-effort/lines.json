@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "    ['agent', row.agent], ['model', row.model], ['effort', row.effort], ['date', row.date],"
+      ],
+      "wrong": [
+        "    ['agent', row.agent], ['model', row.model], ['date', row.date],"
+      ]
+    }
+  ]
+}

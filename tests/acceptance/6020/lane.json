@@ -1,0 +1,7 @@
+{
+  "alone": true,
+  "why": "binary: every file opens an extension host with the real supervisor and runs the pinned engine release headless in the platform sandbox, three steps a build, twenty-eight builds in all",
+  "slow": [
+    "ac1-twenty-builds.test.ts"
+  ]
+}

@@ -10,7 +10,7 @@ import type { CheckKinds } from './checks-port.js';
 import { playedCheck, PLAYTEST_PLUGIN, type DocSpec } from './doc-checks.js';
 import { DAY } from './hub-shared.js';
 
-const SHIPPED_FOLDERS = ['playtest'].map((name) => fileURLToPath(new URL(`../../checks/${name}/`, import.meta.url)));
+const SHIPPED_FOLDERS = ['playtest', 'game-project'].map((name) => fileURLToPath(new URL(`../../checks/${name}/`, import.meta.url)));
 
 export interface PlayedChecksOptions {
   safe: () => boolean;
