@@ -12,6 +12,12 @@
     "commit": "b09898c5536f9b445f70e6f5cdee9644aad397f4"
   },
   {
+    "name": "frame-1550-long-run.png",
+    "bytes": 814844,
+    "sha256": "2e3f1ff0ab56321a5bbdf9c1a0995f05400dee28b1151f37a021ddabd7ef1682",
+    "commit": "1672f9a6d2f72cb9b9431341d515e5e14684df51"
+  },
+  {
     "name": "frame-1550-odd-draw.png",
     "bytes": 992332,
     "sha256": "9b8c41e6bc33a6ccf37bd0e3e0144bb580ef2c4a0a5164b6566122b470817624",
