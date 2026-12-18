@@ -1,0 +1,287 @@
+#526 part I (import and conformance): the run at the base fe5c2e690bedc82f8401154dbf9e04985882cbdb, Dec 11 2026, on this Mac (macOS, Metal).
+deep-gpu built first under scripts/lease (cargo build --locked -p deep-gpu-layer --bin deep-gpu, 11 min, the tree's own CARGO_TARGET_DIR), then:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/526/import --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 8 of 8 tests fail, none passes, none BLOCKED or INCONCLUSIVE, each for the expected reason:
+- AC3 (both tests): the base probe admits the six-influence skin and the 300-joint skin; it has no skin_influences or skin_bones refusal.
+- AC4 bones table: the base probe entry has no probe.mesh.bones.
+- AC4 pose: view3d answers null for items/rig#<bone>/world and items/rig/skinned (no bone sub-addresses, no skinned read).
+- AC8 codes: the base probe admits all four format fixtures and the fifth-influence fixture (no animation-data rules, no influence limit); the pinned validator gives every fixture exactly its expected errors, so no failure names the validator.
+- AC8 no-IBM pose: view3d answers null for items/leg/skinned.
+- AC9: of the 30 files whose reports list an error, 28 are admitted and 2 (animation/sampler_bufferview_bytestride, skin/buffer_view_bytestride) are refused out_of_range with no issues list; the 7 files with no error are admitted.
+- AC10: the seven samples are fetched by hash, none is committed, and all seven are admitted; the test stops at the first entry with no probe.mesh.bones (RiggedSimple).
+
+--- the run ---
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-526-24cc84/agent-a2052838d15e3c4da/tests/acceptance/526/import
+
+ ❯ ac10-samples.test.ts (1 test | 1 failed) 362596ms
+   ❯ AC10 #526.050e9fa6 the Khronos skinned and interpolation samples, fetched by hash and never committed, import and play (1)
+     × AC10 #526.050e9fa6 RiggedSimple, RiggedFigure, CesiumMan, Fox, SimpleSkin, RecursiveSkeletons, InterpolationTest import, and every animation of each plays with each joint and keyed node at 20 sampled times within 0.00001 of the f64 reference 2297ms
+ ❯ ac8-conformance.test.ts (2 tests | 2 failed) 4686ms
+   ❯ AC8 #526.e33775a5 format conformance and our limits as separate fixtures (parity/io/gltf-conformance.scene) (2)
+     × AC8 #526.e33775a5 negative and duplicate input times, a non-unit rotation key and a one-key CUBICSPLINE sampler are refused with the Khronos glTF Validator's codes, and a fifth influence, which the validator passes, is refused skin_influences 1597ms
+     × AC8 #526.e33775a5 the skin with no inverseBindMatrices imports and poses with identity inverse binds: each vertex at Σ w × joint world × v, within 0.00001 m 1807ms
+ ❯ ac4-joint-order.test.ts (2 tests | 2 failed) 2954ms
+   ❯ AC4 #526.6d772301 joints out of parent order, a non-joint ancestor, a transformed mesh node and repeated or empty names (2)
+     × AC4 #526.6d772301 the probe's bone table gives each of the six nodes one unique ID by the sanitizing rule: rig_root, bone_1, bone_2, node_3, body_mesh_, node_5 1600ms
+     × AC4 #526.6d772301 every node's world and every skinned vertex at the bind pose equal glTF's joint-matrix formula, the mesh node's own transform ignored, within 0.00001 m 325ms
+ ❯ ac9-validator-folders.test.ts (1 test | 1 failed) 13512ms
+   ❯ AC9 #526.29d1a6ef the Khronos glTF Validator's animation, animation_data and skin test folders at 602c54043b (1)
+     × AC9 #526.29d1a6ef every .gltf there imports when its .report.json lists no error, and otherwise is refused with exactly the report's error codes at its pointers 12580ms
+ ❯ ac3-limits.test.ts (2 tests | 2 failed) 2792ms
+   ❯ AC3 #526.8065aff4 an asset with more than 4 influences or 256 bones is refused naming the count (2)
+     × AC3 #526.8065aff4 a vertex with 6 nonzero influences across JOINTS_0 and JOINTS_1 is refused skin_influences naming 6, and a vertex with 4 imports 1553ms
+     × AC3 #526.8065aff4 a skin of 300 joints is refused skin_bones naming 300, and a skin of 256 joints imports 76ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-samples.test.ts > AC10 #526.050e9fa6 the Khronos skinned and interpolation samples, fetched by hash and never committed, import and play > AC10 #526.050e9fa6 RiggedSimple, RiggedFigure, CesiumMan, Fox, SimpleSkin, RecursiveSkeletons, InterpolationTest import, and every animation of each plays with each joint and keyed node at 20 sampled times within 0.00001 of the f64 reference
+AssertionError: RiggedSimple: probe.mesh.bones is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../../423/helpers.ts:47:100
+     45| }
+     46| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     47|   expect(Array.isArray(value), `${what} is an array, got ${JSON.string…
+       |                                                                                                    ^
+     48|   return value as JsonValue[];
+     49| }
+ ❯ bonesOf helpers.ts:91:10
+ ❯ ac10-samples.test.ts:48:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  ac3-limits.test.ts > AC3 #526.8065aff4 an asset with more than 4 influences or 256 bones is refused naming the count > AC3 #526.8065aff4 a vertex with 6 nonzero influences across JOINTS_0 and JOINTS_1 is refused skin_influences naming 6, and a vertex with 4 imports
+AssertionError: the influence limit:
+  the skin with a six-influence vertex was admitted, where it must be refused skin_influences naming the count 6: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the skin with a six-influence vertex was admitted, where it must be refused skin_influences naming the count 6",
++ ]
+
+ ❯ none ../../423/helpers.ts:64:60
+     62| /** No failures; the message lists them. */
+     63| export function none(failures: readonly string[], what: string): void {
+     64|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     65| }
+     66| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac3-limits.test.ts:12:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  ac3-limits.test.ts > AC3 #526.8065aff4 an asset with more than 4 influences or 256 bones is refused naming the count > AC3 #526.8065aff4 a skin of 300 joints is refused skin_bones naming 300, and a skin of 256 joints imports
+AssertionError: the bone limit:
+  the 300-joint skin was admitted, where it must be refused skin_bones naming the count 300: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the 300-joint skin was admitted, where it must be refused skin_bones naming the count 300",
++ ]
+
+ ❯ none ../../423/helpers.ts:64:60
+     62| /** No failures; the message lists them. */
+     63| export function none(failures: readonly string[], what: string): void {
+     64|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     65| }
+     66| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac3-limits.test.ts:17:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  ac4-joint-order.test.ts > AC4 #526.6d772301 joints out of parent order, a non-joint ancestor, a transformed mesh node and repeated or empty names > AC4 #526.6d772301 the probe's bone table gives each of the six nodes one unique ID by the sanitizing rule: rig_root, bone_1, bone_2, node_3, body_mesh_, node_5
+AssertionError: the joint-order skin: probe.mesh.bones is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../../423/helpers.ts:47:100
+     45| }
+     46| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     47|   expect(Array.isArray(value), `${what} is an array, got ${JSON.string…
+       |                                                                                                    ^
+     48|   return value as JsonValue[];
+     49| }
+ ❯ bonesOf helpers.ts:91:10
+ ❯ ac4-joint-order.test.ts:17:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  ac4-joint-order.test.ts > AC4 #526.6d772301 joints out of parent order, a non-joint ancestor, a transformed mesh node and repeated or empty names > AC4 #526.6d772301 every node's world and every skinned vertex at the bind pose equal glTF's joint-matrix formula, the mesh node's own transform ignored, within 0.00001 m
+AssertionError: rig_root's world is an array, got null: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../../423/helpers.ts:47:100
+     45| }
+     46| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     47|   expect(Array.isArray(value), `${what} is an array, got ${JSON.string…
+       |                                                                                                    ^
+     48|   return value as JsonValue[];
+     49| }
+ ❯ matrixOf helpers.ts:144:13
+ ❯ ac4-joint-order.test.ts:31:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  ac8-conformance.test.ts > AC8 #526.e33775a5 format conformance and our limits as separate fixtures (parity/io/gltf-conformance.scene) > AC8 #526.e33775a5 negative and duplicate input times, a non-unit rotation key and a one-key CUBICSPLINE sampler are refused with the Khronos glTF Validator's codes, and a fifth influence, which the validator passes, is refused skin_influences
+AssertionError: the conformance fixtures against their codes and the Khronos glTF Validator:
+  negative-input-time was admitted, where it must be refused ACCESSOR_ANIMATION_INPUT_NEGATIVE at /animations/0/samplers/0/input
+  duplicate-input-time was admitted, where it must be refused ACCESSOR_ANIMATION_INPUT_NON_INCREASING at /animations/0/samplers/0/input
+  non-unit-rotation-key was admitted, where it must be refused ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION at /animations/0/channels/0/sampler
+  one-key-cubicspline was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS at /animations/0/samplers/0/input
+  fifth-influence was admitted, where it must be refused skin_influences naming the count 5: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "negative-input-time was admitted, where it must be refused ACCESSOR_ANIMATION_INPUT_NEGATIVE at /animations/0/samplers/0/input",
++   "duplicate-input-time was admitted, where it must be refused ACCESSOR_ANIMATION_INPUT_NON_INCREASING at /animations/0/samplers/0/input",
++   "non-unit-rotation-key was admitted, where it must be refused ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION at /animations/0/channels/0/sampler",
++   "one-key-cubicspline was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS at /animations/0/samplers/0/input",
++   "fifth-influence was admitted, where it must be refused skin_influences naming the count 5",
++ ]
+
+ ❯ none ../../423/helpers.ts:64:60
+     62| /** No failures; the message lists them. */
+     63| export function none(failures: readonly string[], what: string): void {
+     64|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     65| }
+     66| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac8-conformance.test.ts:40:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  ac8-conformance.test.ts > AC8 #526.e33775a5 format conformance and our limits as separate fixtures (parity/io/gltf-conformance.scene) > AC8 #526.e33775a5 the skin with no inverseBindMatrices imports and poses with identity inverse binds: each vertex at Σ w × joint world × v, within 0.00001 m
+AssertionError: items/leg/skinned is an array, got null: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../../423/helpers.ts:47:100
+     45| }
+     46| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     47|   expect(Array.isArray(value), `${what} is an array, got ${JSON.string…
+       |                                                                                                    ^
+     48|   return value as JsonValue[];
+     49| }
+ ❯ skinnedOf helpers.ts:151:10
+ ❯ ac8-conformance.test.ts:57:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  ac9-validator-folders.test.ts > AC9 #526.29d1a6ef the Khronos glTF Validator's animation, animation_data and skin test folders at 602c54043b > AC9 #526.29d1a6ef every .gltf there imports when its .report.json lists no error, and otherwise is refused with exactly the report's error codes at its pointers
+AssertionError: the 37 validator test files against their expected reports:
+  animation/channel_duplicate_targets.gltf was admitted, where it must be refused ANIMATION_DUPLICATE_TARGETS at /animations/0/channels/0/target
+  animation/channel_node_matrix.gltf was admitted, where it must be refused ANIMATION_CHANNEL_TARGET_NODE_MATRIX at /animations/0/channels/0/target
+  animation/channel_node_no_morphs.gltf was admitted, where it must be refused ANIMATION_CHANNEL_TARGET_NODE_WEIGHTS_NO_MORPHS at /animations/0/channels/0/target
+  animation/empty_array.gltf was admitted, where it must be refused EMPTY_ENTITY at /animations
+  animation/empty_objects.gltf was admitted, where it must be refused UNDEFINED_PROPERTY at /animations/0, UNDEFINED_PROPERTY at /animations/0, EMPTY_ENTITY at /animations/1/channels, EMPTY_ENTITY at /animations/1/samplers, UNDEFINED_PROPERTY at /animations/2/channels/0, UNDEFINED_PROPERTY at /animations/2/channels/0, UNDEFINED_PROPERTY at /animations/2/channels/1, UNDEFINED_PROPERTY at /animations/2/channels/1/target, UNDEFINED_PROPERTY at /animations/2/samplers/0, UNDEFINED_PROPERTY at /animations/2/samplers/0
+  animation/sampler_bufferview_bytestride.gltf was refused out_of_range at /accessors/0 with no issues list: {"sha256":"9b496a8bd7ec20d67219ab4a4078e2c7445006f43a6af3f2bf6a2d6ef9e1b1ae","importer":"deep-gltf@1.0.0","code":"out_of_range","path":"/accessors/0","what":"a buffer view past its buffer, in accessor 0 (byteStride 4, element 4 bytes)","errors":["a buffer view past its buffer, in accessor 0 (byteStride 4, element 4 bytes)"]}
+  animation/sampler_input_format_invalid.gltf was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_INVALID_FORMAT at /animations/0/samplers/0/input
+  animation/sampler_input_no_bounds.gltf was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_WITHOUT_BOUNDS at /animations/0/samplers/0/input
+  animation/sampler_output_count_invalid.gltf was admitted, where it must be refused ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_COUNT at /animations/0/channels/0/sampler
+  animation/sampler_output_format_invalid.gltf was admitted, where it must be refused ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_FORMAT at /animations/0/channels/0/sampler
+  animation/sampler_too_few_cubic_frames.gltf was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS at /animations/0/samplers/0/input
+  animation/unresolved_channel_sampler.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/channels/0/sampler
+  animation/unresolved_channel_target.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/channels/0/target/node
+  animation/unresolved_sampler_input.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/samplers/0/input
+  animation/unresolved_sampler_output.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/samplers/0/output
+  animation_data/invalid_input_values.gltf was admitted, where it must be refused ACCESSOR_ANIMATION_INPUT_NEGATIVE at /animations/0/samplers/0/input, ACCESSOR_ANIMATION_INPUT_NON_INCREASING at /animations/0/samplers/0/input, ACCESSOR_ANIMATION_INPUT_NON_INCREASING at /animations/0/samplers/0/input
+  animation_data/quaternion_cubic_non_unit_values.gltf was admitted, where it must be refused ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION at /animations/0/channels/0/sampler
+  animation_data/quaternion_non_unit_values.gltf was admitted, where it must be refused ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION at /animations/0/channels/0/sampler
+  skin/buffer_view_bytestride.gltf was refused out_of_range at /accessors/0 with no issues list: {"sha256":"ca69e5ae31462acfad39c689095366e474171a939f1b078c9c2e326b08b8f4b1","importer":"deep-gltf@1.0.0","code":"out_of_range","path":"/accessors/0","what":"a buffer view past its buffer, in accessor 0 (byteStride 128, element 64 bytes)","errors":["a buffer view past its buffer, in accessor 0 (byteStride 128, element 64 bytes)"]}
+  skin/empty_array.gltf was admitted, where it must be refused EMPTY_ENTITY at /skins
+  skin/empty_joints_array.gltf was admitted, where it must be refused EMPTY_ENTITY at /skins/0/joints
+  skin/empty_object.gltf was admitted, where it must be refused UNDEFINED_PROPERTY at /skins/0
+  skin/ibm_invalid_count.gltf was admitted, where it must be refused INVALID_IBM_ACCESSOR_COUNT at /skins/2/inverseBindMatrices
+  skin/ibm_invalid_format.gltf was admitted, where it must be refused SKIN_IBM_INVALID_FORMAT at /skins/0/inverseBindMatrices
+  skin/no_common_root.gltf was admitted, where it must be refused SKIN_NO_COMMON_ROOT at /skins/0/joints
+  skin/no_joints_in_scene.gltf was admitted, where it must be refused NODE_SKIN_NO_SCENE at /nodes/2
+  skin/skeleton_invalid.gltf was admitted, where it must be refused SKIN_SKELETON_INVALID at /skins/0/skeleton
+  skin/unresolved_ibm.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /skins/0/inverseBindMatrices
+  skin/unresolved_joint.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /skins/0/joints/0, SKIN_NO_COMMON_ROOT at /skins/0/joints
+  skin/unresolved_skeleton.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /skins/0/skeleton: expected [ …(30) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "animation/channel_duplicate_targets.gltf was admitted, where it must be refused ANIMATION_DUPLICATE_TARGETS at /animations/0/channels/0/target",
++   "animation/channel_node_matrix.gltf was admitted, where it must be refused ANIMATION_CHANNEL_TARGET_NODE_MATRIX at /animations/0/channels/0/target",
++   "animation/channel_node_no_morphs.gltf was admitted, where it must be refused ANIMATION_CHANNEL_TARGET_NODE_WEIGHTS_NO_MORPHS at /animations/0/channels/0/target",
++   "animation/empty_array.gltf was admitted, where it must be refused EMPTY_ENTITY at /animations",
++   "animation/empty_objects.gltf was admitted, where it must be refused UNDEFINED_PROPERTY at /animations/0, UNDEFINED_PROPERTY at /animations/0, EMPTY_ENTITY at /animations/1/channels, EMPTY_ENTITY at /animations/1/samplers, UNDEFINED_PROPERTY at /animations/2/channels/0, UNDEFINED_PROPERTY at /animations/2/channels/0, UNDEFINED_PROPERTY at /animations/2/channels/1, UNDEFINED_PROPERTY at /animations/2/channels/1/target, UNDEFINED_PROPERTY at /animations/2/samplers/0, UNDEFINED_PROPERTY at /animations/2/samplers/0",
++   "animation/sampler_bufferview_bytestride.gltf was refused out_of_range at /accessors/0 with no issues list: {\"sha256\":\"9b496a8bd7ec20d67219ab4a4078e2c7445006f43a6af3f2bf6a2d6ef9e1b1ae\",\"importer\":\"deep-gltf@1.0.0\",\"code\":\"out_of_range\",\"path\":\"/accessors/0\",\"what\":\"a buffer view past its buffer, in accessor 0 (byteStride 4, element 4 bytes)\",\"errors\":[\"a buffer view past its buffer, in accessor 0 (byteStride 4, element 4 bytes)\"]}",
++   "animation/sampler_input_format_invalid.gltf was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_INVALID_FORMAT at /animations/0/samplers/0/input",
++   "animation/sampler_input_no_bounds.gltf was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_WITHOUT_BOUNDS at /animations/0/samplers/0/input",
++   "animation/sampler_output_count_invalid.gltf was admitted, where it must be refused ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_COUNT at /animations/0/channels/0/sampler",
++   "animation/sampler_output_format_invalid.gltf was admitted, where it must be refused ANIMATION_SAMPLER_OUTPUT_ACCESSOR_INVALID_FORMAT at /animations/0/channels/0/sampler",
++   "animation/sampler_too_few_cubic_frames.gltf was admitted, where it must be refused ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS at /animations/0/samplers/0/input",
++   "animation/unresolved_channel_sampler.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/channels/0/sampler",
++   "animation/unresolved_channel_target.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/channels/0/target/node",
++   "animation/unresolved_sampler_input.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/samplers/0/input",
++   "animation/unresolved_sampler_output.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /animations/0/samplers/0/output",
++   "animation_data/invalid_input_values.gltf was admitted, where it must be refused ACCESSOR_ANIMATION_INPUT_NEGATIVE at /animations/0/samplers/0/input, ACCESSOR_ANIMATION_INPUT_NON_INCREASING at /animations/0/samplers/0/input, ACCESSOR_ANIMATION_INPUT_NON_INCREASING at /animations/0/samplers/0/input",
++   "animation_data/quaternion_cubic_non_unit_values.gltf was admitted, where it must be refused ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION at /animations/0/channels/0/sampler",
++   "animation_data/quaternion_non_unit_values.gltf was admitted, where it must be refused ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION at /animations/0/channels/0/sampler",
++   "skin/buffer_view_bytestride.gltf was refused out_of_range at /accessors/0 with no issues list: {\"sha256\":\"ca69e5ae31462acfad39c689095366e474171a939f1b078c9c2e326b08b8f4b1\",\"importer\":\"deep-gltf@1.0.0\",\"code\":\"out_of_range\",\"path\":\"/accessors/0\",\"what\":\"a buffer view past its buffer, in accessor 0 (byteStride 128, element 64 bytes)\",\"errors\":[\"a buffer view past its buffer, in accessor 0 (byteStride 128, element 64 bytes)\"]}",
++   "skin/empty_array.gltf was admitted, where it must be refused EMPTY_ENTITY at /skins",
++   "skin/empty_joints_array.gltf was admitted, where it must be refused EMPTY_ENTITY at /skins/0/joints",
++   "skin/empty_object.gltf was admitted, where it must be refused UNDEFINED_PROPERTY at /skins/0",
++   "skin/ibm_invalid_count.gltf was admitted, where it must be refused INVALID_IBM_ACCESSOR_COUNT at /skins/2/inverseBindMatrices",
++   "skin/ibm_invalid_format.gltf was admitted, where it must be refused SKIN_IBM_INVALID_FORMAT at /skins/0/inverseBindMatrices",
++   "skin/no_common_root.gltf was admitted, where it must be refused SKIN_NO_COMMON_ROOT at /skins/0/joints",
++   "skin/no_joints_in_scene.gltf was admitted, where it must be refused NODE_SKIN_NO_SCENE at /nodes/2",
++   "skin/skeleton_invalid.gltf was admitted, where it must be refused SKIN_SKELETON_INVALID at /skins/0/skeleton",
++   "skin/unresolved_ibm.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /skins/0/inverseBindMatrices",
++   "skin/unresolved_joint.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /skins/0/joints/0, SKIN_NO_COMMON_ROOT at /skins/0/joints",
++   "skin/unresolved_skeleton.gltf was admitted, where it must be refused UNRESOLVED_REFERENCE at /skins/0/skeleton",
++ ]
+
+ ❯ none ../../423/helpers.ts:64:60
+     62| /** No failures; the message lists them. */
+     63| export function none(failures: readonly string[], what: string): void {
+     64|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     65| }
+     66| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac9-validator-folders.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  10:13:34
+   Duration  388.18s (tests 100%)
+
+exit 1
