@@ -148,12 +148,12 @@ export async function replicasFor(table: LeaseTable | undefined, running: unknow
   return { at_once: Math.min(want as number, n), why: `the replica lease allows ${n} at once on this machine, the lesser of its performance cores less two and its free memory over 500 MB, never under one; checks running at once take turns for them` };
 }
 
-export async function inTurn<T>(table: LeaseTable | undefined, holder: string, frames: unknown, oneHolder: boolean, play: (lease?: string) => Promise<T>): Promise<T> {
+export async function inTurn<T>(table: LeaseTable | undefined, holder: string, frames: unknown, oneHolder: boolean, wanted: () => boolean, play: (lease?: string) => Promise<T>): Promise<T> {
   const kinds = table ? await table.kinds() : [];
   if (!table || !(poolOf(kinds, 'replica') >= 1)) return play();
-  const gpu = Array.isArray(frames) && frames.length > 0 && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared') : undefined;
+  const gpu = Array.isArray(frames) && frames.length > 0 && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', false, wanted) : undefined;
   try {
-    const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` }, 'exclusive', oneHolder);
+    const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` }, 'exclusive', oneHolder, wanted);
     try {
       return await play(lease);
     } finally {

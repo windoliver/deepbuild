@@ -1767,7 +1767,7 @@ class Host implements ExtensionHost {
         if (r.off !== undefined && !(off && input.off && off.catalog === input.off.catalog && off.table === input.off.table && Number.isInteger(off.row) && (off.row as number) >= 0 && (off.row as number) < input.off.rows)) {
           throw Error(`deep.canvas.play: the off isn't a row of the catalog and table ${id}'s check input gives`);
         }
-        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, r.frames, this.options.plant === 'lease-grants-one-session-every-replica', (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));
+        const reply = await inTurn(this.options.leases, `ext:${id}#${String(given)}`, r.frames, this.options.plant === 'lease-grants-one-session-every-replica', () => this.plays.get(given ?? '') === running, (lease) => replicaOf(this.options.replica)({ ...r, call: 'play', piece: target, lease }));
         if (reply.ok !== true) {
           const e = (isPlain(reply.error) ? reply.error : {}) as Record<string, unknown>;
           throw Error(`deep.canvas.play: ${String(e.code ?? 'refused')}: ${String(e.message ?? '')}${e.control !== undefined ? ` (control ${String(e.control)})` : ''}`);

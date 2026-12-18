@@ -9,7 +9,7 @@
 // stale. It ends when its holder has ended (its SessionEnd, or its agent's process gone by ID and start time) and
 // every process the supervisor recorded for its run is proven gone, and the release cites those events.
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, totalmem } from 'node:os';
 import { validate } from '@deepbuild/contracts';
 import { readSince, ulid, type Connection, type Event, type EventInput, type RecordStore } from '@deepbuild/record';
@@ -208,12 +208,24 @@ export function replicaLease(): LeaseKind {
 function performanceCores(): number {
   const given = Number(process.env.DEEP_HUB_TEST_CORES);
   if (given > 0) return Math.floor(given);
-  if (process.platform !== 'darwin') return availableParallelism();
+  if (process.platform !== 'darwin') return Math.min(availableParallelism(), fastestCores() || Infinity);
   try {
     const read = Number(execFileSync('sysctl', ['-n', 'hw.perflevel0.physicalcpu'], { encoding: 'utf8' }).trim());
     return read > 0 ? read : availableParallelism();
   } catch {
     return availableParallelism();
+  }
+}
+
+const PERFORMANCE_CAPACITY = 0.85;
+
+function fastestCores(): number {
+  try {
+    const capacities = readdirSync('/sys/devices/system/cpu').filter((d) => /^cpu\d+$/.test(d)).map((d) => Number(readFileSync(`/sys/devices/system/cpu/${d}/cpu_capacity`, 'utf8').trim()));
+    const most = Math.max(...capacities);
+    return capacities.filter((c) => c >= most * PERFORMANCE_CAPACITY).length;
+  } catch {
+    return 0;
   }
 }
 
@@ -243,11 +255,12 @@ async function owned(table: LeaseTable, holder: string, kind: string): Promise<b
   return true;
 }
 
-export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, oneHolder = false): Promise<string> {
-  const waits = performance.timeOrigin + performance.now();
+export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, oneHolder = false, wanted: () => boolean = () => true): Promise<string> {
+  const waits = Date.now();
   const mine = oneHolder ? owners.get(resource.kind) : undefined;
   if (oneHolder && (!mine || mine.holder === caller.holder)) owners.set(resource.kind, { holder: caller.holder, pending: (mine?.pending ?? 0) + 1, at: Date.now() });
   for (;;) {
+    if (!wanted()) throw Error(`no turn on ${resource.kind}: ${caller.holder}'s ask is no longer wanted`);
     const other = oneHolder && !(await owned(table, caller.holder, resource.kind));
     const got = other ? undefined : await table.lease(oneHolder ? caller : { ...caller, waits }, resource, mode);
     if (got?.status === 'granted') {
@@ -421,10 +434,12 @@ class Table implements LeaseTable {
     const now = this.options.now();
     for (const [i, ask] of asks.entries()) {
       const key = waiterOf(caller, ask.resource);
-      if (caller.waits !== undefined && (kinds[i]!.n === undefined || caller.asked === undefined)) this.waiters.set(key, { waits: caller.waits, seen: now, units: ask.units ?? 1, key: ask.resource.key, mode: ask.mode });
+      const had = this.waiters.get(key);
+      const kept = had && now - had.seen <= WAITER_MS ? had.waits : Infinity;
+      if (caller.waits !== undefined && (kinds[i]!.n === undefined || caller.asked === undefined)) this.waiters.set(key, { waits: Math.min(kept, caller.waits), seen: now, units: ask.units ?? 1, key: ask.resource.key, mode: ask.mode });
     }
     const r = await this.grant(caller, asks, kinds);
-    if (r.status !== 'refused') for (const ask of asks) this.waiters.delete(waiterOf(caller, ask.resource));
+    for (const ask of asks) if (r.status !== 'refused' || waiterOf(caller, ask.resource) !== waiterOf(caller, r.resource)) this.waiters.delete(waiterOf(caller, ask.resource));
     return r;
   }
   private before(caller: Caller, kind: Kind, resource: Resource): { units: number; key: string; mode: Mode }[] {
