@@ -43,6 +43,7 @@ interface Run { run: string; check: string; claim: string; commit: string; argv:
   withheld?: string[];
   /** A claim's check of a kind other than command (#1537): check@1's spec, run through the kinds the hub holds. */
   spec?: Obj;
+  definition?: string;
   /** It outlives the hub (#70): a hub's stop leaves it running, and the next hub adopts it rather than running it again. */
   keep?: boolean;
   /** A host your SSH config names, where it runs as the user service named by its run token (#1942), which the journal keeps so a later hub follows it again. */
@@ -253,7 +254,7 @@ export class Runs {
   }
 
   /** run.start, and deep_run's runs with the deadline their spec gives, in ms; a gate run's with its key, and its held-out variant's files (#1018); a claim's check that needs the app with its stack (#580). */
-  async start(params: Obj, deadline?: number, id?: string, key?: RunKey, heldOut?: HeldOutRun, stack?: StackWant, memory?: Admission): Promise<Obj> {
+  async start(params: Obj, deadline?: number, id?: string, key?: RunKey, heldOut?: HeldOutRun, stack?: StackWant, memory?: Admission, definition?: string): Promise<Obj> {
     const { check, claim, commit, argv, env = {}, host, cwd = host === undefined ? process.cwd() : '', grant = RUN_AS_YOU, environment = false, lane, expected_ms, deadline_ms, command, stand_ins, spec, outside, keep = false, changes } = params;
     const limit = deadline ?? (typeof deadline_ms === 'number' ? deadline_ms : undefined);
     if (typeof check !== 'string' || !check) throw new Refused(refusal('required', '/params/check', 'Name the check the run is for.', check));
@@ -293,7 +294,7 @@ export class Runs {
       ...(limit ? { deadline: limit } : {}), ...(typeof command === 'string' ? { command } : {}),
       ...(Array.isArray(stand_ins) && stand_ins.every((n) => typeof n === 'string') ? { stand_ins: stand_ins as string[] } : {}),
       ...(key ? { key } : {}), ...(heldOut ? { variant: heldOut.variant } : {}), ...(isObj(spec) && typeof command === 'string' ? { spec } : {}), ...(outside === true ? { outside: true } : {}),
-      ...(memory ? { memory } : {}),
+      ...(memory ? { memory } : {}), ...(definition ? { definition } : {}),
     }).catch((error: unknown) => { this.heldOut.delete(handle); throw error; });
     return { run };
   }

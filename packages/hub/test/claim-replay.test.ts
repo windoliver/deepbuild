@@ -30,6 +30,7 @@ describe('a deep_claim right after a late-spooled PostToolUse', () => {
       await hook('UserPromptSubmit', { prompt: 'Fix the header test.', prompt_id: 'p1' });
       const edit = { tool_name: 'Edit', tool_input: { file_path: join(work, 'header.test.ts'), old_string: 'a', new_string: 'b' }, tool_use_id: 'toolu_1' };
       await hook('PreToolUse', edit);
+      await recorded(root, session, 'tool.before', 1);
       // The edit's PostToolUse never reached the hub live: deep-hook spooled it late. The next hook starts its replay.
       mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), line('PostToolUse', { ...edit, tool_response: { filePath: join(work, 'header.test.ts') } }, { late: true }), { mode: 0o600 });

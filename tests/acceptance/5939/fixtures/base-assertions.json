@@ -1,0 +1,72 @@
+[
+  {
+    "file": "packages/hub/test/gate-stop.test.ts",
+    "title": "a claim citing a file the session never read goes back naming it, and no check runs",
+    "assertions": [
+      "expect(reply.decision, `the stop is sent back: ${r.stdout}`).toBe('block');",
+      "expect(reply.reason).toContain('src/users.ts:1');",
+      "expect(claim, 'the stop made its claim').toBeDefined();",
+      "expect(events.filter((e) => e.kind === 'run.started' && e.data.claim === `claim:${claim!.id}`), 'no check ran').toEqual([]);"
+    ]
+  },
+  {
+    "file": "packages/hub/test/gate-stop.test.ts",
+    "title": "a claim's check runs in a checkout of its snapshot, in the fast lane, through the command check kind, and its verdict is recorded",
+    "assertions": [
+      "expect(started, 'the claim\\'s check ran').toBeDefined();",
+      "expect(started!.v, 'as run.started@3').toBe(3);",
+      "expect(started!.data.host).toBe('local');",
+      "expect(started!.data.needs, 'admitted on the check class\\'s memory (#3220): it declares none and its key has no runs').toMatchObject({ cores: 1, memory_mb: CLASS_MB.check, gpus: 0 });",
+      "expect(started!.data.lane, 'inside the stop\\'s hold').toBe('fast');",
+      "expect(finished?.data.outcome, `the snapshot holds the uncommitted edit: the check passes (${JSON.stringify(finished?.data.findings)})`).toBe('passed');",
+      "expect(finished?.data.tests_run, 'the tests the suite ran, counted from node:test\\'s report').toBe(2);",
+      "expect(finished?.data.passed).toBe(2);",
+      "expect(verdicts.at(-1)?.data.outcome, `the claim's verdict, made by the engine from the run: ${JSON.stringify(verdicts.at(-1)?.data.reasons)}`).toBe('PASS');",
+      "expect(requirement?.outcome).toBe('PASS');",
+      "expect(requirement?.runs.counted, 'the run it counted').toEqual([started!.data.run]);",
+      "expect(started!.data.commit, 'on a snapshot of the uncommitted edit, not HEAD').not.toBe(readFileSync(join(repo, '.git/refs/heads/main'), 'utf8').trim());",
+      "expect(held.data.claim).toBe(`claim:${claim!.id}`);",
+      "expect(d.question + d.slow + d.fast + d.snapshot_start + d.queue_wait, 'the parts sum to the hold').toBe(d.total);",
+      "expect(d.fast, 'the check ran while the stop was held').toBeGreaterThan(0);",
+      "expect(JSON.parse(r.stdout || '{}').decision, 'a green fast lane is no send-back').toBeUndefined();",
+      "expect(stdoutOf(hub, started!, events), 'a claim\\'s check is hermetic: it reads none of your files, trusted head or not (#30)').toContain('home: no');"
+    ]
+  },
+  {
+    "file": "packages/hub/test/gate-stop.test.ts",
+    "title": "a fast-lane check that fails sends the stop back in the same reply, naming the check",
+    "assertions": [
+      "expect(reply.decision, `sent back: ${r.stdout}`).toBe('block');",
+      "expect(reply.reason).toContain(CHECK);",
+      "expect(claimsOf(events, ref).length).toBe(1);",
+      "expect(verdict?.data.outcome, `the FAIL is the engine's verdict on the run: ${JSON.stringify(verdict?.data.reasons)}`).toBe('FAIL');",
+      "expect(String(verdict?.data.smallest), 'its smallest failing case names the test').toContain('an expired token is rejected');"
+    ]
+  },
+  {
+    "file": "packages/hub/test/gate-stop.test.ts",
+    "title": "a later stop on the same claim counts only its own hold, not the lane's times again, and changes no code (#45)",
+    "assertions": [
+      "expect(claimsOf(events, ref).length, 'the same claim').toBe(1);",
+      "expect(d.question + d.slow + d.fast + d.snapshot_start + d.queue_wait, 'the parts sum to the hold').toBe(d.total);",
+      "expect(first!.data.code_changing, 'a new snapshot with a check').toBe(true);",
+      "expect(again!.data.code_changing).toBe(false);",
+      "expect(again!.data.budget_cost).toEqual([]);",
+      "expect(again!.data.slow, 'the agent\\'s time between the stops is no hold').toBe(0);",
+      "expect(again!.data.fast).toBe(0);",
+      "expect(d.total - d.question, 'its own hold, not the time since the first stop').toBeLessThan(1500);"
+    ]
+  },
+  {
+    "file": "packages/hub/test/claim-replay.test.ts",
+    "title": "is recorded after the replayed call, so the stop keeps the claim: one claim.made, the call before it",
+    "assertions": [
+      "expect(claimed.isError, JSON.stringify(claimed.value)).toBe(false);",
+      "expect(handle, 'deep_claim answers with the claim\\'s handle').toBeDefined();",
+      "expect(await recorded(root, session, 'tool.after', 1), 'the spooled call was replayed').toBe(1);",
+      "expect(stopped.stdout, 'the stop is judged and carries the line').toMatch(/\"systemMessage\":\"says done/);",
+      "expect(rows.filter((r) => r.kind === 'claim.made').map((r) => r.id), 'the turn\\'s one claim is the deep_claim\\'s: the stop made none').toEqual([handle]);",
+      "expect(call && claim && call.log_pos < claim.log_pos, `the replayed call is in the record before the claim: ${JSON.stringify(rows)}`).toBe(true);"
+    ]
+  }
+]

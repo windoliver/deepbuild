@@ -130,10 +130,16 @@ impl Hub<'_> {
         let doc = skipped.as_ref().unwrap_or(doc);
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
+        let unread = deep_canvas_marks::data::geo::unread;
+        let mut shaped = (doc.as_object().is_some_and(unread)).then(|| doc.clone());
+        if let Some(form) = &mut shaped {
+            (self.inline_tables(form)).map_err(|r| unfit(r.code, r.path))?;
+        }
+        let doc = shaped.as_ref().unwrap_or(doc);
         let stood = crate::geometry::popup::lowered(doc, t);
         let doc = stood.as_ref().unwrap_or(doc);
-        let unchanged =
-            kept.is_none() && skipped.is_none() && expanded.is_none() && stood.is_none();
+        let unchanged = [&kept, &skipped, &expanded, &shaped, &stood];
+        let unchanged = unchanged.iter().all(|form| form.is_none());
         let held = held.filter(|_| unchanged);
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
         let dressed = self.look3(doc)?;

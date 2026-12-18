@@ -830,6 +830,13 @@ impl View {
         }
     }
 
+    pub fn simplified(&self) -> Option<serde_json::Value> {
+        match &self.frames {
+            Content::Flat(flat) => flat.simplified(std::thread::current().id()),
+            Content::Scene(_) => None,
+        }
+    }
+
     /// The slot's pixels, BGRA rows top-down, after its frame finished.
     pub fn pixels(&self) -> Option<Vec<u8>> {
         Some(self.slots[self.shown?].read())
@@ -992,6 +999,7 @@ impl View {
                     session,
                     below,
                     &drawing.offsets,
+                    drawing.canonical,
                 )
                 .map_err(|(code, path)| Refused { code, path })?;
                 self.after(encoder, slot);
