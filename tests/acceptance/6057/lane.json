@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each test runs real main-watch ticks over a fixture repository, whose unit lane runs node --test under the throttle and lease, and one stops a tick by its process group mid-rerun", "slow": ["grouped.test.mjs", "saved.test.mjs"] }
