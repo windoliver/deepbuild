@@ -1,0 +1,28 @@
+Base a5a160a32d, 2026-12-17, 18 cores, each run under `node scripts/throttle.mjs test --wait 60 --`.
+Each test's last result. Vitest printed names for failed tests and counts for passed ones.
+
+Run 1, 11:19: part-of, combined-definition, missing-proof, early-claim, plan-window, approved-bytes
+  Test Files  1 failed | 5 passed (6)
+       Tests  1 failed | 9 passed (10)
+    Duration  213.78s
+  PASS combined-definition.test.ts  #322.141e3358 (1 test)
+  PASS missing-proof.test.ts        #322.867415e9 (1 test)
+  PASS early-claim.test.ts          #322.4f122abc (main, and spec-only-judges-early-claim)
+  PASS plan-window.test.ts          #322.9af33c69 (main, and lock-before-any-check)
+  PASS approved-bytes.test.ts       #322.0cd8cc47 (main, runs-disk-bytes, and hash-check-paths)
+  The failure was part-of.test.ts: its prompt didn't ask for a pull request, so guard pr-needs-ask held the
+  "Part of" call. The prompt was corrected, and the file run again in run 3.
+
+Run 2, 11:56: usage-limit
+  Test Files  1 passed (1)
+       Tests  1 passed (1)
+    Duration  8.71s
+  PASS usage-limit.test.ts          #322.409cdea1 (1 test)
+  Its first run, at 11:09, ended INCONCLUSIVE at a load of 127.5: the world read the approved spec's list without
+  the spaces the box writes it with. The reader was corrected.
+
+Run 3, 11:59: part-of
+  Test Files  1 passed (1)
+       Tests  1 passed (1)
+    Duration  7.42s
+  PASS part-of.test.ts              #322.91ab2030 (1 test)
