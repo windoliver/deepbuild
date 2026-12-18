@@ -1151,6 +1151,7 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
           const failed = run.tests.find(({ state }) => state === 'FAIL');
           const error = result.error?.message
             ?? (failed && `${failed.id}${failed.note ? `: ${failed.note}` : ''}`)
+            ?? lines.find((line) => /^(?:FAIL|INVALID|BLOCKED|INCONCLUSIVE) [a-z0-9-]+: /.test(line))
             ?? lines.find((line) => /\b(?:[a-z]*error(?:\[[^\]]+\])?|fatal):|\berror TS\d+:|panicked at/i.test(line))
             ?? lines.find((line) => /\berror\b|AssertionError|panicked|\bFAIL\b|\bBLOCKED\b|\bINVALID\b|\bINCONCLUSIVE\b/i.test(line))
             ?? lines[0] ?? `${command} exited ${result.signal ?? result.status}`;
