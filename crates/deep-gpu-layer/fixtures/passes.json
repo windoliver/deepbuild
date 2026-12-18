@@ -193,10 +193,6 @@
       "oracle": "tests/acceptance/1552: the planted compute pass past the GPU's time limit, which the view and the canonical render report as a failed frame, and its reads_ignoring_status twin fails"
     },
     {
-      "file": "crates/deep-scene3d-render/src/area.rs",
-      "oracle": "tests/acceptance/459-redraft-names: the ltc-edge formula, area.wgsl's area_irradiance run on the GPU over 1,000 seeded inputs, against parity/formulas/ltc-edge.mjs within its tolerance, and its shifted twin fails"
-    },
-    {
       "file": "crates/deep-scene3d-render/src/rect.rs",
       "oracle": "tests/acceptance/458/views/rect: criterion 16, the depth noise seeding a target, at least 256 distinct values in 4,096 pixels, another seed other noise, kept bit for bit outside the view's rectangle, and the planted clears_whole_target fails"
     },
