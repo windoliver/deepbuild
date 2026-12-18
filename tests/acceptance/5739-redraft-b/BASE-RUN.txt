@@ -1,0 +1,16 @@
+#5739 redraft b at base b15d8b1968: NOT RUN
+
+No test of this folder ran at the base. Every verdict is unknown, none is a pass.
+
+The machine gave no build grant in the 54 minutes this job waited:
+
+  DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces    waited from 17:02, no grant
+  DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-show    waited from 17:34, no grant
+
+Both requests were stopped by PID at 17:57, past the job's 30 minutes. Machine: 18 CPUs, one-minute load 14.4 at 17:10.
+Without the workspace build vitest can't load its config, and without deep-show there is no bundle to open, so the run
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/5739-redraft-b --testTimeout=600000
+
+was never asked for. Checked instead: the file typechecks against the repo's tsconfig, node scripts/public-text.mjs
+passes, node scripts/repo-rules.mjs's secrets scan passes, and node scripts/alone-lint.mjs names nothing in this folder.
