@@ -150,7 +150,7 @@ export async function replicasFor(table: LeaseTable | undefined, running: unknow
 
 export async function inTurn<T>(table: LeaseTable | undefined, holder: string, play: (lease?: string) => Promise<T>): Promise<T> {
   if (!table || !(poolOf(await table.kinds(), 'replica') >= 1)) return play();
-  const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` });
+  const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` }, 'exclusive');
   try {
     return await play(lease);
   } finally {

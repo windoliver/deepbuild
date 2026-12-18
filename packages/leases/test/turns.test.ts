@@ -30,8 +30,8 @@ describe('a lease taken in turn on a pool kind', () => {
   it('is granted first asked first granted once the pool frees, and a lease asked meanwhile is refused while it waits', async () => {
     const held = await table.lease({ holder: 'mcp:launch' }, replica('replica:launch'), 'exclusive');
     if (held.status !== 'granted') throw Error(`the launch's lease was refused: ${held.message}`);
-    const first = leaseInTurn(table, { holder: 'core' }, replica('play:first'));
-    const second = leaseInTurn(table, { holder: 'ext:deepbuild/playtest#check:b' }, replica('play:second'));
+    const first = leaseInTurn(table, { holder: 'core' }, replica('play:first'), 'exclusive');
+    const second = leaseInTurn(table, { holder: 'ext:deepbuild/playtest#check:b' }, replica('play:second'), 'exclusive');
     expect(await settledYet(first), 'no turn is granted while the launch holds the only replica').toBe(pending);
     await table.release(held.lease.id, []);
     const firstLease = await first;
