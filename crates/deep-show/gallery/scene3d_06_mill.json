@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Mill: pour grain until three sacks of flour are full",
+  "description": "A windmill whose tower is a stored model and whose sails turn as a stored sequence of frames. Each press of Pour fills the bin with grain; the mill grinds it into flour, a sack at a time, while grain spills and bounces at the door. Three full sacks win.",
+  "size": [320, 180],
+  "seed": 6,
+  "camera": "cam",
+  "transport": {"span": "10s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "pour": {"kind": "press", "class": "document", "role": "button", "label": "Pour", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [4.56, 2.45, 11.3], "target": [0.16, 2.05, 0.3], "fov": 50, "near": 0.1, "far": 80}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.3, 0.5, 0.85, 1], "low": [0.75, 0.82, 0.9, 1], "ambient_top": [0.55, 0.62, 0.75], "ambient_low": [0.3, 0.32, 0.25]}},
+    "sun": {"id": "sun", "kind": "light.sun@1", "name": "Sun", "order": "a02", "params": {"illuminance": 3, "shadow": true}, "at": {"rot": [-40, 35, 0]}},
+    "plaster": {"id": "plaster", "kind": "material@1", "name": "Plaster", "order": "a03", "params": {"base_color": [0.85, 0.82, 0.74, 1], "roughness": 0.9}},
+    "canvas": {"id": "canvas", "kind": "material@1", "name": "Sailcloth", "order": "a04", "params": {"base_color": [0.6, 0.3, 0.2, 1], "roughness": 0.8, "double_sided": true}},
+    "grass": {"id": "grass", "kind": "material@1", "name": "Grass", "order": "a05", "params": {"base_color": [0.3, 0.5, 0.2, 1], "roughness": 1}},
+    "jute": {"id": "jute", "kind": "material@1", "name": "Jute", "order": "a06", "params": {"base_color": [0.7, 0.6, 0.4, 1], "roughness": 1}},
+    "wheat": {"id": "wheat", "kind": "material@1", "name": "Grain", "order": "a07", "params": {"base_color": [0.9, 0.75, 0.3, 1], "roughness": 0.8}},
+    "ground": {"id": "ground", "kind": "mark.box@1", "name": "Field", "order": "a08", "material": "grass", "params": {"size": [30, 0.1, 30]}, "at": {"pos": [0, -0.05, 0]}},
+    "tower": {"id": "tower", "kind": "mesh.asset@1", "name": "Tower", "order": "a09", "material": "plaster", "params": {"sha256": "b994094779f79187a405c221bad6aa1cbd80053574ab2e0a8dbae1951bd717d1", "shade": "flat"}},
+    "sails": {"id": "sails", "kind": "mesh.sequence@1", "name": "Sails", "order": "a10", "material": "canvas", "params": {"frames": ["4f697241ae5f93852476d674eff6fcded92ec85ee858e2c2d467b1ac925af6a0", "5a72519c03bcd75bee56ff1547650ae010809b39780429df05ecf1e345cbe9e6", "cc1dfcd9eca8958a6a17083d9f0deecab48e5427c18c55a3e544e7569df43597", "c57af7f70bed3925df631eb59cd454fab574e67f8172fe4dfaafbeacb93c119a", "7362a09b38657f112363bdf69c54a8ddff08029a99f6fc46e744f480a6876fdb", "03ffa2f8b30bb75b316b4dd9697f54c46338769587e52af30c10e337fad6e917"], "frame_rate": 12, "shade": "flat"}, "at": {"pos": [0, 2.75, 0.95]}},
+    "bin": {"id": "bin", "kind": "mark.cylinder@1", "name": "Bin", "order": "a11", "material": "jute", "params": {"size": [0.5, 0.6, 0.5]}, "at": {"pos": [-1.4, 0.3, 1]}},
+    "grain": {"id": "grain", "kind": "mark.cylinder@1", "name": "Grain", "order": "a12", "material": "wheat", "params": {"size": [0.46, 0.6, 0.46]}, "at": {"pos": [-1.4, 0.32, 1], "scale": [1, 0.02, 1]}},
+    "sack1": {"id": "sack1", "kind": "mark.cylinder@1", "name": "First sack", "order": "a13", "material": "jute", "params": {"size": [0.4, 0.5, 0.4]}, "at": {"pos": [1.5, -0.5, 1.4]}},
+    "sack2": {"id": "sack2", "kind": "mark.cylinder@1", "name": "Second sack", "order": "a14", "material": "jute", "params": {"size": [0.4, 0.5, 0.4]}, "at": {"pos": [2.05, -0.5, 1.4]}},
+    "sack3": {"id": "sack3", "kind": "mark.cylinder@1", "name": "Third sack", "order": "a15", "material": "jute", "params": {"size": [0.4, 0.5, 0.4]}, "at": {"pos": [2.6, -0.5, 1.4]}},
+    "spill": {"id": "spill", "kind": "fixture.world@1", "name": "Spilled grain", "order": "a16", "material": "wheat", "params": {"step_hz": 60, "span": "10s", "gravity": -9.8, "floor": 0, "restitution": 0.45, "bodies": {"g1": {"radius": 0.06, "pos": [0.5, 1.2, 1.3], "vel": [0.08, 0, 0.06]}, "g2": {"radius": 0.05, "pos": [0.55, 1.5, 1.25], "vel": [0.11, 0.5, 0.04]}, "g3": {"radius": 0.07, "pos": [0.45, 1.9, 1.35], "vel": [0.06, 1, 0.09]}, "g4": {"radius": 0.05, "pos": [0.5, 2.3, 1.3], "vel": [0.13, 0.2, 0.07]}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "931af47c18808cc4875f743b260e2647ea21dfd1f6ca0fa4dca55b45d41313ba", "reads": ["pour"], "writes": {"grain": {"type": "f64"}, "flour": {"type": "f64"}, "sacks": {"type": "i32"}, "lap": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "turn": {"target": "items/sails/params/start", "expr": "l", "vars": {"l": "game.lap"}},
+    "fill": {"target": "items/grain/at/scale/1", "expr": "max(0.02, g)", "vars": {"g": "game.grain"}},
+    "sack1_up": {"target": "items/sack1/at/pos/1", "expr": "0.75 * clamp(n, 0, 1) - 0.5", "vars": {"n": "game.sacks[0]"}},
+    "sack2_up": {"target": "items/sack2/at/pos/1", "expr": "0.75 * clamp(n - 1, 0, 1) - 0.5", "vars": {"n": "game.sacks[0]"}},
+    "sack3_up": {"target": "items/sack3/at/pos/1", "expr": "0.75 * clamp(n - 2, 0, 1) - 0.5", "vars": {"n": "game.sacks[0]"}}
+  },
+  "assets": {
+    "game_program": {"sha256": "931af47c18808cc4875f743b260e2647ea21dfd1f6ca0fa4dca55b45d41313ba", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "tower_model": {"sha256": "b994094779f79187a405c221bad6aa1cbd80053574ab2e0a8dbae1951bd717d1", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "sails_0": {"sha256": "4f697241ae5f93852476d674eff6fcded92ec85ee858e2c2d467b1ac925af6a0", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "sails_1": {"sha256": "5a72519c03bcd75bee56ff1547650ae010809b39780429df05ecf1e345cbe9e6", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "sails_2": {"sha256": "cc1dfcd9eca8958a6a17083d9f0deecab48e5427c18c55a3e544e7569df43597", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "sails_3": {"sha256": "c57af7f70bed3925df631eb59cd454fab574e67f8172fe4dfaafbeacb93c119a", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "sails_4": {"sha256": "7362a09b38657f112363bdf69c54a8ddff08029a99f6fc46e744f480a6876fdb", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "sails_5": {"sha256": "03ffa2f8b30bb75b316b4dd9697f54c46338769587e52af30c10e337fad6e917", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}
+  }
+}

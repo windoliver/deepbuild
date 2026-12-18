@@ -29,6 +29,7 @@ use look_tokens::type_of;
 pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
 
 use crate::look::Status;
+use crate::placed_items::{drawn_fields, placed_items};
 use crate::relations;
 use crate::scene::{
     self, object_or_empty, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec,
@@ -97,21 +98,6 @@ fn fields_of(v: &mut View<'_>) -> Result<Value, OpError> {
         .typed::<Fields>("core.fields")?
         .ok_or_else(|| missing(v))?;
     Ok(fields.to_json())
-}
-
-/// Every item's fields with its world transform as `at`, built here for the scene, which reads
-/// items as the document writes them.
-fn placed_items(v: &mut View<'_>) -> Result<Map<String, Value>, OpError> {
-    let worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
-    let mut items = Map::new();
-    for (id, fields) in v.every("core.fields")? {
-        let Some(fields) = fields.as_typed::<Fields>() else {
-            continue;
-        };
-        let world = worlds.get(id).and_then(|w| w.as_typed::<Transform>());
-        items.insert(id.to_string(), item_json(&fields, world.as_deref()));
-    }
-    Ok(items)
 }
 
 /// An item as the marks read it: its fields, at its world transform, keeping its relations and
@@ -1723,11 +1709,7 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     // Each item's transform, looked up only for the items the frame builds itself.
     let worlds = worlds_of(v)?;
     let world = |id: &str| worlds.get(id).and_then(|w| w.as_typed::<Transform>());
-    let fields: Vec<(&str, Arc<Fields>)> = v
-        .every("core.fields")?
-        .into_iter()
-        .filter_map(|(id, f)| f.as_typed::<Fields>().map(|f| (id, f)))
-        .collect();
+    let fields = drawn_fields(v, doc)?;
     // Each item's own marks, in item order as the fields are; an item out of that order is built
     // by the frame, which draws it the same.
     let prebuilt: Vec<(&str, Arc<Option<scene::Placed>>)> = v

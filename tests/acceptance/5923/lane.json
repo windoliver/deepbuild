@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: every file builds deep-drive with env-plants, deep-logic and #533's assembler with cargo, starts replicas and runs the train job, which steps the yard's logic and its physics world on every core, in the platform sandbox of an in-process extension host",
+  "timed": [],
+  "slow": ["ac1-push-to-exit.test.ts", "ac2-copy-hashes.test.ts"]
+}

@@ -155,6 +155,7 @@ pub struct Counts {
     pub skinning: Vec<crate::skins::Row>,
     pub skinning_gpu_ms: f64,
     pub palette_bytes: u64,
+    pub prepared: Vec<(&'static str, bool, deep_gpu::counted::Reading)>,
 }
 
 impl Counts {

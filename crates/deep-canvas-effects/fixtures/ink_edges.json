@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "doc-5884-ink-edges",
+ "profile": "scene",
+ "title": "Ink edges on a fold, a seam and a step",
+ "description": "A turned block's fold, two touching panels' seam and a stepped slab on a floor, the camera orbiting them: the document ink edges are compared on.",
+ "size": [480, 270],
+ "seed": 5884,
+ "camera": "cam",
+ "transport": {"span": "4s"},
+ "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+ "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+ "items": {
+  "cam": {
+   "id": "cam", "name": "Camera", "order": "a000", "layer": "main", "kind": "camera@1",
+   "params": {"projection": "perspective", "target": [0, 0.6, 0], "orbit": {"azimuth": 12, "elevation": 22, "distance": 7}, "fov": 40, "near": 0.1}
+  },
+  "sun": {
+   "id": "sun", "name": "Sun", "order": "a001", "layer": "main", "kind": "light.sun@1",
+   "params": {"illuminance": 3.14159, "shadow": false, "angle": 0.53}, "at": {"rot": [-55, -40, 0]}
+  },
+  "floor": {
+   "id": "floor", "name": "Floor", "order": "a002", "layer": "main", "kind": "mark.box@1",
+   "params": {"size": [8, 0.1, 5], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, -0.05, 0]}
+  },
+  "fold": {
+   "id": "fold", "name": "Fold", "order": "a003", "layer": "main", "kind": "mark.box@1",
+   "params": {"size": [1, 1.2, 1], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [-2, 0.6, 0], "rot": [0, 45, 0]}
+  },
+  "left-panel": {
+   "id": "left-panel", "name": "Left panel", "order": "a004", "layer": "main", "kind": "mark.box@1",
+   "params": {"size": [0.7, 1.4, 0.4], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [-0.35, 0.7, 0]}
+  },
+  "right-panel": {
+   "id": "right-panel", "name": "Right panel", "order": "a005", "layer": "main", "kind": "mark.box@1",
+   "params": {"size": [0.7, 1.4, 0.4], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0.35, 0.7, 0]}
+  },
+  "step": {
+   "id": "step", "name": "Step", "order": "a006", "layer": "main", "kind": "slab@1",
+   "params": {
+    "outline": [[-0.7, -0.4], [0.7, -0.4], [0.7, 0.4], [0, 0.4], [0, 0], [-0.7, 0]],
+    "thickness": 1, "shade": "flat", "paint": {"fill": {"role": "accent"}}
+   },
+   "at": {"pos": [2, 0, 0]}
+  }
+ },
+ "channels": {
+  "orbit": {
+   "target": "items/cam/params/orbit/azimuth", "type": "f32",
+   "keys": {"k0": {"t": "0s", "value": 12, "interp": "linear"}, "k1": {"t": "4s", "value": 72, "interp": "linear"}}
+  }
+ }
+}

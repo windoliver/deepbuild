@@ -1348,6 +1348,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-fonts",
  "deep-math-layout",
+ "deep-text",
  "roxmltree",
  "serde_json",
 ]
@@ -1446,6 +1447,15 @@ dependencies = [
  "ctor",
  "deep-text",
  "memmap2",
+]
+
+[[package]]
+name = "deep-game-check"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-loop",
+ "deep-physics-rapier",
+ "serde_json",
 ]
 
 [[package]]
@@ -1626,6 +1636,7 @@ dependencies = [
  "deep-canvas-test-modules",
  "deep-catalog",
  "deep-cpu-time",
+ "deep-policy",
  "deep-sandbox-wasmtime",
  "gimli",
  "libc",
@@ -1870,6 +1881,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-policy"
+version = "0.0.0"
+dependencies = [
+ "libm",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "deep-pptx-reader"
 version = "0.0.0"
 dependencies = [
@@ -1910,6 +1930,7 @@ dependencies = [
  "deep-marks-vello",
  "deep-physics-rapier",
  "deep-pixels",
+ "deep-play",
  "deep-shell",
  "deep-text",
  "objc2",
@@ -2161,6 +2182,15 @@ name = "deep-threads"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+]
+
+[[package]]
+name = "deep-train"
+version = "0.0.0"
+dependencies = [
+ "deep-logic",
+ "deep-play",
+ "serde_json",
 ]
 
 [[package]]

@@ -200,6 +200,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         },
         live_fallback_answers: plant == Some(Plant::LiveFallbackAnswers),
         live_endpoint_unchecked: plant == Some(Plant::LiveEndpointUnchecked),
+        policy_plays_legal: plant == Some(Plant::PolicyPlaysLegal),
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).
@@ -253,6 +254,10 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if let (Some(p), Some(d)) = (&physics, document) {
         p.fields(d, &mut piece);
     }
+    let mut beside = match (document, &physics) {
+        (Some(d), None) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
+        _ => None,
+    };
     let bound = Bound {
         course: match (document, vehicle) {
             (Some(d), Some(_)) => {
@@ -260,9 +265,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             }
             _ => None,
         },
-        worlds: physics
-            .as_mut()
-            .map(|p| p as &mut dyn deep_logic::driver::Worlds),
+        worlds: match (physics.as_mut(), beside.as_mut()) {
+            (Some(p), _) => Some(p as &mut dyn deep_logic::driver::Worlds),
+            (None, Some(b)) => Some(b as &mut dyn deep_logic::driver::Worlds),
+            (None, None) => None,
+        },
     };
     let mut reply =
         play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;

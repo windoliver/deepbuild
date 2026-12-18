@@ -237,7 +237,10 @@ impl Field {
         Field {
             w,
             h,
-            px: grid.into_iter().map(f32::sqrt).collect(),
+            px: grid
+                .into_iter()
+                .map(|d| deep_canvas::ops::sqrt(f64::from(d)) as f32)
+                .collect(),
         }
     }
 

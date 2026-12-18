@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's check slots and CPU; each of its two tests starts a hub with its canvas core, deep-hook and a Claude Code stand-in session, and waits up to 8 minutes for the claim's verdict", "slow": ["done.test.ts"] }

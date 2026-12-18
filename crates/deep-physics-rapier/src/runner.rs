@@ -26,7 +26,6 @@ use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
 use deep_canvas_physics::motor::{self, Falls, Motors};
 use deep_canvas_physics::occurrence;
-use deep_canvas_physics::pairs::{pairs, Brief};
 use deep_canvas_physics::ring::{Kept, Ring};
 use deep_canvas_physics::roles::{self, Row};
 use deep_canvas_physics::track::{self, Entry};
@@ -51,6 +50,7 @@ pub mod links;
 mod live;
 mod nav;
 pub mod net;
+mod pairs_call;
 mod posed;
 mod probe;
 mod replay;
@@ -460,7 +460,7 @@ impl Run {
             None => {}
             Some("caps_allow_restitution_threshold") => run.caps.restitution_threshold = true,
             Some("caps_allow_rolling_resistance") => run.caps.rolling_resistance = true,
-            Some("caps_allow_dynamic_gear") => run.caps.dynamic_couplings = true,
+            Some("caps_allow_dynamic_gear") => run.twin = Twin::EveryGearAdmitted,
             Some("hash_rounds_1e6") => run.round_hashes = true,
             Some("key_omits_frame_rate") => run.key_without_rate = true,
             Some("key_omits_runtime_digest") => run.key_without_carried = true,
@@ -1109,34 +1109,6 @@ impl Run {
         }
     }
 
-    /// physics.pairs over `world` against `brief` (`{touch?, never?}`), with the document check's refusals.
-    fn pairs(&self, world: &Value, brief: &Value) -> Option<Value> {
-        let locks = |k: &str| -> Option<Vec<[String; 2]>> {
-            brief.get(k).map_or(Some(Vec::new()), |v| {
-                v.as_array()?
-                    .iter()
-                    .map(|p| match p.as_array()?.as_slice() {
-                        [a, b] => Some([a.as_str()?.to_string(), b.as_str()?.to_string()]),
-                        _ => None,
-                    })
-                    .collect()
-            })
-        };
-        let brief = Brief {
-            touch: locks("touch")?,
-            never: locks("never")?,
-        };
-        let refused = |e: Vec<Refusal>| json!({"ok": false, "issues": e.iter().map(issue).collect::<Vec<_>>()});
-        let expanded = match roles::expand(world, self.table) {
-            Ok(x) => x,
-            Err(e) => return Some(refused(e)),
-        };
-        Some(match self.build(world) {
-            Ok((w, _)) => pairs(&w, &expanded.assumptions, &brief),
-            Err(e) => e,
-        })
-    }
-
     /// physics.query (#1919; Check input: `physics.query`): `probe` over the bake of `world` kept
     /// in `store`, never stepping past it, judged against `expect` within `tolerance`, with
     /// `machines` from where the bake's `golden` stands given the `runs` made of it. A missing
@@ -1396,6 +1368,14 @@ impl Live {
     pub fn track(&mut self, track: &[Value]) {
         let derived = track::from_controls(&self.w, self.step_flicks(), track, &self.document);
         self.track = Track::of(derived.into_iter().map(|(_, e)| e).collect());
+    }
+
+    pub fn world(&self) -> &World {
+        &self.w
+    }
+
+    pub fn inputs(&mut self, entries: Vec<Entry>) {
+        self.track = Track::of(entries);
     }
 
     /// The next step, and its rows as a bake's scene reads them, each stamped with its `t`.

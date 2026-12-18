@@ -5,7 +5,7 @@
 // revision it checked among its findings. A kind the build lacks is the core's BLOCKED `module_missing`, a missing run,
 // never skipped; `deep show --check` reads its result from these runs, so a document with none never reads PASS.
 import type { CheckResult, CheckSpec, RunOutcome } from '@deepbuild/conformance';
-import { isRecord as isObj } from '@deepbuild/contracts';
+import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
 
@@ -84,6 +84,37 @@ export function docResult(spec: DocSpec, reply: Obj): CheckResult & { stdout: st
     case 'INCONCLUSIVE': return { ...base, outcome: 'uncounted', failures: [], mask: `${spec.kind} on doc:${spec.doc} is INCONCLUSIVE${Array.isArray(row.pending) ? `: waiting on your approval of ${row.pending.map(String).join(', ')}` : ''}` };
     default: return { ...base, testsRun: 0, outcome: 'ran_nothing', failures: [fail(spec.kind, file, at ? `INVALID: ${blocked.map(why).join('; ') || `${spec.kind} decided nothing`}` : `INVALID: the hub holds no revision of doc:${spec.doc}`)] };
   }
+}
+
+export const PLAYTEST_PLUGIN = 'deepbuild/playtest';
+const PLAY_MODULE = { name: 'logic', landedBy: '#171' };
+const outcomeNamed = (run: unknown): Obj => {
+  const { outcome, ...rest } = isObj(run) ? run : {};
+  const { kind, ...at } = isObj(outcome) ? outcome : { kind: outcome };
+  return { ...rest, ...at, outcome: kind };
+};
+
+export async function playedCheck(spec: DocSpec, o: { modules: () => Promise<string[]>; run: (play: CheckSpec) => Promise<CheckResult & { runs?: unknown[] }>; blocked: (ask: Obj) => Promise<unknown> }): Promise<CheckResult & { stdout: string }> {
+  const file = `doc:${spec.doc}`;
+  const said = (outcome: RunOutcome, message: string): CheckResult & { stdout: string } =>
+    ({ outcome, testsRun: 0, failures: [fail(spec.kind, file, message)], evidence: [], read: [], mask: null, stdout: `${JSON.stringify({ doc: spec.doc, kind: spec.kind, outcome, why: message })}\n` });
+  if (!(await o.modules()).includes(PLAY_MODULE.name)) {
+    const { name, landedBy } = PLAY_MODULE;
+    const key = sha256Hex(new TextEncoder().encode(`${name}\0${file}`));
+    await o.blocked({
+      kind: 'unblock', may_answer: 'verified_channel', question: `${spec.kind} can't play ${file}: this build's canvas core lacks the ${name} module, which ${landedBy} lands. Install a build with it?`,
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done',
+      steps: [`Install a build of DeepBuild whose canvas core has the ${name} module (${landedBy})`, `Run the ${spec.kind} check on ${file} again`],
+      where: 'this machine', why: `${spec.kind} plays ${file} live through the ${name} module's play mode`, fallback: 'you', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
+    });
+    return said('missing', `BLOCKED: ${spec.kind} plays ${file} live through the ${name} module's play mode, which this build lacks; ${landedBy} lands the ${name} module`);
+  }
+  if (spec.rev === null || spec.hash === null) return said('ran_nothing', `INVALID: the hub holds no revision of ${file}`);
+  const at = { rev: spec.rev, hash: spec.hash };
+  const ran = await o.run({ kind: spec.kind, runner: 'deep.canvas.play', inputs: [], depth: 'journey', oracle: 'code', contract: null, doc: spec.doc, play: { ...spec.input, piece: `${spec.doc}@${at.rev}` } } as CheckSpec);
+  const runs = (ran.runs ?? []).map(outcomeNamed);
+  const stdout = `${JSON.stringify({ doc: spec.doc, ...at, kind: spec.kind, outcome: ran.outcome, runs, failures: ran.failures.map((f) => f.message) })}\n`;
+  return { outcome: ran.outcome, testsRun: ran.testsRun, failures: ran.failures, evidence: [...ran.evidence, revisionLine(spec.doc, at)], read: ran.read, mask: ran.mask, stdout };
 }
 
 /** Run outcomes as the result they give, worst first, as the verdict's precedence reads them. */

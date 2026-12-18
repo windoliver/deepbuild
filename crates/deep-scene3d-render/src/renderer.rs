@@ -180,6 +180,7 @@ pub struct Renderer {
     /// from what the renderer holding the scene's resources lends it: it starts and ends no turn
     /// of their caches, and sets no inset picture of theirs.
     pub lent: bool,
+    pub recorded: PassSet,
     pub(super) seen: Option<Box<deep_canvas_scene3d::scene::Scene>>,
     /// #3016: the shared resources its lights' group binds, bound again when they change; and,
     /// under the planted mirror_takes_view_cull or inset_takes_view_cascades, the camera of the
