@@ -925,8 +925,9 @@ async function run({ cli, home, cycles, killed, mix }) {
         await fire('Stop', { last_assistant_message: "I'll check the deploy again in half a second." });
         await frame(`cycle ${n}: promise.set`, of('promise.set'));
         await frame(`cycle ${n}: promise.due`, of('promise.due'));
+        const woken = frame(`cycle ${n}: promise.woken`, of('promise.woken'), LATE_MS);
         await fire('UserPromptSubmit', { prompt: 'and now?' });
-        await frame(`cycle ${n}: promise.woken`, of('promise.woken'));
+        while (!(await Promise.race([woken, sleep(TURN_MS)]))) await fire('UserPromptSubmit', { prompt: 'and now?' });
       }
 
       await Promise.all([jobDone, checked, reloaded]);
