@@ -154,131 +154,131 @@ impl Hub<'_> {
         let mut looks = BTreeMap::new();
         let mut framed = BTreeSet::new();
         let mut renderer: Option<Renderer> = None;
-        let layers: Vec<Value> = self
-            .bands()
-            .iter()
-            .filter(|b| {
-                b.doc
-                    .as_deref()
-                    .is_some_and(|d| self.scenario.docs.get(d) == Some(panel))
-            })
-            .map(|b| {
-                let mut out = b.to_json();
-                let current = b.doc.as_deref().and_then(|d| self.current(d));
-                // What this writer's layer holds of its document (#1721).
-                let own = current.map(|r| only_layer(&r.doc, &b.layer));
-                // The presented document's items this layer draws; another document's layer on the
-                // panel draws none of them.
-                let drawn: Vec<String> = own
-                    .as_ref()
-                    .filter(|_| b.doc.as_deref() == Some(doc))
-                    .and_then(|d| d["items"].as_object())
-                    .map(|m| m.keys().cloned().collect())
-                    .unwrap_or_default();
-                // A 3D document is one frame, its writers' layers together: the first one names it.
-                let three = current.filter(|r| self.draws_3d(&r.doc));
-                let first = three.is_some() && framed.insert(b.doc.clone());
-                let scene = three.filter(|_| first).and_then(|r| {
-                    let form = &self.drawing_form(&r.doc).0;
-                    let track: Vec<Value> = (self.track_json(doc).into_iter())
-                        .filter(|e| crate::played::reads(form, e))
-                        .collect();
-                    let form = &crate::played::with_track(form, &track);
-                    let bytes = match canonical_in(form, &kinds) {
-                        Ok(c) => c.bytes.into_bytes(),
-                        Err(_) => serde_json::to_vec(form).ok()?,
+        let layers: Vec<Value> =
+            self.bands()
+                .iter()
+                .filter(|b| {
+                    b.doc
+                        .as_deref()
+                        .is_some_and(|d| self.scenario.docs.get(d) == Some(panel))
+                })
+                .map(|b| {
+                    let mut out = b.to_json();
+                    let current = b.doc.as_deref().and_then(|d| self.current(d));
+                    // What this writer's layer holds of its document (#1721).
+                    let own = current.map(|r| only_layer(&r.doc, &b.layer));
+                    // The presented document's items this layer draws; another document's layer on the
+                    // panel draws none of them.
+                    let drawn: Vec<String> = own
+                        .as_ref()
+                        .filter(|_| b.doc.as_deref() == Some(doc))
+                        .and_then(|d| d["items"].as_object())
+                        .map(|m| m.keys().cloned().collect())
+                        .unwrap_or_default();
+                    // A 3D document is one frame, its writers' layers together: the first one names it.
+                    let three = current.filter(|r| self.draws_3d(&r.doc));
+                    let first = three.is_some() && framed.insert(b.doc.clone());
+                    let scene = three.filter(|_| first).and_then(|r| {
+                        let form = &self.drawing_form(&r.doc).0;
+                        let track: Vec<Value> = (self.track_json(doc).into_iter())
+                            .filter(|e| crate::played::reads(form, e))
+                            .collect();
+                        let form = &crate::played::with_track(form, &track);
+                        let bytes = match canonical_in(form, &kinds) {
+                            Ok(c) => c.bytes.into_bytes(),
+                            Err(_) => serde_json::to_vec(form).ok()?,
+                        };
+                        evidence::put(&self.scenario.evidence, &bytes).ok()
+                    });
+                    let over = (three.filter(|_| first)).map(|r| {
+                        deep_canvas_marks::scene::items_2d(&shared::drawable(&r.doc), |_| true)
+                    });
+                    let flat = match (&over, three) {
+                        (Some(flat), _) => Some(flat),
+                        (None, Some(_)) => None,
+                        (None, None) => own.as_deref(),
                     };
-                    evidence::put(&self.scenario.evidence, &bytes).ok()
-                });
-                let over = (three.filter(|_| first)).map(|r| {
-                    deep_canvas_marks::scene::items_2d(&shared::drawable(&r.doc), |_| true)
-                });
-                let flat = match (&over, three) {
-                    (Some(flat), _) => Some(flat),
-                    (None, Some(_)) => None,
-                    (None, None) => own.as_deref(),
-                };
-                let pictured = flat.filter(|d| {
-                    three.is_none() || d["items"].as_object().is_some_and(|i| !i.is_empty())
-                });
-                let named = looks
-                    .entry(b.doc.clone())
-                    .or_insert_with(|| self.look_of(&current?.doc));
-                let look = named.as_ref().unwrap_or(&self.look);
-                // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
-                // kept in the evidence store for the app to draw, by its hash.
-                let entered = (three.is_none() && b.doc.as_deref() == Some(doc))
-                    .then(|| self.track_json(doc))
-                    .filter(|t| !t.is_empty());
-                let picture = pictured.and_then(|d| {
-                    let tapped = entered.as_ref().map(|t| crate::played::with_track(d, t));
-                    let at = (entered.iter().flatten())
-                        .filter_map(|e| e["t"].as_i64())
-                        .max()
-                        .unwrap_or(0);
-                    let size = match three {
-                        Some(_) => points.map(|side| side.saturating_mul(2)),
-                        None => size,
-                    };
-                    let bound = bound_objects(d, &record);
-                    let revision = current?;
-                    let slots = self.live_slots(b.doc.as_deref()?, revision.rev);
-                    let key = (b.doc.clone()?, b.layer.clone());
-                    let taps = entered.clone().unwrap_or_default();
-                    let unchanged = |k: &&KeptPicture| {
-                        !k.hash.is_empty()
-                            && k.rev == revision.rev
-                            && k.hash == revision.hash
-                            && k.size == size
-                            && k.bound == bound
-                            && k.slots.as_ref() == slots
-                            && k.look == *look
-                            && k.taps == taps
-                    };
-                    if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
-                        return Some(kept.picture.clone());
+                    let pictured = flat.filter(|d| {
+                        three.is_none() || d["items"].as_object().is_some_and(|i| !i.is_empty())
+                    });
+                    let named = looks
+                        .entry(b.doc.clone())
+                        .or_insert_with(|| self.look_of(&current?.doc));
+                    let look = named.as_ref().unwrap_or(&self.look);
+                    // The layer's picture in its panel, with no ground, as the compositor rasterizes it:
+                    // kept in the evidence store for the app to draw, by its hash.
+                    let entered = (three.is_none() && b.doc.as_deref() == Some(doc))
+                        .then(|| self.track_json(doc))
+                        .filter(|t| !t.is_empty());
+                    let picture = pictured.and_then(|d| {
+                        let tapped = entered.as_ref().map(|t| crate::played::with_track(d, t));
+                        let at = (entered.iter().flatten())
+                            .filter_map(|e| e["t"].as_i64())
+                            .max()
+                            .unwrap_or(0);
+                        let size = match three {
+                            Some(_) => points.map(|side| side.saturating_mul(2)),
+                            None => size,
+                        };
+                        let bound = bound_objects(d, &record);
+                        let revision = current?;
+                        let slots = self.live_slots(b.doc.as_deref()?, revision.rev);
+                        let key = (b.doc.clone()?, b.layer.clone());
+                        let taps = entered.clone().unwrap_or_default();
+                        let unchanged = |k: &&KeptPicture| {
+                            !k.hash.is_empty()
+                                && k.rev == revision.rev
+                                && k.hash == revision.hash
+                                && k.size == size
+                                && k.bound == bound
+                                && k.slots.as_ref() == slots
+                                && k.look == *look
+                                && k.taps == taps
+                        };
+                        if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
+                            return Some(kept.picture.clone());
+                        }
+                        let renderer = renderer.get_or_insert_with(Renderer::new);
+                        let d = with_slots(tapped.as_ref().unwrap_or(d), slots);
+                        let prepared = renderer
+                            .prepare(d.as_object()?, at, look, &record, &self.scenario.evidence)
+                            .ok()?;
+                        let png = snapshot::png(renderer.raster(&prepared, size, None), size);
+                        log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
+                        let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
+                        let kept = KeptPicture {
+                            rev: revision.rev,
+                            hash: revision.hash.clone(),
+                            look: look.clone(),
+                            size,
+                            bound,
+                            taps,
+                            slots: slots.cloned(),
+                            picture: picture.clone(),
+                        };
+                        pictures.kept.insert(key, kept);
+                        Some(picture)
+                    });
+                    out["doc"] = json!(b.doc);
+                    out["items"] = json!(drawn);
+                    out["picture"] = json!(picture);
+                    let root = &self.scenario.evidence;
+                    let game = own.as_ref().zip(current).and_then(|(own, revision)| {
+                        crate::game::layer_game(root, own, &revision.doc)
+                    });
+                    if let Some(game) = game {
+                        out["game"] = game;
                     }
-                    let renderer = renderer.get_or_insert_with(Renderer::new);
-                    let d = with_slots(tapped.as_ref().unwrap_or(d), slots);
-                    let prepared = renderer
-                        .prepare(d.as_object()?, at, look, &record, &self.scenario.evidence)
-                        .ok()?;
-                    let png = snapshot::png(renderer.raster(&prepared, size, None), size);
-                    log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
-                    let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
-                    let kept = KeptPicture {
-                        rev: revision.rev,
-                        hash: revision.hash.clone(),
-                        look: look.clone(),
-                        size,
-                        bound,
-                        taps,
-                        slots: slots.cloned(),
-                        picture: picture.clone(),
-                    };
-                    pictures.kept.insert(key, kept);
-                    Some(picture)
-                });
-                out["doc"] = json!(b.doc);
-                out["items"] = json!(drawn);
-                out["picture"] = json!(picture);
-                let root = &self.scenario.evidence;
-                let game = own.as_ref().zip(current).and_then(|(own, revision)| {
-                    crate::game::layer_game(root, own, &revision.doc, &kinds)
-                });
-                if let Some(game) = game {
-                    out["game"] = game;
-                }
-                if let Some(scene) = scene {
-                    out["scene"] = json!(scene);
-                    let look = current.and_then(|r| self.session_look_kept(&r.doc));
-                    if let Some(look) = look {
-                        out["look"] = json!(look);
+                    if let Some(scene) = scene {
+                        out["scene"] = json!(scene);
+                        let look = current.and_then(|r| self.session_look_kept(&r.doc));
+                        if let Some(look) = look {
+                            out["look"] = json!(look);
+                        }
                     }
-                }
-                out
-            })
-            .collect();
+                    out
+                })
+                .collect();
         let mut presented = json!({
             "doc": doc,
             "rev": row.rev,

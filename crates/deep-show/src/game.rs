@@ -4,8 +4,6 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use deep_canvas::document::canonical_in;
-use deep_canvas::kinds::Registry;
 use deep_canvas_input::pads::WEB_BUTTONS;
 use deep_canvas_scene3d::light::material_maps;
 use deep_effects_render::scene::Staged;
@@ -37,16 +35,10 @@ struct Host<'a> {
     shown: Vec<u8>,
 }
 
-pub(crate) fn layer_game(
-    root: &Path,
-    layer: &Value,
-    doc: &Value,
-    kinds: &Registry,
-) -> Option<Value> {
+pub(crate) fn layer_game(root: &Path, layer: &Value, doc: &Value) -> Option<Value> {
     let mut items = layer["items"].as_object()?.values();
     items.find(|item| item["kind"] == "shell@1")?;
-    let canonical = canonical_in(doc, kinds).ok()?;
-    let document = evidence::put(root, canonical.bytes.as_bytes()).ok()?;
+    let document = evidence::put(root, &serde_json::to_vec(doc).ok()?).ok()?;
     let saves = root.parent()?.join("saves").join(doc["id"].as_str()?);
     Some(json!({"document": document, "core": std::env::current_exe().ok()?, "saves": saves}))
 }
