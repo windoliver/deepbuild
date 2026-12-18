@@ -211,34 +211,44 @@ const CAPTURE = `(() => {
   const canvases = [...host.querySelectorAll('canvas'), ...(host.shadowRoot ? host.shadowRoot.querySelectorAll('canvas') : [])];
   const source = canvases.sort((a, b) => b.width * b.height - a.width * a.height)[0];
   if (!source) return 'the player shows no canvas';
+  if (typeof MediaStreamTrackProcessor !== 'function') return 'the page has no MediaStreamTrackProcessor to read the canvas stream';
+  const track = source.captureStream(60).getVideoTracks()[0];
+  if (!track) return 'the canvas stream has no video track';
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
   const small = document.createElement('canvas');
   small.width = ${READING.hashSize[0]};
   small.height = ${READING.hashSize[1]};
   const ctx = small.getContext('2d', { willReadFrequently: true });
   const samples = [];
   const errors = [];
-  const sample = () => {
-    try {
-      ctx.clearRect(0, 0, small.width, small.height);
-      ctx.drawImage(source, 0, 0, small.width, small.height);
-      const d = ctx.getImageData(0, 0, small.width, small.height).data;
-      let h = 0x811c9dc5;
-      let flat = true;
-      for (let i = 0; i < d.length; i++) {
-        h = Math.imul(h ^ d[i], 0x01000193);
-        if (flat && d[i] !== d[i & 3]) flat = false;
+  const state = { samples, errors, done: false };
+  window.__liveCapture = state;
+  setTimeout(() => { state.done = true; reader.cancel().catch(() => {}); track.stop(); }, ${READING.observeMs});
+  (async () => {
+    while (!state.done) {
+      const r = await reader.read().catch((e) => { if (!state.done && errors.length < 5) errors.push(String(e && e.message || e)); return { done: true }; });
+      if (r.done) break;
+      const frame = r.value;
+      try {
+        if (!state.done) {
+          ctx.clearRect(0, 0, small.width, small.height);
+          ctx.drawImage(frame, 0, 0, small.width, small.height);
+          const d = ctx.getImageData(0, 0, small.width, small.height).data;
+          let h = 0x811c9dc5;
+          let flat = true;
+          for (let i = 0; i < d.length; i++) {
+            h = Math.imul(h ^ d[i], 0x01000193);
+            if (flat && d[i] !== d[i & 3]) flat = false;
+          }
+          samples.push([performance.now(), host.currentTime, h >>> 0, flat]);
+        }
+      } catch (e) {
+        if (errors.length < 5) errors.push(String(e && e.message || e));
+      } finally {
+        frame.close();
       }
-      samples.push([performance.now(), host.currentTime, h >>> 0, flat]);
-    } catch (e) {
-      if (errors.length < 5) errors.push(String(e && e.message || e));
     }
-  };
-  window.__liveCapture = { samples, errors, done: false };
-  const start = performance.now();
-  const id = setInterval(() => {
-    if (performance.now() - start > ${READING.observeMs}) { clearInterval(id); window.__liveCapture.done = true; return; }
-    sample();
-  }, 1000 / 60);
+  })();
   return '';
 })()`;
 
@@ -352,7 +362,8 @@ function keptFailures(k: Kept, base: Kept, size: readonly [number, number]): str
     if (!b) return;
     if (Math.abs(s.t - b.t) > 1e-9) f.push(`at ${b.t} s the playhead reads ${s.t}`);
     if (s.canvas[0] !== size[0] || s.canvas[1] !== size[1]) f.push(`at ${b.t} s the canvas is ${s.canvas.join(' x ')} pixels, not the document's ${size.join(' x ')}`);
-    if (!nearlyEqual(s.camera, b.camera)) f.push(`at ${b.t} s the probe's camera is ${JSON.stringify(s.camera)}, not ${JSON.stringify(b.camera)}`);
+    if (s.camera === null) f.push(`at ${b.t} s the probe reports no camera`);
+    else if (!nearlyEqual(s.camera, b.camera)) f.push(`at ${b.t} s the probe's camera is ${JSON.stringify(s.camera)}, not ${JSON.stringify(b.camera)}`);
     if (JSON.stringify(s.tree) !== JSON.stringify(b.tree)) f.push(`at ${b.t} s the accessible tree is ${JSON.stringify(s.tree).slice(0, 1500)}, not ${JSON.stringify(b.tree).slice(0, 1500)}`);
     if (s.text !== b.text) f.push(`at ${b.t} s the page's text is ${JSON.stringify(s.text)}, not ${JSON.stringify(b.text)}`);
   });
