@@ -34,3 +34,13 @@ test('an unreadable file as the only problem reads BLOCKED with the check line, 
 test("a size NOTE quoting git's error: is no crash, so the check line's milder state stands", (t) => {
   assert.equal(summaryOf(t, ['NOTE size: not measured: git diff exited 128: error: open("notes/locked.md"): Permission denied', 'INCONCLUSIVE perf: the merge base was not measured']), 'INCONCLUSIVE probe: perf: the merge base was not measured');
 });
+
+test('a FAIL check line or a crash beside any milder line, in either order, reads FAIL', (t) => {
+  const milder = ['INVALID rules: nothing was read', 'BLOCKED secrets: notes/locked.md cannot be read (EACCES)', 'INCONCLUSIVE timing: one reading only', 'NOTE size: not measured: git diff exited 128: error: open("notes/locked.md"): Permission denied'];
+  const fail = 'FAIL workflows: .github/workflows/ci.yml';
+  const crash = ["TypeError: Cannot read properties of undefined (reading 'name')", '    at main (file:///scripts/check.mjs:3:9)'];
+  const cases = milder.flatMap((line) => [[fail, line], [line, fail], [...crash, line], [line, ...crash]]);
+  cases.push(['BLOCKED deps: cargo metadata could not run', 'INCONCLUSIVE perf: the merge base was not measured', fail], [milder[3], 'BLOCKED deps: cargo metadata could not run', ...crash]);
+  const milderReads = cases.map((printed) => [printed, summaryOf(t, printed)]).filter(([, line]) => !line.startsWith('FAIL probe: '));
+  assert.deepEqual(milderReads, []);
+});
