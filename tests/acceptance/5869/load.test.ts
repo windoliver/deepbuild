@@ -20,11 +20,11 @@ async function reading(load: Load, planted?: string): Promise<LoadReading> {
   const relay = await startHolding(bin(), certs(), HELD, planted === undefined ? {} : { planted });
   const r = await underLoad(relay, certs(), load);
   await relay.stop();
-  console.log(`${planted ?? 'the shipped relay'}, ${r.waiting} waiting, ${r.playing} playing ${r.seconds} s: ${r.cpuUsPerFrame.toFixed(1)} us CPU a frame, p99 forward ${r.forwardMs.toFixed(2)} ms, footprint ${[r.startBytes, r.waitingBytes, r.backBytes].map((b) => (b / 1024).toFixed(0)).join(' -> ')} KiB, ${r.closed.count} closed, ${r.crossed.count} crossed`);
+  console.log(`${planted ?? 'the shipped relay'}, ${r.waiting} waiting, ${r.playing} playing ${r.seconds} s, ${r.steps} steps: ${r.cpuUsPerFrame.toFixed(1)} us CPU a frame, p99 forward ${r.forwardMs.toFixed(2)} ms, footprint ${[r.startBytes, r.waitingBytes, r.backBytes].map((b) => (b / 1024).toFixed(0)).join(' -> ')} KiB, ${r.closed.count} closed, ${r.crossed.count} crossed`);
   return r;
 }
 const quietRun = once(() => reading({ waiting: 0, matches: PLAYING_MATCHES, seconds: QUIET_SECONDS }));
-const heldRun = once(() => reading({ waiting: WAITING, matches: PLAYING_MATCHES, seconds: PLAY_SECONDS, oneMore: true, untilBack: true }));
+const heldRun = once(() => reading({ waiting: WAITING, matches: PLAYING_MATCHES, seconds: PLAY_SECONDS, oneMore: true }));
 
 describe('the shipped relay with 8,192 connections held', () => {
   it(`${AC[1]} with 8,064 waiting and 128 playing in 16 matches, every playing copy's frames reach its match's other seven in order for 60 s, none reaches another match and no connection is closed`, async () => {
@@ -67,7 +67,7 @@ describe('planted relays', () => {
   }, TIMEOUT);
 
   it(`${AC[4]} (planted) a relay that keeps a closed connection's buffers (deep-relay --planted keeps_closed_buffers) is caught, naming the growth`, async () => {
-    const r = await reading({ waiting: KEPT_CONNECTIONS, matches: 0, seconds: 0, untilBack: true }, 'keeps_closed_buffers');
+    const r = await reading({ waiting: KEPT_CONNECTIONS, matches: 0, seconds: 0 }, 'keeps_closed_buffers');
     failsNaming(keptMemoryMisses(r), [/memory grew by \d+ KiB/], 'deep-relay --planted keeps_closed_buffers');
   }, TIMEOUT);
 });

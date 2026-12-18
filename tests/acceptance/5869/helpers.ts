@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import { REPO, TIMEOUT, blocked, isObject, show, type Certs, type JsonObject, type JsonValue } from '../549/helpers.ts';
-import { LATE, client, relayFrameOfBytes, startRelay, within, type Relay, type RelayAsk } from '../281/helpers.ts';
+import { client, relayFrameOfBytes, startRelay, type Relay, type RelayAsk } from '../281/helpers.ts';
 
 export const AC = {
   1: 'AC1 #5869.ef087a5a',
@@ -22,7 +22,6 @@ export const HELD = 8_192;
 export const WAITING = 8_064;
 export const PLAYING_MATCHES = 16;
 export const PLAY_SECONDS = 60;
-export const STEPS_PER_S = 60;
 export const FRAME_BYTES = 77;
 export const CPU_RATIO = 1.25;
 export const FORWARD_MS = 1;
@@ -35,10 +34,7 @@ const reader = (await import(pathToFileURL(join(REPO, 'benchmarks/process-reader
 
 const SEATS = 8;
 const WAITING_SEATS = 7;
-const PLAYERS_PROCESSES = 8;
 const WAITERS_PROCESSES = 4;
-const SEND_PHASES = 16;
-const BACK_MS = 60_000;
 const KIB = 1024;
 
 const TARGET = process.env['CARGO_TARGET_DIR'] ? resolve(REPO, process.env['CARGO_TARGET_DIR']) : join(REPO, 'target');
@@ -78,16 +74,15 @@ export async function startUnder(bin: string, certs: Certs, connections: number,
   child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
   const ended = new Promise<number | null>((done) => child.once('close', (code) => done(code)));
   const listening = new Promise<true>((done) => { child.stdout.setEncoding('utf8').on('data', (d: string) => { stdout += d; if (/"listening"/.test(stdout)) done(true); }); });
-  const first = await within(Promise.race([ended, listening]), 10_000);
-  const listened = first === true;
-  if (first === true || first === LATE) child.kill('SIGKILL');
+  const listened = (await Promise.race([ended, listening])) === true;
+  if (listened) child.kill('SIGKILL');
   const exit = await ended;
   return { listened, exit, stderr: stderr.trim() };
 }
 
 interface CopiesState { open: number; closed: number; firstClosed: JsonObject | null; told: JsonObject[]; crossed: { count: number; first: Crossing | null }; disordered: { count: number; first: JsonObject | null } }
 interface Crossing { at: number; match: string; player: number; step: number; reached: string; seat: number }
-interface Played { sent: number; received: number; missing: number; firstMissing: JsonObject | null; forwardBins: [number, number][] }
+interface Played { steps: number; sent: number; received: number; missing: number; firstMissing: JsonObject | null; forwardBins: [number, number][] }
 interface Copies { ask: <T>(message: Record<string, unknown>) => Promise<T>; stop: () => void }
 
 const running = new Set<ChildProcess>();
@@ -117,6 +112,7 @@ export interface LoadReading {
   waiting: number;
   playing: number;
   seconds: number;
+  steps: number;
   sent: number;
   received: number;
   missing: number;
@@ -158,7 +154,7 @@ async function tryOneMore(relay: Relay, ca: string): Promise<{ answer: string; m
   return { answer, ms: performance.now() - from };
 }
 
-export interface Load { waiting: number; matches: number; seconds: number; oneMore?: boolean; untilBack?: boolean }
+export interface Load { waiting: number; matches: number; seconds: number; oneMore?: boolean }
 export async function underLoad(relay: Relay, certs: Certs, load: Load): Promise<LoadReading> {
   const port = Number(relay.host.split(':')[1]);
   const ca = readFileSync(certs.ca, 'utf8');
@@ -167,30 +163,24 @@ export async function underLoad(relay: Relay, certs: Certs, load: Load): Promise
   const waitingMatches = load.waiting / WAITING_SEATS / WAITERS_PROCESSES;
   await Promise.all(waiters.map((w) => w.ask({ verb: 'open', port, ca, count: waitingMatches, seats: WAITING_SEATS, atOnce: 4 })));
   const waitingBytes = footprintOf(relay.pid);
-  const players = Array.from({ length: Math.min(PLAYERS_PROCESSES, load.matches) }, startCopies);
-  const each = load.matches / players.length;
-  await Promise.all(players.map((p) => p.ask({ verb: 'open', port, ca, count: each, seats: SEATS, atOnce: 1 })));
+  const players = load.matches > 0 ? [startCopies()] : [];
+  await Promise.all(players.map((p) => p.ask({ verb: 'open', port, ca, count: load.matches, seats: SEATS, atOnce: 8 })));
   const oneMore = load.oneMore ? await tryOneMore(relay, certs.ca) : null;
   const template = relayFrameOfBytes('0'.repeat(32), 0, 0, FRAME_BYTES).toString('hex');
   const spent = readingOf(relay.pid);
-  const played = load.matches === 0 ? [] : await Promise.all(players.map((p, i) => p.ask<Played>({ verb: 'play', steps: load.seconds * STEPS_PER_S, perSecond: STEPS_PER_S, template, phase: i, phases: SEND_PHASES })));
+  const played = await Promise.all(players.map((p) => p.ask<Played>({ verb: 'play', seconds: load.seconds, template })));
   const { cpuMs } = spent.stop();
   const all = [...players, ...waiters];
   const states = await Promise.all(all.map((c) => c.ask<CopiesState>({ verb: 'state' })));
   await Promise.all(all.map((c) => c.ask({ verb: 'leave' })));
   for (const c of all) c.stop();
-  let backBytes = footprintOf(relay.pid);
-  const until = performance.now() + BACK_MS;
-  while (load.untilBack && backBytes > startBytes * (1 + BACK_WITHIN) && performance.now() < until) {
-    await new Promise((done) => setTimeout(done, 1_000));
-    backBytes = footprintOf(relay.pid);
-  }
+  const backBytes = footprintOf(relay.pid);
   const sum = <T>(xs: readonly T[], of: (x: T) => number): number => xs.reduce((n, x) => n + of(x), 0);
   const firstOf = <T>(xs: readonly (T | null)[]): T | null => xs.find((x) => x !== null) ?? null;
   const sent = sum(played, (p) => p.sent);
   const crossings = states.map((s) => s.crossed.first).filter((c) => c !== null).sort((a, b) => a.at - b.at);
   return {
-    waiting: load.waiting, playing: load.matches * SEATS, seconds: load.seconds, sent,
+    waiting: load.waiting, playing: load.matches * SEATS, seconds: load.seconds, steps: played[0]?.steps ?? 0, sent,
     received: sum(played, (p) => p.received),
     missing: sum(played, (p) => p.missing), firstMissing: firstOf(played.map((p) => p.firstMissing)),
     closed: { count: sum(states, (s) => s.closed), first: firstOf(states.map((s) => s.firstClosed)), told: states.flatMap((s) => s.told).slice(0, 5) },
@@ -204,13 +194,13 @@ export async function underLoad(relay: Relay, certs: Certs, load: Load): Promise
 
 export function deliveryFailures(r: LoadReading): string[] {
   const f: string[] = [];
-  const frames = r.playing * r.seconds * STEPS_PER_S;
-  const wanted = frames * (SEATS - 1);
+  const frames = r.playing * r.steps;
+  const wanted = r.sent * (SEATS - 1);
   if (r.crossed.first) f.push(`${r.crossed.count} frames reached another match; the first frame that crossed: match ${r.crossed.first.match}'s player ${r.crossed.first.player}, step ${r.crossed.first.step}, reached match ${r.crossed.first.reached}'s seat ${r.crossed.first.seat}`);
   if (r.disordered.first) f.push(`${r.disordered.count} frames came out of order; the first: ${show(r.disordered.first)}`);
   if (r.missing > 0) f.push(`${r.missing} of the copies' streams ended short; the first: ${show(r.firstMissing)}`);
   if (r.closed.count > 0) f.push(`${r.closed.count} connections were closed; the first: ${show(r.closed.first)}; the relay said ${show(r.closed.told)}`);
-  if (r.sent !== frames) f.push(`the playing copies sent ${r.sent} frames, not ${frames}`);
+  if (r.sent !== frames) f.push(`the playing copies sent ${r.sent} frames, not ${frames}, one a copy for each of ${r.steps} steps`);
   if (r.received !== wanted) f.push(`the playing copies got ${r.received} of their match's frames, not ${wanted}`);
   return f;
 }

@@ -5,8 +5,6 @@ const SEATS = 8;
 const HEADER = 27;
 const BIN_MS = 0.05;
 const BINS = 40_000;
-const ANSWER_MS = 60_000;
-const SETTLE_MS = 20_000;
 
 const matches = [];
 const copies = [];
@@ -16,7 +14,6 @@ const disordered = { count: 0, first: null };
 let leaving = false;
 let playing = null;
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const clock = () => performance.timeOrigin + performance.now();
 
 function clientFrame(opcode, payload) {
@@ -39,16 +36,12 @@ function arrived(copy, chunk, from) {
     disordered.first ??= { match: copy.match.id, player, step, wanted: copy.next[player], seat: copy.seat };
   }
   copy.next[player] = step + 1;
-  const { match } = copy;
-  const at = step * SEATS + player;
-  if (!match.sentAt || ++match.arrivals[at] !== SEATS - 1) return;
-  const bin = Math.min(BINS - 1, Math.max(0, Math.floor((performance.now() - match.sentAt[at]) / BIN_MS)));
-  playing.forwardBins[bin] += 1;
+  const waited = playing?.waited;
+  if (waited && waited.copy.match === copy.match && waited.copy.seat === player && waited.step === step && ++waited.arrivals === SEATS - 1) playing.landed();
 }
 
 function told(copy, text) {
-  const message = JSON.parse(text);
-  copy.controls.push(message);
+  copy.controls.push(JSON.parse(text));
   copy.wake();
 }
 
@@ -76,38 +69,35 @@ function read(copy, data) {
 }
 
 async function control(copy, member) {
-  const until = performance.now() + ANSWER_MS;
   for (;;) {
     const found = copy.controls.find((c) => member in c);
     if (found) return found[member];
     if (copy.over) throw Error(`the relay closed a connection before it sent ${member}; it had sent ${JSON.stringify(copy.controls.map((c) => Object.keys(c)[0]))}`);
-    if (performance.now() > until) throw Error(`the relay sent no ${member} within ${ANSWER_MS / 1000} s`);
-    await Promise.race([new Promise((done) => { copy.wake = done; }), sleep(1_000)]);
+    await new Promise((done) => { copy.wake = done; });
   }
 }
 
 async function dial(copy, port, secureContext) {
-  for (;;) {
-    const socket = connect({ host: '127.0.0.1', port, secureContext });
-    const error = await new Promise((done) => { socket.once('secureConnect', () => done(null)); socket.once('error', done); socket.once('close', () => done(Error('closed before the TLS handshake ended'))); });
-    if (error?.code === 'EADDRNOTAVAIL') { await sleep(1_000); continue; }
-    if (error) throw error;
-    socket.setNoDelay(true);
-    socket.on('error', () => undefined);
-    socket.on('data', (data) => read(copy, data));
-    socket.on('close', () => {
-      copy.over = true;
-      copy.wake();
-      if (!leaving) closed.push({ match: copy.match.id, seat: copy.seat, received: copy.received });
-    });
-    copy.socket = socket;
-    socket.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
-    return;
-  }
+  const socket = connect({ host: '127.0.0.1', port, secureContext });
+  const error = await new Promise((done) => { socket.once('secureConnect', () => done(null)); socket.once('error', done); socket.once('close', () => done(Error('closed before the TLS handshake ended'))); });
+  if (error) throw error;
+  socket.setNoDelay(true);
+  socket.on('error', () => undefined);
+  socket.on('data', (data) => read(copy, data));
+  copy.closed = new Promise((done) => socket.once('close', done));
+  socket.on('close', () => {
+    copy.over = true;
+    copy.wake();
+    if (leaving) return;
+    closed.push({ match: copy.match.id, seat: copy.seat, received: copy.received });
+    playing?.stop();
+  });
+  copy.socket = socket;
+  socket.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
 }
 
 async function sit(match, port, secureContext) {
-  const copy = { match, seat: -1, next: new Uint32Array(SEATS), received: 0, controls: [], rest: Buffer.alloc(0), upgraded: false, over: false, wake: () => undefined, socket: null };
+  const copy = { match, seat: -1, next: new Uint32Array(SEATS), received: 0, controls: [], rest: Buffer.alloc(0), upgraded: false, over: false, wake: () => undefined, socket: null, closed: null };
   await dial(copy, port, secureContext);
   await control(copy, 'hello');
   copy.socket.write(clientFrame(1, Buffer.from(JSON.stringify({ join: { match: match.id, players: SEATS, open: match.copies.length === 0 } }))));
@@ -118,7 +108,7 @@ async function sit(match, port, secureContext) {
 
 async function open({ port, ca, count, seats, atOnce }) {
   const secureContext = createSecureContext({ ca });
-  const opening = Array.from({ length: count }, () => { const bytes = randomBytes(16); return { id: bytes.toString('hex'), bytes, copies: [], sentAt: null, arrivals: null }; });
+  const opening = Array.from({ length: count }, () => { const bytes = randomBytes(16); return { id: bytes.toString('hex'), bytes, copies: [] }; });
   matches.push(...opening);
   const queue = [...opening];
   await Promise.all(Array.from({ length: atOnce }, async () => {
@@ -131,60 +121,56 @@ async function open({ port, ca, count, seats, atOnce }) {
   return { opened: copies.length };
 }
 
-async function play({ steps, perSecond, template, phase, phases }) {
-  const stepMs = 1000 / perSecond;
-  playing = { forwardBins: new Uint32Array(BINS) };
-  for (const match of matches) {
-    match.sentAt = new Float64Array(steps * SEATS);
-    match.arrivals = new Uint8Array(steps * SEATS);
-    for (const copy of match.copies) {
-      copy.frame = Buffer.from(template, 'hex');
-      match.bytes.copy(copy.frame, 0);
-      copy.frame[16] = copy.seat;
-    }
+function play({ seconds, template }) {
+  const ring = matches.flatMap((m) => [...m.copies].sort((a, b) => a.seat - b.seat));
+  for (const copy of ring) {
+    copy.frame = Buffer.from(template, 'hex');
+    copy.match.bytes.copy(copy.frame, 0);
+    copy.frame[16] = copy.seat;
   }
-  const start = performance.now() + 100;
-  const due = matches.map((_, i) => ({ step: 0, from: start + (((phase + i * (phases / matches.length)) % phases) / phases) * stepMs }));
+  const forwardBins = new Uint32Array(BINS);
+  const until = performance.now() + seconds * 1000;
+  let step = 0;
+  let at = 0;
   let sent = 0;
-  await new Promise((done) => {
-    const timer = setInterval(() => {
-      const now = performance.now();
-      let left = 0;
-      matches.forEach((match, i) => {
-        const turn = due[i];
-        for (; turn.step < steps && now >= turn.from + turn.step * stepMs; turn.step += 1) {
-          for (const copy of match.copies) {
-            if (copy.over) continue;
-            copy.frame.writeUInt32LE(turn.step, 21);
-            match.sentAt[turn.step * SEATS + copy.seat] = performance.now();
-            copy.socket.write(clientFrame(2, copy.frame));
-            sent += 1;
-          }
+  return new Promise((done) => {
+    const finish = () => {
+      playing = null;
+      const missing = matches.flatMap((m) => m.copies.flatMap((c) => m.copies.filter((p) => p !== c && c.next[p.seat] < step).map((p) => ({ match: m.id, player: p.seat, seat: c.seat, reached: c.next[p.seat] }))));
+      done({ steps: step, sent, received: copies.reduce((sum, c) => sum + c.received, 0), missing: missing.length, firstMissing: missing[0] ?? null, forwardBins: [...forwardBins.entries()].filter(([, n]) => n > 0).map(([bin, n]) => [Number(((bin + 1) * BIN_MS).toFixed(2)), n]) });
+    };
+    const send = () => {
+      const copy = ring[at];
+      copy.frame.writeUInt32LE(step, 21);
+      playing.waited = { copy, step, arrivals: 0, sentAt: performance.now() };
+      copy.socket.write(clientFrame(2, copy.frame));
+      sent += 1;
+    };
+    playing = {
+      waited: null,
+      landed: () => {
+        const bin = Math.min(BINS - 1, Math.floor((performance.now() - playing.waited.sentAt) / BIN_MS));
+        forwardBins[bin] += 1;
+        at += 1;
+        if (at === ring.length) {
+          at = 0;
+          step += 1;
+          if (performance.now() >= until) { finish(); return; }
         }
-        left += steps - turn.step;
-      });
-      if (left === 0) { clearInterval(timer); done(); }
-    }, 1);
+        send();
+      },
+      stop: finish,
+    };
+    send();
   });
-  const total = () => copies.reduce((sum, c) => sum + c.received, 0);
-  const wanted = steps * copies.length * (SEATS - 1);
-  let last = total();
-  for (let quiet = performance.now(); last < wanted && performance.now() - quiet < SETTLE_MS;) {
-    await sleep(50);
-    if (total() !== last) { last = total(); quiet = performance.now(); }
-  }
-  const missing = matches.flatMap((m) => m.copies.flatMap((c) => m.copies.filter((p) => p !== c && c.next[p.seat] < steps).map((p) => ({ match: m.id, player: p.seat, seat: c.seat, reached: c.next[p.seat] }))));
-  return { sent, received: total(), missing: missing.length, firstMissing: missing[0] ?? null, forwardBins: [...playing.forwardBins.entries()].filter(([, n]) => n > 0).map(([bin, n]) => [Number(((bin + 1) * BIN_MS).toFixed(2)), n]) };
 }
 
 const state = () => ({ open: copies.filter((c) => !c.over).length, closed: closed.length, firstClosed: closed[0] ?? null, told: copies.flatMap((c) => c.controls.filter((m) => 'closed' in m)).slice(0, 5), crossed, disordered });
 
 async function leave() {
   leaving = true;
-  for (const copy of copies) copy.socket.end();
-  const until = performance.now() + ANSWER_MS;
-  while (copies.some((c) => !c.over) && performance.now() < until) await sleep(20);
-  for (const copy of copies) copy.socket.destroy();
+  for (const copy of copies) if (!copy.over) copy.socket.write(clientFrame(8, Buffer.alloc(0)));
+  await Promise.all(copies.map((c) => c.closed));
   return { left: copies.length };
 }
 

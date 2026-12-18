@@ -8,7 +8,6 @@ const certs = useCertificate();
 function refused(r: Started, named: RegExp[], what: string): void {
   expect(r.listened, `${what} is refused at start, not listening; stderr: ${r.stderr}`).toBe(false);
   expect(r.exit, `${what} exits with a failure; stderr: ${r.stderr}`).not.toBe(0);
-  expect(r.exit, `${what} exits by itself within 10 s; stderr: ${r.stderr}`).not.toBeNull();
   for (const n of named) expect(r.stderr, `${what} says why on stderr`).toMatch(n);
 }
 

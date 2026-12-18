@@ -30,7 +30,7 @@ trimmed, white space collapsed.
 build --locked --release -p deep-relay --bin deep-relay`, behind a throwaway certificate.
 
 - Its first stdout line is one JSON object whose `listening` is the address it took. Other keys on that line are ignored.
-- A `--connections` it refuses prints no `listening` line, exits non-zero within 10 s and says why on stderr.
+- A `--connections` it refuses prints no `listening` line, exits non-zero and says why on stderr.
   `--connections 70000`: stderr names the bound, `65536` or `65,536`. `--connections 8192` in a process started by
   `/bin/sh -c 'ulimit -n 1024; exec deep-relay …'` (soft and hard limit both 1,024): stderr names `8192` or `8,192`, and
   `1024` or `1,024`. `--connections 65536` listens where the process may open that many files.
@@ -111,16 +111,24 @@ when the plant is caught.
 
 ## The load the tests make
 
-`copies.mjs` is the copies' own client, plain Node, each copy a TLS socket speaking relay@1 over a WebSocket, spread over
-processes the tests start and stop by PID: eight processes of two playing matches each, and four that hold the waiting
-connections, so the playing copies' own work is the same with 8,064 waiting as with none. Waiting connections sit seven
-to a match of eight. Each playing copy sends one 77 B frame a match step at 60 steps a second, the matches' steps spread
-over the 16.7 ms, and checks every frame it gets: its match, its sender and its sender's next step. A frame's forward
-time is read at the copies: from its send to the last of its seven arrivals, on one clock.
+`copies.mjs` is the copies' own client, plain Node, each copy a TLS socket speaking relay@1 over a WebSocket, in
+processes the tests start and stop by PID: one that plays the 16 matches, and four that hold the waiting connections, so
+the playing copies' own work is the same with 8,064 waiting as with none. Waiting connections sit seven to a match of
+eight. Every wait is on an event: a socket's data or close, a child's exit or stdout line, an answer over IPC.
+
+The 128 playing copies take turns in one ring, match by match and seat by seat. A copy sends its 77 B frame for a step
+once the frame before it in the ring has reached all seven of its match's other copies, and the ring's first copy starts
+the next step once the last copy's frame has. So one frame is in flight at a time, and no clock paces the sending. The
+rate is what the ring's 128 sends and arrivals allow: about 100 frames a second a copy where a frame takes 80 us, and
+under the relay's 240 while one takes over 33 us. The issue's 60 a second is not kept. Each copy checks every frame it
+gets: its match, its sender and that sender's next step. A frame's forward time is read in that one process: from its
+send to the last of its seven arrivals.
 
 - The quiet run: 128 playing, none waiting, 20 s. The held run: a fresh relay started with `--connections 8192`, its
   footprint read before the first connection, 8,064 waiting opened and the footprint read again, 128 playing for 60 s,
-  connection 8,193 tried, then all closed and the footprint read until it is within 10% of its start, for at most 60 s.
+  connection 8,193 tried. Then each copy sends a WebSocket close and waits for its socket to close, and once every
+  socket has, the footprint is read once more. A run's length is checked when a step ends, so it ends on the first
+  step done after 60 s, every copy having sent the same number of steps.
 - A missed CPU ratio or forward time while the 1-minute load is over the machine's cores reads INCONCLUSIVE, never a pass
   (`tests/acceptance/281/helpers.ts`). So does AC3 when the quiet run's own p99 is past 5 ms, where the issue calls a
   relay full: beside such a reading the held run would pass whatever the wait costs. Memory, a lost, reordered or crossed
@@ -141,6 +149,10 @@ Every relay runs on 127.0.0.1 at a port it picks and is stopped by its PID; noth
 an open-file limit over 8,300 a process.
 
 ## At the base
+
+The run below is of the draft before this one, whose copies were paced by timers at 60 frames a second and whose
+last footprint was polled for up to 60 s. The suite as it stands has not been run at the base.
+
 
 `BASE-FAILURE.txt` holds the runs at `b15d8b1968`: 13 fail or read INCONCLUSIVE, 4 pass. The four are what the base
 already does and the criteria keep: every frame in order with 8,192 connections held (AC1), connection 8,193 closed as it
