@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the Lima VM image and this Mac's VM network, since each file clones deep-relay-fresh into fresh hosts of its own and reaches them by their .local names; it runs the hub, deep-hook, deep-relay-suite and deep-show from this checkout's builds", "slow": ["setup.test.ts", "plants.test.ts", "blocked.test.ts", "release.test.ts"] }

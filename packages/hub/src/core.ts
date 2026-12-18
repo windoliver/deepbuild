@@ -633,7 +633,7 @@ export class Core {
           if (pass && run.commit === head) await this.reviewPasses.ran(run.claim, head, pass);
           return result;
         }
-        return withListing(spec.kind, await (await this.checkKinds()).run(spec, { checkout, deadline, now: this.now, ...await heldOutSeed(this.heldOutKey, run) }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop }));
+        return this.hosts.relay.judged(spec, async (s) => withListing(s.kind, await (await this.checkKinds()).run(s, { checkout, deadline, now: this.now, ...await heldOutSeed(this.heldOutKey, run) }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop })), (ask) => this.playedChecks.unblock(run, ask));
       },
     });
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.

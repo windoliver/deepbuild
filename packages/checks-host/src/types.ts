@@ -1,7 +1,8 @@
 // The shapes of R3's check kinds for hosts (#1943): check@1's fields with each kind's own, the host link and the fill.
 import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec, KindBudget } from '@deepbuild/conformance';
 
-export type HostKind = 'setting' | 'machine';
+export type HostKind = 'setting' | 'machine' | 'relay';
+export type KitKind = Exclude<HostKind, 'relay'>;
 /** The host link: the SSH config every read and change on a host goes through, as `ssh -F <config> <host>`. */
 export interface HostLink { config: string }
 /** Where a kind's kit makes its cases: a test host `config` names, and an absolute folder there that is the kit's alone. */
@@ -28,7 +29,18 @@ export interface MachineSpec extends CheckSpec {
   listening?: Listener[];
   disk?: { path: string; free_bytes: number };
 }
-export type HostSpec = SettingSpec | MachineSpec;
+export interface RelaySpec extends CheckSpec {
+  kind: 'relay'; runner: 'ssh';
+  host: string;
+  name: string;
+  port?: number;
+  hello?: { frames_per_s: number; frame_bytes: number };
+  listening?: number[];
+  certificate?: { days_left: number };
+  removed?: boolean;
+  desktop?: { folder: string; since: number; suite: string };
+}
+export type HostSpec = SettingSpec | MachineSpec | RelaySpec;
 
 /** A kind as the check.kind@1 fill deep.registerCheck registers, with its declared budget; a run reports a run outcome, never a verdict. */
 export interface HostFill extends CheckRunnerFill {

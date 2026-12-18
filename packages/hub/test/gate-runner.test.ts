@@ -86,6 +86,22 @@ describe('a slow run outdated by a newer claim', () => {
   }, 30_000);
 });
 
+it('a check of what no file holds runs again on the same tree, and one of the tree carries its result', async () => {
+  const dir = repo();
+  const ends = new Map<string, (outcome: string) => void>();
+  const gate = runner(dir, [], ends);
+  const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [check, { ...check, check: 'host-check', fresh: true }], stopAt: Date.now() });
+  expect((await stop('claim:A')).slow.sort()).toEqual(['host-check', 'slow-check']);
+  gate.turnEnded('claim:A');
+  for (const run of ['run1', 'run2']) {
+    await until(() => ends.has(run));
+    ends.get(run)!('passed');
+  }
+  await until(() => gate.verdictOf('claim:A')?.checks.every((c) => !c.running) ?? false);
+  const again = await stop('claim:B');
+  expect([...again.fast, ...again.slow]).toEqual(['host-check']);
+}, 30_000);
+
 // What #2218's blind suite doesn't reach of a spec check's runs on one claim: it shows the clean runs (29) and a pass
 // then a fail; these are the other two ends, three failures and a run that didn't count.
 describe("a spec check's runs on one claim (#2218)", () => {

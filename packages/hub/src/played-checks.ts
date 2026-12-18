@@ -63,13 +63,15 @@ export class PlayedChecks {
     return playedCheck(spec, {
       modules: async () => (await this.o.registry()).map((m) => String(isObj(m) ? m.name : m)),
       run: (input) => play(kinds, input),
-      blocked: async (ask) => {
-        const [owner] = (await this.o.raw(`SELECT session_id FROM claims WHERE id = ?`, [run.claim.slice('claim:'.length)])) as { session_id: string | null }[];
-        const session = owner?.session_id ?? undefined;
-        const by = session ? { session, agent: this.o.agentOf(session) ?? 'claude-code' } : {};
-        await this.o.asks().raise(this.o.connection(by), 'check.unblock', { ...ask, deadline: this.o.now() + 2 * DAY, unblocks: [run.claim], proves: run.check })
-          .catch((error: unknown) => process.stderr.write(`deep hub: ${run.check}'s unblock ask wasn't raised: ${error instanceof Error ? error.message : String(error)}\n`));
-      },
+      blocked: (ask) => this.unblock(run, ask),
     });
+  }
+
+  async unblock(run: { check: string; claim: string }, ask: Record<string, unknown>): Promise<void> {
+    const [owner] = (await this.o.raw(`SELECT session_id FROM claims WHERE id = ?`, [run.claim.slice('claim:'.length)])) as { session_id: string | null }[];
+    const session = owner?.session_id ?? undefined;
+    const by = session ? { session, agent: this.o.agentOf(session) ?? 'claude-code' } : {};
+    await this.o.asks().raise(this.o.connection(by), 'check.unblock', { ...ask, deadline: this.o.now() + 2 * DAY, unblocks: [run.claim], proves: run.check })
+      .catch((error: unknown) => process.stderr.write(`deep hub: ${run.check}'s unblock ask wasn't raised: ${error instanceof Error ? error.message : String(error)}\n`));
   }
 }
