@@ -38,8 +38,8 @@ import { partOfIssue, prUrlIn } from './pr-links.js';
 import { gatePrBodies } from './pr-commands.js';
 import { claimState, newestClaim, type ClaimState } from './verdict-chat.js';
 import { RUN_AS_YOU, type HeldOutRun } from './runs.js';
-import type { Variant } from './variants.js';
-import type { ReviewOf } from './checks-port.js';
+import { kindCheckOf, type Variant } from './variants.js';
+import type { KindCheck, ReviewOf } from './checks-port.js';
 import { passesAt } from './review-passes.js';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { type StackWant } from './stacks.js';
@@ -116,7 +116,7 @@ export class StopJudging {
   private readonly expected = new Map<string, number>();
 
   /** Each claim's checks of a kind other than command, by check (#1537): its spec, and the claim's session for a review. */
-  readonly kindChecks = new Map<string, Map<string, { spec: CheckSpec; of: ReviewOf }>>();
+  readonly kindChecks = new Map<string, Map<string, KindCheck>>();
 
   /** Each claim's verdict on its way to the record after its lane (#82): what reads the record waits for it. */
   readonly verdictWrites = new Map<string, Promise<void>>();
@@ -1093,7 +1093,7 @@ export class StopJudging {
       // a work kind; the review on every claim that opens or updates a PR, its second model through the runner under
       // your reserve (#87); the numbers check on every claim whose words state a number or a speed with the check behind it (#1863).
       const of: ReviewOf = { claim: r.claim, task: r.task, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', transcript: this.options.state().sessions.get(r.session)?.transcript, pr: await this.prOf(r.session), route: await routeOf(this.options.services.record, r.session) };
-      const kinded = new Map<string, { spec: CheckSpec; of: ReviewOf }>();
+      const kinded = new Map<string, KindCheck>();
       const docs = docChecksIn(approved?.spec);
       const kindSpecs = kindChecksIn(approved?.spec);
       for (const c of checks) {
@@ -1108,13 +1108,13 @@ export class StopJudging {
         const fromSpec = c.source === 'spec' && !c.prerequisite ? kindSpecs.get(c.check) : undefined;
         if (fromSpec) {
           if (fromSpec.kind === 'relay') c.fresh = true;
-          if (checkKinds.reaches(fromSpec.kind, 'spec')) kinded.set(c.check, { spec: fromSpec, of });
+          if (fromSpec.kind === 'playtest' || checkKinds.reaches(fromSpec.kind, 'spec')) kinded.set(c.check, await kindCheckOf(this.options.services.raw, r.task, c, fromSpec, of));
           else Object.assign(c, { prerequisite: { outcome: 'missing', cause: `the hub holds no ${fromSpec.kind} check kind for a spec check` }, holds: false });
           continue;
         }
         const spec = bytes ? checkKinds.definitionSpec(bytes) : undefined;
         if (spec?.kind === 'relay') c.fresh = true;
-        if (spec) kinded.set(c.check, { spec, of });
+        if (spec) kinded.set(c.check, await kindCheckOf(this.options.services.raw, r.task, c, spec, of));
       }
       if (!r.joins) {
         const add = (check: string, spec: CheckSpec | undefined, command: string): void => {
@@ -1357,7 +1357,7 @@ export class StopJudging {
    * through host@1, whatever the head's trust; an untrusted head gets no hosts and no credentials, which no drafted
    * check has anyway.
    */
-  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission }): Promise<string> {
+  async runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; host?: string; memory?: Admission; gate?: true; playtest?: CheckSpec }): Promise<string> {
     // A spec check is a command alone: nothing of it is written. A drafted check and each expected output it
     // references are written from their approved bytes (#322), never through a link that leaves the checkout.
     // On a host (#999) there is no checkout to lay them in: its run first proves the files there are the bytes approved.
@@ -1391,8 +1391,8 @@ export class StopJudging {
     if (heldOut && build) heldOut.build = build;
     else await build?.();
     // A check of another kind runs its spec through the kinds the hub holds, within its kind's budget unless it names a deadline (#1537).
-    const kinded = this.kindChecks.get(r.claim)?.get(r.check);
-    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, r.stack && this.options.services.stacks.wanted(r.cwd) ? r.stack : undefined, r.memory);
+    const kinded: Pick<KindCheck, 'spec' | 'definition'> | undefined = r.playtest ? { spec: r.playtest } : this.kindChecks.get(r.claim)?.get(r.check);
+    const { run } = await this.options.services.runs.start({ check: r.check, claim: r.claim, commit: r.commit, argv: ['/bin/sh', '-c', `${r.host && r.approved !== null ? this.options.services.hosts.sessions.proven(r.host, [{ path: r.check, sha256: r.approved }, ...(r.references ?? [])]) : ''}${r.command}`], command: r.command, ...(outside ? { outside: true } : {}), env: r.env ?? {}, cwd: r.cwd, ...(r.host ? { host: r.host } : {}), grant, lane: r.lane ?? 'slow', expected_ms: r.expected_ms ?? null, deadline_ms: r.deadline_ms ?? (kinded ? (await this.options.services.checkKinds()).deadline(kinded.spec.kind) : null), ...(kinded ? { spec: kinded.spec } : {}), ...(r.standIns?.length ? { stand_ins: r.standIns } : {}) }, undefined, id, r.key, heldOut, r.stack && this.options.services.stacks.wanted(r.cwd) ? r.stack : undefined, r.memory, r.gate && kinded?.definition);
     if (paid) {
       const charge = () => this.options.services.ledger.charge(this.options.events.connection('core'), String(run), this.priceOf(r.check, 'costs') ?? this.priceOf(r.check) ?? 0);
       void this.options.services.runs.ended(String(run)).then(charge).catch((error: unknown) => process.stderr.write(`deep hub: ${String(run)} was not charged: ${error instanceof Error ? error.message : String(error)}\n`));

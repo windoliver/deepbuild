@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1624/lanes.test.mjs › #1624 AC1 tests/acceptance/308, 45 and 1017 budgets.test.ts run in the alone block and not the parallel one",
+      "note": "",
+      "reason": "retired by #1624: the first draft's contrast asserts that tests/acceptance/14/budgets.test.ts is in the alone listing, but that file was later retired to tests/acceptance/14/redraft-refmacs/ and runs by hand (scripts/lanes-lists.mjs), so the test fails on main whatever the alone list holds; tests/acceptance/1624-redraft-lanes-a/, a blind redraft of AC1, is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#1624, typed by the owner in the \"pro - Resume sessions from summary.md\" session (local_c158a17e-a4b2-4e45-b57f-7d0f64f24a36, transcript cdae341a-247b-49c0-9395-a257a7beeb2e) at 2026-12-18T08:21:41Z, answering \"approve changing line 206 of `tests/preflight.test.mjs` to a still-gated budget file and retiring the first-draft #1624 test?\": \"Yes, approve\"; under coord-test-runs' RULING redraft-limits (2026-12-18T07:26:36Z): one passing redraft plus the owner's own word retires a first draft",
+      "redraft": "tests/acceptance/1624-redraft-lanes-a/budget-files-alone.test.mjs",
+      "retired": true
+    }
+  ]
+}

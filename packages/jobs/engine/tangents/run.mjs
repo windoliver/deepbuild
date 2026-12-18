@@ -152,7 +152,7 @@ async function tangents(params, bytes) {
   }));
   const nodes = (glb.json.nodes ?? []).map((n) => Object.fromEntries(NODE_FIELDS.filter((f) => n[f] !== undefined).map((f) => [f, n[f]])));
   const extra = { ...(glb.json.scenes ? { scenes: glb.json.scenes.map(({ name, nodes: roots }) => ({ ...(name ? { name } : {}), nodes: roots })), scene: glb.json.scene ?? 0 } : {}), ...(glb.json.materials ? { materials: glb.json.materials } : {}) };
-  return { mesh: writeMeshes(nodes, meshes, extra), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
+  return { mesh: writeMeshes(nodes, meshes, extra, glb), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
 }
 
 const chunks = [];

@@ -26,14 +26,20 @@ fn refused(code: &'static str, path: &str, found: Value, what: impl Into<String>
 }
 
 fn font() -> Option<&'static MathFont> {
-    static LOADED: std::sync::OnceLock<Option<MathFont>> = std::sync::OnceLock::new();
-    LOADED
-        .get_or_init(|| {
-            let bytes =
-                include_bytes!("../../../packages/jobs/typeset/tool/fonts/NewCMMath-Regular.otf");
-            MathFont::new(bytes.to_vec()).ok()
-        })
-        .as_ref()
+    static LOADED: std::sync::OnceLock<MathFont> = std::sync::OnceLock::new();
+    if let Some(font) = LOADED.get() {
+        return Some(font);
+    }
+    let font = MathFont::new(deep_text::MATH.bytes()?.to_vec()).ok()?;
+    Some(LOADED.get_or_init(|| font))
+}
+
+pub fn in_document(doc: &Value) -> bool {
+    doc["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, item)| item["kind"] == "vector@1" && item["params"].get("formula").is_some())
 }
 
 struct Pen {
@@ -154,7 +160,7 @@ pub fn import(formula: &Value) -> Result<Svg, Refused> {
             "asset_missing",
             "/font",
             json!(FONT),
-            "This build carries no math font to typeset a formula with.",
+            "The font folder holds no verified NewCMMath-Regular.otf to typeset a formula with.",
         ));
     };
     let parts = named(formula)?;

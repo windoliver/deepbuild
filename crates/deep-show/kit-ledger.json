@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "dacc1a8eef0642b684ed96e0c90c4ca9e5c3972f0b65fa86a6a5adaca9951632",
+    "digest": "635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -97,6 +97,24 @@
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS"
+    }
+  },
+  "geo": {
+    "version": "1.0.0",
+    "digest": "f4ac06278ab39dff3d0e1b7e9c607f8fb269564dda7efa500032c100ce47fb3e",
+    "verdict": "PASS",
+    "parts": {
+      "fixtures": "PASS",
+      "clean_rebuild": "PASS",
+      "patch_fuzz": "PASS",
+      "read_set": "PASS",
+      "order": "PASS",
+      "schedule": "PASS",
+      "repair_loop": "PASS",
+      "time_order": "PASS",
+      "catalog": "PASS",
+      "registries": "PASS",
+      "references": "PASS"
     }
   },
   "graph": {

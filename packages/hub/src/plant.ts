@@ -303,6 +303,7 @@ export type Plant =
   | 'audit-draws-from-clock' | 'key-leaves-out-symlink-reads' | 'key-leaves-out-linked-reads' | 'counts-audit-twice' | 'audit-shows-variant'
   // #3229's: a hub that leaves a held-out variant's file in its run's checkout, one whose read by handle answers with a
   // variant's bytes, a gate that counts a spent variant's run, and one that keys the spent mark on the session's ID.
+  | 'held-out-seeds-each-run' | 'held-out-seeds-from-commit'
   | 'leaves-unsealed-variant' | 'answers-variant-bytes' | 'counts-spent-variant' | 'spent-by-session-id'
   // #2652's: a runner that keeps the first 2,000 characters a run printed in place of the last, and one that gives a
   // later kept run an earlier one's list of read paths, then changes it for the earlier run.
@@ -338,6 +339,7 @@ export type Plant =
   // #1819's: a runner whose job is done, each output an empty record, when its tool's host doesn't answer.
   | 'job-host-down-done'
   | 'job-chain-last-output' | 'job-reencode-no-ask'
+  | 'game-skips-remesh' | 'game-capsule-from-bounds' | 'game-rotates-vertices'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   | 'job-speech-tools-enum'
   | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
@@ -529,6 +531,7 @@ const PLANTS: readonly string[] = [
   'trusts-channel-proof', 'last-writer-wins', 'live-buttons-after-answer', 'closes-on-failed-send', 'takes-turns-at-token', 'reconnects-every-channel', 'buttons-for-authority', 'keeps-unpaired-key', 'phone-while-focused',
   'keys-runs-by-session', 'key-leaves-out-reads', 'counts-shared-run-per-claim', 'keeps-latest-result-per-key', 'carry-copies-evidence',
   'audit-draws-from-clock', 'key-leaves-out-symlink-reads', 'key-leaves-out-linked-reads', 'counts-audit-twice', 'audit-shows-variant',
+  'held-out-seeds-each-run', 'held-out-seeds-from-commit',
   'leaves-unsealed-variant', 'answers-variant-bytes', 'counts-spent-variant', 'spent-by-session-id',
   'keeps-output-head', 'shares-read-across-runs',
   'append-unknown-kind', 'leak-file-per-session',
@@ -549,7 +552,7 @@ const PLANTS: readonly string[] = [
   'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt', 'second-ask', 'notify-first-as-ask', 'deadline-restart', 'why-to-agent',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
-  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask',
+  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask', 'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
   'gen-keeps-changed-prompt', 'gen-asks-per-candidate',

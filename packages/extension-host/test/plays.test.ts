@@ -6,7 +6,7 @@ import type { CheckSpec } from '@deepbuild/conformance';
 import { openRecord } from '@deepbuild/record';
 import { openSupervisor } from '@deepbuild/supervisor';
 import { openExtensionHost, openTrust } from '../src/index.js';
-import { holdToInput } from '../src/plays.js';
+import { canonical, heldOutSeeds, holdToInput, mislisted, runSeed, unplayed, type Played, type Running } from '../src/plays.js';
 import { cleanup, closing, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
@@ -21,6 +21,26 @@ it('a play\'s subject and play interface are the ones its check\'s input gives, 
   expect(() => holdToInput('test/player', { play: { turn: 'maze.turns' } }, { play: { turn: 'maze.turn' } })).toThrow(refusal('play interface'));
 });
 
+const bot = { policy: { keys: {} } };
+const input = { seed: 7, runs: 1, held_out: 2, bots: [bot] };
+const heldOut = heldOutSeeds(59, input);
+const playOf = (seed: number): Played => ({ seed, bot: canonical(bot), track: `track ${seed}`, values: true, from: undefined, first: 0 });
+const running: Running = { input, heldOut, tracks: new Set(), played: [runSeed(7, 0), ...heldOut].map(playOf) };
+const listing = (seeds: number[]) => ({
+  outcome: 'passed' as const, testsRun: 3, failures: [], evidence: running.played.map((p) => p.track), read: [], mask: null,
+  held_out: seeds.map((seed, i) => ({ bot: 0, seed, track: `track ${heldOut[i]}` })),
+});
+
+it('a gate run\'s list names each held-out seed with the track that seed played, or it fails playtest.replay, naming the run', () => {
+  expect(mislisted(running, listing(heldOut))).toEqual([]);
+  expect(mislisted(running, listing([heldOut[0]!, heldOut[0]!]))).toEqual([{ test: 'bot 0 held-out run 1', message: expect.stringMatching(new RegExp(`^playtest\\.replay: bot 0 held-out run 1: its result lists seed ${heldOut[0]}, .*seed ${heldOut[1]}$`)) }]);
+});
+
+it('a pass that leaves a held-out run out of its list is refused, naming the run', () => {
+  expect(unplayed(running, listing(heldOut))).toEqual([]);
+  expect(unplayed(running, listing(heldOut.slice(0, 1)))).toEqual([`bot 0 held-out run 1 (seed ${heldOut[1]}) in its held_out list`]);
+});
+
 it('two runs of one package\'s check at once each play their own input\'s piece, one after the other', async () => {
   const dir = temp();
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
@@ -30,9 +50,12 @@ it('two runs of one package\'s check at once each play their own input\'s piece,
   mkdirSync(join(dir, 'home'));
   let playing = 0;
   let most = 0;
+  let overlap = (): void => undefined;
+  const overlapped = new Promise<void>((r) => { overlap = r; });
   const replica = async (call: Record<string, unknown>): Promise<Record<string, unknown>> => {
     most = Math.max(most, ++playing);
-    await new Promise((r) => setTimeout(r, 100));
+    if (playing > 1) overlap();
+    await Promise.race([overlapped, new Promise((r) => setTimeout(r, 100))]); // deadline: how long a play waits for the other run's play to overlap it
     playing--;
     return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
   };

@@ -19,6 +19,7 @@ canvas_text = true
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 # #1635: a sky in any HDR format the probe reads, through its decoder's exact paths, for sun_from.

@@ -426,9 +426,9 @@ impl<'a> Hub<'a> {
         }
         // Planted (#233): math@1 expands its instances again each frame.
         if self.scenario.pack_planted.as_deref() == Some(crate::math_twins::EXPANDS_EACH_FRAME) {
-            if let Some(form) = self.forms.get(&e.doc) {
+            if let Some(row) = crate::hub::current_in(&self.revisions, &e.doc) {
                 let again =
-                    crate::math_twins::expand_again(form, &self.startup.sealed, &self.packs);
+                    crate::math_twins::expand_again(&row.doc, &self.startup.sealed, &self.packs);
                 nodes.extend(again);
             }
         }
@@ -595,7 +595,12 @@ impl<'a> Hub<'a> {
             document.as_ref().and_then(Value::as_object),
         ) {
             let planted = self.scenario.module_planted.as_deref();
-            reply["rows"] = deep_canvas_marks::find::drawn_rows(doc, t, &e.rows, planted);
+            let session = self.sessions.get(&e.doc);
+            let mut doc = doc.clone();
+            if let Some(items) = session.and_then(|s| crate::warps::items_at(&self.sched, s)) {
+                doc.insert("items".into(), Value::Object(items));
+            }
+            reply["rows"] = deep_canvas_marks::find::drawn_rows(&doc, t, &e.rows, planted);
         }
         let drawing = drawing.filter(|_| e.pixels);
         reply["hashes"] = json!(self
