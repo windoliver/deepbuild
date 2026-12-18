@@ -7144,7 +7144,7 @@ impl Renderer {
         }
     }
 
-    pub const RECORDED_WITH_GEOMETRY: PassSet = PassSet::NONE;
+    pub const RECORDED_WITH_GEOMETRY: PassSet = PassSet::SUBSURFACE;
 
     fn spent(&mut self, device: &Device, pass: (&'static str, PassSet), on: bool, from: Reading) {
         if on {
