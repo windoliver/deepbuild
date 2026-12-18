@@ -6,7 +6,8 @@ import { openRecord, type RecordStore } from '@deepbuild/record';
 import { leaseInTurn, openLeases, type LeaseTable } from '../src/index.js';
 
 const T0 = Date.UTC(2026, 11, 17, 12, 0, 0);
-const now = (): number => T0;
+let clock = T0;
+const now = (): number => clock;
 const REPLICA = { name: 'replica', match: 'pool(1)', cap: 1, cooldown: 0, cost: 0 };
 const GPU = { name: 'gpu', match: 'exact', cap: 1000, cooldown: 0, cost: 0 };
 const gpu = { host: 'local', kind: 'gpu', key: 'gpu' };
@@ -16,6 +17,7 @@ let dir: string;
 let record: RecordStore;
 let table: LeaseTable;
 beforeEach(async () => {
+  clock = T0;
   dir = mkdtempSync(join(tmpdir(), 'deep-turns-'));
   record = await openRecord({ path: join(dir, 'record.db'), now });
   table = await openLeases({ record, now });
@@ -126,7 +128,7 @@ describe('the place of a turn against an exclusive waiter', () => {
 });
 
 describe('a turn no longer wanted', () => {
-  it('stops waiting and takes no lease once its asker no longer wants it, so the freed replica goes to a launch', async () => {
+  it('stops waiting and takes no lease once its asker no longer wants it, so the freed replica goes to a launch once its place lapses', async () => {
     const held = await table.lease({ holder: 'core' }, replica('play:x'), 'exclusive');
     if (held.status !== 'granted') throw Error(`the replica lease was refused: ${held.message}`);
     let wanted = true;
@@ -135,6 +137,7 @@ describe('a turn no longer wanted', () => {
     wanted = false;
     await table.release(held.lease.id, []);
     await expect(turn, 'the turn ends without a lease once it is no longer wanted').rejects.toThrow(/no longer wanted/);
+    clock = T0 + 2_001;
     expect((await table.lease({ holder: 'mcp:launch' }, replica('replica:launch'), 'exclusive')).status, 'the freed replica goes to a launch').toBe('granted');
   });
 });
