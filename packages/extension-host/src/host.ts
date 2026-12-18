@@ -45,7 +45,7 @@ import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { refuseUnapproved } from './approval.js';
 import { packageDigest } from './digest.js';
-import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, playInput, Plays, runSeed, startedAt, unplayed } from './plays.js';
+import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, mislisted, playInput, Plays, runningOf, runSeed, startedAt, unplayed } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
@@ -1744,7 +1744,7 @@ class Host implements ExtensionHost {
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
         const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded(input) ? BAND_LAST_LOOK : 1);
-        const listed = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
+        const listed = running.heldOut?.includes(seed as number) || typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
         if (!listed && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
         if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
@@ -2857,7 +2857,7 @@ class Host implements ExtensionHost {
       await scope.close();
     }
   }
-  async runCheck(kind: string, spec: CheckSpec, ctx: { checkout: string; deadline: number; environment?: string }): Promise<CheckResult> {
+  async runCheck(kind: string, spec: CheckSpec, ctx: { checkout: string; deadline: number; environment?: string; held_out?: number }): Promise<CheckResult> {
     // Refused before any package is asked.
     const bad = badDeadline('deadline', ctx.deadline);
     if (bad) throw Error(`a check run's ${bad}`);
@@ -2872,10 +2872,8 @@ class Host implements ExtensionHost {
     const scope = `${CHECK_RUN}${randomUUID()}`;
     try {
       this.canvasKeys.set(scope, { ext, keys: [] });
-      const input = playInput(spec as CheckSpec & { play?: unknown });
-      // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
-      const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      await this.plays.begin(scope, { ext, input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
+      const running = runningOf(kind, playInput(spec as CheckSpec & { play?: unknown }), ctx.held_out);
+      await this.plays.begin(scope, { ext, ...running });
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec: outputsRead(spec, ext.checkOutputs.get(kind)), ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
@@ -2885,7 +2883,9 @@ class Host implements ExtensionHost {
       // A pass built on canvas reads holds only with their content keys as its evidence (Check input: extension reads).
       const missing = read.filter((k) => !result.evidence.includes(k));
       if (result.outcome === 'passed' && missing.length) return nothing('failed', `${ext.entry.id}'s ${kind} reported passed without the content keys its deep.canvas.read calls returned as evidence (${missing.length} missing, first ${missing[0]})`);
-      const lacking = result.outcome === 'passed' ? unplayed(this.plays.of(scope, ext), result) : [];
+      const wrong = mislisted(running, result);
+      if (wrong.length) return { ...result, outcome: 'failed', failures: [...wrong.map((w) => ({ ...w, file: '', line: 0, stack: null, assertion: true })), ...result.failures] };
+      const lacking = result.outcome === 'passed' ? unplayed(running, result) : [];
       if (lacking.length) return { ...nothing('failed'), failures: lacking.map((m) => ({ test: 'extension host', file: '', line: 0, stack: null, assertion: false, message: `${ext.entry.id}'s ${kind} reported passed without ${m}` })) };
       return result;
     } catch (e) {

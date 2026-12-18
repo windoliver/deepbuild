@@ -53,6 +53,7 @@ export interface ReviewRound { sent: ReviewItem[]; open: ReviewItem[] }
 /** What a counted run of a review pass leaves for the record (#2748), review.pass@1's data beside its claim and commit: the item sent back under the pass's ID, the pre-existing findings, and each replay. */
 export interface PassRan { pass: string; model: string; sent: ReviewItem[]; follow_ups: ReviewItem['sites']; replays: { pr: number; head: string; key: string; found: number; of: number; carried?: true }[] }
 /** What a speed's or added terms' run reads beyond its checkout (#1863): its run's handle, the session's worktree and the hub's stop. */
+export interface KindCheck { spec: CheckSpec; of: ReviewOf; definition?: string }
 export interface RepoOf { run: string; worktree: string; stop: AbortSignal }
 export interface KindsOptions {
   host(): Host;

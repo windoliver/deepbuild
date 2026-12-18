@@ -9,7 +9,7 @@ use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::{hinge_angle, JointState, Targets};
 use deep_canvas_physics::check::{ARTICULATION_GAP, ARTICULATION_TREE};
-use deep_canvas_physics::doc::{Joint, JointKind, Motor, Refusal};
+use deep_canvas_physics::doc::{Joint, JointKind, Motor, Refusal, World};
 use rapier3d::math::Rotation;
 use rapier3d::prelude::*;
 use serde_json::json;
@@ -93,6 +93,58 @@ impl Rapier {
         self.links.push((id.into(), h, j.kind));
         if let Some(m) = j.motor.as_ref().filter(|m| m.channel.is_some()) {
             self.link_motors.push((id.into(), h, j.kind, m.clone()));
+        }
+    }
+
+    pub(crate) fn couple(&mut self, w: &World) {
+        if self.twin == Twin::CouplingsDropped {
+            return;
+        }
+        for j in w.joints.values().filter(|j| j.kind.couples(false)) {
+            let (ratio, [first, second]) = (j.coupling.ratio, &j.coupling.of[..]) else {
+                continue;
+            };
+            let (from, to, coeff) = match j.kind {
+                JointKind::Pulley => (second, first, -ratio),
+                JointKind::Rack if self.twin == Twin::RackReversed => (first, second, -ratio),
+                _ => (first, second, ratio),
+            };
+            let linked = |id: &String| self.links.iter().find(|(l, _, _)| l == id);
+            let (Some((_, h1, k1)), Some((_, h2, k2))) = (linked(from), linked(to)) else {
+                continue;
+            };
+            let links = &mut self.world.multibody_joints;
+            let Some(link1) = links.get_mut(*h1).map(|(_, link)| link) else {
+                continue;
+            };
+            let Some((mb, link2)) = links.get_mut(*h2) else {
+                continue;
+            };
+            let axis = |kind: JointKind| if kind == JointKind::Hinge { 3 } else { 0 };
+            let (axis1, axis2) = (axis(*k1), axis(*k2));
+            let at =
+                |link: usize, axis: usize| mb.link(link).map_or(0.0, |l| l.joint().coords()[axis]);
+            let coeff = coeff as f32;
+            let offset = match j.kind {
+                JointKind::Pulley => at(link2, axis2) - coeff * at(link1, axis1),
+                _ => 0.0,
+            };
+            let dofs = [link1, link2].map(|l| mb.link(l).map(|l| l.assembly_id()));
+            for dof in dofs.into_iter().flatten() {
+                if self.twin != Twin::CouplingsDamped {
+                    mb.damping_mut()[dof] = 0.0;
+                }
+            }
+            mb.add_dof_coupling(MultibodyDofCoupling {
+                link1,
+                dof1: 0,
+                axis1,
+                link2,
+                dof2: 0,
+                axis2,
+                coeff,
+                offset,
+            });
         }
     }
 

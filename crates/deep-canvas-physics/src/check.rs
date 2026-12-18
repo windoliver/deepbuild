@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::caps::Caps;
-use crate::doc::{BodyKind, Joint, JointKind, Read, Refusal, World};
+use crate::doc::{BodyKind, Joint, JointKind, Mode, Read, Refusal, World};
 use crate::roles::{self, Row};
 
 /// The code of a refusal by a backend's caps.
@@ -134,6 +134,7 @@ pub fn check_planted(
             out.extend(belts(&w));
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
+            out.extend(uncoupled(&w, caps));
             out.extend(crate::doc::held(&w));
             out.extend(crate::doc::floats(&w));
             if out.is_empty() {
@@ -146,6 +147,7 @@ pub fn check_planted(
             out.extend(belts(&w));
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
+            out.extend(uncoupled(&w, caps));
             out.extend(crate::doc::held(&w));
             out.extend(crate::doc::floats(&w));
         }
@@ -375,7 +377,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         else {
             continue;
         };
-        if !kinematic && !caps.dynamic_couplings {
+        if !kinematic && (k == "path" || !caps.dynamic_couplings) {
             out.push(cap(
                 format!("joints/{id}/kind"),
                 &j["kind"],
@@ -544,6 +546,67 @@ fn articulated(w: &World) -> Vec<Refusal> {
                 actual: json!("joint_force"),
                 what: format!("output {id} reads joint_force of articulated joint {}, whose bodies are placed from its coordinates, so it has no lock or limit impulse to read; read a separate joint's", o.from),
             });
+        }
+    }
+    out
+}
+
+fn root<'a>(w: &'a World, joint: &'a Joint) -> Option<&'a str> {
+    let mut at = joint.a.body.as_deref();
+    for _ in 0..w.joints.len() {
+        let holds = |j: &&Joint| j.articulated && at.is_some() && j.b.body.as_deref() == at;
+        match w.joints.values().find(holds) {
+            Some(above) => at = above.a.body.as_deref(),
+            None => break,
+        }
+    }
+    at
+}
+
+fn uncoupled(w: &World, caps: &Caps) -> Vec<Refusal> {
+    let mut out = Vec::new();
+    if w.mode == Mode::Kinematic || !caps.dynamic_couplings {
+        return out;
+    }
+    for (id, j) in w.joints.iter().filter(|(_, j)| j.kind.couples(false)) {
+        let kind = j.kind.name();
+        let [Some(first), Some(second)] = [0, 1].map(|i| w.joints.get(j.coupling.of.get(i)?))
+        else {
+            continue;
+        };
+        let separate = j.coupling.of.iter().find(|h| !w.joints[*h].articulated);
+        let why = match separate {
+            Some(h) => format!("{h} isn't articulated"),
+            None if root(w, first) != root(w, second) => {
+                let [first, second] = [&j.coupling.of[0], &j.coupling.of[1]];
+                format!("{first} and {second} are in two articulations")
+            }
+            None => String::new(),
+        };
+        if !why.is_empty() {
+            let what = format!("runs a {kind} joint in dynamic mode only as a coupling of two coordinates of one articulation, and joint {id}'s {why}");
+            out.push(cap(format!("joints/{id}/kind"), &json!(kind), caps, &what));
+        }
+        let range = j.coupling.pulley.as_ref();
+        let range = range.map_or([None; 2], |p| [p.length_min, p.length_max]);
+        let unheld = [
+            ("pulley/length_min", range[0].map(|l| json!(l))),
+            ("pulley/length_max", range[1].map(|l| json!(l))),
+            ("limits", j.limits.map(|l| json!(l))),
+            ("spring", j.spring.as_ref().map(|_| Value::Null)),
+            ("motor", j.motor.as_ref().map(|_| Value::Null)),
+            ("breaks_at", j.breaks_at.as_ref().map(|_| Value::Null)),
+            ("active", (!j.active).then(|| json!(false))),
+        ];
+        for (field, actual) in unheld {
+            if let Some(actual) = actual {
+                let what = format!("couples two coordinates in dynamic mode and never lets go, so it can't hold the {field} of {kind} joint {id}");
+                out.push(cap(format!("joints/{id}/{field}"), &actual, caps, &what));
+            }
+        }
+        for (o, _) in w.outputs.iter().filter(|(_, o)| o.from == *id) {
+            let what = format!("couples two coordinates in dynamic mode, so {kind} joint {id} has none of its own for output {o} to read; read a joint its of names");
+            out.push(cap(format!("outputs/{o}/from"), &json!(id), caps, &what));
         }
     }
     out

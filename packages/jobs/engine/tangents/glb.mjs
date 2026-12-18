@@ -102,7 +102,7 @@ export function writeGlb(json, bin) {
   return Buffer.concat([head, ...chunk(JSON_CHUNK, text), ...(data.length ? chunk(BIN_CHUNK, data) : [])]);
 }
 
-export function writeMeshes(nodes, meshes, extra = {}) {
+export function writeMeshes(nodes, meshes, extra = {}, from) {
   const bufferViews = [];
   const accessors = [];
   const parts = [];
@@ -140,7 +140,19 @@ export function writeMeshes(nodes, meshes, extra = {}) {
       return { attributes, indices, mode: 4, ...(p.material !== undefined ? { material: p.material } : {}) };
     }),
   }));
-  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes: out, accessors, bufferViews, buffers: [{ byteLength: length }], ...extra };
+  const images = from?.json.images?.map((im, i) => {
+    if (im.bufferView === undefined) return im;
+    const v = from.json.bufferViews?.[im.bufferView];
+    const start = v?.byteOffset ?? 0;
+    if (!v || (v.buffer ?? 0) !== 0 || start + v.byteLength > from.bin.length) throw new Refused(`the image ${i} reads a buffer view the .glb file's binary chunk doesn't hold`);
+    const raw = from.bin.subarray(start, start + v.byteLength);
+    bufferViews.push({ buffer: 0, byteOffset: length, byteLength: raw.length });
+    parts.push(Buffer.concat([raw, Buffer.alloc((4 - (raw.length % 4)) % 4)]));
+    length += parts[parts.length - 1].length;
+    return { ...im, bufferView: bufferViews.length - 1 };
+  });
+  const kept = { ...(from?.json.textures ? { textures: from.json.textures } : {}), ...(from?.json.samplers ? { samplers: from.json.samplers } : {}), ...(images ? { images } : {}) };
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes: out, accessors, bufferViews, buffers: [{ byteLength: length }], ...extra, ...kept };
   return writeGlb(json, Buffer.concat(parts));
 }
 
