@@ -72,6 +72,19 @@ fn globe(sha: &str) -> Value {
     })
 }
 
+fn flat(sha: &str) -> Value {
+    let mut page = globe(sha);
+    page["profile"] = json!("figure");
+    page["requires"] = json!({"modules": {"geo": "^1"}});
+    page.as_object_mut().expect("a document").remove("camera");
+    let items = page["items"].as_object_mut().expect("items");
+    items.remove("cam");
+    items.remove("ball");
+    items["map"]["params"] = json!({"kind": "equirectangular", "center": [0, 0], "scale": 0.004});
+    items["map"]["at"] = json!({"pos": [80, 60, 0]});
+    page
+}
+
 fn light_at(root: &Path, documents: [(Value, &str); 2], at: [f32; 2]) -> [u8; 2] {
     let still = |doc: &str, (document, t): (Value, &str)| {
         json!({"call": "deep_show", "session": "sess-alpha", "doc": doc, "document": document,
@@ -121,23 +134,48 @@ fn the_hub_s_still_of_a_globe_shows_the_regions_on_it() {
 #[test]
 fn the_hub_s_still_of_a_map_follows_a_channel_on_its_scale() {
     let (root, sha) = stored("scale");
-    let mut page = globe(&sha);
-    page["profile"] = json!("figure");
-    page["requires"] = json!({"modules": {"geo": "^1"}});
+    let mut page = flat(&sha);
     page["transport"] = json!({"span": "1s", "frame_rate": [60, 1]});
     page["channels"] = json!({"grow": {"target": "items/map/params/scale", "type": "f32", "keys": {
         "small": {"t": "0s", "value": 0.004},
         "large": {"t": "1s", "value": 0.012, "interp": "linear"}}}});
-    page.as_object_mut().expect("a document").remove("camera");
-    let items = page["items"].as_object_mut().expect("items");
-    items.remove("cam");
-    items.remove("ball");
-    items["map"]["params"] = json!({"kind": "equirectangular", "center": [0, 0], "scale": 0.004});
-    items["map"]["at"] = json!({"pos": [80, 60, 0]});
     let [small, large] = light_at(&root, [(page.clone(), "0s"), (page, "1s")], [0.7, 0.5]);
     std::fs::remove_dir_all(&root).ok();
     assert!(
         large.saturating_add(40) < small,
         "the region reaches this pixel only once the map has grown: {small} at 0 s, {large} at 1 s"
+    );
+}
+
+#[test]
+fn the_picture_the_hub_hands_the_app_shows_a_map_s_regions() {
+    let (root, sha) = stored("handed");
+    let world = json!({"world": {"evidence": root, "record": {},
+        "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
+        "panels": {"main": {"rect": [0, 0, 160, 120]}}, "docs": {FIRST: {"panel": "main"}}}});
+    let call = json!({"call": {"call": "deep_show", "session": "alpha", "doc": FIRST, "document": flat(&sha)}});
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("canvas")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-show starts");
+    write!(child.stdin.take().expect("stdin"), "{world}\n{call}\n").expect("written");
+    let out = child.wait_with_output().expect("deep-show exits");
+    let answers = String::from_utf8(out.stdout).expect("text");
+    let shown: Value = serde_json::from_str(answers.lines().nth(1).expect("the call's answer"))
+        .expect("one JSON line");
+    let layer = &shown["presented"]["layers"][0];
+    let picture = layer["picture"].as_str();
+    let picture = picture.unwrap_or_else(|| panic!("the app is handed a picture: {shown}"));
+    let png = std::fs::read(root.join(&picture[..2]).join(&picture[2..])).expect("the picture");
+    let drawn = image::load_from_memory(&png).expect("a PNG").to_rgba8();
+    std::fs::remove_dir_all(&root).ok();
+    let [w, h] = [drawn.width(), drawn.height()];
+    let covered = [[w / 2, h / 2], [w / 10, h / 2]].map(|[x, y]| drawn.get_pixel(x, y).0[3]);
+    assert_eq!(
+        covered,
+        [255, 0],
+        "the region covers the middle and not the sea beside it"
     );
 }

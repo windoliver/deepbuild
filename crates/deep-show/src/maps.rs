@@ -130,7 +130,8 @@ impl Hub<'_> {
         let doc = skipped.as_ref().unwrap_or(doc);
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
-        let mut shaped = deep_canvas_marks::data::geo::unread(doc).then(|| doc.clone());
+        let unread = deep_canvas_marks::data::geo::unread;
+        let mut shaped = (doc.as_object().is_some_and(unread)).then(|| doc.clone());
         if let Some(form) = &mut shaped {
             (self.inline_tables(form)).map_err(|r| unfit(r.code, r.path))?;
         }

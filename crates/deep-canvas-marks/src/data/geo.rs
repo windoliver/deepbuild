@@ -647,7 +647,7 @@ pub fn load(
     Ok(())
 }
 
-pub fn unread(doc: &Value) -> bool {
+pub fn unread(doc: &Map<String, Value>) -> bool {
     let held = |items: Option<&Value>| items.and_then(Value::as_object).is_some_and(names_shapes);
     let items = doc.get("items").and_then(Value::as_object);
     let mut insets =
@@ -657,6 +657,18 @@ pub fn unread(doc: &Value) -> bool {
 
 fn names_shapes(items: &Map<String, Value>) -> bool {
     (items.values()).any(|item| is_regions(item) && item["params"]["shapes"].is_string())
+}
+
+pub fn with_shapes(
+    doc: &Map<String, Value>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Option<Map<String, Value>>, Refused> {
+    if !unread(doc) {
+        return Ok(None);
+    }
+    let mut doc = doc.clone();
+    inlined(&mut doc, read)?;
+    Ok(Some(doc))
 }
 
 pub fn inlined(
