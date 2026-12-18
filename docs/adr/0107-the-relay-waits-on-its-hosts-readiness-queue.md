@@ -1,4 +1,4 @@
-# 0106: the relay waits on its host's readiness queue
+# 0107: the relay waits on its host's readiness queue
 
 Decisions in `crates/deep-relay/src/host.rs`, `crates/deep-relay/src/memory.rs`, `crates/deep-relay/src/relay.rs` and `crates/deep-relay/src/bin/deep-relay.rs`, from #5869. They replace the `poll(2)` wait of [0040](0040-relay-bounds-and-a-copys-limits.md); the one thread and its bounds stay.
 
