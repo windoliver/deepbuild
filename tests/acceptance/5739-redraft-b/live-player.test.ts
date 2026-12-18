@@ -243,9 +243,9 @@ beforeAll(() => {
     processes: [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 4100, ppid: 3000, start: 1_000 }],
     panels: { p1: { rect: [0, 0, 1920, 1080] } }, docs: { [DOC]: { panel: 'p1' } },
     calls: [
-      { call: 'deep_show', session: 'sess-5739', doc: DOC, document: JSON.parse(piece.toString('utf8')) as Json, include: ['issues'], at: 705_600 },
-      { call: 'export', doc: DOC, out: bundle, video: { codec: 'web' }, at: 1_411_200 },
-      ...STILL_TIMES.map((t, i) => ({ call: 'eval', doc: DOC, t: Math.round(t * FLICKS), film: true, at: 705_600 * (3 + i) })),
+      { call: 'deep_show', session: 'sess-5739', doc: DOC, document: JSON.parse(piece.toString('utf8')) as Json, include: ['issues'] },
+      { call: 'export', doc: DOC, out: bundle, video: { codec: 'web' } },
+      ...STILL_TIMES.map((t) => ({ call: 'eval', doc: DOC, t: Math.round(t * FLICKS), film: true })),
     ],
   };
   const r = spawnSync(show, ['run'], { cwd: REPO, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
