@@ -82,6 +82,9 @@ The overview inset in `tilted` and `orbit`: `"overview": {"kind": "overlay.view@
 | `deep-canvas-render raster` | `{out, doc, look, t: 0, view: {zoom: 1}}` | the PNG (criterion 8) |
 | `deep-gpu run` `view3d` | `{doc, look, size: [960, 540], frames, fps, capture, targets: ["final"]}` | finals by hash (criterion 8) |
 
+The `deep_show` call must present each scene; a `geo.scale_varies` issue it raises for the tilted bar is allowed, since
+the tests read the refusal from the geometry row.
+
 The mark fields†, the same on both geometry calls:
 
 - scale_bar: `bar: {km, px, ends: [[x, y], [x, y]]} | null` and `refused: {code: "geo.scale_varies", item, ratio} |

@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { docId, presented, run, scenarioOf, show as deepShow } from '../2014/helpers.ts';
+import { docId, presentedFailures, run, scenarioOf, show as deepShow } from '../2014/helpers.ts';
 import { strip } from '../506/helpers.ts';
 import { LOOK } from '../898/helpers.ts';
 import { binOf } from '../900/helpers.ts';
@@ -32,7 +32,7 @@ export interface Ask { t: number; play?: boolean }
 export function marksIn3d(evidence: string, document: JsonObject, items: string[], asks: Ask[], planted?: string): Record<string, JsonObject>[] {
   const calls = [deepShow(DOC, strip(document)), ...asks.map((a) => ({ call: 'geometry', doc: DOC, items: [...items], t: a.t, ...(a.play ? { play: { fps: 30 } } : {}) }))];
   const replies = run(binOf(), scenarioOf(evidence, [DOC], calls, planted));
-  presented(replies[0]!, `${String(document['title'])} is shown`);
+  none(presentedFailures(replies[0]!).filter((f) => !f.includes('geo.scale_varies')), `${String(document['title'])} is presented`);
   return replies.slice(1).map((reply, k) => {
     expect(reply['code'], `the geometry call at ${asks[k]!.t} flicks answers: ${show(reply)}`).toBeUndefined();
     const rows = arr(reply['items'], 'the geometry reply\'s items').map((r) => obj(r, 'an item row'));
