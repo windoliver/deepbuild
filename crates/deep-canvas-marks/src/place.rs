@@ -114,6 +114,10 @@ impl Place {
         self.scale == [1.0, 1.0] && self.turn == 0.0
     }
 
+    pub(crate) fn upright(&self) -> Place {
+        Place { turn: 0.0, ..*self }
+    }
+
     /// As a gradient's transform: `[a, b, c, d, e, f]`, x′ = a x + c y + e, y′ = b x + d y + f.
     pub(crate) fn affine(&self) -> [f64; 6] {
         let o = self.at([0.0, 0.0]);
