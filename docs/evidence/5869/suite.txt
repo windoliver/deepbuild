@@ -2,37 +2,37 @@
  RUN  v5.0.5 ~/dev/claude-worktrees/doneright/github-issue-5869-bf113d/tests/acceptance/5869
 
 stdout | load.test.ts > the shipped relay with 8,192 connections held > AC1 #5869.ef087a5a with 8,064 waiting and 128 playing in 16 matches, every playing copy's frames reach its match's other seven in order for 60 s, none reaches another match and no connection is closed
-the shipped relay, 8064 waiting, 128 playing 60 s: 37.9 us CPU a frame, p99 forward 16.20 ms, footprint 1888 -> 114065 -> 2048 KiB, 0 closed, 0 crossed
+the shipped relay, 8064 waiting, 128 playing 60 s: 34.4 us CPU a frame, p99 forward 67.25 ms, footprint 1936 -> 114081 -> 1936 KiB, 0 closed, 0 crossed
 
 stdout | load.test.ts > the shipped relay with 8,192 connections held > AC2 #5869.cd970f0a CPU time a forwarded frame with 8,064 connections waiting is within 1.25 times the reading with none waiting
-the shipped relay, 0 waiting, 128 playing 20 s: 37.5 us CPU a frame, p99 forward 77.55 ms, footprint 1888 -> 1888 -> 2256 KiB, 0 closed, 0 crossed
+the shipped relay, 0 waiting, 128 playing 20 s: 34.3 us CPU a frame, p99 forward 8.80 ms, footprint 1920 -> 1920 -> 1904 KiB, 0 closed, 0 crossed
 
 stdout | load.test.ts > the shipped relay with 8,192 connections held > AC4 #5869.336085c8 memory is under 64 KiB a waiting connection at 8,064 waiting, and after every connection closes the process's memory is within 10% of its start
 AC4 #5869.336085c8 13.9 KiB a waiting connection
 
 stdout | load.test.ts > planted relays > AC1 #5869.ef087a5a (planted) a relay that forwards by seat alone, ignoring the match (deep-relay --planted forwards_by_seat_alone), is caught, naming the first frame that crossed
-forwards_by_seat_alone, 0 waiting, 16 playing 2 s: 81.0 us CPU a frame, p99 forward 6.10 ms, footprint 1888 -> 1888 -> 1888 KiB, 0 closed, 13440 crossed
+forwards_by_seat_alone, 0 waiting, 16 playing 2 s: 71.3 us CPU a frame, p99 forward 3.65 ms, footprint 1904 -> 1904 -> 1904 KiB, 0 closed, 13440 crossed
 
 stdout | load.test.ts > planted relays > AC2 #5869.cd970f0a (planted) a relay that scans every held socket on each wake (deep-relay --planted scans_every_socket) is caught, naming both readings
-scans_every_socket, 0 waiting, 128 playing 10 s: 50.1 us CPU a frame, p99 forward 24.85 ms, footprint 1888 -> 1888 -> 1888 KiB, 0 closed, 0 crossed
+scans_every_socket, 0 waiting, 128 playing 10 s: 45.1 us CPU a frame, p99 forward 325.25 ms, footprint 1952 -> 1952 -> 1952 KiB, 0 closed, 0 crossed
 
 stdout | load.test.ts > planted relays > AC2 #5869.cd970f0a (planted) a relay that scans every held socket on each wake (deep-relay --planted scans_every_socket) is caught, naming both readings
-scans_every_socket, 8064 waiting, 128 playing 10 s: 93.1 us CPU a frame, p99 forward 120.40 ms, footprint 1888 -> 114273 -> 2832 KiB, 0 closed, 0 crossed
+scans_every_socket, 8064 waiting, 128 playing 10 s: 83.5 us CPU a frame, p99 forward 273.15 ms, footprint 1952 -> 114336 -> 1952 KiB, 0 closed, 0 crossed
 
 stdout | load.test.ts > planted relays > AC4 #5869.336085c8 (planted) a relay that keeps a closed connection's buffers (deep-relay --planted keeps_closed_buffers) is caught, naming the growth
-keeps_closed_buffers, 896 waiting, 0 playing 0 s: NaN us CPU a frame, p99 forward Infinity ms, footprint 1888 -> 14640 -> 9088 KiB, 0 closed, 0 crossed
+keeps_closed_buffers, 896 waiting, 0 playing 0 s: NaN us CPU a frame, p99 forward Infinity ms, footprint 1904 -> 14672 -> 9104 KiB, 0 closed, 0 crossed
 
- ❯ load.test.ts (8 tests | 1 failed) 203789ms
+ ❯ load.test.ts (8 tests | 1 failed) 186649ms
    ❯ the shipped relay with 8,192 connections held (5)
-     × AC3 #5869.5af41bee the playing matches' p99 forward time with 8,064 connections waiting is within 1 ms of the reading with none waiting 5ms
+     × AC3 #5869.5af41bee the playing matches' p99 forward time with 8,064 connections waiting is within 1 ms of the reading with none waiting 4ms
 stdout | tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 each load task's last line holds the four fields, with no connection closed, from a release build with its load beside it
-net-relay-load-0: {"waiting":0,"playing":128,"frames":38400,"cpu_us_per_frame":35.32,"forward_ms":0.53,"memory_kib_per_waiting_connection":null,"closed":0,"profile":"release","machine":"Mac17,10, Apple M5 Max","load":56.88}
+net-relay-load-0: {"waiting":0,"playing":128,"frames":38400,"cpu_us_per_frame":44.52,"forward_ms":25.47,"memory_kib_per_waiting_connection":null,"closed":0,"profile":"release","machine":"Mac17,10, Apple M5 Max","load":55.76}
 
 stdout | tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 each load task's last line holds the four fields, with no connection closed, from a release build with its load beside it
-net-relay-load-896: {"waiting":896,"playing":128,"frames":38400,"cpu_us_per_frame":39.08,"forward_ms":0.52,"memory_kib_per_waiting_connection":14.21,"closed":0,"profile":"release","machine":"Mac17,10, Apple M5 Max","load":53.05}
+net-relay-load-896: {"waiting":896,"playing":128,"frames":38400,"cpu_us_per_frame":42.32,"forward_ms":56.85,"memory_kib_per_waiting_connection":14.27,"closed":0,"profile":"release","machine":"Mac17,10, Apple M5 Max","load":53.54}
 
 stdout | tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 each load task's last line holds the four fields, with no connection closed, from a release build with its load beside it
-net-relay-load-8064: {"waiting":8064,"playing":128,"frames":38400,"cpu_us_per_frame":37.56,"forward_ms":1.85,"memory_kib_per_waiting_connection":13.92,"closed":0,"profile":"release","machine":"Mac17,10, Apple M5 Max","load":46.58}
+net-relay-load-8064: {"waiting":8064,"playing":128,"frames":38400,"cpu_us_per_frame":39.85,"forward_ms":77.07,"memory_kib_per_waiting_connection":13.92,"closed":0,"profile":"release","machine":"Mac17,10, Apple M5 Max","load":54.73}
 
 stdout | tasks.test.ts > AC8 #5869.49b2f010 what a load task's line may be > AC8 #5869.49b2f010 (planted) a load task handed a debug build of the relay refuses the reading, naming the profile
 net-relay-load-0 on a debug relay: {"status":"INVALID","profile":"debug","reason":"the relay is a debug build, and a reading comes from a release build"}
@@ -44,7 +44,7 @@ net-relay-load-8064 under ulimit -n 1024: {"status":"INCONCLUSIVE","reason":"dee
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
  FAIL  load.test.ts > the shipped relay with 8,192 connections held > AC3 #5869.5af41bee the playing matches' p99 forward time with 8,064 connections waiting is within 1 ms of the reading with none waiting
-Error: INCONCLUSIVE: the p99 forward time is 77.55 ms with none waiting, past the 5 ms at which a relay is full, so no reading beside it says what waiting costs (16.20 ms with 8064 waiting), with a 1-minute load of 110.1 on 18 cores; this is not a pass
+Error: INCONCLUSIVE: the p99 forward time is 8.80 ms with none waiting, past the 5 ms at which a relay is full, so no reading beside it says what waiting costs (67.25 ms with 8064 waiting), with a 1-minute load of 34.2 on 18 cores; this is not a pass
  ❯ inconclusive ../281/helpers.ts:44:9
      42| }
      43| export function inconclusive(why: string): never {
@@ -60,6 +60,6 @@ Error: INCONCLUSIVE: the p99 forward time is 77.55 ms with none waiting, past th
 
  Test Files  1 failed | 4 passed (5)
       Tests  1 failed | 16 passed (17)
-   Start at  16:31:04
-   Duration  235.69s (tests 100%)
+   Start at  23:34:52
+   Duration  469.59s (tests 100%)
 
