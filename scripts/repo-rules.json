@@ -1658,6 +1658,10 @@
           "spec": "* path=../deep-play",
           "why": "Issue #172: the played form, moved out so the web player shares it."
         },
+        "deep-player": {
+          "spec": "* path=../deep-player",
+          "why": "Issue #5960: the app's game process runs a game shell through the web player's own host, so the window and the page play it alike."
+        },
         "rav1e": {
           "spec": "^0.8.1",
           "why": "Issue #518: the native test encode tools of the #518 acceptance README, under the test-encode-tools feature alone: AV1 tools encode with rav1e, which the image crate's AVIF writer already brings into the lock, and surface tools hash what they read with the blake3 the canvas core hashes with."
