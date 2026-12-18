@@ -98,7 +98,8 @@ const PROFILE = ['CARGO_INCREMENTAL', 'CARGO_PROFILE_DEV_DEBUG'];
 export function binaryPlan(cwd, patterns) {
   const { bin, target, builds } = selectBinaries(cwd, patterns, true, true);
   const missing = target.filter((name) => !['debug', 'release'].some((dir) => existsSync(join(cwd, 'target', dir, name))));
-  return { names: bin, builds: [...builds, ...missing.map((name) => ({ args: ['--locked', '--bin', name], profile: {}, outputs: [join('debug', name)] }))] };
+  const unbuilt = missing.map((name) => ({ args: ['--locked', '--bin', name], profile: {}, outputs: [join('debug', name)] }));
+  return { names: bin, builds: [...builds, ...unbuilt], unbuilt };
 }
 
 /**

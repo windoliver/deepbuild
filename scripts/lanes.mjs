@@ -1097,11 +1097,13 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             // Built for the run once, and again whenever a cleanup has emptied them since (#3296).
             if (reported && !binaryError && (!binaries || built.some((name) => !existsSync(join(binaries, 'bin', name))))) {
               try {
-                const { binaryNames, buildBinaries, commandFiles, watchBinaries } = require('./proof-binaries.mjs');
+                const { binaryPlan, buildBinaries, buildInPlace, commandFiles, watchBinaries } = require('./proof-binaries.mjs');
                 if (!binaries) {
                   binaries = mkdtempSync(join(tmpdir(), 'deep-lane-binaries-'));
                   watchBinaries(binaries);
-                  built = binaryNames(cwd, selected.flatMap((lane) => lane.commands.map(runOf)).flatMap((command) => commandFiles(cwd, command)));
+                  const plan = binaryPlan(cwd, selected.flatMap((lane) => lane.commands.map(runOf)).flatMap((command) => commandFiles(cwd, command)));
+                  built = plan.names;
+                  buildInPlace(cwd, plan.unbuilt);
                 }
                 buildBinaries(cwd, join(binaries, 'bin'), built, undefined, { timeout: 0 });
               } catch (error) { binaryError = error; }
