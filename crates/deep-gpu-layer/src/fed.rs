@@ -362,7 +362,8 @@ pub(crate) fn values(
     for path in paths {
         let rest = path.strip_prefix("items/").unwrap_or_default();
         let (id, field) = rest.split_once('/').unwrap_or((rest, ""));
-        let own = deep_canvas_scene3d::icons::reading(scene, id, field);
+        let own = deep_canvas_scene3d::skinning::reading(scene, id, field)
+            .or_else(|| deep_canvas_scene3d::icons::reading(scene, id, field));
         let value = match own.or_else(|| contributed(doc, scene, id, field)) {
             Some(v) => v,
             None => match slots::reading(
@@ -445,6 +446,9 @@ fn contributed(doc: &Value, scene: &Scene, id: &str, field: &str) -> Option<Valu
             .flat_map(|l| &l.lines)
             .find(|l| l.id == id && !l.points.is_empty())
             .map(|l| json!(l.points)),
+        "params/illuminance" if id.contains('#') => (scene.lights.iter())
+            .find(|l| l.id == id && l.kind == deep_canvas_scene3d::light::LightKind::Sun)
+            .map(|l| Value::from(l.intensity)),
         _ => None,
     }
 }

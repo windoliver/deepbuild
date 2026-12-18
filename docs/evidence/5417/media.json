@@ -1,0 +1,50 @@
+[
+  {
+    "name": "after-lid-0.00s.png",
+    "bytes": 23045,
+    "sha256": "adac754657b9dec0dfffdce5c7c468c6435d1ef860f04234dc284db6b5a47bad",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "after-lid-1.00s.png",
+    "bytes": 22045,
+    "sha256": "57bae49962fd7d6fa9545186a88f805086708de4e7a088f676e7a83572e9b83f",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "after-lid-1.90s.png",
+    "bytes": 22124,
+    "sha256": "ebdc911b480f3798befd4e6d98c6aa73af9d05d8d732332592303b1734d6bbb3",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "after-lid.apng",
+    "bytes": 92268,
+    "sha256": "c448f05198dc2d65795572324e38dcbae5d66f39034f82ba908b079aecd0e4ac",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "after-walker-0.50s.png",
+    "bytes": 65318,
+    "sha256": "8bb84ebb55a23f313577b7c5ea180e5d94127e32d8ec951d928e75f50d977e27",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "before-lid-1.00s.png",
+    "bytes": 20622,
+    "sha256": "83bc616bed6ebc2d6aa262e15f84a134e62a83a4d33e77f13d28595b9fe3b66b",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "before-walker-0.50s.png",
+    "bytes": 65318,
+    "sha256": "8bb84ebb55a23f313577b7c5ea180e5d94127e32d8ec951d928e75f50d977e27",
+    "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "landing-walker-0.50s.png",
+    "bytes": 64270,
+    "sha256": "247f5b011ff696bdad425cd2e40255f288127ff2eb6da91bfb94a242503d0b9a",
+    "commit": "e1f3502102141139e9bb1b8b7d8e425085e46857"
+  }
+]

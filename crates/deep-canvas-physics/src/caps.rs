@@ -15,7 +15,7 @@ pub struct Caps {
     /// Whether it bounces only above a speed; else `solver.restitution_threshold` must be 0.
     pub restitution_threshold: bool,
     pub rolling_resistance: bool,
-    /// Whether gear, rack, pulley and path joints run in dynamic mode.
+    /// Whether gear, rack and pulley joints run in dynamic mode, as couplings in one articulation.
     pub dynamic_couplings: bool,
     /// What it does that a world can't change, each as one sentence (World and backend).
     pub declared: &'static [&'static str],
@@ -124,19 +124,19 @@ pub const RAPIER3D: Caps = Caps {
     dimensions: 3,
     restitution_threshold: false,
     rolling_resistance: false,
-    dynamic_couplings: false,
+    dynamic_couplings: true,
     declared: &[
         "Each substep caps a body's linear speed at solver.max_speed and its turn at about 45° a step; a step it caps writes fault {kind: speed_cap}.",
         "It has no restitution threshold: a new contact bounces at any approach speed.",
         "A joint's impulses are its last substep's; a contact's reported impulse sums every substep.",
         "A balloon or a soft volume holds inflate times its rest volume, since it takes no pressure; its volume constraint runs at 8 times its stretch's frequency, so its edges can't hold it smaller.",
         "It has no rolling resistance; a ball that should roll to rest takes angular damping.",
-        "It runs gear, rack, pulley and path joints only in kinematic mode.",
+        "It runs a gear, rack or pulley joint in dynamic mode only as a coupling of two coordinates of one articulation, held exactly and never slack, and runs path joints only in kinematic mode.",
         "A contact with restitution 1 or more never comes to rest.",
         "A contact is a spring at solver.contact_hz, twice that against a static body, so a resting body sinks g ÷ (2π × f)² under its own weight at the frequency f of its contact, and a stack sinks by its loads.",
         "Only a dynamic body starts a sweep: with ccd off it sweeps fixed shapes only, and with ccd on it also holds a body that moves or rests, but only one that has ccd off and is not itself fast.",
         "A body with ccd on also predicts its contacts along its own move in a step, which holds a body in its path whatever that body's ccd, and reaches neither its own turn nor the other body's move.",
-        "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't.",
+        "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't, nor is one a gear or rack couples.",
         "A body an articulated joint holds moves by its joints' coordinates alone: a velocity written on it, a launch and a poke are refused, and a grab's force moves it.",
         "Two bodies keep their contact points while they have moved less than solver.length_unit ÷ 20 against each other; a pair that touches a kinematic body or a dynamic body a hinge's motor turns finds them anew at every step, and so does a dynamic body thinner than that distance in each step after it has moved a twentieth of its own thinnest extent.",
         "A pair one of whose contact materials sets friction_static takes its static or its kinetic friction from its two bodies' slip at the step's start, against solver.slip_speed, through the contact hook, so such a pair finds its contacts anew at every step and keeps none of the points a stack of small things rests on, such as five 1 cm cubes at solver.length_unit 0.01; a kinematic body's slip is read from its last step's velocity, and a soft body's contacts take its kinetic friction alone; every other pair is solved as before.",
@@ -172,6 +172,7 @@ pub const RAPIER3D: Caps = Caps {
 pub const RAPIER2D: Caps = Caps {
     backend: "rapier2d",
     dimensions: 2,
+    dynamic_couplings: false,
     declared: &[
         "Each substep caps a body's linear speed at solver.max_speed and its turn at about 45° a step; a step it caps writes fault {kind: speed_cap}.",
         "It has no restitution threshold: a new contact bounces at any approach speed.",

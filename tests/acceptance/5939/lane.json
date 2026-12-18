@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test runs a child Vitest of packages/hub/test/gate-stop.test.ts or claim-replay.test.ts, whose tests start real deep hub runs and deep-hook sessions under /tmp", "timed": [], "slow": ["held-stops.test.ts"] }

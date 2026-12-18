@@ -159,6 +159,29 @@ export function chartsOf(faces, live) {
   });
 }
 
+function seamJoined(faces, live, part, ends) {
+  const parent = [];
+  const root = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  part.forEach((p) => { if (p >= 0) parent[p] = p; });
+  const met = new Map();
+  faces.forEach((f, k) => {
+    if (!live[k]) return;
+    for (let e = 0; e < 3; e += 1) {
+      const key = ends(k, f[e], f[(e + 1) % 3]);
+      if (!met.has(key)) { met.set(key, part[k]); continue; }
+      const [a, b] = [root(part[k]), root(met.get(key))];
+      parent[Math.max(a, b)] = Math.min(a, b);
+    }
+  });
+  const number = new Map();
+  return part.map((p) => {
+    if (p < 0) return -1;
+    const r = root(p);
+    if (!number.has(r)) number.set(r, number.size);
+    return number.get(r);
+  });
+}
+
 function percentile(rows, q) {
   const sorted = [...rows].sort((a, b) => a[0] - b[0]);
   const total = sorted.reduce((s, r) => s + r[1], 0);
@@ -208,7 +231,9 @@ export function checkCharts(params, input, outputs) {
   if (JSON.stringify(listed) !== JSON.stringify(zeros)) found.push(`the receipt excludes ${JSON.stringify(listed)} where the zero-area faces are ${JSON.stringify(zeros)}`);
   const res = params.resolution;
   const tri = faces.map((f) => f.map((v) => [uv[v][0] * res, uv[v][1] * res]));
-  const chart = chartsOf(faces, live);
+  const part = chartsOf(faces, live);
+  const end = (v) => JSON.stringify([mesh.positions[source[v]], uv[v]]);
+  const chart = seamJoined(faces, live, part, (k, v, w) => `${Math.floor(k / F)} ${mesh.primitive[source[v]]} ${[end(v), end(w)].sort().join(' ')}`);
   const n = chart.reduce((most, c) => Math.max(most, c + 1), 0);
   const charts = Array.from({ length: n }, () => ({ faces: [], uvArea: 0, worldArea: 0 }));
   chart.forEach((c, k) => {
@@ -234,15 +259,15 @@ export function checkCharts(params, input, outputs) {
   });
   const padding = params.padding;
   const met = new Map();
-  for (const [i, j] of nearPairs(tri.map((t) => boxOf([t])), chart, padding)) {
-    const key = `${chart[i]} ${chart[j]}`;
-    const pair = met.get(key) ?? { a: chart[i], b: chart[j], overlap: 0, gap: Infinity };
+  for (const [i, j] of nearPairs(tri.map((t) => boxOf([t])), part, padding)) {
+    const [a, b] = [chart[i], chart[j]].sort((x, y) => x - y);
+    const pair = met.get(`${a} ${b}`) ?? { a, b, overlap: 0, gap: Infinity };
     pair.overlap += clip(tri[i], tri[j]);
-    pair.gap = Math.min(pair.gap, triangleDistance(tri[i], tri[j]));
-    met.set(key, pair);
+    if (a !== b) pair.gap = Math.min(pair.gap, triangleDistance(tri[i], tri[j]));
+    met.set(`${a} ${b}`, pair);
   }
   for (const { a, b, overlap, gap } of [...met.values()].sort((x, y) => x.a - y.a || x.b - y.b)) {
-    if (overlap > 1e-6) found.push(`${name(a)} and ${name(b)} overlap`);
+    if (overlap > 1e-6) found.push(a === b ? `${name(a)} overlaps itself` : `${name(a)} and ${name(b)} overlap`);
     else if (gap < padding - 1e-6) found.push(`${name(a)} and ${name(b)} lie ${fixed(gap)} px apart at ${res} px, under the padding of ${padding} px`);
   }
   let used = false, lo = Infinity, hi = -Infinity;

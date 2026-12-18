@@ -194,6 +194,7 @@ pub struct Planted {
     /// out.
     pub shaded_count_skips_depth_test: bool,
     pub cutout_spread: u32,
+    pub skins: crate::skins::Planted,
     pub cascade_2_bias_doubled: bool,
     pub tone_map_changed: bool,
 }

@@ -1,0 +1,23 @@
+{
+  "#322.91ab2030": [
+    "criterion-without-check-ignored"
+  ],
+  "#322.141e3358": [
+    "blocked-outranks-fail"
+  ],
+  "#322.409cdea1": [
+    "limit-words-end-the-claim"
+  ],
+  "#322.867415e9": [
+    "says-tests-failed"
+  ],
+  "#322.4f122abc": [
+    "early-claim-locked-on-spec"
+  ],
+  "#322.9af33c69": [
+    "no-check-before-lock"
+  ],
+  "#322.0cd8cc47": [
+    "drafted-check-from-disk"
+  ]
+}

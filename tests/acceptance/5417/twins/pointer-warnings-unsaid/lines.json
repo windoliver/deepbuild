@@ -1,0 +1,15 @@
+{
+  "crates/deep-gpu-layer/src/textures.rs": [
+    {
+      "find": [
+        "        for clip in import[\"animations\"].as_array().into_iter().flatten() {",
+        "            for pointer in clip[\"dropped\"].as_array().into_iter().flatten() {",
+        "                warnings.push(json!({\"item\": import[\"item\"], \"what\": \"animation_pointer\",",
+        "                                     \"animation\": clip[\"name\"], \"pointer\": pointer}));",
+        "            }",
+        "        }"
+      ],
+      "wrong": []
+    }
+  ]
+}
