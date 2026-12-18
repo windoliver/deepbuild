@@ -3762,10 +3762,6 @@
     },
     "crates/deep-player/Cargo.toml": {
       "dependencies": {
-        "deep-canvas-geo": {
-          "spec": "* path=../deep-canvas-geo",
-          "why": "Issue #898: the geo canvas module joins the player's build set, and a piece's shape assets reach it when the piece loads."
-        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #172: the canvas core the web player builds for wasm32 on one thread."
@@ -4828,6 +4824,10 @@
         },
         "deep-canvas-effects": {
           "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
           "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
         },
         "deep-canvas-export": {
