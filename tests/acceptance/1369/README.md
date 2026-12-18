@@ -56,7 +56,8 @@ Mercator page varies in ground per px by under 2%, below `vary`. The `albers-gri
 120°E and the parallels 20° to 40°N cross it and 95°E, 125°E, 15°N and 45°N don't.
 
 **3D scenes** (`profile: "scene"`, size 1920 × 1080, `camera: "cam"`, `requires.modules`: scene3d, marks2d, effects,
-geo; #506's `doc3` envelope), each with a projection `{"kind": "equirectangular", "center": [0, 0], "scale": 1000,
+geo; #506's `doc3` envelope with its day sky and a sun; every camera here also carries `near: 1, far: 20000`), each
+with a projection `{"kind": "equirectangular", "center": [0, 0], "scale": 1000,
 "placement": "plane"}` at the origin, so one world metre is one metre of ground at the equator:
 
 | Fixture | Camera `cam` | Marks |
@@ -118,3 +119,60 @@ Each changes nothing else.
 | 8 `#1369.ce696299` | `ac8-taste.test.ts` | no recorded call on exactly this run's pictures and recording |
 
 Every expected value is a closed form in `closed-forms.ts` or the issue's number, never the product's.
+
+`fixtures.ts` writes every document above; `twins.json` maps each criterion to its planted program; criteria 2, 3, 7 and
+8 have none in the issue's Proof line and none here.
+
+## Run
+
+```sh
+npm ci   # once, if node_modules is missing
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 PATH=/opt/homebrew/opt/rustup/bin:$PATH \
+  node scripts/throttle.mjs test --wait 60 -- \
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1369 --no-file-parallelism --testTimeout=600000
+```
+
+Each file builds what it drives once (`deep-canvas-render`; `deep-show --no-default-features --features full`;
+`deep-gpu`) into this checkout's `target/`, so the suite runs alone (`lane.json`). Criteria 1 to 7 read evaluated
+geometry and run anywhere the binaries build; criterion 8 draws on macOS's Metal device and is INCONCLUSIVE elsewhere.
+
+## Choices and what is out of reach
+
+- Criterion 1's two bars sit on two Mercator pages, one at the equator and one at 60°N, because a page spanning both
+  varies in ground per px by 2 ×, past `vary`, and would rightly refuse the bar. Their `max` differ (180 and 360) so
+  that 100 km is the longest 1, 2 or 5 × 10^k length under `max` at both.
+- Criterion 2's bar takes `max: 300`: the default 180 px is shorter than 187.06 px, so 200 m would never be chosen.
+- "Naming a ratio of 3.73" reads the refusal's `ratio` within 0.005 of cos 15° ÷ cos 75° = 3.7320508; the issue's
+  number fits only ground per px along the frame's x, the measure section 3 pins.
+- "Turns both by 30°" is held as each of the six arrows turning by 30.000° within 0.01°, all the same way; the issue
+  gives no sign for a heading, so the suite pins none. The heading is a nadir camera whose target sits 1 mm off its
+  foot along a bearing of 30°: the base's camera has no other way to turn a camera that looks straight down.
+- Criterion 5 measures each parallel's stray at 17 points along every drawn segment, against the circle about the
+  Albers apex, with 0.002 px left for f32.
+- Criterion 6 holds each closed-form corner within 0.5 m of a footprint vertex and every vertex within 0.5 m of the
+  quad's edges, so a footprint with extra points along its edges passes and a box fails.
+- Criterion 7's times are 0.5 s to 10 s in steps of 0.5 s, sought from the last to the first, and played from 0 at
+  30 fps; the comparison is exact.
+- Not driven, because no criterion names it: `unit: mi`, `divisions`, the graticule's `auto` step and its labels, a
+  locator's `max_km` clip and `clipped`, a meridian's curve, honest numbers on the furniture's figures.
+
+## The taste call
+
+`ac8-taste.test.ts` writes `flat-map.png` (the `flat` page: a graticule, a scale bar and a true north arrow),
+`tilted.png` (the `tilted` scene: the refused bar, the ground bar, and the locator on the overview inset),
+`orbit-0s.png`, `orbit-2.5s.png`, `orbit-5s.png`, `orbit-7.5s.png` and the recording `orbit.apng` (the `orbit` scene at
+10 frames a second for 10 s, 960 × 540) to `target/acceptance/1369/` and prints their hashes. The call goes in
+`tests/acceptance/1369/TASTE.json`, made by whoever the owner delegates it to, never by this job:
+
+```json
+{"issue": 1369, "criterion": "#1369.ce696299", "verdict": "looks_right", "who": "…", "when": "2026-12-18T21:00:00Z",
+ "screenshots": {"flat-map.png": "<sha256>", "…": "…", "orbit.apng": "<sha256>"}, "note": "…"}
+```
+
+No record, or one made on other pictures, is INCONCLUSIVE. `looks_wrong` fails.
+
+## At the base
+
+`BASE-FAILURE.txt` holds the run of `ac1-mercator-bar` and `ac3-tilted` at `2f549b7ecb`. The other six files weren't
+run there: the base has no `scale_bar`, `ground_bar`, `north`, `graticule` or `locator` mark, no mark fields on either
+geometry call and none of the four planted programs.
