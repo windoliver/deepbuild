@@ -63,3 +63,20 @@ describe('a shared lease taken in turn on an exact kind', () => {
     expect(typeof (await shared)).toBe('string');
   });
 });
+
+describe('leases taken in turn at once on a pool with room for them all', () => {
+  it('are each granted at their first ask, none refused for an ask the table has already granted', async () => {
+    await table.declare('core', { name: 'replicas', match: 'pool(20)', cap: 20, cooldown: 0, cost: 0 });
+    const refusals: string[] = [];
+    const counted = new Proxy(table, {
+      get: (target, key) => (key !== 'lease' ? Reflect.get(target, key, target) : async (...args: Parameters<LeaseTable['lease']>) => {
+        const got = await target.lease(...args);
+        if (got.status !== 'granted') refusals.push(got.message);
+        return got;
+      }),
+    });
+    const leases = await Promise.all(Array.from({ length: 20 }, (_, i) => leaseInTurn(counted, { holder: 'core' }, { host: 'local', kind: 'replicas', key: `play:${i}` }, 'exclusive')));
+    expect(new Set(leases).size, 'twenty leases held at once').toBe(20);
+    expect(refusals, 'no ask was refused while the pool had room').toEqual([]);
+  });
+});
