@@ -233,25 +233,26 @@ const WAITER_MS = 2000;
 const TURN_MS = 50;
 const waiterOf = (caller: Caller, r: Resource): string => `${r.host}\u0000${r.kind}\u0000${caller.holder}\u0000${r.key}`;
 
-const owners = new Map<string, { holder: string; pending: number }>();
+const OWNER_IDLE_MS = 1000;
+const owners = new Map<string, { holder: string; pending: number; at: number }>();
 
 async function owned(table: LeaseTable, holder: string, kind: string): Promise<boolean> {
   const owner = owners.get(kind);
-  if (owner && owner.holder !== holder && (owner.pending > 0 || (await table.leases()).some((v) => v.lease.resource.kind === kind && v.lease.holder === owner.holder))) return false;
-  if (owner?.holder !== holder) owners.set(kind, { holder, pending: 1 });
+  if (owner && owner.holder !== holder && (owner.pending > 0 || Date.now() - owner.at < OWNER_IDLE_MS || (await table.leases()).some((v) => v.lease.resource.kind === kind && v.lease.holder === owner.holder))) return false;
+  if (owner?.holder !== holder) owners.set(kind, { holder, pending: 1, at: Date.now() });
   return true;
 }
 
 export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, oneHolder = false): Promise<string> {
   const waits = performance.timeOrigin + performance.now();
   const mine = oneHolder ? owners.get(resource.kind) : undefined;
-  if (oneHolder && (!mine || mine.holder === caller.holder)) owners.set(resource.kind, { holder: caller.holder, pending: (mine?.pending ?? 0) + 1 });
+  if (oneHolder && (!mine || mine.holder === caller.holder)) owners.set(resource.kind, { holder: caller.holder, pending: (mine?.pending ?? 0) + 1, at: Date.now() });
   for (;;) {
     const other = oneHolder && !(await owned(table, caller.holder, resource.kind));
     const got = other ? undefined : await table.lease(oneHolder ? caller : { ...caller, waits }, resource, mode);
     if (got?.status === 'granted') {
       const owner = owners.get(resource.kind);
-      if (oneHolder && owner?.holder === caller.holder) owner.pending--;
+      if (oneHolder && owner?.holder === caller.holder) { owner.pending--; owner.at = Date.now(); }
       return got.lease.id;
     }
     if (got && got.status !== 'refused') throw Error(`no turn on ${resource.kind}: ${got.message}`);
