@@ -6,40 +6,52 @@
     "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
   },
   {
+    "name": "gait-arms.png",
+    "bytes": 200811,
+    "sha256": "d87acfccc2333a207dcd4f6da8aa2cf91329e9d40b83837b82a2569988aad775",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+  },
+  {
     "name": "gait-before-after.png",
     "bytes": 285809,
     "sha256": "1a7501df45b4bb1d92cab486c872289b91f6c556e702b68574ec8a5879b1bada",
     "commit": "e508643990276429452094a46c8eff68f8432d63"
   },
   {
+    "name": "gait-legs.png",
+    "bytes": 181629,
+    "sha256": "6033442d5047d8a60020089154945d50ab8827a3dfcf2b7814f111d6bad8fb48",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
+  },
+  {
     "name": "person-heel-strike.png",
-    "bytes": 115060,
-    "sha256": "5c66e3c0d758375f0aeba283eebcc88bade6d5eca90fa05343c9e8c64e628729",
-    "commit": "e508643990276429452094a46c8eff68f8432d63"
+    "bytes": 147397,
+    "sha256": "425ef1215cbdee5c0ef978730e819c6cba6f09b87b71267d6c6a59d3ab28352e",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
   },
   {
     "name": "person-mid-stance.png",
-    "bytes": 103759,
-    "sha256": "e97dedcb39a64f6623793d1bb7770539e9e14218dde345c953bc9e930759062d",
-    "commit": "e508643990276429452094a46c8eff68f8432d63"
+    "bytes": 131620,
+    "sha256": "9141b596719c7130fa7624b644aded226393a2e4fcf70f8ecf61ee8cd74d5d21",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
   },
   {
     "name": "person-mid-swing.png",
-    "bytes": 106907,
-    "sha256": "ba44af37a1bf153b3d5ccb158d2b47fa4f24c113e9549c0b54e52f772809b9d7",
-    "commit": "e508643990276429452094a46c8eff68f8432d63"
+    "bytes": 139542,
+    "sha256": "74067234d012cff6460139c5e09f97fa8f3cb85f9af4bd7c076dbbc274f3d4b0",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
   },
   {
     "name": "person-toe-off.png",
-    "bytes": 111124,
-    "sha256": "ce8403f91638dd90c7e20ff0a8e298244a4d57e8e3e5148c9b9d7b3cb8654224",
-    "commit": "e508643990276429452094a46c8eff68f8432d63"
+    "bytes": 137512,
+    "sha256": "0f20cdbffd47b6e7c7e14bd55038fdd5be97df801ebe4536bec9ffa709b5c01b",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
   },
   {
     "name": "person-walk.apng",
-    "bytes": 4101988,
-    "sha256": "f7e8a782bec6d700d845c87d407f1b3d052ffc1fe14673000b47f00a330b2b7d",
-    "commit": "e508643990276429452094a46c8eff68f8432d63"
+    "bytes": 9774375,
+    "sha256": "be69623f7137729352082d9f74f75570c910ccde320e09f3f3236794e475a824",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
   },
   {
     "name": "walk-0.00s.png",
@@ -64,6 +76,12 @@
     "bytes": 70471,
     "sha256": "1c1bfa7f1df161741f8252e7ca2efa572100bd468e075fadcece854411984479",
     "commit": "6fc7f219598f97ec557c71c65c8d42349d05dd6b"
+  },
+  {
+    "name": "walk-before-after.png",
+    "bytes": 220949,
+    "sha256": "fa28ed23eff653fa366f95e1ffbd2bd888b4fe0ef97814ff688cc394445e93fa",
+    "commit": "5062a702495d6f7f079ef6a74a4fd0749307c10e"
   },
   {
     "name": "walk.apng",
