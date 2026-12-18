@@ -8,7 +8,7 @@ use super::*;
 use deep_canvas_physics::kit::Planted;
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 7] = [
+pub const PLANTED: [&str; 12] = [
     "inverse_square_one_over_r",
     "check_admits_force_substeps",
     "magnetic_force_held",
@@ -16,6 +16,11 @@ pub const PLANTED: [&str; 7] = [
     "lennard_jones_no_factor_2",
     "lennard_jones_no_cutoff",
     "kit_without_force_law_fixtures",
+    "spin_lift_v_cross_w",
+    "spin_lift_force_held",
+    "spin_lift_v_squared",
+    "spin_lift_pushes_along_v",
+    "kit_without_spin_lift_fixtures",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -27,6 +32,14 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "magnetic_b_cross_v" => Twin::LawTakesBv,
         "lennard_jones_no_factor_2" => Twin::LawWithoutTwo,
         "lennard_jones_no_cutoff" => Twin::LawWithoutCutoff,
+        "spin_lift_v_cross_w" => Twin::SpinTakesVw,
+        "spin_lift_force_held" => Twin::SpinHeld,
+        "spin_lift_v_squared" => Twin::SpinSquared,
+        "spin_lift_pushes_along_v" => Twin::SpinAlongV,
+        "kit_without_spin_lift_fixtures" => {
+            run.kit_planted = Planted::WithoutSpinLift;
+            return true;
+        }
         "kit_without_force_law_fixtures" => {
             run.kit_planted = Planted::WithoutLaws;
             return true;

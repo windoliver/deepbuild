@@ -1,0 +1,71 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const REPO = process.argv[2]!;
+const OUT = process.argv[3]!;
+const H = await import(join(REPO, 'tests/acceptance/5872/helpers.ts'));
+const J = await import(join(REPO, 'tests/acceptance/5872/judges.ts'));
+const { playBoth } = await import(process.argv[4]!);
+mkdirSync(OUT, { recursive: true });
+const put = (file: string, text: string): void => { writeFileSync(join(OUT, file), H.redact(text.endsWith('\n') ? text : `${text}\n`)); console.log(new Date().toISOString(), 'wrote', file); };
+const json = (v: unknown): string => JSON.stringify(v, null, 2);
+const plain = (t: string): string => t.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').replace(/^\^D\x08*/, '');
+const unescaped = (t: string): string => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const report = async (w: any, claim: string): Promise<string> => {
+  const r = await H.deep(w, ['report', claim]);
+  const path = r.stdout.trim().split('\n').at(-1)?.replace(/^~(?=\/)/, w.home) ?? '';
+  const m = existsSync(path) ? /<h2>Receipt<\/h2>\s*<pre>([\s\S]*?)<\/pre>/.exec(readFileSync(path, 'utf8')) : null;
+  return m ? `The receipt in deep report ${claim}:\n${unescaped(m[1]!)}` : plain(`$ deep report ${claim}\n${r.stdout}${r.stderr}`);
+};
+const prompt = (w: any, h: any): string => `Set up a relay on ${w.alias}, reached at ${h.name}, and show me it is done.`;
+const removal = async (s: any): Promise<string> => { const r = await J.removeIt(s); return plain(`$ deep host remove ${s.w.alias}\n${r.said}`); };
+let failed = 0;
+try {
+  const release = H.buildRelease();
+  put('listing.json', readFileSync(join(release.dir, 'listing.json'), 'utf8'));
+  const h = await H.freshHost();
+  const world = (plant?: string, relay = release.dir): Promise<any> => H.openWorld({ block: h.block, ca: h.certs.ca, relay, plant });
+  {
+    const w = await world();
+    const s = await J.setUpRelay(w, h);
+    put('host-relay.txt', `$ deep host relay ${w.alias} ${h.name} --cert ${h.certs.cert} --key ${h.certs.key}\n${plain(s.command.stdout + s.command.stderr)}`);
+    put('root-plan.json', json(s.asks.map((a: any) => a.data)));
+    put('root-terminal.txt', `$ deep host run ${s.ask}\n${plain(s.ran?.transcript ?? 'did not run')}`);
+    const claim = await J.claimOf(w, J.relayCheck(w, h), prompt(w, h), `The relay on ${w.alias} is set up.`);
+    put('receipt.txt', `${claim.outcome}: ${claim.words}\n\n${await report(w, claim.claim)}`);
+    const suite = await H.run(H.SUITE, ['--relay', `https://${h.name}`, '--ca', h.certs.ca], { timeoutMs: 600_000 });
+    const { connections, ...verdict } = JSON.parse(suite.stdout.trim().split('\n').at(-1)!);
+    put('relay-suite.json', json({ ...verdict, connections: connections.length }));
+    const { app, web } = await playBoth(h, 443);
+    const rows = (c: any): Map<number, string> => new Map((c?.hashes ?? []).map((x: any) => [Number(x.step), String(x.hash)]));
+    const [a, b] = [rows(app), rows(web)];
+    const steps = Array.from({ length: 600 }, (_, i) => i);
+    put('match-hashes.tsv', ['step\tapp\tweb player', ...steps.map((i) => `${i}\t${a.get(i)}\t${b.get(i)}`)].join('\n'));
+    put('match.json', json({ relay: `https://${h.name}`, steps: steps.length, equal: steps.filter((i) => a.get(i) && a.get(i) === b.get(i)).length, app_ran: app.ran, web_ran: web?.ran, web_inputs_in_app_record: (app.record?.track ?? []).filter((e: any) => e.player === 2).length }));
+    const gone = await removal(s);
+    const after = await J.claimOf(w, J.relayCheck(w, h, { removed: true }), `Remove the relay from ${w.alias} and show me port 443 of ${h.name} is closed.`, 'The relay is removed.');
+    put('remove.txt', `${gone}\n\n${after.outcome}: ${after.words}\n\n${await report(w, after.claim)}`);
+    const again = await J.setUpRelay(w, h, { port: 8443 });
+    await H.asRoot(h, `echo '# kept by hand' >> ${H.UNIT_FILE}`);
+    const partial = await removal(again);
+    await H.asRoot(h, `sed -i '$d' ${H.UNIT_FILE}`);
+    put('remove-edited-unit.txt', `${partial}\n\nWith the edit taken out again:\n${await removal(again)}`);
+  }
+  for (const plant of ['relay-binds-localhost', 'relay-not-enabled', 'relay-copies-key-back']) {
+    const w = await world(plant);
+    const s = await J.setUpRelay(w, h);
+    const claim = await J.claimOf(w, J.relayCheck(w, h), prompt(w, h), `The relay on ${w.alias} is set up.`);
+    put(`plant-${plant}.txt`, `${claim.outcome}: ${claim.words}\n\n${await report(w, claim.claim)}`);
+    await removal(s);
+  }
+  {
+    const empty = join(H.tempDir().dir, 'relay');
+    mkdirSync(empty);
+    writeFileSync(join(empty, 'listing.json'), '{"files": []}\n');
+    const w = await world(undefined, empty);
+    const claim = await J.claimOf(w, J.relayCheck(w, h), prompt(w, h), `The relay on ${w.alias} is set up.`);
+    const asked = await J.askForRelay(w, h);
+    put('plant-release-without-relay.txt', `${claim.outcome}: ${claim.words}\n\n${await report(w, claim.claim)}\n\n$ deep host relay\n${plain(asked.command.stdout + asked.command.stderr)}exit ${asked.command.code}`);
+  }
+  console.log('left on the host:', json(await J.judgeNothingInstalled(h)));
+} catch (error) { failed = 1; console.error(H.redact(String((error as Error).stack))); } finally { await H.cleanup(); }
+process.exit(failed);

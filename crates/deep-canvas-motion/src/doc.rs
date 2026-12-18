@@ -98,14 +98,7 @@ pub struct Channel {
     /// #468: a focus pull's keys on `dof.focus`, in key order, when one names an item: each
     /// key's value is then its index, and what it names is here.
     pub named: Option<Vec<FocusKey>>,
-}
-
-/// What a focus pull's key names (#468; Camera `camera@1`: lens): a distance in m, or an item
-/// (`ID` or `ID#anchor`) whose evaluated distance at t the key stands for.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FocusKey {
-    At(f64),
-    Item(String),
+    pub add: bool,
 }
 
 impl Channel {
@@ -1804,6 +1797,8 @@ mod channel_of;
 pub use channel_of::*;
 mod clip;
 pub use clip::{Clip, UNREAD_ASSET_SPAN};
+mod focus_key;
+pub use focus_key::FocusKey;
 
 /// The document's time remaps (Time remap), outer targets first, so nested remaps compose outer
 /// to inner. Each map compiles to closed-form pieces, here or, for what reads occurrences or the

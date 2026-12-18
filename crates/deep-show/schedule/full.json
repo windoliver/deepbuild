@@ -316,7 +316,7 @@
       }
     },
     "loop@1": {
-      "digest": "72b690e1540d77eeea053c3460b2b70b823f4495247344ece5d2677a73f05c01",
+      "digest": "ae41a7b23ab7bf42d06f8f65f590ebf83c1dcc37add6e87371bd46f29605f43e",
       "reference": "loop",
       "kit": [
         "fixtures",

@@ -1412,10 +1412,12 @@ impl Reader {
                 }
             }
             "wind" => ForceKind::Wind(self.wind(fields, &kp)?),
-            "inverse_square" | "magnetic" | "lennard_jones" => self.law(name, fields, &kp),
+            "inverse_square" | "magnetic" | "lennard_jones" | "spin_lift" => {
+                self.law(name, fields, &kp)
+            }
             "buoyancy" => self.buoyancy(fields, &kp),
             _ => {
-                self.refuse("out_of_range", kp, k, "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic or lennard_jones".into());
+                self.refuse("out_of_range", kp, k, "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones or spin_lift".into());
                 return None;
             }
         };

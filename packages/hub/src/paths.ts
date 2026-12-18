@@ -266,17 +266,24 @@ const LINUX_TARGETS: Record<string, string> = { arm64: 'aarch64-unknown-linux-mu
  * deep-hook as npm installs it (#41): this platform's optional package beside `deepbuild`; else this checkout's build.
  * With `linux`, the one a Linux host of that architecture runs (#999): its package, else this checkout's build for it.
  */
-export function deepHook(linux?: string): string {
+export const deepHook = (linux?: string): string => builtProgram('deep-hook', linux);
+export const relaySuite = (): string => builtProgram('deep-relay-suite');
+export function relayFolder(): string {
   const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const program = process.platform === 'win32' && !linux ? 'deep-hook.exe' : 'deep-hook';
+  const shipped = join(repo, 'relay');
+  return process.env.DEEP_HUB_TEST_RELAY ?? (existsSync(shipped) ? shipped : join(repo, 'target', 'relay'));
+}
+function builtProgram(name: string, linux?: string): string {
+  const repo = fileURLToPath(new URL('../../../', import.meta.url));
+  const program = process.platform === 'win32' && !linux ? `${name}.exe` : name;
   try {
     const pkg = createRequire(join(repo, 'package.json')).resolve(`@deepbuild/deep-hook-${linux ? `linux-${linux}` : `${process.platform}-${process.arch}`}/package.json`);
-    const hook = join(dirname(pkg), 'bin', program);
-    if (existsSync(hook)) return hook;
+    const installed = join(dirname(pkg), 'bin', program);
+    if (existsSync(installed)) return installed;
   } catch { /* not installed from npm: a checkout */ }
   const target = linux ? join(repo, 'target', LINUX_TARGETS[linux] ?? linux) : join(repo, 'target');
   const built = ['release', 'debug'].map((p) => join(target, p, program)).filter((p) => existsSync(p));
-  if (!built.length && linux) throw Error(`no deep-hook for a linux-${linux} host is built under ${target}; build it for that target first, as scripts/release-stage.mjs does`);
-  if (!built.length) throw Error(`no deep-hook is built under ${join(repo, 'target')}; run cargo build -p deep-hook first`);
+  if (!built.length && linux) throw Error(`no ${name} for a linux-${linux} host is built under ${target}; build it for that target first, as scripts/release-stage.mjs does`);
+  if (!built.length) throw Error(`no ${name} is built under ${join(repo, 'target')}; run cargo build ${name === 'deep-hook' ? '-p deep-hook' : `--bin ${name}`} first`);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }

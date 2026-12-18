@@ -1,0 +1,17 @@
+claim claim:01MA4GB6DWPJR2XT759QBBEXJ8: FAIL
+verdict verdict:01MA4GBBFP7RH1CTVZ658SQFQA
+check run run:01MA4GB6M3MXKQQMZ2RPT30FHS: sh '.deepbuild/checks/relay.json'
+reason: .deepbuild/checks/relay.json: failed on every real run: relay: starts at boot
+requirement req:session3c2942f4e3d34e02b875a493f2158e3b0#R1: FAIL (0 of 1 clean runs)
+  smallest failure: relay: starts at boot: deep-relay.service on game-box isn't enabled at boot (is-enabled says disabled), so a reboot leaves it down
+
+The receipt in deep report claim:01MA4GB6DWPJR2XT759QBBEXJ8:
+FAIL on 39a0d69c6dc346eb6ff4f2d2d7e243a20c177014
+.deepbuild/checks/relay.json: failed on every real run: relay: starts at boot
+.deepbuild/checks/relay.json: https://lima-dh5872-b409a1d0.local passed the relay suite from this desktop
+.deepbuild/checks/relay.json: its hello allows 240 frames a second of 65536 bytes
+.deepbuild/checks/relay.json: deep-relay.service on game-box answers after a restart: it runs 3821aec4f6cd4b2ab55ddf857e737612, not its first start 0614934886df47bba648a86f4987e2f3
+.deepbuild/checks/relay.json: the certificate's key is readable by deep-relay alone on game-box, and none of the 11 files ~/.deepbuild got since holds it
+.deepbuild/checks/relay.json: beyond localhost, game-box listens on 22, 443
+.deepbuild/checks/relay.json: its certificate has 89 days left
+req:session3c2942f4e3d34e02b875a493f2158e3b0#R1: FAIL by .deepbuild/checks/relay.json (code), smallest relay: starts at boot: deep-relay.service on game-box isn't enabled at boot (is-enabled says disabled), so a reboot leaves it down at game-box:/etc/systemd/system/deep-relay.service:1
