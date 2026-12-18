@@ -2,15 +2,19 @@
 
 No test of this folder ran at the base. Every verdict is unknown, none is a pass.
 
-The machine gave no build grant in the 54 minutes this job waited:
+Builds, both done in this worktree at the base:
 
-  DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces    waited from 17:02, no grant
-  DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-show    waited from 17:34, no grant
+  DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces    exit 0
+  DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-show    exit 0 (7 m 22 s)
 
-Both requests were stopped by PID at 17:57, past the job's 30 minutes. Machine: 18 CPUs, one-minute load 14.4 at 17:10.
-Without the workspace build vitest can't load its config, and without deep-show there is no bundle to open, so the run
+The run never got a test grant, asked twice:
 
   node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/5739-redraft-b --testTimeout=600000
 
-was never asked for. Checked instead: the file typechecks against the repo's tsconfig, node scripts/public-text.mjs
-passes, node scripts/repo-rules.mjs's secrets scan passes, and node scripts/alone-lint.mjs names nothing in this folder.
+  20:35 to 21:34    INCONCLUSIVE no grant: no test grant came within 60 min    exit 3
+  21:35 to 22:34    INCONCLUSIVE no grant: no test grant came within 60 min    exit 3
+
+Machine: 18 CPUs; one-minute load 44.6 at 21:04, 29.3 at 21:20, 24.0 at 21:48, 29.9 at 22:12, 18.9 at 22:34.
+
+Checked without a run: the file typechecks against the repo's tsconfig, node scripts/public-text.mjs passes,
+node scripts/repo-rules.mjs's secrets scan passes, and node scripts/alone-lint.mjs names nothing in this folder.

@@ -29,4 +29,5 @@ Run it alone, after `npm ci` and `npm run build --workspaces`:
 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/5739-redraft-b --testTimeout=600000
 ```
 
-`CHROME_BIN` names another Chrome. `BASE-RUN.txt` is the run at the base.
+`CHROME_BIN` names another Chrome. `BASE-RUN.txt` records the base: built, but never run, since no test grant came in
+two 60-minute waits, so nothing here is proven at the base yet.
