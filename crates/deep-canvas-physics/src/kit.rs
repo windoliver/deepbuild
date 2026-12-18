@@ -274,6 +274,16 @@ pub enum Measure {
         b: &'static str,
         step: usize,
     },
+    Curl {
+        body: &'static str,
+        speed: (f64, f64),
+        side: [f64; 3],
+        downrange: (f64, f64),
+    },
+    Float {
+        body: &'static str,
+        along: (f64, f64),
+    },
     /// #2317: how far `body`'s centre is from the vertical through the origin, m, after the step
     /// that leaves it farthest from the answer; a fail names the first step that leaves it past
     /// the tolerance.
@@ -388,6 +398,7 @@ pub enum Planted {
     /// #1931's: the kit with the force laws' fixtures taken out, so a candidate that claims a
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
+    WithoutSpinLift,
     WithoutSoft,
     EveryRateAt120,
     KeepsFreeFallAnswer,
@@ -1116,6 +1127,20 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             between,
         } => laws::gyration_of(t, body, (*speed, *band), *between, room(f, t.rate)),
         Measure::Apart { a, b, step } => laws::apart_of(t, a, b, *step),
+        Measure::Curl {
+            body,
+            speed,
+            side,
+            downrange,
+        } => laws::curl_of(
+            t,
+            body,
+            *speed,
+            *side,
+            *downrange,
+            room(f, t.rate) / f.answer,
+        ),
+        Measure::Float { body, along } => laws::float_of(t, body, *along, room(f, t.rate)),
         Measure::Dip {
             soft,
             particle,
@@ -1245,6 +1270,10 @@ fn named_measure(m: &Measure) -> String {
             format!("distance of {body} from the point farthest from the answer, m")
         }
         Measure::Gyration { body, .. } => format!("radius of the circle {body} turns in, m"),
+        Measure::Curl { body, .. } => format!("radius of the circle {body} curls on, m"),
+        Measure::Float { body, .. } => {
+            format!("height of {body} from its launch, the one farthest from it, m")
+        }
         Measure::Apart { a, b, step } => {
             format!("distance between {a} and {b} after step {step}, m")
         }

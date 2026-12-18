@@ -71,7 +71,7 @@ impl Sweep {
 /// bodies, a character controller, (#251) a vehicle controller, (#2241) belts, a contact
 /// material's `tangent_speed`, (#2310) articulations, the joints of one tree placed from their
 /// own coordinates, (#1931) each closed force law by name, and (#4292) a stall motor's line.
-pub const CLAIMS: [&str; 12] = [
+pub const CLAIMS: [&str; 13] = [
     "ccd",
     "soft_bodies",
     "character_controller",
@@ -81,6 +81,7 @@ pub const CLAIMS: [&str; 12] = [
     "inverse_square",
     "magnetic",
     "lennard_jones",
+    "spin_lift",
     "breakables",
     "swing_cones",
     "stall_motors",
@@ -110,6 +111,8 @@ const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ),
     ("friction_static_launch", 60, "18.8% past its answer"),
     ("spin_long_axis", 480, "0.17% fast"),
+    ("curl", 60, "6.7% wide of its radius"),
+    ("float", 60, "1.18 m below its launch height"),
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
@@ -149,6 +152,7 @@ pub const RAPIER3D: Caps = Caps {
         "An inverse-square orbit of radius 2 m strays 1.3% from it at 60 Hz, past the kit's 1% (inverse_square_orbit).",
         "Static friction doesn't hold a block on a 30° slope at 60 Hz: at rest it slides 19.3 m in 5 s and 6.8 m in 3 s, and launched down it it travels 18.8% past its answer (friction_static_rest, friction_static_slope_30, friction_static_launch).",
         "A body spun about its long axis turns 0.17% fast at 480 Hz, past the kit's 0.1% (spin_long_axis).",
+        "A ball spun 2,880°/s turns at most about 45° a step at 60 Hz, so spin_lift's curl circles 6.7% wide of its radius and its float drops 1.18 m in 2 s, past the kit's 1% and 1 cm (curl, float).",
     ],
     rate_misses: RAPIER3D_RATE_MISSES,
     claims: &CLAIMS,
