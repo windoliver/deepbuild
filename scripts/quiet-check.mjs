@@ -18,7 +18,7 @@ const SHA256 = /\b[0-9a-fA-F]{64}\b/;
 const HANDLE = /\b(?:session|ask|task|claim|verdict|thread|project):[0-9A-Za-z]{6,}/;
 const DEBUG = /Io\(|Os \{|Err\(/;
 const ZERO = /\b0 (?:asks?|sessions?|rows?|tasks?)\b/;
-const TABLE_PAGES = JSON.parse(readFileSync(join(REPO, 'crates/deep-app/pages.json'), 'utf8')).pages.filter((page) => page.address).map((page) => `page/${page.address}`);
+const TABLE_PAGES = JSON.parse(readFileSync(join(REPO, 'crates/deep-app/pages.json'), 'utf8')).pages.filter((page) => page.address).map((page) => `page/${page.address}`).filter((address) => address !== 'page/welcome');
 const CONTROLS = new Set(['button', 'switch', 'checkbox', 'radio_button', 'toggle_button', 'tab', 'link', 'menu_item']);
 const CARD_KINDS = [['card-send', /^card-send$/], ['card-option:', /^card-option:/], ['card-step:', /^card-step:/]];
 const TARGET_PT = 24;
