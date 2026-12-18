@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/build.ts": [
+    {
+      "find": [
+        "const NOT_THE_PROJECTS = new Set<string>([ENGINE.cacheFolder, '.git']);"
+      ],
+      "wrong": [
+        "const NOT_THE_PROJECTS = new Set<string>(['.git']);"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:2ac8f229cf52a338d5f36441a5c3439dc338ad24ae61501ff3e413d7ba64dadd\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:d6fc7bc0a27db05aeff10e142bf2a60f7f6807be78486cfc3a16234b2872aaaf\","
+      ]
+    }
+  ]
+}

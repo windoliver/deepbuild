@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/uids.ts": [
+    {
+      "find": [
+        "  return [...declarations.values()].filter((held) => held.length > 1)"
+      ],
+      "wrong": [
+        "  return [...declarations.values()].filter((held) => held.length < 1)"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:2ac8f229cf52a338d5f36441a5c3439dc338ad24ae61501ff3e413d7ba64dadd\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:db1ebf3283be2d66cea535be13f62502419d3910df3a038038f80246e4e2dfc3\","
+      ]
+    }
+  ]
+}

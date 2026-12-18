@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/uids.ts": [
+    {
+      "find": [
+        "const textUid = (text: string): string | undefined => [...(FIRST_TAG.exec(text)?.[1] ?? '').matchAll(TAG_FIELD)].find(([, name]) => name === 'uid')?.[2];"
+      ],
+      "wrong": [
+        "const textUid = (text: string): string | undefined => /\\[ext_resource[^\\]]*\\buid=\"([^\"]*)\"/.exec(text)?.[1] ?? [...(FIRST_TAG.exec(text)?.[1] ?? '').matchAll(TAG_FIELD)].find(([, name]) => name === 'uid')?.[2];"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:2ac8f229cf52a338d5f36441a5c3439dc338ad24ae61501ff3e413d7ba64dadd\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:bc9407cd4bf2a17d2eee0870919cf630b8cdbb9fc2cc8374e0fd0f0366c45a44\","
+      ]
+    }
+  ]
+}

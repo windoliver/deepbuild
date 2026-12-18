@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/build.ts": [
+    {
+      "find": [
+        "      const errors = errorsIn(stderr).map((error) => {"
+      ],
+      "wrong": [
+        "      const errors = errorsIn('').map((error) => {"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:2ac8f229cf52a338d5f36441a5c3439dc338ad24ae61501ff3e413d7ba64dadd\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:e3dfb3a023d52f1f1886cdcf079a12220f2e8ddb9be064d9772c2d20d2095df3\","
+      ]
+    }
+  ]
+}
