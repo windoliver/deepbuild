@@ -1062,7 +1062,8 @@ impl<'a> Hub<'a> {
                     // #453: a check that measures reads the assets its items name, and only the
                     // proof surface plants its wrong program.
                     if let Some(map) = input.as_object_mut() {
-                        map.insert("assets".into(), self.assets_of(&checked.lowered));
+                        let from = r.check["from"].as_str();
+                        map.insert("assets".into(), self.assets_of(&checked.lowered, from));
                         map.insert("catalogs".into(), self.catalogs_of(&checked.lowered));
                         map.remove("planted");
                         if let Some(p) = &self.scenario.module_planted {
@@ -1351,7 +1352,7 @@ impl<'a> Hub<'a> {
 
     /// The bytes of every asset a lowered document's items name by hash that the evidence store
     /// holds, in base64 by hash (#453).
-    pub(crate) fn assets_of(&self, lowered: &Value) -> Value {
+    pub(crate) fn assets_of(&self, lowered: &Value, from: Option<&str>) -> Value {
         let mut out = Map::new();
         for item in lowered
             .get("items")
@@ -1376,7 +1377,7 @@ impl<'a> Hub<'a> {
                 }
             }
             // #194: a logic item's data assets, a catalog among them.
-            for sha in data_assets(item) {
+            for sha in data_assets(item).chain(from) {
                 if let Some(b) = crate::evidence::read(&self.scenario.evidence, sha) {
                     out.insert(sha.to_string(), json!(deep_canvas::base64::encode(&b)));
                 }
