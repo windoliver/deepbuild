@@ -39,6 +39,7 @@ deep-gpu = { path = "../deep-gpu" }
 deep-oracle = { path = "../deep-oracle" }
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-text = { path = "../deep-text" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }

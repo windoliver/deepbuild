@@ -1,0 +1,16 @@
+{
+  "packages/jobs/unwrap/check/charts.mjs": [
+    {
+      "find": [
+        "  const padding = params.padding;"
+      ],
+      "wrong": [
+        "  const padding = params.padding;",
+        "  const into = new Map();",
+        "  const top = (c) => (into.has(c) ? top(into.get(c)) : c);",
+        "  for (let i = 0; i < tri.length; i += 1) for (let j = i + 1; j < tri.length; j += 1) if (chart[i] >= 0 && chart[j] >= 0 && triangleDistance(tri[i], tri[j]) <= 1e-6) { const [a, b] = [top(chart[i]), top(chart[j])]; if (a !== b) into.set(Math.max(a, b), Math.min(a, b)); }",
+        "  chart.forEach((c, k) => { if (c >= 0) chart[k] = top(c); });"
+      ]
+    }
+  ]
+}

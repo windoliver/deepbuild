@@ -118,14 +118,14 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
     })
 }
 
-pub(crate) fn with_popup(
+pub(crate) fn with_popup_geo(
     first: impl IntoIterator<Item = deep_canvas::registry::Module>,
     then: impl IntoIterator<Item = deep_canvas::registry::Module>,
 ) -> impl Iterator<Item = deep_canvas::registry::Module> {
-    first
-        .into_iter()
-        .chain(then)
-        .chain([deep_canvas_popup::module::module()])
+    first.into_iter().chain(then).chain([
+        deep_canvas_popup::module::module(),
+        deep_canvas_geo::module::module(),
+    ])
 }
 
 const BUILD_OPS: [&str; 3] = ["scene3d.build", "scene3d.rebuild", "building.build"];
@@ -322,6 +322,14 @@ impl Hub<'_> {
                 .collect(),
         };
         if let Some(rows) = popup::rows(&doc, &ids, t) {
+            return rows;
+        }
+        let mapped = crate::spatial::regions::geometry_rows(&doc, &ids, || {
+            let (look, sealed) = (&self.look.light, &self.startup.sealed);
+            crate::scene3d::scene_at(&doc, t, look, sealed, planted.as_deref())
+                .map_err(|u| json!({"code": u.code, "path": u.path}))
+        });
+        if let Some(rows) = mapped {
             return rows;
         }
         if g.estimate_only {
