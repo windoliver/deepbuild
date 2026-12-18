@@ -156,13 +156,11 @@ export class Replicas {
     const play = replicaPlay(rest);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
-    const lease = typeof taken === 'string' ? undefined : await leaseInTurn(this.o.leases(), { holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive');
+    const lease = typeof taken === 'string' ? undefined : await leaseInTurn(this.o.leases(), { holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` });
     const slot = [...Array(this.slots.size + 1).keys()].find((i) => !this.slots.has(i))!;
     this.slots.add(slot);
     if ((this.o.plant === 'replica-index-seed' || this.o.plant === 'run-seeds-from-replica-index') && typeof play.seed === 'number') play.seed = play.seed + slot;
-    let gpu: string | undefined;
     try {
-      if (Array.isArray(play.frames) && play.frames.length > 0) gpu = await leaseInTurn(this.o.leases(), { holder: 'core' }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared');
       const out = join(this.o.folder, id);
       mkdirSync(out, { recursive: true });
       const replica = new Replica(out);
@@ -173,7 +171,6 @@ export class Replicas {
       }
     } finally {
       this.slots.delete(slot);
-      if (gpu) await this.o.leases().release(gpu, []);
       if (lease) await this.o.leases().release(lease, []);
     }
   }
