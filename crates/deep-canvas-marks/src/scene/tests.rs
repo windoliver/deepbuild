@@ -1,5 +1,7 @@
 use serde_json::json;
 
+mod item_scale;
+
 use super::*;
 
 #[test]
