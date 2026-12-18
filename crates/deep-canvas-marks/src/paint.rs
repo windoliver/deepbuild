@@ -21,7 +21,7 @@ use deep_canvas::color::{oklab_to_srgb, oklch_to_srgb, srgb_decode, srgb_encode}
 use deep_canvas::color::{srgb_to_oklab, srgb_to_oklch, Oklab, Srgb};
 use deep_canvas::ops;
 
-use crate::scene::{num, refuse, Palette, Refused, Rgb};
+use crate::scene::{num, refuse, Fill, Palette, Refused, Rgb};
 
 /// An sRGB-encoded color, 0..1 per channel.
 pub type Color = [f64; 3];
@@ -935,4 +935,20 @@ impl Shade {
         let a = ops::rad(self.light);
         [-offset * ops::cos(a), -offset * ops::sin(a)]
     }
+}
+
+pub(crate) fn along_alphas(color: Rgb, alphas: &[(f64, f64)]) -> Fill {
+    let Some((last, _)) = alphas.last() else {
+        return Fill::Solid(color);
+    };
+    let total = last.max(1e-12);
+    Fill::Ramp(Ramp {
+        geometry: Geometry::Along,
+        extend: Extend::Pad,
+        stops: alphas
+            .iter()
+            .map(|(s, a)| (s / total, unit(color), *a))
+            .collect(),
+        transform: IDENTITY,
+    })
 }

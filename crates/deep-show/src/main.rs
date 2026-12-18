@@ -1085,7 +1085,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p) || fields::pad::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p) || deep_canvas_input::ui::PLANTED.contains(p)
-                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
+                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p) || deep_scene3d_render::skins::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
@@ -1843,7 +1843,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
         });
         // Issue #308: controls and the input track's handling, with control@1.
         out.extend([input::module(), deep_canvas_export::module::module()]);
-        out.extend(geometry::with_popup(physics::module(), net::module()));
+        out.extend(geometry::with_popup_geo(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest

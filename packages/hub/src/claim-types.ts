@@ -17,6 +17,7 @@ export interface ClaimCheck {
   min_tests?: number;
   memory_mb?: number;
   timing?: boolean;
+  seeded?: true;
   document?: string;
   review?: true;
 }

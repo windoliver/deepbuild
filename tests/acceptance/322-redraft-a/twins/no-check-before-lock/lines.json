@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "      if (r.definition !== 'locked' && this.options.settings.plant === 'lock-before-any-check') return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), findings };"
+      ],
+      "wrong": [
+        "      if (r.definition !== 'locked') return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), findings };"
+      ]
+    }
+  ]
+}
