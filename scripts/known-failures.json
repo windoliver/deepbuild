@@ -616,55 +616,6 @@
       "redraft": "tests/acceptance/429-redraft2-classes/"
     },
     {
-      "id": "tests/acceptance/5416/ac1-bone-channels.test.ts › AC1 #5416 bone channels › AC1 #5416 bone channels a bone channel with blend add turns the spine by its value on top of the clip's pose, read through items/walker#spine/world within 1e-6 of an f64 reference at 20 sampled times; the twin that replaces instead fails naming walker#spine",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
-      "id": "tests/acceptance/5416/ac1-bone-channels.test.ts › AC1 #5416 bone channels › AC1 #5416 bone channels a bone channel with blend replace sets the spine's rotation to its value whatever the clip keys, read through items/walker#spine/world within 1e-6 of an f64 reference at 20 sampled times; the twin that adds instead fails naming walker#spine",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
-      "id": "tests/acceptance/5416/ac2-skin-pose.test.ts › AC2 #5416 skin pose › AC2 #5416 skin pose skin pose bind draws the item's bind pose at every sampled time while a placement plays its clip; the twin that ignores the pose fails naming skin pose bind",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
-      "id": "tests/acceptance/5416/ac2-skin-pose.test.ts › AC2 #5416 skin pose › AC2 #5416 skin pose skin pose clips draws the placement's clip at every sampled time; the twin that always draws the bind pose fails naming skin pose clips",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
-      "id": "tests/acceptance/5416/ac3-from-asset.test.ts › AC3 #5416 clip from another asset › AC3 #5416 clip from another asset a clip from_asset naming another asset with the same bone IDs and rest pose, its sibling legs swapped in the joint table, plays on the item as the target's own clip does: leg_l kicks and leg_r stays still, by ID, within 1e-6 of an f64 reference at 20 sampled times; the twin that maps joints by table position fails naming walker#leg_l and walker#leg_r",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
-      "id": "tests/acceptance/5416/ac3-from-asset.test.ts › AC3 #5416 clip from another asset › AC3 #5416 clip from another asset a clip from_asset naming an asset whose leg_l rest pose differs by 0.2 mm, its sibling legs swapped in the joint table, is refused skeleton_mismatch naming leg_l; the twins that skip the check or name the bone at the same table position fail",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
-      "id": "tests/acceptance/5416/ac4-bone-map.test.ts › AC4 #5416 bone_map names › AC4 #5416 bone_map names an asset carrying the bone_map job's humanoid profile takes hips, spine, head, upper_leg_l and upper_leg_r as its bone IDs, each read through items/walker#<id>/world within 1e-6 of an f64 reference while its clip plays at 20 sampled times; the twin that keeps node names fails naming walker#spine",
-      "note": "",
-      "reason": "retired by #5416's blind redraft tests/acceptance/5416-redraft-ids/: this first draft names each criterion as \"AC1 #5416 bone channels\" and so on, with no criterion ID, so proof can credit none of its tests (Mac trace i5416u at 0c7bf84a44: all four criteria open). The blind job redrafted the same tests, fixtures, expected values and twins with the literal IDs #5416.bc7082ca, .eaae834f, .c7520dc2 and .774517c0 in their titles; the Mac trace i5416v at 35df3efdf1 reads each criterion tested, passing and failing on a wrong program (7 of 7). This draft passes too; retiring it keeps one copy of each test.",
-      "approval": "#5416, asked by coord-test-runs in RESULT-READ i5416v (2026-12-15T11:41Z) for the landing PR; awaiting the owner's signed tag",
-      "redraft": "tests/acceptance/5416-redraft-ids/"
-    },
-    {
       "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a CC BY-SA asset, naming CC BY-SA",
       "note": "",
       "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
