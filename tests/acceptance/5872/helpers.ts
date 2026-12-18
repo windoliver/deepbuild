@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync
 import net from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
@@ -218,14 +219,25 @@ export async function freshHost(): Promise<FreshHost> {
   const h = { instance, name: `lima-${instance}.local`, config, block, tmp };
   const certs = await certificateOnHost(h);
   const host = { ...h, certs, listeners: [], boot: '' } as FreshHost;
-  for (const deadline = Date.now() + 120_000; (await connects(host.name, 22)) !== 'open';) {
-    if (Date.now() > deadline) throw Error(`BLOCKED: this Mac doesn't reach ${host.name} at port 22 by its public name within 2 minutes`);
-  }
+  if (!(await answersByName(host.name))) throw Error(`BLOCKED: no mDNS answer names ${host.name} on this Mac within 2 minutes`);
+  const reached = await connects(host.name, 22);
+  if (reached !== 'open') throw Error(`BLOCKED: this Mac reaches ${host.name} at port 22 by its public name as ${reached}, not open`);
   host.listeners = await listenersBeyondLocalhost(host);
   host.boot = await bootOf(host);
   return host;
 }
 
+function answersByName(name: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn('dns-sd', ['-G', 'v4', name], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 120_000, killSignal: 'SIGKILL' });
+    own(child);
+    createInterface({ input: child.stdout! }).on('line', (line) => {
+      if (/\bAdd\b/.test(line) && line.includes(name)) { resolve(true); child.kill('SIGKILL'); }
+    });
+    child.once('error', () => resolve(false));
+    child.once('exit', () => resolve(false));
+  });
+}
 export function connects(name: string, port: number, timeoutMs = 5000): Promise<'open' | 'refused' | string> {
   return new Promise((resolve) => {
     const socket = net.connect({ host: name, port, timeout: timeoutMs });
