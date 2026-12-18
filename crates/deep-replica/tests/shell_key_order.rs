@@ -72,10 +72,8 @@ fn shell_written(reversed: bool) -> Value {
 }
 
 fn steps_played(document: Value, moves: &Value) -> Vec<Value> {
-    let out = std::env::temp_dir().join(format!(
-        "deep-drive-shell-key-order-{}",
-        std::process::id()
-    ));
+    let out =
+        std::env::temp_dir().join(format!("deep-drive-shell-key-order-{}", std::process::id()));
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-drive"))
         .arg("--out")
         .arg(&out)
@@ -98,7 +96,10 @@ fn steps_played(document: Value, moves: &Value) -> Vec<Value> {
     let _ = child.kill();
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&out);
-    let steps = reply["shell"]["steps"].as_array().cloned().unwrap_or_default();
+    let steps = reply["shell"]["steps"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     assert_eq!(
         steps.last().map(|r| r["screen"].clone()),
         Some(json!("options")),
@@ -109,7 +110,8 @@ fn steps_played(document: Value, moves: &Value) -> Vec<Value> {
 
 #[test]
 fn screens_and_settings_written_in_another_key_order_play_to_the_same_hash_at_every_step() {
-    let moves = json!([{"activate": "about_button"}, {"back": true}, {"activate": "options_button"}]);
+    let moves =
+        json!([{"activate": "about_button"}, {"back": true}, {"activate": "options_button"}]);
     let (as_written, reordered) = (
         steps_played(shell_written(false), &moves),
         steps_played(shell_written(true), &moves),
