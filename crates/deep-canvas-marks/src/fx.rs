@@ -807,6 +807,31 @@ impl Part {
 }
 
 impl Fx {
+    pub(crate) fn enlarged(mut self, by: f64) -> Fx {
+        let grow = |lengths: &mut [&mut f64]| lengths.iter_mut().for_each(|v| **v *= by);
+        if let Some(d) = &mut self.drop {
+            let [x, y] = &mut d.offset;
+            grow(&mut [x, y, &mut d.blur]);
+        }
+        if let Some(s) = &mut self.inner {
+            grow(&mut [&mut s.offset, &mut s.blur]);
+        }
+        if let Some(g) = &mut self.glow {
+            grow(&mut [&mut g.size]);
+        }
+        if let Some(b) = &mut self.bevel {
+            grow(&mut [&mut b.size, &mut b.soften]);
+        }
+        if let Some(s) = &mut self.satin {
+            grow(&mut [&mut s.offset, &mut s.size]);
+        }
+        for h in &mut self.halos {
+            let [x, y] = &mut h.offset;
+            grow(&mut [x, y, &mut h.width, &mut h.blur]);
+        }
+        self
+    }
+
     /// Every part, in draw order: under the item's own marks first, then over them.
     pub fn parts(&self) -> Vec<Part> {
         let mut out = Vec::new();

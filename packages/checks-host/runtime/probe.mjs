@@ -200,4 +200,5 @@ function machine() {
 
 if (kind === 'setting') setting();
 else if (kind === 'machine') machine();
+else if (kind === 'relay') await (await import('./relay.mjs')).relay({ spec, onHost, at, done, crash, failures, readout });
 else crash(`no host check kind ${kind}`);

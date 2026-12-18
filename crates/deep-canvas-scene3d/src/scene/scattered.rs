@@ -835,6 +835,7 @@ pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
 pub(super) fn asset_scene(
     read: Assets<'_>,
     (id, params, item): (&str, &Value, &Value),
+    listed: Option<&Value>,
     model: &Affine3,
     look: &Look3,
     (program, t): (&Program, i64),
@@ -876,12 +877,25 @@ pub(super) fn asset_scene(
     };
     let mut posed = match skinned {
         Some(_) => None,
-        None => {
-            crate::skinning::posed(read, sha, id, model, (program, t)).map_err(|p| Refused {
-                code: crate::gltf::code(&p),
-                path: format!("items/{id}/params/sha256"),
-            })?
-        }
+        None => crate::skinning::posed(read, (sha, listed, params), id, model, (program, t))
+            .map_err(|p| match p.split_once(": ") {
+                Some(("skeleton_mismatch", bone)) => Refused {
+                    code: "skeleton_mismatch",
+                    path: format!("items/{id}#{bone}"),
+                },
+                Some(("ref_unresolved", bone)) => Refused {
+                    code: "ref_unresolved",
+                    path: format!("items/{id}#{bone}"),
+                },
+                _ if p == "skin/pose" => Refused {
+                    code: "out_of_range",
+                    path: format!("items/{id}/params/skin/pose"),
+                },
+                _ => Refused {
+                    code: crate::gltf::code(&p),
+                    path: format!("items/{id}/params/sha256"),
+                },
+            })?,
     };
     if let Some(ps) = posed.as_mut().filter(|ps| !ps.pointed.is_empty()) {
         ps.materials = (imported.materials.iter().enumerate())

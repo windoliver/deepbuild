@@ -16349,6 +16349,39 @@ deep_contracts::record!(StartApprovalV2 {
 } {}}
 
 deep_contracts::hub! {{
+deep_contracts::record!(StartApprovalV3Data {
+    pub ask: String => req, RULE_115;
+    pub repo: String => req, RULE_6;
+    pub issues: Vec<i64> => req, RULE_356;
+    pub rule: Option<StartApprovalV2DataRule> => req;
+    pub agents: Vec<String> => req, RULE_120;
+    pub homes: std::collections::BTreeMap<String, String> => req, RULE_355;
+    pub modes: std::collections::BTreeMap<String, String> => req, RULE_355;
+    pub at_once: i64 => req, RULE_290;
+    pub plan_share: f64 => req, RULE_308;
+    pub until: Option<i64> => req, RULE_93;
+    pub check_wait_ms: i64 => req, RULE_4;
+    pub hosts: Vec<String> => req, RULE_13;
+    pub sandbox: std::collections::BTreeMap<String, StartApprovalDataSandboxValue> => req, RULE_72;
+} [req agents, req ask, req at_once, req check_wait_ms, req homes, req hosts, req issues, req modes, req plan_share, req repo, req rule, req sandbox, req until]);
+
+deep_contracts::record!(StartApprovalV3 {
+    pub v: AgentStopV3V => req;
+    pub id: String => req, RULE_0;
+    pub kind: StartApprovalKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: StartApprovalV3Data => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
 pub struct StartPausedKind;
 
@@ -20188,6 +20221,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "staged.undone@1" => deep_contracts::hub!({deep_contracts::encode::<StagedUndone>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "start.approval@1" => deep_contracts::hub!({deep_contracts::encode::<StartApproval>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "start.approval@2" => deep_contracts::hub!({deep_contracts::encode::<StartApprovalV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "start.approval@3" => deep_contracts::hub!({deep_contracts::encode::<StartApprovalV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "start.paused@1" => deep_contracts::hub!({deep_contracts::encode::<StartPaused>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "start.refused@1" => deep_contracts::hub!({deep_contracts::encode::<StartRefused>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "start.session@1" => deep_contracts::hub!({deep_contracts::encode::<StartSession>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts deep hub run from packages/cli/dist and fires target/debug/deep-hook as a session's hooks, with a hub of its own under a HOME of its own, so a suite beside it would share the machine's cores the hook's 50 ms hand-off needs", "slow": ["closes.test.ts", "coverage.test.ts"] }

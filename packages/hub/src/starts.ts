@@ -22,6 +22,7 @@ import { registry } from './hookmap.js';
 import { refusal, Refused, ulid, type Plant } from './wire.js';
 import { repoOf } from './paths.js';
 import { ROLES, type Rule } from './work-rule.js';
+import { CHECK_WAIT_MS, minutes } from './check-queue.js';
 
 type Obj = Record<string, unknown>;
 const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
@@ -41,7 +42,7 @@ const NONE: Sandbox = { sandboxed: false, walls: { writes: false, credentials: f
  * A run you approved, as `start.approval` records it, and the ask whose yes makes it count. A standing run's (#1335)
  * names a rule instead of a set: an issue joins it once the run found it meets the rule and is ready.
  */
-interface Approval { ask: string; at: number; repo: string; issues: number[]; rule?: Rule | null; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; hosts: string[] }
+interface Approval { ask: string; at: number; repo: string; issues: number[]; rule?: Rule | null; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; hosts: string[] }
 /** A start the hub made: its approval, its agent's process, the session its first hook named, and its sandbox. */
 interface Started { run: string; ask: string; agent: string; pid?: number; dir?: string; session?: string; sandbox: Sandbox; ended: boolean; timer?: NodeJS.Timeout; worktree?: string; token?: string; model?: string; adopted?: number }
 /** What a commit on a session's branch writes outside its worktree, and the rest of the repo's git folder it may not (#1666). */
@@ -213,7 +214,7 @@ export class Starts {
     const agent = await this.o.agentAbove(caller.peer);
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
     const { bounds, sandbox, versions } = await this.drafted(params);
-    const { repo, issues, rule, agents, homes, modes, at_once, plan_share, until, hosts } = bounds;
+    const { repo, issues, rule, agents, homes, modes, at_once, plan_share, until, check_wait_ms, hosts } = bounds;
     const now = this.o.now();
     const which = rule ? `for each issue that meets the rule "${rule.words}" as the forge holds it, read from structure alone: ${ruleSaid(rule)}` : `for issue${issues.length === 1 ? '' : 's'} ${issues.join(', ')}`;
     const key = sha256Hex(canonicalize({ start: bounds } as unknown as JsonValue));
@@ -235,6 +236,7 @@ export class Starts {
       ...(rule ? [`An issue joins only once it has acceptance criteria, a design link that resolves and dependencies that read; one that doesn't is named on the run's page. It runs until you pause it, or until ${IN_A_ROW_WORDS} pause it with one ask, and says each week what it landed, left and spent.`] : []),
       `${agents.map((a) => `${modeWords(a)}, in ${homes[a] ?? String(this.launchOf(a)!.defaultHome)}`).join('; ')}.`,
       `At most ${String(at_once)} at once, up to ${plan_share}% of each plan window${until !== null ? `, until ${new Date(until as number).toISOString()}` : ', with no end'}.`,
+      ...(check_wait_ms !== undefined ? [`No new attempt starts while a claim has waited more than ${minutes(check_wait_ms)} for its checks.`] : []),
       `Each in its own worktree from the default branch; commands reach ${hosts.length ? hosts.join(', ') : 'no host'} beside the agent's own API. ${agents.map(held).join('. ')}.`,
       // A work run (#1332) lands what it works: each session's push and PR are part of what you approve.
       ...(params.lands === true ? ['Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS.'] : []),
@@ -250,12 +252,12 @@ export class Starts {
       steps: [{ does: `Start ${agents.join(' or ')} sessions on ${basename(repo)} ${which}, each in its own worktree`.slice(0, 2000), changes: [`worktrees of ${repo}`, `plan usage, up to ${plan_share}%`], undo: null, public: false, cost: 0 }],
       diff: key,
     });
-    await this.o.appendCore('start.approval', { ask, ...bounds, sandbox }, { subject: ask, ...(rule ? { v: 2 } : {}) });
+    await this.recordApproval(ask, bounds, sandbox);
     return { ask };
   }
 
   /** A run's bounds from its params, refused where one is out of range, with what each agent's own sandbox holds at the version installed now. */
-  private async drafted(params: Obj): Promise<{ bounds: { repo: string; issues: number[]; rule?: Rule; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; hosts: string[] }; sandbox: Record<string, Sandbox>; versions: Record<string, string> }> {
+  private async drafted(params: Obj): Promise<{ bounds: { repo: string; issues: number[]; rule?: Rule; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; hosts: string[] }; sandbox: Record<string, Sandbox>; versions: Record<string, string> }> {
     const repo = await this.repoOf(params.repo);
     const list = (v: unknown, at: string): string[] => {
       if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string' && x)) throw new Refused(refusal('type', at, `Give ${at.slice(8)} as a list of names.`, v));
@@ -283,7 +285,7 @@ export class Starts {
     if (until !== null && (!Number.isSafeInteger(until) || (until as number) <= this.o.now())) throw new Refused(refusal('type', '/params/until', 'Give its end as a time still to come.', until));
     const hosts = params.hosts === undefined ? [] : list(params.hosts, '/params/hosts');
     if (rule && until !== null) throw new Refused(refusal('type', '/params/until', 'A standing run has no end date: it runs until you pause it or its breaker trips.', until));
-    const bounds = { repo, issues, ...(rule ? { rule } : {}), agents, homes, modes, at_once: at_once as number, plan_share, until: until as number | null, hosts };
+    const bounds = { repo, issues, ...(rule ? { rule } : {}), agents, homes, modes, at_once: at_once as number, plan_share, until: until as number | null, ...(params.lands !== undefined ? { check_wait_ms: (params.check_wait_ms as number | undefined) ?? CHECK_WAIT_MS } : {}), hosts };
     // What each agent's own sandbox holds at the version installed now, so the ask shows it.
     const sandbox: Record<string, Sandbox> = {};
     const versions: Record<string, string> = {};
@@ -297,7 +299,11 @@ export class Starts {
   /** A run your yes on another card already approved (#1342's brief): its bounds recorded under that card's ask, with no ask of its own. */
   async approved(ask: string, params: Obj): Promise<void> {
     const { bounds, sandbox } = await this.drafted(params);
-    await this.o.appendCore('start.approval', { ask, ...bounds, sandbox }, { subject: ask, ...(bounds.rule ? { v: 2 } : {}) });
+    await this.recordApproval(ask, bounds, sandbox);
+  }
+  private recordApproval(ask: string, bounds: Awaited<ReturnType<Starts['drafted']>>['bounds'], sandbox: Record<string, Sandbox>): Promise<void> {
+    const worked = bounds.check_wait_ms !== undefined;
+    return this.o.appendCore('start.approval', { ask, ...bounds, ...(worked ? { rule: bounds.rule ?? null } : {}), sandbox }, { subject: ask, ...(worked ? { v: 3 } : bounds.rule ? { v: 2 } : {}) });
   }
 
   /** The approvals on the record for a repo, newest first: each `start.approval` whose ask you answered yes on the trusted path. */
