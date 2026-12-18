@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "        check: test ?? null, on_base: 'fails', asserts: [], depth: depthOf(text), oracle: 'code', near_misses: [],"
+      ],
+      "wrong": [
+        "        check: null, on_base: 'fails', asserts: [], depth: depthOf(text), oracle: 'code', near_misses: [],"
+      ]
+    }
+  ]
+}

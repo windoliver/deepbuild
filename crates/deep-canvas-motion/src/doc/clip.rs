@@ -10,4 +10,5 @@ pub struct Clip {
     pub span: i64,
     pub channels: Vec<Channel>,
     pub asset: Option<(String, String)>,
+    pub sha: Option<String>,
 }

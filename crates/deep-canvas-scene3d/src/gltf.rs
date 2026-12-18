@@ -25,6 +25,7 @@ mod walk;
 
 use accessor::{accessor_in, fixed, index_rows, numbers_in, Rows};
 pub use operator::lobe_operator;
+pub(crate) use probe::planted;
 pub use probe::{held, import_ids, plant, probe, Held, Refusal, IMPORTER, PLANTED};
 use walk::import_from;
 
