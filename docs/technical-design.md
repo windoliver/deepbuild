@@ -1761,7 +1761,7 @@ A canvas module (see [Canvas modules](#canvas-modules)).
 **What it is, and its shape:**
 
 - **Joints:** fixed, ball, hinge, slider, distance with a spring (in hertz, with a damping ratio), rope, gear, rack and pinion, pulley, and path. Gear, rack and pinion and pulley also work in dynamic mode, as a coupling inside one articulation; path works in kinematic mode only. Each joint can have limits, a motor and a break threshold. A fixed, ball, hinge or slider joint can be `articulated`: the backend places its second body from the joint's own coordinates, so the joints of one tree hold as one articulation and never open, whatever the masses they carry; a loop is closed by a joint left separate.
-- **Forces:** wind, drag, a spring to a point, buoyancy, and three closed laws: an inverse square about a point, a magnetic turn that never changes a speed, and a Lennard-Jones pair. Each is computed once per step and held over the substeps, so a world holding the inverse square or the pair runs at one substep.
+- **Forces:** wind, drag, a spring to a point, buoyancy, and four closed laws: an inverse square about a point, a magnetic turn that never changes a speed, a Lennard-Jones pair, and a spin lift that turns a sphere's velocity about its own spin. Each is computed once per step and held over the substeps, so a world holding the inverse square or the pair runs at one substep.
 
 **It can never:** Hide a broken joint: a break is an event
 
