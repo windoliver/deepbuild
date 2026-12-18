@@ -43,8 +43,9 @@ import type { Runner } from '@deepbuild/runner';
 import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
+import { refuseUnapproved } from './approval.js';
 import { packageDigest } from './digest.js';
-import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, mislisted, playInput, runningOf, runSeed, startedAt, unplayed, type Running } from './plays.js';
+import { BAND_LAST_LOOK, banded, botOf, canonical, feelProbe, holdToInput, mislisted, playInput, Plays, runningOf, runSeed, startedAt, unplayed } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing, type JobToolsOptions } from './jobs.js';
 import { Models, type ModelReach } from './models.js';
@@ -80,7 +81,7 @@ import type { ProjectTrust } from './trust.js';
 import { frozen } from './frozen.js';
 import { turnOff, turnOn, type RouteHost } from './routes.js';
 import type { ActionCall, ActionListing, ActionResult, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
-export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
+export type { ActionCall, ActionListing, ActionResult, ActionTarget, Approval, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
 
 /** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
 export interface ReleaseEntry { id: string; version: string; digest: string }
@@ -226,13 +227,12 @@ const granted = (m: Manifest, needs: string): boolean => (needs === 'notices' ? 
 class Host implements ExtensionHost {
   private readonly entries: Record<string, Entry>;
   private readonly results: Record<string, Conformance>;
-  /** The publisher key trusted for each package ID: its first signed install's, or one you trusted since. */
   private keys: Record<string, string>;
   private readonly exts = new Map<string, Ext>();
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
   private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
-  /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
-  private readonly plays = new Map<Ext, Running>();
+  /** Each running check's input and the plays its `deep.canvas.play` calls made, by its run, one such run at a time (#184). */
+  private readonly plays = new Plays<Ext>();
   /** The packages you approved run-as-you for, by ID. */
   private runAsYou: Record<string, boolean>;
   private readonly terminals: Terminals;
@@ -502,7 +502,6 @@ class Host implements ExtensionHost {
     try {
       cpSync(from.from, folder, { recursive: true });
       const hosts = from.grant?.hosts?.map((h) => ({ host: h.host, quota: { calls: h.quota.calls, per_ms: h.quota.per_ms } }));
-      if (from.digest !== undefined && packageDigest(folder) !== from.digest) throw Error(`${id} changed since you confirmed it: its copy's digest isn't ${from.digest}`);
       entry = {
         id, version, folder, digest: this.options.plant === 'trusts-envelope-digest' ? manifest.digest! : packageDigest(folder), builtBy: from.builtBy, project, kits: [],
         grant: {
@@ -512,6 +511,7 @@ class Host implements ExtensionHost {
         },
         holds: [...(manifest.checks ?? [])],
       };
+      refuseUnapproved(from, manifest, manifestOf(folder), entry, this.entries, this.options.release);
       // Each slot's kit runs on what it registers first: a FAIL refuses the install, and what was installed stays (#349).
       entry.kits = await this.installKits(entry, manifest as Manifest);
       // Its job kinds and tools, read from its code, each tool qualified on its kind's fixtures and its build held (#1922).
@@ -546,8 +546,7 @@ class Host implements ExtensionHost {
         }
       }
     }
-    // A signed package's key is trusted on first use.
-    if (manifest.publisher_key !== undefined && this.keys[id] === undefined) {
+    if (manifest.publisher_key !== undefined && from.approval && this.keys[id] === undefined) {
       this.keys = { ...this.keys, [id]: manifest.publisher_key };
       this.save('keys.json', this.keys);
     }
@@ -722,9 +721,9 @@ class Host implements ExtensionHost {
       const signed = key && /^[0-9a-f]{128}$/.test(m.signature ?? '') && verifySignature(null, envelope, key, Buffer.from(m.signature!, 'hex'));
       if (!signed) throw Error(`${id}'s signature doesn't verify with the publisher key its envelope names, ${String(m.publisher_key)}, so it isn't installed`);
     }
-    const trusted = this.keys[id];
+    const trusted = this.keys[id] ?? (this.entries[id] && this.manifestAt(this.entries[id].folder).publisher_key);
     if (trusted !== undefined && m.publisher_key !== trusted) {
-      throw Error(`${id}@${m.version} is signed by ${m.publisher_key ?? 'no key'}, not ${trusted}, the key trusted for ${id}; trust the new key on the trusted path (deep install --trust-key) to install it`);
+      throw Error(`${id}@${m.version} is signed by ${m.publisher_key ?? 'no key'}, not ${trusted}, the key ${id} is held to; trust the new key on the trusted path (deep install --trust-key) to install it`);
     }
     const replaces = m.replaces ?? [];
     for (const piece of RING) if (replaces.includes(piece)) throw Error(`${id} declares it replaces ${piece}, a piece of the trusted ring, which no package replaces`);
@@ -1737,16 +1736,16 @@ class Host implements ExtensionHost {
         const at = typeof target === 'string' ? target.lastIndexOf('@') : -1;
         const rev = at > 0 ? Number((target as string).slice(at + 1)) : NaN;
         if (typeof target !== 'string' || !Number.isSafeInteger(rev) || rev < 0) throw Error('deep.canvas.play takes "<doc>@<rev>" first');
-        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at))) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
+        const running = this.plays.of(given, ext);
+        if (!(ext.entry.grant.docs ?? []).includes(target.slice(0, at)) && running?.input?.piece !== target) throw Error(`deep.canvas.play: ${id}'s grant doesn't name the piece ${target}`);
         const r = (isPlain(run) ? run : {}) as Record<string, unknown>;
-        const running = this.plays.get(ext);
         const input = running?.input;
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
         const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded(input) ? BAND_LAST_LOOK : 1);
-        const given = running.heldOut?.includes(seed as number) || typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
-        if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
+        const listed = running.heldOut?.includes(seed as number) || typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
+        if (!listed && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
         if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
         // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
@@ -2874,7 +2873,7 @@ class Host implements ExtensionHost {
     try {
       this.canvasKeys.set(scope, { ext, keys: [] });
       const running = runningOf(kind, playInput(spec as CheckSpec & { play?: unknown }), ctx.held_out);
-      this.plays.set(ext, running);
+      await this.plays.begin(scope, { ext, ...running });
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec: outputsRead(spec, ext.checkOutputs.get(kind)), ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');
@@ -2894,7 +2893,7 @@ class Host implements ExtensionHost {
       throw e;
     } finally {
       this.canvasKeys.delete(scope);
-      this.plays.delete(ext);
+      this.plays.end(scope);
     }
   }
   async deliver(events: Event[]): Promise<void> {

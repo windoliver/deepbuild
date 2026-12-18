@@ -1,4 +1,4 @@
-# 0105: held-out seeds
+# 0106: held-out seeds
 
 Decisions in `packages/checks/playtest`, `packages/extension-host/src/plays.ts`, `packages/hub/src/variants.ts`, `stop-judging.ts` and `core.ts`, from #5909.
 

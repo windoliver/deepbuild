@@ -92,6 +92,14 @@ impl Hub<'_> {
         }
     }
 
+    pub(crate) fn session_look_kept(&self, doc: &Value) -> Option<String> {
+        if doc.pointer("/look/asset").is_some() {
+            return None;
+        }
+        let def = serde_json::to_vec(self.look_def.as_ref()?).ok()?;
+        crate::evidence::put(&self.scenario.evidence, &def).ok()
+    }
+
     pub(crate) fn own_look(&self, doc: &Value, in_held: &str) -> Option<(Look, Option<Value>)> {
         if self.scenario.module_planted.as_deref() == Some(in_held) {
             return None;

@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::check::{costs::CostCache, strings_in};
-use super::member;
+use super::{kind_text, member};
+use crate::kinds::parse_kind;
+use crate::registry::Sealed;
 
 #[derive(Clone, Debug, Default)]
 pub struct Referrers {
@@ -51,4 +53,28 @@ impl Referrers {
             }
         }
     }
+}
+
+pub(super) fn together(
+    items: &Map<String, Value>,
+    changed: &BTreeSet<String>,
+    sealed: &Sealed,
+) -> BTreeSet<String> {
+    let mut out = changed.clone();
+    for kinds in sealed.modules.iter().map(|m| &m.shapes.rule_reads.together) {
+        let read = |item: &Value| {
+            kind_text(item)
+                .and_then(parse_kind)
+                .is_some_and(|(full, _)| kinds.contains(&full))
+        };
+        if !kinds.is_empty() && changed.iter().any(|id| items.get(id).is_none_or(read)) {
+            out.extend(
+                items
+                    .iter()
+                    .filter(|(_, item)| read(item))
+                    .map(|(id, _)| id.clone()),
+            );
+        }
+    }
+    out
 }

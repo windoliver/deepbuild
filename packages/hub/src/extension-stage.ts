@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { PlanInput } from '@deepbuild/asks';
 import { canonicalize, sha256Hex } from '@deepbuild/contracts';
-import { packageDigest, type ExtensionHost, type Installed } from '@deepbuild/extension-host';
+import { approvalOf, packageDigest, type Approval, type ExtensionHost, type Installed } from '@deepbuild/extension-host';
 import { DAY, type Obj } from './hub-shared.js';
 import { refuse, ulid } from './wire.js';
 
@@ -12,7 +12,7 @@ const ANSWER_MS = 10_000;
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const why = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-interface Staged { stage: string; id: string; version: string; folder: string; digest: string; builtBy: string; ask: string | null }
+interface Staged { stage: string; id: string; version: string; folder: string; digest: string; builtBy: string; approval: Approval; ask: string | null }
 interface ExtensionStagesOptions {
   dir(): string;
   now(): number;
@@ -51,8 +51,10 @@ export class ExtensionStages {
       rmSync(folder, { recursive: true, force: true });
       throw refuse('changed', '/params/digest', `${manifest.id}@${manifest.version}'s files' digest is ${copied}, not ${String(digest)}: it changed since it was built, so nothing is staged.`, digest);
     }
-    this.staged.set(stage, { stage, id: manifest.id, version: manifest.version, folder, digest: copied, builtBy, ask: null });
-    return { stage, id: manifest.id, version: manifest.version, digest: copied };
+    const approval = approvalOf(manifestAt(folder), copied);
+    const { id, version } = approval;
+    this.staged.set(stage, { stage, id, version, folder, digest: copied, builtBy, approval, ask: null });
+    return { stage, id, version, digest: copied };
   }
 
   async verify(params: Obj): Promise<Obj> {
@@ -62,7 +64,7 @@ export class ExtensionStages {
     let reasons: string[];
     try {
       host = await this.o.scratch(home);
-      const pkg = await host.install({ from: s.folder, builtBy: s.builtBy, digest: s.digest });
+      const pkg = await host.install({ from: s.folder, builtBy: s.builtBy, approval: s.approval });
       ({ reasons } = await host.check(pkg));
     } catch (error) {
       reasons = [why(error)];
@@ -89,7 +91,7 @@ export class ExtensionStages {
     this.staged.delete(s.stage);
     let pkg: Installed;
     try {
-      pkg = await host.install({ from: s.folder, builtBy: s.builtBy, digest: s.digest });
+      pkg = await host.install({ from: s.folder, builtBy: s.builtBy, approval: s.approval });
     } finally {
       rmSync(s.folder, { recursive: true, force: true });
     }
@@ -130,11 +132,9 @@ export class ExtensionStages {
   }
 
   private raise(s: Staged): Promise<string> {
-    const manifest = manifestAt(s.folder);
-    const words = Array.isArray(manifest.access?.words) ? manifest.access.words.map(String) : [];
-    const replaces = Array.isArray(manifest.replaces) ? manifest.replaces.map(String) : [];
-    const key = sha256Hex(canonicalize({ id: s.id, version: s.version, digest: s.digest }));
-    const question = `Turn on ${s.id}@${s.version}, which ${s.builtBy} built (${s.digest})? It passed its sandbox conformance; its access is ${words.length ? words.join(', ') : 'none'}, and it replaces ${replaces.length ? replaces.join(', ') : 'nothing'}.`;
+    const { access, replaces, publisher_key } = s.approval;
+    const key = sha256Hex(canonicalize({ ...s.approval }));
+    const question = `Turn on ${s.id}@${s.version}, which ${s.builtBy} built (${s.digest})? It passed its sandbox conformance; its access is ${access.length ? access.join(', ') : 'none'}, and it replaces ${replaces.length ? replaces.join(', ') : 'nothing'}.${publisher_key ? ` It's signed by ${publisher_key}, the key its updates are held to.` : ''}`;
     return this.o.raise('extension.activate', {
       kind: 'authority', may_answer: 'trusted_path', question,
       options: [{ id: 'approve', label: `Turn on ${s.id}@${s.version}`, decision: 'allow' }, { id: 'decline', label: 'Keep it off', decision: 'deny' }],
@@ -166,7 +166,7 @@ export class ExtensionStages {
   }
 }
 
-function manifestAt(folder: string): { id?: unknown; version?: unknown; access?: { words?: unknown[] }; replaces?: unknown[] } {
+function manifestAt(folder: string): { id?: unknown; version?: unknown; access?: { words?: unknown }; replaces?: unknown; publisher_key?: unknown } {
   try {
     return JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as ReturnType<typeof manifestAt>;
   } catch (error) {

@@ -79,6 +79,7 @@ pub mod notice;
 pub mod notify;
 pub mod open;
 pub mod opened;
+mod pages;
 #[cfg(feature = "panel-check")]
 pub mod panel_check;
 #[cfg(feature = "panel-check")]

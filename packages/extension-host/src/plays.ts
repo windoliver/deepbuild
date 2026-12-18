@@ -15,6 +15,29 @@ interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; held_out?
  * run gave it to start from, none for a play from step 0, with the step it started at, its first checkpoint's.
  */
 export interface Played { seed: number; bot: unknown; track: string; values: boolean; off?: number; from: string | undefined; first: number }
+interface PlayingRun<E> extends Running { ext: E }
+export class Plays<E> {
+  private readonly runs = new Map<string, PlayingRun<E> & { ended: () => void }>();
+  private last: Promise<void> = Promise.resolve();
+
+  async begin(scope: string, run: PlayingRun<E>): Promise<void> {
+    if (!run.input) return;
+    const before = this.last;
+    let ended = (): void => undefined;
+    this.last = new Promise((done) => { ended = done; });
+    await before;
+    this.runs.set(scope, { ...run, ended });
+  }
+
+  of(scope: string | undefined, ext: E): PlayingRun<E> | undefined {
+    return scope === undefined ? [...this.runs.values()].find((r) => r.ext === ext) : this.runs.get(scope);
+  }
+
+  end(scope: string): void {
+    this.runs.get(scope)?.ended();
+    this.runs.delete(scope);
+  }
+}
 /**
  * #832: what a catalog.dominance check's plays may take: the named playtest's input with its pairs' seeds in place of
  * its runs, its first bot alone, and an `off` on the input's catalog and table, a row of those its carried record names.

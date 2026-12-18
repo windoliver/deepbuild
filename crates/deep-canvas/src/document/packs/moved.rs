@@ -28,22 +28,45 @@ fn removal<'a>(kind: &str, resolved: &Resolved<'a>) -> Option<(&'a Pack, &'a str
     Some((pack, pack.removed.get(kind)?.as_str()))
 }
 
-/// Whether the version of `kind`'s pack the document resolves removed it: its items are named by
-/// [`removals`], and the check reads nothing of them past their kind.
+/// Whether the version of `kind`'s pack the document resolves removed it, or holds it only at a
+/// lower major: [`removals`] names its items, and the check reads nothing of them past their kind.
 pub fn removed(kind: &str, resolved: &Resolved) -> bool {
-    removal(kind, resolved).is_some()
+    removal(kind, resolved).is_some() || newer(kind, resolved).is_some()
+}
+
+fn newer<'a>(kind: &str, resolved: &Resolved<'a>) -> Option<(&'a Pack, u64)> {
+    let (family, full, major) = split(kind)?;
+    let pack: &'a Pack = *resolved.by_name.get(family)?;
+    let held = kinds(pack)
+        .filter_map(|k| split(&k).filter(|(_, f, _)| *f == full).map(|(_, _, m)| m))
+        .max()?;
+    (held < major).then_some((pack, held))
 }
 
 /// The load's refusal of the instances of each kind the version their document names removed:
 /// one `unknown_kind` error per kind, naming its items, the version and the reason, with a fix
-/// that names each item. The items stay as written; a document still opens under the version it
-/// named before.
+/// that names each item; and of each instance at a major above the version's, `kind_too_new`.
+/// The items stay as written; a document still opens under the version it named before.
 pub fn removals(items: &Map<String, Value>, resolved: &Resolved) -> Vec<Issue> {
     let mut found: BTreeMap<&str, (&Pack, &str, Vec<String>)> = BTreeMap::new();
+    let mut issues = Vec::new();
     for (id, item) in items {
         let Some(kind) = crate::document::kind_text(item) else {
             continue;
         };
+        if let Some((pack, held)) = newer(kind, resolved) {
+            let what = format!(
+                "{kind} is above major {held}, the highest pack `{}` holds",
+                pack.id.text()
+            );
+            issues.push(Issue::error(
+                "kind_too_new",
+                id,
+                format!("items/{id}/kind"),
+                json!(kind),
+                &what,
+            ));
+        }
         if let Some((pack, why)) = removal(kind, resolved) {
             found
                 .entry(kind)
@@ -52,7 +75,6 @@ pub fn removals(items: &Map<String, Value>, resolved: &Resolved) -> Vec<Issue> {
                 .push(id.clone());
         }
     }
-    let mut issues = Vec::new();
     for (kind, (pack, why, ids)) in found {
         let version = pack.id.text();
         let named = match ids.split_last() {

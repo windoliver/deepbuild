@@ -94,8 +94,8 @@ pub fn operators(app: &App) -> Value {
                 .filter_map(|g| check::read_and_check(g).ok().map(|c| c.class))
                 .max()
                 .unwrap_or(Class::SameMachine);
-            // #508: a film effect's operator names its kind's fixture document, by its path.
             let fixture = match s.name {
+                "ink.edges@1" => fixture_path("ink_edges"),
                 "wave_field@1" => fixture_path("wave_field"),
                 "arc@1" => fixture_path("arc"),
                 "plume.haze@1" => fixture_path("plume"),
@@ -141,9 +141,8 @@ pub fn operators(app: &App) -> Value {
     json!({"operators": list, "effects": kinds})
 }
 
-/// #508: a film kind's fixture document, as its path from the checkout's root.
-fn fixture_path(kind: &str) -> Option<String> {
-    effect::fixture(kind).map(|_| format!("crates/deep-canvas-effects/fixtures/{kind}.json"))
+fn fixture_path(name: &str) -> Option<String> {
+    effect::fixture(name).map(|_| format!("crates/deep-canvas-effects/fixtures/{name}.json"))
 }
 
 /// Records a frame for the reference call's inputs, asking for the shadow map when the sun casts.
@@ -278,7 +277,10 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
             format!("{name} is a {} operator", op.kind.name()),
         );
     }
-    let look_json = call["look"].clone();
+    let mut look_json = call["look"].clone();
+    if let ("ink.edges@1", Some(fields)) = (op.name, look_json.as_object_mut()) {
+        fields.entry("edges").or_insert_with(|| json!({}));
+    }
     let look = match Look3::read(&look_json) {
         Ok(l) => l,
         Err(e) => return refused("bad_input", format!("look: {e}")),

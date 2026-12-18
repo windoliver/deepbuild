@@ -837,6 +837,8 @@ redrafted['tests/acceptance/2889/recorded.test.ts'] = 'tests/acceptance/2889-red
 byHand.push('tests/acceptance/2889/recorded.test.ts');
 redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
 byHand.push('tests/acceptance/303/budgets.test.ts');
+redrafted['tests/acceptance/348/budgets.test.ts'] = 'tests/acceptance/348-redraft-macs/';
+byHand.push('tests/acceptance/348/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
 byHand.push('tests/acceptance/322/github.test.ts');
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';

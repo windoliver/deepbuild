@@ -818,7 +818,7 @@ export class GateRunner {
   // A definition still to lock stands as a pending check, so the claim never passes on the spec alone; one held by a
   // cause outside the code, such as the plan window at your reserve, as a check missing it, so the claim is BLOCKED.
   private definitionEntry(claim: Claim, definition: DefinitionState, snapshot: string): void {
-    if (definition === 'locked') return;
+    if (definition === 'locked' || definition === 'none') return;
     const check: ClaimCheck = { check: DEFINITION, approved: null, command: DEFINITION, covers: [], depth: 'unit', on_base: 'passes', asserts: [], holds: false };
     if (definition === 'pending' || definition === 'waiting') claim.entries.set(DEFINITION, { check, claim: claim.claim, commit: snapshot, lane: 'fast', runs: [], base: null, outcome: null, running: true, stale: false });
     else {
