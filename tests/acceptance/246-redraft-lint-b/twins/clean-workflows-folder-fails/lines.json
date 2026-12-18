@@ -1,0 +1,12 @@
+{
+  "scripts/repo-rules.mjs": [
+    {
+      "find": [
+        "  if (!entries.length) report('PASS', 'workflows', '.github/workflows/ has no entries');"
+      ],
+      "wrong": [
+        "  if (!entries.length) report('FAIL', 'workflows', '.github/workflows/ has no entries', fixes.workflows);"
+      ]
+    }
+  ]
+}

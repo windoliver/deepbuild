@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: checkout.test.mjs runs the whole lint lane on this checkout, cargo fmt and cargo clippy over the workspace and its target folder, and planted.test.mjs reads target/debug/deep-physics from three clones of the checkout", "slow": ["checkout.test.mjs", "planted.test.mjs"] }

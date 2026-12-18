@@ -1,0 +1,10 @@
+{
+  "scripts/repo-rules.mjs": [
+    {
+      "find": [
+        "  for (const entry of entries) report('FAIL', 'workflows', `.github/workflows/${entry}`, fixes.workflows);"
+      ],
+      "wrong": []
+    }
+  ]
+}
