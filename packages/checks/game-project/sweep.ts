@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const DAY = 86_400_000;
 export const KEPT_FOR_MS = 7 * DAY;
 
-interface Event { id: string; kind: string; project?: string; data: Record<string, unknown> }
+interface Event { id: string; kind: string; data: Record<string, unknown> }
 export interface RecordReader { query(filter: { kinds: string[] }): Promise<Event[]> }
 
 export const buildsFolder = (): string => join(homedir(), '.deepbuild', 'builds');
@@ -19,8 +19,9 @@ export async function noteReceipt(line: string, entry: { project: string; packag
   const readout = createHash('sha256').update(`${line}\n`).digest('hex');
   await mkdir(receiptsFolder(), { recursive: true });
   const file = join(receiptsFolder(), `${readout}.json`);
-  await writeFile(`${file}.${process.pid}`, JSON.stringify(entry));
-  await rename(`${file}.${process.pid}`, file);
+  const part = `${file}.${randomBytes(8).toString('hex')}`;
+  await writeFile(part, JSON.stringify(entry));
+  await rename(part, file);
 }
 
 function receiptOf(readout: unknown): { project: string; package: string } | undefined {
@@ -36,25 +37,25 @@ async function named(record: RecordReader): Promise<Set<string>> {
   const events = await record.query({ kinds: ['claim.made', 'run.started', 'run.finished', 'landing.made'] });
   const claims = new Map<string, { task: string; attempt: number }>();
   const current = new Map<string, number>();
-  const runsOf = new Map<string, { project: string; readouts: unknown[] }[]>();
-  const started = new Map<string, { claim: string; project: string }>();
-  const landings: string[] = [];
-  for (const { id, kind, project, data } of events) {
+  const runsOf = new Map<string, unknown[]>();
+  const started = new Map<string, string>();
+  const landings: { claim: string; repo: string }[] = [];
+  for (const { id, kind, data } of events) {
     if (kind === 'claim.made') {
       const task = String(data['task_ref']), attempt = Number(data['attempt']);
       claims.set(`claim:${id}`, { task, attempt });
       current.set(task, Math.max(attempt, current.get(task) ?? -Infinity));
-    } else if (kind === 'run.started') started.set(String(data['run']), { claim: String(data['claim']), project: project ?? '' });
+    } else if (kind === 'run.started') started.set(String(data['run']), String(data['claim']));
     else if (kind === 'run.finished' && data['outcome'] === 'passed') {
-      const run = started.get(String(data['run']));
-      if (run) runsOf.set(run.claim, [...(runsOf.get(run.claim) ?? []), { project: run.project, readouts: Array.isArray(data['evidence']) ? data['evidence'] : [] }]);
-    } else if (kind === 'landing.made' && data['step'] === 'landed' && typeof data['claim'] === 'string') landings.push(data['claim']);
+      const claim = started.get(String(data['run']));
+      if (claim) runsOf.set(claim, [...(runsOf.get(claim) ?? []), ...(Array.isArray(data['evidence']) ? data['evidence'] : [])]);
+    } else if (kind === 'landing.made' && data['step'] === 'landed' && typeof data['claim'] === 'string') landings.push({ claim: data['claim'], repo: String(data['repo']) });
   }
-  const packagesOf = (claim: string) => (runsOf.get(claim) ?? []).flatMap(({ project, readouts }) => readouts.flatMap((r) => {
-    const receipt = receiptOf(r);
-    return receipt ? [{ project: `${project}\0${receipt.project}`, package: receipt.package }] : [];
-  }));
-  const landed = new Set(landings.flatMap((claim) => {
+  const packagesOf = (claim: string) => (runsOf.get(claim) ?? []).flatMap((readout) => {
+    const receipt = receiptOf(readout);
+    return receipt ? [receipt] : [];
+  });
+  const landed = new Set(landings.flatMap(({ claim }) => {
     const of = claims.get(claim);
     return of ? [`${of.task}\0${of.attempt}`] : [];
   }));
@@ -63,7 +64,7 @@ async function named(record: RecordReader): Promise<Set<string>> {
     if (attempt === current.get(task) && !landed.has(`${task}\0${attempt}`)) for (const p of packagesOf(claim)) keep.add(p.package);
   }
   const onMain = new Map<string, string>();
-  for (const claim of landings) for (const p of packagesOf(claim)) onMain.set(p.project, p.package);
+  for (const { claim, repo } of landings) for (const p of packagesOf(claim)) onMain.set(`${repo}\0${p.project}`, p.package);
   for (const p of onMain.values()) keep.add(p);
   return keep;
 }

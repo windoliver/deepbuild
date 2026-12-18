@@ -12,7 +12,9 @@ export default function register(deep: Deep): void {
   let sweeping: Promise<void> | undefined, again = false;
   const sweepSoon = (): void => {
     if (sweeping) { again = true; return; }
-    sweeping = new Promise<void>((done) => setImmediate(done)).then(() => sweep(deep.record, Date.now())).catch(() => undefined).finally(() => {
+    sweeping = new Promise<void>((done) => setImmediate(done)).then(() => sweep(deep.record, Date.now())).catch((error: unknown) => {
+      process.stderr.write(`deepbuild/game-project: the sweep of ~/.deepbuild/builds stopped: ${error instanceof Error ? error.message : String(error)}\n`);
+    }).finally(() => {
       sweeping = undefined;
       if (again) { again = false; sweepSoon(); }
     });
