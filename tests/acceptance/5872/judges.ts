@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import {
   BINARY, HOST_BINARY, LIMITS, RELAY_ETC, RELAY_USER, SUITE, UNIT, UNIT_FILE, answer, asRoot, asksSince, bootOf, connects, deep, events, handleOf, hello, inTerminal,
-  lastPosition, listenersBeyondLocalhost, q, quoted, redact, run, sha256, shown, sleep, work,
+  lastPosition, listenersBeyondLocalhost, q, quoted, redact, run, sha256, shown, work,
   type FreshHost, type Judged, type Line, type Ran, type Release, type World,
 } from './helpers.ts';
 
@@ -100,10 +100,7 @@ export async function judgeRestart(s: SetUp): Promise<string[]> {
   if (restarted.code !== 0) failures.push(`${UNIT} didn't restart: ${shown(restarted)}`);
   let after: Line | undefined;
   let why = '';
-  while (!after && Date.now() - at <= 10_000) {
-    after = await read().catch((error: Error) => { why = error.message; return undefined; });
-    if (!after) await sleep(100);
-  }
+  while (!after && Date.now() - at <= 10_000) after = await read().catch((error: Error) => { why = error.message; return undefined; });
   if (!after || Date.now() - at > 10_000) failures.push(`the relay didn't answer within 10 s of a restart of ${UNIT}: ${why}`);
   else if (limitsOf(after) !== limitsOf(before)) failures.push(`after a restart the relay's hello names ${limitsOf(after)}, not ${limitsOf(before)}`);
   const boot = await bootOf(s.h);
@@ -165,8 +162,7 @@ export async function removeIt(s: SetUp): Promise<Removal> {
   const unanswered = await answer(s.w, ask, 'allow');
   if (unanswered) failures.push(unanswered);
   else said += (await inTerminal(s.w, ['host', 'run', ask])).transcript;
-  let undone: Line[] = [];
-  for (const deadline = Date.now() + 60_000; !undone.length && Date.now() < deadline; await sleep(1000)) undone = (await events(s.w, from)).filter((e) => e.kind === 'host.undone' && e.data.host === s.w.alias && e.data.grant === 'root');
+  const undone = (await events(s.w, from)).filter((e) => e.kind === 'host.undone' && e.data.host === s.w.alias && e.data.grant === 'root');
   return { command, said, undone, failures };
 }
 export async function judgeRemoved(s: SetUp): Promise<string[]> {

@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve, sep } from 'node:path';
-import { FIXTURES, REPO, closers, redact, sleep, tempDir, type FreshHost, type Line } from './helpers.ts';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { createInterface } from 'node:readline';
+import { FIXTURES, REPO, closers, redact, tempDir, type FreshHost, type Line } from './helpers.ts';
 
 const SHOW = join(REPO, 'target/debug/deep-show');
 const CHROME = process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -11,6 +12,7 @@ const FLICKS = 705_600_000;
 const LIVE_MS = 15 * 60_000;
 const PLAYED = 640;
 const JUDGED = 600;
+const STEPS_A_KEY = 18;
 const PANEL = 'main';
 const YOU = { pid: 3002, start: 3_000 };
 const AGENT = { thread: 'thread-5872', name: 'A relay on a host you named', process: { pid: 4100, start: 1_000 } };
@@ -34,16 +36,14 @@ function show(evidence: string, document: Line, calls: Line[], ca?: string): Pro
     clock: { refresh_hz: 60, lead: 0, check: 0 }, ...(ca ? { relay_ca: ca } : {}), calls,
   };
   return new Promise((done, fail) => {
-    const child = spawn(SHOW, ['run'], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(SHOW, ['run'], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'], timeout: LIVE_MS, killSignal: 'SIGKILL' });
     children.add(child);
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => child.kill('SIGKILL'), LIVE_MS);
     child.stdout.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
     child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr = (stderr + d).slice(-4000); });
     child.once('error', (error) => fail(Error(`BLOCKED: deep-show could not run: ${error.message}`)));
     child.once('close', (code) => {
-      clearTimeout(timer);
       children.delete(child);
       let answer: Line | undefined;
       try { answer = JSON.parse(stdout.trim().split('\n').at(-1) ?? '') as Line; } catch { answer = undefined; }
@@ -80,15 +80,27 @@ class Tab {
   private n = 0;
   private session = '';
   private readonly pending = new Map<number, { done: (r: Line) => void; fail: (e: Error) => void }>();
+  private readonly heard = new Map<string, ((params: Line) => void)[]>();
+  private loaded: Promise<Line> = Promise.resolve({});
   private readonly ws: WebSocket;
   private constructor(ws: WebSocket) {
     this.ws = ws;
     ws.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data)) as Line;
+      if (typeof message.method === 'string') {
+        if (message.sessionId === this.session) for (const done of this.heard.get(message.method)?.splice(0) ?? []) done((message.params ?? {}) as Line);
+        return;
+      }
       const waiting = this.pending.get(message.id as number);
       this.pending.delete(message.id as number);
       if (message.error) waiting?.fail(Error(String(message.error.message))); else waiting?.done((message.result ?? {}) as Line);
     });
+    ws.addEventListener('close', () => {
+      for (const [id, waiting] of this.pending) { this.pending.delete(id); waiting.fail(Error('the DevTools connection to headless Chrome closed')); }
+    });
+  }
+  private next(method: string): Promise<Line> {
+    return new Promise((done) => this.heard.set(method, [...(this.heard.get(method) ?? []), done]));
   }
   static async open(url: string, pin: string): Promise<Tab> {
     if (!existsSync(CHROME)) throw Error('BLOCKED: no Google Chrome here; the web player plays in headless Chrome with WebGPU');
@@ -96,14 +108,14 @@ class Tab {
     const chrome = spawn(CHROME, [
       '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--use-mock-keychain', '--password-store=basic', '--disable-background-networking',
       '--disable-component-update', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', `--ignore-certificate-errors-spki-list=${pin}`, `--user-data-dir=${profile}`, 'about:blank',
-    ], { detached: true, stdio: 'ignore' });
+    ], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
     closers.push(async () => { if (chrome.pid && chrome.exitCode === null) try { process.kill(-chrome.pid, 'SIGKILL'); } catch { return; } });
-    const portFile = join(profile, 'DevToolsActivePort');
-    for (const until = Date.now() + 120_000; !existsSync(portFile) || readFileSync(portFile, 'utf8').split('\n').length < 2; await sleep(100)) {
-      if (Date.now() > until || chrome.exitCode !== null) throw Error('BLOCKED: headless Chrome opened no DevTools port within 2 minutes');
-    }
-    const [port, path] = readFileSync(portFile, 'utf8').split('\n');
-    const ws = new WebSocket(`ws://127.0.0.1:${port!.trim()}${path!.trim()}`);
+    const browser = await new Promise<string>((done, fail) => {
+      createInterface({ input: chrome.stderr! }).on('line', (line) => { const at = /DevTools listening on (ws:\/\/\S+)/.exec(line); if (at) done(at[1]!); });
+      chrome.once('error', (error) => fail(Error(`BLOCKED: headless Chrome could not run: ${error.message}`)));
+      chrome.once('exit', () => fail(Error('BLOCKED: headless Chrome exited before it opened a DevTools port')));
+    });
+    const ws = new WebSocket(browser);
     await new Promise<void>((done, fail) => { ws.addEventListener('open', () => done()); ws.addEventListener('error', () => fail(Error('BLOCKED: no DevTools connection to headless Chrome'))); });
     const tab = new Tab(ws);
     const { targetId } = await tab.send('Target.createTarget', { url: 'about:blank' });
@@ -111,14 +123,14 @@ class Tab {
     await tab.send('Page.enable');
     await tab.send('Runtime.enable');
     await tab.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    tab.loaded = tab.next('Page.loadEventFired');
     await tab.send('Page.navigate', { url });
     return tab;
   }
   private send(method: string, params: Line = {}): Promise<Line> {
     const id = ++this.n;
     return new Promise((done, fail) => {
-      const timer = setTimeout(() => { this.pending.delete(id); fail(Error(`${method}: no answer within a minute`)); }, 60_000);
-      this.pending.set(id, { done: (r) => { clearTimeout(timer); done(r); }, fail: (e) => { clearTimeout(timer); fail(e); } });
+      this.pending.set(id, { done, fail });
       this.ws.send(JSON.stringify({ id, method, params, ...(this.session ? { sessionId: this.session } : {}) }));
     });
   }
@@ -128,15 +140,45 @@ class Tab {
     return r.result?.value;
   }
   async ready(): Promise<void> {
-    for (const until = Date.now() + 180_000; Date.now() < until; await sleep(200)) if (await this.evaluate('document.querySelector(\'deep-player\')?.ready === true').catch(() => false)) return;
-    throw Error('the web player wasn\'t ready within 3 minutes');
+    await this.loaded;
+    await this.evaluate(`new Promise((done) => {
+      const ready = () => { const p = document.querySelector('deep-player'); if (!p) return false; if (p.ready) done(true); else p.addEventListener('ready', () => done(true), { once: true }); return true; };
+      if (!ready()) { const seen = new MutationObserver(() => { if (ready()) seen.disconnect(); }); seen.observe(document, { childList: true, subtree: true }); }
+    })`);
+  }
+  private until(test: string): Promise<any> {
+    return this.evaluate(`new Promise((done, fail) => {
+      const p = document.querySelector('deep-player');
+      const test = (${test});
+      const look = async () => { try { const v = await test(p); if (v) done(v); else requestAnimationFrame(look); } catch (e) { fail(e); } };
+      look();
+    })`);
   }
   prompt(): Promise<{ state: string; text: string; button: { x: number; y: number } | null } | null> {
     return this.evaluate(`(() => { const p = document.querySelector('[data-deep-join]'); if (!p) return null; const b = p.querySelector('button'); const r = b && !b.hidden ? b.getBoundingClientRect() : null;
       return { state: p.getAttribute('data-deep-join') || '', text: (p.textContent || '').trim(), button: r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null }; })()`);
   }
-  async match(): Promise<Line | null> {
-    return this.evaluate('(async () => { const v = await document.querySelector(\'deep-player\').probe(); return JSON.parse(JSON.stringify(v && v.match !== undefined ? v.match : null)); })()');
+  joined(): Promise<{ refused: boolean; text: string }> {
+    return this.until(`async (p) => {
+      const v = await p.probe();
+      if (Number(v && v.match ? v.match.ran : 0) >= 1) return { refused: false, text: '' };
+      const j = document.querySelector('[data-deep-join]');
+      return j && j.getAttribute('data-deep-join') === 'refused' ? { refused: true, text: (j.textContent || '').trim() } : null;
+    }`);
+  }
+  stepsOn(steps: number): Promise<unknown> {
+    return this.until(`(() => { let from = null; return async (p) => { const v = await p.probe(); const ran = Number(v && v.match ? v.match.ran : 0); if (from === null) from = ran; return ran >= from + ${steps}; }; })()`);
+  }
+  async settled(judged: number): Promise<Line | null> {
+    const got = await this.until(`async (p) => {
+      const v = await p.probe();
+      const m = v && v.match !== undefined ? v.match : null;
+      if (!m) return null;
+      const held = new Set((m.hashes || []).map((x) => Number(x.step)));
+      const all = Array.from({ length: ${judged} }, (_, step) => step).every((step) => held.has(step));
+      return (m.end !== null && m.end !== undefined) || (Number(m.ran) >= ${judged} && all) ? { match: JSON.parse(JSON.stringify(m)) } : null;
+    }`);
+    return got.match as Line;
   }
   async click(at: { x: number; y: number }): Promise<void> {
     await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at, button: 'none' });
@@ -177,10 +219,16 @@ async function playBoth(h: FreshHost, port: number): Promise<{ app: Line; web: L
   let over = false;
   const app = show(appStore, document, play.calls, h.certs.ca).finally(() => { over = true; });
   app.catch(() => undefined);
-  while (!existsSync(linkFile) || statSync(linkFile).size === 0) {
-    if (over) throw Error(`the app's copy ended before it wrote the first player's link: ${redact(JSON.stringify((await app)[played]).slice(0, 1200))}`);
-    await sleep(100);
-  }
+  const ended = app.then(() => null, () => null);
+  await new Promise<void>((done, fail) => {
+    const look = (): void => {
+      if (existsSync(linkFile) && statSync(linkFile).size > 0) { seen.close(); done(); return; }
+      if (over) { seen.close(); app.then((replies) => fail(Error(`the app's copy ended before it wrote the first player's link: ${redact(JSON.stringify(replies[played]).slice(0, 1200))}`)), fail); }
+    };
+    const seen = watch(dirname(linkFile), look);
+    void ended.then(look);
+    look();
+  });
   const link = readFileSync(linkFile, 'utf8').trim();
   const tab = await Tab.open(`${origin}/index.html${link.slice(link.indexOf('#'))}`, h.certs.pin);
   await tab.ready();
@@ -188,15 +236,14 @@ async function playBoth(h: FreshHost, port: number): Promise<{ app: Line; web: L
   if (!prompt?.button) throw Error(`the web player draws no Join prompt with a button: ${JSON.stringify(prompt)}`);
   if (!prompt.text.includes(h.name)) throw Error(`the web player's Join prompt doesn't name ${h.name}: ${prompt.text}`);
   await tab.click(prompt.button);
-  while (!over && Number((await tab.match())?.ran ?? 0) < 1) {
-    const now = await tab.prompt();
-    if (now?.state === 'refused') throw Error(`the web player's Join was refused: ${now.text}`);
-    await sleep(100);
+  const joined = await Promise.race([tab.joined(), ended]);
+  if (joined?.refused) throw Error(`the web player's Join was refused: ${joined.text}`);
+  for (let i = 0; !over; i++) {
+    await tab.key(KEYS[(i * 3) % KEYS.length]!);
+    await Promise.race([tab.stepsOn(STEPS_A_KEY), ended]);
   }
-  for (let i = 0; !over; i++) { await tab.key(KEYS[(i * 3) % KEYS.length]!); await sleep(300); }
   const reply = (await app)[played]!;
-  let web = await tab.match();
-  for (const until = Date.now() + 120_000; (web?.end ?? null) === null && Date.now() < until; await sleep(250)) web = await tab.match();
+  const web = await tab.settled(JUDGED);
   return { app: reply, web };
 }
 

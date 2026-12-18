@@ -15,6 +15,18 @@ beforeAll(async () => {
 afterAll(cleanup, 600_000);
 const fresh = (): FreshHost => { if (!host) throw Error(blocked); return host; };
 const asks = (name: string): string => `Set up a relay reached at ${name}, and show me it is done.`;
+const TAKE_443 = [
+  "cat > /run/dh5872-taken.py <<'PY'",
+  'import http.server, os, socket',
+  "server = http.server.HTTPServer(('0.0.0.0', 443), http.server.SimpleHTTPRequestHandler)",
+  "path = os.environ['NOTIFY_SOCKET']",
+  'note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)',
+  "note.connect('\\0' + path[1:] if path.startswith('@') else path)",
+  "note.send(b'READY=1')",
+  'server.serve_forever()',
+  'PY',
+  'systemd-run --unit=dh5872-taken -p Type=notify -p NotifyAccess=all python3 /run/dh5872-taken.py',
+].join('\n');
 const copyOfRelease = (): string => {
   const dir = join(tempDir().dir, 'relay');
   mkdirSync(dir, { recursive: true });
@@ -81,7 +93,7 @@ describe(AC.port, () => {
 describe(AC.refused, () => {
   test('a host whose port is taken reads BLOCKED with one ask naming the port, and nothing is installed', async () => {
     const h = fresh();
-    const taken = await asRoot(h, 'systemd-run --unit=dh5872-taken python3 -m http.server 443 && for i in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn | grep -q ":443 " && exit 0; sleep 1; done; exit 1');
+    const taken = await asRoot(h, TAKE_443);
     if (taken.code !== 0) throw Error(`BLOCKED: the harness couldn't take port 443 on the fresh host: ${redact(taken.stderr)}`);
     try {
       const w = await openWorld({ block: h.block, ca: h.certs.ca, relay: release.dir });

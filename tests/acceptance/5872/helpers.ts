@@ -1,5 +1,6 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { X509Certificate, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
@@ -41,7 +42,6 @@ export const AC = {
 
 export type Plant = 'relay-binds-localhost' | 'relay-not-enabled' | 'relay-copies-key-back';
 export type Line = { [key: string]: any };
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const parse = (text: string): Line | undefined => { try { const v: unknown = JSON.parse(text); return typeof v === 'object' && v !== null ? (v as Line) : undefined; } catch { return undefined; } };
 export const q = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -56,17 +56,16 @@ export function tempDir(): { dir: string; id: string } {
     return { dir: realpathSync(dir), id };
   }
 }
-const owned = new Set<number>();
-const own = (pid: number | undefined): void => { if (pid) owned.add(pid); };
-function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
-}
+const owned = new Set<ChildProcess>();
+const own = (child: ChildProcess): void => { if (child.pid) owned.add(child); };
+const running = (child: ChildProcess): boolean => child.exitCode === null && child.signalCode === null;
 export const closers: (() => Promise<void>)[] = [];
 export async function cleanup(): Promise<void> {
-  for (const close of closers.splice(0).reverse()) await close().catch(() => undefined);
-  for (const pid of owned) try { process.kill(pid, 'SIGTERM'); } catch { continue; }
-  for (const deadline = Date.now() + 5000; [...owned].some(alive) && Date.now() < deadline;) await sleep(50);
-  for (const pid of owned) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { continue; }
+  await Promise.allSettled(closers.splice(0).map((close) => close()));
+  const left = [...owned].filter(running);
+  const exited = left.map((child) => once(child, 'exit').catch(() => undefined));
+  for (const child of left) child.kill('SIGTERM');
+  await Promise.all(exited);
   owned.clear();
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
 }
@@ -110,15 +109,14 @@ export interface Ran { code: number | null; stdout: string; stderr: string }
 export const shown = (r: Ran): string => redact(`exit ${r.code}, stdout ${JSON.stringify(r.stdout.slice(-1200))}, stderr ${JSON.stringify(r.stderr.slice(-1200))}`);
 export function run(command: string, args: readonly string[], o: { env?: NodeJS.ProcessEnv; cwd?: string; input?: string; timeoutMs?: number } = {}): Promise<Ran> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd: o.cwd ?? '/tmp', env: o.env ?? process.env, stdio: ['pipe', 'pipe', 'pipe'] });
-    own(child.pid);
+    const child = spawn(command, args, { cwd: o.cwd ?? '/tmp', env: o.env ?? process.env, stdio: ['pipe', 'pipe', 'pipe'], timeout: o.timeoutMs ?? 120_000, killSignal: 'SIGKILL' });
+    own(child);
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
-    const timer = setTimeout(() => child.kill('SIGKILL'), o.timeoutMs ?? 120_000);
-    child.on('error', (error) => { clearTimeout(timer); resolve({ code: null, stdout, stderr: `${stderr}${error.message}` }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+    child.on('error', (error) => resolve({ code: null, stdout, stderr: `${stderr}${error.message}` }));
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
     child.stdin.on('error', () => undefined);
     child.stdin.end(o.input ?? '');
   });
@@ -220,7 +218,7 @@ export async function freshHost(): Promise<FreshHost> {
   const h = { instance, name: `lima-${instance}.local`, config, block, tmp };
   const certs = await certificateOnHost(h);
   const host = { ...h, certs, listeners: [], boot: '' } as FreshHost;
-  for (const deadline = Date.now() + 120_000; (await connects(host.name, 22)) !== 'open'; await sleep(1000)) {
+  for (const deadline = Date.now() + 120_000; (await connects(host.name, 22)) !== 'open';) {
     if (Date.now() > deadline) throw Error(`BLOCKED: this Mac doesn't reach ${host.name} at port 22 by its public name within 2 minutes`);
   }
   host.listeners = await listenersBeyondLocalhost(host);
@@ -230,9 +228,9 @@ export async function freshHost(): Promise<FreshHost> {
 
 export function connects(name: string, port: number, timeoutMs = 5000): Promise<'open' | 'refused' | string> {
   return new Promise((resolve) => {
-    const socket = net.connect({ host: name, port });
-    const done = (what: string): void => { clearTimeout(timer); socket.destroy(); resolve(what); };
-    const timer = setTimeout(() => done('no answer'), timeoutMs);
+    const socket = net.connect({ host: name, port, timeout: timeoutMs });
+    const done = (what: string): void => { socket.destroy(); resolve(what); };
+    socket.on('timeout', () => done('no answer'));
     socket.on('connect', () => done('open'));
     socket.on('error', (error) => {
       const codes = [error, ...((error as { errors?: Error[] }).errors ?? [])].map((e) => (e as NodeJS.ErrnoException).code);
@@ -242,9 +240,9 @@ export function connects(name: string, port: number, timeoutMs = 5000): Promise<
 }
 export function hello(name: string, port: number, ca: string, timeoutMs = 5000): Promise<Line> {
   return new Promise((resolve, reject) => {
-    const socket = tls.connect({ host: name, port, servername: name, ca: readFileSync(ca), ALPNProtocols: ['http/1.1'] });
-    const fail = (why: string): void => { clearTimeout(timer); socket.destroy(); reject(Error(why)); };
-    const timer = setTimeout(() => fail(`no hello within ${timeoutMs} ms`), timeoutMs);
+    const socket = tls.connect({ host: name, port, servername: name, ca: readFileSync(ca), ALPNProtocols: ['http/1.1'], timeout: timeoutMs });
+    const fail = (why: string): void => { socket.destroy(); reject(Error(why)); };
+    socket.on('timeout', () => fail(`no hello within ${timeoutMs} ms`));
     let bytes = Buffer.alloc(0);
     socket.on('error', (error) => fail((error as NodeJS.ErrnoException).code ?? error.message));
     socket.on('secureConnect', () => socket.write(`GET / HTTP/1.1\r\nHost: ${name}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`));
@@ -258,35 +256,35 @@ export function hello(name: string, port: number, ca: string, timeoutMs = 5000):
       if (bytes.length < from + length) return;
       const message = parse(bytes.subarray(from, from + length).toString('utf8'));
       if (!message?.hello) { fail(`the first message is no hello: ${bytes.subarray(from, from + length).toString('utf8').slice(0, 300)}`); return; }
-      clearTimeout(timer);
       socket.destroy();
       resolve(message.hello as Line);
     });
   });
 }
 
-interface Hub { pid: number; socket: string; root: string; output: string[] }
+interface Hub { pid: number; socket: string; root: string; output: string[]; exited: Promise<void> }
 async function startHub(home: string, env: NodeJS.ProcessEnv): Promise<Hub> {
   const child: ChildProcess = spawn(NODE, [CLI, 'hub', 'run'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  own(child.pid);
+  own(child);
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
   const output: string[] = [];
   let out = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => output.push(d));
   const ready = await new Promise<Line | undefined>((resolve) => {
-    const timer = setTimeout(() => resolve(undefined), 300_000);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       output.push(d);
       out += d;
-      if (out.includes('\n')) { clearTimeout(timer); resolve(parse(out.split('\n')[0]!)); }
+      if (out.includes('\n')) resolve(parse(out.split('\n')[0]!));
     });
-    child.on('exit', () => { clearTimeout(timer); resolve(undefined); });
+    void exited.then(() => resolve(undefined));
   });
-  const hub: Hub = { pid: child.pid!, socket: typeof ready?.socket === 'string' ? ready.socket : join(home, '.deepbuild', 'hub.sock'), root: join(home, '.deepbuild'), output };
+  const hub: Hub = { pid: child.pid!, socket: typeof ready?.socket === 'string' ? ready.socket : join(home, '.deepbuild', 'hub.sock'), root: join(home, '.deepbuild'), output, exited };
   closers.push(async () => {
     const tree = treeOf(hub.pid);
-    try { process.kill(hub.pid, 'SIGTERM'); } catch { return; }
-    for (const deadline = Date.now() + 20_000; alive(hub.pid) && Date.now() < deadline; await sleep(100)) for (const [pid, start] of treeOf(hub.pid)) tree.set(pid, start);
-    if (alive(hub.pid)) try { process.kill(hub.pid, 'SIGKILL'); } catch { return; }
+    if (running(child)) {
+      child.kill('SIGTERM');
+      await exited;
+    }
     stopTree(tree);
   });
   if (ready?.ready !== true) throw Error(`BLOCKED: the hub didn't start: ${redact(output.join('').slice(-2000))}`);
@@ -316,27 +314,28 @@ export async function openWorld(o: { block: string; alias?: string; ca?: string;
   return { tmp, home, alias: o.alias ?? ALIAS, hub, env, drafts, said: [] };
 }
 
-async function control(w: World, method: string, params: Line, timeoutMs = 120_000): Promise<Line> {
+function talk(w: World, method: string, params: Line, heard: (line: Line, sock: net.Socket) => void, ended: (why: Error) => void): void {
   const token = readFileSync(join(w.hub.root, 'control.token'), 'utf8').trim();
   const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim();
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(w.hub.socket);
-    let buffer = '';
-    let step = 0;
-    const timer = setTimeout(() => { sock.destroy(); reject(Error(`BLOCKED: the hub gave no answer to ${method} within ${timeoutMs} ms`)); }, timeoutMs);
-    sock.setEncoding('utf8');
-    sock.on('error', (error) => { clearTimeout(timer); reject(error); });
-    sock.on('data', (chunk: string) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = parse(buffer.slice(0, i)) ?? {};
-        buffer = buffer.slice(i + 1);
-        if (step === 0) { step = 1; sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token, peer: { pid: process.pid, start } })}\n`); }
-        else if (step === 1) { step = 2; sock.write(`${JSON.stringify({ v: 1, id: 1, method, params })}\n`); }
-        else if (line.id === 1) { clearTimeout(timer); sock.destroy(); resolve(line); }
-      }
-    });
+  const sock = net.connect(w.hub.socket);
+  let buffer = '';
+  let step = 0;
+  sock.setEncoding('utf8');
+  sock.on('error', (error) => ended(error));
+  sock.on('close', () => ended(Error(`BLOCKED: the hub closed the connection of ${method} first`)));
+  sock.on('data', (chunk: string) => {
+    buffer += chunk;
+    for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+      const line = parse(buffer.slice(0, i)) ?? {};
+      buffer = buffer.slice(i + 1);
+      if (step === 0) { step = 1; sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token, peer: { pid: process.pid, start } })}\n`); }
+      else if (step === 1) { step = 2; sock.write(`${JSON.stringify({ v: 1, id: 1, method, params })}\n`); }
+      else if (line.id === 1) heard(line, sock);
+    }
   });
+}
+function control(w: World, method: string, params: Line): Promise<Line> {
+  return new Promise((resolve, reject) => talk(w, method, params, (line, sock) => { sock.destroy(); resolve(line); }, reject));
 }
 export async function events(w: World, after = 0): Promise<Line[]> {
   const all: Line[] = [];
@@ -351,12 +350,35 @@ export async function events(w: World, after = 0): Promise<Line[]> {
   }
 }
 export const lastPosition = async (w: World): Promise<number> => Math.max(0, ...(await events(w)).map((e) => Number(e.log_pos)));
-async function awaitEvents(w: World, done: (all: Line[]) => boolean, timeoutMs: number): Promise<Line[]> {
-  for (const deadline = Date.now() + timeoutMs; ;) {
-    const all = await events(w);
-    if (done(all) || Date.now() > deadline) return all;
-    await sleep(1000);
-  }
+async function awaitEvents(w: World, done: (all: Line[]) => boolean): Promise<Line[]> {
+  const first = await events(w);
+  if (done(first)) return first;
+  const after = Math.max(0, ...first.map((e) => Number(e.log_pos)));
+  return new Promise((resolve, reject) => {
+    let over = false;
+    let reading = false;
+    let again = false;
+    let stream: net.Socket | undefined;
+    const finish = (error: Error | undefined, all: Line[] = []): void => {
+      if (over) return;
+      over = true;
+      stream?.destroy();
+      if (error) reject(error); else resolve(all);
+    };
+    const look = async (): Promise<void> => {
+      if (reading) { again = true; return; }
+      reading = true;
+      try {
+        do {
+          again = false;
+          const all = await events(w);
+          if (done(all)) { finish(undefined, all); return; }
+        } while (again && !over);
+      } catch (error) { finish(error as Error); } finally { reading = false; }
+    };
+    void w.hub.exited.then(() => finish(Error(`BLOCKED: the hub exited while the test waited on its record: ${redact(w.hub.output.join('').slice(-800))}`)));
+    talk(w, 'stream.subscribe', { after }, (_line, sock) => { stream = sock; void look(); }, (why) => finish(why));
+  });
 }
 export async function deep(w: World, args: readonly string[], timeoutMs = 300_000): Promise<Ran> {
   const r = await run(NODE, [CLI, ...args], { env: w.env, cwd: w.tmp, timeoutMs });
@@ -367,14 +389,13 @@ const plain = (text: string): string => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/
 export function inTerminal(w: World, args: readonly string[], timeoutMs = 600_000): Promise<{ code: number | null; transcript: string }> {
   return new Promise((resolve) => {
     const env = { ...w.env, TERM: 'xterm' };
-    const child = spawn('/bin/bash', ['-c', 'exec /usr/bin/script -q /dev/null "$@" < <(exec cat 2>/dev/null)', 'bash', NODE, CLI, ...args], { cwd: w.tmp, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    own(child.pid);
+    const child = spawn('/bin/bash', ['-c', 'exec /usr/bin/script -q /dev/null "$@" < <(exec cat 2>/dev/null)', 'bash', NODE, CLI, ...args], { cwd: w.tmp, env, stdio: ['pipe', 'pipe', 'pipe'], timeout: timeoutMs, killSignal: 'SIGKILL' });
+    own(child);
     let raw = '';
     for (const stream of [child.stdout!, child.stderr!]) stream.setEncoding('utf8').on('data', (d: string) => { raw += d; });
     child.stdin!.on('error', () => undefined);
-    const timer = setTimeout(() => { child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 5000).unref(); }, timeoutMs);
     child.on('exit', () => child.stdin!.end());
-    child.on('close', (code) => { clearTimeout(timer); w.said.push(raw); resolve({ code, transcript: plain(raw) }); });
+    child.on('close', (code) => { w.said.push(raw); resolve({ code, transcript: plain(raw) }); });
   });
 }
 
@@ -408,7 +429,7 @@ class Session {
     mkdirSync(dirname(this.transcript), { recursive: true });
     writeFileSync(this.transcript, '');
     this.child = spawn(NODE, [join(FIXTURES, 'agent.mjs'), DEEP_HOOK, CLI], { cwd: w.tmp, env: { ...w.env, CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PROJECT_DIR: repo }, stdio: ['pipe', 'pipe', 'ignore'] });
-    own(this.child.pid);
+    own(this.child);
     this.child.stdin!.on('error', () => undefined);
     this.child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       this.buffer += d;
@@ -437,8 +458,9 @@ class Session {
       const from = await lastPosition(this.w);
       const r = await this.hook(event, fields);
       const held = (all: Line[]): boolean => all.some((e) => e.kind === kind && e.session === this.id && Number(e.log_pos) > from);
-      if (held(await awaitEvents(this.w, held, 30_000))) return;
-      if (n === 4) throw Error(`BLOCKED: the record holds no ${kind} of the session's ${event} after ${n} tries: exit ${String(r.code)}, ${redact(`${String(r.stdout).slice(0, 400)} ${String(r.stderr).slice(0, 400)}`)}`);
+      if (r.failed) throw Error(`BLOCKED: the session's ${event} hook couldn't run: ${redact(String(r.failed).slice(0, 600))}`);
+      if (typeof r.code === 'number') { await awaitEvents(this.w, held); return; }
+      if (n === 4) throw Error(`BLOCKED: deep-hook ended no ${event} of the session after ${n} tries: signal ${String(r.signal)}, ${redact(`${String(r.stdout).slice(0, 400)} ${String(r.stderr).slice(0, 400)} ${String(r.failed ?? '')}`)}`);
     }
   }
   start(): Promise<void> { return this.fired('SessionStart', { source: 'startup', model: 'claude-haiku-5-5' }, 'session.start'); }
@@ -492,21 +514,16 @@ export async function work(w: World, check: Line, prompt: string): Promise<Worki
   await session.typed(prompt);
   const taskOf = (all: Line[]): string | undefined => all.find((e) => e.kind === 'user.ask' && e.session === session.id)?.data.tasks?.[0] as string | undefined;
   const locked = (all: Line[]): boolean => taskOf(all) !== undefined && all.some((e) => e.kind === 'definition.locked' && e.data.task_ref === taskOf(all));
-  const opened = await awaitEvents(w, locked, 300_000);
-  const task = taskOf(opened);
-  if (!task || !locked(opened)) throw Error(`BLOCKED: the prompt opened no task with a locked definition: ${redact(JSON.stringify(opened.filter((e) => /^(user\.ask|task\.|definition\.)/.test(String(e.kind))).map((e) => [e.kind, e.data])).slice(0, 1500))}; the hub said ${redact(w.hub.output.join('').slice(-800))}`);
+  const task = taskOf(await awaitEvents(w, locked))!;
   const end = async (words: string): Promise<Judged> => {
     await session.ranInShell('cat README.md');
     const stopped = await lastPosition(w);
     await session.stop(words);
     const claimed = (all: Line[]): Line | undefined => all.find((e) => e.kind === 'claim.made' && Number(e.log_pos) > stopped && e.data.task_ref === task);
-    const made = claimed(await awaitEvents(w, (all) => claimed(all) !== undefined, 300_000));
-    if (!made) throw Error(`BLOCKED: the session's stop made no claim on ${task}; the hub said ${redact(w.hub.output.join('').slice(-800))}`);
+    const made = claimed(await awaitEvents(w, (all) => claimed(all) !== undefined))!;
     const claim = `claim:${String(made.id)}`;
     const verdicts = (all: Line[]): Line[] => all.filter((e) => e.kind === 'verdict.made' && String(e.data.claim ?? e.subject) === claim);
-    await awaitEvents(w, (all) => verdicts(all).length > 0, 900_000);
-    await sleep(5000);
-    const all = await events(w);
+    const all = await awaitEvents(w, (all) => verdicts(all).length > 0);
     session.close();
     const about = all.filter((e) => Number(e.log_pos) > stopped && (String(e.data.claim ?? '') === claim || String(e.subject ?? '') === claim) && e.kind !== 'ask.created');
     const runs = about.filter((e) => e.kind === 'run.started').map((e) => `run:${String(e.id)}`);

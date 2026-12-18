@@ -10,18 +10,16 @@ createInterface({ input: process.stdin }).on('line', (raw) => {
   let c;
   try { c = JSON.parse(raw); } catch { return; }
   if (c.op === 'mcp') {
-    mcpCall(c.line, c.timeoutMs ?? 120_000).then((a) => out({ n: c.n, ...a }), (error) => out({ n: c.n, failed: String(error?.stack ?? error) }));
+    mcpCall(c.line).then((a) => out({ n: c.n, ...a }), (error) => out({ n: c.n, failed: String(error?.stack ?? error) }));
     return;
   }
-  const child = spawn(DEEP_HOOK, c.args, { cwd: c.cwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(DEEP_HOOK, c.args, { cwd: c.cwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'], timeout: c.timeoutMs ?? 60_000, killSignal: 'SIGKILL' });
   running.add(child);
   let stdout = '';
   let stderr = '';
   child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
   child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
-  const timer = setTimeout(() => child.kill('SIGKILL'), c.timeoutMs ?? 60_000);
   const done = (code, signal, extra = '') => {
-    clearTimeout(timer);
     running.delete(child);
     out({ n: c.n, code, signal, stdout, stderr: stderr + extra });
   };
@@ -31,7 +29,7 @@ createInterface({ input: process.stdin }).on('line', (raw) => {
   child.stdin.end(c.input ?? '');
 });
 
-function mcpCall(line, timeoutMs) {
+function mcpCall(line) {
   if (!mcp) {
     const child = spawn(process.execPath, [CLI, 'mcp'], { env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
     mcp = { child, lines: [], wakers: new Set(), stderr: '' };
@@ -46,8 +44,7 @@ function mcpCall(line, timeoutMs) {
   }
   return new Promise((resolve, reject) => {
     const from = mcp.lines.length;
-    const finish = () => { clearTimeout(timer); mcp.wakers.delete(check); };
-    const timer = setTimeout(() => { finish(); reject(Error(`deep mcp gave no reply to ${line.id} in ${timeoutMs} ms`)); }, timeoutMs);
+    const finish = () => { mcp.wakers.delete(check); };
     const check = () => {
       for (let i = from; i < mcp.lines.length; i++) {
         let json;
