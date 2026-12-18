@@ -31,14 +31,6 @@
       "literals": []
     },
     {
-      "panel": "deepbuild/fixture",
-      "entry": "crates/deep-app/src/pages/fixture.rs page",
-      "roles": [
-        "ink_primary"
-      ],
-      "literals": []
-    },
-    {
       "panel": "deepbuild/home",
       "entry": "crates/deep-app/src/views.rs Shipped, Kind::Home",
       "roles": [
@@ -148,12 +140,6 @@
     {
       "page": "first-launch",
       "entry": "crates/deep-app/src/pages/first_launch.rs",
-      "roles": [],
-      "literals": []
-    },
-    {
-      "page": "fixture",
-      "entry": "crates/deep-app/src/pages/fixture.rs",
       "roles": [],
       "literals": []
     },
