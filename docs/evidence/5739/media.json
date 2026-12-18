@@ -12,6 +12,24 @@
     "commit": "c482c032e13bd3880ee146280a5244f06b42c7bc"
   },
   {
+    "name": "player-5739-live-first-move-filmstrip.png",
+    "bytes": 313109,
+    "sha256": "d2fa64c1bf926fa390ee35af1e1496ed08e9daf6047dabc429ed607c792a360e",
+    "commit": "368cf00eb2dda753dbd37651abb08af9e9322bdc"
+  },
+  {
+    "name": "player-5739-live-main-vs-branch.mp4",
+    "bytes": 11161874,
+    "sha256": "17f7dcc1dfa3838193cef43a5bf499c53dee796b4a6224a1195b90e96dd32584",
+    "commit": "368cf00eb2dda753dbd37651abb08af9e9322bdc"
+  },
+  {
+    "name": "player-5739-offline-tour-main-vs-branch.png",
+    "bytes": 280889,
+    "sha256": "41a6feaeb4d249355d91ebe3acc82a70210431b82c91993a3a951b2201a4563e",
+    "commit": "368cf00eb2dda753dbd37651abb08af9e9322bdc"
+  },
+  {
     "name": "player-5739-page-text-2.2s.png",
     "bytes": 134062,
     "sha256": "fb93d565fe9da32455a2ddda3b5248adfd9c5547f38ceba9265151599482df4d",
