@@ -294,6 +294,11 @@ pub(crate) fn channel_of(
         }
         Some(_) => return refuse("bad_doc", format!("{path}/range")),
     };
+    let add = match c.get("blend").and_then(Value::as_str) {
+        None | Some("add") => true,
+        Some("replace") => false,
+        Some(_) => return refuse("bad_doc", format!("{path}/blend")),
+    };
     if c.get("mode").and_then(Value::as_str) == Some("follow") {
         if in_clip || ty != ValueType::F32 {
             return refuse("bad_doc", format!("{path}/mode"));
@@ -312,6 +317,7 @@ pub(crate) fn channel_of(
             glide: None,
             path: None,
             named: None,
+            add,
         });
     }
     let mut keys = Vec::new();
@@ -560,6 +566,7 @@ pub(crate) fn channel_of(
         follow: None,
         range,
         named,
+        add,
         glide: glides.then(|| {
             glide.sort_by_key(|k| k.t);
             let keys = glide
@@ -817,6 +824,10 @@ pub fn read_with(
                 _ => return refuse("bad_doc", format!("{path}/from_asset")),
             },
         };
+        let sha = asset.as_ref().and_then(|(a, _)| {
+            let sha = doc.get("assets")?.get(a)?.get("sha256")?.as_str()?;
+            Some(sha.to_string())
+        });
         let last = list
             .iter()
             .filter_map(|c| c.curve.keys.last().map(|k| k.t))
@@ -836,6 +847,7 @@ pub fn read_with(
             span,
             channels: list,
             asset,
+            sha,
         });
     }
     let mut raw = Vec::new();

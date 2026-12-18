@@ -12,6 +12,15 @@ pub(super) fn closer(bucket: i32, place: &Place) -> i32 {
     bucket + whole + i32::from(between)
 }
 
+pub(super) fn zoomed(mut mark: Mark, camera: &Place) -> Mark {
+    if let Mark::Text { spec, origin, .. } = &mut mark {
+        spec.zoomed(camera.size());
+        *origin = camera.at(*origin);
+        return mark;
+    }
+    enlarged(mark, camera)
+}
+
 pub(super) fn enlarged(mut mark: Mark, place: &Place) -> Mark {
     let grown = ops::sqrt((place.scale[0] * place.scale[1]).abs());
     match &mut mark {
@@ -40,9 +49,12 @@ pub(super) fn enlarged(mut mark: Mark, place: &Place) -> Mark {
         Mark::Path {
             item,
             geometry,
+            offset,
             color,
             ..
         } => {
+            let mut place = *place;
+            place.offset = place.at(*offset);
             return Mark::Shape {
                 item: take(item),
                 verbs: place.verbs(take(&mut geometry.verbs)),
@@ -54,7 +66,7 @@ pub(super) fn enlarged(mut mark: Mark, place: &Place) -> Mark {
                     dashes: None,
                     profile: None,
                 }),
-            }
+            };
         }
     }
     mark
