@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu through scripts/lease and draws on the machine's Metal device, ac11-preskin.test.ts builds deep-show too, and ac14-budgets.test.ts builds the merge base's deep-gpu and times both under a timed grant", "timed": ["ac14-budgets.test.ts"], "slow": ["ac11-preskin.test.ts", "ac14-budgets.test.ts"] }

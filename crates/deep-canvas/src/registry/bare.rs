@@ -53,4 +53,5 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("cues", "motion"),
     ("spread", "popup"),
     ("card", "popup"),
+    ("projection", "geo"),
 ];

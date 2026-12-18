@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { bones, coverage, hulls } from './check/mesh.mjs';
 import { inventory } from './check/inventory.mjs';
 import { recount } from './check/recount.mjs';
-import { remeshError, remeshQuads } from './check/remesh.mjs';
+import { remeshError, remeshQuads, texturesHeld } from './check/remesh.mjs';
 import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
@@ -221,6 +221,7 @@ async function modelingJobs(deep: any): Promise<void> {
     const solid = booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh));
     return { found: solid.found, readings: { 'boolean.tested': solid.tested, 'boolean.disagreed': solid.disagreed } };
   }));
+  await deep.registerCheck('remesh.textures', meshCheck('remesh.textures', (_p, s) => texturesHeld('remesh', 'mesh', bytes(s.outputs?.mesh))));
   await deep.registerCheck('remesh.quad_ratio', meshCheck('remesh.quad_ratio', (p, s) => remeshQuads(p, bytes(s.outputs?.mesh))));
   await deep.registerCheck('remesh.error', meshCheck('remesh.error', (p, s) => remeshError(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.mesh))));
   await deep.registerCheck('fracture.hulls', meshCheck('fracture.hulls', (p, s) => fractureHolds(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.fracture), bytes(s.outputs?.source))));
@@ -232,7 +233,7 @@ async function modelingJobs(deep: any): Promise<void> {
         { name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } },
         { name: 'block-slot-exact', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }], solver: 'exact' }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: {} },
       ] },
-    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error'],
+    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error', 'remesh.textures'],
       fixtures: simple('block-quad', { mode: 'quad', faces: 96 }, { mesh: fixture('block.glb') }) },
     { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
       fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },

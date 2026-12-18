@@ -873,6 +873,53 @@
       "approval": "#2300, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/2300-redraft-ac5-b/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/1995/ac2-influences.test.mjs › AC2 #1995.2ab6313b a skinned .glb with 8 influences a vertex (JOINTS_1 and WEIGHTS_1) is refused by the probe, naming the attribute and the count 8",
+      "note": "",
+      "reason": "retired by #1995's two blind redrafts of AC2, tests/acceptance/1995-redraft-ac2/ and tests/acceptance/1995-redraft-ac2-b/: this first draft's fixtures (fixtures.mjs influences(4) and influences(8)) give each bone its own scene root, so the pinned Khronos glTF Validator reports SKIN_NO_COMMON_ROOT, an error, at /skins/0/joints for both, and #1995's own criteria say a file the validator reports an error for is never imported. #526's import (PR 5411) refuses that error by its code, as #526's AC9 asks, so the test's 4-influence control is refused and its 8-influence file is refused for its skin before its influence count (Mac run mac5411b at a235b196eb). Both redrafts build validator-clean 8-influence skins under one root and plant a JOINTS_0-only reader as their twin.",
+      "approval": "#1995, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the owner told this session to take over PR 5411 (2026-12-16).",
+      "redraft": "tests/acceptance/1995-redraft-ac2-b/"
+    },
+    {
+      "id": "tests/acceptance/526/gpu/ac11-preskin.test.ts › AC11 #526.338d5225 the pre-skin, once per evaluated time › AC11 #526.338d5225 the item's bounds at 20 times and its animation.loop and animation.contacts rows read byte for byte what they read under the planted vertex-stage twin",
+      "note": "",
+      "reason": "retired by #526's two blind redrafts of AC11, tests/acceptance/526-redraft-a/ and tests/acceptance/526-redraft-b/: this first-draft test compares each report row as whole JSON, its wall-clock timing.check_ms included, so two runs of any one program differ there (tests/acceptance/526-redraft-a/DISPUTE.md). Both redrafts compare the rows with timing set aside.",
+      "approval": "#526, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/526-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/526/evaluation/ac12-unkeyed-joints.test.ts › AC12 #526.d5f99fad joints no channel keys keep their node transforms, and channels reach joints by node › AC12 #526.d5f99fad planted channels_by_position maps the channel to the joint at its node index's list position and fails, naming the joint",
+      "note": "",
+      "reason": "retired by #526's two blind redrafts of AC12, tests/acceptance/526-redraft-a/ and tests/acceptance/526-redraft-b/: this first-draft test asks the twin to fail naming bone third, whose offset (0, 0, 0.5) lies along the z axis the clip turns it about, so its world under the twin equals the reference's and only bone second can differ (tests/acceptance/526-redraft-a/DISPUTE.md). Both redrafts key a rotation under which the twin moves the keyed joint too.",
+      "approval": "#526, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/526-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/526/gpu/ac15-taste.test.ts › AC15 #526.f9e932b6 the screenshots, the recording and the one taste call on them › AC15 #526.f9e932b6 the run writes the walk at four points and a recording of a whole cycle from the renderer's own output, and the owner's recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "retired by #526's blind redraft of AC15, tests/acceptance/526-redraft-ac15/: this first draft's figure (walker.ts) swings each arm with its own side's leg, turns its knees and elbows backwards for half of every cycle and walks in place, so the taste call on its pictures is looks_wrong whatever draws them (tests/acceptance/526-redraft-ac15/DISPUTE.md). The redraft holds its figure's gait in numbers before it asks for the call.",
+      "approval": "#526, the owner's words on these pictures (2026-12-16): \"why the human walk is so weird...\", then \"Redo the walk\"; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/526-redraft-ac15/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5942/ac2-apart-faces.test.ts › AC2 #5942.91ca9379 A planted output that lays two charts edge to edge where the faces don't meet on the mesh still fails the padding rule, naming both. › AC2 #5942.91ca9379 a planted output laying two squares that share no edge on the mesh edge to edge in uv1 fails unwrap.charts under the padding rule, naming both charts",
+      "note": "",
+      "reason": "retired by #5942's blind redraft of its twins: the first draft's twin touching-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
+      "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
+      "redraft": "tests/acceptance/5942-redraft-twins/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5942/ac3-meeting-faces.test.ts › AC3 #5942.0ca7e2ed A planted output that lays two faces that do meet on the mesh edge to edge with their uv1 1 px apart along that edge still fails the padding rule, naming both. › AC3 #5942.0ca7e2ed a planted output laying two squares that share an edge on the mesh edge to edge with their uv1 1 px apart along that edge fails unwrap.charts under the padding rule, naming both charts",
+      "note": "",
+      "reason": "retired by #5942's blind redraft of its twins: the first draft's twin position-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
+      "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
+      "redraft": "tests/acceptance/5942-redraft-twins/",
+      "retired": true
     }
   ]
 }

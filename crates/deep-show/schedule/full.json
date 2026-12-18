@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "7683c46f23eb1f26a8776a4f677e404ffb64b09d5a9f65251b010afb0725e0e0",
+  "set_digest": "46d851e70394506163baa4c4326dcc5d25826b046272927b7cec09026549c53c",
   "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "interfaces": {
     "building@1": {
@@ -149,6 +149,36 @@
       "module": "export",
       "implementation": {
         "name": "export",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "geo@1": {
+      "digest": "f4ac06278ab39dff3d0e1b7e9c607f8fb269564dda7efa500032c100ce47fb3e",
+      "reference": "geo",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "geo",
+      "implementation": {
+        "name": "geo",
         "version": "1.0.0",
         "pins": {},
         "equivalence": "bit",

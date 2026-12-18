@@ -123,6 +123,12 @@ impl Draw {
         )
     }
 
+    fn shapes(&self, doc: &serde_json::Value) -> Option<()> {
+        let read = |sha: &str| self.store.read(&deep_images::hash_of(sha)?).ok();
+        let items = deep_canvas_marks::scene::object_or_empty(doc.get("items"));
+        deep_canvas_marks::data::geo::load(items, &read).ok()
+    }
+
     /// The session's 2D writer layers at `px`, over `ground` when given.
     fn layers(
         &mut self,
@@ -131,6 +137,7 @@ impl Draw {
         ground: Option<[u8; 3]>,
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
+        self.shapes(p.document())?;
         let mut painted = p.painted()?;
         let own = painted.camera.is_some() || p.document().get("camera").is_none();
         if let Some(pose) = viewed.filter(|_| own) {
@@ -163,6 +170,7 @@ impl Draw {
         px: [u16; 2],
         motion: Option<&deep_canvas_motion::program::Program>,
     ) -> Option<(Scene, Look3)> {
+        self.shapes(doc)?;
         let store = self.store.clone();
         TERRAIN_STORE.replace(Arc::downgrade(&store));
         let read = move |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();

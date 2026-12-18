@@ -56,7 +56,8 @@ import { MAX_LINE, refuse, Refused, refusal, ulid, type CoreOptions, type Refusa
 import type { CallContext, Stamp } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
 import { docCommand, docSpec } from './doc-checks.js';
-import { checksIn } from './spec-entries.js';
+import type { CheckSpec } from '@deepbuild/conformance';
+import { checksIn, isPlaytest, kindChecksIn, kindCommand, type Counts } from './spec-entries.js';
 import { approvedSpec } from './approved-spec.js';
 import { headOf, uncommittedIn } from './session-facts.js';
 import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
@@ -620,7 +621,10 @@ export class McpOperations {
   }
 
   private checkNames(worktree: string): string[] {
-    return [...this.checksOf(worktree).keys(), ...this.options.services.canvasSide.docChecksOf(worktree).keys()];
+    return [...this.checksOf(worktree).keys(), ...this.options.services.canvasSide.docChecksOf(worktree).keys(), ...this.playtestsOf(worktree).keys()];
+  }
+  private playtestsOf(worktree: string): Map<string, CheckSpec & Counts> {
+    return new Map([...kindChecksIn(this.options.doneSpec(worktree))].flatMap(([name, spec]) => (isPlaytest(spec) ? [[name, spec] as const] : [])));
   }
 
   private shownArgs(args: Obj, scrub: (text: string) => string): Obj {
@@ -970,7 +974,7 @@ export class McpOperations {
   }
 
   private deadlineOf(cwd: string, name: string): number | undefined {
-    const check = this.checksOf(cwd).get(name);
+    const check: Counts | undefined = this.checksOf(cwd).get(name) ?? this.playtestsOf(cwd).get(name);
     // A deadline the hub can't read is refused before the run starts, never taken as none (#822).
     const deadline = check?.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
     if (check?.deadline !== undefined && !deadline) {
@@ -984,17 +988,18 @@ export class McpOperations {
     const args = { check: name };
     const check = this.checksOf(cwd).get(name);
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
+    const playtest = this.playtestsOf(cwd).get(name);
     const deadline = this.deadlineOf(cwd, name);
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942), and a call for a check and claim whose start still waits, as on its grant, joins that start (#5145).
     const at = doc && await this.options.services.canvasSide.docRevision(doc.doc);
     let run: unknown;
     if (doc) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', docCommand(doc, at)], command: docCommand(doc, at), spec: docSpec(doc, at) as unknown as Obj, cwd }));
-    else if (check!.host !== undefined) {
+    else if (check?.host !== undefined) {
       const key = `claim:${claim.id}|${name}`;
       let starting = this.hostStarts.get(key);
       if (!starting) {
-        starting = this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check!.run], host: check!.host, ...(check!.changes !== undefined ? { changes: check!.changes } : {}) }, deadline)
+        starting = this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check.run], host: check.host, ...(check.changes !== undefined ? { changes: check.changes } : {}) }, deadline)
           .finally(() => this.hostStarts.delete(key));
         this.hostStarts.set(key, starting);
       }
@@ -1002,7 +1007,7 @@ export class McpOperations {
     }
     else {
       const tree = await this.options.services.checkouts.checkout({ worktree: cwd, commit, dependencies: DEPENDENCIES, runs: [`claim:${claim.id}`] });
-      const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null });
+      const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: playtest ? kindCommand(name, playtest) : check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null, ...(playtest ? { playtest } : {}) });
       void started.then((ran) => this.options.services.runs.ended(ran)).catch(() => undefined).then(() => this.options.services.checkouts.ended(tree, `claim:${claim.id}`)).catch(() => undefined);
       run = await started;
     }

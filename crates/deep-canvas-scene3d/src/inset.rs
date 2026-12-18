@@ -600,7 +600,15 @@ pub(crate) fn evaluate(
         let texels = size.map(|s| (s * ppu).round().clamp(1.0, 8192.0) as u32);
         let picture = match p.get("content").and_then(Value::as_object) {
             Some(content) => {
-                let document = content_doc(id, texels, content, ctx.data);
+                let frame = (item, size, ppu);
+                let mapped = crate::scene::mapped::inset_content(
+                    ctx.doc,
+                    (ctx.get, ctx.world),
+                    content,
+                    frame,
+                );
+                let document =
+                    content_doc(id, texels, mapped.as_ref().unwrap_or(content), ctx.data);
                 let key = picture_key(id, &document);
                 out.pictures.push(Picture {
                     id: id.clone(),

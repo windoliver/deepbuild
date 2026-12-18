@@ -40,11 +40,9 @@ function imagesByLevel(glb: Buffer): (Buffer | undefined)[][] {
     return view && bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
   }));
 }
-function withLod1Naming(texture: number, glb: Buffer): Buffer {
+function rewritten(glb: Buffer, edit: (json: Gltf) => void): Buffer {
   const { json, bin } = opened(glb);
-  const lod1 = json.meshes[json.nodes[json.nodes[json.scenes[0]!.nodes[1]!]!.children![0]!]!.mesh!]!;
-  json.materials.push({ ...json.materials[lod1.primitives[0]!.material]!, pbrMetallicRoughness: { baseColorTexture: { index: texture } } });
-  lod1.primitives[0]!.material = json.materials.length - 1;
+  edit(json);
   const raw = Buffer.from(JSON.stringify(json));
   const text = Buffer.concat([raw, Buffer.alloc((4 - (raw.length % 4)) % 4, 0x20)]);
   const head = Buffer.from(glb.subarray(0, 20));
@@ -52,6 +50,12 @@ function withLod1Naming(texture: number, glb: Buffer): Buffer {
   head.writeUInt32LE(text.length, 12);
   return Buffer.concat([head, text, glb.subarray(20 + glb.readUInt32LE(12), 28 + glb.readUInt32LE(12)), bin]);
 }
+const withLod1Naming = (texture: number, glb: Buffer): Buffer => rewritten(glb, (json) => {
+  const lod1 = json.meshes[json.nodes[json.nodes[json.scenes[0]!.nodes[1]!]!.children![0]!]!.mesh!]!;
+  json.materials.push({ ...json.materials[lod1.primitives[0]!.material]!, pbrMetallicRoughness: { baseColorTexture: { index: texture } } });
+  lod1.primitives[0]!.material = json.materials.length - 1;
+});
+const withoutImages = (glb: Buffer): Buffer => rewritten(glb, (json) => { delete json.textures; delete json.images; });
 async function judged(mesh: Buffer, lod0: Buffer, set: Record<string, Buffer>): Promise<ReturnType<Judge>> {
   const { judge } = await import(join(JOBS, 'game', 'check', 'game.mjs')) as { judge: Judge };
   const b64 = (b: Buffer): string => b.toString('base64');
@@ -59,7 +63,7 @@ async function judged(mesh: Buffer, lod0: Buffer, set: Record<string, Buffer>): 
 }
 
 describe('asset.game keeps a mesh\'s texture on every level of detail', () => {
-  it('draws LODs 1 and 2 with LOD 0\'s own image, which the simplify job leaves out of its levels', () => {
+  it('draws LODs 1 and 2 with LOD 0\'s own image', () => {
     const mesh = baked(8);
     const [[image]] = imagesByLevel(assembled(mesh, mesh)['asset']!) as [[Buffer]];
     expect(image.subarray(1, 4).toString()).toBe('PNG');
@@ -69,7 +73,7 @@ describe('asset.game keeps a mesh\'s texture on every level of detail', () => {
   it('takes the image from the generated mesh when the job that made LOD 0 left it out', () => {
     const mesh = baked(8);
     const [[image]] = imagesByLevel(assembled(mesh, mesh)['asset']!) as [[Buffer]];
-    const imageless = simplified(mesh, 1);
+    const imageless = withoutImages(simplified(mesh, 1));
     expect(opened(imageless).json.images).toBeUndefined();
     expect(imagesByLevel(assembled(mesh, imageless)['asset']!)).toEqual([[image], [image], [image]]);
   });

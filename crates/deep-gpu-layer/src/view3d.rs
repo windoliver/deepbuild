@@ -21,16 +21,13 @@ use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
 
-use crate::frames::hex;
-use crate::levels::Levels;
 use crate::particles::evaluate_sourced;
 use crate::refusal::Refusal;
 use crate::regions::{self, Key, Seen};
 use crate::session3::{self, lock};
-use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
 use crate::view3d_reply::{self, Counted, Edges, Notice, Played, Row};
-use crate::{blur, effects, App, Planted};
+use crate::{blur, effects, frames::hex, levels::Levels, status, App, Planted};
 use deep_scene3d_render::surface;
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
@@ -1023,21 +1020,21 @@ pub(crate) fn play(
                 0
             };
             let mut subs: Vec<(f64, Part)> = Vec::new();
+            let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
                 for (k, step) in plan[..n_all as usize].iter().enumerate().skip(first_sub) {
-                    subs.push((
-                        step.weight,
-                        Part::of(&session3::draw(
-                            app,
-                            &opened,
-                            sub_scene(k, false),
-                            args.look.clone(),
-                            n,
-                            0,
-                            true,
-                            false,
-                        )?),
-                    ));
+                    let d = session3::draw(
+                        app,
+                        &opened,
+                        sub_scene(k, false),
+                        args.look.clone(),
+                        n,
+                        0,
+                        true,
+                        false,
+                    )?;
+                    skinned.add(&d.counts);
+                    subs.push((step.weight, Part::of(&d)));
                     // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
@@ -1511,9 +1508,7 @@ pub(crate) fn play(
             }
             row.notices(&notices);
             row.put("resident", resident);
-            if !args.sway.is_empty() {
-                row.sway(session3::sway(app, scene.clone(), args.sway.clone()));
-            }
+            skinned.read_back(app, &mut row, (&scene, &drawn.counts), &args);
             if let Some(values) = values {
                 row.put("values", values);
             }
@@ -1748,6 +1743,7 @@ pub(crate) fn play(
         timings,
         hashes,
         azimuth,
+        lists: view3d_reply::plant_lists(app, &args, &mut labels, &read)?,
         doc: args.doc,
     })
 }
