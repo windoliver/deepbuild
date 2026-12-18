@@ -432,7 +432,6 @@ class DeepPlayer extends HTMLElement {
     if (!this.#alone) return;
     this.#play();
     this.#last = from;
-    if (document.activeElement === document.body) this.#canvas.focus({ preventScroll: true, focusVisible: false });
   }
   pause() {
     this.#alone = false;
@@ -1125,6 +1124,7 @@ class DeepPlayer extends HTMLElement {
     if (this.#card) for (const [id, text] of this.#said) this.#card(id, text);
     this.dispatchEvent(new Event('ready'));
     this.#link();
+    if (this.#alone && document.activeElement === document.body) this.#canvas.focus({ preventScroll: true, focusVisible: false });
     this.#prompt();
     this.#watch();
     const ready = performance.now();
