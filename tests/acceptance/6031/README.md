@@ -37,8 +37,8 @@ their `TASTE.json`:
 
 - `tests/acceptance/851/`, `tests/acceptance/3605/`, `tests/acceptance/933/`, `tests/acceptance/3991/`,
   `tests/acceptance/3991-oracle/`, `tests/acceptance/5904/`
-- `cargo test -p deep-logic` (the shell's own tests), `crates/deep-replica/tests/shell_list.rs`,
-  `crates/deep-show/tests/shell_level_formula.rs`, and `packages/checks/playtest`'s tests
+- `crates/deep-replica/tests/shell_list.rs` and `crates/deep-show/tests/shell_level_formula.rs`, the two crate tests
+  that play a shell
 
 A hash that has to change is listed in the PR with its reason, through an approved proposal, as the criterion says.
 
@@ -104,4 +104,7 @@ the test ends `BLOCKED`, which is not a pass. `lane.json` runs the folder alone.
 
 ## At the base
 
-`BASE-FAILURE.txt` is the run at the base.
+Not run: the throttle gave no test grant in 120 minutes, so the run ended `INCONCLUSIVE` before any build.
+`BASE-FAILURE.txt` holds that output and, marked as not observed, what the base's code is expected to do: the replica
+and web player comparisons fail at the step the deep modal opens, naming `deep_button`, because the base numbers
+controls in key order; the planted replica doesn't start, since the base knows no `controls-by-key-order`.
