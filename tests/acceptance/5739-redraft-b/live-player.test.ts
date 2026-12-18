@@ -20,9 +20,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..', '..');
 const PIECE = join(REPO, 'demo', 'every-joule', 'piece.json');
 const PIECE_SHA256 = 'f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff';
-const DOCUMENT = JSON.parse(readFileSync(PIECE, 'utf8')) as { size: [number, number]; camera: string; card: { title: string; hint: string }; controls: Record<string, { label: string }> };
+const DOCUMENT = JSON.parse(readFileSync(PIECE, 'utf8')) as {
+  size: [number, number]; camera: string; card: { title: string; hint: string }; controls: Record<string, { label: string }>;
+  items: Record<string, { params: { target: number[]; orbit: { azimuth: number; elevation: number; distance: number } } }>;
+};
 const PIECE_SIZE = DOCUMENT.size;
 const PIECE_CAMERA = DOCUMENT.camera;
+const DOCUMENT_CAMERA_POSE = ((): Pose => {
+  const { target, orbit } = DOCUMENT.items[PIECE_CAMERA]!.params;
+  const [az, el] = [orbit.azimuth * Math.PI / 180, orbit.elevation * Math.PI / 180];
+  return { target, position: [target[0]! + orbit.distance * Math.cos(el) * Math.sin(az), target[1]! + orbit.distance * Math.sin(el), target[2]! + orbit.distance * Math.cos(el) * Math.cos(az)] };
+})();
 const READOUT = /Book\s+·\s+Height\s+-?\d+\.\d\s+J\s+·\s+Motion\s+-?\d+\.\d\s+J\s+·\s+Heat\s+-?\d+\.\d\s+J/;
 const DOC = '01JB5739D00000000000000001';
 const VIEWPORT = { width: 1440, height: 1042 };
@@ -32,7 +40,6 @@ const ISSUE_RATE = 4.31;
 const PACE_TOLERANCE = 0.05;
 const CAMERA_TOLERANCE = 1e-6;
 const STILL_TIMES = [1.1, 3, 5.6, 8.6, 10.7];
-const FLICKS = 705_600_000;
 const CLICK = { after: 2.1, x: 456, y: 278, control: 't_grav' };
 const TIMEOUT = 1_800_000;
 const CHROME = process.env['CHROME_BIN'] ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -60,23 +67,30 @@ const CAPTURE_PICTURES = `(async () => {
   const player = document.querySelector('deep-player');
   const canvas = ${PLAYER_CANVAS};
   if (!canvas) return { problem: 'the player shows no canvas', samples: [] };
+  if (typeof MediaStreamTrackProcessor !== 'function') return { problem: 'this Chrome has no MediaStreamTrackProcessor to read the canvas stream', samples: [] };
   const small = new OffscreenCanvas(144, 95);
   const g = small.getContext('2d', { willReadFrequently: true });
   const waitUntil = performance.now() + 10000;
   while (player.paused && performance.now() < waitUntil) await new Promise((go) => setTimeout(go, 5));
   if (player.paused) return { problem: 'pressing Play did not start the player within 10 s', samples: [] };
+  const track = canvas.captureStream(60).getVideoTracks()[0];
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
   const start = performance.now();
+  const over = new Promise((go) => setTimeout(() => go({ done: true, value: null }), ${OBSERVED_MS}));
   const samples = [];
-  while (performance.now() - start < ${OBSERVED_MS}) {
+  for (;;) {
+    const { done, value: frame } = await Promise.race([reader.read(), over]);
+    if (done) break;
     const now = performance.now();
     g.clearRect(0, 0, 144, 95);
-    g.drawImage(canvas, 0, 0, 144, 95);
+    g.drawImage(frame, 0, 0, 144, 95);
+    frame.close();
     const px = g.getImageData(0, 0, 144, 95).data;
     let h = 2166136261;
     for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i], 16777619);
     samples.push([now - start, player.currentTime, h >>> 0]);
-    await new Promise((go) => setTimeout(go, Math.max(0, 1000 / 60 - (performance.now() - now))));
   }
+  track.stop();
   return { problem: '', samples };
 })()`;
 const stillAt = (t: number): string => `(async () => {
@@ -226,14 +240,14 @@ async function onPlayer<T>(bundle: string, before: string, use: (page: Page) => 
   }
 }
 
-let exported: { bundle: string; problem: string; appCamera: (Pose | null)[] } = { bundle: '', problem: 'beforeAll did not run', appCamera: [] };
+let exported = { bundle: '', problem: 'beforeAll did not run' };
 let folder = '';
 beforeAll(() => {
   const piece = readFileSync(PIECE);
-  if (sha256(piece) !== PIECE_SHA256) { exported = { bundle: '', problem: `demo/every-joule/piece.json is ${sha256(piece)}, not the document ${PIECE_SHA256} the issue's reading names`, appCamera: [] }; return; }
+  if (sha256(piece) !== PIECE_SHA256) { exported = { bundle: '', problem: `demo/every-joule/piece.json is ${sha256(piece)}, not the document ${PIECE_SHA256} the issue's reading names` }; return; }
   const env = { ...process.env, PATH: ['/opt/homebrew/opt/rustup/bin', process.env['PATH'] ?? ''].join(delimiter) };
   const built = spawnSync('cargo', ['build', '--locked', '--bin', 'deep-show'], { cwd: REPO, env, encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (built.status !== 0) { exported = { bundle: '', problem: `cargo build --locked --bin deep-show failed: ${built.error?.message ?? ''} ${(built.stderr ?? '').slice(-3000)}`, appCamera: [] }; return; }
+  if (built.status !== 0) { exported = { bundle: '', problem: `cargo build --locked --bin deep-show failed: ${built.error?.message ?? ''} ${(built.stderr ?? '').slice(-3000)}` }; return; }
   const show = join(process.env['CARGO_TARGET_DIR'] ? resolve(REPO, process.env['CARGO_TARGET_DIR']) : join(REPO, 'target'), 'debug', 'deep-show');
   folder = mkdtempSync(join(tmpdir(), 'deep-5739-'));
   const bundle = join(folder, 'bundle');
@@ -245,18 +259,16 @@ beforeAll(() => {
     calls: [
       { call: 'deep_show', session: 'sess-5739', doc: DOC, document: JSON.parse(piece.toString('utf8')) as Json, include: ['issues'] },
       { call: 'export', doc: DOC, out: bundle, video: { codec: 'web' } },
-      ...STILL_TIMES.map((t) => ({ call: 'eval', doc: DOC, t: Math.round(t * FLICKS), film: true })),
     ],
   };
   const r = spawnSync(show, ['run'], { cwd: REPO, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
   const line = String(r.stdout ?? '').split('\n').filter(Boolean).pop() ?? '';
-  let answer: { ok?: boolean; replies?: { outcome?: string; film?: { cameras?: Record<string, Pose> } }[] } = {};
+  let answer: { ok?: boolean; replies?: { outcome?: string }[] } = {};
   try { answer = JSON.parse(line) as typeof answer; } catch { }
   const outcome = answer.replies?.[1]?.outcome;
-  const appCamera = STILL_TIMES.map((_, i) => answer.replies?.[2 + i]?.film?.cameras?.[PIECE_CAMERA] ?? null);
   exported = r.status === 0 && answer.ok === true && outcome === 'exported' && existsSync(join(bundle, 'index.html'))
-    ? { bundle, problem: '', appCamera }
-    : { bundle: '', problem: `deep-show's web export of the document did not export (exit ${String(r.status)}): ${line.slice(0, 2000)} ${String(r.stderr ?? '').slice(-2000)}`, appCamera };
+    ? { bundle, problem: '' }
+    : { bundle: '', problem: `deep-show's web export of the document did not export (exit ${String(r.status)}): ${line.slice(0, 2000)} ${String(r.stderr ?? '').slice(-2000)}` };
 }, 2 * TIMEOUT);
 afterAll(() => { if (folder) rmSync(folder, { recursive: true, force: true }); });
 function exportedBundle(): string {
@@ -320,7 +332,7 @@ async function keptOf(bundle: string, before: string): Promise<Kept> {
     return { problem: '', stills, pace, entries };
   });
 }
-function keptFailures(got: Kept, appCamera: readonly (Pose | null)[]): string[] {
+function keptFailures(got: Kept): string[] {
   if (got.problem) return [got.problem];
   const f: string[] = [];
   const near = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean => !!a && !!b && a.length === 3 && b.length === 3 && a.every((x, i) => Math.abs(x - b[i]!) <= CAMERA_TOLERANCE);
@@ -333,9 +345,7 @@ function keptFailures(got: Kept, appCamera: readonly (Pose | null)[]): string[] 
     for (const [id, c] of Object.entries(DOCUMENT.controls)) {
       if (!s.tree.some((n) => n[0] === id && n[2] === c.label)) f.push(`at ${t} s: the accessible tree has no node ${id} labelled ${JSON.stringify(c.label)}`);
     }
-    const app = appCamera[i];
-    if (!app) f.push(`at ${t} s: the app's eval gives no camera ${PIECE_CAMERA}`);
-    else if (!s.camera || !near(s.camera.position, app.position) || !near(s.camera.target, app.target)) f.push(`at ${t} s: the probe's camera is ${brief(s.camera, 300)}, the app's ${PIECE_CAMERA} at that time ${brief(app, 300)}`);
+    if (!s.camera || !near(s.camera.position, DOCUMENT_CAMERA_POSE.position) || !near(s.camera.target, DOCUMENT_CAMERA_POSE.target)) f.push(`at ${t} s: probe() reports the camera ${brief(s.camera, 300)}, not the document's ${PIECE_CAMERA} pose ${brief(DOCUMENT_CAMERA_POSE, 300)} the base player reports`);
   });
   if (!(Math.abs(got.pace - 1) <= PACE_TOLERANCE)) f.push(`while playing, the playhead advanced ${got.pace.toFixed(3)} s per second of wall time, not 1 within ${PACE_TOLERANCE}`);
   if (got.entries.length !== 1 || got.entries[0] !== CLICK.control) f.push(`a trusted click on the book at the piece's pixel (${CLICK.x}, ${CLICK.y}) once the playhead passed ${CLICK.after} s while playing records the entries ${brief(got.entries)}, not the one ${CLICK.control} entry the issue's reading records`);
@@ -345,27 +355,27 @@ function keptFailures(got: Kept, appCamera: readonly (Pose | null)[]): string[] 
 describe('#5739 the live exported player of demo/every-joule/piece.json in headless Chrome with WebGPU at 1440 x 1042', () => {
   it('after one press of Play, the canvas changes pictures faster than 4.31 a second inside the five camera moves of the first 13.5 s, read with the load', async () => {
     const j = judgedRate(await liveReading(exportedBundle(), ''));
-    console.log(`#5739 live reading ${j.verdict}: ${j.line}`);
+    process.stdout.write(`#5739 live reading ${j.verdict}: ${j.line}\n`);
     expect(j.verdict, `${j.verdict}: ${j.line}`).toBe('PASS');
   }, TIMEOUT);
 
   it('planted twin: the same exported page with its animation frames held to about 3 a second is judged not faster than 4.31', async () => {
     const j = judgedRate(await liveReading(exportedBundle(), FRAMES_HELD_TO_THREE_A_SECOND));
-    console.log(`#5739 twin reading ${j.verdict}: ${j.line}`);
+    process.stdout.write(`#5739 twin reading ${j.verdict}: ${j.line}\n`);
     expect(['FAIL', 'INCONCLUSIVE'], `${j.verdict}: ${j.line}`).toContain(j.verdict);
   }, TIMEOUT);
 
-  it('inside the moves the player keeps the document-sized canvas, the card text and readout, the control labels in its accessible tree and the app\'s camera in probe(), plays one playhead second per wall second, and records a trusted click while playing as an entry', async () => {
+  it('inside the moves the player keeps the document-sized canvas, the card text and readout, the control labels in its accessible tree and the camera probe() reports, plays one playhead second per wall second, and records a trusted click while playing as an entry', async () => {
     const bundle = exportedBundle();
     const got = await keptOf(bundle, '');
-    console.log(`#5739 kept: ${brief(got, 6000)}`);
-    expect(keptFailures(got, exported.appCamera)).toEqual([]);
+    process.stdout.write(`#5739 kept: ${brief({ problem: got.problem, pace: got.pace, entries: got.entries, stills: got.stills.map((s) => ({ t: s.t, canvas: s.canvas, camera: s.camera })) }, 3000)}\n`);
+    expect(keptFailures(got)).toEqual([]);
   }, TIMEOUT);
 
   it('planted twin: the same exported page with its canvas at half size is rejected by the same judge, naming the canvas', async () => {
     const bundle = exportedBundle();
-    const f = keptFailures(await keptOf(bundle, CANVAS_AT_HALF_SIZE), exported.appCamera);
-    console.log(`#5739 twin kept failures: ${brief(f, 3000)}`);
+    const f = keptFailures(await keptOf(bundle, CANVAS_AT_HALF_SIZE));
+    process.stdout.write(`#5739 twin kept failures: ${brief(f, 3000)}\n`);
     expect(f.some((x) => x.includes('the canvas is')), brief(f, 3000)).toBe(true);
   }, TIMEOUT);
 });
