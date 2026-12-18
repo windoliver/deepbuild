@@ -632,7 +632,7 @@ export class Core {
           if (pass && run.commit === head) await this.reviewPasses.ran(run.claim, head, pass);
           return result;
         }
-        return (await this.checkKinds()).run(spec, { checkout, deadline, now: this.now }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop });
+        return this.hosts.relay.judged(spec, async (s) => (await this.checkKinds()).run(s, { checkout, deadline, now: this.now }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop }), (ask) => this.playedChecks.unblock(run, ask));
       },
     });
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.

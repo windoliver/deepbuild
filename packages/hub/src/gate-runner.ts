@@ -636,7 +636,7 @@ export class GateRunner {
     // whether results already ended on this tree can carry without a checkout (#82).
     // The result a check carries (#82): the newest that ended on an older claim of the same tree, pinned to the same
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
-    const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || this.o.plant === 'empty-commit-run-alone' ? undefined
+    const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
       : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);

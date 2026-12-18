@@ -16,7 +16,7 @@ export function checksIn(spec: unknown): ReturnType<McpOperationsPort['checksOf'
 }
 export function kindChecksIn(spec: unknown): Map<string, CheckSpec> {
   const checks = isObj(spec) && isObj(spec.checks) ? spec.checks : {};
-  return new Map(Object.entries(checks).flatMap(([name, c]) => (isObj(c) && c.run === undefined && (c.kind === 'machine' || c.kind === 'setting')
+  return new Map(Object.entries(checks).flatMap(([name, c]) => (isObj(c) && c.run === undefined && (c.kind === 'machine' || c.kind === 'setting' || c.kind === 'relay')
     ? [[name, { ...c, kind: c.kind, runner: 'ssh', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const] : [])));
 }
 /** The document checks a spec names (#1723). */

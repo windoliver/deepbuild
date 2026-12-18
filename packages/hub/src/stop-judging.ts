@@ -1107,11 +1107,13 @@ export class StopJudging {
         }
         const fromSpec = c.source === 'spec' && !c.prerequisite ? kindSpecs.get(c.check) : undefined;
         if (fromSpec) {
+          if (fromSpec.kind === 'relay') c.fresh = true;
           if (checkKinds.reaches(fromSpec.kind, 'spec')) kinded.set(c.check, { spec: fromSpec, of });
           else Object.assign(c, { prerequisite: { outcome: 'missing', cause: `the hub holds no ${fromSpec.kind} check kind for a spec check` }, holds: false });
           continue;
         }
         const spec = bytes ? checkKinds.definitionSpec(bytes) : undefined;
+        if (spec?.kind === 'relay') c.fresh = true;
         if (spec) kinded.set(c.check, { spec, of });
       }
       if (!r.joins) {

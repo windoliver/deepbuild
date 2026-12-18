@@ -10,7 +10,7 @@ import { basename } from 'node:path';
 import { breaking, broke, Finding, held } from '@deepbuild/conformance/findings';
 import type { CheckContext, CheckResult, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
 import { runHost } from './run.js';
-import type { HostFill, HostKind, HostSpec, Listener, TestHost } from './types.js';
+import type { HostFill, HostSpec, KitKind, Listener, TestHost } from './types.js';
 
 const SLOT = 'check.kind@1';
 /** Far past any case's run: an SSH call and a restart's settle under load. */
@@ -56,7 +56,7 @@ const setting = (more: Partial<Work> = {}, spec: Partial<HostSpec> = {}): Work =
 const machine = (units: Unit[], spec: Partial<HostSpec>, more: Partial<Work> = {}): Work =>
   ({ deadline: LONG, units, ...more, spec: { ...base, kind: 'machine', runner: 'ssh', host: '{host}', ...spec } as HostSpec });
 
-const FIXED: Record<HostKind, Fixture[]> = {
+const FIXED: Record<KitKind, Fixture[]> = {
   setting: [
     work('holds', setting(), { outcome: 'passed' }),
     work('planted-drift', setting({ drift: conf('500') }), { first: 'passed', outcome: 'failed', assertion: 'max_connections is 500 in {dir}/service.conf on {host}', not: 'listen_address' }),
@@ -81,7 +81,7 @@ const FIXED: Record<HostKind, Fixture[]> = {
 
 const word = (random: Random): string => Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[random.int(0, 25)]).join('');
 
-function generate(kind: HostKind, random: Random): SlotCase[] {
+function generate(kind: KitKind, random: Random): SlotCase[] {
   const seeded = (i: number, w: Work, expected: Expected): SlotCase => ({ id: `seeded-${i}`, part: 'seeded', input: w as unknown as SlotCase['input'], expected: expected as unknown as SlotCase['expected'] });
   if (kind === 'setting') {
     const names = Array.from({ length: random.int(2, 5) }, (_, i) => `${word(random)}${i}`);
@@ -223,7 +223,7 @@ const judgeOn = (at: TestHost) => function* judge(fill: HostFill, c: SlotCase): 
 
 // ---- The planted runners.
 
-function planted(kind: HostKind, reference: HostFill, at: TestHost): PlantedFill<HostFill>[] {
+function planted(kind: KitKind, reference: HostFill, at: TestHost): PlantedFill<HostFill>[] {
   const plant = (name: string, breaks: Rule, run: HostFill['run']): PlantedFill<HostFill> =>
     breaking(name, RULES[breaks], { ...reference, run });
   // The kind's own wrong program: a setting runner that keeps its first reading of a file, a machine runner that never restarts.
@@ -249,7 +249,7 @@ function planted(kind: HostKind, reference: HostFill, at: TestHost): PlantedFill
 }
 
 /** check.kind@1's kit for one host kind, its cases made on `at`. */
-export function kitFor(kind: HostKind, at: TestHost, reference: () => HostFill): SlotKitImpl<HostFill> {
+export function kitFor(kind: KitKind, at: TestHost, reference: () => HostFill): SlotKitImpl<HostFill> {
   return {
     slot: SLOT, fills: 'one', revision: 1, rules, fixtures: FIXED[kind], planted: planted(kind, reference(), at), clean: () => [reference()],
     generate: (random) => generate(kind, random), judge: judgeOn(at),
