@@ -1149,9 +1149,12 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
           // A test run's first error is its first failing test, as its runner's report names it: an output line can't
           // stand in, since a coloured assertion misses the pattern and a line the lease prints matches the fallback (#12).
           const failed = run.tests.find(({ state }) => state === 'FAIL');
+          const stated = lines.filter((line) => /^(?:FAIL|INVALID|BLOCKED|INCONCLUSIVE) [a-z0-9-]+: /.test(line));
+          const crash = lines.find((line) => !stated.includes(line) && /^(?:[a-z]*error(?:\[[^\]]+\])?|fatal):|^error TS\d+:|panicked at/i.test(line));
           const error = result.error?.message
             ?? (failed && `${failed.id}${failed.note ? `: ${failed.note}` : ''}`)
-            ?? lines.find((line) => /^(?:FAIL|INVALID|BLOCKED|INCONCLUSIVE) [a-z0-9-]+: /.test(line))
+            ?? crash
+            ?? stated.find((line) => line.startsWith(`${worst(stated.map((text) => text.split(' ')[0]))} `))
             ?? lines.find((line) => /\b(?:[a-z]*error(?:\[[^\]]+\])?|fatal):|\berror TS\d+:|panicked at/i.test(line))
             ?? lines.find((line) => /\berror\b|AssertionError|panicked|\bFAIL\b|\bBLOCKED\b|\bINVALID\b|\bINCONCLUSIVE\b/i.test(line))
             ?? lines[0] ?? `${command} exited ${result.signal ?? result.status}`;
