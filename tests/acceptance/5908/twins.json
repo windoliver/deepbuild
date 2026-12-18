@@ -4,14 +4,16 @@
     "passed-ignores-checks"
   ],
   "#5908.3262c51f": [
-    "pooled-by-agent"
+    "pooled-by-agent",
+    "pool-unnamed"
   ],
   "#5908.9982c5a6": [
     "capped-dropped",
     "left-out-unnamed"
   ],
   "#5908.08ecc09b": [
-    "effort-change-unseen"
+    "effort-change-unseen",
+    "mixed-unseen-by-check"
   ],
   "#5908.081690b7": [
     "sentence-without-effort",
