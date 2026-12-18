@@ -1,5 +1,7 @@
 {
   "checks": [
+    "animation.contacts",
+    "animation.loop",
     "camera.framing",
     "document.budget",
     "document.changes",
@@ -114,6 +116,10 @@
     "loop/loop-noise-reseeds",
     "loop/loop-scale-door",
     "loop/loop-scale-door-clean",
+    "loop/loop-stride-loops",
+    "loop/loop-stride-slides",
+    "loop/loop-stride-stands",
+    "loop/loop-stride-turns",
     "loop/shading-degenerate",
     "loop/shading-flipped",
     "loop/shading-inconsistent",
