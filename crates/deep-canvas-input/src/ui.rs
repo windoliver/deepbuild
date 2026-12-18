@@ -1,5 +1,4 @@
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::fields::{Closure, NOTHING};
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 use taffy::prelude::*;
@@ -213,14 +212,6 @@ fn boxed(params: &Value) -> Value {
     json!({"box": frame(params).unwrap_or([0.0; 4]), "paint": {"fill": {"role": "muted"}}})
 }
 
-fn bar_modes() -> Closure {
-    Closure::closed(
-        "determinism",
-        "a scroll needs a bar other than never, when its content passes its box, or always",
-        NOTHING,
-    )
-}
-
 pub fn register(r: &mut Registrar) {
     let modes = "off | auto | show";
     let frame = || field("box", "[x: u, y: u, w: u, h: u]", Value::Null);
@@ -239,9 +230,7 @@ pub fn register(r: &mut Registrar) {
         "rect@1",
     )
     .drawn(boxed)
-    .described("a scrolled list of rows that draws and hit-tests only the rows its viewport shows, following focus")
-    .closes("h_mode", bar_modes())
-    .closes("v_mode", bar_modes());
+    .described("a scrolled list of rows that draws and hit-tests only the rows its viewport shows, following focus");
     r.kind(
         kind(
             "tree",

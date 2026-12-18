@@ -24,7 +24,7 @@ import { plantedKeeps } from './plant.js';
 import { shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
 import type { Claim, ClaimCheck, DefinitionState, Entry, StatePin, StopRequest } from './claim-types.js';
-import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
+import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
 import { agreeing, Audits, chosen, linkedIn, readsIn, said } from './audits.js';
 import { audited, auditedBase, type Auditor } from './audit-runs.js';
 import { CarryReadings } from './carry-readings.js';
@@ -300,25 +300,52 @@ export class GateRunner {
    * key, by stem and snapshot, is what the check waits for; null when there is none and the check runs on its own.
    */
   private async carry(c: Claim, e: Entry, dir: string): Promise<'carried' | { wait: Promise<void> } | null> {
-    if (this.onStack(e, dir) || e.check.seeded || this.spentOf(c, e).length || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'))) return null;
+    if (this.runsAlone(c, e, dir)) return null;
     const stem = await this.stemOf(c, e, null, dir);
-    const read = await this.shared.holding(e.check.check, stem, dir, this.take, async (found) => {
+    const read = await this.knownOn(c, e, stem, dir, (g) => {
+      if (this.audited(e, g)) { e.audit ??= g; return 'audit'; }
+      e.group = g.id;
+      e.outcome = this.runsOn(g.id).every((x) => this.records.get(x.run)?.outcome === 'passed') ? 'passed' : 'carried';
+      e.readings = this.readings.saved(c.repo, sessionOf(c.session), this.runsOn(g.id));
+      return 'carried';
+    });
+    if (read) return read === 'carried' ? 'carried' : null;
+    const going = this.going.get(`${stem}\0${c.snapshot}`); return going && going.session !== sessionOf(c.session) ? { wait: this.readings.waited(c.repo, going) } : null;
+  }
+  private runsAlone(c: Claim, e: Entry, dir: string): boolean {
+    return this.onStack(e, dir) || e.check.seeded === true || this.spentOf(c, e).length > 0 || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'));
+  }
+  private audited(e: Entry, g: Group & { digest: string }): boolean {
+    return e.audit !== undefined || chosen(this.audits.config, this.o.plant, e.check.check, g.paths, g.digest);
+  }
+  private knownOn<T>(c: Claim, e: Entry, stem: string, dir: string, use: (g: Group & { digest: string }) => T): Promise<T | undefined> {
+    return this.shared.holding(e.check.check, stem, dir, this.take, async (found) => {
       for (const g of found) {
         if (this.unread.has(g.id) || this.audits.barred(await c.repo, g)) continue;
         await this.prune(g.id);
         // Results are shared across sessions: a later claim of the session that ran a key runs its own, as it did before.
         if (!this.runsOn(g.id).some((s) => s.session !== sessionOf(c.session))) continue;
-        if (!this.decided(e, g.id)) continue;
-        if (e.audit || chosen(this.audits.config, this.o.plant, e.check.check, g.paths, g.digest)) { e.audit ??= g; return 'audit'; }
-        e.group = g.id;
-        e.outcome = this.runsOn(g.id).every((x) => this.records.get(x.run)?.outcome === 'passed') ? 'passed' : 'carried';
-        e.readings = this.readings.saved(c.repo, sessionOf(c.session), this.runsOn(g.id));
-        return 'carried';
+        if (this.decided(e, g.id)) return use(g);
       }
       return undefined;
     });
-    if (read) return read === 'carried' ? 'carried' : null;
-    const going = this.going.get(`${stem}\0${c.snapshot}`); return going && going.session !== sessionOf(c.session) ? { wait: this.readings.waited(c.repo, going) } : null;
+  }
+  private async carries(c: Claim, e: Entry): Promise<boolean> {
+    if (e.check.commit) return false;
+    const { dir } = await this.checkoutOf(c);
+    const known = !this.runsAlone(c, e, dir) && await this.knownOn(c, e, await this.stemOf(c, e, null, dir), dir, (g) => !this.audited(e, g));
+    this.cleanup(c);
+    return known === true;
+  }
+  async mustRun(claim: string, check: string): Promise<boolean | undefined> {
+    const c = this.claimOf(claim);
+    const e = c?.entries.get(check);
+    if (!c || !e) return undefined;
+    if (e.stale || e.waiting) return false;
+    if (e.runs.length) return e.running || this.waits.has(e);
+    if (e.outcome !== null) return false;
+    e.carries ??= this.carries(c, e).catch(() => false);
+    return !(await e.carries);
   }
   /**
    * Takes off a key each run whose output is no longer kept, which then counts for its own claim alone: a result is
@@ -385,6 +412,7 @@ export class GateRunner {
     if (shared) this.goingOn(`${stem}\0${c.snapshot}`, key.session, own);
     await own;
     if (e.audit) await audited(this.auditor, c, e, e.audit);
+    for (const x of this.queue.values()) if (x.check.check === e.check.check) delete x.carries;
     if (e.group) await this.rejudge(e.group, c.claim);
   }
   /** The held-out variants of a check whose run ended: each a run of its own, on the key `id` when it landed on one, its output withheld. */
@@ -636,7 +664,7 @@ export class GateRunner {
     // whether results already ended on this tree can carry without a checkout (#82).
     // The result a check carries (#82): the newest that ended on an older claim of the same tree, pinned to the same
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
-    const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || this.o.plant === 'empty-commit-run-alone' ? undefined
+    const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
       : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
@@ -1253,6 +1281,7 @@ export class GateRunner {
           return;
         }
         e.waiting = true;
+        delete e.carries;
         void read.wait.then(() => {
           e.waiting = false;
           if (!e.stale && !this.queue.has(key)) this.queue.set(key, e);

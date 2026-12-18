@@ -20,7 +20,7 @@ export function kindChecksIn(spec: unknown): Map<string, CheckSpec> {
   const checks = isObj(spec) && isObj(spec.checks) ? spec.checks : {};
   return new Map(Object.entries(checks).flatMap(([name, c]) => {
     if (!isObj(c) || c.run !== undefined) return [];
-    if (c.kind === 'machine' || c.kind === 'setting') return [[name, { ...c, kind: c.kind, runner: 'ssh', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const];
+    if (c.kind === 'machine' || c.kind === 'setting' || c.kind === 'relay') return [[name, { ...c, kind: c.kind, runner: 'ssh', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const];
     if (c.kind === 'playtest' && isObj(c.play)) return [[name, { ...c, kind: c.kind, runner: 'deep.canvas.play', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const];
     return [];
   }));

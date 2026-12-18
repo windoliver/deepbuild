@@ -18,6 +18,10 @@ path = "src/bin/deep-relay.rs"
 name = "deep-relay-suite"
 path = "src/bin/deep-relay-suite.rs"
 
+[[bin]]
+name = "deep-relay-load"
+path = "src/bin/deep-relay-load.rs"
+
 [dependencies]
 deep-canvas-seams = { path = "../deep-canvas-seams" }
 serde_json = { version = "1", features = ["preserve_order"] }

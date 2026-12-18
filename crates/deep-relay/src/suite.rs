@@ -8,9 +8,10 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+use rustls::RootCertStore;
 use serde_json::{json, Value};
 
-use crate::macos::{check_hello, check_hello_as, Connection, Event, Limits};
+use crate::macos::{check_hello, check_hello_as, platform_authorities, Connection, Event, Limits};
 use crate::wire::{self, Frame, MatchId};
 
 /// The relay suite's reader: every frame a copy of `game` received, read field by field. Each
@@ -144,6 +145,7 @@ impl Copy {
 struct Run {
     relay: String,
     ca: Vec<u8>,
+    roots: RootCertStore,
     copies: Vec<Copy>,
     hello: Value,
     limits: Limits,
@@ -158,6 +160,10 @@ const FLOOD_TIMES_FRAMES_PER_S: f64 = 2.0;
 const FLOOD_FOR: Duration = Duration::from_secs(6);
 
 impl Run {
+    fn open(&self, protocol: Option<&str>) -> Result<(Connection, Value), String> {
+        Connection::open_with(&self.relay, &self.ca, self.roots.clone(), protocol)
+    }
+
     fn fail(&mut self, check: &'static str, failure: String) {
         self.checks.entry(check).or_default().push(failure);
     }
@@ -198,10 +204,7 @@ impl Run {
         protocol: Option<&str>,
         min: Option<u8>,
     ) -> Result<usize, String> {
-        let (conn, _) = match protocol {
-            Some(p) => Connection::open_as(&self.relay, &self.ca, p)?,
-            None => Connection::open(&self.relay, &self.ca)?,
-        };
+        let (conn, _) = self.open(protocol)?;
         let mut copy = Copy {
             conn: Some(conn),
             game,
@@ -389,12 +392,13 @@ impl Run {
     }
 }
 
-/// The relay suite against the relay `relay` names, trusting the PEM authorities `ca`: its report.
-pub fn run(relay: &str, ca: &[u8]) -> Value {
+/// The relay suite against the relay `relay` names, trusting the PEM authorities `ca`, or the platform's: its report.
+pub fn run(relay: &str, ca: Option<&[u8]>) -> Value {
     let host = crate::macos::host(relay);
     let mut run = Run {
         relay: relay.to_string(),
-        ca: ca.to_vec(),
+        ca: ca.unwrap_or_default().to_vec(),
+        roots: ca.map_or_else(platform_authorities, |_| RootCertStore::empty()),
         copies: vec![],
         hello: Value::Null,
         limits: wire::SHIPPED,
@@ -438,6 +442,7 @@ pub fn run(relay: &str, ca: &[u8]) -> Value {
         "suite": "relay@1",
         "relay": host,
         "hello": {"protocol": run.hello["protocol"], "digest": run.hello["digest"]},
+        "limits": run.hello["limits"],
         "status": if pass { "PASS" } else { "FAIL" },
         "checks": checks,
         "connections": run.copies.iter().map(Copy::json).collect::<Vec<_>>(),
@@ -445,7 +450,7 @@ pub fn run(relay: &str, ca: &[u8]) -> Value {
 }
 
 fn play(run: &mut Run) -> Result<(), String> {
-    let (conn, hello) = Connection::open(&run.relay, &run.ca)?;
+    let (conn, hello) = run.open(None)?;
     conn.close();
     run.hello = hello.clone();
     match check_hello(&crate::macos::host(&run.relay), &hello) {
@@ -547,7 +552,7 @@ fn play(run: &mut Run) -> Result<(), String> {
 /// one copy sends reaches the other, as sent, naming the sender's seat.
 fn relay2(run: &mut Run) -> Result<(), String> {
     let host = crate::macos::host(&run.relay);
-    let (conn, hello) = Connection::open_as(&run.relay, &run.ca, wire::PROTOCOL2)?;
+    let (conn, hello) = run.open(Some(wire::PROTOCOL2))?;
     conn.close();
     if let Err(why) = check_hello_as(&host, &hello, wire::PROTOCOL2) {
         run.fail("relay@2", why);
