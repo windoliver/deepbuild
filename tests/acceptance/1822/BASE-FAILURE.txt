@@ -1,0 +1,180 @@
+The #1822 suite run once at base commit 2500bfa8d8 (no implementation of #1822), on December 18, 2026, on macOS 27.2
+arm64 (shared; load 47 as it ran), Node 26.14.0, vitest 5.0.5, under a test grant. First, through scripts/lease: npm ci,
+npm run build --workspaces --if-present, and CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p deep-hook
+-p deep-show -p deep-evidence into this checkout's target/.
+
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1822 --no-file-parallelism --testTimeout=600000 --hookTimeout=180000
+
+Result: 6 failed, 0 passed, in 22.7 s. Each fails for the reason the base lacks #1822:
+- AC1 (both) and AC3 (both): no profile file. packages/jobs/asset-tools/mesh/humanoid.json does not exist, so no test
+  reaches animation.limits, deep_kinds data, the reinstall or a planted name.
+- AC2 right: no required-bones check. A real hub installs asset-tools, and a bone_map job with require [] on the rig
+  with no left foot ends done and keeps its bone map, with no bone_map.required failure naming foot_l or the profile.
+- AC2 planted: no planted program. The hub refuses DEEP_HUB_PLANT=bone-map-require-only as naming no planted program.
+None fails at an import, in a build or at a timeout. The base has no kind data, no animation.limits and none of the three
+planted names, so what a right program reads and how each planted program fails was not run.
+
+Probed at the base beside this run, under the same grant: the copy of asset-tools that AC3 reinstalls, with its
+qualification fixtures made again by its own bone_map and retarget tools, comes out byte for byte the same as the
+shipped fixtures when the profile does not change (1 test, passed). After the run the only change was dropping the
+export from helpers.ts's requalify, which only that probe imported.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1822
+
+ ❯ ac3-profile-key.test.ts (2 tests | 2 failed) 8ms
+   ❯ AC3 #1822.d695b267 the humanoid profile's content key joins the key of every job and check that reads it (2)
+     × AC3 #1822.d695b267 narrowing lower_arm_l's swing range in the profile changes the bone_map job's key, the rerun reads the new range, and animation.limits on its bone map names the new profile key and fails the walk past it 7ms
+     × AC3 #1822.d695b267 planted job-key-no-data leaves the profile out of the job key, reuses the old result and fails, naming animation.limits 0ms
+ ❯ ac1-limits.test.ts (2 tests | 2 failed) 10ms
+   ❯ AC1 #1822.5c293d78 animation.limits holds a mapped humanoid's walk to the profile's ranges at every frame (2)
+     × AC1 #1822.5c293d78 the walk passes, and the walk with the left forearm bent 10 degrees past the elbow range at 0.5 s fails, naming the clip, lower_arm_l, the angle and the time 8ms
+     × AC1 #1822.5c293d78 planted limits_keys_only samples only the clip's keys, passes the bend that peaks between two keys and fails, naming lower_arm_l 1ms
+ ❯ ac2-required-bones.test.ts (2 tests | 2 failed) 21196ms
+   ❯ AC2 #1822.bec3b018 a bone_map job requires every bone the humanoid profile marks required (2)
+     × AC2 #1822.bec3b018 a bone_map job on a rig with no left foot fails, naming foot_l and the profile humanoid, and the same rig with every required bone passes 19482ms
+     × AC2 #1822.bec3b018 planted bone-map-require-only requires only the job's require, passes the rig with no left foot and fails, naming foot_l 682ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-limits.test.ts > AC1 #1822.5c293d78 animation.limits holds a mapped humanoid's walk to the profile's ranges at every frame > AC1 #1822.5c293d78 the walk passes, and the walk with the left forearm bent 10 degrees past the elbow range at 0.5 s fails, naming the clip, lower_arm_l, the angle and the time
+AssertionError: the humanoid profile ships as data at packages/jobs/asset-tools/mesh/humanoid.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ readProfile helpers.ts:45:111
+     43| export function readProfile(root = PLUGIN): Profile {
+     44|   const file = join(root, PROFILE_PATH);
+     45|   expect(existsSync(file), `the humanoid profile ships as data at pack…
+       |                                                                                                               ^
+     46|   const bytes = readFileSync(file);
+     47|   const limits = (JSON.parse(bytes.toString('utf8')) as Line).limits a…
+ ❯ bentWalkFixture ac1-limits.test.ts:6:19
+ ❯ walks ac1-limits.test.ts:22:34
+ ❯ ac1-limits.test.ts:42:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac1-limits.test.ts > AC1 #1822.5c293d78 animation.limits holds a mapped humanoid's walk to the profile's ranges at every frame > AC1 #1822.5c293d78 planted limits_keys_only samples only the clip's keys, passes the bend that peaks between two keys and fails, naming lower_arm_l
+AssertionError: the humanoid profile ships as data at packages/jobs/asset-tools/mesh/humanoid.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ readProfile helpers.ts:45:111
+     43| export function readProfile(root = PLUGIN): Profile {
+     44|   const file = join(root, PROFILE_PATH);
+     45|   expect(existsSync(file), `the humanoid profile ships as data at pack…
+       |                                                                                                               ^
+     46|   const bytes = readFileSync(file);
+     47|   const limits = (JSON.parse(bytes.toString('utf8')) as Line).limits a…
+ ❯ bentWalkFixture ac1-limits.test.ts:6:19
+ ❯ walks ac1-limits.test.ts:22:34
+ ❯ ac1-limits.test.ts:46:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-required-bones.test.ts > AC2 #1822.bec3b018 a bone_map job requires every bone the humanoid profile marks required > AC2 #1822.bec3b018 a bone_map job on a rig with no left foot fails, naming foot_l and the profile humanoid, and the same rig with every required bone passes
+AssertionError: bone_map jobs on the rig with no left foot and on the whole rig:
+  the bone_map job on the rig with no left foot: done, keeping 1 outputs, not failed by bone_map.required naming foot_l and the profile humanoid with nothing kept: {"status":"done","outputs":{"bone_map":{"sha256":"97f8df12cc3d319cd491346f10c3ea1c0a52c783b08ddb7be4f9fec34a11611a","made_by":{"tool":"humanoid-map","version":"1.0.0","input":{"mesh":"46b14f4b00fdf7764fa53b7a0b2699ab244fd094b659985f053f480e9d42f947"}},"license":{"name":"job output","allows":[]}}},"receipt":{"kind":"bone_map","tool":"humanoid-map@1.0.0","key":"a33b33fb9237df6ae2309bd9992c5d02c66515cad873b9cbbc3342a940db571d","build":"d1:40b1f08d6edd06ea3d4b68b684d0272bde9f5f91120b77661c5240935219fdf6","cache":"miss","inputs":{"mesh":"46b14f4b00fdf7764fa53b7a0b2699ab244fd094b659985f053f480e9d42f947"},"triple":"arm64-darwin","same_bytes":false,"used":{"memory_peak_mb":1,"cpu_s":0.111}}}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the bone_map job on the rig with no left foot: done, keeping 1 outputs, not failed by bone_map.required naming foot_l and the profile humanoid with nothing kept: {\"status\":\"done\",\"outputs\":{\"bone_map\":{\"sha256\":\"97f8df12cc3d319cd491346f10c3ea1c0a52c783b08ddb7be4f9fec34a11611a\",\"made_by\":{\"tool\":\"humanoid-map\",\"version\":\"1.0.0\",\"input\":{\"mesh\":\"46b14f4b00fdf7764fa53b7a0b2699ab244fd094b659985f053f480e9d42f947\"}},\"license\":{\"name\":\"job output\",\"allows\":[]}}},\"receipt\":{\"kind\":\"bone_map\",\"tool\":\"humanoid-map@1.0.0\",\"key\":\"a33b33fb9237df6ae2309bd9992c5d02c66515cad873b9cbbc3342a940db571d\",\"build\":\"d1:40b1f08d6edd06ea3d4b68b684d0272bde9f5f91120b77661c5240935219fdf6\",\"cache\":\"miss\",\"inputs\":{\"mesh\":\"46b14f4b00fdf7764fa53b7a0b2699ab244fd094b659985f053f480e9d42f947\"},\"triple\":\"arm64-darwin\",\"same_bytes\":false,\"used\":{\"memory_peak_mb\":1,\"cpu_s\":0.111}}}",
++ ]
+
+ ❯ none helpers.ts:34:60
+     32|
+     33| export function none(failures: readonly string[], what: string): void {
+     34|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     35| }
+     36| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-required-bones.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac2-required-bones.test.ts > AC2 #1822.bec3b018 a bone_map job requires every bone the humanoid profile marks required > AC2 #1822.bec3b018 planted bone-map-require-only requires only the job's require, passes the rig with no left foot and fails, naming foot_l
+Error: the hub didn't start (deep hub run with DEEP_HUB_PLANT=bone-map-require-only):  file://<checkout>/packages/hub/dist/plant.js:193
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=bone-map-require-only names no planted program
+    at plantOf (file://<checkout>/packages/hub/dist/plant.js:193:15)
+    at Module.runHub (file://<checkout>/packages/hub/dist/server.js:1580:19)
+    at hubCommand (file://<checkout>/packages/hub/dist/hub-command.js:35:50)
+    at async file://<checkout>/packages/cli/dist/main.js:457:24
+
+Node.js v26.14.0
+
+ ❯ startHub helpers.ts:204:11
+    202|   if (ready?.ready !== true) {
+    203|     try { if (child.pid) process.kill(child.pid, 'SIGKILL'); } catch {…
+    204|     throw Error(`the hub didn't start (deep hub run${env.DEEP_HUB_PLAN…
+       |           ^
+    205|   }
+    206|   return { pid: child.pid!, socket: typeof ready.socket === 'string' ?…
+ ❯ openWorld helpers.ts:259:3
+ ❯ rigs ac2-required-bones.test.ts:8:13
+ ❯ ac2-required-bones.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac3-profile-key.test.ts > AC3 #1822.d695b267 the humanoid profile's content key joins the key of every job and check that reads it > AC3 #1822.d695b267 narrowing lower_arm_l's swing range in the profile changes the bone_map job's key, the rerun reads the new range, and animation.limits on its bone map names the new profile key and fails the walk past it
+AssertionError: the humanoid profile ships as data at packages/jobs/asset-tools/mesh/humanoid.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ readProfile helpers.ts:45:111
+     43| export function readProfile(root = PLUGIN): Profile {
+     44|   const file = join(root, PROFILE_PATH);
+     45|   expect(existsSync(file), `the humanoid profile ships as data at pack…
+       |                                                                                                               ^
+     46|   const bytes = readFileSync(file);
+     47|   const limits = (JSON.parse(bytes.toString('utf8')) as Line).limits a…
+ ❯ profileChange ac3-profile-key.test.ts:20:19
+ ❯ ac3-profile-key.test.ts:58:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac3-profile-key.test.ts > AC3 #1822.d695b267 the humanoid profile's content key joins the key of every job and check that reads it > AC3 #1822.d695b267 planted job-key-no-data leaves the profile out of the job key, reuses the old result and fails, naming animation.limits
+AssertionError: the humanoid profile ships as data at packages/jobs/asset-tools/mesh/humanoid.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ readProfile helpers.ts:45:111
+     43| export function readProfile(root = PLUGIN): Profile {
+     44|   const file = join(root, PROFILE_PATH);
+     45|   expect(existsSync(file), `the humanoid profile ships as data at pack…
+       |                                                                                                               ^
+     46|   const bytes = readFileSync(file);
+     47|   const limits = (JSON.parse(bytes.toString('utf8')) as Line).limits a…
+ ❯ profileChange ac3-profile-key.test.ts:20:19
+ ❯ ac3-profile-key.test.ts:62:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Start at  01:02:35
+   Duration  22.66s (tests 98%, transform 1%)
+
