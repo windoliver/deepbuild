@@ -31,6 +31,7 @@ mod qualify;
 mod reuse;
 mod share;
 pub(crate) mod sheet;
+pub(crate) mod shells;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]

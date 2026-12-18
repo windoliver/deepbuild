@@ -111,33 +111,9 @@ const inStore = (db, mode, work, store = 'saves') => new Promise((done, fail) =>
   t.oncomplete = () => done(asked?.result);
   t.onabort = () => fail(t.error);
 });
+const GAME_FRAME_MAX = 0.25;
 /** Whether a stored save reads back whole: its bytes still have the SHA-256 that names it. */
 const whole = async (row) => (await sha256(row.bytes)) === row.hash;
-
-// Issue #1040: whether this browser can run the bundle, asked before anything loads. It needs WebGPU, an adapter,
-// every feature the bundle's gpu_needs lists, one feature of each of its any_of sets and every limit it lists. The
-// device request it answers asks for exactly those, the first feature of each set the adapter has; what it lacks it
-// names, and the index page then opens the fallback page in the player's place, so the player never starts.
-async function gate(needs) {
-  if (!navigator.gpu) return { lacks: 'WebGPU' };
-  const adapter = await navigator.gpu.requestAdapter().catch(() => null);
-  if (!adapter) return { lacks: 'a WebGPU adapter' };
-  const features = [];
-  for (const f of needs.features) {
-    if (!adapter.features.has(f)) return { lacks: f };
-    features.push(f);
-  }
-  for (const set of needs.any_of) {
-    const f = set.find((x) => adapter.features.has(x));
-    if (!f) return { lacks: set.join(' or ') };
-    features.push(f);
-  }
-  for (const [k, v] of Object.entries(needs.limits)) {
-    const has = adapter.limits[k];
-    if (has === undefined || (k.startsWith('min') ? v < has : v > has)) return { lacks: k };
-  }
-  return { request: { features, any_of: [], limits: needs.limits } };
-}
 
 class DeepPlayer extends HTMLElement {
   #started = false;
@@ -203,6 +179,8 @@ class DeepPlayer extends HTMLElement {
   #down = null;
   #pressed = null;
   #target = null;
+  #game = false;
+  #touched = null;
   #picks = Promise.resolve();
   #lock = null;
   #unadjusted = false;
@@ -239,6 +217,11 @@ class DeepPlayer extends HTMLElement {
         const x = (e.clientX - box.left) / box.k;
         const y = (e.clientY - box.top) / box.k;
         if (x < 0 || y < 0 || x >= this.#canvas.width || y >= this.#canvas.height) return;
+        if (this.#game) {
+          this.#touched = this.#paused ? null : [x, y];
+          this.#canvas.setPointerCapture(e.pointerId);
+          return;
+        }
         const press = this.#player.target_press?.();
         if (press) this.#target = { press, x, y, id: e.pointerId };
       }
@@ -251,14 +234,21 @@ class DeepPlayer extends HTMLElement {
     });
     this.#canvas.addEventListener('pointercancel', () => {
       this.#cancelTarget();
-      this.#down = this.#pressed = null;
+      this.#down = this.#pressed = this.#touched = null;
     });
     this.#canvas.addEventListener('wheel', () => this.#unfollow(), { passive: true });
     this.#canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', (e) => {
       const down = this.#down;
       const at = this.#pressed;
-      this.#down = this.#pressed = null;
+      const touched = this.#touched;
+      this.#down = this.#pressed = this.#touched = null;
+      if (touched && e.isTrusted && e.isPrimary && !this.#paused) {
+        const box = this.#frameBox();
+        const to = [(e.clientX - box.left) / box.k, (e.clientY - box.top) / box.k];
+        this.#player.shell_touch(touched, to, Math.hypot(e.clientX - at[0], e.clientY - at[1]) >= 3);
+        return;
+      }
       if (this.#target && this.#target.id === e.pointerId && e.isTrusted && e.button === 0 && at &&
           Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 3) {
         const target = this.#target;
@@ -300,7 +290,7 @@ class DeepPlayer extends HTMLElement {
   #away(moved) {
     clearTimeout(this.#ending);
     this.#ending = null;
-    if (this.#paused || this.isConnected || !this.#ready) return;
+    if (this.#paused || this.isConnected || !this.#ready || this.#game) return;
     const now = performance.now();
     if (!moved) this.#t = this.#clock(now);
     this.#last = now;
@@ -520,6 +510,7 @@ class DeepPlayer extends HTMLElement {
     p.match ??= null;
     if (p.match?.fragment) p.match.link = `${location.href.split('#')[0]}#${p.match.fragment}`;
     if (this.#sound) await this.#listen(p, ask ?? {});
+    p.shell = JSON.parse(this.#player.shell_probe?.(ask?.shell?.from, ask?.shell?.to) ?? 'null');
     return p;
   }
 
@@ -847,6 +838,12 @@ class DeepPlayer extends HTMLElement {
     return out.sort((a, b) => a.at - b.at);
   }
 
+  async #carryOn() {
+    for (const row of await this.#records()) {
+      if (row.piece === this.#piece) this.#player.open_record(row.hash, row.bytes);
+    }
+  }
+
   /** One carry record into the store, whole or not at all: written under its SHA-256 and read back against it. A write
    * the browser refuses leaves the store as it was. */
   async #keepRecord({ hash, step, layout }, bytes) {
@@ -1123,12 +1120,17 @@ class DeepPlayer extends HTMLElement {
     this.#markers = JSON.parse(player.markers());
     const saves = JSON.parse(player.saves());
     if (saves.slots || saves.gives || saves.takes || saves.profile) await this.#saves(saves);
+    this.#game = !!saves.shell;
+    if (this.#game) {
+      this.#canvas.style.touchAction = 'none';
+      if (this.#db) await this.#carryOn();
+    }
     if (saves.profile && this.#db) await this.#reopen();
     this.#seek(0);
     this.#decoded = JSON.parse(player.decoded());
     if (player.takes_keys()) this.#canvas.tabIndex = 0;
     this.#view = viewer({ host: this, canvas: this.#canvas, player, draw: () => this.#redraw(), notice: (text, kind) => this.#notice(text, kind),
-      box: () => this.#frameBox(), free: () => !this.measure && !player.look_control() });
+      box: () => this.#frameBox(), free: () => !this.#game && !this.measure && !player.look_control() });
     this.#ready = true;
     this.#card = figureControls(this, this.#canvas, JSON.parse(new TextDecoder().decode(files.get(bundle.document))), this.#stages, (id, value) => {
       if (this.#stopped) return;
@@ -1408,7 +1410,7 @@ class DeepPlayer extends HTMLElement {
     if (!e.isTrusted || e.repeat || this.#socket || !this.#ready) return;
     if (down && (this.#paused || this.measure)) return;
     if (!down) this.#keysDown.delete(e.code);
-    if (!this.#player.action_key(e.code, down)) return;
+    if (!this.#player.action_key(this.#game && e.shiftKey && e.code === 'Tab' ? 'Shift+Tab' : e.code, down)) return;
     if (down) this.#keysDown.add(e.code);
     e.preventDefault();
   }
@@ -1450,7 +1452,7 @@ class DeepPlayer extends HTMLElement {
 
   #tick(now) {
     if (this.#paused) return;
-    const dt = (now - this.#last) / 1000;
+    const dt = Math.min((now - this.#last) / 1000, this.#game ? GAME_FRAME_MAX : Infinity);
     this.#last = now;
     const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
     const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + dt;
