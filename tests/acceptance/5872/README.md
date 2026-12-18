@@ -70,7 +70,8 @@ Each file runs `node scripts/release-relay.mjs --out <tmp>/relay` itself. `setup
   deleted after the file. `fixtures/relay.yaml` is its recipe, and the harness makes the image when it is missing. It
   listens beyond localhost at port 22 alone.
 - **Its public name** is `lima-dh5872-<id>.local`, which this Mac resolves to the VM's own address. That path is not SSH,
-  and Lima forwards no other port.
+  and Lima forwards no other port. The image answers mDNS twice, by avahi and by systemd-resolved, and the two race for
+  the name, so the harness turns systemd-resolved's mDNS off and restarts avahi before it waits for the name's answer.
 - **The host you named** is `game-box`, the only `Host` in the SSH config of the temp home the hub runs in.
 - **The certificate** is signed by a throwaway authority in the test's temp folder. Its key is made on the host, under
   `/etc/dh5872`, root's alone, and goes to `deep host relay` as `--key`. The hub and `deep` get the authority's

@@ -200,6 +200,10 @@ async function certificateOnHost(h: Omit<FreshHost, 'certs' | 'listeners' | 'boo
   const pin = createHash('sha256').update(new X509Certificate(readFileSync(at('leaf.pem'))).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
   return { ca: at('ca.pem'), cert: `${held}/fullchain.pem`, key: `${held}/privkey.pem`, pin, keyText };
 }
+const ONE_MDNS_RESPONDER = [
+  'set -eu', 'mkdir -p /etc/systemd/resolved.conf.d', "printf '[Resolve]\\nMulticastDNS=no\\n' > /etc/systemd/resolved.conf.d/dh5872-mdns.conf",
+  'systemctl restart systemd-resolved', 'systemctl restart avahi-daemon',
+].join('\n');
 let image: Promise<void> | undefined;
 export async function freshHost(): Promise<FreshHost> {
   await (image ??= imageReady());
@@ -217,6 +221,7 @@ export async function freshHost(): Promise<FreshHost> {
   const config = join(tmp, 'ssh.config');
   writeFileSync(config, block, { mode: 0o600 });
   const h = { instance, name: `lima-${instance}.local`, config, block, tmp };
+  await mustAsRoot(h as FreshHost, 'leaving avahi the one mDNS responder', ONE_MDNS_RESPONDER);
   const certs = await certificateOnHost(h);
   const host = { ...h, certs, listeners: [], boot: '' } as FreshHost;
   if (!(await answersByName(host.name))) throw Error(`BLOCKED: no mDNS answer names ${host.name} on this Mac within 2 minutes`);
