@@ -62,6 +62,8 @@ pub fn bytes(store: Option<&Path>, hash: &str) -> Option<Vec<u8>> {
 /// Every mark set column of `doc` whose `data` is `{sidecar: sha256}`, read from the store, checked
 /// and written in place as the base64 the column would otherwise carry.
 pub fn sidecars(doc: &mut Map<String, Value>, store: Option<&Path>) -> Result<(), Value> {
+    deep_canvas_marks::data::geo::inlined(doc, &|sha| self::bytes(store, sha))
+        .map_err(|r| refused(r.code, &r.path))?;
     let Some(Value::Object(items)) = doc.get_mut("items") else {
         return Ok(());
     };
