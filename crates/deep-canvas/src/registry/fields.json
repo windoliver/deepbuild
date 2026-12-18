@@ -211,6 +211,7 @@
 {"list":"plate@1.uv0","closed":"determinism","reopens_if":"a texture needs a projection none of the five gives","instead":"an imported mesh's own uv0"},
 {"list":"plate@1.uv0.cylinder.axis","closed":"determinism","reopens_if":"never: the three axes of the item's own frame name every cylindrical projection","instead":"turn the item with `at.rot`"},
 {"list":"plate@1.uv0.planar.axis","closed":"determinism","reopens_if":"never: the three axes of the item's own frame name every planar projection","instead":"turn the item with `at.rot`"},
+{"list":"projection@1.placement","closed":"determinism","reopens_if":"a map needs to lie on a surface that is neither flat, a sphere nor a terrain plate","instead":"a projected inset lands a flat map on any surface"},
 {"list":"puff@1.light.ambient","closed":"determinism","reopens_if":"a puff needs ambient light from something other than the sky","instead":"nothing"},
 {"list":"puff@1.light.sun","closed":"determinism","reopens_if":"never: none lights a puff by no sun","instead":"the key sun"},
 {"list":"puff@1.near_fade","closed":"determinism","reopens_if":"a puff's near fade needs deriving by another rule than auto's","instead":"a distance in m"},
