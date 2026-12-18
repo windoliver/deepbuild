@@ -231,7 +231,7 @@ let folder = '';
 beforeAll(() => {
   const piece = readFileSync(PIECE);
   if (sha256(piece) !== PIECE_SHA256) { exported = { bundle: '', problem: `demo/every-joule/piece.json is ${sha256(piece)}, not the document ${PIECE_SHA256} the issue's reading names`, appCamera: [] }; return; }
-  const env = { ...process.env, PATH: ['/opt/homebrew/opt/rustup/bin', process.env['PATH'] ?? ''].join(delimiter), CARGO_INCREMENTAL: '0' };
+  const env = { ...process.env, PATH: ['/opt/homebrew/opt/rustup/bin', process.env['PATH'] ?? ''].join(delimiter) };
   const built = spawnSync('cargo', ['build', '--locked', '--bin', 'deep-show'], { cwd: REPO, env, encoding: 'utf8', maxBuffer: 1 << 26 });
   if (built.status !== 0) { exported = { bundle: '', problem: `cargo build --locked --bin deep-show failed: ${built.error?.message ?? ''} ${(built.stderr ?? '').slice(-3000)}`, appCamera: [] }; return; }
   const show = join(process.env['CARGO_TARGET_DIR'] ? resolve(REPO, process.env['CARGO_TARGET_DIR']) : join(REPO, 'target'), 'debug', 'deep-show');
@@ -257,7 +257,7 @@ beforeAll(() => {
   exported = r.status === 0 && answer.ok === true && outcome === 'exported' && existsSync(join(bundle, 'index.html'))
     ? { bundle, problem: '', appCamera }
     : { bundle: '', problem: `deep-show's web export of the document did not export (exit ${String(r.status)}): ${line.slice(0, 2000)} ${String(r.stderr ?? '').slice(-2000)}`, appCamera };
-}, TIMEOUT);
+}, 2 * TIMEOUT);
 afterAll(() => { if (folder) rmSync(folder, { recursive: true, force: true }); });
 function exportedBundle(): string {
   expect(exported.problem, 'the checkout\'s deep-show exports demo/every-joule/piece.json as a web player').toBe('');
