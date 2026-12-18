@@ -920,6 +920,22 @@
       "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
       "redraft": "tests/acceptance/5942-redraft-twins/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/6016/spool-order.test.ts › #6016.78b94270 claim-replay writes its spool only after the hooks sent before it are in the record, and passes with its assertions unchanged › #6016.78b94270 claim-replay's spool is written once, when the record holds session.start, user.ask and the edit's tool.before, and no tool.after",
+      "note": "",
+      "reason": "retired by #6016's two blind redrafts, tests/acceptance/6016-redraft-a/ and tests/acceptance/6016-redraft-b/: this first-draft test runs packages/hub/test/claim-replay.test.ts in a child Vitest but names that file only in fixtures/base-assertions.json, so the proof lanes' binary selection (scripts/proof-binaries.mjs selectBinaries reads the test's .ts source) gives its bays no hub binaries, the child hub exits before it is ready, and the test fails on the change in the before lane (Spark i6016a, i6016b; coord-test-runs RULING 6016, 2026-12-18T09:41Z). Both redrafts name the file in their .ts, fail on 6a231f2f19 at their spool-order assertion (the record holds [] when the spool is written) and on their twin no-wait at their assertions, and pass at main with #6028 (Spark i6016b: PASS trace Closes #6016). It still runs and reads as LISTED.",
+      "approval": "#6016, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask (coord-test-runs RULING 6016 and RESULT-READ i6016b, 2026-12-18); no owner approval was asked; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/6016-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6016/spool-order.test.ts › #6016.78b94270 claim-replay writes its spool only after the hooks sent before it are in the record, and passes with its assertions unchanged › #6016.78b94270 claim-replay passes with its assertions those of the base",
+      "note": "",
+      "reason": "retired by #6016's two blind redrafts, tests/acceptance/6016-redraft-a/ and tests/acceptance/6016-redraft-b/: this first-draft test runs packages/hub/test/claim-replay.test.ts in a child Vitest but names that file only in fixtures/base-assertions.json, so the proof lanes' binary selection (scripts/proof-binaries.mjs selectBinaries reads the test's .ts source) gives its bays no hub binaries, the child hub exits before it is ready, and the test fails on the change in the before lane (Spark i6016a, i6016b; coord-test-runs RULING 6016, 2026-12-18T09:41Z). Both redrafts name the file in their .ts, fail on 6a231f2f19 at their spool-order assertion (the record holds [] when the spool is written) and on their twin no-wait at their assertions, and pass at main with #6028 (Spark i6016b: PASS trace Closes #6016). It still runs and reads as LISTED.",
+      "approval": "#6016, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask (coord-test-runs RULING 6016 and RESULT-READ i6016b, 2026-12-18); no owner approval was asked; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/6016-redraft-b/",
+      "retired": true
     }
   ]
 }
