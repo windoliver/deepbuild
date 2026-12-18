@@ -1,0 +1,12 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "          const [, state, rest] = error.match(/^(FAIL|INVALID|BLOCKED|INCONCLUSIVE)\\s+(.+)/) ?? [];"
+      ],
+      "wrong": [
+        "          const [, state, rest] = (lines.find((line) => /^BLOCKED\\s/.test(line)) ?? error).match(/^(FAIL|INVALID|BLOCKED|INCONCLUSIVE)\\s+(.+)/) ?? [];"
+      ]
+    }
+  ]
+}

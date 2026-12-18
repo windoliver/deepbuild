@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file mirrors this checkout into a temporary folder, runs npm run build there (the workspace's packages and cargo build --workspace into a target of its own), then runs the whole lint lane four times through runLanes, whose clippy, vendor-rebase and kit-ledger steps build the Rust workspace again", "slow": ["lint-lane.test.mjs"] }

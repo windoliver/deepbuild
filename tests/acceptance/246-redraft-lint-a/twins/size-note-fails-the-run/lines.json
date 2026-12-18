@@ -1,0 +1,12 @@
+{
+  "scripts/repo-rules.mjs": [
+    {
+      "find": [
+        "if (results.some(({ state }) => ['FAIL', 'INVALID', 'BLOCKED'].includes(state))) process.exitCode = 1;"
+      ],
+      "wrong": [
+        "if (results.some(({ state }) => ['FAIL', 'INVALID', 'BLOCKED', 'NOTE'].includes(state))) process.exitCode = 1;"
+      ]
+    }
+  ]
+}

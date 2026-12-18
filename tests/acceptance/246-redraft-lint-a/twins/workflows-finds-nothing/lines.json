@@ -1,0 +1,12 @@
+{
+  "scripts/repo-rules.mjs": [
+    {
+      "find": [
+        "  const entries = existsSync(join(root, '.github/workflows')) ? readdirSync(join(root, '.github/workflows')).sort() : [];"
+      ],
+      "wrong": [
+        "  const entries = [];"
+      ]
+    }
+  ]
+}
