@@ -528,7 +528,11 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     if let Some(issue) = deep_canvas_scene3d::inset::refusals(&doc).first() {
         return Err(format!("refused: {}", issue["path"].as_str().unwrap_or("items")).into());
     }
-    let doc = hosted::arranged(doc)?;
+    let mut doc = hosted::arranged(doc)?;
+    if let Some(map) = doc.as_object_mut() {
+        deep_canvas_marks::data::geo::inlined(map, read)
+            .map_err(|r| format!("{}: {}", r.code, r.path))?;
+    }
     let program = Program::compile(
         doc.as_object()
             .ok_or("out_of_range: the revision's document")?,

@@ -272,6 +272,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     crate::effects::authored::expand(call, planted, &mut doc)?;
+    crate::live::shaped(&mut doc).map_err(|(code, path)| refused(code, path))?;
     let theme = status::theme_of(call)?;
     let look_def = match &call["look"] {
         Value::String(id) => {

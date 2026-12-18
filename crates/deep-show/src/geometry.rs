@@ -314,6 +314,14 @@ impl Hub<'_> {
         if let Some(rows) = popup::rows(&doc, &ids, t) {
             return rows;
         }
+        let mapped = crate::spatial::regions::geometry_rows(&doc, &ids, || {
+            let (look, sealed) = (&self.look.light, &self.startup.sealed);
+            crate::scene3d::scene_at(&doc, t, look, sealed, planted.as_deref())
+                .map_err(|u| json!({"code": u.code, "path": u.path}))
+        });
+        if let Some(rows) = mapped {
+            return rows;
+        }
         if g.estimate_only {
             let ctx = Ctx {
                 id: "",

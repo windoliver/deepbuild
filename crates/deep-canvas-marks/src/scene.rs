@@ -1892,7 +1892,7 @@ impl Paints<'_> {
                 let mut stroke_paint = self.paint(id, s, &path, bounds, place, true)?;
                 // A per-point opacity column paints the stroke along its length (#160).
                 if let Fill::Solid(c) = &stroke_paint {
-                    stroke_paint = along_alphas(*c, &alphas);
+                    stroke_paint = paint::along_alphas(*c, &alphas);
                 }
                 Some(Line {
                     width: num(s.get("width")).unwrap_or(1.0) * k,
@@ -1915,24 +1915,6 @@ impl Paints<'_> {
 
 /// A per-point column at each point's arc length (#160).
 pub type Column = Vec<(f64, f64)>;
-
-/// `color` painted along a stroke's length at each point's opacity from `alphas`, or solid when
-/// there is no opacity column.
-pub(crate) fn along_alphas(color: Rgb, alphas: &Column) -> Fill {
-    let Some((last, _)) = alphas.last() else {
-        return Fill::Solid(color);
-    };
-    let total = last.max(1e-12);
-    Fill::Ramp(paint::Ramp {
-        geometry: paint::Geometry::Along,
-        extend: paint::Extend::Pad,
-        stops: alphas
-            .iter()
-            .map(|(s, a)| (s / total, paint::unit(color), *a))
-            .collect(),
-        transform: paint::IDENTITY,
-    })
-}
 
 /// A path-like item built through its ops (#160): what the `path` surface reports and the marks
 /// draw from. Copies are in copy order (copy 0 first) in the item's own space, with each one's
@@ -2436,7 +2418,7 @@ fn ring_mark(
         .and_then(|s| num(s.get("width")))
         .unwrap_or(0.0);
     let (_, alphas) = columns(ctx, cid, params, &verbs)?;
-    let paint = along_alphas(color, &alphas);
+    let paint = paint::along_alphas(color, &alphas);
     Ok(Mark::Shape {
         item,
         verbs,
@@ -2649,6 +2631,7 @@ pub fn path_report(
         bound: &bound,
         row_readings: &row_readings,
         planted,
+        bucket: 0,
         warps: &crate::warp::Warps::default(),
     };
     let Some(item) = items.get(id) else {
@@ -3785,6 +3768,7 @@ pub enum Planted {
     TrimKeepsLastFrameLength,
     Vertical(deep_text::vertical::Planted),
     NinePatchStretchesWhole,
+    Geo(crate::data::geo::Wrong),
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -4319,6 +4303,7 @@ struct ItemCtx<'a> {
     bound: &'a BTreeMap<String, Shown>,
     row_readings: &'a BTreeMap<String, data::BoundRows>,
     planted: Planted,
+    bucket: i32,
     /// #223: the groups' warps, read once per frame, and the points carried under each.
     warps: &'a crate::warp::Warps,
 }
@@ -4744,6 +4729,7 @@ pub fn item_placed(
         bound: &bound,
         row_readings: &BTreeMap::new(),
         planted: Planted::None,
+        bucket: 0,
         warps: &crate::warp::Warps::default(),
     };
     let mut placed = placed(&ctx, &id.to_string(), item).ok()??;
@@ -4885,6 +4871,7 @@ fn build(
         bound,
         row_readings,
         planted,
+        bucket,
         warps: &warps,
     };
     for (id, item) in items {
@@ -4950,6 +4937,7 @@ fn build(
         bound,
         row_readings,
         planted,
+        bucket,
         warps: &warps,
     };
     // Each item's marks, then each one prebuilt from the item alone (#857), each in its layer.

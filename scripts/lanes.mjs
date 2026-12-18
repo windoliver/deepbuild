@@ -1025,7 +1025,7 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
   // Never forward a shell's binary directory, even to a lane that starts its own proof.
   const environment = { ...process.env };
   delete environment.DEEP_BIN_DIR;
-  let changed, binaries, built = [], binaryError;
+  let changed, binaries, built = [], helpers = [], binaryError;
   // Each command runs in spawnSync, so this process can't answer a signal while it runs: a watcher outside its group
   // stops the whole tree if this process dies, and writes the lane's record INCONCLUSIVE naming what it stopped, when
   // no record of the lane's tree is there yet (#3433).
@@ -1094,16 +1094,21 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             directory = mkdtempSync(join(tmpdir(), 'deep-preflight-output-'));
             const log = join(directory, 'output'), report = join(directory, 'report');
             const reported = reporting([command, ...args], report);
-            // Built for the run once, and again whenever a cleanup has emptied them since (#3296).
-            if (reported && !binaryError && (!binaries || built.some((name) => !existsSync(join(binaries, 'bin', name))))) {
+            // Built for the run once, and again whenever a cleanup has emptied them since (#3296); helpers missing from target/ go there (#6034).
+            const unbuilt = (name) => !['debug', 'release'].some((profile) => existsSync(join(cwd, 'target', profile, name)));
+            if (reported && !binaryError && (!binaries || built.some((name) => !existsSync(join(binaries, 'bin', name))) || helpers.some(unbuilt))) {
               try {
-                const { binaryNames, buildBinaries, commandFiles, watchBinaries } = require('./proof-binaries.mjs');
+                const { buildBinaries, commandFiles, selectBinaries, watchBinaries } = require('./proof-binaries.mjs');
                 if (!binaries) {
                   binaries = mkdtempSync(join(tmpdir(), 'deep-lane-binaries-'));
                   watchBinaries(binaries);
-                  built = binaryNames(cwd, selected.flatMap((lane) => lane.commands.map(runOf)).flatMap((command) => commandFiles(cwd, command)));
+                  const selection = selectBinaries(cwd, selected.flatMap((lane) => lane.commands.map(runOf)).flatMap((command) => commandFiles(cwd, command)));
+                  helpers = selection.helpers.filter(unbuilt);
+                  built = [...new Set([...selection.bin, ...helpers])];
                 }
                 buildBinaries(cwd, join(binaries, 'bin'), built, undefined, { timeout: 0 });
+                mkdirSync(join(cwd, 'target', 'debug'), { recursive: true });
+                for (const name of helpers.filter(unbuilt)) copyFileSync(join(binaries, 'bin', name), join(cwd, 'target', 'debug', name));
               } catch (error) { binaryError = error; }
             }
             if (reported && binaryError) throw binaryError;

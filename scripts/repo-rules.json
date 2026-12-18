@@ -1210,6 +1210,10 @@
     },
     "crates/deep-canvas-marks/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the data marks place lon/lat columns, trace lines and fill regions through the geo module's projections, lines and simplified shapes."
+        },
         "unicase": {
           "spec": "^2.10",
           "why": "Issue #900: fold@1's Unicode default case folding, after NFKC; already in the workspace tree through mime_guess."
@@ -1250,6 +1254,10 @@
     },
     "crates/deep-marks-render/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the renderer's build set; its driver reads a call's shape assets and answers a projection's forward and inverse."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #392: the `check` subcommand runs the document check, with the honest-numbers and status-color rules."
@@ -1474,6 +1482,10 @@
         }
       },
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the build set; deep-show hands it the shape assets in the evidence store and reads a place under the pointer through its projections."
+        },
         "deep-canvas-cells": {
           "spec": "* path=../deep-canvas-cells",
           "why": "Issue #402: the cells canvas module in the r2 build set and up, and the terminal emulator its panel host feeds a program's output through."
@@ -1908,6 +1920,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the GPU layer's build set, and the live view asks which zoom bucket a map's regions are simplified for."
+        },
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
           "why": "Issue #377: the GPU layer the binary drives."
@@ -2098,6 +2114,10 @@
     },
     "crates/deep-canvas-scene3d/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: a map set is laid out flat by the geo module's projections, then placed on the plane, the sphere or a terrain plate."
+        },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #418: the finish's tone map, exposure and grade, read and shared with 2D marks."
@@ -3486,6 +3506,18 @@
         }
       }
     },
+    "crates/deep-canvas-geo/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #898: the registry the geo module seals into, the closed functions a projection entry is written in, and the ops module its angles go through."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #898: a projection item's params, a shape asset's header and columns, and the kinds' fixtures are JSON."
+        }
+      }
+    },
     "crates/deep-canvas-popup/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -3730,6 +3762,10 @@
     },
     "crates/deep-player/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the player's build set, and a piece's shape assets reach it when the piece loads."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #172: the canvas core the web player builds for wasm32 on one thread."

@@ -30,16 +30,19 @@ pub const SETS: &[Set] = &[
         name: "full",
         on: Some("r2"),
         adds: &[
-            "building", "loop", "media", "input", "export", "physics", "net", "popup", "sandbox",
-            "logic",
+            "building", "loop", "media", "input", "export", "physics", "net", "popup", "geo",
+            "sandbox", "logic",
         ],
         why: "deep-show's full build set: every shipped module",
     },
     Set {
         name: "gpu-layer",
-        on: Some("r1"),
-        adds: &["media", "scene3d", "effects", "physics"],
-        why: "the GPU layer checks a host's revision in this set (#382): r1 with media for films (#2412), scene3d, effects and physics; it links no cells, vector, loop, export, sandbox, logic or net",
+        on: Some("core"),
+        adds: &[
+            "marks2d", "data", "geo", "graph", "record", "sheet", "motion", "media", "scene3d",
+            "effects", "physics",
+        ],
+        why: "the GPU layer checks a host's revision in this set (#382): r1 with geo's maps (#898) after data, media for films (#2412), scene3d, effects and physics; it links no cells, vector, loop, export, sandbox, logic or net",
     },
     Set {
         name: "gpu-layer.live",
@@ -56,14 +59,16 @@ pub const SETS: &[Set] = &[
     Set {
         name: "app.scene-view",
         on: Some("core"),
-        adds: &["marks2d", "data", "vector", "motion", "input", "scene3d", "effects", "building"],
+        adds: &[
+            "marks2d", "data", "geo", "vector", "motion", "input", "scene3d", "effects", "building",
+        ],
         why: "the app's 3D view (#2494): the 2D items, shots and buildings it draws over a 3D scene, at the session's time and with its controls",
     },
     Set {
         name: "player.figure",
         on: Some("core"),
-        adds: &["marks2d", "data", "motion", "input"],
-        why: "the web player's figure set (#1490): figures with motion and controls, linking no other module",
+        adds: &["marks2d", "data", "motion", "input", "geo"],
+        why: "the web player's figure set (#1490): figures with motion, controls and maps (#898), linking no other module",
     },
     Set {
         name: "player.game2d",
@@ -114,6 +119,8 @@ pub fn module(name: &str) -> Option<Module> {
         "look" => deep_canvas_marks::modules::look(),
         "marks2d" => deep_canvas_marks::modules::marks2d(),
         "data" => deep_canvas_marks::modules::data(),
+        #[cfg(feature = "geo")]
+        "geo" => deep_canvas_geo::module::module(),
         #[cfg(feature = "graph")]
         "graph" => deep_canvas_graph::module::module(),
         #[cfg(feature = "record")]

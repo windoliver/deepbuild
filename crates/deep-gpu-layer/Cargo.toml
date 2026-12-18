@@ -40,6 +40,7 @@ deep-oracle = { path = "../deep-oracle" }
 deep-canvas = { path = "../deep-canvas" }
 deep-module-catalog = { path = "../deep-module-catalog", default-features = false, features = ["gpu-layer-live", "gpu-layer-pack"] }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-text = { path = "../deep-text" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
