@@ -69,7 +69,7 @@ export async function build(input: BuildInput, ctx: CheckContext): Promise<Check
   if ('blocked' in engine) return unread('missing', engine.blocked);
 
   const work = await realpath(await mkdtemp(join(tmpdir(), 'deepbuild-game-')));
-  const project = join(work, 'project'), unpacked = join(work, 'engine'), exported = join(work, 'export.pck');
+  const project = join(work, 'project'), unpacked = join(work, 'engine'), exported = join(work, 'export.pck'), loader = join(work, 'load-every-script.gd');
 
   const launch = async (name: string, argv: string[], read: string[]): Promise<{ ended: string; stderr: string }> => {
     const run = `run:${randomBytes(16).toString('hex')}`;
@@ -110,7 +110,8 @@ export async function build(input: BuildInput, ctx: CheckContext): Promise<Check
     if (unpacking.ended !== 'exit 0') return result('stopped', [failure(`unpacking the engine ended with ${unpacking.ended}: ${unpacking.stderr.trim()}`)]);
 
     await writeFile(join(unpacked, ENGINE.selfContained), '');
-    const steps = [['import', ['--import']], ['export', ['--export-pack', input.preset, exported]]] as const;
+    await writeFile(loader, ENGINE.loadEveryScript);
+    const steps = [['import', ['--import']], ['export', ['--export-pack', input.preset, exported]], ['scripts', ['--script', loader]]] as const;
     for (const [step, args] of steps) {
       await freshEditorData();
       const { ended, stderr } = await launch(step, [join(unpacked, ENGINE.program), '--headless', '--disable-crash-handler', '--path', project, ...args], []);

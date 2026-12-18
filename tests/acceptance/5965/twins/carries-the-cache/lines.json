@@ -12,10 +12,10 @@
   "packages/checks/game-project/deepbuild.json": [
     {
       "find": [
-        "  \"digest\": \"d1:2ac8f229cf52a338d5f36441a5c3439dc338ad24ae61501ff3e413d7ba64dadd\","
+        "  \"digest\": \"d1:403dd01c36c2f392cd9ac95048e876b19d56d3c3237b758f5ae2e0ff75c8d259\","
       ],
       "wrong": [
-        "  \"digest\": \"d1:d6fc7bc0a27db05aeff10e142bf2a60f7f6807be78486cfc3a16234b2872aaaf\","
+        "  \"digest\": \"d1:b3a23ddbb6abc919150c04dd313d3ed838f7a38bbeef1093800c39be903d7f7f\","
       ]
     }
   ]

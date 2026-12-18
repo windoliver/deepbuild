@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/game-project",
   "version": "1.0.0",
-  "digest": "d1:2ac8f229cf52a338d5f36441a5c3439dc338ad24ae61501ff3e413d7ba64dadd",
+  "digest": "d1:403dd01c36c2f392cd9ac95048e876b19d56d3c3237b758f5ae2e0ff75c8d259",
   "checks": [
     "game.build"
   ]
