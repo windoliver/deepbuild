@@ -873,6 +873,14 @@
       "approval": "#2300, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/2300-redraft-ac5-b/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/5965/ac1-clean-build.test.ts › #5965.6ad62955 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched",
+      "note": "",
+      "reason": "retired by #5965's amendment of 2026-12-17: the owner asked to close the gaps PR #5995 listed, which put a scripts step in scope, so the clean build's receipt lists import, export and scripts, and the criterion this first-draft test covers (#5965.6ad62955, a receipt of import and export) is no longer the issue's. Its blind redraft, tests/acceptance/5965-redraft-scripts/, tests the amended criterion #5965.fd4b8913 and the new #5965.e80465a7; at the base 3849737f5f with the first draft's suites it fails all 3 tests for want of the release package, and its twins no-scripts-step and loads-before-autoloads each fail it. This test still runs and reads as LISTED.",
+      "approval": "#5965, amended at the owner's ask in this PR's session to close its gaps; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5965-redraft-scripts/",
+      "retired": true
     }
   ]
 }
