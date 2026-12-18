@@ -13,9 +13,9 @@
   },
   {
     "name": "level-select.png",
-    "bytes": 23857,
-    "sha256": "d0aabc7c6402651865ec2ad98f8689839adced9b5388377f583ee2d7ea74560d",
-    "commit": "c079b27b7366eaa698705732df6764db014555b5"
+    "bytes": 23630,
+    "sha256": "2f58f1a12971053ef4d3a16a97e6c6ba35b26b96aeb47190b0a79c88000c4336",
+    "commit": "84c30404a3527a371cde5b118f14f54c303f926b"
   },
   {
     "name": "pause-focus.png",
@@ -25,9 +25,9 @@
   },
   {
     "name": "pause.png",
-    "bytes": 14810,
-    "sha256": "63c8a7534ad51c5e9f77f587c7b41acf2e3a9604cd7fc3190f31915ee3dfbfcd",
-    "commit": "c079b27b7366eaa698705732df6764db014555b5"
+    "bytes": 14647,
+    "sha256": "ccc5eaf0431d82a29c1b336e677a738fde0b330aa48d397f1a297e75cdcf1e8e",
+    "commit": "84c30404a3527a371cde5b118f14f54c303f926b"
   },
   {
     "name": "title-focus.png",
@@ -37,8 +37,8 @@
   },
   {
     "name": "title.png",
-    "bytes": 23612,
-    "sha256": "679b8385acd37762bca2bcba96b0cee97eeca3cc10334595d994a0657ed9adc7",
-    "commit": "c079b27b7366eaa698705732df6764db014555b5"
+    "bytes": 23288,
+    "sha256": "d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325",
+    "commit": "84c30404a3527a371cde5b118f14f54c303f926b"
   }
 ]
