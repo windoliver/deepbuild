@@ -580,6 +580,7 @@ fn filled(
         batch: 0,
         row: 0,
         sway: None,
+        skin: None,
     }
 }
 

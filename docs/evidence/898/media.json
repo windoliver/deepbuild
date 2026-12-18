@@ -1,5 +1,11 @@
 [
   {
+    "name": "app-window.png",
+    "bytes": 891206,
+    "sha256": "967510e021fe2e6223b1972b1cdde8d4a2603bd332570a6aab940ef763ca6fd2",
+    "commit": "72259eedbd9f6412ce7989e7e958e2d643f7a0c2"
+  },
+  {
     "name": "film-moments.png",
     "bytes": 1339156,
     "sha256": "9d1591e144df9c0e4a1d0420c1616bd70edd70e220666d909263b8981d81609b",
