@@ -291,7 +291,7 @@ fn in_one_tile(im: &Imported, n: &super::Node, [cols, rows]: [u32; 2], by_corner
 }
 
 fn regions(
-    (bytes, sha, read): (&[u8], &str, &dyn Fn(&str) -> Option<Vec<u8>>),
+    (bytes, sha, read): (&[u8], &str, crate::scene::Assets<'_>),
     scalp: &super::lines::Triangles,
     roots: &[V3],
     part: &str,
