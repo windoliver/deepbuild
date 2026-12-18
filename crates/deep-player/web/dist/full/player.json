@@ -2,17 +2,18 @@
   "wasm_bindgen": "0.2.129",
   "set": "full",
   "files": {
-    "player.js": "da24651e58dae9cb832ebe00aa18dd827cacf2a0f21e8c3bbfc7c9d0bed9f584",
-    "player_bg.wasm": "ebaf1472fc9359dd64322f466a7f18da89f7beadafa19a2b7d518a868c276ee6"
+    "player.js": "2bbf7cca62dfc66f957262c3bb209bfc8f72e93be2d9bc5ecdcc69536ae7f54c",
+    "player_bg.wasm": "4b28fe4af02390d248181e6f62f59511ef2c8efbc42d41fc6cd8d8e4efe90f21"
   },
   "core_version": "0.0.0",
-  "set_digest": "5ec3172d04f9761df43a90cbf0514396a7086fd2ae7fb1d7d47a9c79fa474949",
+  "set_digest": "504f04396835fbf661bd9b3665b6afa955381b9d940a2df48b6cd2c819cae440",
   "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "modules": [
     "building",
     "cells",
     "data",
     "effects",
+    "geo",
     "graph",
     "input",
     "logic",

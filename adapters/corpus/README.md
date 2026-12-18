@@ -94,6 +94,7 @@ A Codex turn that no prompt started, such as a goal's continuation, opens with a
 | paseo 0.15.0 `permission-allowed` | one stand-in turn whose shell call asks for permission, allowed in paseo by `paseo permit allow`: the turn's start, the request, the turn's end and the answer from paseo's app (#3136) |
 | paseo 0.17.6 `permission-allowed`, `self-approved-call` | the same two sessions on paseo 0.17.6, recorded when the facts took that release (#3428): the same hooks and fields as 0.15.0 |
 | paseo 0.17.6 `steer-mid-turn` | a custom ACP provider's turn that holds, sent a steer through `paseo send --behavior steer`: paseo cancels the turn (`canceled`, `Interrupted`) and runs the words as a second turn (#3427) |
+| paseo 0.21.5 `permission-allowed`, `self-approved-call`, `steer-mid-turn` | the same three sessions on paseo 0.21.5, recorded when the facts took that release (#5232): the same hooks, fields and outcomes as 0.17.6 |
 | codex `tools` | shell calls, an `apply_patch` add, and a failing command, which Codex reports through PostToolUse |
 | codex `patches` | a patch through the shell tool, then a resume with a patch whose markers are indented |
 | codex `permission` | a permission request from the terminal UI: a write in a read-only sandbox under `-a on-request` |
