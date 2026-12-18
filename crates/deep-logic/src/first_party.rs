@@ -378,6 +378,14 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("references-1.0.0", "fixtures/forward_own.json"),
         ],
     ),
+    (
+        include_str!("../../../packs/geo-1.0.0/pack.json"),
+        &[
+            pack_file!("geo-1.0.0", "objects/sphere.wasm"),
+            pack_file!("geo-1.0.0", "objects/measured.wasm"),
+            pack_file!("geo-1.0.0", "fixtures/measured.json"),
+        ],
+    ),
 ];
 
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and

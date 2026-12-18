@@ -595,7 +595,12 @@ impl<'a> Hub<'a> {
             document.as_ref().and_then(Value::as_object),
         ) {
             let planted = self.scenario.module_planted.as_deref();
-            reply["rows"] = deep_canvas_marks::find::drawn_rows(doc, t, &e.rows, planted);
+            let session = self.sessions.get(&e.doc);
+            let mut doc = doc.clone();
+            if let Some(items) = session.and_then(|s| crate::warps::items_at(&self.sched, s)) {
+                doc.insert("items".into(), Value::Object(items));
+            }
+            reply["rows"] = deep_canvas_marks::find::drawn_rows(&doc, t, &e.rows, planted);
         }
         let drawing = drawing.filter(|_| e.pixels);
         reply["hashes"] = json!(self

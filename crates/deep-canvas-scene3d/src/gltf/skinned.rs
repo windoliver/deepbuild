@@ -4,6 +4,7 @@ use deep_canvas::ops;
 use serde_json::Value;
 
 pub(crate) use super::mul;
+use super::pointers::{self, Pointed, Target};
 use super::{accessor_in, bad, local, primitive, probe, split, topology, Fault};
 use crate::geom::{Mesh, V3};
 
@@ -75,10 +76,17 @@ pub struct Channel {
 }
 
 #[derive(Debug)]
+pub struct PointerChannel {
+    pub target: Pointed,
+    pub sampler: usize,
+}
+
+#[derive(Debug)]
 pub struct Clip {
     pub name: String,
     pub samplers: Vec<Sampler>,
     pub channels: Vec<Channel>,
+    pub pointed: Vec<PointerChannel>,
     pub seconds: f64,
 }
 
@@ -128,6 +136,7 @@ pub struct Skeleton {
     pub skinned: Vec<SkinnedNode>,
     pub clips: Vec<Clip>,
     pub boxes: Vec<JointBox>,
+    pub materials: Vec<Value>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -429,6 +438,7 @@ pub fn skeleton_from(
         skinned,
         clips,
         boxes,
+        materials: list(doc, "materials").to_vec(),
     })
 }
 
@@ -550,17 +560,29 @@ fn clip(
         });
     }
     let mut channels = Vec::new();
+    let mut pointed = Vec::new();
     for c in list(anim, "channels") {
-        let path = match c.pointer("/target/path").and_then(Value::as_str) {
-            Some("translation") => Path::Translation,
-            Some("rotation") => Path::Rotation,
-            Some("scale") => Path::Scale,
-            _ => continue,
+        let pointer = c.pointer("/target/extensions/KHR_animation_pointer/pointer");
+        let target = match (c.pointer("/target/path").and_then(Value::as_str), pointer) {
+            (Some("pointer"), Some(p)) => match p.as_str().and_then(pointers::target) {
+                Some(t) => t,
+                None => continue,
+            },
+            (Some(path), _) => {
+                let path = match path {
+                    "translation" => Path::Translation,
+                    "rotation" => Path::Rotation,
+                    "scale" => Path::Scale,
+                    _ => continue,
+                };
+                match c.pointer("/target/node").and_then(Value::as_u64) {
+                    Some(node) => Target::Node(node as usize, path),
+                    None => continue,
+                }
+            }
+            (None, _) => continue,
         };
-        let (Some(node), Some(sampler)) = (
-            c.pointer("/target/node").and_then(Value::as_u64),
-            c.get("sampler").and_then(Value::as_u64),
-        ) else {
+        let Some(sampler) = c.get("sampler").and_then(Value::as_u64) else {
             continue;
         };
         if samplers.get(sampler as usize).is_none() {
@@ -568,20 +590,25 @@ fn clip(
                 "animation {a}'s channel names a missing sampler"
             )));
         }
-        channels.push(Channel {
-            node: node as usize,
-            path,
-            sampler: sampler as usize,
-        });
+        let sampler = sampler as usize;
+        match target {
+            Target::Node(node, path) => channels.push(Channel {
+                node,
+                path,
+                sampler,
+            }),
+            Target::Other(target) => pointed.push(PointerChannel { target, sampler }),
+        }
     }
-    let seconds = channels
-        .iter()
-        .filter_map(|c| samplers[c.sampler].input.last().copied())
+    let seconds = (channels.iter().map(|c| c.sampler))
+        .chain(pointed.iter().map(|c| c.sampler))
+        .filter_map(|s| samplers[s].input.last().copied())
         .fold(0.0, f64::max);
     Ok(Clip {
         name,
         samplers,
         channels,
+        pointed,
         seconds,
     })
 }
@@ -822,6 +849,46 @@ impl Skeleton {
             }
         }
         locals
+    }
+
+    pub fn pointed(&self, plays: &[Play]) -> Vec<(Pointed, Vec<f64>)> {
+        let mut out: Vec<(Pointed, Vec<f64>)> = Vec::new();
+        for play in plays {
+            let Some(clip) = self.clips.get(play.clip) else {
+                continue;
+            };
+            for c in &clip.pointed {
+                let sampler = &clip.samplers[c.sampler];
+                let Some(v) = sampler.sample(play.seconds, false) else {
+                    continue;
+                };
+                let first = sampler.first().unwrap_or_else(|| v.clone());
+                let held = out.iter().position(|(t, _)| *t == c.target);
+                let base = match (held, &c.target) {
+                    (Some(i), _) => Some(out[i].1.clone()),
+                    (None, Pointed::Material(m, rest)) => (self.materials.get(*m))
+                        .and_then(|f| f.pointer(&format!("/{rest}")))
+                        .and_then(pointers::numbers),
+                    (None, Pointed::Light(_)) => None,
+                };
+                let base = base
+                    .filter(|b| b.len() == v.len())
+                    .unwrap_or_else(|| v.clone());
+                let w = play.weight;
+                let mixed: Vec<f64> = (0..v.len())
+                    .map(|k| match play.add {
+                        true => base[k] + (v[k] - first.get(k).copied().unwrap_or(v[k])) * w,
+                        false if w >= 1.0 => v[k],
+                        false => base[k] + (v[k] - base[k]) * w,
+                    })
+                    .collect();
+                match held {
+                    Some(i) => out[i].1 = mixed,
+                    None => out.push((c.target.clone(), mixed)),
+                }
+            }
+        }
+        out
     }
 
     pub fn worlds(&self, plays: &[Play]) -> Vec<M34> {

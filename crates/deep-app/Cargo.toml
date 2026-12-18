@@ -132,6 +132,7 @@ deep-local-socket = { path = "../deep-local-socket" }
 # Issue #1458: the chrome's code face is a bundled one.
 deep-text = { path = "../deep-text" }
 # Issue #326: the look's status map, which every surface draws a state with.
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # Issue #1486: chrome thumbnails through the one image service.
 deep-images = { path = "../deep-images" }
