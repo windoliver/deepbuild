@@ -56,7 +56,8 @@ describe('a shared lease taken in turn on an exact kind', () => {
     expect(await settledYet(shared), 'a later shared ask does not pass the waiting exclusive one').toBe(pending);
     await table.release(held.lease.id, []);
     const got = await table.lease(exclusive, gpu, 'exclusive');
-    if (got.status !== 'granted') throw Error(`the exclusive ask was refused once the GPU was free: ${got.message}`);
+    expect(got.status, `the exclusive ask that waited first is granted once the GPU is free: ${got.status === 'granted' ? '' : got.message}`).toBe('granted');
+    if (got.status !== 'granted') return;
     expect(await settledYet(shared), 'the shared ask waits while the exclusive one holds the GPU').toBe(pending);
     await table.release(got.lease.id, []);
     expect(typeof (await shared)).toBe('string');
