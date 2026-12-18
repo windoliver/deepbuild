@@ -12,8 +12,8 @@ const DOUBLED: Variant = { scale: [2, 2, 1] };
 const UNSCALED: Variant = { scale: null };
 const SCALE_ONE: Variant = { scale: [1, 1, 1] };
 const BASE_PIXELS: Record<Path, { items: string; noneOfTheKinds: string }> = {
-  film2d: { items: '', noneOfTheKinds: '7a0f8bbad8847ed94a6e73abd0ce02cffdfb9e4c7fa73d808ed6b35d3b453f2a' },
-  'the live view': { items: '', noneOfTheKinds: '62304905928c95bcfd077e087e61ea5601b3bd0323621a66d006d41f76d9f227' },
+  film2d: { items: '9d099c1b9f611fc0e1a79fda92a0949a12ae7670ee340cd58c616808fb69aba6', noneOfTheKinds: '7a0f8bbad8847ed94a6e73abd0ce02cffdfb9e4c7fa73d808ed6b35d3b453f2a' },
+  'the live view': { items: '9d099c1b9f611fc0e1a79fda92a0949a12ae7670ee340cd58c616808fb69aba6', noneOfTheKinds: '62304905928c95bcfd077e087e61ea5601b3bd0323621a66d006d41f76d9f227' },
 };
 
 const draw = (path: Path, variant: Variant): Image => PATHS[path](bin(), dir(), items(variant));
