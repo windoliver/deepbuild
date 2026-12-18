@@ -874,6 +874,15 @@ pub(super) fn asset_scene(
             })?
         }
     };
+    if let Some(ps) = posed.as_mut().filter(|ps| !ps.pointed.is_empty()) {
+        ps.materials = (imported.materials.iter().enumerate())
+            .map(|(m, mat)| {
+                let file = ps.skeleton.materials.get(m).unwrap_or(&Value::Null);
+                let at = (m, file, &mat.params);
+                crate::gltf::pointers::material_params(at, &imported.kept, &ps.pointed)
+            })
+            .collect();
+    }
     let variant = match params.get("variant") {
         None => None,
         Some(v) => Some(
@@ -908,10 +917,22 @@ pub(super) fn asset_scene(
     let mut out = Vec::new();
     let mut drawn_as = Vec::new();
     // The file's punctual lights at their world transforms under the item's (#428).
-    let lights = imported
-        .lights
-        .iter()
-        .map(|(w, l)| (matmul(model, w), l.clone()))
+    let keyed = |k: usize| {
+        let pointed = posed.as_ref().map_or(&[][..], |ps| &ps.pointed[..]);
+        let light = crate::gltf::pointers::Pointed::Light(k);
+        pointed
+            .iter()
+            .find(|(p, _)| *p == light)
+            .and_then(|(_, v)| v.first().copied())
+    };
+    let lights = (imported.lights.iter().enumerate())
+        .map(|(k, (w, l))| {
+            let mut l = l.clone();
+            if let Some(v) = keyed(k) {
+                l["intensity"] = serde_json::json!(v);
+            }
+            (matmul(model, w), l)
+        })
         .collect();
     let kept_ids = params.get("import_ids").and_then(Value::as_array);
     for (k, node) in imported.nodes.iter().enumerate() {
@@ -971,9 +992,11 @@ pub(super) fn asset_scene(
             };
             let drawn = prim.material_under(variant);
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
+            let keyed = posed.as_ref().and_then(|ps| ps.materials.get(drawn?));
             let mut fields = drawn
                 .and_then(|m| imported.materials.get(m))
-                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone());
+                .map(|m| keyed.unwrap_or(&m.params))
+                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), Value::clone);
             for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
                 fields[field] = value.clone();
             }
