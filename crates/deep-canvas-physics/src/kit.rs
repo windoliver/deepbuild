@@ -19,6 +19,7 @@ use crate::track;
 
 mod centres;
 mod chains;
+mod coupled;
 mod fixtures;
 mod frames;
 mod grips;
@@ -251,6 +252,10 @@ pub enum Measure {
         body: &'static str,
         from: [f64; 3],
         along: [f64; 3],
+    },
+    Coupled {
+        joint: &'static str,
+        coordinate: &'static str,
     },
     /// #1931: `body`'s distance from `point` after each step, m: the one farthest from the
     /// answer; it fails too unless the body first comes back to its start line after `period`
@@ -1104,6 +1109,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
         }
         Measure::Reach { body, from } => chains::reach(w, t, body, *from, f.answer),
         Measure::Lowest { body, from, along } => chains::lowest(w, t, body, (*from, *along)),
+        Measure::Coupled { joint, coordinate } => coupled::accelerates(w, t, joint, coordinate),
         Measure::Orbit {
             body,
             point,
@@ -1241,6 +1247,9 @@ fn named_measure(m: &Measure) -> String {
             format!("distance of {body}'s centre from the fixed point at every step, m")
         }
         Measure::Lowest { body, .. } => format!("speed of {body} at its lowest point, m/s"),
+        Measure::Coupled { joint, coordinate } => {
+            format!("acceleration of joint {coordinate}'s coordinate, coupled by {joint}, m/s² or rad/s²")
+        }
         Measure::Orbit { body, .. } => {
             format!("distance of {body} from the point farthest from the answer, m")
         }
