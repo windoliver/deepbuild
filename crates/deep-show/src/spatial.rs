@@ -31,6 +31,8 @@ pub fn parse(c: &Map<String, Value>) -> Option<Spatial> {
     })
 }
 
+pub(crate) mod regions;
+
 impl Hub<'_> {
     pub(crate) fn spatial(&mut self, s: &Spatial) -> Value {
         let t = match self.resolve_time(&s.doc, &s.t) {
@@ -156,13 +158,13 @@ impl Hub<'_> {
             .drawing
             .iter()
             .flat_map(|d| d.frame.layers.iter().flat_map(|l| &l.marks));
-        marks
-            .filter(|d| {
-                d.mark
-                    .item()
-                    .split_once('#')
-                    .is_some_and(|(set, _)| sets.iter().any(|s| s == set))
-            })
+        let rowed = |item: &str| {
+            item.split_once('#')
+                .is_some_and(|(set, _)| sets.iter().any(|s| s == set))
+        };
+        let mut rows: Vec<(usize, RowBox)> = marks
+            .clone()
+            .filter(|d| rowed(d.mark.item()))
             .enumerate()
             .filter_map(|(place, d)| {
                 let outline = match &d.mark {
@@ -190,7 +192,14 @@ impl Hub<'_> {
                 });
                 Some((place, (d.mark.item().to_string(), d.extent(), hull)))
             })
-            .collect()
+            .collect();
+        for (set, regions) in self.region_rows(&doc, &session, t, at) {
+            let under = marks.clone().take_while(|d| d.mark.item() != set);
+            let place = under.filter(|d| rowed(d.mark.item())).count();
+            let from = rows.partition_point(|(k, _)| *k < place);
+            rows.splice(from..from, regions.into_iter().map(|row| (place, row)));
+        }
+        rows
     }
 
     /// A 2D document's `spatial` answer: each set's bounds over the rows it draws, and for each box

@@ -345,6 +345,12 @@ impl Hub<'_> {
             }
             return Ok(v);
         }
+        if let On::Geo(map) = &c.on {
+            if let Some(at) = self.geo_under(panel, doc, map, pos) {
+                v["geo"] = json!(at);
+            }
+            return Ok(v);
+        }
         let planted = self.planted_name();
         let planted = planted.as_deref();
         let t = if planted == Some("surface_at_rest") {
@@ -474,6 +480,9 @@ impl Hub<'_> {
             let h = match &c.on {
                 On::Set(set) => self.cell(panel, doc, set, pos).map(|x| json!(x)),
                 On::Surface => None,
+                On::Geo(map) => self
+                    .geo_under(panel, doc, map, pos)
+                    .map(|at| json!({"geo": at})),
                 On::Plane(_) | On::Plate(_) => {
                     let press = Press {
                         control: c.id.clone(),
@@ -622,12 +631,26 @@ impl Hub<'_> {
         pointer::topmost(scene, &ids, px, margin, &is_target, planted)
     }
 
-    /// Panel point `pos` in set `set`'s cell units, through the inverse of the 2D camera.
-    fn cell_units(&self, panel: &str, doc: &str, set: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
+    fn page_under(&self, panel: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
         let s = self.scopes.get(panel)?;
         let (pose, r) = (s.scope.pose(), s.scope.rect());
-        let page = Projector::new(&pose, [r[2], r[3]], [r[2], r[3]])
-            .unproject_flat(pos[0] - r[0], pos[1] - r[1]);
+        let page = Projector::new(&pose, [r[2], r[3]], [r[2], r[3]]);
+        Some(page.unproject_flat(pos[0] - r[0], pos[1] - r[1]))
+    }
+
+    fn geo_under(&mut self, panel: &str, doc: &str, map: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
+        use crate::spatial::regions;
+        if self.scopes.get(panel)?.scope.pose().flat {
+            let page = self.page_under(panel, pos)?;
+            return regions::lon_lat(self.forms.get(doc)?, map, page);
+        }
+        let ray = self.ray_at(panel, doc, (self.now, pos))?;
+        deep_canvas_scene3d::scene::mapped::lon_lat_under(self.forms.get(doc)?, map, self.now, &ray)
+    }
+
+    /// Panel point `pos` in set `set`'s cell units, through the inverse of the 2D camera.
+    fn cell_units(&self, panel: &str, doc: &str, set: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
+        let page = self.page_under(panel, pos)?;
         let item = self.forms.get(doc)?.pointer(&format!("/items/{set}"))?;
         let grid = atlas::Grid::read(item.get("params")?.as_object()?, "").ok()?;
         let at = |k: usize| {

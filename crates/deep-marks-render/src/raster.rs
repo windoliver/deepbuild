@@ -36,6 +36,7 @@ use vello_cpu::{
 };
 
 use crate::asset;
+use crate::look_answer::any_roles;
 use crate::status::{self, label_of, Prim};
 use crate::{formulas::Moving, palette_of, refused, View};
 
@@ -985,6 +986,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     let mut frame =
         scene::frame_planted(&req.doc, &items, (palette, ty), &record, zoom, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
+    crate::whole::fills(&mut frame, zoom, req.antialias);
     // #2053: each lit image's normal page, read as stored.
     asset::pages(&mut frame, req.store.as_deref())?;
     let marks =
@@ -1012,7 +1014,6 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             },
         );
         ctx.set_transform(Affine::scale(zoom));
-        // #399: a frame drawn without antialiasing paints a pixel whole or not at all.
         if !req.antialias {
             ctx.set_aliasing_threshold(Some(127));
         }
@@ -1272,22 +1273,6 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     deep_marks_vello::image(out, size, 1.0, &Default::default())
 }
 
-/// Every look role a document names, in black: geometry needs the outline, never its colors.
-fn any_roles(value: &Value, palette: &mut scene::Palette) {
-    match value {
-        Value::Object(map) => {
-            for (k, v) in map {
-                if let ("role", Value::String(r)) = (k.as_str(), v) {
-                    palette.insert(r.clone(), [0, 0, 0]);
-                }
-                any_roles(v, palette);
-            }
-        }
-        Value::Array(list) => list.iter().for_each(|v| any_roles(v, palette)),
-        _ => {}
-    }
-}
-
 /// An item's outline at `t` as subpaths of verbs and points in u, its offset applied, with its
 /// box and box points (#221).
 pub fn geometry(
@@ -1295,7 +1280,7 @@ pub fn geometry(
     item: &str,
     t: i64,
     vectors: &crate::Vectors,
-    (router, planted): (deep_canvas_graph::view::Router, scene::Planted),
+    (router, planted, zoom): (deep_canvas_graph::view::Router, scene::Planted, f64),
     (look, timing): (Option<&Look>, bool),
     (ctx, color_at): (&crate::formulas::Ctx, Option<&[f64]>),
 ) -> Value {
@@ -1314,7 +1299,12 @@ pub fn geometry(
         // And those of the items a vector draws as.
         any_roles(&Value::Object(items.clone()), &mut palette);
         palette.extend(look.iter().flat_map(|l| l.light.clone()));
-        let frame = scene::frame(doc, &items, &palette, &Record::default(), 1.0)
+        let wrong = match planted {
+            Planted::Geo(wrong) => Some(wrong),
+            _ => None,
+        };
+        let drawn = wrong.map_or(Planted::None, Planted::Geo);
+        let frame = crate::maps::frame(doc, &items, &palette, zoom, drawn)
             .map_err(|r| refused(r.code, &r.path))?;
         let mut subpaths: Vec<Value> = Vec::new();
         for drawn in frame.layers.iter().flat_map(|l| l.marks.iter()) {
@@ -1416,6 +1406,10 @@ pub fn geometry(
                         data::rows_report(item, found, &items, &palette, planted).map_err(story)?;
                     if timing {
                         answer["timing"] = json!({"mix_ms": mix_ms(item, found).map_err(story)?});
+                    }
+                    if data::geo::is_regions(found) {
+                        answer["strokes"] =
+                            data::geo::strokes(item, found, &items, wrong).map_err(story)?;
                     }
                 }
                 Some("scale@1") => {

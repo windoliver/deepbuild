@@ -12,6 +12,10 @@ fn is_3d_or_contributed(kind: &str) -> bool {
 }
 
 pub fn has_3d(doc: &Value) -> bool {
+    super::mapped::spread(doc) || marks_3d(doc)
+}
+
+fn marks_3d(doc: &Value) -> bool {
     doc.get("items")
         .and_then(Value::as_object)
         .is_some_and(|items| {

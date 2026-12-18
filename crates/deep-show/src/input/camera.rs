@@ -237,13 +237,21 @@ impl Hub<'_> {
         let Some(form) = self.forms.get(doc) else {
             return false;
         };
-        if form["controls"][control]["class"] != "viewer" {
+        let spec = &form["controls"][control];
+        let geo = spec.pointer("/on/geo").and_then(Value::as_str);
+        let viewer = spec["class"] == "viewer";
+        if !viewer && geo.is_none() {
             return false;
         }
         let flat = self.flat(panel);
-        let named = jumps(form).into_iter().filter(|jump| jump.to == control);
+        let placed = geo
+            .zip(value.get("geo").and_then(pair))
+            .and_then(|(map, at)| crate::spatial::regions::place(form, map, at, self.now, flat));
+        let retargets = geo.is_none() || value["phase"] != "release";
+        let named = jumps(form).into_iter();
         let to: Vec<([f64; 3], f64)> = named
-            .filter_map(|jump| Some((jump.point(value, flat)?, jump.ease)))
+            .filter(|jump| retargets && jump.to == control)
+            .filter_map(|jump| Some((placed.or_else(|| jump.point(value, flat))?, jump.ease)))
             .collect();
         for (point, ease) in to {
             self.jump(panel, point, ease, None);
@@ -251,7 +259,7 @@ impl Hub<'_> {
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.camera.held.insert(control.to_string(), value.clone());
         }
-        true
+        viewer
     }
 
     pub(crate) fn pick_jumps(&mut self, doc: &str, control: &str, value: &Value) {

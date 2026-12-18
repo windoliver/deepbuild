@@ -16,7 +16,7 @@ pub fn ordinal(
     pos: [f64; 2],
 ) -> Result<Vec<Mark>, Refused> {
     let ordinal = item.get("params").and_then(|p| p.get("type")) == Some(&json!("ordinal"));
-    if !ordinal {
+    if !ordinal || pos == [0.0; 2] && super::geo::only_maps_read(id, items) {
         return Ok(Vec::new());
     }
     let mut drawn: Vec<(String, &str, &Map<String, Value>)> = Vec::new();
