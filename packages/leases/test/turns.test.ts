@@ -48,11 +48,11 @@ describe('a lease taken in turn on a pool kind', () => {
 
 describe('a shared lease taken in turn on an exact kind', () => {
   it('waits behind an exclusive ask that asked first and is waiting, and is granted once that one has held and released it', async () => {
-    const held = await table.lease({ holder: 'play:a' }, gpu, 'shared');
+    const held = await table.lease({ holder: 'core' }, gpu, 'shared');
     if (held.status !== 'granted') throw Error(`the first shared lease was refused: ${held.message}`);
-    const exclusive = { holder: 'lease-wait:timing', asked: T0, waits: T0 };
+    const exclusive = { holder: 'mcp:timing', asked: T0, waits: T0 };
     expect((await table.lease(exclusive, gpu, 'exclusive')).status, 'the exclusive ask waits while a shared lease is held').toBe('refused');
-    const shared = leaseInTurn(table, { holder: 'play:b' }, gpu, 'shared');
+    const shared = leaseInTurn(table, { holder: 'ext:deepbuild/playtest#check:b' }, gpu, 'shared');
     expect(await settledYet(shared), 'a later shared ask does not pass the waiting exclusive one').toBe(pending);
     await table.release(held.lease.id, []);
     const got = await table.lease(exclusive, gpu, 'exclusive');

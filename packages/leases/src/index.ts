@@ -233,12 +233,13 @@ const WAITER_MS = 2000;
 const TURN_MS = 50;
 const waiterOf = (caller: Caller, r: Resource): string => `${r.host}\u0000${r.kind}\u0000${caller.holder}\u0000${r.key}`;
 
-export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, inLine = true): Promise<string> {
+export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, oneHolder = false): Promise<string> {
   const waits = performance.timeOrigin + performance.now();
   for (;;) {
-    const got = await table.lease(inLine ? { ...caller, waits } : caller, resource, mode);
-    if (got.status === 'granted') return got.lease.id;
-    if (got.status !== 'refused') throw Error(`no turn on ${resource.kind}: ${got.message}`);
+    const other = oneHolder && (await table.leases()).some((v) => v.lease.resource.kind === resource.kind && v.lease.holder !== caller.holder);
+    const got = other ? undefined : await table.lease(oneHolder ? caller : { ...caller, waits }, resource, mode);
+    if (got?.status === 'granted') return got.lease.id;
+    if (got && got.status !== 'refused') throw Error(`no turn on ${resource.kind}: ${got.message}`);
     await new Promise((wake) => setTimeout(wake, TURN_MS));
   }
 }

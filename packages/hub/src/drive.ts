@@ -157,12 +157,13 @@ export class Replicas {
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
     const table = this.o.leases();
-    const unfair = this.o.plant === 'lease-grants-one-session-every-replica';
+    const oneHolder = this.o.plant === 'lease-grants-one-session-every-replica' || this.o.plant === 'replica-lease-grants-one-session-every-replica';
+    const holder = typeof rest.session === 'string' ? `mcp:${rest.session}` : 'core';
     const gpu = typeof taken !== 'string' && Array.isArray(play.frames) && play.frames.length > 0 && (await table.kinds()).some((k) => k.name === 'gpu')
-      ? await leaseInTurn(table, { holder: 'core' }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', !unfair) : undefined;
+      ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared') : undefined;
     let lease: string | undefined;
     try {
-      lease = typeof taken === 'string' ? undefined : await leaseInTurn(table, { holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive', !unfair);
+      lease = typeof taken === 'string' ? undefined : await leaseInTurn(table, { holder }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive', oneHolder);
       return await this.played(play, id);
     } finally {
       try {
