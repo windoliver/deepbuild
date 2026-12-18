@@ -1,20 +1,29 @@
-#5739 redraft b at base b15d8b1968: NOT RUN
+#5739 redraft b at base b15d8b1968: 4 of 4 tests pass (the twins are rejected by their judges)
 
-No test of this folder ran at the base. Every verdict is unknown, none is a pass.
+Run at 03:35 on Dec 18, after DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces and
+DEEP_LEASE_WAIT=240 scripts/lease cargo build --locked --bin deep-show, on an 18-CPU Mac, one-minute load 10.9:
 
-Builds, both done in this worktree at the base:
+  node scripts/throttle.mjs test --wait 240 -- npx vitest run tests/acceptance/5739-redraft-b --testTimeout=600000
 
-  DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces    exit 0
-  DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-show    exit 0 (7 m 22 s)
 
-The run never got a test grant, asked twice:
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5739-0f8c85/agent-aadd808e60811c675
 
-  node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/5739-redraft-b --testTimeout=600000
+#5739 live reading PASS: 19.72 changed pictures per second inside the five moves (the issue read 4.31), 100 changes; moves ["0.2-2s: 33 in 1.552 s","2.42-3.6s: 24 in 1.054 s","5.1-6.17s: 16 in 0.888 s","8.05-9.13s: 14 in 0.814 s","10.2-11.17s: 13 in 0.763 s"]; playhead at 13.54 s when the observation ended; one-minute load 10.84 on 18 CPUs
+#5739 twin reading FAIL: 2.76 changed pictures per second inside the five moves (the issue read 4.31), 13 changes; moves ["0.2-2s: 4 in 1.409 s","2.42-3.6s: 3 in 1.044 s","5.1-6.17s: 2 in 0.751 s","8.05-9.13s: 2 in 0.753 s","10.2-11.17s: 2 in 0.748 s"]; playhead at 13.37 s when the observation ended; one-minute load 10.87 on 18 CPUs
+#5739 kept: {"problem":"","pace":0.99283041644974,"entries":["t_grav"],"stills":[{"t":1.1,"canvas":[960,632],"camera":{"position":[0,0.6764445490919412,0.8274112912870581],"target":[0,0.03,0]}},{"t":3,"canvas":[960,632],"camera":{"position":[0,0.6764445490919412,0.8274112912870581],"target":[0,0.03,0]}},{"t":5.6,"canvas":[960,632],"camera":{"position":[0,0.6764445490919412,0.8274112912870581],"target":[0,0.03,0]}},{"t":8.6,"canvas":[960,632],"camera":{"position":[0,0.6764445490919412,0.8274112912870581],"target":[0,0.03,0]}},{"t":10.7,"canvas":[960,632],"camera":{"position":[0,0.6764445490919412,0.8274112912870581],"target":[0,0.03,0]}}]}
+#5739 twin kept failures: ["at 1.1 s: the canvas is 240 x 158 px, the document's size and the base player's canvas is 960 x 632","at 3 s: the canvas is 240 x 158 px, the document's size and the base player's canvas is 960 x 632","at 5.6 s: the canvas is 240 x 158 px, the document's size and the base player's canvas is 960 x 632","at 8.6 s: the canvas is 240 x 158 px, the document's size and the base player's canvas is 960 x 632","at 10.7 s: the canvas is 240 x 158 px, the document's size and the base player's canvas is 960 x 632","a trusted click on the book at the piece's pixel (456, 278) once the playhead passed 2.1 s while playing records the entries [], not the one t_grav entry the issue's reading records"]
 
-  20:35 to 21:34    INCONCLUSIVE no grant: no test grant came within 60 min    exit 3
-  21:35 to 22:34    INCONCLUSIVE no grant: no test grant came within 60 min    exit 3
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  03:35:36
+   Duration  69.83s (tests 100%)
 
-Machine: 18 CPUs; one-minute load 44.6 at 21:04, 29.3 at 21:20, 24.0 at 21:48, 29.9 at 22:12, 18.9 at 22:34.
 
-Checked without a run: the file typechecks against the repo's tsconfig, node scripts/public-text.mjs passes,
-node scripts/repo-rules.mjs's secrets scan passes, and node scripts/alone-lint.mjs names nothing in this folder.
+Earlier runs, all at the base, fixed in the suite before this one:
+- Two 60-minute waits for a test grant got none (Dec 17, 20:35 and 21:35).
+- deep-show run refused the scenario as bad_input while its calls carried an at field.
+- beforeAll forced CARGO_INCREMENTAL=0, which rebuilt the workspace past the hook's 30 minutes.
+- drawImage of the WebGPU canvas read one picture for all 13.5 s (0 changes, INVALID for the test and its twin), so the
+  capture now reads the canvas's own captureStream(60) frames.
+- probe() reports the document's camera pose at every time, not the shot camera the app's eval gives, so (B) expects
+  the camera probe() reports as the base does.
