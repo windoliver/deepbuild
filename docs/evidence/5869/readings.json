@@ -1,0 +1,98 @@
+{
+  "issue": 5869,
+  "ceiling": {
+    "matches": 48,
+    "connections": 384,
+    "forward_ms": 31.29,
+    "closed": 0,
+    "tries_ms": [
+      31.29,
+      34.09,
+      35.66,
+      37.12,
+      163.21
+    ],
+    "machine": "Mac17,10, Apple M5 Max",
+    "load": 31.64,
+    "profile": "release"
+  },
+  "readings": {
+    "change": {
+      "0": {
+        "waiting": 0,
+        "playing": 128,
+        "frames": 38400,
+        "cpu_us_per_frame": 41.27,
+        "forward_ms": 5.51,
+        "memory_kib_per_waiting_connection": null,
+        "closed": 0,
+        "profile": "release",
+        "machine": "Mac17,10, Apple M5 Max",
+        "load": 33.27
+      },
+      "896": {
+        "waiting": 896,
+        "playing": 128,
+        "frames": 38400,
+        "cpu_us_per_frame": 41.49,
+        "forward_ms": 4.62,
+        "memory_kib_per_waiting_connection": 14.23,
+        "closed": 0,
+        "profile": "release",
+        "machine": "Mac17,10, Apple M5 Max",
+        "load": 33
+      },
+      "8064": {
+        "waiting": 8064,
+        "playing": 128,
+        "frames": 38400,
+        "cpu_us_per_frame": 41.15,
+        "forward_ms": 2.97,
+        "memory_kib_per_waiting_connection": 13.92,
+        "closed": 0,
+        "profile": "release",
+        "machine": "Mac17,10, Apple M5 Max",
+        "load": 30.68
+      },
+      "memory_8064": {
+        "start_kib": 1936,
+        "after_all_closed_kib": [
+          1936,
+          1936
+        ]
+      }
+    },
+    "merge_base": {
+      "0": {
+        "waiting": 0,
+        "playing": 128,
+        "frames": 38400,
+        "cpu_us_per_frame": 60.96,
+        "forward_ms": 5.46,
+        "memory_kib_per_waiting_connection": null,
+        "closed": 0,
+        "machine": "Mac17,10, Apple M5 Max",
+        "load": 36.71
+      },
+      "8064": {
+        "waiting": 8064,
+        "playing": 128,
+        "frames": 38400,
+        "cpu_us_per_frame": 127.58,
+        "forward_ms": 22.55,
+        "memory_kib_per_waiting_connection": 14.41,
+        "closed": 0,
+        "machine": "Mac17,10, Apple M5 Max",
+        "load": 32.07
+      },
+      "commit": "b15d8b1968",
+      "memory_8064": {
+        "start_kib": 1968,
+        "after_all_closed_kib": [
+          55889,
+          4753
+        ]
+      }
+    }
+  }
+}
