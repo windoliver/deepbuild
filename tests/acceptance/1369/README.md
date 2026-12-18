@@ -176,6 +176,7 @@ No record, or one made on other pictures, is INCONCLUSIVE. `looks_wrong` fails.
 
 ## At the base
 
-`BASE-FAILURE.txt` holds the run of `ac1-mercator-bar` and `ac3-tilted` at `2f549b7ecb`. The other six files weren't
-run there: the base has no `scale_bar`, `ground_bar`, `north`, `graticule` or `locator` mark, no mark fields on either
+`BASE-FAILURE.txt` holds the attempt to run `ac1-mercator-bar` and `ac3-tilted` at `2f549b7ecb`: the throttle gave no
+test grant within its 60 minutes, so nothing was built or run there. It lists where each file fails at the base, read
+from the base's code: no `scale_bar`, `ground_bar`, `north`, `graticule` or `locator` mark, no mark fields on either
 geometry call and none of the four planted programs.
