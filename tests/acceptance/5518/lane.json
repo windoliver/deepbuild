@@ -1,0 +1,4 @@
+{
+  "alone": true,
+  "why": "binary: every file opens an extension host with the real supervisor, and ac1 and ac3 run the pinned engine release headless in the platform sandbox, for up to half a minute a step"
+}

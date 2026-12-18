@@ -922,6 +922,14 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/5965/ac1-clean-build.test.ts › #5965.6ad62955 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched",
+      "note": "",
+      "reason": "retired by #5965's amendment of 2026-12-17: the owner asked to close the gaps PR #5995 listed, which put a scripts step in scope, so the clean build's receipt lists import, export and scripts, and the criterion this first-draft test covers (#5965.6ad62955, a receipt of import and export) is no longer the issue's. Its blind redraft, tests/acceptance/5965-redraft-scripts/, tests the amended criterion #5965.fd4b8913 and the new #5965.e80465a7; at the base 3849737f5f with the first draft's suites it fails all 3 tests for want of the release package, and its twins no-scripts-step and loads-before-autoloads each fail it. This test still runs and reads as LISTED.",
+      "approval": "#5965, amended at the owner's ask in this PR's session to close its gaps; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5965-redraft-scripts/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/6016/spool-order.test.ts › #6016.78b94270 claim-replay writes its spool only after the hooks sent before it are in the record, and passes with its assertions unchanged › #6016.78b94270 claim-replay's spool is written once, when the record holds session.start, user.ask and the edit's tool.before, and no tool.after",
       "note": "",
       "reason": "retired by #6016's two blind redrafts, tests/acceptance/6016-redraft-a/ and tests/acceptance/6016-redraft-b/: this first-draft test runs packages/hub/test/claim-replay.test.ts in a child Vitest but names that file only in fixtures/base-assertions.json, so the proof lanes' binary selection (scripts/proof-binaries.mjs selectBinaries reads the test's .ts source) gives its bays no hub binaries, the child hub exits before it is ready, and the test fails on the change in the before lane (Spark i6016a, i6016b; coord-test-runs RULING 6016, 2026-12-18T09:41Z). Both redrafts name the file in their .ts, fail on 6a231f2f19 at their spool-order assertion (the record holds [] when the spool is written) and on their twin no-wait at their assertions, and pass at main with #6028 (Spark i6016b: PASS trace Closes #6016). It still runs and reads as LISTED.",
