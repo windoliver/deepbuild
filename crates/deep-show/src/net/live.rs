@@ -128,7 +128,7 @@ pub fn parse_lobby(c: &Map<String, Value>) -> Option<LobbyCall> {
 
 impl Hub<'_> {
     /// Where the panel's Join stands for a call that needs a person's click on it.
-    fn joined(&self, panel: &str) -> Result<(), Value> {
+    pub(super) fn joined(&self, panel: &str) -> Result<(), Value> {
         match self.scopes.get(panel).and_then(|s| s.join.state.as_ref()) {
             Some(State::Joined) => Ok(()),
             Some(State::Refused(refused, why)) => {
@@ -372,8 +372,11 @@ impl Hub<'_> {
         let join = self.scopes.get(panel).map(|s| &s.join);
         let playing = join.filter(|j| j.state == Some(State::Joined));
         let lags = playing.map(|j| j.overlay.as_slice()).unwrap_or_default();
+        let host = self.host_of_panel(panel).map(|cfg| cfg.host);
+        let host_lag = playing.and_then(|j| j.host_lag).zip(host);
         lags.iter()
             .map(|(player, lag)| format!("Player {player}  {lag:.0} ms"))
+            .chain(host_lag.map(|(lag, host)| format!("Host {host}  {lag:.0} ms")))
             .collect()
     }
 
@@ -463,6 +466,9 @@ impl Hub<'_> {
     /// Start and, once it finished, leaves the room's connection open for the next. Its reply is
     /// the copy's report with the match's ID and link.
     pub(super) fn play_match(&mut self, p: &PlayCall) -> Value {
+        if let Some(reply) = self.play_host(p) {
+            return reply;
+        }
         let Some((doc, _)) = self.join_of(&p.panel) else {
             return json!({"code": "no_match", "what": "the panel's piece declares no relay"});
         };

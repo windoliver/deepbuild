@@ -1219,7 +1219,7 @@ class DeepPlayer extends HTMLElement {
   #link() {
     const fragment = decodeURIComponent(location.hash.replace(/^#/, ''));
     // A match's link names no place in the piece: its fragment is the Join's.
-    if (!fragment || fragment.startsWith('match=')) return;
+    if (!fragment || fragment.startsWith('match=') || fragment.startsWith('token=')) return;
     const [key, value] = [fragment.slice(0, fragment.indexOf('=')), fragment.slice(fragment.indexOf('=') + 1)];
     if (key === 'view') return this.#view.read(value);
     const t = key === 't' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : null;
@@ -1295,6 +1295,7 @@ class DeepPlayer extends HTMLElement {
     const opened = JSON.parse(this.#player.join(location.href, crypto.getRandomValues(new Uint8Array(16))));
     this.#prompt();
     if (!opened.url) return;
+    if (opened.hosted) return (this.#socket = hostJoin({ player: this.#player, url: opened.url, redraw: () => this.#redraw(), lags: (rows) => this.#lags(rows), prompt: () => this.#prompt() }));
     // #277: a piece whose rules play a changed seat asks for relay@2 by the subprotocol.
     const ws = new WebSocket(opened.url, opened.protocols ?? []);
     ws.binaryType = 'arraybuffer';
@@ -1358,7 +1359,7 @@ class DeepPlayer extends HTMLElement {
       this.#lagging.setAttribute('style', 'position:fixed;right:12px;top:12px;margin:0;padding:6px 10px;white-space:pre;background:#1b1b20;color:#e8e8ec;border:1px solid #55555f;border-radius:6px');
       this.appendChild(this.#lagging);
     }
-    this.#lagging.textContent = rows.map((r) => `Player ${r.player}  ${Math.round(r.lag)} ms`).join('\n');
+    this.#lagging.textContent = rows.map((r) => `${r.host ? `Host ${r.host}` : `Player ${r.player}`}  ${Math.round(r.lag)} ms`).join('\n');
   }
 
   /** The waiting notice, the player's own: shown once this copy has waited 0.25 s for a player's message. */

@@ -68,6 +68,8 @@ pub struct Player {
     /// holds the net module.
     #[cfg(feature = "full")]
     net: Option<crate::net::Match>,
+    #[cfg(feature = "full")]
+    hosted: Option<crate::net::Hosted>,
     /// #1217: the viewer's measure tool, and the 3D frame last drawn while it is on, which a
     /// click's ray is met on.
     #[cfg(feature = "full")]
@@ -115,6 +117,8 @@ impl Player {
             looks: 0,
             #[cfg(feature = "full")]
             net: None,
+            #[cfg(feature = "full")]
+            hosted: None,
             #[cfg(feature = "full")]
             measure: Default::default(),
             #[cfg(feature = "full")]
@@ -219,14 +223,17 @@ impl Player {
         {
             let piece =
                 deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
-            self.net = crate::net::Match::of(
-                self.sealed,
-                &doc,
-                piece.ok().flatten(),
-                &track,
-                doc_sha,
-                track_sha,
-            );
+            let piece = piece.ok().flatten();
+            match deep_net::server::item(&doc) {
+                Some(_) => {
+                    self.hosted =
+                        crate::net::Hosted::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                }
+                None => {
+                    self.net =
+                        crate::net::Match::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                }
+            }
         }
         self.stages = markers(&doc, Some("stage"));
         self.markers = markers(&doc, None);
@@ -680,6 +687,10 @@ impl Player {
         if let Some(net) = &self.net {
             out.insert("match".into(), net.probe());
         }
+        #[cfg(feature = "full")]
+        if let Some(hosted) = &self.hosted {
+            out.insert("match".into(), hosted.probe());
+        }
         // #1217: the measure tool's state, in a piece that offers it.
         #[cfg(feature = "full")]
         if let Some(doc) = self.offers_measure() {
@@ -1044,6 +1055,15 @@ impl Player {
     }
 
     fn frame_copy(&mut self) -> bool {
+        if let Some(hosted) = self.hosted.as_mut() {
+            let (Some(shown), Some(p)) = (hosted.copy_frame(), self.played.as_mut()) else {
+                return false;
+            };
+            let fresh = p.copy_shown() != Some(shown);
+            let arrays = std::cell::Cell::new(fresh.then(|| hosted.copy_arrays()).flatten());
+            p.frame_copy(shown, &|| arrays.take());
+            return true;
+        }
         let net = &self.net;
         let shown = net.as_ref().and_then(crate::net::Match::copy_frame);
         let (Some(shown), Some(p)) = (shown, self.played.as_mut()) else {
@@ -1070,6 +1090,9 @@ impl Player {
     /// The Join prompt as the page draws it, `{state, relay, players, refused, text}`; `null`
     /// for a piece that declares no relay.
     pub fn join_prompt(&self) -> String {
+        if let Some(hosted) = &self.hosted {
+            return hosted.prompt().to_string();
+        }
         self.net
             .as_ref()
             .map_or(Value::Null, crate::net::Match::prompt)
@@ -1079,6 +1102,9 @@ impl Player {
     /// A person clicked Join: `link` is the page's link and `drawn` 16 bytes from the browser's
     /// secure random source. `{url, step_ms}`, the connection to open, or `{}` when refused.
     pub fn join(&mut self, link: &str, drawn: Vec<u8>) -> String {
+        if let Some(hosted) = self.hosted.as_mut() {
+            return hosted.join(link).to_string();
+        }
         let drawn: [u8; 16] = drawn.try_into().unwrap_or_default();
         self.net
             .as_mut()
@@ -1106,6 +1132,9 @@ impl Player {
 
     /// A control message from the relay: `{send}`, `{close}` or `{}`.
     pub fn net_control(&mut self, text: &str, now_ms: f64) -> String {
+        if let Some(hosted) = self.hosted.as_mut() {
+            return hosted.control(text, now_ms).to_string();
+        }
         self.net
             .as_mut()
             .map_or(json!({}), |n| n.control(text, now_ms))
@@ -1117,16 +1146,32 @@ impl Player {
         if let Some(n) = self.net.as_mut() {
             n.receive(&frame, now_ms);
         }
+        if let Some(hosted) = self.hosted.as_mut() {
+            hosted.receive(&frame, now_ms);
+        }
     }
 
     /// #551: a person's key while the match plays; whether it made an entry.
     pub fn net_key(&mut self, key: &str) -> bool {
         self.net.as_mut().is_some_and(|n| n.key(key))
+            || self.hosted.as_mut().is_some_and(|h| h.key(key))
     }
 
     /// The page's tick: the frame to send, empty when there is none.
     pub fn net_tick(&mut self, now_ms: f64) -> Vec<u8> {
         self.net.as_mut().map_or(Vec::new(), |n| n.tick(now_ms))
+    }
+
+    pub fn host_hello(&mut self, now_ms: f64) -> String {
+        self.hosted
+            .as_mut()
+            .map_or(String::new(), |h| h.hello(now_ms))
+    }
+
+    pub fn host_tick(&mut self, now_ms: f64) -> String {
+        self.hosted
+            .as_mut()
+            .map_or(String::new(), |h| h.tick(now_ms))
     }
 
     /// #277: what the copy has to send beside its frames: `{controls: [text], frames: [hex]}`.
@@ -1159,15 +1204,25 @@ impl Player {
         if let Some(n) = self.net.as_mut() {
             n.disconnected();
         }
+        if let Some(hosted) = self.hosted.as_mut() {
+            hosted.disconnected();
+        }
     }
 
-    pub fn net_overlay(&self, now_ms: f64) -> String {
+    pub fn net_overlay(&mut self, now_ms: f64) -> String {
+        if let Some(hosted) = self.hosted.as_mut() {
+            return hosted.overlay(now_ms).to_string();
+        }
         let rows = self.net.as_ref().map_or(json!([]), |n| n.overlay(now_ms));
         rows.to_string()
     }
 
     pub fn net_moved(&self) -> bool {
-        let shown = self.net.as_ref().and_then(crate::net::Match::copy_frame);
+        let shown = (self.net.as_ref().and_then(crate::net::Match::copy_frame)).or_else(|| {
+            self.hosted
+                .as_ref()
+                .and_then(crate::net::Hosted::copy_frame)
+        });
         shown.is_some() && shown != self.played.as_ref().and_then(Played::copy_shown)
     }
 
@@ -1179,6 +1234,7 @@ impl Player {
     /// Whether the match ended or its Join was refused, so the page closes its connection.
     pub fn net_ended(&self) -> bool {
         self.net.as_ref().is_some_and(crate::net::Match::ended)
+            || self.hosted.as_ref().is_some_and(crate::net::Hosted::ended)
     }
 
     /// #280: net.budget's web part: the document and the track recorded before the match by

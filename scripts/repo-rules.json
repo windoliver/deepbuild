@@ -4823,6 +4823,114 @@
           "why": "Issue #4393: the scheduler's Pool trait this host pool fills."
         }
       }
+    },
+    "crates/deep-net-host/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #6010: the canvas core the host seals its modules with and reads the bundle document through."
+        },
+        "deep-canvas-seams": {
+          "spec": "* path=../deep-canvas-seams",
+          "why": "Issue #6010: the physics seam the host hands the logic its Rapier world through, as the web player does."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #6010: the physics a logic item steps on the host, as it does in the app and the web player."
+        },
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-record": {
+          "spec": "* path=../deep-canvas-record",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-sheet": {
+          "spec": "* path=../deep-canvas-sheet",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-cells": {
+          "spec": "* path=../deep-canvas-cells",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #6010: a canvas module the host seals as the web player does, so the logic it steps rewrites to the program the bundle recorded."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #6010: the logic piece the host rewrites from the bundle and steps."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #6010: the played form and the logic stepper the host shares with the app and the web player."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #6010: net.server@1's host, its masks, delta frames and record, which the host binary drives on its own clock."
+        },
+        "deep-relay": {
+          "spec": "* path=../deep-relay",
+          "why": "Issue #6010: the relay's own RFC 6455 framer (#4374), which the host speaks over https."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #6010: the text module the host seals as the web player does."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #6010: inflating a bundle's gzip files to check each against the SHA-256 the manifest records; already in the lockfile."
+        },
+        "rustls": {
+          "spec": "^0.23",
+          "why": "Issue #6010: TLS for the host's https listener, with ring as its one provider; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #6010: the host's stdout lines, its clients' messages and the bundle manifest."
+        }
+      }
     }
   },
   "allowedFindings": [

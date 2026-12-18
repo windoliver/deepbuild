@@ -1,0 +1,38 @@
+[package]
+name = "deep-net-host"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "deep-net-host"
+path = "src/main.rs"
+
+[dependencies]
+deep-canvas = { path = "../deep-canvas" }
+deep-canvas-seams = { path = "../deep-canvas-seams" }
+deep-canvas-marks = { path = "../deep-canvas-marks" }
+deep-canvas-motion = { path = "../deep-canvas-motion" }
+deep-canvas-input = { path = "../deep-canvas-input" }
+deep-canvas-physics = { path = "../deep-canvas-physics" }
+deep-physics-rapier = { path = "../deep-physics-rapier" }
+deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
+deep-canvas-graph = { path = "../deep-canvas-graph" }
+deep-canvas-record = { path = "../deep-canvas-record" }
+deep-canvas-sheet = { path = "../deep-canvas-sheet" }
+deep-canvas-cells = { path = "../deep-canvas-cells" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
+deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-canvas-vector = { path = "../deep-canvas-vector" }
+deep-canvas-loop = { path = "../deep-canvas-loop" }
+deep-canvas-media = { path = "../deep-canvas-media" }
+deep-canvas-popup = { path = "../deep-canvas-popup" }
+deep-logic = { path = "../deep-logic" }
+deep-play = { path = "../deep-play" }
+deep-net = { path = "../deep-net" }
+deep-relay = { path = "../deep-relay" }
+deep-text = { path = "../deep-text" }
+miniz_oxide = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

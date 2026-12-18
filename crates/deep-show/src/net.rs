@@ -26,6 +26,7 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub};
 
+mod host;
 mod link;
 mod live;
 pub(crate) mod outside;
@@ -46,6 +47,7 @@ pub struct Join {
     /// match the room plays.
     room: Option<live::Room>,
     pub(crate) overlay: Vec<(u8, f64)>,
+    host_lag: Option<f64>,
 }
 
 /// What a scenario gives a match: the link each document was opened through (`docs.<id>.link`),
@@ -111,6 +113,8 @@ pub enum NetCall {
     Replay(ReplayCall),
     Serve(Box<server::ServeCall>),
     ServerReplay(server::ServerReplayCall),
+    HostClients(host::HostClientsCall),
+    VisibilityLeak(host::LeakCall),
 }
 
 pub fn parse(name: &str, c: &Map<String, Value>) -> Option<Call> {
@@ -120,6 +124,8 @@ pub fn parse(name: &str, c: &Map<String, Value>) -> Option<Call> {
         "lobby" => NetCall::Lobby(live::parse_lobby(c)?),
         "serve" => NetCall::Serve(Box::new(server::parse_serve(c)?)),
         "server_replay" => NetCall::ServerReplay(server::parse_replay(c)?),
+        "host_clients" => NetCall::HostClients(host::parse_host_clients(c)?),
+        "visibility_leak" => NetCall::VisibilityLeak(host::parse_leak(c)?),
         "replay" => NetCall::Replay(ReplayCall {
             doc: c.get("doc")?.as_str()?.to_string(),
             track: c.get("track")?.as_array()?.clone(),
@@ -562,6 +568,7 @@ pub struct PlayCall {
     steps: i64,
     plays: Vec<Play>,
     link_to: Option<PathBuf>,
+    watch: Option<String>,
 }
 
 fn parse_play(c: &Map<String, Value>) -> Option<PlayCall> {
@@ -578,6 +585,10 @@ fn parse_play(c: &Map<String, Value>) -> Option<PlayCall> {
         link_to: match c.get("link_to") {
             None => None,
             Some(p) => Some(PathBuf::from(p.as_str()?)),
+        },
+        watch: match c.get("watch") {
+            None => None,
+            Some(w) => Some(w.as_str()?.to_string()),
         },
     })
 }
@@ -710,6 +721,8 @@ impl Hub<'_> {
             NetCall::Replay(r) => self.match_replay(r),
             NetCall::Serve(c) => self.serve(c),
             NetCall::ServerReplay(c) => self.server_replay(c),
+            NetCall::HostClients(c) => self.host_clients(c),
+            NetCall::VisibilityLeak(c) => self.visibility_leak(c),
             // `sockets`: every connection and request a match opened in this run.
             NetCall::Sockets => {
                 let log = self
@@ -1178,6 +1191,9 @@ impl Hub<'_> {
     /// The app's own Join prompt for the panel's piece (Net: relay and Join), drawn by the app
     /// and never the piece: null where the piece declares no relay.
     pub(crate) fn join_prompt(&self, panel: &str) -> Value {
+        if let Some(cfg) = self.host_of_panel(panel) {
+            return self.host_prompt(panel, &cfg);
+        }
         let Some((_, cfg)) = self.join_of(panel) else {
             return Value::Null;
         };
@@ -1209,7 +1225,9 @@ impl Hub<'_> {
             Event::Up(pos) => (*pos, false),
             _ => return None,
         };
-        self.join_of(panel)?;
+        if self.join_of(panel).is_none() {
+            self.host_of_panel(panel)?;
+        }
         let open = self.join_mut(panel)?.state.is_none();
         let [x, y, w, h] = self.join_button(panel);
         let over = (x..=x + w).contains(&pos[0]) && (y..=y + h).contains(&pos[1]);
