@@ -613,7 +613,7 @@ pub(super) fn placed(
             elevation: l.elevation,
         },
     );
-    let grown = Place::camera_over(item).map_or(1.0, |c| c.size());
+    let grown = (camera.or_else(|| Place::camera_over(item))).map_or(1.0, |c| c.size());
     let mut fx = crate::fx::Fx::read(ctx.palette, paint, &paint_path, light)?;
     // #1653: halos on a text, or on each row of a set of texts.
     let set_of_texts =

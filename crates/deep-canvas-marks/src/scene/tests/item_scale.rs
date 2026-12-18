@@ -31,6 +31,7 @@ fn chart(scale: Option<Value>) -> Value {
                      "at": {"pos": [100, 75, 0]}},
             "words": {"kind": "text@1", "layer": "main", "order": "a4",
                       "params": {"text": "Scaled twice", "size": 12,
+                                 "halo": [{"width": 1, "role": "muted"}],
                                  "paint": {"fill": {"role": "ink"}}},
                       "at": {"pos": [60, 60, 0]}},
         },
@@ -43,7 +44,7 @@ fn chart(scale: Option<Value>) -> Value {
     doc
 }
 
-fn extents_of(doc: &Value, item: &str) -> Vec<[f64; 4]> {
+fn drawn(doc: &Value) -> Frame {
     let doc = doc.as_object().unwrap();
     let palette: Palette = [
         ("ground".to_string(), [255, 255, 255]),
@@ -51,14 +52,36 @@ fn extents_of(doc: &Value, item: &str) -> Vec<[f64; 4]> {
         ("muted".to_string(), [128, 128, 128]),
     ]
     .into();
-    let frame = frame(
+    frame(
         doc,
         doc["items"].as_object().unwrap(),
         &palette,
         &Record::default(),
         1.0,
     )
-    .unwrap();
+    .unwrap()
+}
+
+fn halo_widths(doc: &Value) -> Vec<f64> {
+    let frame = drawn(doc);
+    let scopes = (frame.layers.iter().flat_map(|l| &l.marks)).flat_map(|d| &d.scopes);
+    let mut widths: Vec<f64> = scopes
+        .filter_map(|s| match s {
+            Scope::Opacity {
+                effect: Some(e), ..
+            } => match e.paint.as_deref() {
+                Some(crate::fx::Part::Halo(h)) => Some(h.width),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    widths.dedup();
+    widths
+}
+
+fn extents_of(doc: &Value, item: &str) -> Vec<[f64; 4]> {
+    let frame = drawn(doc);
     let extents: Vec<[f64; 4]> = (frame.layers.iter().flat_map(|l| &l.marks))
         .filter(|d| d.mark.item() == item || d.mark.item().starts_with(&format!("{item}#")))
         .map(|d| d.extent())
@@ -98,4 +121,10 @@ fn an_item_s_own_scale_grows_text_an_axis_a_series_and_marks_about_its_position(
             );
         }
     }
+}
+
+#[test]
+fn a_text_s_halo_grows_with_its_own_scale() {
+    assert_eq!(halo_widths(&chart(None)), vec![1.0]);
+    assert_eq!(halo_widths(&chart(Some(json!([2, 2, 1])))), vec![2.0]);
 }
