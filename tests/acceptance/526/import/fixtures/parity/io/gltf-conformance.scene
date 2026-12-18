@@ -1,0 +1,15 @@
+{
+  "scene": "gltf-conformance",
+  "format": 1,
+  "about": "Parity fixture for #526 AC8: glTF format conformance and our own limits as separate fixtures. Each name is a skinned .glb that tests/acceptance/526/import/fixtures.ts builds (CONFORMANCE): a two-joint leg (hip at (0, 1, 0) m, knee at (0.5, 0, 0) m from it turned 90 degrees about z) skinning one triangle. format_rules holds the glTF format's own rules: the leg with no inverseBindMatrices imports and poses with identity inverse binds; the others are refused under the Khronos glTF Validator's own code at the validator's JSON pointer, and the validator gives each the same one error. our_limits holds our own limit: a vertex with five nonzero influences, which the validator finds no error in, is refused under our code skin_influences naming the count.",
+  "format_rules": {
+    "no-inverse-bind-matrices": { "imports": true },
+    "negative-input-time": { "code": "ACCESSOR_ANIMATION_INPUT_NEGATIVE", "path": "/animations/0/samplers/0/input" },
+    "duplicate-input-time": { "code": "ACCESSOR_ANIMATION_INPUT_NON_INCREASING", "path": "/animations/0/samplers/0/input" },
+    "non-unit-rotation-key": { "code": "ACCESSOR_ANIMATION_SAMPLER_OUTPUT_NON_NORMALIZED_QUATERNION", "path": "/animations/0/channels/0/sampler" },
+    "one-key-cubicspline": { "code": "ANIMATION_SAMPLER_INPUT_ACCESSOR_TOO_FEW_ELEMENTS", "path": "/animations/0/samplers/0/input" }
+  },
+  "our_limits": {
+    "fifth-influence": { "code": "skin_influences", "count": 5 }
+  }
+}

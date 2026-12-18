@@ -313,7 +313,7 @@ export class GateRunner {
     const going = this.going.get(`${stem}\0${c.snapshot}`); return going && going.session !== sessionOf(c.session) ? { wait: this.readings.waited(c.repo, going) } : null;
   }
   private runsAlone(c: Claim, e: Entry, dir: string): boolean {
-    return this.onStack(e, dir) || this.spentOf(c, e).length > 0 || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'));
+    return this.onStack(e, dir) || e.check.seeded === true || this.spentOf(c, e).length > 0 || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'));
   }
   private audited(e: Entry, g: Group & { digest: string }): boolean {
     return e.audit !== undefined || chosen(this.audits.config, this.o.plant, e.check.check, g.paths, g.digest);
@@ -389,7 +389,7 @@ export class GateRunner {
     const stem = await this.stemOf(c, e, null, dir);
     const key: RunKey = { check: e.check.check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: false, withheld: false, ...(e.audit ? { id: e.audit.key, paths: e.audit.paths } : {}) };
     // A timing check's result is the machine's load's as much as its files', so its runs land on no key and never carry (#352).
-    const shared = !this.onStack(e, dir) && !e.check.timing;
+    const shared = !this.onStack(e, dir) && !e.check.timing && !e.check.seeded;
     const own = (async () => {
       // Each run admitted on its key's history as it stands then: a spec check's later runs read its earlier ones (#3220).
       const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir) }));

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: influences.test.mjs builds deep-gpu with cargo into the checkout's target folder and copies it out before probing; a sibling's cargo build rewrites target/ under it", "slow": ["influences.test.mjs"] }

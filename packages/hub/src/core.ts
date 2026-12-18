@@ -93,7 +93,7 @@ import type { DocSpec } from './doc-checks.js';
 import { PlayedChecks } from './played-checks.js';
 
 import { Stacks } from './stacks.js';
-import { Variants, variantSealer } from './variants.js';
+import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
 
@@ -241,6 +241,7 @@ export class Core {
   private staging!: Staging;
   private devices!: Devices;
   private confirmer!: Confirmer;
+  private heldOutKey!: HeldOutKey;
   private store!: EvidenceStore;
   private supervisor!: Supervisor;
   private checkouts!: Checkouts;
@@ -512,7 +513,7 @@ export class Core {
     const options = this.options;
     this.gate = new GateRunner({
       raw: this.raw, now: this.now, append: (connection, input) => this.append(connection, input), core: this.connection('core'),
-      start: (r) => this.judging.runApproved(r), spent: (task, files) => this.variants.spent(task, files), ended: (run) => this.judging.runEnded(run), judged: (claim) => this.judging.judged(claim), changesOn: async (host, cwd, base, ms, session) => this.hosts.sessions.changes(host, cwd, base, ms, await this.state.sessionTops.get(session)), stackStart: (folder, worktree) => this.stacks.expectedStart(folder, worktree), stacked: (folder) => this.stacks.wanted(folder), programs: this.providers.checks.programs,
+      start: (r) => this.judging.runApproved({ ...r, gate: true }), spent: (task, files) => this.variants.spent(task, files), ended: (run) => this.judging.runEnded(run), judged: (claim) => this.judging.judged(claim), changesOn: async (host, cwd, base, ms, session) => this.hosts.sessions.changes(host, cwd, base, ms, await this.state.sessionTops.get(session)), stackStart: (folder, worktree) => this.stacks.expectedStart(folder, worktree), stacked: (folder) => this.stacks.wanted(folder), programs: this.providers.checks.programs,
       ...(options.plant === 'env-starts-at-every-claim' ? {
         startsAtClaim: async (folder: string, session: string, worktree: string) => {
           const run = this.providers.environment.newRun();
@@ -632,7 +633,7 @@ export class Core {
           if (pass && run.commit === head) await this.reviewPasses.ran(run.claim, head, pass);
           return result;
         }
-        return (await this.checkKinds()).run(spec, { checkout, deadline, now: this.now }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop });
+        return withListing(spec.kind, await (await this.checkKinds()).run(spec, { checkout, deadline, now: this.now, ...await heldOutSeed(this.heldOutKey, run) }, of, { run: run.run, worktree: this.judging.claimFolder(run.claim) ?? checkout, stop }));
       },
     });
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.
@@ -670,8 +671,7 @@ export class Core {
     await this.startBackground();
   }
   private async openRecordAndAsks(): Promise<void> {
-
-    this.store = await openEvidenceStore({ root: this.root.evidence, now: this.now, sealer: variantSealer(this.root.dir) });
+    this.store = await openEvidenceStore({ root: this.root.evidence, now: this.now, sealer: this.heldOutKey = variantSealer(this.root.dir, this.options.plant) });
     const storage = this.durable.backend();
     // Stream events commit in batches; each FULL one commits the batch before it, then itself, and the core's own made in
     // one turn, an answer and the decision it saves, share one (#22, #4425).

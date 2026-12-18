@@ -1,0 +1,63 @@
+The #5917 suite run once at base commit b15d8b1968 (no implementation of #5917), on December 17, 2026, on macOS 27.2
+arm64 (shared; load 43 as it started), Node 26.14.0, vitest 5.0.5, cargo 1.99.1, under a test grant. The release
+deep-physics was built first through scripts/lease.
+
+  node scripts/throttle.mjs test --wait 240 -- npx vitest run --root tests/acceptance/5917 --no-file-parallelism
+
+Result: 12 failed, 1 passed. AC1 to AC5 fail at the first thing they need: the base's kit has no coupled fixture, right
+or planted, so no planted name was reached. AC6 fails on the base's own sentences. The one that passes is AC4's
+merge-base test, whose values were recorded from the same calls on this base's release runner. None fails at an import,
+in a build or at a timeout. A first grant ran no test: vitest from the checkout's root stopped at its config, which needs
+the packages built, so the folder is its own root. No test or helper changed after the run.
+
+Probed at the base beside this run, through the same runner:
+- an articulated slider falls at 9.80999 m/s² by the suite's parabola, and 3.27 m/s² stepped at 480 Hz fits 3.27000;
+- an uncoupled articulated disc under 1 N·m turns 2.1497 rad in 0.5 s, 0.17% off the damped closed form of 2.1460;
+- the check admits an articulated hinge on a second static body with no shapes;
+- --planted caps_allow_dynamic_gear admits the spike's gear world with its second hinge unarticulated, and with it on
+  that second body; the base itself refuses both with physics.backend_cap at joints/gear/kind.
+What a right program reads on the coupled fixtures, and how the four new planted programs fail, was not run.
+
+ ❯ ac1-ac3-kit.test.ts (7 tests | 7 failed) 756ms
+     × AC1 #5917.c42ae48b at 2:1, 5:1 and 20:1 the kit row passes and the heavy weight falls at (m1 − m2) g ÷ (m1 + m2) within 0.1%, its string within 0.1 mm of its start 228ms
+     × AC1 #5917.c42ae48b (planted: coupling_dropped) a wrapper that drops the coupling lets both weights fall freely and fails each pulley row, naming the joint 1ms
+     × AC2 #5917.e37e2feb the kit row passes and the second hinge turns at -0.5 × 1 ÷ (0.04 + 0.25 × 0.32) = -4.167 rad/s² within 0.1% 0ms
+     × AC2 #5917.e37e2feb a third hinge of the gear's articulation that no joint couples keeps the engine's 0.1 N·m·s/rad, turning (T ÷ c)(t − (1 − e^(−ct ÷ I)) I ÷ c) in 0.5 s within 1% 0ms
+     × AC2 #5917.e37e2feb (planted: coupled_hinges_damped) a wrapper that leaves the engine's damping on the coupled hinges reads 22.7% under and fails the kit row, naming the joint 0ms
+     × AC3 #5917.f9ae1d77 the kit row passes and the block slides at 0.2 × 1 ÷ (0.04 + 0.2² × 1) = 2.5 m/s² within 0.1% 1ms
+     × AC3 #5917.f9ae1d77 (planted: rack_opposite_sign) a wrapper that couples the rack with the opposite sign reads -2.5 m/s² and fails the kit row, naming the joint 0ms
+ ❯ ac5-ac6-refusals-and-caps.test.ts (3 tests | 3 failed) 403ms
+     × AC5 #5917.324d0f38 the check admits the kit's own gear, rack and pulley, and refuses an unarticulated or split coupling, a pulley's length_min or length_max and a path joint, naming each 160ms
+     × AC5 #5917.324d0f38 (planted: caps_allow_dynamic_gear) a check that accepts every gear in dynamic mode fails both gear refusals, naming the joint 0ms
+     × AC6 #5917.e37f58d5 RAPIER3D declares the coupling sentence and the coupled coordinates undamped, both design lines read as the spike proposed, and no kinematic-only line is left 4ms
+ ❯ ac4-seek-and-unchanged.test.ts (3 tests | 2 failed) 458ms
+     × AC4 #5917.49e35941 a seek to step 30 of each coupled fixture from its checkpoint at step 16 gives play's step hashes 189ms
+     × AC4 #5917.49e35941 (planted: checkpoint_drops_couplings) a checkpoint that leaves the couplings out fails each coupled fixture's seek, naming the first step that differs 1ms
+ Test Files  3 failed (3)
+      Tests  12 failed | 1 passed (13)
+   Duration  2.13s (tests 94%, transform 4%, import 2%)
+
+AC1 #5917.c42ae48b at 2:1, 5:1 and 20:1 the kit row passes and the heavy weight falls at (m1 − m2) g ÷ (m1 + m2) within 0.1%, its string within 0.1 mm of its start
+   AssertionError: the behavior kit has the fixture coupled/pulley_2_1
+AC1 #5917.c42ae48b (planted: coupling_dropped) a wrapper that drops the coupling lets both weights fall freely and fails each pulley row, naming the joint
+   AssertionError: the behavior kit has the fixture coupled/pulley_2_1
+AC2 #5917.e37e2feb the kit row passes and the second hinge turns at -0.5 × 1 ÷ (0.04 + 0.25 × 0.32) = -4.167 rad/s² within 0.1%
+   AssertionError: the behavior kit has the fixture coupled/gear_pair_2_1
+AC2 #5917.e37e2feb a third hinge of the gear's articulation that no joint couples keeps the engine's 0.1 N·m·s/rad, turning (T ÷ c)(t − (1 − e^(−ct ÷ I)) I ÷ c) in 0.5 s 
+   AssertionError: the behavior kit has the fixture coupled/gear_pair_2_1
+AC2 #5917.e37e2feb (planted: coupled_hinges_damped) a wrapper that leaves the engine's damping on the coupled hinges reads 22.7% under and fails the kit row, naming the j
+   AssertionError: the behavior kit has the fixture coupled/gear_pair_2_1
+AC3 #5917.f9ae1d77 the kit row passes and the block slides at 0.2 × 1 ÷ (0.04 + 0.2² × 1) = 2.5 m/s² within 0.1%
+   AssertionError: the behavior kit has the fixture coupled/rack_pinion
+AC3 #5917.f9ae1d77 (planted: rack_opposite_sign) a wrapper that couples the rack with the opposite sign reads -2.5 m/s² and fails the kit row, naming the joint
+   AssertionError: the behavior kit has the fixture coupled/rack_pinion
+AC4 #5917.49e35941 a seek to step 30 of each coupled fixture from its checkpoint at step 16 gives play's step hashes
+   AssertionError: the behavior kit has the fixture coupled/pulley_2_1
+AC4 #5917.49e35941 (planted: checkpoint_drops_couplings) a checkpoint that leaves the couplings out fails each coupled fixture's seek, naming the first step that differs
+   AssertionError: the behavior kit has the fixture coupled/pulley_2_1
+AC5 #5917.324d0f38 the check admits the kit's own gear, rack and pulley, and refuses an unarticulated or split coupling, a pulley's length_min or length_max and a path jo
+   AssertionError: the behavior kit has the fixture coupled/gear_pair_2_1
+AC5 #5917.324d0f38 (planted: caps_allow_dynamic_gear) a check that accepts every gear in dynamic mode fails both gear refusals, naming the joint
+   AssertionError: the behavior kit has the fixture coupled/gear_pair_2_1
+AC6 #5917.e37f58d5 RAPIER3D declares the coupling sentence and the coupled coordinates undamped, both design lines read as the spike proposed, and no kinematic-only line 
+   AssertionError: RAPIER3D's declared list doesn't say: "It runs a gear, rack or pulley joint in dynamic mode only as a coupling of two coordinates of one articulation, held exactly and never slack, and runs path joints only in kinematic mode."

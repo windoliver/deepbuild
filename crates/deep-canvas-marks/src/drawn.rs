@@ -12,13 +12,13 @@ use deep_canvas::grammar::lower_frame_literals;
 use deep_canvas_drawn::geometry::{self, seeded, Outline};
 use deep_canvas_drawn::medium::{Dabs, Kind, Lamp, Medium};
 use deep_canvas_drawn::spec::{self, Look, Toward};
+use deep_canvas_geo::map::is_map;
 use serde_json::{json, Map, Value};
 
 use crate::paint::Profile;
 use crate::path::Verb;
 use crate::scene::{
-    along_alphas, bounds_of, object_or_empty, Effect, Fill, GroupPass, Line, Mark, Palette,
-    Refused, Rgb, Scope,
+    bounds_of, object_or_empty, Effect, Fill, GroupPass, Line, Mark, Palette, Refused, Rgb, Scope,
 };
 
 /// What the marks read of a document's 2D camera, evaluated at t (the camera in 2D: a world point
@@ -88,7 +88,7 @@ pub fn camera_of(doc: &Map<String, Value>, items: &Map<String, Value>) -> Option
 
 /// Every item through the camera: its place scaled and moved, its stroke scaling with it.
 pub fn through(view: &View, items: &mut Map<String, Value>) {
-    for item in items.values_mut() {
+    for item in items.values_mut().filter(|item| !is_map(item)) {
         let at = object_or_empty(item.get("at")).clone();
         let pos = at.get("pos").and_then(Value::as_array);
         let p = |i: usize| {
@@ -942,7 +942,7 @@ fn stroked(
                 alphas.push((s, run.alphas[i] * w.min(1.0)));
             }
             let paint_of = match (color, alphas.iter().any(|(_, a)| *a < 1.0)) {
-                (Some(c), true) => along_alphas(c, &alphas),
+                (Some(c), true) => crate::paint::along_alphas(c, &alphas),
                 _ => line.paint.clone(),
             };
             out.push((
