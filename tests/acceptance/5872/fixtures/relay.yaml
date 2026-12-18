@@ -1,0 +1,26 @@
+minimumLimaVersion: 2.0.0
+base: template:ubuntu-lts
+vmType: vz
+cpus: 2
+memory: 2GiB
+disk: 12GiB
+mounts: []
+networks:
+- vzNAT: true
+portForwards:
+- guestIP: 0.0.0.0
+  guestPortRange: [1, 65535]
+  ignore: true
+- guestIP: 127.0.0.1
+  guestPortRange: [1, 65535]
+  ignore: true
+containerd:
+  system: false
+  user: false
+provision:
+- mode: system
+  script: |
+    #!/bin/sh
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    command -v avahi-daemon >/dev/null || { apt-get update -q; apt-get install -y -q avahi-daemon; }

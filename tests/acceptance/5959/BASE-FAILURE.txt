@@ -1,0 +1,91 @@
+#5959 acceptance tests at base commit 77217eaf93, 2026-12-17, on deep-show built there. 8 of the 10 tests fail and 2 pass:
+AC3's three pieces that stay still and AC5's hashes by a seek, which both hold today. The page stays on step 0, and the three
+planted names are ones the base doesn't know.
+
+After this run one line of the fixture changed: the star is drawn at half the fall its rules give it (`0.5 * y` for `y`), so
+the ship doesn't hide it at 2 s. The program, its steps and its hashes are as they were. The run asked for after it, of
+shown.test.ts alone, got no test grant within 60 minutes, so it wasn't run.
+
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5959 --testTimeout=600000
+
+  target/evidence/5959/logic-game.png  0d0cbf12482fe23c0d35c0b14a3ef4307315046ba9aa843b7bab0d1c451a4299
+  target/evidence/5959/shell-game.png  d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325
+     × AC6 #5959.39e0daa9 the recorded call on this run's pictures of the logic game and the shell game 2 s after opening, beside the two from before the change, says they look right; without it the run is INCONCLUSIVE 20761ms
+     × AC1 #5959.babcd1b1 the logic game's index.html, opened with no play(), click or focus, runs its steps, a press of D writes its action's entry, and the last step's hash is the app's on that entry 43027ms
+     × AC1 #5959.babcd1b1 a planted player that ignores autoplay fails, naming the step it stays on 825ms
+     × AC2 #5959.7a442a2f the shell game's index.html, opened the same way, runs its steps from the title screen, and the Down key moves the focus onto its first control and then its second 32056ms
+     × AC3 #5959.a03ebe6f a planted export that writes autoplay for every piece fails, naming each piece that started 676ms
+     × AC4 #5959.80dc1a32 the logic game with sound, opened where a page may sound with no gesture, plays 2 s and mixes none, and after one click mixes the app's sound at the piece's time 34007ms
+     × AC4 #5959.80dc1a32 a planted player that isn't muted fails, naming the sound it mixed before the click 696ms
+     × AC5 #5959.09a2f7c0 the play that started by itself has the app's step hashes too, and the same ones a seek back to its steps reads 31055ms
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC1 #5959.babcd1b1 the logic game's index.html, opened with no play(), click or focus, runs its steps, a press of D writes its action's entry, and the last step's hash is the app's on that entry
+AssertionError: the opened logic game: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "the logic game: the opened page stays on step 0, paused true",
++ ]
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC1 #5959.babcd1b1 a planted player that ignores autoplay fails, naming the step it stays on
+AssertionError: the logic game: deep-show run takes the scenario, planted web_ignores_autoplay: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC2 #5959.7a442a2f the shell game's index.html, opened the same way, runs its steps from the title screen, and the Down key moves the focus onto its first control and then its second
+AssertionError: the opened shell game runs its steps; its shell reads [], paused true: expected -1 to be greater than or equal to 30
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC3 #5959.a03ebe6f a planted export that writes autoplay for every piece fails, naming each piece that started
+AssertionError: the figure: deep-show run takes the scenario, planted web_autoplay_every_piece: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC4 #5959.80dc1a32 the logic game with sound, opened where a page may sound with no gesture, plays 2 s and mixes none, and after one click mixes the app's sound at the piece's time
+AssertionError: the opened game with sound: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "the logic game with sound: the opened page stays on step 0, paused true",
++ ]
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC4 #5959.80dc1a32 a planted player that isn't muted fails, naming the sound it mixed before the click
+AssertionError: the logic game with sound: deep-show run takes the scenario, planted web_autoplay_not_muted: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+
+ FAIL  opened.test.ts > an exported game opened in the web player > AC5 #5959.09a2f7c0 the play that started by itself has the app's step hashes too, and the same ones a seek back to its steps reads
+AssertionError: the play that started by itself: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "the logic game: the opened page stays on step 0, paused true",
++ ]
+
+ FAIL  shown.test.ts > an exported game opened in the web player, shown > AC6 #5959.39e0daa9 the recorded call on this run's pictures of the logic game and the shell game 2 s after opening, beside the two from before the change, says they look right; without it the run is INCONCLUSIVE
+AssertionError: the pictures of a game that stays on its first step: expected [ [ 'logic-game.png', +0 ], …(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   [
++     "logic-game.png",
++     0,
++   ],
++   [
++     "shell-game.png",
++     0,
++   ],
++ ]
+
+ Test Files  2 failed (2)
+      Tests  8 failed | 2 passed (10)
+   Duration  156.41s (tests 100%)

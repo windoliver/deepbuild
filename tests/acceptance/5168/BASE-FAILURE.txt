@@ -1,0 +1,23 @@
+# Base b15d8b1968 (origin/main, 2026-12-17): not run, INCONCLUSIVE
+#
+# The builds this suite needs were asked for under scripts/lease from 09:56 (npm run build --workspaces) and 10:04
+# (cargo build --locked -p deep-hook -p deep-evidence) and had no grant of the throttle by 10:17, when this job
+# stopped waiting, at a 1-minute load of 68 to 267. Nothing was run bare, so no test has run and no world here has been shown to come
+# about on the base.
+#
+# What was checked without a build:
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/5168/tsconfig.json     exit 0
+#   node scripts/alone-lint.mjs                                                     names nothing in this folder
+#   every event the suite writes into a record, against packages/contracts/schemas  all 12 valid (string formats not checked)
+#
+# What the base lacks, read from its source, and so where each test is expected to fail there:
+#
+# AC1 queue.test.ts     work.ts starts a ready issue whenever a slot of the run is free and never reads the gate's queue, so
+#                       the run starts #101 while the claim has waited 6 min. Also missing: the bound in a scope's words
+#                       and on start.approval, the row naming the queue, and `queue` on the run in `deep work show`.
+# AC2 queue.test.ts     fails at the right run, as AC1 does; the hub also lists no plant `starts-past-check-queue`.
+# AC3 attempts.test.ts  work.show returns ask, repo, paused and issues for a run: no `attempts`, so each held_ms and
+#                       worked_ms reads undefined.
+# AC4 carry.test.ts     no `queue` on the run in `deep work show`. #102's start, the test's last assertion, holds on the
+#                       base, since nothing holds a start there.
+# AC5 budget.test.ts    no `queue` on the run in `work.show`, so the reading holds no claims, before anything is timed.

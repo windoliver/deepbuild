@@ -1,5 +1,17 @@
 [
   {
+    "name": "anchor-and-shadow.png",
+    "bytes": 47619,
+    "sha256": "d3da7739abaf6f4774ccfe182082c3697d02e8a749b3a3832b908c81e03465e8",
+    "commit": "3e93cce56bd47055915148884f61ff77ed91da14"
+  },
+  {
+    "name": "app-window.png",
+    "bytes": 125795,
+    "sha256": "69190b841024f414dc02024e50a0b60295e3ab7be0f34fcdbfbc99f723bdcfb5",
+    "commit": "bddae05cece19e5e6820ca94b303bee54c2b6c2f"
+  },
+  {
     "name": "chart-half-page.png",
     "bytes": 58482,
     "sha256": "8a043fdad3aa899b54ac732bf36f4e375db29ffa5dbe8cef1322f6808f668f01",
@@ -10,5 +22,11 @@
     "bytes": 192787,
     "sha256": "c44fc820514dd526f99f5031fe48f977ba32db59e4042012b56d691877a2fb02",
     "commit": "a706bf3abb360f7b91523b44e663f76ac188ca24"
+  },
+  {
+    "name": "web-player.png",
+    "bytes": 86320,
+    "sha256": "9298bdc4439315123ce8125dade9fdbd656a4b12669f2a3f5ac3a6a3c72bdd2b",
+    "commit": "3e93cce56bd47055915148884f61ff77ed91da14"
   }
 ]
