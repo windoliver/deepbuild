@@ -844,6 +844,10 @@ redrafted['tests/acceptance/348/budgets.test.ts'] = 'tests/acceptance/348-redraf
 byHand.push('tests/acceptance/348/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
 byHand.push('tests/acceptance/322/github.test.ts');
+for (const file of ['approved-redraft', 'closes', 'combine', 'early-claim', 'sendback', 'usage', 'window'].map((name) => `tests/acceptance/322/${name}.test.ts`)) {
+  redrafted[file] = 'tests/acceptance/322-redraft-a/';
+  byHand.push(file);
+}
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');
