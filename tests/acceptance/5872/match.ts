@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unwatchFile, watchFile, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { FIXTURES, REPO, closers, redact, tempDir, type FreshHost, type Line } from './helpers.ts';
 
@@ -52,6 +52,17 @@ function show(evidence: string, document: Line, calls: Line[], ca?: string): Pro
     });
     child.stdin.on('error', () => undefined);
     child.stdin.end(`${JSON.stringify(scenario)}\n`);
+  });
+}
+function watchForWrite(path: string): Promise<{ written: Promise<void> }> {
+  return new Promise((watching) => {
+    const written = new Promise<void>((done) => {
+      const look = (): void => {
+        watching({ written });
+        if (existsSync(path) && statSync(path).size > 0) { unwatchFile(path, look); done(); }
+      };
+      watchFile(path, { interval: 100 }, look);
+    });
   });
 }
 function evidenceWith(program: Buffer): string {
@@ -216,19 +227,16 @@ async function playBoth(h: FreshHost, port: number): Promise<{ app: Line; web: L
   play.scope();
   play.click([button[0]! + button[2]! / 2, button[1]! + button[3]! / 2]);
   const played = play.add({ call: 'play_match', panel: PANEL, steps: PLAYED, plays: fixture.plays, link_to: linkFile });
+  const { written } = await watchForWrite(linkFile);
   let over = false;
   const app = show(appStore, document, play.calls, h.certs.ca).finally(() => { over = true; });
   app.catch(() => undefined);
   const ended = app.then(() => null, () => null);
-  await new Promise<void>((done, fail) => {
-    const look = (): void => {
-      if (existsSync(linkFile) && statSync(linkFile).size > 0) { seen.close(); done(); return; }
-      if (over) { seen.close(); app.then((replies) => fail(Error(`the app's copy ended before it wrote the first player's link: ${redact(JSON.stringify(replies[played]).slice(0, 1200))}`)), fail); }
-    };
-    const seen = watch(dirname(linkFile), look);
-    void ended.then(look);
-    look();
-  });
+  await Promise.race([written, ended.then(async () => {
+    unwatchFile(linkFile);
+    if (existsSync(linkFile) && statSync(linkFile).size > 0) return;
+    throw Error(`the app's copy ended before it wrote the first player's link: ${redact(JSON.stringify((await app)[played]).slice(0, 1200))}`);
+  })]);
   const link = readFileSync(linkFile, 'utf8').trim();
   const tab = await Tab.open(`${origin}/index.html${link.slice(link.indexOf('#'))}`, h.certs.pin);
   await tab.ready();
