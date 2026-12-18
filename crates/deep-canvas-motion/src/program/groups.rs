@@ -75,7 +75,7 @@ impl Program {
 
     /// Placement `p`'s weight at timeline position `at`, in its run from `start`: its influence by
     /// its switch and its fades.
-    pub(super) fn weight(&self, p: usize, start: i64, at: i64) -> f64 {
+    pub(crate) fn weight(&self, p: usize, start: i64, at: i64) -> f64 {
         let placement = &self.motion.placements[p];
         let b = &placement.blending;
         let influence = match &b.influence {

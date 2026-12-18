@@ -675,6 +675,11 @@ impl Renderer {
         record: &Record,
         evidence: &(impl Source + ?Sized),
     ) -> Result<Drawn, Unfit> {
+        let store = evidence.store();
+        let read = |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();
+        let shaped = deep_canvas_marks::data::geo::with_shapes(doc, &read)
+            .or_else(|r| unfit(r.code, r.path))?;
+        let doc = shaped.as_ref().unwrap_or(doc);
         let theme = deep_canvas_marks::look::document_theme(doc);
         let program = Program::compile(doc).or_else(|r| unfit(r.code, r.path))?;
         let mut state = program.state();

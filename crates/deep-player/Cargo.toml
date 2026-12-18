@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-seams = { path = "../deep-canvas-seams" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-graph = { path = "../deep-canvas-graph", optional = true }
 deep-canvas-record = { path = "../deep-canvas-record", optional = true }

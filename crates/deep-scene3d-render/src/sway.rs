@@ -247,6 +247,34 @@ fn inverse(m: &[[f64; 4]; 3]) -> [[f32; 4]; 3] {
     out
 }
 
+impl crate::Renderer {
+    pub fn read_sway(
+        &self,
+        device: &Device,
+        solid: &deep_canvas_scene3d::scene::Solid,
+    ) -> Option<(Option<f32>, Vec<[f64; 3]>)> {
+        let mesh = self.meshes.peek(&solid.shape)?;
+        let size = mesh.vertices.size();
+        let bytes = crate::read_back(device, "scene3d drawn vertices", size, |e, staging| {
+            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
+        })?;
+        let m = &solid.model;
+        let positions = bytemuck::cast_slice::<u8, f32>(&bytes)
+            .as_chunks::<{ crate::mesh::FLOATS }>()
+            .0
+            .iter()
+            .map(|v| {
+                let p = [v[0], v[1], v[2]].map(f64::from);
+                [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
+            })
+            .collect();
+        let gust = solid
+            .sway
+            .and_then(|_| self.sways.gust(device, solid.shape));
+        Some((gust, positions))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::tests::{orbiting_camera, stamped};

@@ -105,6 +105,30 @@ export const CODES = {
     meaning: 'A level of a game shell reads or mirrors an array its own document doesn\'t hold, such as another level\'s.',
     fix: 'Read only the level\'s own arrays, and what an earlier level hands on through its carry record at step 0.',
   },
+  'shell.screen': {
+    meaning: 'At check, the document holds no shell, or the shell names a screen, a level or a document it lacks, past 16 screens or outside 1 to 64 levels, or a screen\'s back or a control\'s go names a screen it lacks.',
+    fix: 'Give the shell each screen and level it names with its document, and send back and go only to screens the shell holds.',
+  },
+  'shell.control': {
+    meaning: 'At check, a shell screen\'s control is of a kind a shell doesn\'t take, names an item its document lacks or does nothing a shell control can, or the screen lists too many controls, a focus order naming another, or a prompt its document lacks.',
+    fix: 'Draw each control named by an item of its own screen\'s document, give it one thing a shell control does, and keep focus and prompts to the screen\'s own controls and items.',
+  },
+  'shell.setting': {
+    meaning: 'At check, a custom setting of the shell isn\'t a choice, slider or toggle with numbers and a default inside its options or range, or a control sets a custom setting the shell doesn\'t declare.',
+    fix: 'Declare the setting named under settings.custom with numeric options or a range and a default inside them, before a control sets it.',
+  },
+  'shell.done': {
+    meaning: 'A level of a game shell was marked done where its own done never turned true, or its mark was cleared by anything but start fresh or delete.',
+    fix: 'Mark a level done only at the step its done turns true, and clear marks only through start fresh or delete.',
+  },
+  'shell.profile': {
+    meaning: 'Start fresh showed a level marked done, or a relaunch showed a level\'s mark other than the launch before it left it.',
+    fix: 'Keep the marks in the shell\'s profile record, read it at launch, and empty it on start fresh.',
+  },
+  'shell.replay': {
+    meaning: 'A level\'s track, replayed with no shell, couldn\'t be played, or differed from the run in a value it reads at a step or in its final full-state hash.',
+    fix: 'Give a level its settings only as entries on its own track, so the level replays alone as it played under the shell.',
+  },
   'shell.unlock': {
     meaning: 'A level of a game shell was open before its turn: at the start beyond level 1, or past the next one when a level was completed.',
     fix: 'Open only level 1 at the start, and each next level when the one before it is completed.',

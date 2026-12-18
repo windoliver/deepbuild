@@ -561,8 +561,8 @@ impl Rapier {
                     }
                 }
             }
-            // #523: couplings Rapier lacks, which only the kinematic solve runs (kinematic.rs).
-            JointKind::Gear | JointKind::Pulley => return,
+            // #523: built by the kinematic solve, or as a coupling of two links.
+            JointKind::Gear | JointKind::Rack | JointKind::Pulley => return,
             JointKind::Rope => {
                 let max = j.limits.map_or(length, |[_, hi]| hi as f32);
                 RopeJointBuilder::new(max)
@@ -965,6 +965,7 @@ impl Backend for Rapier {
         for (id, j) in &w.joints {
             self.joint(&handles, id, (j, j.articulated && links), &mut out);
         }
+        self.couple(w);
         self.vehicles.build(w, &handles);
         self.kinematic(w);
         self.walked.clear();

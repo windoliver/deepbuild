@@ -114,6 +114,8 @@ impl Band {
     }
 }
 
+const JSON_EXACT_INTEGER: u64 = (1 << 53) - 1;
+
 /// `payload` as `writer`'s document `doc`: the envelope with `id`, one layer for the writer,
 /// titled `title`, and every item in it. A payload that names a layer or a writer (a `layers`
 /// map, an item's `layer`, a `writer` field) is refused, each field an `unknown_field` issue: the
@@ -159,6 +161,12 @@ pub fn stamp(payload: Value, doc: &str, writer: &Writer, title: &str) -> Result<
     let layer = writer.layer_id();
     let mut out = Map::new();
     out.insert("id".into(), json!(doc));
+    if envelope.contains_key("id") {
+        out.insert(
+            "seed".into(),
+            json!(crate::document::seed(&envelope) & JSON_EXACT_INTEGER),
+        );
+    }
     for (key, value) in envelope {
         if key != "id" {
             out.insert(key, value);
@@ -478,6 +486,30 @@ mod tests {
             let n = serde_json::Number::from_f64(x).unwrap();
             assert_eq!(number_text(&n), js, "{x}");
         }
+    }
+
+    fn presented(payload: Value) -> Value {
+        let writer = Writer {
+            kind: WriterKind::Agent,
+            id: "t1".into(),
+        };
+        stamp(payload, "01jb501e0000000000000000001", &writer, "Agent").unwrap()
+    }
+
+    #[test]
+    fn a_presented_document_keeps_the_grain_its_own_id_seeds() {
+        let payload = json!({"format": 1, "id": "scene-152-2d", "items": {}});
+        let own = crate::document::seed(&payload);
+        let stored = presented(payload);
+        let seed = stored["seed"]
+            .as_u64()
+            .expect("the stored document carries a seed");
+        assert!(
+            seed <= JSON_EXACT_INTEGER,
+            "{seed} reads back exactly from JSON"
+        );
+        assert_eq!(seed as u32, own as u32);
+        assert_eq!(crate::document::seed(&stored), seed);
     }
 
     #[test]

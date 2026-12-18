@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: the crawler files build deep-drive with env-plants, deep-logic and #533's assembler with cargo and play on two replicas; the hub files need target/debug/deep-hook and deep-drive, start real hubs (deep hub run) in temp homes and run a playtest through their gate and deep_run",
+  "timed": ["ac7-wall-time.test.ts"],
+  "slow": ["ac1-overfit-crawler.test.ts", "ac2-same-commit.test.ts", "ac3-sealed-from-the-session.test.ts", "ac4-replays.test.ts"]
+}

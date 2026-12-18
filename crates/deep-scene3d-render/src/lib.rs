@@ -90,6 +90,7 @@ mod shader_layout;
 pub mod shadow;
 mod shadow_jobs;
 pub mod shafts;
+pub mod skins;
 pub mod sss;
 pub mod status;
 pub mod surface;
@@ -362,84 +363,6 @@ const PLANT_SSS_ACROSS: u32 = 8192;
 /// scene3d.wgsl's `P_CALLS_CUT` (#485): the planted loop that calls a light response for the
 /// lights the policy cut too, as many times as it left out.
 const PLANT_CALLS_CUT: u32 = 4_194_304;
-
-/// The most distinct lobe sets a frame shades with (#428): its lobe table's entries.
-const LOBE_ENTRIES: usize = 512;
-
-deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry;
-/// scene3d.wgsl's `LobeEntry` (#428): a material's extra lobes, as [`lobe_entry`] packs them.
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct LobeEntry {
-    v: [[f32; 4]; 8],
-}
-}
-
-/// A material's lobes as the shader reads them; `seed` its flake seed, the pattern seed's hash.
-/// With `apart` (a material operator writes its sheen, #486) the sheen's color is unweighted, and
-/// its weight is in the last row's w either way.
-fn lobe_entry(l: &light::Lobes, seed: u32, scale: f64, apart: bool) -> LobeEntry {
-    let c = |v: [f64; 3], w: f64| [v[0] as f32, v[1] as f32, v[2] as f32, w as f32];
-    LobeEntry {
-        v: [
-            c(
-                if apart { l.sheen_color } else { l.sheen },
-                l.sheen_roughness,
-            ),
-            [
-                l.anisotropy as f32,
-                l.anisotropy_rotation as f32,
-                l.diffuse_roughness as f32,
-                l.retroreflection as f32,
-            ],
-            c(l.translucency, l.wrap.unwrap_or(-1.0)),
-            [
-                l.transmission as f32,
-                l.ior as f32,
-                l.dispersion as f32,
-                (l.thickness * scale) as f32,
-            ],
-            c(l.attenuation, l.iridescence),
-            [
-                l.film_ior as f32,
-                l.film_nm as f32,
-                l.flake_weight as f32,
-                l.flake_size as f32,
-            ],
-            c(l.flakes, l.flake_cos_tilt),
-            [
-                f32::from_bits(seed),
-                l.amount as f32,
-                l.subsurface as f32,
-                l.sheen_weight as f32,
-            ],
-        ],
-    }
-}
-
-/// A subsurface part's second entry (#481), right after its [`lobe_entry`]: the lobe's color
-/// (w 1 when set, 0 for the base color), its mean free paths in m and whether it's thin.
-fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
-    let c = |v: [f64; 3], w: f32| [v[0] as f32, v[1] as f32, v[2] as f32, w];
-    (l.subsurface > 0.0).then(|| {
-        let mut v = [[0.0; 4]; 8];
-        v[0] = c(
-            l.subsurface_color.unwrap_or([0.0; 3]),
-            f32::from(u8::from(l.subsurface_color.is_some())),
-        );
-        v[1] = c(l.subsurface_radius, f32::from(u8::from(l.subsurface_thin)));
-        LobeEntry { v }
-    })
-}
-
-/// Where a material's entries sit in the lobe table: its [`lobe_entry`], with its
-/// [`subsurface_entry`] right after it when it has one.
-fn lobes_at(table: &[LobeEntry], e: &LobeEntry, sub: Option<&LobeEntry>) -> Option<usize> {
-    let same = |a: &LobeEntry, b: &LobeEntry| bytemuck::bytes_of(a) == bytemuck::bytes_of(b);
-    (0..table.len()).find(|&k| {
-        same(&table[k], e) && sub.is_none_or(|s| table.get(k + 1).is_some_and(|t| same(t, s)))
-    })
-}
 
 deep_gpu::paired! { lights_uniform: "scene3d.wgsl", Lights;
 /// scene3d.wgsl's `Lights`: the view, the light count and the lights the policy shades (#421).
@@ -1296,6 +1219,8 @@ struct Uniforms {
     lobes: Written,
 }
 
+mod lobe_table;
+use lobe_table::{lobe_entry, lobes_at, subsurface_entry, LobeEntry, LOBE_ENTRIES};
 mod renderer;
 use cascades::{cascade_stub, Cascaded};
 pub(crate) use clear::{fade_pipelines, shaded_clear_pipeline};
@@ -2293,6 +2218,7 @@ impl Renderer {
             ],
             meshes: Kept::new(&MESHES),
             sways: sway::Sways::default(),
+            skins: skins::Skins::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
@@ -3075,6 +3001,7 @@ impl Renderer {
     fn free_unused(&mut self) {
         for (shape, _) in self.meshes.evict() {
             self.sways.remove(shape);
+            self.skins.remove(shape);
         }
         let gone = self.maps.free();
         if !gone.is_empty() {
@@ -3430,6 +3357,7 @@ impl Renderer {
         }
         self.sways
             .move_all(device, scene, self.planted.sway_first_frame_only);
+        self.preskin(device, scene);
         self.counts.overlay_rows = self.tints.table(device, &scene.tints, &self.picks);
         self.covers.table(device, scene, &self.picks, self.planted);
         self.insets
@@ -3989,6 +3917,7 @@ impl Renderer {
             }
             self.sways
                 .move_all(device, scene, self.planted.sway_first_frame_only);
+            self.preskin(device, scene);
             self.count_draws(scene);
             self.update_culls(device);
             return;
@@ -4034,6 +3963,7 @@ impl Renderer {
         self.counts.replayed += scene.layers.len() as u32;
         self.sways
             .move_all(device, scene, self.planted.sway_first_frame_only);
+        self.preskin(device, scene);
         self.count_draws(scene);
         self.update_culls(device);
     }
@@ -4918,6 +4848,7 @@ impl Renderer {
         }
         for s in &layer.solids {
             match &s.mesh {
+                Some(m) if s.skin.is_some() => self.skinned_mesh(device, s, m),
                 Some(m) => self.built_mesh(device, s.shape, m),
                 None => self.mesh(device, s.shape),
             }
@@ -5887,34 +5818,6 @@ impl Renderer {
         (bundle, calls)
     }
 
-    /// What the GPU drew for `solid` in the frame just drawn (#2016): the gust its sway used,
-    /// with one, and each vertex of the mesh it draws from, through its model, in world m.
-    pub fn read_sway(
-        &self,
-        device: &Device,
-        solid: &Solid,
-    ) -> Option<(Option<f32>, Vec<[f64; 3]>)> {
-        let mesh = self.meshes.peek(&solid.shape)?;
-        let size = mesh.vertices.size();
-        let bytes = read_back(device, "scene3d drawn vertices", size, |e, staging| {
-            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
-        })?;
-        let m = &solid.model;
-        let positions = bytemuck::cast_slice::<u8, f32>(&bytes)
-            .as_chunks::<{ mesh::FLOATS }>()
-            .0
-            .iter()
-            .map(|v| {
-                let p = [v[0], v[1], v[2]].map(f64::from);
-                [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-            })
-            .collect();
-        let gust = solid
-            .sway
-            .and_then(|_| self.sways.gust(device, solid.shape));
-        Some((gust, positions))
-    }
-
     /// Every culled list as its cull last wrote it, read once the frame has drawn (#484). Nothing
     /// a frame draws reads this. An instancer's rows only; a probe's capture keeps every element
     /// (#1637), less those the camera's occlusion test hid under the planted program.
@@ -6549,7 +6452,9 @@ impl Renderer {
             jobs.push((SHADOW_PASS.into(), s));
         }
         jobs.extend(cascades);
-        if let Some(ao) = self.ao_frame() {
+        let ao_frame = self.ao_frame();
+        self.skinning_per_pass(ao_frame.is_some());
+        if let Some(ao) = ao_frame {
             let profiler = self.profiler.clone();
             jobs.push((
                 ao::OCCLUSION.into(),

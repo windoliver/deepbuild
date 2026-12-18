@@ -2,14 +2,15 @@
   "wasm_bindgen": "0.2.129",
   "set": "figure",
   "files": {
-    "player.js": "5db4d75ec2414a172282947bd05bf38919d995058c80cf6e931da0d5dccf0aa2",
-    "player_bg.wasm": "1d798ee2ded25b315e55c6cccac0566ee60ddd8f1586cc7b636f03935207bffd"
+    "player.js": "fbe963130fa743e4af8a05c412ddecae895b478bb1656f3188c37f6b3764efd0",
+    "player_bg.wasm": "97aabfb8f2ac7545bf9670e82caa0dbc898b652d490b65577d40ac7fa867a91b"
   },
   "core_version": "0.0.0",
-  "set_digest": "361fa39058e023c9e7d9be795d8eebcb231b220f8f681efc4744647411ff6dd1",
+  "set_digest": "aa346b1bdd45f867b712dde8b009684666e3b90a1d8c2acffebef45174e7ef29",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "modules": [
     "data",
+    "geo",
     "input",
     "look",
     "marks2d",
