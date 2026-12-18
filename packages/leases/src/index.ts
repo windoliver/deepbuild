@@ -461,6 +461,7 @@ class Table implements LeaseTable {
     if (this.plant === 'await-before-append') await Promise.resolve();
     // Held before the appends' first await, so every later decision sees them all; appended in one commit of the record.
     const leases = asks.map((ask, i) => this.hold(caller, kinds[i]!, ask));
+    for (const ask of asks) this.waiters.delete(waiterOf(caller, ask.resource));
     try {
       await Promise.all(leases.map((lease) => this.appendGrant(caller, lease)));
     } catch (error) {
