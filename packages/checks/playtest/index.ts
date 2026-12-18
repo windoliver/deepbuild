@@ -5,7 +5,7 @@
 // the spec's `play`, comes from the brief or definition, so the working agent can't change it or pick a lucky seed.
 import type { CheckResult } from '@deepbuild/conformance';
 import { runAccess, type AccessInput } from './access.ts';
-import { runAgree, type AgreeInput } from './agree.ts';
+import { runAgree, unlockedPlay, type AgreeInput } from './agree.ts';
 import type { Code } from './codes.ts';
 import { runFeel, type FeelInput } from './feel.ts';
 import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
@@ -14,7 +14,7 @@ import { runEdges, type EdgesInput } from './edges.ts';
 import { runLegal, type LegalInput } from './legal.ts';
 import type { Ask } from './model.ts';
 import { runReach, type ReachInput } from './reach.ts';
-import { runPlaytest } from './run.ts';
+import { ended, failure, runPlaytest } from './run.ts';
 import { runShell, type ShellInput, type ShellPlay } from './shell.ts';
 import type { Play, PlaytestInput } from './types.ts';
 import { PARAMS } from './params.ts';
@@ -42,9 +42,9 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
   return input.bots.length > 0 && input.bots.every((b) => b.by === 'agent') ? 'own' : 'definition';
 }
 
-interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput; agree?: AgreeInput; brief?: { agree?: AgreeInput } }
+interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput; agree?: AgreeInput; brief?: { agree?: AgreeInput; play?: PlaytestInput } }
 interface Deep {
-  registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
+  registerCheck(type: string, runner: (spec: Spec, ctx: { held_out?: number }) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
   canvas: { play: Play };
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
@@ -60,9 +60,11 @@ export default function register(deep: Deep): void {
     const answer = await deep.source.ask(MODEL_SOURCE, { provider, prompt });
     return { text: answer.status === 200 ? answer.body : '' };
   };
-  deep.registerCheck('playtest', async (spec) => {
+  deep.registerCheck('playtest', async (spec, ctx) => {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');
-    return runPlaytest(spec.play, play, ask);
+    const unlocked = unlockedPlay(spec.play, spec.brief?.play);
+    if (unlocked) return ended([failure('playtest', unlocked, false)]);
+    return runPlaytest(spec.play, play, ask, undefined, ctx.held_out);
   }, { codes: PLAYTEST_CODES, params: PARAMS });
   deep.registerCheck('live.fallback', async (spec) => {
     if (!spec.play) return nothing('live.fallback', 'the check gives no playtest input in its spec\'s play');
