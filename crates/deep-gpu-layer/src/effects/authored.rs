@@ -22,6 +22,7 @@ struct State {
     notices: Vec<Value>,
     frames: Vec<Value>,
     keys: BTreeSet<String>,
+    assets: BTreeMap<String, PathBuf>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -120,12 +121,17 @@ fn reestimates() -> bool {
 pub fn assets(call: &Value) {
     let held = assets_of(call);
     let heightmaps = held.clone();
+    with(|s| s.assets = held.clone());
     deep_effects_source::set_reader(Box::new(move |sha: &str| {
         held.get(sha).and_then(|p| std::fs::read_to_string(p).ok())
     }));
     deep_canvas_scene3d::terrain::set_reader(Box::new(move |sha: &str| {
         heightmaps.get(sha).and_then(|p| std::fs::read(p).ok())
     }));
+}
+
+pub(crate) fn asset(sha: &str) -> Option<Vec<u8>> {
+    std::fs::read(with(|s| s.assets.get(sha).cloned())?).ok()
 }
 
 pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result<(), Value> {

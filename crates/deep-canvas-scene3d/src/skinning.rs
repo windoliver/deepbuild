@@ -97,6 +97,8 @@ pub struct Posed {
     pub drawn: Vec<usize>,
     pub moves: bool,
     pub cpu_us: f64,
+    pub pointed: Vec<(crate::gltf::pointers::Pointed, Vec<f64>)>,
+    pub materials: Vec<Value>,
 }
 
 impl PartialEq for Posed {
@@ -106,6 +108,7 @@ impl PartialEq for Posed {
             && self.worlds == o.worlds
             && self.model == o.model
             && self.drawn == o.drawn
+            && self.materials == o.materials
     }
 }
 
@@ -126,6 +129,7 @@ pub fn posed(
         return Ok(None);
     }
     let worlds = skeleton.worlds(&plays);
+    let pointed = skeleton.pointed(&plays);
     let palettes = skeleton
         .skinned
         .iter()
@@ -141,6 +145,8 @@ pub fn posed(
         drawn: Vec::new(),
         moves: !plays.is_empty(),
         cpu_us,
+        pointed,
+        materials: Vec::new(),
     }))
 }
 
@@ -218,6 +224,11 @@ impl Posed {
             (Some(b), "world") => self.world_of(b).map(|m| column_major(&m)),
             (None, "bounds") => self.bounds().map(|b| json!(b)),
             (None, "skinned") => Some(self.skinned()),
+            (None, f) => {
+                let (k, rest) = f.strip_prefix("materials/")?.split_once("/params/")?;
+                let m = self.materials.get(k.parse::<usize>().ok()?)?;
+                m.pointer(&format!("/{rest}")).cloned()
+            }
             _ => None,
         }
     }

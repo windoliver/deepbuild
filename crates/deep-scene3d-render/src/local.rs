@@ -853,6 +853,7 @@ mod tests {
             skinned: Vec::new(),
             clips: Vec::new(),
             boxes: Vec::new(),
+            materials: Vec::new(),
         });
         let posed = |turn: f64| {
             let (sin, cos) = turn.sin_cos();
