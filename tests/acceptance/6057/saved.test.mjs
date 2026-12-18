@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ended, issuesFiled, LONG, marksOf, sandbox, savedState, show, startTick, stopGroup, testFile, until, watched } from './helpers.mjs';
+import { ended, fileOrEnd, issuesFiled, LONG, marksOf, sandbox, savedState, show, startTick, stopGroup, testFile, watched } from './helpers.mjs';
 
 const idOf = (name) => `tests/${name}.test.mjs › ${name}`;
 
@@ -13,7 +13,7 @@ test('#6057.bfa5954e an issue a tick filed is in its saved state while the tick 
   const first = startTick(box, fx);
   let over = null;
   first.done.then((run) => { over = run; });
-  await until(() => existsSync(hung) || over, 900_000);
+  await fileOrEnd(hung, first, 900_000);
   assert.ok(existsSync(hung) && !over, `the tick never reached its second rerun while still running\n${over ? show(over) : 'still running after 15 minutes'}`);
   const filed = issuesFiled(box);
   assert.equal(filed.length, 1, `the tick should have filed one issue before its second rerun, but filed ${filed.length}`);

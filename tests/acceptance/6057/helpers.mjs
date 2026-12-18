@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -87,11 +87,24 @@ export function launch(box, argv, cwd) {
 }
 
 export function ended(child, ms) {
-  const stop = setTimeout(() => stopGroup(child), ms);
+  const stop = setTimeout(() => stopGroup(child), ms); // deadline: stops a tick that never ends, so its test fails at an assertion
   return child.done.finally(() => clearTimeout(stop));
 }
 
-export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+export function fileOrEnd(path, child, ms) {
+  return new Promise((resolve) => {
+    const finish = (what) => {
+      watcher.close();
+      clearTimeout(stop);
+      resolve(what);
+    };
+    const watcher = watch(dirname(path), () => { if (existsSync(path)) finish('file'); });
+    const stop = setTimeout(() => finish('neither'), ms); // deadline: bounds the wait for the marker or the tick's end
+    child.done.then(() => finish('ended'));
+    if (existsSync(path)) finish('file');
+  });
+}
+
 export const show = (run) => `exit ${run.status}${run.signal ? ` (${run.signal})` : ''}\nstdout:\n${run.stdout.slice(-8000)}\nstderr:\n${run.stderr.slice(-3000)}`;
 
 const write = (cwd, files) => {
@@ -176,14 +189,4 @@ export function savedState(box) {
   } catch {
     return { file: files[0], state: null, files };
   }
-}
-
-export async function until(check, ms, step = 500) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const got = check();
-    if (got) return got;
-    await wait(step);
-  }
-  return check();
 }
