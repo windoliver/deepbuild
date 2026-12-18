@@ -14,7 +14,7 @@ fn sealed() -> Sealed {
 fn scroll(h_mode: &str) -> Value {
     json!({
         "format": 1, "id": "doc-1", "profile": "film", "title": "T", "description": "D",
-        "size": [100, 100],
+        "size": [100, 100], "requires": {"modules": {"input": "^1"}},
         "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
         "items": {
             "list": {"id": "list", "kind": "ui.scroll@1", "layer": "main", "name": "List",
