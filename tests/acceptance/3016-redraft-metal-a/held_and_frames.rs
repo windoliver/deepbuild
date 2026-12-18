@@ -86,7 +86,7 @@ fn base_color_map(i: usize) -> Arc<Texels> {
         let cell = (64usize >> level).max(1);
         let row = |phase: usize| -> Vec<u8> {
             (0..side)
-                .flat_map(|x| if (x / cell + phase) % 2 == 0 { inks[i] } else { paper })
+                .flat_map(|x| if (x / cell + phase).is_multiple_of(2) { inks[i] } else { paper })
                 .collect()
         };
         let rows = [row(0), row(1)];

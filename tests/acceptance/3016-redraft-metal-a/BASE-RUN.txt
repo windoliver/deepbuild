@@ -35,3 +35,9 @@ Run B, the fixture as committed, base-frames.json empty, with a scratch test (no
 failed BLOCKED, printing the hashes; the default's were written into base-frames.json. 134 of 49,152 pixels differ under the plant.
 planted: #3016.548510a3: on this Mac17,10: third-first 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1, third-second 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1
 default: #3016.548510a3: on this Mac17,10: third-first 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579, third-second 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579
+
+=== After the lint lane's clippy finding ===
+held_and_frames.rs's map checker reads `(x / cell + phase).is_multiple_of(2)` in place of `% 2 == 0`, the one change. `scripts/lease cargo clippy
+--locked -p deep-scene3d-render --test acceptance_3016_redraft_metal_a -- -D warnings` then printed no warning and no error. Rebuilt and
+run once more at the base under a test grant: 4 passed, every line as in the run above (the same bytes, 81db715b… for both frames,
+2cd3e219… under the plant), only the time differing (5.64 s).
