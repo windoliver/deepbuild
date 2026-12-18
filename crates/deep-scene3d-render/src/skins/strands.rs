@@ -11,10 +11,12 @@ const SOURCE: &str = include_str!("strands.wgsl");
 const WORKGROUP: u32 = 64;
 pub const PASS: &str = "strands";
 pub const MARK: &str = "scene3d.strands";
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 5] = [
     "strands_skin_roots_in_vertex_stage",
     "strands_previous_pose",
     "strands_drawn_16_times",
+    "strand_roots_previous_time",
+    "strands_previous_preskin",
 ];
 const LEAST_PX: f32 = 0.75;
 

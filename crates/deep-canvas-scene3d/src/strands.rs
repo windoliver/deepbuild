@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::geom::{add, cross, dot, scale, sub, unit, V3};
+use crate::gltf::skinned::{skin_primitive, IDENTITY};
 use crate::scene::{num, Assets, Refused};
 
 pub const MOST_STRANDS: usize = 100_000;
@@ -24,6 +25,7 @@ pub struct Bound {
     pub tris: Vec<[u32; 3]>,
     pub bary: Vec<V3>,
     pub offsets: Vec<u32>,
+    pub sources: Vec<usize>,
     pub local: Vec<V3>,
     pub material: Option<usize>,
     pub reach: f64,
@@ -80,6 +82,43 @@ impl Bound {
         }
         out
     }
+}
+
+static AT_PREVIOUS: Mutex<Vec<(String, Vec<V3>)>> = Mutex::new(Vec::new());
+
+pub fn reading(scene: &crate::scene::Scene, item: &str, previous: bool) -> Option<Value> {
+    let solid = (scene.layers.iter().flat_map(|l| &l.solids))
+        .find(|s| s.strands.as_ref().is_some_and(|k| k.item == item))?;
+    let b = &solid.strands.as_ref()?.bound;
+    let posed = scene.posed.iter().find(|p| p.item == item)?;
+    let (k, node) =
+        (posed.skeleton.skinned.iter().enumerate()).find(|(_, n)| n.node == b.root_node)?;
+    let prim = node
+        .primitives
+        .iter()
+        .find(|q| q.index == b.root_primitive)?;
+    let now = skin_primitive(prim, &posed.palettes[k], &IDENTITY).positions;
+    let scalp = match previous {
+        true => at_previous(item, now),
+        false => now,
+    };
+    let (m, points) = (&solid.model, b.posed(&scalp));
+    let placed =
+        |p: &V3| [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3]);
+    let rows = (0..b.count()).map(|s| {
+        let span = &points[b.offsets[s] as usize..b.offsets[s + 1] as usize];
+        json!({"primitive": b.sources[s], "points": span.iter().map(placed).collect::<Vec<V3>>()})
+    });
+    Some(Value::Array(rows.collect()))
+}
+
+fn at_previous(item: &str, now: Vec<V3>) -> Vec<V3> {
+    let Ok(mut held) = AT_PREVIOUS.lock() else {
+        return now;
+    };
+    let before = (held.iter().position(|(i, _)| i == item)).map(|k| held.swap_remove(k).1);
+    held.push((item.to_string(), now.clone()));
+    before.unwrap_or(now)
 }
 
 pub fn frame(a: V3, b: V3, c: V3, w: V3) -> (V3, [V3; 3]) {
@@ -163,6 +202,7 @@ fn bind(lines: &crate::gltf::lines::Lines, scalp: &crate::gltf::lines::Triangles
         tris: Vec::with_capacity(lines.strands.len()),
         bary: Vec::with_capacity(lines.strands.len()),
         offsets: vec![0],
+        sources: lines.sources.clone(),
         local: Vec::new(),
         material: lines.material,
         reach: 0.0,

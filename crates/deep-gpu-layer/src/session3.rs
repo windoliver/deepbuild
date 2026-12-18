@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 24] = [
+pub(crate) const PLANTED: [&str; 26] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -48,9 +48,17 @@ pub(crate) const PLANTED: [&str; 24] = [
     deep_scene3d_render::skins::strands::PLANTED[2],
     deep_scene3d_render::sss::PLANTED,
     crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[1],
+    deep_scene3d_render::skins::strands::PLANTED[3],
+    deep_scene3d_render::skins::strands::PLANTED[4],
 ];
 
 pub use deep_scene3d_render::status::lock;
+
+pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
+    [19, 24, 25]
+        .map(|i| Some(Planted::Named(PLANTED[i])))
+        .contains(&p)
+}
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
     Planted3 {
@@ -301,7 +309,7 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
             previous_palette: p == Some(Planted::Named(PLANTED[16])),
             tangent_xyz_only: p == Some(Planted::Named(PLANTED[17])),
             skin_roots: p == Some(Planted::Named(PLANTED[18])),
-            previous_pose: p == Some(Planted::Named(PLANTED[19])),
+            previous_pose: previous_pose(p),
             drawn_16: p == Some(Planted::Named(PLANTED[21])),
         },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),

@@ -13,6 +13,7 @@ pub struct Part {
 pub struct Lines {
     pub part: Part,
     pub strands: Vec<Vec<V3>>,
+    pub sources: Vec<usize>,
     pub material: Option<usize>,
 }
 
@@ -96,8 +97,9 @@ pub fn lines(
     let ext = buffers(&doc, sha, read)?;
     let part = part(&doc, from)?;
     let mut strands = Vec::new();
+    let mut sources = Vec::new();
     let mut material = None;
-    for prim in primitives(&doc, &part) {
+    for (index, prim) in primitives(&doc, &part).iter().enumerate() {
         if !(1..=3).contains(&mode(prim)) {
             continue;
         }
@@ -121,11 +123,14 @@ pub fn lines(
             .get("material")
             .and_then(Value::as_u64)
             .map(|m| m as usize));
-        strands.extend(runs.into_iter().filter(|r| r.len() >= 2).map(|r| {
-            r.iter()
-                .map(|i| placed(&part.world, positions[*i as usize]))
-                .collect::<Vec<V3>>()
-        }));
+        for run in runs.into_iter().filter(|r| r.len() >= 2) {
+            strands.push(
+                run.iter()
+                    .map(|i| placed(&part.world, positions[*i as usize]))
+                    .collect(),
+            );
+            sources.push(index);
+        }
     }
     if strands.is_empty() {
         return Err(format!("named part {from} holds no line primitives"));
@@ -133,6 +138,7 @@ pub fn lines(
     Ok(Lines {
         part,
         strands,
+        sources,
         material,
     })
 }
