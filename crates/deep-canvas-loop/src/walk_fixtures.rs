@@ -173,3 +173,33 @@ pub(crate) fn register(r: &mut Registrar) {
     );
     planted(r, "stride-stands", contacts, &[], still, false);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_contacts_check_naming_a_bone_the_rig_lacks_is_blocked_not_passed() {
+        let bytes = rig([0.0, 0.0, 0.0, 1.0]);
+        let sha = deep_canvas::canon::sha256_hex(&bytes);
+        let mut input = json!({"kind": CONTACTS, "item": "walker", "bones": ["toe"], "assets": {}});
+        input["assets"][&sha] = json!(deep_canvas::base64::encode(&bytes));
+        let report = crate::animation::contacts_report(&walker("toe", &sha, true), &input);
+        let unread = json!({"code": "not_found", "kind": CONTACTS, "ids": ["walker"],
+            "path": "items/walker#toe"});
+        assert_eq!(report.blocked, vec![unread]);
+        assert!(report.raised.is_empty());
+    }
+
+    #[test]
+    fn a_contacts_check_naming_the_rigs_foot_reads_its_slide() {
+        let bytes = rig([0.0, 0.0, 0.0, 1.0]);
+        let sha = deep_canvas::canon::sha256_hex(&bytes);
+        let mut input =
+            json!({"kind": CONTACTS, "item": "walker", "bones": ["foot"], "assets": {}});
+        input["assets"][&sha] = json!(deep_canvas::base64::encode(&bytes));
+        let report = crate::animation::contacts_report(&walker("foot", &sha, true), &input);
+        assert!(report.blocked.is_empty(), "{:?}", report.blocked);
+        assert_eq!(report.raised.len(), 1);
+    }
+}
