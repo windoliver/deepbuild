@@ -16,6 +16,7 @@ pub fn modules() -> Vec<Module> {
         deep_canvas_marks::modules::data(),
         deep_canvas_motion::module::module(),
         deep_canvas_input::module::module(),
+        deep_canvas_geo::module::module(),
     ];
     #[cfg(feature = "game2d")]
     {

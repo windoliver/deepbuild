@@ -532,6 +532,18 @@ pub fn elements_at(
 /// Each item of `doc` at `t` as evaluated, in item order, with its world transform without its
 /// size: what the spatial index (#421) bounds and queries.
 pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, Refused> {
+    items_at(doc, t, |_, items| {
+        (items.iter())
+            .map(|(id, item)| (id.clone(), item.clone(), world(items, id)))
+            .collect()
+    })
+}
+
+pub(super) fn items_at<R>(
+    doc: &Value,
+    t: i64,
+    read: impl FnOnce(&Map<String, Value>, &Items<'_>) -> R,
+) -> Result<R, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -554,10 +566,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
         Rests::All,
         &mut Vec::new(),
     );
-    Ok(items
-        .iter()
-        .map(|(id, item)| (id.clone(), item.clone(), world(&items, id)))
-        .collect())
+    Ok(read(map, &items))
 }
 
 /// An item's Object shadow flag: true unless it says false.
