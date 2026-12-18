@@ -23,6 +23,7 @@ A first run of `322/coverage.test.ts` in a tree with no `.git` failed earlier, a
 |---|---|---|
 | Its job's base run, 2500bfa8d8 | 2 passed (load 39.4) | 2 passed (load 91.1) |
 | This checkout at c0a0f9d1db, the retirement in (load 10.85, 10.65) | 2 passed | 2 passed |
+| This checkout at 75e498d648, main merged, workspaces rebuilt, the base's binaries (load 85.74, 79.67) | 2 passed | INCONCLUSIVE, unplanted: the machine's own load made deep-hook miss its window, at the session start (closes, "1-minute load 79.7 on 18 cores") and at the PR saying Closes #322 (coverage, "1-minute load 76.4 on 18 cores"); not run again |
 | Late hub (load 14.97, 15.93) | closes and coverage INCONCLUSIVE: deep-hook didn't hand the session's PreToolUse hook to the hub in time …; 1-minute load 14.8 / 15.0 on 18 cores | closes and coverage INCONCLUSIVE: … deep-hook did not hand the hook to the hub in time, so the hub never ruled on it (1-minute load 15.6 / 15.9 on 18 cores) |
 | Refusal drops Part of (load 14.82, 15.61) | closes FAIL: the refusal must keep the pull request at "Part of"; coverage passed (below) | closes and coverage FAIL: the refusal must keep … at "Part of" |
 | Twin `unproven-means-uncovered` / `unchecked-criteria-not-unproven` (#322.91ab2030) | closes FAIL: the refusal must name R1 (…), which no verdict has proven | closes FAIL: the refusal must name the unproven criterion … or its requirement R2 |
