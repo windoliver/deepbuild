@@ -13,6 +13,7 @@ import { CLASS_MB } from '../src/admission.js';
 import {
   allEvents, askNamed, BEHAVIOR, cleanup, draftFor, lockedFor, makeWorld, req, Session, settle, startHub, stopHub, taskOf, tempDir, type Ev, type Hub,
 } from '../../../tests/acceptance/29/h-d.ts';
+import { approveChecks } from './approve-checks.js';
 
 afterEach(cleanup);
 const CHECK = '.deepbuild/checks/rejects.sh';
@@ -46,6 +47,7 @@ test('an expired token is rejected', () => {
   git('add', '-A');
   git('commit', '-qm', 'the check');
   const hub = await startHub(w);
+  await approveChecks(w.root, w.home, w.repo);
   const s = new Session(w);
   await s.start();
   await s.typed(BEHAVIOR);

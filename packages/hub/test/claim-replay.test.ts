@@ -6,18 +6,22 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
+import { approveChecks } from './approve-checks.js';
 import { hookLine, mcp, recorded, reply, send, withHub } from './hub.js';
 
 describe('a deep_claim right after a late-spooled PostToolUse', () => {
   it('is recorded after the replayed call, so the stop keeps the claim: one claim.made, the call before it', async () => {
     const session = '9e2b3c4d-1111-4222-8333-444455556666';
-    await withHub(async (root, home) => {
+    await withHub(async (root, home, hub) => {
       const work = join(home, 'work');
       const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
       mkdirSync(work, { recursive: true });
       mkdirSync(projects, { recursive: true });
       const transcript = join(projects, `${session}.jsonl`);
       writeFileSync(transcript, '');
+      writeFileSync(join(home, 'confirm'), 'confirmed\n');
+      await hub.restart({ DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') });
+      await approveChecks(root, home, work);
       const payload = (event: string, extra: Record<string, unknown>) => ({ session_id: session, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra });
       const line = (event: string, extra: Record<string, unknown>, more: Record<string, unknown> = {}) => hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: process.pid, ...more });
       const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), line(event, extra));
