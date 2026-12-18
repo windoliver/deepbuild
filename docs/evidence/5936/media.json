@@ -1,0 +1,38 @@
+[
+  {
+    "name": "castle-after.png",
+    "bytes": 257015,
+    "sha256": "866c24f52341c4568e56a08073aa7f9f81a03369ea64ff9d2df818f2ebc00385",
+    "commit": "90b96a51c00cc19b02f86586058128dc71a59a82"
+  },
+  {
+    "name": "castle-before.png",
+    "bytes": 263865,
+    "sha256": "63317a5d471f2e7a62087d93ee6e675cc787410d6670539f32755377cc33bd7a",
+    "commit": "90b96a51c00cc19b02f86586058128dc71a59a82"
+  },
+  {
+    "name": "castle-lawn-left-6x-before-after.png",
+    "bytes": 20194,
+    "sha256": "53d1d2fb583c92d4db25b28a3b0094e5c83ec3c5f0cf0d78cd9f7293db1904ef",
+    "commit": "90b96a51c00cc19b02f86586058128dc71a59a82"
+  },
+  {
+    "name": "castle-lawn-right-6x-before-after.png",
+    "bytes": 15032,
+    "sha256": "41582b7da69c7eda16f3a5d7ebe0c656aa9478c51b12072e51267e5ec2acef3d",
+    "commit": "90b96a51c00cc19b02f86586058128dc71a59a82"
+  },
+  {
+    "name": "castle-lawn-towers-2x-3x-before-after.png",
+    "bytes": 50436,
+    "sha256": "adf46bf7e23d3b7623d346a5a70694d3f6fe9ec594afbb36150547fc2552ebba",
+    "commit": "90b96a51c00cc19b02f86586058128dc71a59a82"
+  },
+  {
+    "name": "lake-roof-shadow-2x-before-after.png",
+    "bytes": 82362,
+    "sha256": "962f8bcb384c3af96caec1ae85bb1ef79109fea82d3850db48b2d5786da8286a",
+    "commit": "90b96a51c00cc19b02f86586058128dc71a59a82"
+  }
+]
