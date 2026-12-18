@@ -422,7 +422,7 @@ pub static FACES: &[Face] = &[
     },
 ];
 
-pub static MATH: Face = Face {
+pub const MATH: Face = Face {
     family: "New Computer Modern Math",
     weight: 400,
     file: "NewCMMath-Regular.otf",
@@ -545,7 +545,7 @@ mod tests {
         assert!(super::verified(math, checkout(math.file).unwrap()));
         assert!(super::FACES
             .iter()
-            .all(|f| f.file != math.file && f.family != math.family));
+            .all(|f| !(f.file == math.file || f.family == math.family)));
     }
 
     #[test]

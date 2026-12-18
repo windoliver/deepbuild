@@ -10,6 +10,7 @@
 //! while it runs; and the delivery is read back from its own bytes in a fresh decode worker
 //! (export.color, export.fidelity) before it takes its name. Any failure leaves no file.
 
+mod autoplay;
 mod dieline;
 mod draft;
 mod exr;
@@ -31,6 +32,7 @@ mod qualify;
 mod reuse;
 mod share;
 pub(crate) mod sheet;
+pub(crate) mod shells;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -568,11 +570,14 @@ pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
 pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
 pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
 pub const WEB_SHIPS_IMAGE_MARKS_ALONE: &str = "web_ships_image_marks_alone";
-pub const WEB_PLANTED: [&str; 4] = [
+pub const WEB_PLANTED: [&str; 7] = [
     WEB_SYSTEMS_SWAPPED,
     WEB_LIVE_DRAWS_TRACK,
     WEB_TRANSFORM_DROPPED,
     WEB_SHIPS_IMAGE_MARKS_ALONE,
+    autoplay::IGNORED,
+    autoplay::EVERY_PIECE,
+    autoplay::NOT_MUTED,
 ];
 
 /// What an export takes in: the request fields the issue names.

@@ -86,6 +86,10 @@ pub struct Player {
     line: Option<String>,
     pads: crate::pads::Pads,
     looks: u32,
+    #[cfg(feature = "game2d")]
+    game: Option<crate::shell::Game>,
+    #[cfg(feature = "game2d")]
+    shell_plants: deep_logic::shell::run::Plants,
 }
 
 #[wasm_bindgen]
@@ -113,6 +117,10 @@ impl Player {
             maps: Default::default(),
             pads: Default::default(),
             looks: 0,
+            #[cfg(feature = "game2d")]
+            game: None,
+            #[cfg(feature = "game2d")]
+            shell_plants: Default::default(),
             #[cfg(feature = "full")]
             net: None,
             #[cfg(feature = "full")]
@@ -194,16 +202,34 @@ impl Player {
         let track: Value = serde_json::from_slice(text(track)?).map_err(fail)?;
         let track = track["entries"].as_array().cloned().unwrap_or_default();
         let logic: Value = serde_json::from_str(logic).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        let played =
-            Played::new(self.sealed, &doc, &track, &read, look_of(&doc, &read)).map_err(fail)?;
         #[cfg(feature = "full")]
-        let look = look3_of(&doc, &played.look, &read).map_err(fail)?;
+        let files = &self.files;
+        #[cfg(feature = "full")]
+        let read = |sha: &str| files.get(sha).cloned();
+        let (played, draw) = self.staged(&doc, &track).map_err(fail)?;
+        let size = viewed_size(&doc);
+        #[cfg(feature = "game2d")]
+        {
+            self.game = crate::shell::Game::of(
+                self.sealed,
+                &doc,
+                size.map(f64::from),
+                &self.store,
+                self.shell_plants,
+                &|level| self.staged(level, &[]),
+            )
+            .map_err(fail)?;
+        }
         for l in logic.as_array().into_iter().flatten() {
             let item = l["item"].as_str().unwrap_or_default();
             let recorded = l["sha256"].as_str().unwrap_or_default();
-            let ours = played
+            #[cfg(feature = "game2d")]
+            let level = (self.game.as_ref())
+                .and_then(|g| Some(&g.stages().get(l["level"].as_u64()? as usize)?.0));
+            #[cfg(not(feature = "game2d"))]
+            let level = None;
+            let ours = level
+                .unwrap_or(&played)
                 .rewritten
                 .get(item)
                 .map(String::as_str)
@@ -230,22 +256,24 @@ impl Player {
         }
         self.stages = markers(&doc, Some("stage"));
         self.markers = markers(&doc, None);
-        let size = viewed_size(&doc);
         let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
         let planted = deep_canvas::scope::Planted::default();
         self.view = deep_canvas::scope::Scope::new(&doc, rect, [rect[2], rect[3]], planted).ok();
-        self.played = Some(played);
-        #[cfg(feature = "full")]
-        {
-            let mut draw = crate::draw::Draw::new(self.store.clone());
-            draw.look = Some(look);
-            self.draw = Some(draw);
+        #[cfg(feature = "game2d")]
+        if self.game.is_some() {
+            self.view = None;
         }
+        self.played = Some(played);
+        self.draw = Some(draw);
         Ok(())
     }
 
     /// The piece's span in seconds.
     pub fn duration(&self) -> f64 {
+        #[cfg(feature = "game2d")]
+        if self.game.is_some() {
+            return f64::INFINITY;
+        }
         self.played
             .as_ref()
             .map_or(f64::NAN, |p| p.span as f64 / FLICKS as f64)
@@ -259,7 +287,11 @@ impl Player {
     }
 
     /// The frame at `seconds`, evaluated.
-    pub fn frame(&mut self, seconds: f64) {
+    pub fn frame(&mut self, seconds: f64) -> Result<(), JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return game.play_to(seconds).map_err(fail);
+        }
         let t = (seconds * FLICKS as f64).round() as i64;
         #[cfg(feature = "full")]
         let drawn = self.frame_copy();
@@ -270,6 +302,7 @@ impl Player {
         }
         #[cfg(feature = "full")]
         self.follow_step();
+        Ok(())
     }
 
     /// The stage markers, `[{id, t}]` with `t` in seconds, in time order.
@@ -314,7 +347,9 @@ impl Player {
         let Some(p) = self.played.as_ref() else {
             return Ok(());
         };
-        for (map, of) in material_maps(p.document()) {
+        let levels = self.game.iter().flat_map(|g| g.stages()).map(|s| &s.0);
+        let documents = levels.chain([p]).map(Played::document);
+        for (map, of) in documents.flat_map(material_maps) {
             let role = Role::read(of.role()).unwrap_or(Role::Data);
             let sha = &of.sha;
             let bytes = (self.files.get(sha))
@@ -349,7 +384,16 @@ impl Player {
         {
             self.selectable = None;
         }
-        match draw.frame(p, size, &self.maps, viewed.as_ref()) {
+        #[cfg(feature = "game2d")]
+        let playing = self.game.as_mut().map(|g| g.frame(&self.maps));
+        #[cfg(not(feature = "game2d"))]
+        let playing = None;
+        let frame = match playing {
+            Some(None) => return false,
+            Some(Some(frame)) => frame,
+            None => draw.frame(p, size, &self.maps, viewed.as_ref()),
+        };
+        match frame {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
@@ -427,6 +471,11 @@ impl Player {
     }
 
     pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            game.pad(slot, &buttons);
+            return Ok(());
+        }
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
@@ -438,6 +487,10 @@ impl Player {
     }
 
     pub fn takes_keys(&self) -> bool {
+        #[cfg(feature = "game2d")]
+        if self.game.is_some() {
+            return true;
+        }
         let Some(p) = self.played.as_ref() else {
             return false;
         };
@@ -447,6 +500,10 @@ impl Player {
     }
 
     pub fn action_key(&mut self, code: &str, down: bool) -> Result<bool, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return Ok(down && game.key(code));
+        }
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         let Some(p) = self.played.as_mut() else {
@@ -470,6 +527,11 @@ impl Player {
     }
 
     pub fn pad_gone(&mut self, slot: u32) -> Result<(), JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            game.pad_gone(slot);
+            return Ok(());
+        }
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
@@ -509,6 +571,12 @@ impl Player {
     /// piece with no saves), whether its logic gives a carry record (`carry`) or takes one
     /// (`carry_in`), and whether it keeps a profile record (#276).
     pub fn saves(&self) -> String {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_ref() {
+            return game
+                .saves(self.played.as_ref().map_or("", Played::id))
+                .to_string();
+        }
         let p = self.played.as_ref();
         let declares = |f: &str| p.is_some_and(|p| p.declares(f));
         json!({"piece": p.map_or("", Played::id), "slots": p.map_or(0, Played::slots),
@@ -519,6 +587,10 @@ impl Player {
     /// #276: the profile records the steps the shown time has reached since the last call wrote,
     /// as JSON in step order: each `{at, item, step, hash}`.
     pub fn profiles_due(&mut self) -> String {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return Value::Array(game.profiles_due()).to_string();
+        }
         Value::Array(
             self.played
                 .as_mut()
@@ -531,6 +603,10 @@ impl Player {
     /// The profile record at `at` of [`Self::profiles_due`]: the bytes the page stores whole under
     /// their SHA-256.
     pub fn profile_bytes(&self, at: usize) -> Result<Vec<u8>, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_ref() {
+            return (game.profile(at)).ok_or_else(|| fail("the game wrote no such profile record"));
+        }
         self.played
             .as_ref()
             .and_then(|p| p.profile(at))
@@ -541,6 +617,11 @@ impl Player {
     /// `{profile}` as JSON once the piece is made again with its entry at step 0, or its refusal
     /// as JSON, naming the first array that differs.
     pub fn open_profile(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            let opened = game.open_profile(name, &bytes);
+            return opened.map(|v| v.to_string()).map_err(fail);
+        }
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         let p = self
@@ -555,6 +636,11 @@ impl Player {
     /// The viewer's start fresh, this run only: the piece made again from its start reading
     /// zeros, the stored profile record kept.
     pub fn start_fresh(&mut self) -> Result<(), JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            game.start_fresh();
+            return Ok(());
+        }
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         match self.played.as_mut() {
@@ -566,6 +652,10 @@ impl Player {
     /// #189: the carry records the steps the shown time has reached since the last call wrote, as
     /// JSON in step order: each `{at, item, step, hash, layout}`.
     pub fn records_due(&mut self) -> String {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            return Value::Array(game.records_due()).to_string();
+        }
         Value::Array(
             self.played
                 .as_mut()
@@ -578,6 +668,10 @@ impl Player {
     /// The record at `at` of [`Self::records_due`]: the bytes the page stores whole under their
     /// SHA-256, as the app's record file holds them.
     pub fn record_bytes(&self, at: usize) -> Result<Vec<u8>, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_ref() {
+            return (game.record(at)).ok_or_else(|| fail("the game wrote no such record"));
+        }
         self.played
             .as_ref()
             .and_then(|p| p.record(at))
@@ -588,6 +682,11 @@ impl Player {
     /// JSON once the piece is made again with its entry at step 0, or its refusal as JSON, naming
     /// what differs.
     pub fn open_record(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, JsValue> {
+        #[cfg(feature = "game2d")]
+        if let Some(game) = self.game.as_mut() {
+            let opened = game.open_record(name, &bytes);
+            return opened.map(|v| v.to_string()).map_err(fail);
+        }
         let files = &self.files;
         let read = |sha: &str| files.get(sha).cloned();
         let p = self
@@ -675,6 +774,10 @@ impl Player {
     pub fn probe(&self) -> String {
         let mut out = self.played.as_ref().map(Played::probe).unwrap_or_default();
         out.insert("set_digest".into(), json!(self.sealed.set_digest));
+        #[cfg(feature = "game2d")]
+        if let Some(game) = &self.game {
+            out.insert("step".into(), json!(game.last_step()));
+        }
         // #549: the player's copy of the piece's match; the page writes null where there is none.
         #[cfg(feature = "full")]
         if let Some(net) = &self.net {
@@ -690,6 +793,29 @@ impl Player {
             out.insert("view".into(), view.view_json());
         }
         Value::Object(out).to_string()
+    }
+}
+
+#[cfg(feature = "game2d")]
+#[wasm_bindgen]
+impl Player {
+    pub fn shell_plant(&mut self, name: &str) {
+        self.shell_plants = deep_logic::shell::run::plants_of(Some(name));
+    }
+
+    pub fn shell_touch(&mut self, from: Vec<f64>, to: Vec<f64>, dragged: bool) {
+        if let (Some(game), [x0, y0], [x1, y1]) = (self.game.as_mut(), &from[..], &to[..]) {
+            game.touch([*x0, *y0], [*x1, *y1], dragged);
+        }
+    }
+
+    pub fn shell_probe(&self, from: Option<f64>, to: Option<f64>) -> String {
+        let probed = self.game.as_ref().map(|g| {
+            let last = g.last_step() as f64;
+            let [from, to] = [from.unwrap_or(last), to.unwrap_or(last + 1.0)].map(|k| k as i64);
+            g.probe(from, to)
+        });
+        json!(probed).to_string()
     }
 }
 
@@ -1209,6 +1335,20 @@ pub fn about() -> Result<String, JsValue> {
     Ok(json!({"core_version": deep_canvas::registry::CORE_VERSION, "set_digest": sealed.set_digest,
               "runtime_digest": sealed.runtime_digest, "modules": modules})
     .to_string())
+}
+
+impl Player {
+    fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
+        #[allow(unused_mut)]
+        let mut draw = crate::draw::Draw::new(self.store.clone());
+        #[cfg(feature = "full")]
+        {
+            draw.look = Some(look3_of(doc, &played.look, &read)?);
+        }
+        Ok((played, draw))
+    }
 }
 
 /// The look the document names by asset, read from the bundle, else the shipped clean look:

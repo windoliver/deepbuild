@@ -1,0 +1,20 @@
+[
+  {
+    "name": "spin-lift-curl-float.mp4",
+    "bytes": 210422,
+    "sha256": "bfaa9f88916b8b8b073be0f1485150814ec02bc64c9f50aee4435c4fceb03345",
+    "commit": "8a97dad14156a84656f0628e35f234a65b7e26b7"
+  },
+  {
+    "name": "spin-lift-curl.png",
+    "bytes": 306936,
+    "sha256": "64d3edeb0f2d779e4e8527469fa59addcf9227a03abce10d4d55b70d081ccd11",
+    "commit": "8a97dad14156a84656f0628e35f234a65b7e26b7"
+  },
+  {
+    "name": "spin-lift-float.png",
+    "bytes": 225317,
+    "sha256": "5d56a03b65a0adf61c4d521eed99de5fcc07a2d7da2dcb85ffa1faf1800883b8",
+    "commit": "8a97dad14156a84656f0628e35f234a65b7e26b7"
+  }
+]

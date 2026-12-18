@@ -469,7 +469,7 @@ fn posed(doc: &Value, shaken: bool) -> Result<deep_canvas_motion::program::Progr
     let mut d = figure(doc, "the camera's shots", items);
     d["transport"] = doc.get("transport").cloned().unwrap_or(Value::Null);
     d["shots"] = Value::Object(shots);
-    let d = super::game_shell::stamped(&d)?;
+    let d = deep_play::shell::stamped(&d)?;
     let map = d.as_object().cloned().unwrap_or_default();
     deep_canvas_motion::program::Program::compile(&map)
         .map_err(|r| json!({"ok": false, "code": r.code, "what": format!("the camera's shots don't compile: {}", r.path)}))
