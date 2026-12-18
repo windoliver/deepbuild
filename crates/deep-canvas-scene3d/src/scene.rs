@@ -1663,8 +1663,14 @@ fn evaluate_one(
                 {
                     let read = assets.expect("matched above");
                     let model = world(&items, id);
-                    let (solids, file_lights, drawn_as, pose) =
-                        asset_scene(read, (id, params, item), &model, look, (program, t))?;
+                    let (solids, file_lights, drawn_as, pose) = asset_scene(
+                        read,
+                        (id, params, item),
+                        &model,
+                        look,
+                        (program, t),
+                        outlines.clock_ms,
+                    )?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {

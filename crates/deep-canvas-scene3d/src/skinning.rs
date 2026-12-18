@@ -96,7 +96,7 @@ pub struct Posed {
     pub model: M34,
     pub drawn: Vec<usize>,
     pub moves: bool,
-    pub cpu_us: f64,
+    pub cpu_us: Option<f64>,
     pub pointed: Vec<(crate::gltf::pointers::Pointed, Vec<f64>)>,
     pub materials: Vec<Value>,
 }
@@ -118,12 +118,13 @@ pub fn posed(
     item: &str,
     model: &M34,
     (program, t): (&Program, i64),
+    clock_ms: Option<crate::shore::ClockMs<'_>>,
 ) -> Result<Option<Posed>, String> {
     let skeleton = skeleton(read, sha)?;
     if skeleton.skinned.is_empty() && skeleton.clips.is_empty() {
         return Ok(None);
     }
-    let started = std::time::Instant::now();
+    let started = clock_ms.map(|now| now());
     let plays = plays_of(program, t, item, &skeleton);
     if skeleton.skinned.is_empty() && plays.is_empty() {
         return Ok(None);
@@ -135,7 +136,9 @@ pub fn posed(
         .iter()
         .map(|n| Arc::new(skeleton.palette(n.skin, &worlds)))
         .collect();
-    let cpu_us = started.elapsed().as_secs_f64() * 1e6;
+    let cpu_us = clock_ms
+        .zip(started)
+        .map(|(now, start)| (now() - start) * 1e3);
     Ok(Some(Posed {
         item: item.to_string(),
         skeleton,

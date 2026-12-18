@@ -838,6 +838,7 @@ pub(super) fn asset_scene(
     model: &Affine3,
     look: &Look3,
     (program, t): (&Program, i64),
+    clock_ms: Option<crate::shore::ClockMs<'_>>,
 ) -> Result<
     (
         Vec<Solid>,
@@ -874,15 +875,16 @@ pub(super) fn asset_scene(
         }
         None => None,
     };
-    let mut posed = match skinned {
-        Some(_) => None,
-        None => {
-            crate::skinning::posed(read, sha, id, model, (program, t)).map_err(|p| Refused {
-                code: crate::gltf::code(&p),
-                path: format!("items/{id}/params/sha256"),
-            })?
-        }
-    };
+    let mut posed =
+        match skinned {
+            Some(_) => None,
+            None => crate::skinning::posed(read, sha, id, model, (program, t), clock_ms).map_err(
+                |p| Refused {
+                    code: crate::gltf::code(&p),
+                    path: format!("items/{id}/params/sha256"),
+                },
+            )?,
+        };
     if let Some(ps) = posed.as_mut().filter(|ps| !ps.pointed.is_empty()) {
         ps.materials = (imported.materials.iter().enumerate())
             .map(|(m, mat)| {
