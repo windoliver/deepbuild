@@ -837,8 +837,7 @@ pub(super) fn asset_scene(
     (id, params, item): (&str, &Value, &Value),
     model: &Affine3,
     look: &Look3,
-    (program, t): (&Program, i64),
-    clock_ms: Option<crate::shore::ClockMs<'_>>,
+    (program, t, clock_ms): (&Program, i64, Option<crate::shore::ClockMs<'_>>),
 ) -> Result<
     (
         Vec<Solid>,

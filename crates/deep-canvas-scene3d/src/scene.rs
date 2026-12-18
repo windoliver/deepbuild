@@ -1661,16 +1661,10 @@ fn evaluate_one(
                             params,
                         ) =>
                 {
-                    let read = assets.expect("matched above");
-                    let model = world(&items, id);
-                    let (solids, file_lights, drawn_as, pose) = asset_scene(
-                        read,
-                        (id, params, item),
-                        &model,
-                        look,
-                        (program, t),
-                        outlines.clock_ms,
-                    )?;
+                    let (read, model) = (assets.expect("matched above"), world(&items, id));
+                    let timed = (program, t, outlines.clock_ms);
+                    let (solids, file_lights, drawn_as, pose) =
+                        asset_scene(read, (id, params, item), &model, look, timed)?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
