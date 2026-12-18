@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { constants, createReadStream, existsSync } from 'node:fs';
-import { copyFile, cp, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { CheckContext, CheckResult, Failure } from '@deepbuild/conformance';
 import { ENGINE } from './engine.ts';
+import { buildsFolder, noteReceipt, writing } from './sweep.ts';
 import { duplicateUids } from './uids.ts';
 
 export const KIND = 'game.build';
@@ -70,6 +71,8 @@ export async function build(input: BuildInput, ctx: CheckContext): Promise<Check
 
   const work = await realpath(await mkdtemp(join(tmpdir(), 'deepbuild-game-')));
   const project = join(work, 'project'), unpacked = join(work, 'engine'), exported = join(work, 'export.pck'), loader = join(work, 'load-every-script.gd');
+  const builds = buildsFolder(), arriving = join(builds, `${basename(work)}.pck`);
+  let delivered: string | undefined;
 
   const launch = async (name: string, argv: string[], read: string[]): Promise<{ ended: string; stderr: string }> => {
     const run = `run:${randomBytes(16).toString('hex')}`;
@@ -124,18 +127,26 @@ export async function build(input: BuildInput, ctx: CheckContext): Promise<Check
       });
       if (ended !== 'exit 0') errors.push(failure(`the engine's ${step} ended with ${ended}`));
       if (errors.length) return result('failed', errors);
+      if (step !== 'export') continue;
+      if (!existsSync(exported)) return result('failed', [failure('the engine\'s export exited 0 and wrote no package')]);
+      await mkdir(builds, { recursive: true });
+      writing.add(basename(arriving));
+      await copyFile(exported, arriving);
     }
-    if (!existsSync(exported)) return result('failed', [failure('the engine\'s export exited 0 and wrote no package')]);
 
-    const sha256 = await hashOf(exported);
-    const builds = join(homedir(), '.deepbuild', 'builds');
-    const arriving = join(builds, `${basename(work)}.pck`);
-    await mkdir(builds, { recursive: true });
-    await copyFile(exported, arriving);
-    await rename(arriving, join(builds, `${sha256}.pck`));
+    const sha256 = await hashOf(arriving);
+    delivered = `${sha256}.pck`;
+    writing.add(delivered);
+    const now = new Date();
+    await utimes(arriving, now, now);
+    await rename(arriving, join(builds, delivered));
     receipt.package = { sha256, bytes: (await stat(exported)).size };
+    await noteReceipt(JSON.stringify(receipt), { project: input.project, package: sha256 });
     return result('passed', []);
   } finally {
+    await rm(arriving, { force: true });
+    writing.delete(basename(arriving));
+    if (delivered) writing.delete(delivered);
     await rm(work, { recursive: true, force: true, maxRetries: 3 });
   }
 }
