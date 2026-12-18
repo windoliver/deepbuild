@@ -1466,6 +1466,8 @@ redrafted['tests/acceptance/2387/ac3-bytes.test.ts'] = 'tests/acceptance/2387-re
 byHand.push('tests/acceptance/2387/ac3-bytes.test.ts');
 redrafted['tests/acceptance/1471/ac4-replay.test.ts'] = 'tests/acceptance/1471-redraft-a/';
 byHand.push('tests/acceptance/1471/ac4-replay.test.ts');
+redrafted['tests/acceptance/5739/live-player.test.ts'] = 'tests/acceptance/5739-redraft-a/';
+byHand.push('tests/acceptance/5739/live-player.test.ts');
 for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/ac4-materials-uv-hidden', '936/ac5-proportion', '936/ac6-pivot-kit', '936-redraft-a/ac1-crate', '936-redraft-a/ac2-capsule', '936-redraft-a/ac3-facing', '936-redraft-a/ac4-surface', '936-redraft-a/ac5-proportion', '936-redraft-a/ac6-pivot']) {
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
