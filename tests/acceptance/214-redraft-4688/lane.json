@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times deep-gpu rebuilding and uploading one 12,000-vertex chunk of a mesh from logic over five release runs after a warm-up, each judged by scripts/benchmark.mjs's judgeLimit on the cores the machine left idle over the run, so another suite beside it would take the cores it times", "timed": ["budget.test.ts"] }

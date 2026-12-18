@@ -19,6 +19,8 @@ struct Tone {
     top: f32,
     // #458's planted output: 1 applies the exposure after the tone map.
     late: u32,
+    lut_size: u32,
+    lut_kind: u32,
     // The white balance's rows on linear sRGB.
     wb0: vec4<f32>,
     wb1: vec4<f32>,
@@ -26,6 +28,9 @@ struct Tone {
     slope: vec4<f32>,
     offset: vec4<f32>,
     power: vec4<f32>,
+    lut_lo: vec4<f32>,
+    lut_hi: vec4<f32>,
+    place: vec4<i32>,
 };
 
 @group(0) @binding(0) var linear_target: texture_2d<f32>;
@@ -33,6 +38,7 @@ struct Tone {
 // What the passes after the finish draw over the frame (status marks and the legend): the
 // deband leaves those pixels undithered (#418). One clear texel when nothing does.
 @group(0) @binding(2) var covered: texture_2d<f32>;
+@group(0) @binding(5) var<storage, read> lut: array<vec4<f32>>;
 
 @vertex
 fn out_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
@@ -128,16 +134,61 @@ fn dither(p: vec2<u32>) -> f32 {
 
 @fragment
 fn out_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-    var encoded = finish(textureLoad(linear_target, vec2<i32>(p.xy), 0).rgb, tone.top);
+    let px = vec2<i32>(p.xy);
+    let own = px - tone.place.xy;
+    let whole = any(vec2<i32>(textureDimensions(linear_target)) != tone.place.zw);
+    var encoded = finish(textureLoad(linear_target, select(own, px, whole), 0).rgb, tone.top);
     if tone.deband > 0.0 {
         let dims = textureDimensions(covered);
-        let at = min(vec2<u32>(p.xy), dims - vec2<u32>(1u));
+        let at = min(vec2<u32>(own), dims - vec2<u32>(1u));
         let under = select(0.0, textureLoad(covered, at, 0).r, all(dims > vec2<u32>(1u)));
         if under == 0.0 {
-            encoded = encoded + vec3<f32>(dither(vec2<u32>(p.xy)) / 255.0);
+            encoded = encoded + vec3<f32>(dither(vec2<u32>(own)) / 255.0);
         }
     }
     return vec4<f32>(encoded, 1.0);
+}
+
+fn lut_at(i: vec3<u32>) -> vec3<f32> {
+    return lut[i.x + (i.y + i.z * tone.lut_size) * tone.lut_size].rgb;
+}
+
+fn transformed(v: vec3<f32>) -> vec3<f32> {
+    if tone.lut_kind == 0u {
+        return v;
+    }
+    let t = clamp((v - tone.lut_lo.rgb) / (tone.lut_hi.rgb - tone.lut_lo.rgb), vec3<f32>(0.0), vec3<f32>(1.0));
+    if tone.lut_kind == 2u {
+        let m = clamp(vec3<f32>(dot(lut[0].xyz, t), dot(lut[1].xyz, t), dot(lut[2].xyz, t)), vec3<f32>(0.0), vec3<f32>(1.0));
+        return pow(m, lut[3].xyz);
+    }
+    let at = t * f32(tone.lut_size - 1u);
+    let base = min(vec3<u32>(floor(at)), vec3<u32>(tone.lut_size - 2u));
+    let f = at - vec3<f32>(base);
+    let c000 = lut_at(base);
+    let c111 = lut_at(base + vec3<u32>(1u, 1u, 1u));
+    if f.r > f.g {
+        if f.g > f.b {
+            return (1.0 - f.r) * c000 + (f.r - f.g) * lut_at(base + vec3<u32>(1u, 0u, 0u))
+                + (f.g - f.b) * lut_at(base + vec3<u32>(1u, 1u, 0u)) + f.b * c111;
+        }
+        if f.r > f.b {
+            return (1.0 - f.r) * c000 + (f.r - f.b) * lut_at(base + vec3<u32>(1u, 0u, 0u))
+                + (f.b - f.g) * lut_at(base + vec3<u32>(1u, 0u, 1u)) + f.g * c111;
+        }
+        return (1.0 - f.b) * c000 + (f.b - f.r) * lut_at(base + vec3<u32>(0u, 0u, 1u))
+            + (f.r - f.g) * lut_at(base + vec3<u32>(1u, 0u, 1u)) + f.g * c111;
+    }
+    if f.b > f.g {
+        return (1.0 - f.b) * c000 + (f.b - f.g) * lut_at(base + vec3<u32>(0u, 0u, 1u))
+            + (f.g - f.r) * lut_at(base + vec3<u32>(0u, 1u, 1u)) + f.r * c111;
+    }
+    if f.b > f.r {
+        return (1.0 - f.g) * c000 + (f.g - f.b) * lut_at(base + vec3<u32>(0u, 1u, 0u))
+            + (f.b - f.r) * lut_at(base + vec3<u32>(0u, 1u, 1u)) + f.r * c111;
+    }
+    return (1.0 - f.g) * c000 + (f.g - f.r) * lut_at(base + vec3<u32>(0u, 1u, 0u))
+        + (f.r - f.b) * lut_at(base + vec3<u32>(1u, 1u, 0u)) + f.b * c111;
 }
 
 fn cdl(x: vec3<f32>, top: f32) -> vec3<f32> {
@@ -171,7 +222,7 @@ fn tone_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     if tone.graded == 1u {
         mapped = clamp(cdl(mapped, tone.top), vec3<f32>(0.0), vec3<f32>(tone.top));
     }
-    return vec4<f32>(mapped, v.a);
+    return vec4<f32>(transformed(mapped), v.a);
 }
 
 // A linear value through the exposure, the white balance, the tone map and the CDL, rolled off
@@ -197,7 +248,7 @@ fn finish_linear(value: vec3<f32>, top: f32) -> vec3<f32> {
 // A linear value through the exposure, the white balance, the tone map, the CDL and the sRGB
 // encode.
 fn finish(value: vec3<f32>, top: f32) -> vec3<f32> {
-    let mapped = finish_linear(value, top);
+    let mapped = transformed(finish_linear(value, top));
     var encoded = srgb_encode(mapped);
     if tone.encode == 1u {
         encoded = srgb_encode(encoded);

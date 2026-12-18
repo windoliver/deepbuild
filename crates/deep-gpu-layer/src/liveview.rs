@@ -39,8 +39,9 @@ use deep_scene3d_render::LINEAR;
 use deep_scene3d_render::{Planted as Planted3, Renderer};
 use serde_json::Value;
 
-pub const PLANTED: [&str; 1] = [RESOLVES_IN_FRAME];
+pub const PLANTED: [&str; 2] = [RESOLVES_IN_FRAME, SKIPS_CASCADES_PREPARE];
 pub const RESOLVES_IN_FRAME: &str = "resolves_in_pass_encoder";
+pub const SKIPS_CASCADES_PREPARE: &str = "skips_cascades_prepare";
 
 pub const SLOTS: u32 = 3;
 pub const PLACEHOLDER: &str = "surface.placeholder";
@@ -581,6 +582,7 @@ impl View {
             let slots: Result<Vec<_>, String> =
                 (0..slots).map(|_| allocate(device, path, size)).collect();
             let mut renderer = Renderer::new(device, planted);
+            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
             renderer.warm_shadows = warm_shadows;
             // The view opens at check: what its first scene compiles is the warm-up's (#432).
             renderer.log.warming = true;
@@ -659,6 +661,7 @@ impl View {
             let frames = Frames::new(doc, &n.look, labels).map_err(refused)?;
             // #3016: a look draws the view's scene from what the view's renderer lends it.
             let mut renderer = Renderer::new(device, planted);
+            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
             renderer.lent = true;
             looks.insert(
                 name.clone(),
@@ -1231,6 +1234,7 @@ impl View {
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
                 .roles

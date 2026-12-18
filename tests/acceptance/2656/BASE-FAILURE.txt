@@ -1,0 +1,131 @@
+#2656 acceptance suite at the base cf269a7496 (main, one merge after ae97037c24; that merge changes only twins/grid-never-soft-alpha/lines.json).
+Apple GPU (Metal) for pixels.rs and memory.rs, the noop lane for warm.rs; base-pixels.json was written at this base first by the acceptance_2656_base_pixels example.
+
+Expected at the base: criteria 1 and 2 fail on every pass, naming it and its counts; criterion 3's three pixel tests pass (the base draws what it drew);
+criterion 4 fails for sparks and the closed-form kernel (their 2 MiB instance buffer stays held); criterion 5's twin passes (the plant fails criterion 1's judge);
+criterion 3's twin, planted.rs, does not build (Planted has no kept_after_resize).
+
+== scripts/lease cargo test --locked -p deep-effects-render --no-run --test acceptance_2656_planted  (exit 101)
+error[E0560]: struct `deep_effects_render::frame::Planted` has no field named `kept_after_resize`
+  --> crates/deep-effects-render/../../tests/acceptance/2656/planted.rs:12:9
+   |
+12 |         kept_after_resize: true,
+   |         ^^^^^^^^^^^^^^^^^ `deep_effects_render::frame::Planted` does not have this field
+   |
+   = note: available fields are: `without_karis`, `off_by_two`, `slow_glow`, `dirt_overlay`, `block_copy`, `haze_feeds_check_readback`
+
+For more information about this error, try `rustc --explain E0560`.
+error: could not compile `deep-effects-render` (test "acceptance_2656_planted") due to 1 previous error
+
+== node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-effects-render --test acceptance_2656_warm --test acceptance_2656_pixels --test acceptance_2656_memory --no-fail-fast -- --nocapture --test-threads=1  (exit 101)
+    Finished `test` profile [unoptimized] target(s) in 0.57s
+     Running ../../tests/acceptance/2656/memory.rs (<tmp>/target/debug/deps/acceptance_2656_memory-60cb983b93bfb4ac)
+
+running 1 test
+test ac4_542e03ba_a_pass_switched_off_for_two_frames_holds_within_1_mib_of_a_chain_that_never_ran_it ... PROOF #2656 held strokes: 0.000 MiB after two frames on and two off, 0.000 MiB never on
+PROOF #2656 held sparks: 2.047 MiB after two frames on and two off, 0.000 MiB never on
+PROOF #2656 held closed-form kernel: 2.000 MiB after two frames on and two off, 0.000 MiB never on
+PROOF #2656 held document operator: 0.109 MiB after two frames on and two off, 0.000 MiB never on
+
+thread 'ac4_542e03ba_a_pass_switched_off_for_two_frames_holds_within_1_mib_of_a_chain_that_never_ran_it' panicked at crates/deep-effects-render/../../tests/acceptance/2656/memory.rs:52:5:
+sparks: switched off for two frames the chain holds 2.047 MiB, 0.000 MiB never having run it
+closed-form kernel: switched off for two frames the chain holds 2.000 MiB, 0.000 MiB never having run it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    ac4_542e03ba_a_pass_switched_off_for_two_frames_holds_within_1_mib_of_a_chain_that_never_ran_it
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+error: test failed, to rerun pass `-p deep-effects-render --test acceptance_2656_memory`
+     Running ../../tests/acceptance/2656/pixels.rs (<tmp>/target/debug/deps/acceptance_2656_pixels-79e8745e38825986)
+
+running 3 tests
+test ac3_e2217a13_a_pass_switched_off_and_on_again_draws_byte_for_byte_what_a_fresh_chain_draws ... ok
+test ac3_e2217a13_after_a_resize_and_back_each_pass_draws_byte_for_byte_what_a_fresh_chain_draws ... ok
+test ac3_e2217a13_ten_frames_of_each_pass_hash_as_the_merge_base_drew_them ... PROOF #2656 hashes strokes: 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5 76ea120186a45ec5
+PROOF #2656 hashes sparks: 7691aac284fdfe94 28b281014ffb2cb4 8ebc79abe55abe15 5ededc00fb4c8f06 96304bed4952d7cb c2e25e28a424defc 1e4abb165f260173 2181ea4b9417345c 59dd70973105afc0 553d7fb3e3d4a578
+PROOF #2656 hashes closed-form kernel: 3a3848b852253759 988c0930ea6eeac0 86341a01a0a0167d 4fd3652b59650d80 0380e42a539dd94d b905396f8f983015 1cb5da623a473342 8f4bb695d59590fa 055280ff6f7acce8 68f71c69a316d4d6
+PROOF #2656 hashes document operator: 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365 4e8fd9a73de11365
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running ../../tests/acceptance/2656/warm.rs (<tmp>/target/debug/deps/acceptance_2656_warm-91362d5607db07ec)
+
+running 3 tests
+test ac1_e50f6097_a_frame_after_the_first_with_values_and_views_held_makes_no_buffer_and_no_bind_group_for_each_pass ... PROOF #2656 counts strokes: [Reading { bind_groups: 1, buffers: 2, pipelines: 1, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 1188666, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+PROOF #2656 counts sparks: [Reading { bind_groups: 5, buffers: 4, pipelines: 8, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 1637750, textures: 1, samplers: 2, texture_views: 1, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+PROOF #2656 counts closed-form kernel: [Reading { bind_groups: 2, buffers: 5, pipelines: 1, uploaded: 864, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 3346917, textures: 0, samplers: 2, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+PROOF #2656 counts document operator: [Reading { bind_groups: 5, buffers: 5, pipelines: 20, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 1789414, textures: 2, samplers: 2, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }]
+PROOF #2656 counts strokes, sparks, closed-form kernel and document operator together: [Reading { bind_groups: 13, buffers: 15, pipelines: 0, uploaded: 2864, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 3, samplers: 4, texture_views: 5, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }]
+
+thread 'ac1_e50f6097_a_frame_after_the_first_with_values_and_views_held_makes_no_buffer_and_no_bind_group_for_each_pass' panicked at crates/deep-effects-render/../../tests/acceptance/2656/warm.rs:25:5:
+strokes: frame 1 made 2 buffers and 1 bind groups
+strokes: frame 2 made 2 buffers and 1 bind groups
+strokes: frame 3 made 2 buffers and 1 bind groups
+sparks: frame 1 made 3 buffers and 5 bind groups
+sparks: frame 2 made 3 buffers and 5 bind groups
+sparks: frame 3 made 3 buffers and 5 bind groups
+closed-form kernel: frame 1 made 3 buffers and 2 bind groups
+closed-form kernel: frame 2 made 3 buffers and 2 bind groups
+closed-form kernel: frame 3 made 3 buffers and 2 bind groups
+document operator: frame 1 made 5 buffers and 5 bind groups
+document operator: frame 2 made 5 buffers and 5 bind groups
+document operator: frame 3 made 5 buffers and 5 bind groups
+strokes, sparks, closed-form kernel and document operator together: frame 1 made 13 buffers and 13 bind groups
+strokes, sparks, closed-form kernel and document operator together: frame 2 made 13 buffers and 13 bind groups
+strokes, sparks, closed-form kernel and document operator together: frame 3 made 13 buffers and 13 bind groups
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test ac2_3a6d1b72_with_the_camera_turning_each_pass_makes_nothing_and_writes_at_most_once_and_with_it_held_writes_nothing ... PROOF #2656 turning then held strokes: [Reading { bind_groups: 1, buffers: 2, pipelines: 1, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 255791, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 2, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+PROOF #2656 turning then held sparks: [Reading { bind_groups: 5, buffers: 4, pipelines: 8, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 1563580, textures: 1, samplers: 2, texture_views: 1, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 3, pipelines: 0, uploaded: 1104, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+PROOF #2656 turning then held closed-form kernel: [Reading { bind_groups: 2, buffers: 5, pipelines: 1, uploaded: 864, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 3258001, textures: 0, samplers: 2, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 2, buffers: 3, pipelines: 0, uploaded: 848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+PROOF #2656 turning then held document operator: [Reading { bind_groups: 5, buffers: 5, pipelines: 20, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 1630621, textures: 2, samplers: 2, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 5, buffers: 5, pipelines: 0, uploaded: 432, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }]
+PROOF #2656 turning then held strokes, sparks, closed-form kernel and document operator together: [Reading { bind_groups: 13, buffers: 15, pipelines: 0, uploaded: 2864, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 3, samplers: 4, texture_views: 5, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }, Reading { bind_groups: 13, buffers: 13, pipelines: 0, uploaded: 2848, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 4, waits: 0, ui_waits: 0 }]
+
+thread 'ac2_3a6d1b72_with_the_camera_turning_each_pass_makes_nothing_and_writes_at_most_once_and_with_it_held_writes_nothing' panicked at crates/deep-effects-render/../../tests/acceptance/2656/warm.rs:59:5:
+strokes: frame 1 made 2 buffers and 1 bind groups
+strokes: frame 2 made 2 buffers and 1 bind groups
+strokes: frame 3 made 2 buffers and 1 bind groups
+strokes: frame 4, the camera held, made 2 buffers, 1 bind groups and 0 queue writes
+strokes: frame 5, the camera held, made 2 buffers, 1 bind groups and 0 queue writes
+sparks: frame 1 made 3 buffers and 5 bind groups
+sparks: frame 2 made 3 buffers and 5 bind groups
+sparks: frame 3 made 3 buffers and 5 bind groups
+sparks: frame 4, the camera held, made 3 buffers, 5 bind groups and 0 queue writes
+sparks: frame 5, the camera held, made 3 buffers, 5 bind groups and 0 queue writes
+closed-form kernel: frame 1 made 3 buffers and 2 bind groups
+closed-form kernel: frame 2 made 3 buffers and 2 bind groups
+closed-form kernel: frame 3 made 3 buffers and 2 bind groups
+closed-form kernel: frame 4, the camera held, made 3 buffers, 2 bind groups and 0 queue writes
+closed-form kernel: frame 5, the camera held, made 3 buffers, 2 bind groups and 0 queue writes
+document operator: frame 1 made 5 buffers and 5 bind groups
+document operator: frame 2 made 5 buffers and 5 bind groups
+document operator: frame 3 made 5 buffers and 5 bind groups
+document operator: frame 4, the camera held, made 5 buffers, 5 bind groups and 0 queue writes
+document operator: frame 5, the camera held, made 5 buffers, 5 bind groups and 0 queue writes
+strokes, sparks, closed-form kernel and document operator together: frame 1 made 13 buffers and 13 bind groups
+strokes, sparks, closed-form kernel and document operator together: frame 2 made 13 buffers and 13 bind groups
+strokes, sparks, closed-form kernel and document operator together: frame 3 made 13 buffers and 13 bind groups
+strokes, sparks, closed-form kernel and document operator together: frame 4, the camera held, made 13 buffers, 13 bind groups and 0 queue writes
+strokes, sparks, closed-form kernel and document operator together: frame 5, the camera held, made 13 buffers, 13 bind groups and 0 queue writes
+FAILED
+test ac5_c6cc903c_a_planted_strokes_pass_making_one_uniform_buffer_a_frame_fails_the_first_criterion_naming_strokes ... PROOF #2656 planted strokes: [Reading { bind_groups: 1, buffers: 3, pipelines: 1, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 283167, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 3, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 3, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }, Reading { bind_groups: 1, buffers: 3, pipelines: 0, uploaded: 464, writes: 0, readbacks: 0, index_buffers: 0, command_buffers: 1, compile_ns: 0, textures: 0, samplers: 0, texture_views: 0, waits: 0, ui_waits: 0 }]
+ok
+
+failures:
+
+failures:
+    ac1_e50f6097_a_frame_after_the_first_with_values_and_views_held_makes_no_buffer_and_no_bind_group_for_each_pass
+    ac2_3a6d1b72_with_the_camera_turning_each_pass_makes_nothing_and_writes_at_most_once_and_with_it_held_writes_nothing
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p deep-effects-render --test acceptance_2656_warm`
+error: 2 targets failed:
+    `-p deep-effects-render --test acceptance_2656_memory`
+    `-p deep-effects-render --test acceptance_2656_warm`

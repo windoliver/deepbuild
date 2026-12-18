@@ -1,0 +1,90 @@
+Base: a7314d9509 (origin/main). Node v24.22.0, macOS, git with ssh-keygen.
+
+$ node --test 'tests/acceptance/1789/*.test.mjs'
+
+Every test fails at one of its own assertions. Twelve fail at their first read of the record
+scripts/lane-cases.mjs prints: the script is missing at the base, so the last stdout line is no JSON object.
+The guard test (#1789.3b1a40f7) fails because the base's `node scripts/proof.mjs guard` passes the unapproved
+removal of c07's row and fixture folder: the base is the reconcile with no guard on the list. Its scratch
+repository, commit and signed approval tag were built without error.
+
+Summary:
+ℹ tests 13
+ℹ pass 0
+ℹ fail 13
+
+Per test (spec reporter, trimmed to the test, its assertion and its cause; local paths redacted):
+
+test at tests/acceptance/1789/coverage.test.mjs:18:1
+✖ #1789.bce4b444 a stub registry ships n01 to n12 and the list covers 11 of them: the lane reads BLOCKED naming n07 and the report says 11 of 12; a planted lane that takes its names from the list reports 11 of 11 (130.848666ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/coverage.test.mjs:39:1
+✖ #1789.828fc35e with n05 only case waived the report says 10 of 12 and names n05 with its waiver age; a planted count that treats a waived case as covering says 11 of 12 (216.571666ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/coverage.test.mjs:62:1
+✖ #1789.c6ce34d0 a case that covers n13, which the registry does not hold, reads INVALID naming n13; a planted reconcile that drops unknown names passes (49.789083ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/coverage.test.mjs:79:1
+✖ #1789.96e989d1 a change that adds n14 to the stub registry with no case fails the preflight naming n14 and passes once a case covers it; a planted preflight that reads the registry from a committed file misses n14 (50.308125ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/guard.test.mjs:48:1
+✖ #1789.3b1a40f7 a change that deletes c07 fixture folder and its row together fails the preflight naming the case, and passes as its own approved proposal; a reconcile with no guard on the list passes that change (3625.895667ms)
+    AssertionError [ERR_ASSERTION]: the guard fails the unapproved removal with a line naming c07
+    exit 0
+    PASS guard: 1 commit checked: no guarded edit lacks its own approved proposal
+
+test at tests/acceptance/1789/reconcile.test.mjs:5:1
+✖ #1789.9b12405a with c07 fixture folder removed the runner reports 11 passes and exits 0, and the lane reads BLOCKED naming c07 and its fixture path, planned 12 found 11 run 11 not_found 1; a planted lane that reads the exit code reads PASS (67.769625ms)
+    AssertionError [ERR_ASSERTION]: the lane asks its runner to list the cases it finds before it runs them: []
+
+test at tests/acceptance/1789/reconcile.test.mjs:34:1
+✖ #1789.8692915a with c10 c11 c12 needing audio and a build without it the runner reports 9 cases; the three read BLOCKED naming audio, the 9 keep their results, and the lane reports 9 of 12, never 9 of 9; a planted lane that takes its total from the cases found fails (136.655542ms)
+    AssertionError [ERR_ASSERTION]: the runner ran once
+
+test at tests/acceptance/1789/reconcile.test.mjs:64:1
+✖ #1789.5b41b763 with the fixture root missing the runner finds 0 cases and exits 0, and the lane reads BLOCKED with planned 12 found 0 run 0 not_found 12 (183.391834ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/reconcile.test.mjs:77:1
+✖ #1789.5b41b763 a runner whose summary says 12 passed over 11 result rows reads INVALID, naming 12, 11 and the case with no row (57.087042ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/reconcile.test.mjs:90:1
+✖ #1789.0d1adf1a a runner that exits inside c05 after c01 to c04 passed gives run 4, errored 1 and not_run 7: c05 is FAIL and c06 to c12 are BLOCKED naming c05 (80.423417ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/reconcile.test.mjs:107:1
+✖ #1789.0d1adf1a a found case c13 with no row in the list reads INVALID naming c13, until its row is added (83.405542ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/twins-carry.test.mjs:5:1
+✖ #1789.3ae5ff20 a planted-fault twin that is found and then filtered out of the run leaves its parent INVALID naming the twin; a planted lane that counts a found twin as one that failed passes the parent (75.736541ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'
+
+test at tests/acceptance/1789/twins-carry.test.mjs:33:1
+✖ #1789.6da7750c at one commit a lane result made with audio in the build does not carry to a build without it: the lane runs again and reads BLOCKED on c10 to c12; a planted carry keyed by the commit alone shows the earlier PASS (128.070875ms)
+    AssertionError [ERR_ASSERTION]: the last stdout line is a JSON object
+    exit 1
+    Error: Cannot find module '<checkout>/scripts/lane-cases.mjs'

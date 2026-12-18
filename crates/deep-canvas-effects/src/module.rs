@@ -25,6 +25,7 @@ pub const SPARKS: &str = "effects.particles";
 /// #462: a look's strokes on surfaces, drawn before the particles.
 pub const STROKES: &str = "effects.strokes";
 pub const OUTLINE: &str = "effects.outline";
+pub const EDGES: &str = "effects.edges";
 pub const GLOW: &str = "effects.glow";
 /// #508: the film effects' emission passes, after the particles, and a plume's haze, the last
 /// pass before the flare: display only, so nothing that feeds a check runs after it.
@@ -40,6 +41,7 @@ pub const PASSES: &[(&str, &str)] = &[
     (GRID, "effects"),
     (SHADOW, "effects"),
     (STROKES, "effects"),
+    (EDGES, "effects"),
     (SPARKS, "effects"),
     (WAVE_FIELD, "effects"),
     (ARC, "effects"),
@@ -114,16 +116,22 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     ("about", "string ≤ 400 (chars)"),
     (
         "inputs",
-        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed})",
+        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
     ),
-    ("steps", "{step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256"),
+    (
+        "steps",
+        "{step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256 (as written; ≤ 2048 once every use and call is inlined)",
+    ),
     ("source", "{wgsl: asset ID}"),
     (
         "outputs",
         "{name → step ID | number | bool | [number | bool] | {from | texture | texture3d | storage | readback | instances}} (blend: replace | over | add | multiply | screen)",
     ),
     ("determinism", "exact | same_machine | live_only"),
-    ("cost", "{ns_per_px | ns_per_element: f32}"),
+    (
+        "cost",
+        "{ns_per_px | ns_per_element: f32} (fetches ≤ 16 a pixel in a material, ≤ 32 in the showpiece and export classes; ≤ 32 in a pass; ≤ 8 an element)",
+    ),
     ("resolution", "full | half | quarter | {of: <input>, scale: ratio}"),
     ("fallback", "none | look"),
     ("uses", "[<operator>@<major>]"),
@@ -137,6 +145,8 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
     ("fuse", "pixel_wise | none"),
     ("offset_max", "m"),
+    ("light", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
+    ("ambient", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
 ];
 
 fn operator_entry(name: &'static str) -> Entry {
@@ -691,6 +701,18 @@ pub fn passes_over_budget(doc: &Value) -> Option<Value> {
             *by_op.entry(op.to_string()).or_default() += declared(op) * px / 1e6;
         }
     }
+    let drawn: std::collections::BTreeSet<&str> = (items.values())
+        .filter(|i| i["kind"] == "material@1")
+        .filter_map(|m| m["params"]["op"].as_str())
+        .filter(|op| {
+            items
+                .get(*op)
+                .is_some_and(|i| i["kind"] == "gpu.material@1")
+        })
+        .collect();
+    for op in drawn {
+        *by_op.entry(op.to_string()).or_default() += declared(op) * frame[0] * frame[1] / 1e6;
+    }
     let total: f64 = by_op.values().sum();
     if total <= cap_ms {
         return None;
@@ -702,7 +724,7 @@ pub fn passes_over_budget(doc: &Value) -> Option<Value> {
         "code": "over_budget", "severity": "error", "ids": ids, "path": "budget",
         "actual": {"operator_ms": total, "cap_ms": cap_ms, "operators": by_op},
         "what": format!(
-            "the groups' passes cost {total:.2} ms a frame by their declarations, past the {class} class's {cap_ms} ms of operator GPU time; the costliest are {}",
+            "the operators cost {total:.2} ms a frame by their declarations, past the {class} class's {cap_ms} ms of operator GPU time; the costliest are {}",
             ids.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
         ),
     }))

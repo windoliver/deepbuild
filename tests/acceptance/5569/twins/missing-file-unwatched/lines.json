@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/file-watch.ts": [
+    {
+      "find": [
+        "      if (code === 'ENOENT') inFolder(nearest(file));"
+      ],
+      "wrong": [
+        "      if (code === 'ENOENT') continue;"
+      ]
+    }
+  ]
+}

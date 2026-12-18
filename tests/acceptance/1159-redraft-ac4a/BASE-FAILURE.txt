@@ -1,0 +1,36 @@
+Base commit: cbd26928e9 (detached). Date: 2026-12-16T20:00:08Z. Node v24.22.0, vitest 5.0.5, darwin-arm64.
+Before it: node_modules cloned from a checkout with the same package-lock.json; npm run build --workspaces; cargo build -p deep-hook and -p deep-evidence (under scripts/lease).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1159-redraft-ac4a --no-file-parallelism
+Exit code: 1
+
+propose.test.ts fails at AC4's assertion for the missing surface: deep-hook refuses the session's Write of the wiki page, its
+deep_propose is a learn.proposed and an ask in deep inbox naming the rule (all pass at the base), but no replay plan of the
+proposed rule is recorded within 300 s: the base replays no proposed rule. session.live.test.ts reads BLOCKED (no opt-in).
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1159-495825/agent-ab7bd8bc45ec7078a/tests/acceptance/1159-redraft-ac4a
+ ❯ propose.test.ts (1 test | 1 failed) 302510ms
+   ❯ AC4 #1159.4f702790 a session's rule for CLAUDE.md is proposed, replayed under a frozen plan, and left INCONCLUSIVE (1)
+     × AC4 #1159.4f702790 the session's wiki write is refused; its deep_propose is a learn.proposed in deep inbox; the plan is recorded before either side runs; 3 tasks read INCONCLUSIVE; CLAUDE.md keeps its digest 302441ms
+ ❯ session.live.test.ts (1 test | 1 failed) 3ms
+   ❯ AC4 #1159.4f702790 (live) the harness's Claude Code session proposes a rule for CLAUDE.md, replayed on its 3 past tasks (1)
+     × AC4 #1159.4f702790 (live) the session's wiki write is refused; its deep_propose is a learn.proposed in deep inbox; the plan is recorded before its runs; 3 tasks read INCONCLUSIVE; CLAUDE.md keeps its digest 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  propose.test.ts > AC4 #1159.4f702790 a session's rule for CLAUDE.md is proposed, replayed under a frozen plan, and left INCONCLUSIVE > AC4 #1159.4f702790 the session's wiki write is refused; its deep_propose is a learn.proposed in deep inbox; the plan is recorded before either side runs; 3 tasks read INCONCLUSIVE; CLAUDE.md keeps its digest
+AssertionError: #1159.4f702790 the replay plan of the proposed rule "Before each commit, run the coupon tests with `npm run test:coupon`." ({"proposal":"doc:01MA06R721C8B3TYGMJA4M1K40","ask":"ask:01MA06R727VB6C9DMWNY4W2AEA"}) must be recorded: no recorded plan whose change variant holds the rule and whose base doesn't: expected undefined to be defined
+ ❯ propose.test.ts:57:155
+     55|
+     56|       const replay = await replayOfTheRule(hub, 300_000);
+     57|       expect(replay, `${AC4} the replay plan of ${change} must be reco…
+       |                                                                                                                                                           ^
+     58|       const { plan, planAt } = replay!;
+     59|       expect(plan.tasks.length, `${AC4} the replay of ${change} decide…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  session.live.test.ts > AC4 #1159.4f702790 (live) the harness's Claude Code session proposes a rule for CLAUDE.md, replayed on its 3 past tasks > AC4 #1159.4f702790 (live) the session's wiki write is refused; its deep_propose is a learn.proposed in deep inbox; the plan is recorded before its runs; 3 tasks read INCONCLUSIVE; CLAUDE.md keeps its digest
+Error: BLOCKED: #1159.4f702790 DEEP_HARNESS_LIVE=1 is not set: the scripted Claude Code session and its replays spend plan usage, so they run by hand only
+ ❯ session.live.test.ts:24:24
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  11:54:56
+   Duration  303.04s (tests 100%)
+exit 1

@@ -54,9 +54,11 @@ mod kinematic;
 mod lanes;
 mod laws;
 mod motor_caps;
+mod nearest;
 mod occurrences;
 mod pairs;
 pub mod planted;
+mod stall;
 pub use recorder::{Recorder, RingPlant, Saved};
 mod recorder;
 mod resolved;
@@ -559,8 +561,8 @@ impl Rapier {
                     }
                 }
             }
-            // #523: couplings Rapier lacks, which only the kinematic solve runs (kinematic.rs).
-            JointKind::Gear | JointKind::Pulley => return,
+            // #523: built by the kinematic solve, or as a coupling of two links.
+            JointKind::Gear | JointKind::Rack | JointKind::Pulley => return,
             JointKind::Rope => {
                 let max = j.limits.map_or(length, |[_, hi]| hi as f32);
                 RopeJointBuilder::new(max)
@@ -577,6 +579,7 @@ impl Rapier {
             data.local_frame2.rotation =
                 Rotation::from_rotation_arc(axis, axis_b) * data.local_frame1.rotation;
         }
+        self.stall_line(&mut data, j);
         data.set_contacts_enabled(j.collide_connected);
         data.set_enabled(j.active);
         if link {
@@ -733,7 +736,10 @@ impl Rapier {
             let Some(j) = self.world.impulse_joints.get_mut(*h, true) else {
                 continue;
             };
-            articulated::drive(&mut j.data, *kind, m, *target);
+            match m.stall_at_rest {
+                Some(s) => stall::set(&mut j.data, *kind, *target, s as f32, self.twin),
+                None => articulated::drive(&mut j.data, *kind, m, *target),
+            }
         }
         self.aim_links(t);
         self.cap(t);
@@ -959,6 +965,7 @@ impl Backend for Rapier {
         for (id, j) in &w.joints {
             self.joint(&handles, id, (j, j.articulated && links), &mut out);
         }
+        self.couple(w);
         self.vehicles.build(w, &handles);
         self.kinematic(w);
         self.walked.clear();

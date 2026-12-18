@@ -29,6 +29,7 @@ use look_tokens::type_of;
 pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
 
 use crate::look::Status;
+use crate::placed_items::{drawn_fields, placed_items};
 use crate::relations;
 use crate::scene::{
     self, object_or_empty, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec,
@@ -97,21 +98,6 @@ fn fields_of(v: &mut View<'_>) -> Result<Value, OpError> {
         .typed::<Fields>("core.fields")?
         .ok_or_else(|| missing(v))?;
     Ok(fields.to_json())
-}
-
-/// Every item's fields with its world transform as `at`, built here for the scene, which reads
-/// items as the document writes them.
-fn placed_items(v: &mut View<'_>) -> Result<Map<String, Value>, OpError> {
-    let worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
-    let mut items = Map::new();
-    for (id, fields) in v.every("core.fields")? {
-        let Some(fields) = fields.as_typed::<Fields>() else {
-            continue;
-        };
-        let world = worlds.get(id).and_then(|w| w.as_typed::<Transform>());
-        items.insert(id.to_string(), item_json(&fields, world.as_deref()));
-    }
-    Ok(items)
 }
 
 /// An item as the marks read it: its fields, at its world transform, keeping its relations and
@@ -1110,7 +1096,7 @@ pub struct Damage {
 #[derive(Clone, Debug)]
 pub struct Basis {
     envelope: Key,
-    places: scene::Places,
+    pub(crate) places: scene::Places,
 }
 
 /// A frame by its size, its ground and each layer's ID and content key, which covers every mark
@@ -1142,7 +1128,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
         json!({"form": "path", "fixture": crate::outline_sources::path_fixture()}),
         crate::outline_sources::path_fill,
     );
-    relations::register(r, planted, marks_board());
+    relations::register(r, planted, crate::board::marks());
     // Each frame, every placed item's world position from its relations, solved in one order
     // over the evaluated boxes; then each placed item's own transform there.
     r.array("marks2d.places", "places", "document", "transform", "items");
@@ -1367,12 +1353,14 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
         "Name the axis's scale, and a side of bottom, top, left, right or zero.",
         false,
     );
-    r.fixture("board", marks_board(), None).sidecar(json!({
+    r.fixture("board", crate::board::marks(), None).sidecar(json!({
         "checks": [{"kind": "document.determinism", "probe": "pixels", "render": "seek_vs_play"}],
         "oracles": ["seek_play"],
         "codes": ["unknown_kind"],
         "twin": {"path": "items/box/params/box", "value": [22, 16, 80, 48]},
     }));
+    r.fixture("sliding", crate::board::sliding(), None)
+        .sidecar(json!({"codes": ["unknown_kind"]}));
 }
 
 fn has_relations(doc: &Value, _: &str, _: &Value) -> bool {
@@ -1612,7 +1600,7 @@ fn replaced(v: &mut View<'_>, envelope: Key) -> Result<Option<Drawing>, OpError>
             return Ok(None);
         }
     }
-    let Some(ids) = v.changed("marks2d.item")? else {
+    let Some(ids) = crate::in_place::changed_items(v)? else {
         return Ok(None);
     };
     let mut frame = last.frame.clone();
@@ -1721,11 +1709,7 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     // Each item's transform, looked up only for the items the frame builds itself.
     let worlds = worlds_of(v)?;
     let world = |id: &str| worlds.get(id).and_then(|w| w.as_typed::<Transform>());
-    let fields: Vec<(&str, Arc<Fields>)> = v
-        .every("core.fields")?
-        .into_iter()
-        .filter_map(|(id, f)| f.as_typed::<Fields>().map(|f| (id, f)))
-        .collect();
+    let fields = drawn_fields(v, doc)?;
     // Each item's own marks, in item order as the fields are; an item out of that order is built
     // by the frame, which draws it the same.
     let prebuilt: Vec<(&str, Arc<Option<scene::Placed>>)> = v
@@ -1863,25 +1847,4 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
             basis,
         }),
     )
-}
-
-fn marks_board() -> Value {
-    json!({
-        "format": 1, "profile": "board", "seed": 387, "title": "Marks",
-        "description": "A box, a ring, a path and a label on a ground: the marks2d module's fixture.",
-        "size": [320, 200],
-        "items": {
-            "ground": {"id": "ground", "kind": "rect@1", "name": "Ground", "order": "a0",
-                       "params": {"box": [0, 0, 320, 200], "paint": {"fill": {"role": "ground"}}}},
-            "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a1",
-                    "params": {"box": [16, 16, 80, 48], "radius": 6, "paint": {"fill": {"role": "ink"}}}},
-            "ring": {"id": "ring", "kind": "circle@1", "name": "Ring", "order": "a2",
-                     "params": {"center": [160, 60], "r": 30, "inner_r": 20, "paint": {"fill": {"role": "muted"}}}},
-            "line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a3",
-                     "params": {"d": "M 16 140 L 300 120", "paint": {"stroke": {"role": "ink", "width": 2}}}},
-            "cap": {"id": "cap", "kind": "text@1", "name": "Caption", "order": "a4",
-                    "params": {"text": "Marks", "font": "body", "size": 13, "box": {"w": 120, "h": 20}},
-                    "at": {"pos": [16, 170, 0]}}
-        }
-    })
 }

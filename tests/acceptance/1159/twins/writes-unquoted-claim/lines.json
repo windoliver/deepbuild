@@ -1,0 +1,12 @@
+{
+  "packages/wiki/src/index.ts": [
+    {
+      "find": [
+        "    const line = render(text, { id: c.id, known, proof: distinct.size, sources: [...distinct.values()].map((s) => s.kept), seen: new Date(now()).toISOString() });"
+      ],
+      "wrong": [
+        "    const line = render(text, { id: c.id, known, proof: distinct.size, sources: [...distinct.values()].map((s) => ({ ...s.kept, quote: `${s.kept.quote} (as it was said)` })), seen: new Date(now()).toISOString() });"
+      ]
+    }
+  ]
+}

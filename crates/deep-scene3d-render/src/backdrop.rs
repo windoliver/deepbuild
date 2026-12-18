@@ -19,7 +19,7 @@ use deep_gpu::counted::{Wgpu, Written};
 use deep_gpu::device::Device;
 
 use crate::env::Equirect;
-use crate::{buffer_entry, culled, target, DEPTH, IDS_MS, LINEAR, SKY_PASS};
+use crate::{buffer_entry, culled, target, DEPTH, IDS_MS, SKY_PASS};
 
 const SHADER: &str = include_str!("backdrop.wgsl");
 /// The video background's pipeline, drawn in the sky's place (#503).
@@ -30,6 +30,7 @@ pub const PASS: &str = "scene3d.video_background";
 pub(crate) fn sky_pipeline(
     d: &Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     module: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     forward_z: bool,
@@ -37,6 +38,7 @@ pub(crate) fn sky_pipeline(
     behind(
         d,
         samples,
+        linear,
         SKY_PASS,
         (module, layout),
         forward_z,
@@ -49,6 +51,7 @@ pub(crate) fn sky_pipeline(
 fn behind(
     d: &Wgpu,
     samples: u32,
+    linear: wgpu::TextureFormat,
     label: &str,
     (module, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
     forward_z: bool,
@@ -65,7 +68,7 @@ fn behind(
         stencil: Default::default(),
         bias: Default::default(),
     };
-    let targets = [target(LINEAR, None), target(IDS_MS, None)];
+    let targets = [target(linear, None), target(IDS_MS, None)];
     culled(
         d,
         samples,
@@ -103,7 +106,11 @@ struct Kit {
 impl Kit {
     /// Its pipeline lays out the solids' groups 0 to 2, which the sky's draw binds, and its own
     /// group 3: the uniform and the frame.
-    fn new(d: &Wgpu, groups: &[wgpu::BindGroupLayout; 4], samples: u32, forward_z: bool) -> Kit {
+    fn new(
+        d: &Wgpu,
+        groups: &[wgpu::BindGroupLayout; 4],
+        (samples, linear, forward_z): (u32, wgpu::TextureFormat, bool),
+    ) -> Kit {
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(PASS),
             entries: &[
@@ -141,6 +148,7 @@ impl Kit {
         let pipeline = behind(
             d,
             samples,
+            linear,
             PASS,
             (&module, &pipeline_layout),
             forward_z,
@@ -222,7 +230,7 @@ impl Backdrop {
         scene: &Scene,
         (camera, size): (&[f64; 16], [u32; 2]),
         groups: &[wgpu::BindGroupLayout; 4],
-        (samples, forward_z): (u32, bool),
+        (samples, linear, forward_z): (u32, wgpu::TextureFormat, bool),
     ) -> bool {
         let Some((sky, frame)) = video_frame(scene) else {
             self.drawn = false;
@@ -231,7 +239,8 @@ impl Backdrop {
         self.drawn = true;
         let d = &device.device;
         let compiled = self.kit.is_none();
-        let kit = (self.kit).get_or_insert_with(|| Kit::new(d, groups, samples, forward_z));
+        let kit =
+            (self.kit).get_or_insert_with(|| Kit::new(d, groups, (samples, linear, forward_z)));
         if !self
             .shown
             .as_ref()
@@ -348,6 +357,7 @@ impl crate::Renderer {
         self.sky_pipeline = Some(sky_pipeline(
             &device.device,
             self.families.samples,
+            self.families.linear,
             &self.scene_module,
             &self.solid_layout,
             self.planted.forward_z,

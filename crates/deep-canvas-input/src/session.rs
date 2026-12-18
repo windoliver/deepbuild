@@ -106,6 +106,8 @@ pub struct Planted {
     pub no_edges: bool,
     pub device_bridge_serial: bool,
     pub device_hardware_no_serial: bool,
+    pub device_camera_serial: bool,
+    pub device_pen_no_serial: bool,
     pub keyboard_skips_fallback: bool,
     pub lock_end_without_serial: bool,
     pub actions: Option<&'static str>,

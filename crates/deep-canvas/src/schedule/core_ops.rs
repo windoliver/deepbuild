@@ -430,17 +430,36 @@ impl Fields {
         if let Some(map) = out.as_object_mut() {
             map.remove("at");
         }
-        for e in &self.edits {
-            let slot = super::view::slot_at(&mut out, &e.path);
-            let value = e.value.to_json();
-            if e.add {
-                super::view::add_into(slot, &value);
-            } else {
-                *slot = value;
-            }
-        }
-        out
+        edited(out, &self.edits)
     }
+
+    pub fn to_json_of(&self, key: &str) -> Value {
+        let Some(lowered) = self.lowered.as_object() else {
+            return self.to_json();
+        };
+        if self.edits.iter().any(|e| e.path.is_empty()) {
+            return self.to_json();
+        }
+        let mut out = Map::new();
+        if let Some(v) = lowered.get(key).filter(|_| key != "at") {
+            out.insert(key.to_string(), v.clone());
+        }
+        let edits = self.edits.iter().filter(|e| e.path[0] == key);
+        edited(Value::Object(out), edits)
+    }
+}
+
+fn edited<'e>(mut out: Value, edits: impl IntoIterator<Item = &'e Edit>) -> Value {
+    for e in edits {
+        let slot = super::view::slot_at(&mut out, &e.path);
+        let value = e.value.to_json();
+        if e.add {
+            super::view::add_into(slot, &value);
+        } else {
+            *slot = value;
+        }
+    }
+    out
 }
 
 fn fields(v: &mut View<'_>) -> Result<(), OpError> {

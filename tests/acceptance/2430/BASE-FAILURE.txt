@@ -1,0 +1,98 @@
+#2430 acceptance tests at the base b12478e071, Dec 12, on Mac17,10 (Apple M5 Max, 64 GiB, 18 cores), thermal state
+"fair", 1-minute load 48 to 67. <checkout> is this worktree under ~/dev/claude-worktrees. deep-show, deep-hook and
+deep-evidence came from the coordinator's build of the same base; npm ci and the workspace build ran under the lease.
+
+Summary
+- All 15 tests fail. Every main test fails for the expected reason: the base's drawing params schema has no motion
+  field, so each clip run is refused "drawing's params: the params don't hold to the kind's params schema: /motion
+  unlisted_field" and the provider gets no POST /v1/draw.
+- Every planted twin (clip-crops-to-bounds, clip-keys-asked, clip-readings-skipped, clip-pixel-unread,
+  clip-keeps-sound, clip-key-slow, drawing-still-slow) fails at hub start: "DEEP_HUB_PLANT=<name> names no planted
+  program".
+- AC6's no-motion half runs at the base, since it uses no motion. It reads INCONCLUSIVE, never PASS: in run 1 the
+  thermal state was "fair", not "nominal", and in run 2 one run left under one core idle. Its readings are recorded below. They ran from 0 to 214 ms.
+- AC7 fails before any picture: the jump clip is refused. With a done clip it stays INCONCLUSIVE until TASTE.json
+  records a call.
+- Typecheck: npx tsc -p tests/acceptance/2430/tsconfig.json exits 0.
+
+Run 1: the whole suite, test grant at 09:59:58Z after a 3 s wait, ended 10:02:46Z
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2430 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+ ❯ ac1-placed.test.ts (2 tests | 2 failed) 11918ms
+     × AC1 #2430.cb3e99fc a recorded jump of the 740 × 640 still, asked at scale 0.8 and offset [64, 40] on a 720 px canvas, comes back as 12 frames of 740 × 640 whose first overlaps the still by 0.9 or more with its anchor within 1 px, the jump kept 60 px high 7254ms
+     × AC1 #2430.cb3e99fc planted clip-crops-to-bounds crops each frame to its own opaque bounds, gives frames of another size whose jump stays on the ground, and fails naming the first frame 3535ms
+ ❯ ac2-drifting-ground.test.ts (2 tests | 2 failed) 15809ms
+     × AC2 #2430.2db4f78b a recorded clip whose ground drifts from (255, 0, 255) to (202, 80, 177) over 12 frames keys with no opaque pixel of any frame's ground and passes #125's fringe reading on every frame 9247ms
+     × AC2 #2430.2db4f78b planted clip-keys-asked keys every frame on the asked #ff00ff, leaves a fringe and fails, naming the frame and the share 3236ms
+ ❯ ac3-five-refusals.test.ts (2 tests | 2 failed) 24491ms
+     × AC3 #2430.8a12225b growing to 1.5 times the area is refused clip.area at frame 8, a hand at the border clip.edge at frame 7, a second object clip.extra at frame 6, a first frame in another style clip.first_frame at frame 0, and a loop ending in another pose clip.end at frame 11, none storing a frame 14840ms
+     × AC3 #2430.8a12225b planted clip-readings-skipped, where no reading refuses, takes the failing clips and the criterion catches it 6946ms
+ ❯ ac4-pixel.test.ts (2 tests | 2 failed) 23890ms
+     × AC4 #2430.5790ab30 a recorded clip of a 48 × 64 still enlarged 8 times at offset [168, 40] stores 10 frames of 48 × 64, every pixel exact to the still's palette with alpha 0 or 255, passing pixel.grid 20781ms
+     × AC4 #2430.5790ab30 planted clip-pixel-unread brings the frames back smoothly and fails pixel.grid on a colour off the palette or an alpha other than 0 or 255 2087ms
+ ❯ ac5-sound.test.ts (2 tests | 2 failed) 14656ms
+     × AC5 #2430.643f6a95 a recorded clip with a sound track stores its video alone, no sound anywhere in the evidence store and no output beyond the frames, clip, record and request; every made_by names the clip's hash, and a rerun with the same key calls nothing 9226ms
+     × AC5 #2430.643f6a95 planted clip-keeps-sound stores the provider's file whole, sound included, and the criterion catches it 2999ms
+ ❯ ac6-budgets.test.ts (4 tests | 4 failed) 54510ms
+     × AC6 #2430.45a194d1 keying and registering a 145-frame 720 px clip takes under 60 s from the provider's last byte to deep_job's reply, five runs after a warm-up 17186ms
+     × AC6 #2430.45a194d1 planted clip-key-slow, which waits 0.5 s a frame while keying, reads FAIL against the 60 s budget 6104ms
+     × AC6 #2430.45a194d1 a drawing with no motion reaches its provider within 100 ms of a mesh job's time on the same hub, as at the merge base 26679ms
+     × AC6 #2430.45a194d1 planted drawing-still-slow, which waits 200 ms before a drawing's call when it has no motion, reads FAIL against the 100 ms budget 1304ms
+ ❯ ac7-taste.test.ts (1 test | 1 failed) 14480ms
+     × AC7 #2430.664e4eb9 the check run takes the still and the flipbook played over a light and a dark ground, and the request picture, from the job's own output, and the recorded call on exactly those pictures says the motion looks right; with none the run is INCONCLUSIVE, never PASS 13584ms
+
+ Test Files  7 failed (7)
+      Tests  15 failed (15)
+
+ AC1 main:
+AssertionError: the jump clip:
+  the jump clip of the 740 × 640 still: the provider got 0 POST /v1/draw, not one
+  the jump clip of the 740 × 640 still isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+
+ AC2 main:
+AssertionError: the drifting-ground clip:
+  the clip whose ground drifts from (255, 0, 255) to (202, 80, 177) isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+
+ AC3 main:
+AssertionError: the five failing clips:
+  the clip of a figure that grows to 1.5 times its area isn't refused with clip.area naming frame 8: refused null drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+  the clip of a hand that touches the border isn't refused with clip.edge naming frame 7: refused null drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+  the clip of a second object that appears isn't refused with clip.extra naming frame 6: refused null drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+  the clip of a first frame in another style isn't refused with clip.first_frame naming frame 0: refused null drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+  the clip of a loop that ends in another pose isn't refused with clip.end naming frame 11: refused null drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+
+ AC4 main:
+AssertionError: the pixel clip:
+  the clip of the 48 × 64 pixel still enlarged 8 times isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+
+ AC5 main:
+AssertionError: the clip with sound:
+  the clip with sound isn't done: refused: drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field
+
+ AC6 clip budget:
+AssertionError: the 145-frame clip, take 5, is done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field"}: expected 'refused' to be 'done'
+
+ AC6 no-motion budget (runs at the base):
+AC6 #2430.45a194d1 a drawing with no motion, its time to the provider's call less a mesh job's on the same hub, each run the median of 3 alternated pairs, none counted under 0: five runs 100.699, 30.461, 116.011, 139.722, 3.554 ms against 100 ms, cores idle over each 5.36, 1.88, 2.10, 6.43, 4.28, 1-minute loads 47.7–47.7, 47.7–49.9, 49.9–49.9, 49.9–50.9, 50.9–49.0: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal")
+
+ AC7 main:
+AssertionError: the jump clip is done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field"}: expected 'refused' to be 'done'
+
+ Every planted twin, each with its own name (clip-crops-to-bounds shown):
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=clip-crops-to-bounds:  file://<checkout>/packages/hub/dist/plant.js:186
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+Error: DEEP_HUB_PLANT=clip-crops-to-bounds names no planted program
+    at plantOf (file://<checkout>/packages/hub/dist/plant.js:186:15)
+
+Run 2: ac6-budgets.test.ts alone, after the no-motion limit moved from 100 ms to 150 ms (its two titles changed with
+it), test grant at 10:03:59Z after a 4 s wait, ended 10:04:53Z
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2430 ac6-budgets.test.ts --testTimeout=3600000 --hookTimeout=3600000
+
+ ❯ ac6-budgets.test.ts (4 tests | 4 failed)
+     × AC6 #2430.45a194d1 keying and registering a 145-frame 720 px clip takes under 60 s from the provider's last byte to deep_job's reply, five runs after a warm-up 17758ms
+     × AC6 #2430.45a194d1 planted clip-key-slow, which waits 0.5 s a frame while keying, reads FAIL against the 60 s budget 7340ms
+     × AC6 #2430.45a194d1 a drawing with no motion reaches its provider within 150 ms of a mesh job's time on the same hub, as at the merge base 25757ms
+     × AC6 #2430.45a194d1 planted drawing-still-slow, which waits 200 ms before a drawing's call when it has no motion, reads FAIL against the 150 ms budget 1853ms
+
+ The clip budget and both twins fail as in run 1. The no-motion budget:
+AC6 #2430.45a194d1 a drawing with no motion, its time to the provider's call less a mesh job's on the same hub, each run the median of 3 alternated pairs, none counted under 0: five runs 52.718, 0.000, 0.000, 214.199, 18.892 ms against 150 ms, cores idle over each 1.21, 2.32, 3.75, 0.23, 1.07, 1-minute loads 65.5–67.3, 67.3–67.3, 67.3–64.1, 64.1–62.5, 62.5–62.5: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (… thermal state nominal): run 4 left 0.234 cores idle (234 thousandths), under one core: loaded)

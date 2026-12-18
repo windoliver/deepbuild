@@ -23,21 +23,25 @@ export async function wordsCommand(args: readonly string[]): Promise<number> {
   }
   if (!words?.trim()) { process.stderr.write(`${USAGE}\n`); return 2; }
   if (/^\s*what did you learn this week\??\s*$/i.test(words)) return learned(json);
+  let key: string | undefined;
   const say = async (): Promise<Record<string, unknown>> => {
     const { path: socket, token } = hubControl();
-    const reply = await call(socket, token, 'box.say', { words, files });
+    const reply = await call(socket, token, 'box.say', { words, files, ...(key ? { key } : {}) });
     if ('error' in reply) throw new Refusal(reply.error.remediation);
     return reply.result as Record<string, unknown>;
   };
   try {
     // The same words again only read where their brief is: nothing new is written.
     let r = await say();
+    if (typeof r.key === 'string') key = r.key;
+    const cut = Array.isArray(r.cut) ? r.cut.map(String) : [];
+    if (!json) for (const line of cut) process.stdout.write(`Cut to an excerpt: ${line}.\n`);
     if (r.state === 'working' && !json) process.stdout.write(`Working on it: ${String(r.heading)}. It shows in your list while the research runs.\n`);
     for (const end = Date.now() + WAIT_MS; (r.state === 'working' || r.state === 'applying') && Date.now() < end;) {
       await sleep(EVERY_MS);
       r = await say();
     }
-    if (json) process.stdout.write(`${JSON.stringify(r)}\n`);
+    if (json) process.stdout.write(`${JSON.stringify(cut.length ? { ...r, cut } : r)}\n`);
     else if (typeof r.unread === 'string') process.stdout.write(`${r.unread}\n`);
     else if (r.state === 'needs you') process.stdout.write(`Its card is ready: deep inbox shows it (${String(r.ask)}).\n`);
     else if (r.state === 'running') process.stdout.write(`${String(r.heading)} is made and running, in ${String(r.folder)}.\n`);

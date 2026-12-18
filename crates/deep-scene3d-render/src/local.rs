@@ -55,6 +55,8 @@ pub struct Planted {
     pub filter_in_texels: bool,
     pub sun_acne: bool,
     pub sun_dropped_grazing: bool,
+    pub binds_first_sun: bool,
+    pub swaps_shadow_ids: bool,
     /// #2034: slots fill in the order the scene holds its lights.
     pub tile_arrival_order: bool,
     /// #2034: every shaded light keeps the fixed rule's 2 spots, past them dropped, tiles or not.
@@ -159,7 +161,7 @@ pub fn hash_caster(s: &Solid, h: &mut impl Hasher) {
     }
 }
 
-/// `t` when `s` is a caster whose coverage reads it, or one that sways.
+/// `t` when `s` is a caster whose coverage reads it, or one that sways; a skinned caster's pose.
 pub fn hash_time(s: &Solid, planted: Planted, h: &mut impl Hasher) {
     let moves = |o: &&SolidOp| !planted.ignores_t && crate::op::coverage_moves(o, planted.any_t);
     if let Some(o) = s.op.as_ref().filter(moves) {
@@ -168,6 +170,11 @@ pub fn hash_time(s: &Solid, planted: Planted, h: &mut impl Hasher) {
     // A swaying caster's shape moves with t on the GPU (#2016).
     if let Some(w) = s.sway {
         w.t.to_bits().hash(h);
+    }
+    if let Some(skin) = &s.skin {
+        for v in skin.palette.iter().flatten().flatten() {
+            v.to_bits().hash(h);
+        }
     }
 }
 
@@ -246,7 +253,8 @@ pub fn bytes(scene: &Scene) -> u64 {
         .clone()
         .unwrap_or_else(|| light::policy(&scene.lights, &scene.camera));
     let scores = light::scores(&scene.lights, &scene.camera);
-    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores).kept;
+    let key = scene.sun.as_ref().map(|s| s.id.as_str());
+    let kept = light::shadowed(&scene.lights, &policy, &scene.shadowing, &scores, key).kept;
     let texel = u64::from(FORMAT.block_copy_size(None).unwrap_or(4));
     let local = |&&(i, _): &&(usize, f64)| scene.lights[i].kind != LightKind::Sun;
     // Shadow tiles hold one atlas, whatever they hold (#2034).
@@ -810,5 +818,64 @@ mod tests {
         assert_eq!(runs(&owners, None), vec![0..4]);
         let only = BTreeSet::from(["a".to_string(), "c".into(), "d".into()]);
         assert_eq!(runs(&owners, Some(&only)), vec![0..1, 2..4]);
+    }
+
+    #[test]
+    fn a_skinned_casters_pose_keys_the_shadow_maps_it_casts_into() {
+        use deep_canvas_scene3d::gltf::skinned::Skeleton;
+        use deep_canvas_scene3d::look::Look3;
+        use deep_canvas_scene3d::scene::{evaluate, Labels};
+        use deep_canvas_scene3d::skinning::SolidSkin;
+        use serde_json::json;
+        use std::collections::hash_map::DefaultHasher;
+        let look = Look3::read(&json!({"roles": {"block": "#808080", "ground": "#ffffff"}}))
+            .expect("the look reads");
+        let doc = json!({
+            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [320, 240],
+            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 10], "fov": 40}},
+                "ball": {"id": "ball", "kind": "ball@1", "layer": "main", "name": "B", "order": "a1",
+                    "params": {"radius": 1, "segments": 16, "paint": {"fill": {"role": "block"}}}},
+            }
+        });
+        let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+        let ball = (scene.layers[0].solids.iter())
+            .find(|s| s.id == "ball")
+            .expect("the ball");
+        let skeleton = Arc::new(Skeleton {
+            bones: Vec::new(),
+            parent: Vec::new(),
+            rest: Vec::new(),
+            order: Vec::new(),
+            skins: Vec::new(),
+            skinned: Vec::new(),
+            clips: Vec::new(),
+            boxes: Vec::new(),
+        });
+        let posed = |turn: f64| {
+            let (sin, cos) = turn.sin_cos();
+            let mut s = ball.clone();
+            s.skin = Some(Arc::new(SolidSkin {
+                item: "ball".into(),
+                skeleton: skeleton.clone(),
+                node: 0,
+                primitive: 0,
+                palette: Arc::new(vec![[
+                    [cos, -sin, 0.0, 0.0],
+                    [sin, cos, 0.0, 0.0],
+                    [0.0, 0.0, 1.0, 0.0],
+                ]]),
+                bounds: [[-1.0; 3], [1.0; 3]],
+            }));
+            s
+        };
+        let key = |s: &Solid| {
+            let mut h = DefaultHasher::new();
+            hash_time(s, Planted::default(), &mut h);
+            h.finish()
+        };
+        assert_ne!(key(&posed(0.0)), key(&posed(0.5)));
     }
 }

@@ -248,7 +248,14 @@ fn at(array: &Value, t: i64) -> Option<Vec<Value>> {
 /// `form` with each skin's item drawn at `t`, from the form's `arrays` (baked by [`arrays`]): an
 /// `auto` item built where none is, its transform left out, and its positions written.
 pub fn write(form: &mut Value, t: i64) {
-    let mut writes = Vec::new();
+    let drawn = drawn(form, t);
+    if let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) {
+        items.extend(drawn);
+    }
+}
+
+pub fn drawn(form: &Value, t: i64) -> Map<String, Value> {
+    let mut out = Map::new();
     for a in form
         .get("arrays")
         .and_then(Value::as_object)
@@ -257,33 +264,29 @@ pub fn write(form: &mut Value, t: i64) {
         .map(|(_, a)| a)
     {
         let Some(skin) = a.get("skin") else { continue };
-        if let (Some(item), Some(positions)) = (skin["item"].as_str(), at(a, t)) {
-            writes.push((
-                item.to_string(),
-                skin["as"] == "path",
-                skin["auto"].clone(),
-                positions,
-            ));
-        }
-    }
-    for (id, path, auto, positions) in writes {
-        let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
-            return;
-        };
-        if !auto.is_null() {
-            items.entry(id.clone()).or_insert(auto);
-        }
-        let Some(item) = items.get_mut(&id).and_then(Value::as_object_mut) else {
+        let (Some(id), Some(positions)) = (skin["item"].as_str(), at(a, t)) else {
             continue;
         };
-        item.remove("at");
-        item.remove("parent");
-        if path {
-            if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
+        let own = out.get(id).or_else(|| form.get("items")?.get(id));
+        let Some(mut item) = own
+            .or(Some(&skin["auto"]).filter(|a| !a.is_null()))
+            .cloned()
+        else {
+            continue;
+        };
+        let Some(fields) = item.as_object_mut() else {
+            continue;
+        };
+        fields.remove("at");
+        fields.remove("parent");
+        if skin["as"] == "path" {
+            if let Some(params) = fields.get_mut("params").and_then(Value::as_object_mut) {
                 params.insert("path".into(), Value::Array(positions));
             }
         } else {
-            item.insert("skin".into(), json!({ "positions": positions }));
+            fields.insert("skin".into(), json!({ "positions": positions }));
         }
+        out.insert(id.to_string(), item);
     }
+    out
 }

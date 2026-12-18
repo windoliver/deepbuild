@@ -1,13 +1,13 @@
-//! The build's first-party packs (#416, #981, #953, #980, #1255, #959, #1181, #3604, #925; canvas
+//! The build's first-party packs (#416, #981, #953, #980, #1255, #959, #1181, #3604, #5620, #925; canvas
 //! primitives: Logic: library interfaces): `packs/interfaces-1.0.0` (physics2d.lib@1, fsm@1, nn.mlp@1),
 //! `packs/lanes-1.0.0`, which declares lanes@1 with its reference library,
 //! `packs/modslib-1.0.0`, which declares mods.lib@1 with its reference library mods.tree,
 //! `packs/process-1.0.0`, which declares process@1 with its reference library (#980),
 //! `packs/separation-1.0.0`, which declares separation@1 with its reference library,
-//! `packs/circuit-1.0.0`, which declares circuit@1 with its reference library (#1181),
-//! `packs/circuit-2.0.0`, which declares circuit@2 with its reference library (#3604), `sense-1.0.0`
-//! (sense.lib@1, its reference sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference
-//! nav.astar) and `behave-1.0.0` (#1805), held in the binary so every piece's links resolve.
+//! `packs/circuit-1.0.0`, `circuit-2.0.0` and `circuit-3.0.0`, which declare circuit@1, @2 and @3 with
+//! their reference libraries (#1181, #3604, #5620), `sense-1.0.0` (sense.lib@1, its reference
+//! sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference nav.astar) and `behave-1.0.0` (#1805),
+//! held in the binary so every piece's links resolve.
 
 use std::sync::OnceLock;
 
@@ -173,6 +173,46 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/circuit-3.0.0/pack.json"),
+        &[
+            pack_file!("circuit-3.0.0", "objects/circuit_ref.wasm"),
+            pack_file!("circuit-3.0.0", "objects/no_magnetic.wasm"),
+            pack_file!("circuit-3.0.0", "objects/cold_reset.wasm"),
+            pack_file!("circuit-3.0.0", "objects/one_pole.wasm"),
+            pack_file!("circuit-3.0.0", "objects/both_ways.wasm"),
+            pack_file!("circuit-3.0.0", "objects/primary_current.wasm"),
+            pack_file!("circuit-3.0.0", "objects/late_set.wasm"),
+            pack_file!("circuit-3.0.0", "objects/late_fuse.wasm"),
+            pack_file!("circuit-3.0.0", "objects/instant_volts.wasm"),
+            pack_file!("circuit-3.0.0", "objects/overload.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/overload.json"),
+            pack_file!("circuit-3.0.0", "objects/short.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/short.json"),
+            pack_file!("circuit-3.0.0", "objects/leak.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/leak.json"),
+            pack_file!("circuit-3.0.0", "objects/test_button.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/test_button.json"),
+            pack_file!("circuit-3.0.0", "objects/stair.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/stair.json"),
+            pack_file!("circuit-3.0.0", "objects/doorbell.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/doorbell.json"),
+            pack_file!("circuit-3.0.0", "objects/dimmer.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/dimmer.json"),
+            pack_file!("circuit-3.0.0", "objects/timer.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/timer.json"),
+            pack_file!("circuit-3.0.0", "objects/supply.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/supply.json"),
+            pack_file!("circuit-3.0.0", "objects/fuse.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/fuse.json"),
+            pack_file!("circuit-3.0.0", "objects/lamp_own.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/lamp_own.json"),
+            pack_file!("circuit-3.0.0", "objects/switched.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/switched.json"),
+            pack_file!("circuit-3.0.0", "objects/two_supplies.wasm"),
+            pack_file!("circuit-3.0.0", "fixtures/two_supplies.json"),
+        ],
+    ),
+    (
         include_str!("../../../packs/physics2d-2.0.0/pack.json"),
         &[
             pack_file!("physics2d-2.0.0", "objects/slide.wasm"),
@@ -243,6 +283,27 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("navlib-1.0.0", "data/strip.navg"),
             pack_file!("navlib-1.0.0", "objects/clamp_own.wasm"),
             pack_file!("navlib-1.0.0", "fixtures/clamp_own.json"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/tileslib-1.0.0/pack.json"),
+        &[
+            pack_file!("tileslib-1.0.0", "objects/tiles_masks.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/ignores_diagonals.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/edited_cell_only.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/counter_variants.wasm"),
+            pack_file!("tileslib-1.0.0", "objects/diagonals.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/diagonals.json"),
+            pack_file!("tileslib-1.0.0", "objects/sides.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/sides.json"),
+            pack_file!("tileslib-1.0.0", "objects/corners.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/corners.json"),
+            pack_file!("tileslib-1.0.0", "objects/corners_and_sides.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/corners_and_sides.json"),
+            pack_file!("tileslib-1.0.0", "objects/edges_6.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/edges_6.json"),
+            pack_file!("tileslib-1.0.0", "objects/own.wasm"),
+            pack_file!("tileslib-1.0.0", "fixtures/own.json"),
         ],
     ),
     (
@@ -399,6 +460,42 @@ pub fn interfaces() -> Vec<(String, String, Value)> {
         .collect()
 }
 
+pub fn recorded_check(pack: &Value, held: &Map<String, Value>) -> Option<Value> {
+    let same = |p: &Value| {
+        ["name", "version", "origin", "libs", "interfaces"]
+            .iter()
+            .all(|k| p[*k] == pack[*k])
+    };
+    if pack["programs"].as_object().is_some_and(|p| !p.is_empty()) {
+        return None;
+    }
+    let at = packs().iter().position(same)?;
+    let own = PACKS[at]
+        .1
+        .iter()
+        .map(|(_, b)| deep_canvas_sandbox::rewrite::hash(b));
+    if own.clone().any(|sha| !held.contains_key(&sha))
+        || held.iter().any(|(sha, b)| assets().get(sha) != Some(b))
+    {
+        return None;
+    }
+    let recorded: Value = serde_json::from_str(JUDGED).ok()?;
+    let judged = recorded.get(format!(
+        "{}@{}",
+        pack["name"].as_str()?,
+        pack["version"].as_str()?
+    ))?;
+    let interfaces = parsed()[at]
+        .interfaces
+        .values()
+        .map(|i| {
+            Some(json!({"name": i.name, "label": i.label, "digest": i.digest,
+                        "judged": judged.get(&i.label)?}))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!({"ok": true, "interfaces": interfaces}))
+}
+
 pub fn judged_now() -> Value {
     let mut out = Map::new();
     for p in packs() {
@@ -460,6 +557,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_first_party_pack_takes_its_recorded_check_only_with_its_own_bytes() {
+        let pack = super::packs()
+            .iter()
+            .find(|p| p["name"] == "behave")
+            .unwrap();
+        let held = super::assets().clone();
+        let checked = super::recorded_check(pack, &held).expect("behave@1.0.0's recorded check");
+        let labels: Vec<&str> = (checked["interfaces"].as_array().unwrap().iter())
+            .map(|i| i["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["bt@1", "perceive.lib@1"]);
+        assert!(checked["interfaces"][0]["judged"]
+            .as_array()
+            .is_some_and(|j| j.len() == 3));
+        let mut changed = held.clone();
+        let sha = pack["libs"]["behave.tree@1.0.0"]["asset"].as_str().unwrap();
+        changed.insert(sha.into(), serde_json::json!("AAAA"));
+        assert_eq!(super::recorded_check(pack, &changed), None);
+        let mut missing = held.clone();
+        missing.remove(sha);
+        assert_eq!(super::recorded_check(pack, &missing), None);
+        let mut other = pack.clone();
+        other["libs"]["behave.tree@1.0.0"]["exports"] = serde_json::json!(["bt_init"]);
+        assert_eq!(super::recorded_check(&other, &held), None);
+        let mut programmed = pack.clone();
+        programmed["programs"] = serde_json::json!({"step": {"asset": sha, "fixtures": [sha]}});
+        assert_eq!(super::recorded_check(&programmed, &held), None);
     }
 
     /// Each asset a first-party pack's manifest lists is held here, at its sha256, and nothing else is.

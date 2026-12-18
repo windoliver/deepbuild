@@ -90,6 +90,7 @@ pub enum Restore {
     NoBreakCount,
     /// #2310: the whole world but its articulated joints' coordinates, which stay as built.
     NoCoordinates,
+    NoCouplings,
 }
 
 impl Rapier {
@@ -125,6 +126,13 @@ impl Rapier {
                 let (fresh, _): (PhysicsWorld, _) =
                     crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 self.world.multibody_joints = fresh.multibody_joints;
+            }
+            Restore::NoCouplings => {
+                for (_, h, _) in &self.links {
+                    if let Some((mb, _)) = self.world.multibody_joints.get_mut(*h) {
+                        mb.clear_dof_couplings();
+                    }
+                }
             }
         }
     }

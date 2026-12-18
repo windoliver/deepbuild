@@ -1,0 +1,35 @@
+{
+  "name": "scene_m",
+  "version": "1.1.0",
+  "license": "Apache-2.0",
+  "description": "Box meshes and point and spot lights in metres with +Y up (#433, #2054). Light output is measured in whole-sphere lumens. Light range is measured in metres. Unsupported inputs are refused.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "scene3d": ">=0.0.0"
+    }
+  },
+  "census": "census.json",
+  "recipes": {
+    "scene_m.mesh_instance_3d@1": "mesh_instance_3d@1.json",
+    "scene_m.omni_light_3d@1": "omni_light_3d@1.json",
+    "scene_m.spot_light_3d@1": "spot_light_3d@1.json"
+  },
+  "aliases": {
+    "MeshInstance3D": {
+      "target": "scene_m.mesh_instance_3d@1",
+      "conversion": "BoxMesh to slab@1; rotation YXZ radians through the matrix to ours",
+      "renamed_from": "MeshInstance"
+    },
+    "OmniLight3D": {
+      "target": "scene_m.omni_light_3d@1",
+      "conversion": "light_intensity_lumens kept; omni_range in m onto range, 5 m unwritten as the engine's; omni_attenuation 2 only (the inverse square), unwritten 2: the engine's default of 1 is not drawn",
+      "renamed_from": "OmniLight"
+    },
+    "SpotLight3D": {
+      "target": "scene_m.spot_light_3d@1",
+      "conversion": "light_intensity_lumens kept (the engine's spot counts the whole sphere, as ours); spot_angle the outer half angle; spot_range in m onto range, 5 m unwritten as the engine's; spot_attenuation 2 only (the inverse square), unwritten 2: the engine's default of 1 is not drawn",
+      "renamed_from": "SpotLight"
+    }
+  }
+}

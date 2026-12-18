@@ -162,7 +162,7 @@ pub(crate) fn bound_values(
                     &format!("bound-{}-{index}-value", surface.name()),
                     text::Label {
                         bound: true,
-                        ..text::Label::new(said)
+                        ..text::body(said)
                     },
                     chrome.ink_primary,
                     None,
@@ -273,6 +273,14 @@ pub(crate) fn fitted(window: &Window, title: &str, room: Pixels, weight: FontWei
 /// A title drawn in its slot on one line (#1808), as `cut` fits it, so it never draws under the slot to its right.
 /// Before the list's width is known it's cut where the text system cuts it.
 fn fit<E: Styled + ParentElement>(slot: E, title: String, cut: Option<String>) -> E {
+    if crate::plain::planted("row-title-selects") {
+        let drawn = cut.unwrap_or(title);
+        return slot.child(crate::select::Outlined::new(
+            "row-title",
+            drawn,
+            transparent_black(),
+        ));
+    }
     match cut {
         Some(cut) => slot.overflow_hidden().whitespace_nowrap().child(cut),
         None => slot.truncate().child(title),
@@ -371,6 +379,9 @@ fn problem_of(session: &str) -> Option<String> {
         Some(match table.failure(session) {
             Some(failure) if crate::plain::planted("page-shows-trace") => {
                 format!("{problem}\n{failure}")
+            }
+            Some(_) if crate::plain::planted("page-line-attempt") => {
+                format!("{problem} {}", crate::plain::PLANTED_ATTEMPT_LINE)
             }
             _ => problem,
         })
@@ -532,6 +543,10 @@ impl RowDrawn {
             .then(|| line.clone().unwrap_or_default());
         let tall = if crate::plain::planted("row-24") {
             s.space(4)
+        } else if crate::plain::planted("row-height-outside-roles")
+            && row.id.starts_with("session:")
+        {
+            px(32.) // size-literal-exception: #1651's planted wrong program, in an env-plants build only; review 2027-06-30
         } else if second.is_some() {
             s.space(5) * 2.
         } else {
@@ -542,9 +557,6 @@ impl RowDrawn {
         } else {
             FontWeight::NORMAL
         };
-        // A title that runs right to left from its first strong character reads from its slot's right, beside the
-        // state word; the slots keep their sides (#1808).
-        let rtl = deep_text::shape::rtl(title.as_str());
         // Once the list's width is known, the title's room is what the row's other slots leave it (#1808). Beside a long
         // state word at the list's narrowest a session row's time leaves what's drawn, its slot kept in the tree with no
         // width, so the title keeps at least 12 characters. An ask row's time is when its recommended answer applies, so
@@ -559,16 +571,52 @@ impl RowDrawn {
             .as_ref()
             .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
         let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
+        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        // #1808's planted rows: a title drawn whole over the slots to its right, and one cut at 8 characters whatever
+        // room it has.
+        let under = crate::plain::planted("title-under-word");
+        let eight = crate::plain::planted("title-shows-8");
+        let title = match (&row.topic, shape.width) {
+            (Some(topic), Some(width))
+                if ask
+                    && !under
+                    && !eight
+                    && title == row.title
+                    && fitted(
+                        window,
+                        &title,
+                        (width - fixed - time_slot(&time)).floor(),
+                        weight,
+                    ) != title =>
+            {
+                topic.clone()
+            }
+            _ => title,
+        };
+        // A title that runs right to left from its first strong character reads from its slot's right, beside the
+        // state word; the slots keep their sides (#1808).
+        let rtl = deep_text::shape::rtl(title.as_str());
         let mut least: String = title.chars().take(TITLE_LEAST).collect();
         if title.chars().count() > TITLE_LEAST {
             least.push('…');
         }
-        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
         let applies = time.clone();
         let time = match (row.time, shape.width) {
-            (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {
-                (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
-            }),
+            (Some(crate::list::Time::At(at)), Some(width)) if ask => {
+                let time = applies_in(at, now, |time| {
+                    (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
+                });
+                let room = (width - fixed - time_slot(&time)).floor();
+                match states::day_if_later(at, now) {
+                    Some(day)
+                        if !fitted(window, &title, room, weight)
+                            .starts_with(title.split(' ').next().unwrap_or_default()) =>
+                    {
+                        day
+                    }
+                    _ => time,
+                }
+            }
             _ => time,
         };
         let roomy = shape.width.map(|width| {
@@ -582,10 +630,6 @@ impl RowDrawn {
             )
         });
         let timed = roomy.is_none_or(|(timed, _)| timed);
-        // #1808's planted rows: a title drawn whole over the slots to its right, and one cut at 8 characters whatever
-        // room it has.
-        let under = crate::plain::planted("title-under-word");
-        let eight = crate::plain::planted("title-shows-8");
         let twin = twin.filter(|_| !eight);
         let cut = if eight {
             let mut eight: String = title.chars().take(8).collect();
@@ -1122,6 +1166,15 @@ pub(crate) fn page_title(
 
 fn planted_lines(chrome: &chrome::Chrome) -> Vec<ObservedElement<Stateful<Div>>> {
     let mut lines = Vec::new();
+    if crate::plain::planted("fixed-width-label") {
+        let word = "needs you"; // copy-exception: #1651's planted wrong program
+        let fixed = px(64.); // size-literal-exception: #1651's planted wrong program, in an env-plants build only; review 2027-06-30
+        lines.push(
+            crate::views::label("planted-fixed-label", word)
+                .w(fixed)
+                .flex_none(),
+        );
+    }
     if crate::plain::planted("quiet-subtitle") {
         lines.push(
             // copy-exception: #1464's planted wrong program
@@ -1260,6 +1313,18 @@ mod tests {
             applies_in(now + 60_000, now, |_| false),
             states::moment(now + 60_000, now)
         );
+    }
+
+    #[test]
+    fn a_time_two_days_off_or_more_has_a_day_alone_that_its_whole_time_starts_with() {
+        let now = 1_799_993_000_000;
+        let in_three_days = now + 3 * 24 * 3_600_000;
+        let day = states::day_if_later(in_three_days, now).unwrap();
+        let whole = states::moment(in_three_days, now);
+        assert!(!day.is_empty() && day.len() < whole.len() && whole.starts_with(&day));
+        assert_eq!(states::day_if_later(now + 24 * 3_600_000, now), None);
+        assert_eq!(states::day_if_later(now + 60_000, now), None);
+        assert_eq!(states::day_if_later(now - 3 * 24 * 3_600_000, now), None);
     }
 
     #[test]

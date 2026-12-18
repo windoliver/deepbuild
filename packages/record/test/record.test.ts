@@ -9,26 +9,11 @@ import type { JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { openRecord, openRecordReader, readSince, testStorage, writerGeneration } from '../src/index.js';
 import type { Connection, EventInput, RecordStore } from '../src/index.js';
+import { core, data, event, hook, seqAt, T0, ulidAt } from './events.js';
 
-const T0 = 1_760_013_451_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-let counter = 0n;
-function ulidAt(ms: number): string {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
-const seqAt = (ms: number): string => `${BigInt(ms) * 1_000_000n}`;
-const hook = (session: string): Connection => ({ writer: 'hook', actor: 'you', scope: 'you', session });
-const data = (kind: string, index = 0): JsonValue => (fixtures(`${kind}@1`)[index] as { data: JsonValue }).data;
-const event = (kind: string, at: number, seq: string | undefined, patch: Record<string, JsonValue> = {}, index = 0): EventInput => ({
-  v: 1, id: ulidAt(at), kind, ts: at, ...(seq === undefined ? {} : { seq }), data: { ...(data(kind, index) as Record<string, JsonValue>), ...patch },
-});
 const fx = (kind: string): Record<string, JsonValue> => fixtures(`${kind}@1`)[0] as Record<string, JsonValue>;
 const app = (session: string): Connection => ({ writer: 'app', actor: 'you', scope: 'you', session });
 const mcp = (session: string): Connection => ({ writer: 'mcp:claude', actor: 'agent', scope: 'you', session });
-const core = (session: string): Connection => ({ writer: 'core', actor: 'you', scope: 'you', session });
 
 const open: RecordStore[] = [];
 const roots: string[] = [];

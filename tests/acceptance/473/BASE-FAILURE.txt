@@ -1,0 +1,57 @@
+# #473 acceptance suite at the base, 850a2d2bf1 (Merge pull request #5343), before any implementation.
+#
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 CARGO_TARGET_DIR=<scratchpad>/blind-473/target \
+#   node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/473 \
+#     --no-file-parallelism --testTimeout=1800000 --hookTimeout=3600000
+#
+# A test grant came at once. Exit 1: 3 tests, 3 failed, each for the expected reason, the G-code import tool doesn't
+# exist at the base. ac2-taste.test.ts runs the tool before it builds deep-gpu, so no cargo build ran.
+
+ RUN  v5.0.5 tests/acceptance/473
+
+ ❯ ac2-taste.test.ts (1 test | 1 failed) 8ms
+   ❯ AC2 #473.1e7080f5 the screenshots and the one taste call on them (1)
+     × AC2 #473.1e7080f5 the run draws the two-square toolpath's and the quarter arc's mark.line fragments from the renderer's own final target, and the owner's recorded call on exactly those says they look right 6ms
+ ❯ ac1-toolpath.test.ts (2 tests | 2 failed) 8ms
+   ❯ AC1 #473.edecca81 G-code imports as a toolpath table (2)
+     × AC1 #473.edecca81 the two-square millimetre G-code imports to 8 extrude rows, two 0.02 m squares at 0.0002 m and 0.0004 m along +Y, and a last 0.0127 m rapid along x, and the readers that ignore G92 and G20 fail naming their lines 6ms
+     × AC1 #473.edecca81 a quarter arc G2 of radius 10 mm flattens to 90 chords whose ends lie on its circle within 1e-9 m, and the same arc after G18 is refused naming its line 1ms
+
+ FAIL  ac1-toolpath.test.ts > … the two-square millimetre G-code imports to 8 extrude rows, …
+AssertionError: the G-code import tool's entry packages/jobs/import/gcode/gcode.mjs exists: expected false to be true // Object.is equality
+ ❯ runGcodeTool helpers.ts:106:78
+ ❯ twoSquareFailures ac1-toolpath.test.ts:8:92
+ ❯ ac1-toolpath.test.ts:12:10
+
+ FAIL  ac1-toolpath.test.ts > … a quarter arc G2 of radius 10 mm flattens to 90 chords …
+AssertionError: the G-code import tool's entry packages/jobs/import/gcode/gcode.mjs exists: expected false to be true // Object.is equality
+ ❯ runGcodeTool helpers.ts:106:78
+ ❯ ac1-toolpath.test.ts:18:33
+
+ FAIL  ac2-taste.test.ts > … the run draws the two-square toolpath's and the quarter arc's mark.line fragments …
+AssertionError: the G-code import tool's entry packages/jobs/import/gcode/gcode.mjs exists: expected false to be true // Object.is equality
+ ❯ runGcodeTool helpers.ts:106:78
+ ❯ ac2-taste.test.ts:20:28
+
+ Test Files  2 failed (2)
+      Tests  3 failed (3)
+
+# The planted names are unknown at the base:
+#
+#   git grep -n "DEEP_473_PLANT\|gcode_ignores_g92\|gcode_ignores_g20" 850a2d2bf1 -- .   → no match (exit 1)
+#   git ls-tree 850a2d2bf1 packages/jobs/import/   → README.md deepbuild.json fixtures index.ts nrrd table tilemap tool
+#                                                    urdf vdb (no gcode folder)
+#
+# The tests' own logic, checked without an implementation of #473: this job wrote a throwaway G-code reader in its
+# scratchpad (never committed), at packages/jobs/import/gcode/gcode.mjs of a scratch copy holding helpers.ts and
+# ac1-toolpath.test.ts, with DEEP_473_PLANT's two names, and ran that copy once under the throttle: 1 file, 2 tests
+# passed, so a reader of the surfaces in the README passes AC1, and each planted reader fails naming its line
+# (gcode_ignores_g92: line 11 and 7 extrude rows; gcode_ignores_g20: line 17 and 0.0005), and the G18 arc's refusal names
+# line 5.
+#
+# Not run: the GPU half of ac2-taste.test.ts (the deep-gpu build and the two view3d draws). Its scene document and look
+# follow the shape #479's taste test drew with (tests/acceptance/479/helpers.ts sessionDoc and look), with a
+# mark.line@1 in segments mode in place of the volume, as tests/acceptance/378's documents draw one; that the camera
+# frames each toolpath was worked out by hand, not seen.
+#
+# tsc: node node_modules/typescript/bin/tsc -p tests/acceptance/473/tsconfig.json exit 0.

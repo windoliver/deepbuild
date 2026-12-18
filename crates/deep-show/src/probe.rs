@@ -78,9 +78,9 @@ pub fn draws_3d(doc: &Value) -> bool {
 }
 
 /// The reply to a revision that can't be drawn as it says: what it names, and that as an issue.
-fn undrawn(u: &crate::snapshot::Unfit) -> Value {
-    json!({"code": u.code, "path": u.path, "outcome": "not_presented", "reason": u.code,
-           "snapshots": [], "issues": [crate::snapshot::issue(u)]})
+fn undrawn(issue: Value) -> Value {
+    json!({"code": issue["code"], "path": issue["path"], "outcome": "not_presented",
+           "reason": issue["code"], "snapshots": [], "issues": [issue]})
 }
 
 impl Hub<'_> {
@@ -117,6 +117,9 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         probes: &Probes,
     ) -> Value {
+        if let Some(issue) = self.unresolved_look(shown) {
+            return undrawn(issue.to_json());
+        }
         if !probes.views.is_empty() {
             // A sheet of views draws through its own cameras: a camera or probes beside it ask
             // about one frame it doesn't draw.
@@ -126,7 +129,9 @@ impl Hub<'_> {
             return self.view_sheet(rev, shown, t, size, &probes.views);
         }
         // Its recipe instances as their derived items, which its probes' hits name (#306).
-        let mut doc = self.expanded3d(shown).unwrap_or_else(|| shown.clone());
+        let mut doc = self
+            .expanded3d(shown)
+            .map_or(std::borrow::Cow::Borrowed(shown), std::borrow::Cow::Owned);
         if let Some(cam) = &probes.camera {
             let kind = doc
                 .get("items")
@@ -135,7 +140,11 @@ impl Hub<'_> {
             if kind != Some(&json!("camera@1")) {
                 return json!({"code": "ref_unresolved", "path": "camera"});
             }
-            doc["camera"] = json!(cam);
+            let posed = doc.to_mut();
+            posed["camera"] = json!(cam);
+            if let Some(shots) = posed.get_mut("shots").and_then(Value::as_object_mut) {
+                shots.retain(|_, s| s.get("camera").and_then(Value::as_str) == Some(cam));
+            }
         }
         let size = size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
@@ -156,7 +165,7 @@ impl Hub<'_> {
         // their rows in that table.
         let (mut rgba, mut shown, scene) = match self.shown3d(&doc, t, size) {
             Ok(s) => s,
-            Err(u) => return undrawn(&u),
+            Err(u) => return undrawn(crate::snapshot::issue(&u)),
         };
         let finite = match self.take_settled() {
             Some(Err(issue)) => {
@@ -169,7 +178,8 @@ impl Hub<'_> {
             None => None,
         };
         match self.items2d(&doc, t) {
-            Ok(Some(d)) => {
+            Ok(Some(mut d)) => {
+                crate::over3d::unpin(Some(&mut d), &doc);
                 let over = self.renderer.raster(&d, size, None);
                 crate::snapshot::over(&mut rgba, &over);
                 shown.over(d.boxes(), d.scale(size), size);
@@ -177,7 +187,11 @@ impl Hub<'_> {
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let light = self.light3d(&doc, t);
+        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
+            return json!({"code": u.code, "path": u.path});
+        }
+        let light = self.light3d(&doc, t, Some(size));
         let blank = crate::snapshot::blank(&rgba);
         let png = crate::snapshot::png(rgba, size);
         let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
@@ -271,7 +285,7 @@ impl Hub<'_> {
         // The scene's world bounds, from what it draws through its own camera.
         let scene = match self.evaluate3d(shown, t, size) {
             Ok(f) => f.staged.scene,
-            Err(u) => return undrawn(&u),
+            Err(u) => return undrawn(crate::snapshot::issue(&u)),
         };
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in scene

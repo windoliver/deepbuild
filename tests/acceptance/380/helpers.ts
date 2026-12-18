@@ -511,19 +511,19 @@ export const TOLERANCE10 = {
   reason: 'one 10-bit code per channel on 99.9% of pixels (the issue); no pixel past one 8-bit code (4 codes), and no 16 × 16 window with more than 8 pixels off, so a wrong small feature can\'t hide inside the 0.1%',
 } as const;
 /** GPU against CPU in 10-bit codes per channel; each problem names the operator. */
-export function code10Problems(gpu: F32, cpu: F32, encoding: 'linear' | 'display', operator: string): { problems: string[]; off: number; worst: number } {
+export function code10Problems(gpu: F32, cpu: F32, encoding: 'linear' | 'display', operator: string, tied: F32[] = []): { problems: string[]; off: number; worst: number } {
   const { width: w, height: h } = gpu;
+  const apart = (i: number, other: F32): number => Math.max(...[0, 1, 2, 3].map((c) => {
+    const as = c === 3 ? 'display' : encoding;
+    return Math.abs(code10(gpu.rgba[i * 4 + c]!, as) - code10(other.rgba[i * 4 + c]!, as));
+  }));
   const off = new Uint8Array(w * h);
   let count = 0; let worst = 0; let first = ''; let firstPast = '';
   for (let i = 0; i < w * h; i++) {
-    let d = 0;
-    for (let c = 0; c < 4; c++) {
-      const g = code10(gpu.rgba[i * 4 + c]!, c === 3 ? 'display' : encoding); const r = code10(cpu.rgba[i * 4 + c]!, c === 3 ? 'display' : encoding);
-      d = Math.max(d, Math.abs(g - r));
-    }
+    const d = apart(i, cpu);
     worst = Math.max(worst, d);
     if (d > TOLERANCE10.within) { off[i] = 1; count++; if (!first) first = `(${i % w}, ${Math.floor(i / w)}) by ${d} codes`; }
-    if (d > TOLERANCE10.ceiling && !firstPast) firstPast = `(${i % w}, ${Math.floor(i / w)}) by ${d} codes`;
+    if (d > TOLERANCE10.ceiling && !firstPast && !tied.some((other) => apart(i, other) <= TOLERANCE10.within)) firstPast = `(${i % w}, ${Math.floor(i / w)}) by ${d} codes`;
   }
   const problems: string[] = [];
   const allowed = Math.floor((1 - TOLERANCE10.share) * w * h);
@@ -536,6 +536,25 @@ export function code10Problems(gpu: F32, cpu: F32, encoding: 'linear' | 'display
     if (n > TOLERANCE10.window.off) { problems.push(`operator ${operator}: the ${s} × ${s} window at (${x0}, ${y0}) holds ${n} pixels off (at most ${TOLERANCE10.window.off})`); break outer; }
   }
   return { problems, off: count, worst };
+}
+export const SHADOW_TIE = {
+  operator: 'shadow.resolve@1', sunTurnedDeg: 1e-4,
+  reason: 'the owner, 2026-12-14: the shadow pass may differ from its CPU reference by one shadow sample at a tied pixel; a pixel is tied where the reference itself draws the GPU\'s value with the sun turned this far either way',
+} as const;
+export function tiedReferences(bin: string, out: string, call: JsonObject, encoding: 'linear' | 'display'): F32[] {
+  const operator = str(call['operator'], 'the reference call: operator');
+  if (operator !== SHADOW_TIE.operator) return [];
+  const turned = [SHADOW_TIE.sunTurnedDeg, -SHADOW_TIE.sunTurnedDeg].map((by, i): JsonObject => {
+    const doc = obj(JSON.parse(readFileSync(str(call['doc'], `${operator}: doc`), 'utf8')) as JsonValue, `${operator}: its document`);
+    const at = obj(obj(obj(doc['items'], `${operator}: items`)['sun'], `${operator}: the sun`)['at'], `${operator}: the sun's at`);
+    const [x, y, z] = arr(at['rot'], `${operator}: the sun's rot`) as V3;
+    at['rot'] = [x, y + by, z];
+    return { ...call, doc: writeJson(out, `sun-turned-${i}.json`, doc) };
+  });
+  return run(bin, out, turned).map((reply) => {
+    expect(answered(reply, `the reference call for ${operator} with the sun turned`)['encoding']).toBe(encoding);
+    return readF32(out, str(reply['cpu'], `${operator}: cpu`), call['size'] as [number, number], `${operator}: its reference with the sun turned`);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -1,12 +1,13 @@
 import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced.js';
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
-import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort } from './hub-ports.js';
+import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort, SessionMemoryPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { constants, existsSync, realpathSync } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
 
-import { Numbers } from './numbers.js';
+import type { NumbersReads } from './numbers-port.js';
 
-import { isAbsolute } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 
 import { AskRefused, duration, HOLD_CHANGE, type Asks } from '@deepbuild/asks';
 
@@ -51,11 +52,12 @@ import { showCall } from './canvas.js';
 
 import { Replicas } from './drive.js';
 
-import { refuse, Refused, refusal, ulid, type CoreOptions, type Refusal } from './wire.js';
+import { MAX_LINE, refuse, Refused, refusal, ulid, type CoreOptions, type Refusal } from './wire.js';
 import type { CallContext, Stamp } from './session-types.js';
 import { HubCanvas } from './hub-canvas.js';
 import { docCommand, docSpec } from './doc-checks.js';
-import { checksIn } from './spec-entries.js';
+import type { CheckSpec } from '@deepbuild/conformance';
+import { checksIn, isPlaytest, kindChecksIn, kindCommand, type Counts } from './spec-entries.js';
 import { approvedSpec } from './approved-spec.js';
 import { headOf, uncommittedIn } from './session-facts.js';
 import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
@@ -65,6 +67,7 @@ import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
 const NOT_READY_RETRY_MS = 250;
+const INSTRUCTION_FILE = /^(?!(?:.*\/)?\.\.?(?:\/|$))((?:[\w.-]+\/)*(?:CLAUDE|AGENTS)\.md)(?=$|[\s:(])/;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
@@ -95,7 +98,7 @@ interface McpOperationsOptions {
     readonly extensions: ExtensionHost | undefined;
     readonly holds: Holds;
     readonly record: RecordStore;
-    readonly numbers: Numbers;
+    readonly numbers: NumbersReads;
     readonly root: Root;
     readonly asks: Asks;
     readonly now: () => number;
@@ -105,8 +108,9 @@ interface McpOperationsOptions {
     readonly checkouts: Checkouts;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
+  memory: () => Pick<SessionMemoryPort, "replayAddition">;
   state: () => Pick<SessionStatePort, "live" | "rows" | "sessions" | "sessionPeople" | "sessionMachines" | "seenBy">;
-  judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved">;
+  judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved" | "ranFor">;
   delivery: () => Pick<AnswerDeliveryPort, "askWaits" | "deliver" | "routes" | "settling" | "answers" | "binds">;
   events: Pick<HubEvents, "connection" | "appendReading" | "append">;
 kernel: Pick<HubRuntime, "blocked" | "stopping">;
@@ -233,7 +237,8 @@ export class McpOperations {
         case 'call_action': return await this.callPluginAction(session!, args);
         case 'deep_show': {
           const minted = args.doc === null ? ulid(this.options.services.now()) : undefined;
-          const call = showCall(minted ? { ...args, doc: minted } : args);
+          const given = typeof args.file === 'string' ? { ...args, document: await this.documentInFile(session, args) } : args;
+          const call = showCall(minted ? { ...given, doc: minted } : given);
           // Asked once: a draw or patch asked again would make a second revision, and even a read records the one it shows.
           const shown = asAnswered(await this.fit(limit, false, (room) => canvas.show(session ? { session } : { session: null }, room === undefined ? call : { ...call, room })));
           return minted ? { doc: minted, ...shown } : shown;
@@ -383,6 +388,34 @@ export class McpOperations {
     }
     this.stamps.splice(this.stamps.indexOf(bound), 1);
     return bound.session;
+  }
+
+  private async documentInFile(session: string | undefined, args: Obj): Promise<unknown> {
+    const sent = String(args.file);
+    const beside = ['document', 'patch'].find((field) => (args[field] ?? null) !== null);
+    if (beside) throw refuse('unlisted_field', `/params/arguments/${beside}`, `Leave out ${beside}: file holds the whole revision.`, beside);
+    if (!session) throw refuse('unbound', '/params/arguments/file', 'This deep_show binds to no session, so there is no working folder to read file from.', sent);
+    const missing = () => refuse('not_found', '/params/arguments/file', `No regular file ${sent} in this session's working folder; name a file inside it.`, sent);
+    const cwd = this.options.state().sessions.get(session)?.cwd;
+    const folder = cwd ? await realpath(cwd).catch(() => '') : '';
+    if (!folder) throw missing();
+    const path = await realpath(resolve(folder, sent)).catch(() => '');
+    if (!path || !isUnder(path, folder)) throw missing();
+    let text: string;
+    try {
+      const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) throw missing();
+        if (stat.size > MAX_LINE) throw refuse('too_large', '/params/arguments/file', `${sent} holds ${stat.size} bytes; a revision takes at most ${MAX_LINE}.`, sent);
+        text = await handle.readFile('utf8');
+      } finally { await handle.close(); }
+    } catch (error) { throw error instanceof Refused ? error : missing(); }
+    const notObject = () => refuse('type', '/params/arguments/file', `${sent} holds no JSON object; name a file that holds one JSON object's text.`, sent);
+    let document: unknown;
+    try { document = JSON.parse(text); } catch { throw notObject(); }
+    if (!isObj(document)) throw notObject();
+    return document;
   }
 
   /** The connection a session's deep mcp writes through: writer mcp:<session>, from the binding, never the call. */
@@ -588,7 +621,10 @@ export class McpOperations {
   }
 
   private checkNames(worktree: string): string[] {
-    return [...this.checksOf(worktree).keys(), ...this.options.services.canvasSide.docChecksOf(worktree).keys()];
+    return [...this.checksOf(worktree).keys(), ...this.options.services.canvasSide.docChecksOf(worktree).keys(), ...this.playtestsOf(worktree).keys()];
+  }
+  private playtestsOf(worktree: string): Map<string, CheckSpec & Counts> {
+    return new Map([...kindChecksIn(this.options.doneSpec(worktree))].flatMap(([name, spec]) => (isPlaytest(spec) ? [[name, spec] as const] : [])));
   }
 
   private shownArgs(args: Obj, scrub: (text: string) => string): Obj {
@@ -776,7 +812,14 @@ export class McpOperations {
     const cited = (args.evidence as { at: string; quote: string }[] | null) ?? [];
     if (HOLD_CHANGE.test(`${target}\n${change}`)) return this.refuseHoldChange(session, target, change);
     if (WIKI_CLAIM.test(target) || this.options.settings.plant === 'learns-rules-unasked') return this.proposeToWiki(session, target, change, cited);
-    return this.raiseProposal(session, cwd, target, change, cited);
+    const raised = await this.raiseProposal(session, cwd, target, change, cited);
+    const file = INSTRUCTION_FILE.exec(target)?.[1];
+    if (file && cwd && isAbsolute(cwd)) {
+      const started = Date.parse(this.options.state().sessions.get(session)?.start ?? '');
+      void this.options.memory().replayAddition(String(raised.proposal), cwd, file, change, Number.isFinite(started) ? started : this.options.services.now())
+        .catch((error: unknown) => process.stderr.write(`deep hub: ${String(raised.proposal)} was not replayed: ${error instanceof Error ? error.message : String(error)}\n`));
+    }
+    return raised;
   }
 
   private async refuseHoldChange(session: string, target: string, change: string): Promise<Obj> {
@@ -916,6 +959,9 @@ export class McpOperations {
     }
     const settled = await Promise.allSettled(wanted.map((name) => this.runOne(session, cwd, name, claim)));
     if (!settled.some((s) => s.status === 'fulfilled')) throw (settled[0] as PromiseRejectedResult).reason;
+    const ran = settled.flatMap((s) => (s.status === 'fulfilled' && typeof s.value.run === 'string' ? [s.value.run] : []));
+    void Promise.all(ran.map((run) => this.options.services.runs.ended(run))).then(() => this.options.judging().ranFor(session, `claim:${claim.id}`))
+      .catch((error: unknown) => process.stderr.write(`deep hub: claim:${claim.id} wasn't judged after its runs: ${error instanceof Error ? error.message : String(error)}\n`));
     const results = settled.map((s, i) => s.status === 'fulfilled'
       ? { check: s.value.check, run: s.value.run, outcome: s.value.outcome, tests_run: s.value.tests_run, failures: s.value.failures, evidence_hash: s.value.evidence }
       : { check: wanted[i]!, run: null, outcome: 'unrun', tests_run: null, failures: null, evidence_hash: [], remediation: this.forAgent(s.reason, 'deep_run').refusal.remediation });
@@ -928,7 +974,7 @@ export class McpOperations {
   }
 
   private deadlineOf(cwd: string, name: string): number | undefined {
-    const check = this.checksOf(cwd).get(name);
+    const check: Counts | undefined = this.checksOf(cwd).get(name) ?? this.playtestsOf(cwd).get(name);
     // A deadline the hub can't read is refused before the run starts, never taken as none (#822).
     const deadline = check?.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
     if (check?.deadline !== undefined && !deadline) {
@@ -942,17 +988,18 @@ export class McpOperations {
     const args = { check: name };
     const check = this.checksOf(cwd).get(name);
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
+    const playtest = this.playtestsOf(cwd).get(name);
     const deadline = this.deadlineOf(cwd, name);
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942), and a call for a check and claim whose start still waits, as on its grant, joins that start (#5145).
     const at = doc && await this.options.services.canvasSide.docRevision(doc.doc);
     let run: unknown;
     if (doc) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', docCommand(doc, at)], command: docCommand(doc, at), spec: docSpec(doc, at) as unknown as Obj, cwd }));
-    else if (check!.host !== undefined) {
+    else if (check?.host !== undefined) {
       const key = `claim:${claim.id}|${name}`;
       let starting = this.hostStarts.get(key);
       if (!starting) {
-        starting = this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check!.run], host: check!.host, ...(check!.changes !== undefined ? { changes: check!.changes } : {}) }, deadline)
+        starting = this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check.run], host: check.host, ...(check.changes !== undefined ? { changes: check.changes } : {}) }, deadline)
           .finally(() => this.hostStarts.delete(key));
         this.hostStarts.set(key, starting);
       }
@@ -960,7 +1007,7 @@ export class McpOperations {
     }
     else {
       const tree = await this.options.services.checkouts.checkout({ worktree: cwd, commit, dependencies: DEPENDENCIES, runs: [`claim:${claim.id}`] });
-      const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null });
+      const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: playtest ? kindCommand(name, playtest) : check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null, ...(playtest ? { playtest } : {}) });
       void started.then((ran) => this.options.services.runs.ended(ran)).catch(() => undefined).then(() => this.options.services.checkouts.ended(tree, `claim:${claim.id}`)).catch(() => undefined);
       run = await started;
     }

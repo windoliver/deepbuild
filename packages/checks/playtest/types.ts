@@ -5,7 +5,7 @@ import type { PlayIface } from './iface.ts';
 export interface Policy { keys?: Record<string, [number, number | string | Stick][]>; pick?: Record<string, { from: (number | string)[]; every?: number }> }
 export interface Stick { stick: 'left' | 'right'; x: number; y: number }
 /** A logic bot: a logic item the replica adds to its own copy of the piece; each `plays` array holds a value and a serial. */
-export interface LogicBot { program: string; reads?: string[]; plays: Record<string, string>; budget?: { fuel?: number } }
+export type LogicBot = { program: string; reads?: string[]; plays: Record<string, string>; budget?: { fuel?: number } } | { policy: string };
 /**
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
@@ -47,6 +47,7 @@ export interface PlaytestInput {
   subject?: Subject;
   bots: Bot[];
   runs?: number;
+  held_out?: number;
   seed: number;
   span?: Span;
   stuck?: { measure: string; by?: number; within?: Span };
@@ -61,6 +62,7 @@ export interface PlaytestInput {
   play?: PlayIface;
   /** #1048: one long run of a bot as `bots` spells one, read every `every` steps against the brief's limits. */
   soak?: { bot: Bot; steps: number; every?: number; limits: { memory?: number; save?: number; step?: number } };
+  live?: { answers?: Recorded[]; endpoint?: string };
 }
 
 /** What `deep.canvas.play` answers (Check input: extension reads). */
@@ -85,7 +87,11 @@ export interface PlayAnswer {
   changes?: Record<string, { step: number; value: unknown }[]>;
   access?: unknown;
   roamer?: { nodes: [number, number, number][] } | null;
+  live?: StandInCall[] | null;
 }
+export interface Recorded { template: string; prompt: string; sha256: string }
+export type Live = { refuse: true } | { answers: Recorded[]; endpoint?: string };
+export interface StandInCall { step: number; request: number; template: string; prompt: string; state: 'ready' | 'refused'; sha256: string | null }
 /** `deep.canvas.play`'s run. */
 export interface PlayRun {
   seed: number; piece_seed?: 'own' | 'run'; span?: Span; bot?: Lowered; track?: Record<string, unknown>[]; values: string[]; frames: number[]; play?: PlayIface; subject?: Subject;
@@ -101,6 +107,8 @@ export interface PlayRun {
   rows?: number[][];
   roam?: { from: number; round: number; toward?: number[] };
   access?: Record<string, unknown>;
+  live?: Live;
+  seeds?: number[];
 }
 export type Play = (piece: string, run: PlayRun) => Promise<PlayAnswer>;
 

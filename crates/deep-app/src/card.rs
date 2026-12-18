@@ -30,6 +30,7 @@ mod refusal;
 use refusal::why;
 mod look;
 pub(crate) use look::look;
+#[path = "pages/ask.rs"]
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
 mod page_card;
@@ -790,17 +791,33 @@ impl Card {
         }
         self.failed = None;
         let answered = !answers.is_empty();
+        let view = undos
+            .iter()
+            .filter_map(|params| params["view"].as_u64())
+            .min();
         cx.spawn(async move |card, cx| {
-            let sent = cx
+            let (sent, since) = cx
                 .background_spawn(async move {
-                    answers
+                    let sent = answers
                         .iter()
-                        .try_for_each(|params| crate::answer::send(params).map(|_| ()))?;
-                    undos
-                        .iter()
-                        .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
+                        .try_for_each(|params| crate::answer::send(params).map(|_| ()))
+                        .and_then(|()| {
+                            undos
+                                .iter()
+                                .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
+                        });
+                    let since = sent
+                        .as_ref()
+                        .err()
+                        .map_or_else(Vec::new, |error| crate::answer::since_view(error, view));
+                    (sent, since)
                 })
                 .await;
+            cx.update(|cx| {
+                for event in since {
+                    crate::record::deliver(event, cx);
+                }
+            });
             let _ = card.update(cx, |card, cx| match sent {
                 Err(error) => {
                     card.failed = Some(why(&error).into());
@@ -1058,14 +1075,12 @@ impl Card {
                     .enumerate()
                     .map(|(index, row)| self.row(index, row, chrome, cx))
                     .collect();
-                drawn.extend(self.failed.clone().map(|line| {
-                    crate::views::observed("card-failed")
-                        .role(Role::Label)
-                        .aria_label(line.clone())
-                        .typed(sizes().small)
-                        .child(line)
-                        .into_any_element()
-                }));
+                drawn.extend(
+                    self.failed
+                        .as_deref()
+                        .map(|failed| refusal::drawn(failed, chrome))
+                        .unwrap_or_default(),
+                );
                 drawn
             }
             None => vec![
@@ -1355,3 +1370,7 @@ pub const SIZE: [i64; 2] = question::CARD_SIZE;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/acceptance/5447/card.rs"]
+mod acceptance_5447;

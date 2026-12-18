@@ -98,8 +98,11 @@ fn patch_view(
     let table = view.table();
     let folded = crate::record::folded();
     let held = crate::held();
-    let whole = cfg!(feature = "env-plants") && std::env::var_os("DEEP_HUB_PLANT").is_some()
-        || !table.listed();
+    #[cfg(feature = "env-plants")]
+    let planted = std::env::var_os("DEEP_HUB_PLANT").is_some();
+    #[cfg(not(feature = "env-plants"))]
+    let planted = false;
+    let whole = planted || !table.listed();
     let moved = cell
         .as_ref()
         .filter(|was| !whole && was.start == view.start && was.folded == folded)

@@ -1,0 +1,81 @@
+#5734 blind acceptance tests at the base, f3fcdbd234, on macOS, 14 December 2026, at a load of about 25 to 32.
+
+  DEEP_LEASE_WAIT=60 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-show
+  node scripts/throttle.mjs test --wait 40 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5734 --testTimeout=3600000 --no-file-parallelism
+
+One run, under a test grant, of the suite as committed. The build took 4 min 50 s; the run 21 s from the command to its
+exit, 16.7 s in Vitest. The GPU lease was free. Both criterion tests fail; the scope test passes, as the base changes no
+look for an export.
+
+AC1    FAILS    #5734.8e98f551  the export of the first document after the second was shown has the frame of the second
+                                document's look: "the frame of the second document's look", where the test asks for
+                                "the frame it has with the second never shown". The base gives other bytes.
+AC2    BLOCKED  #5734.8190fd91  deep-show run with planted export_in_held_look answered {"ok":false,"code":"bad_input"}:
+                                the base doesn't know the name. Read as BLOCKED, never a pass.
+scope  PASSES                   the document that names no look is presented with the same outcome, issues and snapshot
+                                with the export and without it.
+
+The frames behind AC1, read by a probe that plays the same scenarios outside Vitest on the same binary (SHA-256 of
+000000.png, first 10 hex):
+
+  show the first, export the first                       4de556fca0
+  show the second, export the second                     2a410ebd73
+  show the first, show the second, export the first      2a410ebd73
+
+The document that names no look, shown after the first and the second (no export), is 4de556fca0 when the hub holds
+moss-gold and 2a410ebd73 when it holds moss-blue, so the scope test can fail; after the export it is 2a410ebd73.
+
+Paths: the repo root is written <repo>, the home folder ~.
+
+THE OUTPUT
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/5734
+
+ ❯ export-look.test.ts (3 tests | 2 failed) 16348ms
+   ❯ #5734 an export of a flat document draws in the look its document names (3)
+     × AC1 #5734.8e98f551: with two flat documents shown in looks that give the role moss two colors, a png_seq export of the first at t 0 has the frame bytes it has with the second never shown 5103ms
+     × AC2 #5734.8190fd91: planted, an export drawn in the look the hub holds fails the first criterion: the export of the first has the frame of the second document's look 219ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  export-look.test.ts > #5734 an export of a flat document draws in the look its document names > AC1 #5734.8e98f551: with two flat documents shown in looks that give the role moss two colors, a png_seq export of the first at t 0 has the frame bytes it has with the second never shown
+AssertionError: expected 'the frame of the second document\'s l…' to be 'the frame it has with the second neve…' // Object.is equality
+
+Expected: "the frame it has with the second never shown"
+Received: "the frame of the second document's look"
+
+ ❯ export-look.test.ts:10:46
+      8| describe('#5734 an export of a flat document draws in the look its doc…
+      9|   it(`${AC.sameBytes}: with two flat documents shown in looks that giv…
+     10|     expect(exportOfTheFirstAfterTheSecond()).toBe(OWN_FRAME);
+       |                                              ^
+     11|   }, T);
+     12|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  export-look.test.ts > #5734 an export of a flat document draws in the look its document names > AC2 #5734.8190fd91: planted, an export drawn in the look the hub holds fails the first criterion: the export of the first has the frame of the second document's look
+Error: BLOCKED: deep-show run with planted export_in_held_look answered {"ok":false,"code":"bad_input"}; this is not a pass
+ ❯ blocked helpers.ts:28:9
+     26|
+     27| function blocked(why: string): never {
+     28|   throw Error(`BLOCKED: ${why}; this is not a pass`);
+       |         ^
+     29| }
+     30|
+ ❯ play helpers.ts:120:5
+ ❯ exportedFrame helpers.ts:136:28
+ ❯ frameOfTheExportAlone helpers.ts:142:27
+ ❯ exportOfTheFirstAfterTheSecond helpers.ts:151:15
+ ❯ export-look.test.ts:14:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  17:51:48
+   Duration  16.66s (tests 100%)
+
+exit 1

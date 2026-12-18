@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import type { NumbersSpec, StatedNumber } from '@deepbuild/checks-numbers';
 import type { ChangeSession, PassFinding, PostClosePass, PostCloseReport, ReviewerAnswer, ReviewSpec, Site } from '@deepbuild/checks-review';
 import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec } from '@deepbuild/conformance';
+import { PLUGIN_KINDS } from '@deepbuild/extension-host';
 import { admitKind } from '@deepbuild/gate';
 import type { JobRecord } from '@deepbuild/runner';
 import { checkHost } from '@deepbuild/supervisor';
@@ -42,16 +43,6 @@ const ROUTES = {
 type Route = keyof typeof ROUTES;
 
 interface Held { fill: CheckRunnerFill; routes: Route[] }
-/**
- * The check kinds a first-party plug-in holds, by the plug-in (#184): a definition reaches each through the extension
- * host, and with its plug-in off the check is BLOCKED, naming the plug-in, never run as a command.
- */
-const PLUGIN_KINDS: Record<string, string> = {
-  playtest: 'deepbuild/playtest',
-  'lipsync.video': 'deepbuild/lipsync',
-  'asset.import': 'deepbuild/asset-tools',
-  ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
-};
 /** #194: the spec field each catalog kind's input sits in, which names its catalog by asset ID (#832: dominance too). */
 const CATALOG_FIELDS = ['refs', 'reach', 'economy', 'bounds', 'copy', 'scenario', 'dominance'] as const;
 /**
@@ -70,6 +61,15 @@ function withCatalogs(spec: CheckSpec, evidence: string | undefined): CheckSpec 
     } catch { /* not held: the plug-in names it */ }
   }
   return { ...spec, catalogs } as CheckSpec;
+}
+function withSprites(spec: CheckSpec, evidence: string | undefined): CheckSpec {
+  const sprites = (spec as unknown as { sprites?: unknown }).sprites;
+  if (!evidence || spec.kind !== 'sprite.cast' || !isObj(sprites)) return spec;
+  const images: Record<string, string> = {};
+  for (const sha of Object.values(sprites).filter((s): s is string => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s))) {
+    try { images[sha] = readFileSync(join(evidence, sha.slice(0, 2), sha.slice(2))).toString('base64'); } catch { continue; }
+  }
+  return { ...spec, images } as CheckSpec;
 }
 async function withImports(spec: CheckSpec, o: KindsOptions): Promise<CheckSpec | CheckResult> {
   const jobs = o.jobs?.();
@@ -150,6 +150,7 @@ class Kinds {
   }
   /** Whether a gate run may name `kind` by `route`. */
   reaches(kind: string, route: Route): boolean { return this.held.get(kind)?.routes.includes(route) ?? (route === 'definition' && kind in PLUGIN_KINDS); }
+  plugin(kind: string): string | undefined { return this.held.has(kind) ? undefined : PLUGIN_KINDS[kind]; }
   /** The deadline a kind's run gets when its check names none: its budget's time. */
   deadline(kind: string): number { return this.held.get(kind)?.fill.budget?.time_ms ?? (kind in PLUGIN_KINDS ? PLUGIN_MS : 0); }
 
@@ -252,7 +253,8 @@ class Kinds {
     const held = this.held.get(spec.kind);
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
-      const given = await withImports(withCatalogs(spec, this.o.evidence), this.o);
+      await this.o.shipped?.(plugin);
+      const given = await withImports(withSprites(withCatalogs(spec, this.o.evidence), this.o.evidence), this.o);
       if (!('kind' in given)) return given;
       const ran = await this.o.extensions()?.runCheck(spec.kind, given, ctx);
       if (ran && (ran.outcome !== 'missing' || ran.failures.some((f) => f.message.startsWith('BLOCKED:')))) return ran;

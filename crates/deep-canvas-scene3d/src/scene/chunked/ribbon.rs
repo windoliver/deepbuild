@@ -84,6 +84,9 @@ pub(super) fn draw(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let surface = surface(items, look, id, item)?;
+    if surface.alpha <= 0.0 {
+        return Ok(());
+    }
     let solid = Solid {
         maps: light::maps(item, |m| items.get(m), own, &material)?,
         id: id.to_string(),

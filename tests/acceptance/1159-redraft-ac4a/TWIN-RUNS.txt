@@ -1,0 +1,18 @@
+Twin: best-repeat-comparison (twins/best-repeat-comparison/lines.json), for AC4 #1159.4f702790.
+Base commit: cbd26928e9. Date: 2026-12-16T19:52:33Z. Node v24.22.0.
+
+The twin replaces, in packages/record/src/replay.ts's compareReplay, a side's mean of its repeats with its best
+repeat (Math.max). The fast test can't run it at the base: the base has no replay of a proposed rule, so the test
+fails there before the comparison (BASE-FAILURE.txt), with or without the twin.
+
+Probe: <tmp>/twin-probe.mjs fed the fast test's scripted cohort (3 tasks; base grade 0.6 on every repeat, 1000
+tokens; change grades [0.9, 0.5, 0.4], [0.9, 0.6, 0.6], [0.8, 0.3, 0.4], 900 tokens) to the base's built rule
+(packages/record/dist/replay.js) and to a copy with the twin's one line laid (the find line matches once):
+
+right: INCONCLUSIVE (n 3): INCONCLUSIVE: grade's mean gain 0 has a bound of -0.1686 over 3 tasks, so it neither adopts nor regresses
+twin: adopt (n 3): the one-sided 95% bound beats the base on every declared measure over 3 tasks: grade's mean gain 0.2667 has a bound of 0.1693 over 3 tasks; tokens's mean gain 100 has a bound of 100 over 3 tasks
+
+So on a right program the fast test's cohort reads INCONCLUSIVE, and under the twin it reads adopt: the test fails at
+"the 3-task cohort replaying the proposed rule "Before each commit, run the coupon tests with `npm run test:coupon`."
+(…) must read INCONCLUSIVE (its repeats averaged, never each task's best): it read adopt", naming the change. A plan
+declaring grade alone reads the same by grade's bounds above (-0.1686 against 0.1693); that case was not run apart.

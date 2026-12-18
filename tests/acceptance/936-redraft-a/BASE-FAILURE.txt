@@ -1,0 +1,158 @@
+Base run of tests/acceptance/936-redraft-a at fe5c2e690bedc82f8401154dbf9e04985882cbdb, Dec 11 2026, after npm ci and scripts/lease npm run build --workspaces.
+Command: node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/936-redraft-a --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Result: 14 of 14 tests fail, every one for the expected reason: packages/jobs/game holds no deepbuild.json, so no plug-in registers asset.game, asset-game@1.0.0, the asset.game check or the atlas job. No hub started.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-936-9b2efc/agent-a46bffc07085d5aec/tests/acceptance/936-redraft-a
+
+ ❯ ac6-pivot.test.ts (3 tests | 3 failed) 4ms
+   ❯ AC6 #936.a3b54a3c a prop's pivot role: a hinge door with its origin at its centre fails pivot, one with its origin on the hinge axis passes and sweeps ±90° clear of its frame, and a 0.13 m kit_part bracket fails (3)
+     × AC6 #936.a3b54a3c a door declared pivot: hinge with its origin at its centre fails pivot, naming the role and the 0.45 m offset 3ms
+     × AC6 #936.a3b54a3c a 0.13 m kit_part bracket fails kit_part, naming the extent that is no multiple of 0.05 m 0ms
+     × AC6 #936.a3b54a3c a door with its origin on the hinge axis passes pivot within 2 mm, and hinged at that origin a ±90° sweep passes the geometry audit against its frame, where the centre-origin door hinged the same way fails 0ms
+ ❯ ac4-surface.test.ts (3 tests | 3 failed) 11ms
+   ❯ AC4 #936.69c64043 the small_prop class's materials, uv1 fill and hidden faces: 3 materials fail materials_max until an atlas bake, a 0.35 uv1 fill fails uv_fill_min, and a sealed interior box fails hidden_max (3)
+     × AC4 #936.69c64043 the crate with 3 materials fails materials_max: 1, naming the count and an atlas bake as the fix, and with bake: "atlas" the atlas job runs and the crate passes with one material 6ms
+     × AC4 #936.69c64043 a crate whose uv1 fill is 0.35, given as lod0, fails uv_fill_min naming the fill and the lod0 input that stood in for the unwrap job 2ms
+     × AC4 #936.69c64043 a crate with a sealed interior box of 400 triangles fails hidden_max, naming those faces by geometry.shading's face IDs and their share 2ms
+ ❯ ac1-crate.test.ts (2 tests | 2 failed) 25ms
+   ❯ AC1 #936.0d6d4a53 a small_prop crate from a 48,000-triangle fixture mesh given by hash comes out within its class budget, its LOD errors rising strictly and physics.agree passing; a recipe that skips the remesh fails naming LOD 0 and its budget (2)
+     × AC1 #936.0d6d4a53 the crate expands to remesh, unwrap and simplify jobs by hash and its set holds three LODs within 2,000, 800 and 200 triangles, a texture within 1,024 px, strictly rising errors and 20,480 agreeing rays 24ms
+     × AC1 #936.0d6d4a53 with the plan planted to skip the remesh, LOD 0 keeps 48,000 triangles and the recipe fails budget.triangles, naming LOD 0, 48,000 and its 2,000 budget 0ms
+ ❯ ac3-facing.test.ts (2 tests | 2 failed) 30ms
+   ❯ AC3 #936.16dcd3db a character whose generated mesh faces −X is turned under a new root node, its vertices untouched, and passes; a recipe that rotates the vertices fails facing (2)
+     × AC3 #936.16dcd3db the −X character passes with node 0 turning −X to +Z and holding no mesh, LOD 0's vertex bytes the lod0 input's own, and every further LOD a top-level node with the same root transform 18ms
+     × AC3 #936.16dcd3db with the tool planted to rotate LOD vertices instead of adding a root node, the mesh's hash changes and the recipe fails facing, naming the asset and both hashes 11ms
+ ❯ ac2-capsule.test.ts (2 tests | 2 failed) 30ms
+   ❯ AC2 #936.032a9db4 a 1.80 m character from a fixture rigged mesh stands on y = 0, reads its height, and fits its capsule to the torso and legs; a capsule taken from the T-pose's full bounds fails capsule.fit (2)
+     × AC2 #936.032a9db4 the T-pose character's lowest vertex stands at y = 0 within 1 cm, its height reads 1.80 m within 2%, and its capsule radius is the torso and legs' fit, at or under 0.30 m 19ms
+     × AC2 #936.032a9db4 a tool planted to fit the capsule to every vertex's horizontal extent writes about 0.9 m and fails capsule.fit, naming that radius, the hand bones at it and the torso and legs' fit 11ms
+ ❯ ac5-proportion.test.ts (2 tests | 2 failed) 29ms
+   ❯ AC5 #936.6083e883 a character 6.2 heads tall fails character.proportion declared realistic, naming the ratio and the band, and passes declared stylized (2)
+     × AC5 #936.6083e883 declared realistic, the 6.2-head character fails character.proportion naming 6.2 and the realistic band 7.5 to 8.0 18ms
+     × AC5 #936.6083e883 declared stylized, the same 6.2-head character passes 9ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-crate.test.ts > AC1 #936.0d6d4a53 a small_prop crate from a 48,000-triangle fixture mesh given by hash comes out within its class budget, its LOD errors rising strictly and physics.agree passing; a recipe that skips the remesh fails naming LOD 0 and its budget > AC1 #936.0d6d4a53 the crate expands to remesh, unwrap and simplify jobs by hash and its set holds three LODs within 2,000, 800 and 200 triangles, a texture within 1,024 px, strictly rising errors and 20,480 agreeing rays
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac1-crate.test.ts:17:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  ac1-crate.test.ts > AC1 #936.0d6d4a53 a small_prop crate from a 48,000-triangle fixture mesh given by hash comes out within its class budget, its LOD errors rising strictly and physics.agree passing; a recipe that skips the remesh fails naming LOD 0 and its budget > AC1 #936.0d6d4a53 with the plan planted to skip the remesh, LOD 0 keeps 48,000 triangles and the recipe fails budget.triangles, naming LOD 0, 48,000 and its 2,000 budget
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac1-crate.test.ts:48:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  ac2-capsule.test.ts > AC2 #936.032a9db4 a 1.80 m character from a fixture rigged mesh stands on y = 0, reads its height, and fits its capsule to the torso and legs; a capsule taken from the T-pose's full bounds fails capsule.fit > AC2 #936.032a9db4 the T-pose character's lowest vertex stands at y = 0 within 1 cm, its height reads 1.80 m within 2%, and its capsule radius is the torso and legs' fit, at or under 0.30 m
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac2-capsule.test.ts:15:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  ac2-capsule.test.ts > AC2 #936.032a9db4 a 1.80 m character from a fixture rigged mesh stands on y = 0, reads its height, and fits its capsule to the torso and legs; a capsule taken from the T-pose's full bounds fails capsule.fit > AC2 #936.032a9db4 a tool planted to fit the capsule to every vertex's horizontal extent writes about 0.9 m and fails capsule.fit, naming that radius, the hand bones at it and the torso and legs' fit
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac2-capsule.test.ts:39:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  ac3-facing.test.ts > AC3 #936.16dcd3db a character whose generated mesh faces −X is turned under a new root node, its vertices untouched, and passes; a recipe that rotates the vertices fails facing > AC3 #936.16dcd3db the −X character passes with node 0 turning −X to +Z and holding no mesh, LOD 0's vertex bytes the lod0 input's own, and every further LOD a top-level node with the same root transform
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac3-facing.test.ts:15:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  ac3-facing.test.ts > AC3 #936.16dcd3db a character whose generated mesh faces −X is turned under a new root node, its vertices untouched, and passes; a recipe that rotates the vertices fails facing > AC3 #936.16dcd3db with the tool planted to rotate LOD vertices instead of adding a root node, the mesh's hash changes and the recipe fails facing, naming the asset and both hashes
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac3-facing.test.ts:41:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  ac4-surface.test.ts > AC4 #936.69c64043 the small_prop class's materials, uv1 fill and hidden faces: 3 materials fail materials_max until an atlas bake, a 0.35 uv1 fill fails uv_fill_min, and a sealed interior box fails hidden_max > AC4 #936.69c64043 the crate with 3 materials fails materials_max: 1, naming the count and an atlas bake as the fix, and with bake: "atlas" the atlas job runs and the crate passes with one material
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac4-surface.test.ts:11:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  ac4-surface.test.ts > AC4 #936.69c64043 the small_prop class's materials, uv1 fill and hidden faces: 3 materials fail materials_max until an atlas bake, a 0.35 uv1 fill fails uv_fill_min, and a sealed interior box fails hidden_max > AC4 #936.69c64043 a crate whose uv1 fill is 0.35, given as lod0, fails uv_fill_min naming the fill and the lod0 input that stood in for the unwrap job
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac4-surface.test.ts:30:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  ac4-surface.test.ts > AC4 #936.69c64043 the small_prop class's materials, uv1 fill and hidden faces: 3 materials fail materials_max until an atlas bake, a 0.35 uv1 fill fails uv_fill_min, and a sealed interior box fails hidden_max > AC4 #936.69c64043 a crate with a sealed interior box of 400 triangles fails hidden_max, naming those faces by geometry.shading's face IDs and their share
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac4-surface.test.ts:45:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  ac5-proportion.test.ts > AC5 #936.6083e883 a character 6.2 heads tall fails character.proportion declared realistic, naming the ratio and the band, and passes declared stylized > AC5 #936.6083e883 declared realistic, the 6.2-head character fails character.proportion naming 6.2 and the realistic band 7.5 to 8.0
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac5-proportion.test.ts:13:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  ac5-proportion.test.ts > AC5 #936.6083e883 a character 6.2 heads tall fails character.proportion declared realistic, naming the ratio and the band, and passes declared stylized > AC5 #936.6083e883 declared stylized, the same 6.2-head character passes
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac5-proportion.test.ts:26:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  ac6-pivot.test.ts > AC6 #936.a3b54a3c a prop's pivot role: a hinge door with its origin at its centre fails pivot, one with its origin on the hinge axis passes and sweeps ±90° clear of its frame, and a 0.13 m kit_part bracket fails > AC6 #936.a3b54a3c a door declared pivot: hinge with its origin at its centre fails pivot, naming the role and the 0.45 m offset
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac6-pivot.test.ts:42:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  ac6-pivot.test.ts > AC6 #936.a3b54a3c a prop's pivot role: a hinge door with its origin at its centre fails pivot, one with its origin on the hinge axis passes and sweeps ±90° clear of its frame, and a 0.13 m kit_part bracket fails > AC6 #936.a3b54a3c a 0.13 m kit_part bracket fails kit_part, naming the extent that is no multiple of 0.05 m
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac6-pivot.test.ts:54:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  ac6-pivot.test.ts > AC6 #936.a3b54a3c a prop's pivot role: a hinge door with its origin at its centre fails pivot, one with its origin on the hinge axis passes and sweeps ±90° clear of its frame, and a 0.13 m kit_part bracket fails > AC6 #936.a3b54a3c a door with its origin on the hinge axis passes pivot within 2 mm, and hinged at that origin a ±90° sweep passes the geometry audit against its frame, where the centre-origin door hinged the same way fails
+Error: packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.0.0, the output check asset.game or the atlas job
+ ❯ withWorld helpers.ts:158:63
+
+ ❯ ac6-pivot.test.ts:64:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  14 failed (14)
+   Start at  11:33:21
+   Duration  1.26s (tests 43%, transform 31%, import 20%, worker 5%)
+
+    Isolate  6 workers spawned · ~151ms startup each (spawn + environment, per file)
+             at least ~753ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit 1

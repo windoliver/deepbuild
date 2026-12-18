@@ -89,19 +89,6 @@ pub struct Body {
     pub vehicle: Option<Vehicle>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JointKind {
-    Fixed,
-    Ball,
-    Hinge,
-    Slider,
-    Distance,
-    Rope,
-    /// #523: couplings the kinematic solve runs (`reads::Coupling`).
-    Gear,
-    Pulley,
-}
-
 /// One end of a joint: a body (and the local point it's held at), or the world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct End {
@@ -127,6 +114,7 @@ pub struct Motor {
     pub hz: f64,
     pub damping_ratio: f64,
     pub line: Option<Line>,
+    pub stall_at_rest: Option<f64>,
     pub pose: Option<[f64; 4]>,
 }
 
@@ -252,6 +240,7 @@ mod dims;
 mod edges;
 mod heightfield;
 mod inputs;
+mod joint_kind;
 mod laws;
 mod line;
 mod materials;
@@ -270,6 +259,7 @@ pub use dims::Flat;
 pub use edges::{EdgeRule, EDGE_FIELDS};
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
+pub use joint_kind::JointKind;
 pub use laws::{held, Law, LAWS};
 pub use line::Line;
 pub use pairs::{row_naming, Pair};
@@ -624,13 +614,14 @@ impl Reader {
             );
             bodies.insert(id.clone(), b);
         }
+        let kinematic = mode == Mode::Kinematic;
         let mut joints = BTreeMap::new();
         for (id, v) in self.map(m, "joints") {
-            if let Some(j) = self.joint(v, &format!("joints/{id}"), &bodies, &joints) {
+            if let Some(j) = self.joint(v, &format!("joints/{id}"), &bodies, kinematic) {
                 joints.insert(id.clone(), j);
             }
         }
-        self.gears(&joints);
+        self.couplings(&joints);
         let mut forces = BTreeMap::new();
         let soft_ids: Vec<&String> = m
             .get("soft")
@@ -642,7 +633,7 @@ impl Reader {
                 forces.insert(id.clone(), f);
             }
         }
-        let solve = self.solve(m, mode == Mode::Kinematic, &joints);
+        let solve = self.solve(m, kinematic, &joints);
         let inputs = self.inputs(m, &bodies, &mut forces);
         let soft = self.softs(m, &bodies, &materials, &groups);
         let breakables = self.breakables(m, &materials, &groups);
@@ -1191,7 +1182,7 @@ impl Reader {
         v: &Value,
         p: &str,
         bodies: &BTreeMap<String, Body>,
-        _joints: &BTreeMap<String, Joint>,
+        kinematic: bool,
     ) -> Option<Joint> {
         let j = &self.obj(
             v,
@@ -1225,17 +1216,27 @@ impl Reader {
             Some("distance") => JointKind::Distance,
             Some("rope") => JointKind::Rope,
             Some("gear") => JointKind::Gear,
+            Some("rack") => JointKind::Rack,
             Some("pulley") => JointKind::Pulley,
-            // The check refuses these by caps() and as unsupported (crate::check).
-            Some("rack" | "path") => return None,
+            // The check refuses it by caps() and as unsupported (crate::check).
+            Some("path") => return None,
             _ => {
                 self.refuse("out_of_range", join(p, "kind"), j.get("kind").unwrap_or(&Value::Null), "a joint's kind must be fixed, ball, hinge, slider, distance, rope, gear, rack, pulley or path".into());
                 return None;
             }
         };
         let cone = self.cone(j, p, kind);
-        let a = self.end(j, "a", "frame_a", p, bodies);
-        let b = self.end(j, "b", "frame_b", p, bodies);
+        let ends = [("a", "frame_a"), ("b", "frame_b")];
+        let [a, b] = ends.map(|(key, frame)| {
+            if kind.couples(kinematic) && !j.contains_key(key) {
+                return End {
+                    body: None,
+                    point: [0.0; 3],
+                    axis: [1.0, 0.0, 0.0],
+                };
+            }
+            self.end(j, key, frame, p, bodies)
+        });
         if matches!(kind, JointKind::Hinge | JointKind::Slider) {
             for (frame, axis) in [("frame_a", a.axis), ("frame_b", b.axis)] {
                 if axis == [0.0; 3] {
@@ -1286,6 +1287,8 @@ impl Reader {
                     "damping_ratio",
                     "stall",
                     "free_speed",
+                    "stall_torque",
+                    "stall_force",
                 ],
             );
             let line = self.line(m, &mp);
@@ -1306,6 +1309,7 @@ impl Reader {
                 let what = format!("{mp}'s stall and free_speed run on a velocity motor only; a position motor's line isn't run yet");
                 self.refuse("physics.unsupported", join(&mp, "stall"), &Value::from("position"), what);
             }
+            let stall_at_rest = self.stall_at_rest(m, &mp, kind, velocity);
             Motor {
                 velocity,
                 target: m.get("target").and_then(Value::as_f64).unwrap_or(0.0),
@@ -1314,10 +1318,11 @@ impl Reader {
                     .filter(|t| t.is_string())
                     .and_then(|_| self.text(m, "target", &mp)),
                 pose: self.quat_target(m, &mp),
-                max: cap.or(line.map(|l| l.stall)),
+                max: cap.or(line.map(|l| l.stall)).or(stall_at_rest),
                 hz: self.num(m, "hz", &mp, 1.0, f64::MIN_POSITIVE, f64::MAX),
                 damping_ratio: self.num(m, "damping_ratio", &mp, 1.0, 0.0, f64::MAX),
                 line,
+                stall_at_rest,
             }
         });
         Some(Joint {
@@ -1331,7 +1336,7 @@ impl Reader {
             collide_connected: self.flag(j, "collide_connected", p, false),
             active: self.flag(j, "active", p, true),
             articulated: self.flag(j, "articulated", p, false),
-            coupling: self.coupling(j, p, kind),
+            coupling: self.coupling(j, p, kind, kinematic),
             cone,
         })
     }

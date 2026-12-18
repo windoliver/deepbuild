@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times node benchmarks/foley.mjs rendering all 90 foley@1 presets at once against 30 s, reading the cores the machine left idle over each run, then plays a 600 s soak of 32 spawned voices on the sound output, so another suite beside it would take the cores and the audio deadline it measures", "timed": ["budgets.test.mjs"] }

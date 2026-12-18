@@ -53,7 +53,10 @@ fn by_spelling<'n>(wrong: &str, candidates: impl Iterator<Item = &'n str>) -> Ve
 
 /// The names among `candidates` a writer may have meant by `wrong`, by spelling: at most three,
 /// nearest first.
-fn close_names<'n>(wrong: &str, candidates: impl Iterator<Item = &'n str>) -> Vec<&'n str> {
+pub(super) fn close_names<'n>(
+    wrong: &str,
+    candidates: impl Iterator<Item = &'n str>,
+) -> Vec<&'n str> {
     let mut near = by_spelling(wrong, candidates);
     near.truncate(MOST);
     near

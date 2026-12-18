@@ -15,7 +15,7 @@ pub struct Caps {
     /// Whether it bounces only above a speed; else `solver.restitution_threshold` must be 0.
     pub restitution_threshold: bool,
     pub rolling_resistance: bool,
-    /// Whether gear, rack, pulley and path joints run in dynamic mode.
+    /// Whether gear, rack and pulley joints run in dynamic mode, as couplings in one articulation.
     pub dynamic_couplings: bool,
     /// What it does that a world can't change, each as one sentence (World and backend).
     pub declared: &'static [&'static str],
@@ -70,8 +70,8 @@ impl Sweep {
 /// #191: the features a backend's caps may claim: swept collision for a body with `ccd`, soft
 /// bodies, a character controller, (#251) a vehicle controller, (#2241) belts, a contact
 /// material's `tangent_speed`, (#2310) articulations, the joints of one tree placed from their
-/// own coordinates, and (#1931) each closed force law by name.
-pub const CLAIMS: [&str; 11] = [
+/// own coordinates, (#1931) each closed force law by name, and (#4292) a stall motor's line.
+pub const CLAIMS: [&str; 12] = [
     "ccd",
     "soft_bodies",
     "character_controller",
@@ -83,6 +83,7 @@ pub const CLAIMS: [&str; 11] = [
     "lennard_jones",
     "breakables",
     "swing_cones",
+    "stall_motors",
 ];
 
 const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
@@ -91,6 +92,7 @@ const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ("bounce_multiply", 60, "3.8% under its answer"),
     ("bounce_multiply", 240, "6.1% under its answer"),
     ("ccd/bounce_min", 60, "9.7% under its answer"),
+    ("contact_pair_bounce_a_f", 60, "3.5% under its answer"),
     ("first_contact_time", 240, "1.6 steps late"),
     ("first_contact_time", 480, "1.3 steps late"),
     ("turntable", 60, "0.10 m off its circle"),
@@ -119,19 +121,19 @@ pub const RAPIER3D: Caps = Caps {
     dimensions: 3,
     restitution_threshold: false,
     rolling_resistance: false,
-    dynamic_couplings: false,
+    dynamic_couplings: true,
     declared: &[
         "Each substep caps a body's linear speed at solver.max_speed and its turn at about 45° a step; a step it caps writes fault {kind: speed_cap}.",
         "It has no restitution threshold: a new contact bounces at any approach speed.",
         "A joint's impulses are its last substep's; a contact's reported impulse sums every substep.",
         "A balloon or a soft volume holds inflate times its rest volume, since it takes no pressure; its volume constraint runs at 8 times its stretch's frequency, so its edges can't hold it smaller.",
         "It has no rolling resistance; a ball that should roll to rest takes angular damping.",
-        "It runs gear, rack, pulley and path joints only in kinematic mode.",
+        "It runs a gear, rack or pulley joint in dynamic mode only as a coupling of two coordinates of one articulation, held exactly and never slack, and runs path joints only in kinematic mode.",
         "A contact with restitution 1 or more never comes to rest.",
         "A contact is a spring at solver.contact_hz, twice that against a static body, so a resting body sinks g ÷ (2π × f)² under its own weight at the frequency f of its contact, and a stack sinks by its loads.",
         "Only a dynamic body starts a sweep: with ccd off it sweeps fixed shapes only, and with ccd on it also holds a body that moves or rests, but only one that has ccd off and is not itself fast.",
         "A body with ccd on also predicts its contacts along its own move in a step, which holds a body in its path whatever that body's ccd, and reaches neither its own turn nor the other body's move.",
-        "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't.",
+        "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't, nor is one a gear or rack couples.",
         "A body an articulated joint holds moves by its joints' coordinates alone: a velocity written on it, a launch and a poke are refused, and a grab's force moves it.",
         "Two bodies keep their contact points while they have moved less than solver.length_unit ÷ 20 against each other; a pair that touches a kinematic body or a dynamic body a hinge's motor turns finds them anew at every step, and so does a dynamic body thinner than that distance in each step after it has moved a twentieth of its own thinnest extent.",
         "A pair one of whose contact materials sets friction_static takes its static or its kinetic friction from its two bodies' slip at the step's start, against solver.slip_speed, through the contact hook, so such a pair finds its contacts anew at every step and keeps none of the points a stack of small things rests on, such as five 1 cm cubes at solver.length_unit 0.01; a kinematic body's slip is read from its last step's velocity, and a soft body's contacts take its kinetic friction alone; every other pair is solved as before.",
@@ -140,6 +142,7 @@ pub const RAPIER3D: Caps = Caps {
         "A ball joint's swing is held inside a circular cone, both swing axes under one limit, so its two swing angles must be equal.",
         "A ball dropped 1 m tops its first bounce under e²h by more than the behavior kit's 3% at 60 and 240 Hz: under the min rule 3.5% under at 60 Hz and 4.7% under at 240 Hz, under the multiply rule 3.8% and 6.1% (bounce_min, bounce_multiply).",
         "A ball with ccd on, its contacts predicted along its move, tops its first bounce under the min rule 9.7% under e²h at 60 Hz (ccd/bounce_min).",
+        "A ball whose contact a contact_pairs row gives restitution 0.5 tops its first bounce 3.5% under e²h at 60 Hz, past the behavior kit's 3% (contact_pair_bounce_a_f).",
         "A ball's first contact_begin with the floor comes 1.6 steps after the touch at 240 Hz and 1.3 steps after it at 480 Hz, past the kit's 1 step (first_contact_time).",
         "A box a turntable carries 1 m from its axis drifts 0.10 m outward at 60 Hz, past the kit's 0.06 m (turntable).",
         "A character standing on a 50° slope reads sliding false at its first step at 480 Hz (character/sliding_50).",
@@ -165,6 +168,7 @@ pub const RAPIER3D: Caps = Caps {
 pub const RAPIER2D: Caps = Caps {
     backend: "rapier2d",
     dimensions: 2,
+    dynamic_couplings: false,
     declared: &[
         "Each substep caps a body's linear speed at solver.max_speed and its turn at about 45° a step; a step it caps writes fault {kind: speed_cap}.",
         "It has no restitution threshold: a new contact bounces at any approach speed.",

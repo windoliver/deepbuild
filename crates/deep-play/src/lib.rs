@@ -7,6 +7,8 @@
 
 pub mod access;
 #[cfg(feature = "logic")]
+pub mod beside;
+#[cfg(feature = "logic")]
 pub mod cast;
 #[cfg(feature = "physics")]
 pub mod derive;
@@ -19,6 +21,8 @@ pub mod logic;
 pub mod net;
 #[cfg(feature = "net")]
 pub mod net_worlds;
+#[cfg(feature = "scene3d")]
+pub mod popup;
 pub mod read;
 #[cfg(feature = "scene3d")]
 pub mod scene;

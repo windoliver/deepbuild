@@ -114,7 +114,7 @@ pub fn has_shading(_: &Value, _: &str, item: &Value) -> bool {
 
 /// The items a builder reads: a tube's curve, a sweep's, and each enabled modifier's (Modifier: "A
 /// disabled modifier reads nothing").
-fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
+pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let mut out = stack::refs(item, planted);
     for at in ["/params/path", "/params/along/curve", "/params/of"] {
         if let Some(p) = item.pointer(at).and_then(Value::as_str) {
@@ -125,6 +125,9 @@ fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     out.dedup();
     out
 }
+
+pub const KEEPS_MESH_BY_POSITIONS: &str = "mesh_key_positions_indices";
+pub const SWEEP_KEYED_BY_CURVE_ID: &str = "sweep_keyed_on_curve_id";
 
 fn keyed_build(doc: &Value, _: &str, item: &Value, planted: Option<&str>) -> Value {
     let kind = kind_of(item);
@@ -274,8 +277,7 @@ pub(crate) fn fault(id: &str, path: String) -> OpError {
         let e = OpError::new(code, at);
         return match serde_json::from_str::<Value>(found) {
             Ok(mut found) => {
-                // #1928: an offset's refusal names its item too.
-                if code == crate::faces::TOO_WIDE {
+                if code == crate::faces::TOO_WIDE || crate::bevel::params::CODES.contains(&code) {
                     found["item"] = json!(id);
                 }
                 e.with(found)
@@ -294,6 +296,7 @@ pub(crate) fn code_of(code: &str) -> &'static str {
         .chain(crate::contributed::CODES)
         .chain(crate::attrs::CODES)
         .chain([crate::faces::TOO_WIDE])
+        .chain(crate::bevel::params::CODES)
         .chain(crate::bind::CODES)
         .find(|c| *c == code)
         .unwrap_or("out_of_range")
@@ -344,9 +347,12 @@ pub fn built(
     if planted == Some(crate::attrs::KEPT_AS_F32) {
         crate::attrs::kept_as_f32(&mut last);
     }
-    let declared = stack::estimate(counts, item, &|k| {
-        Ok(stack::apply(mesh.clone(), &stack::prefix(item, k), doc, id, t, run)?.0)
-    })?;
+    let declared = stack::estimate(
+        counts,
+        item,
+        &|k| Ok(stack::apply(mesh.clone(), &stack::prefix(item, k), doc, id, t, run)?.0),
+        crate::bevel::params::plants(planted),
+    )?;
     Ok(Built {
         kind,
         built: Some(mesh),
@@ -368,6 +374,9 @@ fn kept(v: &View<'_>, array: &str) -> Vec<Option<crate::bind::Bind>> {
 }
 
 fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.built")? {
+        return v.write("scene3d.built", last);
+    }
     let id = v.id().unwrap_or_default().to_string();
     let item = item_at(v)?;
     let doc = v.document()?;
@@ -379,8 +388,27 @@ fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
         kept: kept(v, "scene3d.built"),
         ..Default::default()
     };
-    let out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
-    v.write("scene3d.built", Val::typed(out))
+    let mut out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
+    let swept = item.pointer("/params/along/curve").is_some();
+    let planted = run.planted.as_deref();
+    let by_curve_id = planted == Some(SWEEP_KEYED_BY_CURVE_ID) && swept;
+    if planted == Some(KEEPS_MESH_BY_POSITIONS) || by_curve_id {
+        if let Some(last) = v.last("scene3d.built").and_then(|b| b.as_typed::<Built>()) {
+            let same = |a: &Option<Mesh>, b: &Option<Mesh>| match (a, b) {
+                (Some(a), Some(b)) => {
+                    by_curve_id || (a.positions == b.positions && a.indices == b.indices)
+                }
+                _ => false,
+            };
+            if same(&last.mesh, &out.mesh) {
+                out.mesh = last.mesh.clone();
+            }
+            if same(&last.built, &out.built) {
+                out.built = last.built.clone();
+            }
+        }
+    }
+    crate::still::write_seen(v, "scene3d.built", Val::typed(out))
 }
 
 fn run_scene3d_live(v: &mut View<'_>) -> Result<(), OpError> {

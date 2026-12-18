@@ -1,0 +1,250 @@
+{
+  "name": "diagonals",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "083b94ba48c072e528b81654ef4122b0d6ec04180697c1b14f9973e785e5c897",
+      "writes": {
+        "terrain": {
+          "type": "i32",
+          "count": 25
+        },
+        "tile": {
+          "type": "i32",
+          "count": 25
+        },
+        "flip": {
+          "type": "i32",
+          "count": 25
+        }
+      },
+      "budget": {
+        "fuel": 10000000
+      },
+      "tiles": {
+        "grid": {
+          "shape": "square",
+          "size": [
+            5,
+            5
+          ]
+        },
+        "rules": "corners_and_sides",
+        "precedence": [
+          "water",
+          "grass"
+        ],
+        "seed": 934,
+        "terrains": [
+          "grass",
+          "water"
+        ],
+        "tiles": [
+          {
+            "tile": 0,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 1,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water"
+            ]
+          },
+          {
+            "tile": 2,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass"
+            ]
+          },
+          {
+            "tile": 3,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 4,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 5,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 6,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 7,
+            "terrain": "grass",
+            "labels": [
+              "grass",
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 8,
+            "terrain": "grass",
+            "labels": [
+              "water",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass",
+              "grass"
+            ]
+          },
+          {
+            "tile": 9,
+            "terrain": "water",
+            "labels": [
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water",
+              "water"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "tile": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          5,
+          4,
+          3,
+          0,
+          0,
+          6,
+          9,
+          2,
+          0,
+          0,
+          7,
+          8,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "flip": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "answer": "A 5 × 5 grass grid under corners_and_sides with precedence [water, grass], and step 0 sets (2, 2) to water. Labels run N, NE, E, SE, S, SW, W, NW. (1, 1) sees water only to its SE, (3, 1) to its SW, (1, 3) to its NE and (3, 3) to its NW, both sides beside that corner grass: each takes the tile whose one corner label toward (2, 2) is water. (2, 1) sees water to its S, and its SE and SW corners, each beside that side, stay grass; (1, 2), (3, 2) and (2, 3) likewise. (2, 2) is water with all eight labels water, water coming first. The tiles are each terrain and labels the grid wants at either step, sorted; a cell takes the tiles of its terrain whose labels equal what its neighbours give it, and among them the one SHA-256 of \"934:cx,cy\" picks, its first 8 bytes little-endian modulo their count. A side or corner takes its neighbour's terrain only where that terrain comes before the cell's own in precedence, else the cell's own, and off the grid the cell's own; under corners_and_sides a corner keeps its neighbour's terrain only where both sides beside it are the cell's own. flip is 0 throughout. A library that reads the corners as the cell's own terrain gives (1, 1) the plain grass tile."
+}

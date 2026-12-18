@@ -2,12 +2,14 @@
 // host with its slots (kits at install, resolvers, adapters and delivery routes), sources and secrets (#364),
 // schedules, notices and sends (#365), live readings and series (#262), and the host's kit.
 export { API as EXTENSION_API, type ApiMethod } from '../runtime/deep.mjs';
+export { approvalOf } from './approval.js';
 export { packageDigest } from './digest.js';
+export { PLUGIN_KINDS } from './plugin-kinds.js';
 export { encodedInputs, fixtureInputs, kept, paramsOf, takes } from './job-kinds.js';
 export { type SetAside } from './aside.js';
 export { installedIds } from './host-shared.js';
 export {
-  openExtensionHost, type ActionCall, type ActionListing, type ActionResult, type Conformance, type Delivered, type InstalledView, type ExtensionHost, type ExtensionHostOptions, type ProjectView, type RuntimeEnvironment, type RunningEnvironment, type HookReply, type HookRequest,
+  openExtensionHost, type ActionCall, type ActionListing, type ActionResult, type Approval, type Conformance, type Delivered, type InstalledView, type ExtensionHost, type ExtensionHostOptions, type ProjectView, type RuntimeEnvironment, type RunningEnvironment, type HookReply, type HookRequest,
   type HostGrant, type IndexFill, type Installed, type InstallFrom, type KitRun, type Load, type Loaded, type NoticeRow, type PackageTests, type Plant, type Refused, type ReleaseEntry, type Route, type ViewShown,
 } from './host.js';
 export { type ScheduleRow, type ScheduleRun, type Verdict } from './schedules.js';

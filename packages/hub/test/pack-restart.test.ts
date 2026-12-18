@@ -9,7 +9,7 @@ import { Libraries } from '../src/libraries.js';
 let w: PackWorld;
 beforeAll(async () => { w = await readyWorld(); }, 600_000);
 it('#1820 restores pending authority from its persisted fetch record without another ask or a network call', async () => {
-  const before = (await asks(w)).length;
+  const before = (await asks(w, 'authority')).length;
   const held = await job(w, fetchA(A.pad));
   expect(held.value.status).toBe('held');
   const raised = await newAsks(w, before, 'authority');

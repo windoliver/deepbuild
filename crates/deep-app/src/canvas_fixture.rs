@@ -29,6 +29,42 @@ static ON_ASK: AtomicBool = AtomicBool::new(false);
 thread_local! {
     // cache: entries one per frame drawn in the scenario's run_ms, bytes each frame's start and painted slots
     static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
+    // cache: entries one per call on the hub's canvas in the scenario's run_ms, bytes each call and its reply
+    static CALLS: RefCell<(Option<Instant>, Vec<Value>)> = const { RefCell::new((None, Vec::new())) };
+}
+
+pub(crate) fn running() -> bool {
+    CALLS.with_borrow(|(start, _)| start.is_some())
+}
+
+pub(crate) fn called(sent: Instant, call: &Value, reply: Option<&Value>) {
+    CALLS.with_borrow_mut(|(start, calls)| {
+        let Some(start) = start else {
+            return;
+        };
+        let at_ms = sent.saturating_duration_since(*start).as_secs_f64() * 1e3;
+        calls.push(serde_json::json!({"at_ms": at_ms, "call": call["call"], "reply": reply}));
+    });
+}
+
+fn calls_from(start: Instant) {
+    CALLS.set((Some(start), Vec::new()));
+}
+
+fn calls() -> Vec<Value> {
+    CALLS.with_borrow_mut(|(_, calls)| std::mem::take(calls))
+}
+
+pub(crate) fn pose(camera: &deep_canvas_scene3d::scene::Camera) -> Value {
+    use deep_canvas::ops::{asin, atan2};
+    let d = [0, 1, 2].map(|i| camera.eye[i] - camera.target[i]);
+    let distance = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+    serde_json::json!({
+        "position": camera.eye,
+        "target": camera.target,
+        "azimuth": atan2(d[0], d[2]).to_degrees(),
+        "elevation": asin((d[1] / distance).clamp(-1.0, 1.0)).to_degrees(),
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -85,9 +121,11 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
     };
     let path = crate::scene_view::PATH.name();
     let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
-                                  "t": view.time_of(frame), "view_t": view.latched_at});
+                                  "t": view.drawn_at(frame).map(|(t, _)| t), "view_t": view.latched_at});
     let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
-        draws.last_mut().map(|(_, slots)| slots.push(slot));
+        if let Some((_, slots)) = draws.last_mut() {
+            slots.push(slot);
+        }
         draws.len().saturating_sub(1)
     });
     NEW_FRAMES.with_borrow_mut(|n| {
@@ -136,6 +174,14 @@ pub(crate) fn keeps_old_picture() -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "keeps_old_picture")
 }
 
+pub(crate) fn drops_camera_from_shot_items() -> bool {
+    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "drops_camera_from_shot_items")
+}
+
+pub(crate) fn paints_nothing_for_the_layer() -> bool {
+    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_nothing_for_the_layer")
+}
+
 pub(crate) fn records_nothing() -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_reason_records_nothing")
 }
@@ -146,27 +192,72 @@ pub(crate) fn draws_default_look() -> bool {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn drawn_look(mut look: Value) -> Value {
+    if let Some(look) = look
+        .as_object_mut()
+        .filter(|_| planted("drops_color_transform"))
+    {
+        look.remove("color_transform");
+    }
+    look
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn draws_clean(plant: &str) -> bool {
+    planted(plant)
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn draws_first_camera() -> bool {
     planted("draws_at_first_camera")
 }
 
 #[cfg(target_os = "macos")]
-fn documents(folder: &Path, into: &mut Vec<PathBuf>) {
+pub(crate) fn ignores_the_rate() -> bool {
+    planted("ignores_the_rate")
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn leaves_insets_out() -> bool {
+    planted("leaves_insets_out")
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn draws_items_at_zero() -> bool {
+    planted("draws_items_at_zero")
+}
+
+#[cfg(target_os = "macos")]
+fn files(folder: &Path, into: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() && entry.file_name() != "node_modules" {
-            documents(&path, into);
-        } else if path.extension().is_some_and(|e| e == "json") {
+            files(&path, into);
+        } else if path.is_file() {
             into.push(path);
         }
     }
 }
 
 #[cfg(target_os = "macos")]
+fn documents(folder: &Path, into: &mut Vec<PathBuf>) {
+    let mut held = Vec::new();
+    files(folder, &mut held);
+    into.extend(
+        held.into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "json")),
+    );
+}
+
+#[cfg(target_os = "macos")]
 fn by_hash(folder: &Path) -> std::collections::BTreeMap<String, PathBuf> {
     use sha2::{Digest, Sha256};
     let mut held = Vec::new();
-    documents(folder, &mut held);
+    if planted("count_reads_json_assets_only") {
+        documents(folder, &mut held);
+    } else {
+        files(folder, &mut held);
+    }
     let hashed = |file: PathBuf| {
         let bytes = std::fs::read(&file).ok()?;
         Some((format!("{:x}", Sha256::digest(&bytes)), file))
@@ -230,6 +321,7 @@ pub struct Scenario {
     capture_ms: Vec<f64>,
     out: PathBuf,
     replies: Vec<(f64, Value)>,
+    inputs: Vec<(f64, Value)>,
     follow: bool,
     on_ask: bool,
     resizes: Vec<(f64, [f32; 2])>,
@@ -273,6 +365,10 @@ impl Scenario {
                 .map(|r| Some((r["at_ms"].as_f64()?, r["reply"].clone())))
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each reply is {at_ms, reply}")?,
+            inputs: (v["inputs"].as_array().into_iter().flatten())
+                .map(|i| Some((i["at_ms"].as_f64()?, i["event"].clone())))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("each input is {at_ms, event}")?,
             follow: v["follow"].as_bool().unwrap_or(false),
             on_ask: match v["draws"].as_str() {
                 None | Some("every_vsync") => false,
@@ -311,7 +407,7 @@ mod live {
 
     use deep_shell::ui::layer_colorspace;
     use deep_shell::ui::*;
-    use objc2_app_kit::{NSView, NSWindowOcclusionState};
+    use objc2_app_kit::{NSEvent, NSEventMask, NSView, NSWindowOcclusionState};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use serde_json::{json, Value};
 
@@ -345,6 +441,9 @@ mod live {
         out: PathBuf,
         capturing: bool,
         replies: VecDeque<(f64, Value)>,
+        inputs: VecDeque<(f64, Value)>,
+        pointer: (Point<Pixels>, Option<MouseButton>),
+        follows: bool,
         displays: VecDeque<(f64, f64)>,
         moved: Vec<Value>,
     }
@@ -395,12 +494,14 @@ mod live {
             out,
             read_every_ms,
             replies,
+            inputs,
             follow,
             on_ask,
             resizes,
             displays,
             ..
         } = scenario;
+        takes_no_os_input();
         open_window(options, cx, move |window, cx| {
             window.on_next_frame(|window, _| {
                 if let Some(native) = window_view(window).and_then(|view| view.window()) {
@@ -410,6 +511,8 @@ mod live {
             });
             let panel = cx.new(|_| CanvasPanel::new(evidence));
             if follow {
+                let socket = crate::hub::address();
+                crate::record::install(crate::record::RecordReader::unopened_folded(&socket));
                 crate::show::follow(panel.clone(), cx);
             }
             let run = Run {
@@ -424,6 +527,9 @@ mod live {
                 out,
                 capturing: false,
                 replies: replies.into(),
+                inputs: inputs.into(),
+                pointer: (point(px(0.), px(0.)), None),
+                follows: follow,
                 read_every: read_every_ms,
                 read_next: 0.0,
                 readings: Vec::new(),
@@ -438,15 +544,17 @@ mod live {
                 });
                 return panel;
             }
-            visible(window, 0, move |window, cx| {
-                let mut run = Run {
-                    start: Instant::now(),
-                    last: (0.0, thread_cpu_ms(), crate::scene_view::readback_buffers()),
-                    ..run
-                };
-                run.arm(0.0);
-                let _ = cx;
-                next(window, run, 1);
+            visible(window, 0, move |window, _| {
+                answered(window, 0, follow, move |window, _| {
+                    let mut run = Run {
+                        start: Instant::now(),
+                        last: (0.0, thread_cpu_ms(), crate::scene_view::readback_buffers()),
+                        ..run
+                    };
+                    super::calls_from(run.start);
+                    run.arm(0.0);
+                    next(window, run, 1);
+                });
             });
             panel
         })
@@ -532,6 +640,103 @@ mod live {
             .detach();
     }
 
+    fn input(
+        event: &Value,
+        (pointer, pressed): &mut (Point<Pixels>, Option<MouseButton>),
+    ) -> Option<PlatformInput> {
+        let at = |pos: &Value| {
+            Some(point(
+                px(pos.get(0)?.as_f64()? as f32),
+                px(pos.get(1)?.as_f64()? as f32),
+            ))
+        };
+        let button = match event["button"].as_str() {
+            Some("secondary") => MouseButton::Right,
+            _ => MouseButton::Left,
+        };
+        let modifiers = Modifiers::default();
+        Some(match event["type"].as_str()? {
+            "down" => {
+                (*pointer, *pressed) = (at(&event["pos"])?, Some(button));
+                PlatformInput::MouseDown(MouseDownEvent {
+                    button,
+                    position: *pointer,
+                    modifiers,
+                    click_count: 1,
+                    first_mouse: false,
+                })
+            }
+            "up" => {
+                (*pointer, *pressed) = (at(&event["pos"])?, None);
+                PlatformInput::MouseUp(MouseUpEvent {
+                    button,
+                    position: *pointer,
+                    modifiers,
+                    click_count: 1,
+                })
+            }
+            "move" => {
+                *pointer = at(&event["pos"])?;
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position: *pointer,
+                    pressed_button: *pressed,
+                    modifiers,
+                })
+            }
+            "motion" => {
+                *pointer = *pointer + at(&event["delta"])?;
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position: *pointer,
+                    pressed_button: *pressed,
+                    modifiers,
+                })
+            }
+            "key" => {
+                let key = match event["code"].as_str()? {
+                    "Escape" => "escape".to_owned(),
+                    code => code.strip_prefix("Key")?.to_ascii_lowercase(),
+                };
+                let keystroke = Keystroke {
+                    modifiers,
+                    key,
+                    key_char: None,
+                };
+                match event["phase"].as_str()? {
+                    "down" => PlatformInput::KeyDown(KeyDownEvent {
+                        keystroke,
+                        is_held: false,
+                        prefer_character_input: false,
+                    }),
+                    _ => PlatformInput::KeyUp(KeyUpEvent { keystroke }),
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    fn takes_no_os_input() {
+        let mask = NSEventMask::MouseMoved
+            | NSEventMask::LeftMouseDragged
+            | NSEventMask::RightMouseDragged
+            | NSEventMask::OtherMouseDragged
+            | NSEventMask::LeftMouseDown
+            | NSEventMask::LeftMouseUp
+            | NSEventMask::RightMouseDown
+            | NSEventMask::RightMouseUp
+            | NSEventMask::OtherMouseDown
+            | NSEventMask::OtherMouseUp
+            | NSEventMask::MouseEntered
+            | NSEventMask::MouseExited
+            | NSEventMask::ScrollWheel
+            | NSEventMask::KeyDown
+            | NSEventMask::KeyUp
+            | NSEventMask::FlagsChanged;
+        let swallow = block2::RcBlock::new(|_: std::ptr::NonNull<NSEvent>| std::ptr::null_mut());
+        let monitor =
+            unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &swallow) };
+        std::mem::forget(monitor);
+    }
+
     fn window_view(window: &Window) -> Option<&NSView> {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -560,11 +765,31 @@ mod live {
         });
     }
 
+    fn answered(
+        window: &mut Window,
+        frames: u32,
+        follows: bool,
+        then: impl FnOnce(&mut Window, &mut App) + 'static,
+    ) {
+        window.refresh();
+        window.on_next_frame(move |window, cx| {
+            let up = crate::record::read(std::time::Duration::ZERO);
+            if !follows || up || frames > 600 {
+                then(window, cx);
+            } else {
+                answered(window, frames + 1, follows, then);
+            }
+        });
+    }
+
     /// Frame `k` starts: the revisions due are handed over after frame `k - 1`, whose record ends here, then the run
     /// asks for frame `k + 1`, or reports once `run_ms` has passed.
     fn next(window: &mut Window, mut run: Run, k: usize) {
         window.refresh();
         window.on_next_frame(move |window, cx| {
+            if run.follows {
+                crate::record::read(std::time::Duration::ZERO);
+            }
             let (at, cpu, readbacks) = run.last;
             while run.revisions.front().is_some_and(|(due, _)| *due <= at) {
                 let (_, p) = run.revisions.pop_front().expect("one is due");
@@ -576,6 +801,12 @@ mod live {
                 let (_, reply) = run.replies.pop_front().expect("one is due");
                 run.panel.update(cx, |panel, _| panel.took(&reply));
                 cx.refresh_windows();
+            }
+            while run.inputs.front().is_some_and(|(due, _)| *due <= at) {
+                let (_, event) = run.inputs.pop_front().expect("one is due");
+                if let Some(input) = input(&event, &mut run.pointer) {
+                    window.dispatch_event(input, cx);
+                }
             }
             let now = (
                 run.start.elapsed().as_secs_f64() * 1e3,
@@ -596,8 +827,11 @@ mod live {
             // #2494: the slots frame `k - 1` painted; captured, each with its own bytes, and the window's drawable.
             let slots: Vec<Value> = (panel.slots().into_iter())
                 .map(|(layer, frame, view)| {
-                    let t = view.borrow().time_of(frame);
+                    let (t, camera) = view.borrow().drawn_at(frame).unzip();
                     let mut slot = json!({"layer": layer, "frame_seq": frame, "path": crate::scene_view::PATH.name(), "t": t});
+                    if let Some(camera) = camera {
+                        slot["camera"] = camera;
+                    }
                     let pixels = captured.then(|| view.borrow().read(frame)).flatten();
                     let file = pixels.and_then(|(mut bgra, size)| {
                         for p in bgra.as_chunks_mut::<4>().0 {
@@ -630,7 +864,7 @@ mod live {
             if now.0 >= run.run_ms {
                 let scale = window.scale_factor();
                 let mut report = json!({"canvas": 1485, "scale": scale, "frames": run.frames, "handed": run.handed,
-                                        "displays": run.moved});
+                                        "displays": run.moved, "calls": super::calls()});
                 if run.read_every.is_some() {
                     report["readings"] = Value::Array(run.readings);
                 }

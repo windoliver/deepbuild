@@ -115,7 +115,9 @@ export interface Run {
   contract?: ContractResult;
   /** Why an uncounted run counts neither way (#87), e.g. 'review not independent: same model'. */
   uncounted_because?: string;
+  stopped_because?: string;
   reading?: { sha256: string; quote: string | null };
+  crash?: string;
   /** A timing check's report (#87): the speed a claim states, re-run against its named baseline. */
   timing?: TimingReport;
   /** Every attempt the tool's report lists (#30): a test that failed and passed within one run is a pass and a fail on the commit. */
@@ -203,6 +205,7 @@ export interface OpenItem {
   check: string | null;
   closes_with: { evidence: string; depth: Depth | null; environment: string | null; runs_needed: number };
   needs_you: boolean;
+  count: number;
 }
 export interface SendBack { cause: string; checks: string[]; smallest: string | null }
 export interface FixTask { cause: string; checks: string[]; tests: string[] }

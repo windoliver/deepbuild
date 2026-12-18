@@ -69,11 +69,13 @@ const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ?
 
 /** A side's tree of `commit`, at the same path every window, so the builds kept beside it stay valid. */
 function treeOf(side, commit) {
-  const directory = join(folder, side, 'copy');
+  const directory = join(folder, side, 'copy'), archive = `${directory}.tar`;
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
+  git('archive', '-o', archive, commit);
   // -m stamps the files now: Cargo goes by mtime, and an older commit would otherwise look fresh.
-  execFileSync('tar', ['-mxf', '-', '-C', directory], { input: execFileSync('git', ['archive', commit], { cwd: root, maxBuffer: 1 << 28 }) });
+  execFileSync('tar', ['-mxf', archive, '-C', directory]);
+  rmSync(archive);
   return directory;
 }
 /** A side's tree made ready to run tasks in, its builds kept beside it. */
@@ -200,14 +202,14 @@ function issuesOf(commit) {
   return [...new Set([...messages.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+#(\d+)\b/gi)].map(([, number]) => number))];
 }
 
-/** An issue's unticked criteria, by ID; null when it has no `### Acceptance criteria` section to hold any. */
+/** An issue's unticked criteria, by ID; null when it has no `##` or `###` `Acceptance criteria` section to hold any. */
 function unticked({ number, body }) {
-  const section = body.split(/^###\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0];
+  const section = body.split(/^#{2,3}\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0];
   return section === undefined ? null : [...section.matchAll(/^\s*- \[ \] (.+)$/gm)].map(([, text]) => criterionId(number, text));
 }
 
 function ticked(issue, tree) {
-  const name = `${tree}-trace.json`, heading = /^###\s+Acceptance criteria\s*$/m.exec(issue.body);
+  const name = `${tree}-trace.json`, heading = /^#{2,3}\s+Acceptance criteria\s*$/m.exec(issue.body);
   if (!heading) return issue;
   let proven;
   try {

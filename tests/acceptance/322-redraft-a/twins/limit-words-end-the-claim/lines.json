@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "        data.claim = this.judging.stopRule(plantedStatusClaim(this.options.plant, meta.fields?.last_assistant_message, count));"
+      ],
+      "wrong": [
+        "        data.claim = !/usage limit reached/i.test(meta.fields?.last_assistant_message ?? '') && this.judging.stopRule(plantedStatusClaim(this.options.plant, meta.fields?.last_assistant_message, count));"
+      ]
+    }
+  ]
+}

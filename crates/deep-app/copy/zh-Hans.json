@@ -1,7 +1,15 @@
 {
+  "actions.actual_size": {
+    "text": "实际大小",
+    "source": "ef37f4e061bb04ce93b664ae81dda414dcd38bd3ce3acbecc5036c1599cf8bca"
+  },
   "actions.back": {
     "text": "返回",
     "source": "76900f1bfd16c8d4dd3d25e6f46638d7165aee23883ccea6bfe071c514421769"
+  },
+  "actions.bigger": {
+    "text": "放大",
+    "source": "8d1dae52b0b77331824c1a3d24071f06529633323b0e9853e7456f49bb31a2c6"
   },
   "actions.close_window": {
     "text": "关闭窗口",
@@ -119,6 +127,10 @@
     "text": "全选",
     "source": "d1ec69e64b9609d089aae09f7adc5c566d2cd222f8d8325f0ab3b523f0ac2690"
   },
+  "actions.smaller": {
+    "text": "缩小",
+    "source": "00417195b1e2d8d5cadcc1200ac874d2089880525cde2004c05f96cf786baba9"
+  },
   "actions.space": {
     "text": "空格",
     "source": "20eac5aae274985fd88629d19eddccbbec21dacd82a8c7a7dd99661f2135be02"
@@ -172,12 +184,16 @@
     "source": "ff39ee05d246d1de4f22355a1e501033c1c197f264f9a5d9ffd17cb16197df25"
   },
   "card.not_sent": {
-    "text": "你的回答没有发送：无法连接 DeepBuild。再回答一次即可发送。",
-    "source": "01cd022fc36ea173fd1fead0a257021d955baf986811d1f9c6fb3644379e4451"
+    "text": "你的回答没有发送：无法连接 DeepBuild。请确认 DeepBuild 正在运行，然后再回答一次。",
+    "source": "75e394ce704b7c75b353ef527f370069ae08ec5220b4b97506c61bdea14d3ded"
   },
   "card.not_sent_because": {
-    "text": "你的回答没有发送：{0} 再回答一次即可发送。",
-    "source": "14e2aff4332cd29ed86318c430a3588caf065bc06827957d9f48505744dc2795"
+    "text": "你的回答没有发送，原因见下文。解决后再回答一次。\n{0}",
+    "source": "6dc298b731c847cb37d0ebbb2197b01560447cd3f757da402ab24cc01eef4698"
+  },
+  "card.not_sent_clock": {
+    "text": "你的回答没有发送：这台设备的时钟与 DeepBuild 的相差太大。请检查设备的日期、时间和时区，然后再回答一次。\n{0}",
+    "source": "2052d46e2000863eedae1d8afeae9101858944da4d01e1d9c574f7230f6f7355"
   },
   "card.picture": {
     "text": "第 {0} 张图片，共 {1} 张",
@@ -787,6 +803,10 @@
     "text": "你的话没有送达：投递超时",
     "source": "8cc9b2fc1077fe30b69ddb1e30a91ddd190a620f159535ec14b7443e8513af03"
   },
+  "hub_down.app_older_steps": {
+    "text": "请把此应用更新到与中心匹配的版本，然后重新打开它。重新启动中心无法解决此问题。",
+    "source": "4016a04522160be2e8a8b39d68ceab678c15a1916b5373eec75ed6b4c250076c"
+  },
   "hub_down.disk": {
     "text": "磁盘快满了：DeepBuild 保存记录的位置只剩 {0}。",
     "source": "bad5245fb7e917d2c5ec1a36780030ea0400569fcf6b0222a3808e4745d13362"
@@ -794,6 +814,10 @@
   "hub_down.gb": {
     "text": "{0} GB",
     "source": "ed585b7be72624100e550a396388b34a7cf275714e6886576ae33a54b5a25938"
+  },
+  "hub_down.hub_older_steps": {
+    "text": "先把中心更新到此应用的版本，然后重新启动它。只重新启动仍会运行同一个旧版中心。",
+    "source": "2b9b7ad7245834bf58177ea0bdd00c5af7f97cbc7394ad6e41812a47d7266728"
   },
   "hub_down.login_item": {
     "text": "DeepBuild 的登录项在系统设置中已关闭，因此中心无法启动。",
@@ -830,6 +854,22 @@
   "hub_down.restart": {
     "text": "重新启动中心",
     "source": "2afe87316594f5592b2118dd22e5e537e8f2fbdec2b9cfe10dc5ebe025f805ef"
+  },
+  "hub_down.update": {
+    "text": "更新中心",
+    "source": "f4cbd2f6f0e3391808fc2c8a73aca22335ab115dc49bc050dea8e3a8ceaaea36"
+  },
+  "hub_down.update_stopped": {
+    "text": "更新已停止：{0}",
+    "source": "4afbfec83b8e53bb46ce8dd2d3a65e8b275b9cb5810290516ddd77e3c5abb3ca"
+  },
+  "hub_down.updated": {
+    "text": "此应用版本的中心已安装。现在重新启动中心以运行它。",
+    "source": "e6e38dade1d9fd68dcde37be2a765cf2329552c01b4c5c2b43d5eaa82ef7a216"
+  },
+  "hub_down.updating": {
+    "text": "正在把中心更新到此应用的版本…",
+    "source": "e9740ebc8658b1c8427112988607ae05a04f87d5042d70d905a31b59d6ef47e0"
   },
   "installed.agents": {
     "text": "智能体",
@@ -890,8 +930,8 @@
     "source": "6f960f654bbfe975a32b92ff017d12020f8198585d1e3ad31b10767eec6caa7b"
   },
   "kinds.attempts": {
-    "text": "再尝试一次",
-    "source": "5bb57d451635ed31e0b7351bd6622e1055e492cd941cd0b4471f334a9754eabf"
+    "text": "重新开始这项任务",
+    "source": "98ec7d40380401b0749bcfbe3951371b4756d3b2e333c8c8e3c03d9f58379b10"
   },
   "kinds.changed_since": {
     "text": "自 {0} 以来有变化：现在是 {1}",
@@ -1119,9 +1159,9 @@
     "text": "中枢版本较旧",
     "source": "a6d0d7c215bf3e8c5bf80dd211124709b8016cedd16792885594be7bb8919230"
   },
-  "lib.no_hub": {
-    "text": "没有中枢",
-    "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
+  "lib.over_99": {
+    "text": "99+",
+    "source": "72273054f8d03051b7dad5988ae512530f99830eda6f09e5da1b15011ae27bfb"
   },
   "list.added_to_project": {
     "text": "已加入项目",
@@ -1266,6 +1306,34 @@
   "open.through_unseen": {
     "text": "，通过 {0}，未看图片即作答",
     "source": "2afe0a4a8289b1cf49404ad6a7fda297edf16080afce80da62a7af53f49192ae"
+  },
+  "pages.document": {
+    "text": "文档",
+    "source": "d6bd8c0aeee80fedb2dbf05c973100c3db04be90c072a88572533f2684131a36"
+  },
+  "pages.document_empty": {
+    "text": "还没有绘制任何内容",
+    "source": "9a083f69b3890ac5d725b031836ab7017047859513c239689bef6d31e9c566ca"
+  },
+  "pages.first_launch": {
+    "text": "首次启动",
+    "source": "d1232d0257e66f04b89fa49618c159465a54e415390891ce383ba45900a21801"
+  },
+  "pages.index": {
+    "text": "索引",
+    "source": "39c3be1198a2fddf18d03608348d9cfaf8823d2dda4d5ff13fdb851bd15d29ea"
+  },
+  "pages.index_empty": {
+    "text": "还没有放入任何会话",
+    "source": "08cf946c23431c60979dcb15ae9f6ab2306c5e05c7b5c2a03814997633ecab6e"
+  },
+  "pages.numbers": {
+    "text": "数字",
+    "source": "b0640f0fc46040e7139bbbc43e0a75dc914c6cab74f344cee2c597f1d6b476df"
+  },
+  "pages.numbers_empty": {
+    "text": "还没有数字",
+    "source": "a7e2ead6d39cae54af7af3f47f2a60e42ce3f9c0abbf134baa730cde93231ac3"
   },
   "plain.agent_fixing": {
     "text": "智能体正在修复，第 {0} 次尝试，共 {1} 次。",
@@ -1872,6 +1940,14 @@
     "text": "有截止时间的请求",
     "source": "7aa0a16dc4f628217b0eddd282aabe6e795f12a9cd8942b9dc3acac583049a38"
   },
+  "views.asset_missing": {
+    "text": "asset_missing：{0}",
+    "source": "bf6b44f005edfa873b5b06e63f90b93ac27dc95c80f712321f80ab07c9a502d3"
+  },
+  "views.bad_look": {
+    "text": "bad_look：{0}",
+    "source": "e140b5b89be48f9176ff88dcec7731e5e0103a492950c986bdb31f3a5232099f"
+  },
   "views.by_handle": {
     "text": " · {0}（按句柄）",
     "source": "be329ed8eec14a437039d3ca3886c5d47aae5dc34533a11257e949fca250f82f"
@@ -1915,6 +1991,10 @@
   "views.feature_absent": {
     "text": "feature_absent：{0}",
     "source": "0e0d3b45b497b3add6cdf57ffa5a4e6b22900507132da463495f51ca88db7456"
+  },
+  "views.fill_unresolved": {
+    "text": "fill_unresolved：{0}",
+    "source": "c17d9400e575d706cfdc303fe051752763ec75382ae58c7f205f8060f469624b"
   },
   "views.hours": {
     "text": "{0} 小时",
@@ -2099,6 +2179,10 @@
   "views.tokens_head": {
     "text": "词元",
     "source": "a039dfb9628b53ddaebcfe8ef0793e3fdf19867601295f00d192acef59050869"
+  },
+  "views.unreadable_image": {
+    "text": "unreadable_image：{0}",
+    "source": "8294dd8d45558d9c17425d0a7877e0ef31a2a49a2602b77bc46437951866647b"
   },
   "views.untitled_task": {
     "text": "未命名任务",

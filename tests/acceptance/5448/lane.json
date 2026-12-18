@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-show with cargo, exports a bundle and plays it in headless Chrome with WebGPU, counting the player's work per animation frame" }

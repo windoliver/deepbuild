@@ -1,0 +1,8 @@
+{
+  "crates/deep-net/src/server.rs": [
+    {
+      "find": ["            Conn::Playing(s) => {"],
+      "wrong": ["            Conn::Playing(_) if m.get(\"token\").is_some() => None,", "            Conn::Playing(s) => {"]
+    }
+  ]
+}

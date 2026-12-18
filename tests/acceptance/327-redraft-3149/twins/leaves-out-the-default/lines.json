@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/replica.rs": [
+    {
+      "find": [
+        "        let faults = planted.map(Planted::faults).unwrap_or_default();"
+      ],
+      "wrong": [
+        "        let faults = planted.map(Planted::faults).unwrap_or(Planted::NoDefault.faults());"
+      ]
+    }
+  ]
+}

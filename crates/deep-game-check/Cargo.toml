@@ -1,0 +1,12 @@
+[package]
+name = "deep-game-check"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+deep-canvas-loop = { path = "../deep-canvas-loop" }
+deep-physics-rapier = { path = "../deep-physics-rapier" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

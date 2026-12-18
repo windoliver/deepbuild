@@ -7,11 +7,13 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
+mod budget_notices;
 mod history;
 mod pixels;
+mod read_back;
 mod views;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::contributed::Fills;
@@ -19,16 +21,13 @@ use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
 
-use crate::frames::hex;
-use crate::levels::Levels;
 use crate::particles::evaluate_sourced;
 use crate::refusal::Refusal;
 use crate::regions::{self, Key, Seen};
 use crate::session3::{self, lock};
-use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
 use crate::view3d_reply::{self, Counted, Edges, Notice, Played, Row};
-use crate::{blur, effects, App, Planted};
+use crate::{blur, effects, frames::hex, levels::Levels, status, App, Planted};
 use deep_scene3d_render::surface;
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
@@ -97,6 +96,7 @@ pub(crate) fn play(
         _ => crate::paint::Paint::open(&args.doc, &args.paint, app.planted)?,
     };
     let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
+    let mut op_feed = crate::op_arrays::Feed::of(&args.doc, &logic)?;
     if let Some(p) = &paint {
         p.release(&mut args.doc);
     }
@@ -129,16 +129,12 @@ pub(crate) fn play(
             .clone()
             .ok_or_else(|| Refusal::new("status_unmapped", "look: status"))?;
         if bound {
-            if let Some(r) =
-                status::clash(&args.doc, &args.look_json, &args.look, &status, &args.theme)
-            {
-                return Err(r.into());
-            }
+            let (doc, theme) = (&args.doc, &args.theme);
+            let (json, look) = (&args.look_json, &args.look);
+            status::keep_distance(doc, json, look, &status, theme, app.planted)?;
             // #462: every look a shot or region draws keeps the document's status distance.
             for n in named.values() {
-                if let Some(r) = status::clash(&args.doc, &n.json, &n.look, &status, &args.theme) {
-                    return Err(r.into());
-                }
+                status::keep_distance(doc, &n.json, &n.look, &status, theme, app.planted)?;
             }
         }
         Some(status)
@@ -150,8 +146,9 @@ pub(crate) fn play(
     let opening = std::time::Instant::now();
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
-    let samples = (upscales && !args.export).then_some(1);
-    let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
+    let resamples = args.trail && app.planted == Some(Planted::TrailReadbackResamples);
+    let sampling = ((upscales && !args.export) || resamples, args.one_sample);
+    let opened = session3::open_doc(app, size, timings, shows, (&operators, images), sampling)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);
@@ -202,22 +199,7 @@ pub(crate) fn play(
     let mut strokes = false;
     // Held slots, each with the frame whose present releases it.
     let mut held: Vec<(u64, usize)> = Vec::new();
-    let wants_targets = [
-        "linear",
-        "ids",
-        "pre_tone",
-        "pre_curve",
-        "backdrop",
-        "depth",
-        "reflection",
-        "foam",
-        "normal",
-        "coc",
-        "checks",
-        "velocity",
-    ]
-    .iter()
-    .any(|t| args.targets.contains(*t))
+    let wants_targets = read_back::TARGETS.iter().any(|t| args.targets.contains(*t))
         || !app.relation_reads.is_empty();
     // The bloom's lens dirt (#418): a PNG the assets name, its red channel ÷ 255, or seeded, made
     // once for the whole call; and as the `dirt` target, sampled at each pixel of the frame.
@@ -255,9 +237,11 @@ pub(crate) fn play(
     let mut receipt = None;
     let mut videos = crate::video::Session::new(map_paths.clone(), args.fps, args.export);
     // #506: the pictures insets draw, in the look's roles, their images from the assets.
+    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let look_type = deep_canvas_marks::look::light_type(&args.look_json, &bundled);
     let mut pictures = crate::insets::Pictures::new(
         &args.assets,
-        args.look.roles.clone(),
+        (args.look.roles.clone(), look_type.unwrap_or_default()),
         app.planted == Some(Planted::InsetPremultipliedAsStraight),
     );
     // Level of detail and the light cut, chosen from each frame's view (#425).
@@ -311,12 +295,8 @@ pub(crate) fn play(
     let mut device_losses = 0u64;
     let mut look_key: Key = None;
     let result = (|| -> Result<(), Refusal> {
-        // The lights the policy last left out: a change is reported once, by ID (#421).
-        let mut left_out: Vec<String> = Vec::new();
-        let mut dropped: Vec<String> = Vec::new();
+        let mut budgets = budget_notices::BudgetNotices::default();
         let mut touched = crate::touches::Started::default();
-        // The clusters last reported past their cap (#1634).
-        let mut clusters_over: Vec<deep_scene3d_render::fill::Over> = Vec::new();
         // #1640's wrong programs for mesh-edge lines, by their planted names.
         let edge_plant = match app.planted {
             Some(Planted::CreaseBelowAngle) => Some("crease_below_angle"),
@@ -371,11 +351,9 @@ pub(crate) fn play(
                 }
                 bindings = status::bindings(&args.doc)?;
                 if let Some(status) = status.as_ref().filter(|_| bound) {
-                    if let Some(r) =
-                        status::clash(&args.doc, &doc_look_json, &doc_look, status, &args.theme)
-                    {
-                        return Err(r.into());
-                    }
+                    let (doc, theme) = (&args.doc, &args.theme);
+                    let (json, look) = (&doc_look_json, &doc_look);
+                    status::keep_distance(doc, json, look, status, theme, app.planted)?;
                 }
             }
             let t = (n * FLICKS_PER_SECOND / args.fps) as i64;
@@ -402,6 +380,7 @@ pub(crate) fn play(
             let plant = crate::axes::plant_name(app.planted);
             // #298: the view values its drivers read, bound on the frame's document.
             let composed = view3d_args::edged(composed, t, app.planted, &mut edges)?;
+            let (composed, cuts) = crate::cuts::Cuts::pose(composed, t, app.planted, &args);
             let outlines = deep_canvas_scene3d::contributed::Fills {
                 memo: Some(&memo),
                 logic: Some(logic.columns()),
@@ -444,18 +423,12 @@ pub(crate) fn play(
             // Your hand's orbit, view input in session state (#173).
             azimuth = history::hand(&args.history, n, args.from, azimuth);
             view3d_args::turn(&composed, &mut scene, t, azimuth)?;
-            let values = if args.evaluate.is_empty() {
-                None
-            } else {
-                let at = (&read as deep_canvas_scene3d::scene::Assets<'_>, app.planted);
-                Some(crate::fed::values(
-                    (&composed, logic.columns()),
-                    &scene,
-                    t,
-                    &args.evaluate,
-                    at,
-                )?)
-            };
+            let at = (&read as deep_canvas_scene3d::scene::Assets<'_>, app.planted);
+            let values = (!args.evaluate.is_empty())
+                .then(|| {
+                    crate::fed::values((&composed, logic.columns()), &scene, t, &args.evaluate, at)
+                })
+                .transpose()?;
             // #468: the call's world points through the camera this frame draws.
             let projected = (!args.project.is_empty()).then(|| {
                 let at = |p: &[f64; 3]| scene.camera.project(*p).map(|q| [q[0], q[1]]);
@@ -465,6 +438,7 @@ pub(crate) fn play(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
+            let fed_arrays = op_feed.put(&mut scene, t, reach != history::Reach::Next, app.planted);
             if let Some(p) = paint.as_mut() {
                 let wants = args.capture.wants(n);
                 let at = crate::paint::At {
@@ -499,22 +473,7 @@ pub(crate) fn play(
                 scene.ground = w.page;
             }
             // The view's cutaway, in session state, over the document's (#424).
-            if let Some(c) = &args.cutaway {
-                let look = &args.look;
-                let cut = deep_canvas_scene3d::cut::cutaway(
-                    "view",
-                    c,
-                    "cutaway",
-                    |r| {
-                        look.role(r).map(|c| {
-                            c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0))
-                        })
-                    },
-                    look.basis == deep_canvas_scene3d::look::Basis::Physical,
-                )
-                .map_err(|r| Refusal::new(r.code, r.path))?;
-                scene.set_cutaway(Some(cut));
-            }
+            args.apply_cutaway(&mut scene, &composed)?;
             if n == args.from {
                 receipt = Some(crate::textures::listed(
                     made,
@@ -588,6 +547,7 @@ pub(crate) fn play(
             scene.read_foam = args.targets.contains("foam");
             // #968: the water's shaded normal, read back as the `normal` target.
             scene.read_normal = args.targets.contains("normal");
+            scene.read_reflection_hit = args.targets.contains("reflection_hit");
             let shore = (args.shore)
                 .then(|| {
                     let w = scene.water.as_ref()?;
@@ -807,8 +767,9 @@ pub(crate) fn play(
                 edge_plant,
             );
             let sea_plant = app.planted;
-            let at_time = |tk: i64, labels: &mut Labels| -> Result<Scene, Refusal> {
-                let mut sc = evaluate_sourced(&composed, tk, &args.look, labels, &read, outlines)?;
+            let at_time = |(f, tk): (i64, i64), labels: &mut Labels| -> Result<Scene, Refusal> {
+                let (doc, tk) = cuts.at(f, tk, &composed);
+                let mut sc = evaluate_sourced(&doc, tk, &args.look, labels, &read, outlines)?;
                 if drops_dispersion {
                     sc.plant_drops_dispersion();
                 }
@@ -829,8 +790,8 @@ pub(crate) fn play(
             let planned = match hist.as_mut() {
                 Some(h) => {
                     let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
-                        let before = at_time(tk - step, &mut labels)?;
-                        Ok(blur::draws_same(&before, &at_time(tk, &mut labels)?))
+                        let before = at_time((tk - step, tk - step), &mut labels)?;
+                        Ok(blur::draws_same(&before, &at_time((tk, tk), &mut labels)?))
                     };
                     Some(h.plan(t, reach, azimuth, &mut still)?)
                 }
@@ -843,10 +804,8 @@ pub(crate) fn play(
                 Some(_) => settling_view && !windowed && reach != history::Reach::Scrub,
                 None => {
                     settling_view && {
-                        let prev = at_time(
-                            t - (FLICKS_PER_SECOND as f64 / fps).round() as i64,
-                            &mut labels,
-                        )?;
+                        let p = t - (FLICKS_PER_SECOND as f64 / fps).round() as i64;
+                        let prev = at_time((p, p), &mut labels)?;
                         blur::draws_same(&prev, &scene)
                     }
                 }
@@ -887,7 +846,7 @@ pub(crate) fn play(
                     .map(|s| t + (s.time * shutter).round() as i64)
                     .collect();
                 for tk in &times {
-                    let mut sc = at_time(*tk, &mut labels)?;
+                    let mut sc = at_time((t, *tk), &mut labels)?;
                     if app.planted == Some(Planted::SamplerHoldsCamera) {
                         sc.camera = scene.camera.clone();
                     }
@@ -956,8 +915,8 @@ pub(crate) fn play(
             // Motion blur by velocity: the renderer's velocity target reads the evaluations at
             // t ± s/2, never an earlier frame.
             if let (true, Some(b)) = (velocity_on, blur) {
-                let open = at_time(t - (shutter / 2.0).round() as i64, &mut labels)?;
-                let close = at_time(t + (shutter / 2.0).round() as i64, &mut labels)?;
+                let open = at_time((t, t - (shutter / 2.0).round() as i64), &mut labels)?;
+                let close = at_time((t, t + (shutter / 2.0).round() as i64), &mut labels)?;
                 let pairing = match app.planted {
                     Some(Planted::VelocityFromTransform) => blur::Pairing::TransformOnly,
                     Some(Planted::VelocityPairsByIndex) => blur::Pairing::ByIndex,
@@ -975,17 +934,11 @@ pub(crate) fn play(
             // never an earlier frame, the shutter the look's or 180° without one; the planted
             // target reads the scene the session drew last instead.
             if want.velocity {
-                let s = args
-                    .look
-                    .blur
-                    .as_ref()
-                    .map_or(0.5 / fps, |b| b.shutter_s(fps));
-                let half = (s * FLICKS_PER_SECOND as f64 / 2.0).round() as i64;
                 let (open, close) = match last_drawn.as_ref() {
                     Some(prev) => ((**prev).clone(), (*scene).clone()),
                     None => (
-                        at_time(t - half, &mut labels)?,
-                        at_time(t + half, &mut labels)?,
+                        at_time((t, t - cuts.half_shutter), &mut labels)?,
+                        at_time((t, t + cuts.half_shutter), &mut labels)?,
                     ),
                 };
                 let (motion, _) = blur::motion(
@@ -1002,8 +955,9 @@ pub(crate) fn play(
             last_drawn =
                 (app.planted == Some(Planted::VelocityFromPreviousFrame)).then(|| scene.clone());
             let noise_from_frame = app.planted == Some(Planted::SoftNoiseFromFrame);
-            let sub_scene = |k: usize| -> Arc<Scene> {
-                let from = timed.get(k).unwrap_or(moving.as_ref());
+            let first_sub = usize::from(timed.is_empty() || !want.velocity);
+            let sub_scene = |k: usize, framed: bool| -> Arc<Scene> {
+                let from = timed.get(k).filter(|_| !framed).unwrap_or(moving.as_ref());
                 let mut turn = (plan.len() > 1).then(|| {
                     deep_canvas_scene3d::samples::r2(k as u32 + 13)[0] * std::f64::consts::TAU
                 });
@@ -1028,7 +982,7 @@ pub(crate) fn play(
             let overlay = !scene.readouts.is_empty() || over_selection.len() > args.selection.len();
             let mut drawn_over = None;
             if overlay {
-                let mut sc = (*sub_scene(0)).clone();
+                let mut sc = (*sub_scene(0, first_sub == 0)).clone();
                 deep_scene3d_render::readouts_as_labels(&mut sc);
                 let plain = lock(&fx).settings.clone();
                 let mut with = plain.clone();
@@ -1057,8 +1011,8 @@ pub(crate) fn play(
                 drawn_over = Some(d?);
                 let _ = ui.latch();
             }
-            // The samples drawn now: all but sample 0 first, then sample 0, the frame's own draw;
-            // or, settling, the one sample this frame adds (sample 0 again once settled).
+            // All samples but 0, then 0, the frame's own draw (all, then the frame at t, when its
+            // velocity is read as they move); settling, the one it adds (0 again once settled).
             let settling_now = at_rest && !args.export;
             let new_k: usize = if settling_now {
                 settle.len().min(n_all as usize - 1)
@@ -1068,11 +1022,11 @@ pub(crate) fn play(
             let mut subs: Vec<(f64, Part)> = Vec::new();
             let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
-                for (k, step) in plan[..n_all as usize].iter().enumerate().skip(1) {
+                for (k, step) in plan[..n_all as usize].iter().enumerate().skip(first_sub) {
                     let d = session3::draw(
                         app,
                         &opened,
-                        sub_scene(k),
+                        sub_scene(k, false),
                         args.look.clone(),
                         n,
                         0,
@@ -1128,12 +1082,13 @@ pub(crate) fn play(
                 )?;
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
+            session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
                     // Each window frame is the evaluation at its own grid step, drawn as any
                     // frame at that step is, so a frame reached by a seek equals one played.
                     let mut frame_at = |_: &mut App, tk: i64| -> Result<Arc<Scene>, Refusal> {
-                        let mut sc = at_time(tk, &mut labels)?;
+                        let mut sc = at_time((tk, tk), &mut labels)?;
                         view3d_args::turn(&composed, &mut sc, tk, azimuth)?;
                         let _ = selection.apply(&mut sc, drawn_scale, noop);
                         let mut settings = effects::settings(
@@ -1166,11 +1121,14 @@ pub(crate) fn play(
                 _ => session3::draw(
                     app,
                     &opened,
-                    sub_scene(if settling_now && settle.len() < n_all as usize {
-                        new_k
-                    } else {
-                        0
-                    }),
+                    sub_scene(
+                        if settling_now && settle.len() < n_all as usize {
+                            new_k
+                        } else {
+                            0
+                        },
+                        first_sub == 0,
+                    ),
                     args.look.clone(),
                     n,
                     delay,
@@ -1178,6 +1136,8 @@ pub(crate) fn play(
                     shows && n == args.from,
                 )?,
             };
+            session3::trail(app, false);
+            let submitted = capture.then(|| session3::passes(app, drawn.slot));
             // The frame's wall time, from its start (before a seek's restore) until its pixels
             // are read back (#252).
             let wall_ms = frame_started.elapsed().as_secs_f64() * 1e3;
@@ -1192,6 +1152,7 @@ pub(crate) fn play(
             } else if !subs.is_empty() {
                 let first = Part::of(&drawn);
                 let mut parts: Vec<(f64, &Part)> = vec![(plan[0].weight, &first)];
+                parts.truncate(first_sub);
                 parts.extend(subs.iter().map(|(w, d)| (*w, d)));
                 mean(&mut drawn, &parts);
             }
@@ -1277,6 +1238,7 @@ pub(crate) fn play(
                     }
                     region_within = union.map(|u| [u[0], u[1], u[2] + 1 - u[0], u[3] + 1 - u[1]]);
                 }
+                let own = base_key.as_ref().map_or(&doc_look, |l| &named[l].look);
                 for key in keys {
                     let whole = sides.iter().any(|s| s.look.map(str::to_string) == key);
                     let at = region_mix
@@ -1292,6 +1254,7 @@ pub(crate) fn play(
                         Some(l) => (named[l].look.clone(), named[l].json.clone()),
                         None => (doc_look.clone(), doc_look_json.clone()),
                     };
+                    let look_k = effects::inked_over_regions(app.planted, look_k, own);
                     let mut sc =
                         evaluate_sourced(&composed, t, &look_k, &mut labels, &read, outlines)?;
                     sc.camera = scene.camera.clone();
@@ -1316,9 +1279,7 @@ pub(crate) fn play(
                     if dirt.is_some() {
                         settings.dirt = dirt.clone();
                     }
-                    // A glow's or ambient occlusion's blur reads past any margin: such a look draws
-                    // whole.
-                    if settings.bloom.is_some() || look_k.ao.is_some() {
+                    if settings.bloom.is_some() || look_k.ao.is_some() || look_k.edges.is_some() {
                         sc.crop = None;
                     }
                     let kept_fx = std::mem::replace(&mut lock(&fx).settings, settings);
@@ -1616,8 +1577,12 @@ pub(crate) fn play(
                 let surface = crate::hdr::surface_json(out, live_hdr.map(|t| &t[..]), bgra)?;
                 row.put("surface", surface);
             }
+            if let (Some(t), Some(b)) = (&args.after_status, drawn.bytes.as_mut()) {
+                crate::color_transform::over_bgra(t, b);
+            }
             row.put("frame_seq", frame_seq.unwrap_or(n));
             row.put("pixel_hash", drawn.bytes.as_ref().map(|b| hex(b)));
+            crate::pass_trail::put(&mut row, submitted, drawn.trail.take(), app.planted);
             if capture {
                 view3d_reply::captured(
                     &mut row,
@@ -1645,21 +1610,9 @@ pub(crate) fn play(
                 row.notice(Notice::FragmentsCapped(drawn.counts.fragments));
             }
             row.operator_notices(&drawn.counts, fn_rows.as_ref());
-            let c = &drawn.counts;
-            if c.lights_left_out != left_out || c.shadows_dropped != dropped {
-                left_out.clone_from(&c.lights_left_out);
-                dropped.clone_from(&c.shadows_dropped);
-                row.notice(Notice::LightsOverBudget(left_out.clone(), dropped.clone()));
-            }
-            if c.clusters_over != clusters_over {
-                clusters_over.clone_from(&c.clusters_over);
-                let dropped: BTreeSet<&String> =
-                    clusters_over.iter().flat_map(|o| &o.dropped).collect();
-                if !clusters_over.is_empty() {
-                    let clusters: Vec<[u32; 3]> = clusters_over.iter().map(|o| o.cluster).collect();
-                    let dropped = dropped.into_iter().cloned().collect();
-                    row.notice(Notice::ClusterOverBudget(clusters, dropped));
-                }
+            budgets.report_changes(&mut row, &drawn.counts);
+            if let Some(f) = fed_arrays {
+                f.report(&mut row, args.counts);
             }
             if args.counts {
                 row.counts(Counted {

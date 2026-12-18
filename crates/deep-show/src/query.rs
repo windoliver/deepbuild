@@ -7,6 +7,7 @@
 //! the reader may not read is `ref_unresolved`, never the value; an answer cut to its cap is cut
 //! depth first, so every row it keeps has its parent, and its coverage block names the cut.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{check_packed, Expansion};
@@ -80,6 +81,7 @@ pub enum What {
     /// #1801: the items and assets ranked by the meter's own terms.
     Cost,
     Operators,
+    FrameCost,
 }
 
 impl What {
@@ -87,6 +89,7 @@ impl What {
         match w {
             "cost" => Some(What::Cost),
             "operators" => Some(What::Operators),
+            "frame_cost" => Some(What::FrameCost),
             _ => None,
         }
     }
@@ -174,6 +177,7 @@ pub struct Query {
     pub named: Option<deep_canvas::refs::Name>,
     /// #1801: the column `cost` ranks by.
     pub by: Option<String>,
+    pub frame: Option<Value>,
 }
 
 /// One revision as a query reads it: the document as written, the form that draws, and the
@@ -185,12 +189,30 @@ pub(crate) struct Revision {
     pub expansions: Vec<Expansion>,
 }
 
+struct HeldRead {
+    hub: usize,
+    doc: String,
+    rev: Option<u64>,
+    revision: std::rc::Rc<Revision>,
+    baked: Option<(Vec<Value>, Option<std::rc::Rc<Value>>)>,
+}
+
+thread_local! {
+    static HELD: std::cell::RefCell<Option<HeldRead>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn drop_held_read() {
+    HELD.with(|held| held.borrow_mut().take());
+}
+
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
 
 pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
 
+pub(crate) mod pixel_rows;
+pub(crate) use pixel_rows::pixels;
 mod plays;
 
 /// A list of names (`eval`'s `arrays` and `paths`).
@@ -229,7 +251,10 @@ impl Hub<'_> {
             },
         };
         // #1801: `refs_to` reads the document as written; `cost` checks it as a show does.
-        if matches!(q.what, What::RefsTo | What::Cost | What::Operators) {
+        if matches!(
+            q.what,
+            What::RefsTo | What::Cost | What::Operators | What::FrameCost
+        ) {
             let Some((rev, doc)) = self.query_doc(&q.doc, q.rev) else {
                 return refused("no_revision");
             };
@@ -241,15 +266,44 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
+                What::FrameCost => crate::frame_cost::reply(
+                    rev,
+                    q.frame.clone().unwrap_or_default(),
+                    &deep_gpu::machine::this_machine(),
+                    self.scenario.planted == Some(Planted::FrameCostAnyMachine),
+                ),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
                 _ => self.cost_reply(q, rev, &doc),
             };
         }
-        let Some(revision) = self.query_revision(&q.doc, q.rev) else {
-            return refused("no_revision");
+        let hub = std::ptr::from_ref(self) as usize;
+        let held = HELD.with(|held| {
+            let held = held.borrow();
+            let held = held.as_ref();
+            held.filter(|h| h.hub == hub && h.doc == q.doc && h.rev == q.rev)
+                .map(|h| h.revision.clone())
+        });
+        let revision = match held {
+            Some(revision) => revision,
+            None => {
+                let Some(revision) = self.query_revision(&q.doc, q.rev) else {
+                    return refused("no_revision");
+                };
+                let revision = std::rc::Rc::new(revision);
+                let held = HeldRead {
+                    hub,
+                    doc: q.doc.clone(),
+                    rev: q.rev,
+                    revision: revision.clone(),
+                    baked: None,
+                };
+                HELD.with(|slot| *slot.borrow_mut() = Some(held));
+                revision
+            }
         };
+        let revision = &*revision;
         let rev = revision.rev;
         // A plug-in reads only the documents its grant covers: anything else is unresolved.
         if q.plugin
@@ -268,13 +322,13 @@ impl Hub<'_> {
                 if item_path(path).is_some_and(|(id, _)| hidden.contains_key(id)) {
                     return json!({"rev": rev, "code": "ref_unresolved", "path": path});
                 }
-                match self.why(&revision, path, q.t) {
+                match self.why(revision, path, q.t) {
                     Some(why) => json!({"rev": rev, "why": why}),
                     None => json!({"rev": rev, "code": "ref_unresolved", "path": path}),
                 }
             }
-            What::Rows => self.rows_reply(q, &revision, &hidden),
-            What::RefsTo | What::Cost | What::Operators => refused("bad_input"),
+            What::Rows => self.rows_reply(q, revision, &hidden),
+            What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {
@@ -289,7 +343,7 @@ impl Hub<'_> {
                 let rows = out.get_mut("logic").and_then(Value::as_object_mut);
                 let rows = rows.into_iter().flatten();
                 for (id, row) in rows {
-                    row["program"] = crate::logic::pack_program(&revision, id);
+                    row["program"] = crate::logic::pack_program(revision, id);
                 }
                 out["rev"] = json!(rev);
                 out
@@ -300,7 +354,18 @@ impl Hub<'_> {
     /// The document and drawn form of `doc` at `rev` (its current revision without one).
     pub(crate) fn query_revision(&self, doc: &str, rev: Option<u64>) -> Option<Revision> {
         let (rev, document) = self.query_doc(doc, rev)?;
-        let (drawn, expansions) = self.drawn_of(&document);
+        let (mut drawn, expansions) = self.drawn_of(&document);
+        let current = match self.shared.get(doc) {
+            Some(shared) => shared.revs.last().map(|x| x.rev),
+            None => self
+                .revisions
+                .get(doc)
+                .and_then(|rows| rows.iter().find(|x| x.state == "current"))
+                .map(|x| x.rev),
+        };
+        if current == Some(rev) {
+            self.sandbox.inline_layouts(doc, &mut drawn);
+        }
         Some(Revision {
             rev,
             doc: document,
@@ -627,6 +692,24 @@ impl Hub<'_> {
         session
     }
 
+    fn baked_held(&mut self, revision: &Revision, track: &[Value]) -> Option<std::rc::Rc<Value>> {
+        let held = HELD.with(|held| {
+            let held = held.borrow();
+            let baked = held.as_ref().and_then(|h| h.baked.as_ref());
+            baked.filter(|(t, _)| t == track).map(|(_, b)| b.clone())
+        });
+        if let Some(baked) = held {
+            return baked;
+        }
+        let baked = self.baked_on(&revision.drawn, track).map(std::rc::Rc::new);
+        HELD.with(|held| {
+            if let Some(h) = held.borrow_mut().as_mut() {
+                h.baked = Some((track.to_vec(), baked.clone()));
+            }
+        });
+        baked
+    }
+
     fn rows_reply(
         &mut self,
         q: &Query,
@@ -643,49 +726,84 @@ impl Hub<'_> {
         };
         let mut values = Map::new();
         let mut keys = Map::new();
-        let mut sessions: Vec<DocSession> = Vec::new();
         // #504: the reads replay the input track the query names.
-        let drawn = crate::played::with_track(&revision.drawn, &q.track);
-        if !q.paths.is_empty() {
-            if self.scenario.planted == Some(Planted::RelationFromPreviousBox) {
-                sessions = self.solved_from_previous_boxes(&drawn, &times);
-            } else {
-                for t in &times {
-                    let s = self.evaluated(&drawn, *t);
-                    sessions.push(s);
-                }
-            }
-        }
-        for path in &q.paths {
-            let hidden_by = item_path(path).and_then(|(id, _)| hidden.get(id));
-            let media = match hidden_by {
+        let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
+            .then(|| self.baked_held(revision, &q.track))
+            .flatten();
+        let drawn =
+            crate::played::with_track(baked.as_deref().unwrap_or(&revision.drawn), &q.track);
+        let hidden_by: Vec<Option<&String>> = q
+            .paths
+            .iter()
+            .map(|path| item_path(path).and_then(|(id, _)| hidden.get(id)))
+            .collect();
+        let media: Vec<Option<(Value, Key)>> = q
+            .paths
+            .iter()
+            .zip(&hidden_by)
+            .map(|(path, h)| match h {
                 Some(_) => None,
                 None => self.media_read(&drawn, path),
-            };
-            let mut vs = Vec::new();
-            let mut ks = Vec::new();
-            for (s, t) in sessions.iter().zip(&times) {
-                let read = match hidden_by {
-                    Some(_) => None,
-                    None => media.clone().or_else(|| {
-                        self.text_at(s, &drawn, path, *t)
-                            .or_else(|| self.read_path(s, &revision.doc, path))
-                    }),
-                };
-                match read {
-                    Some((v, k)) => {
-                        vs.push(v);
-                        ks.push(json!(k.hex()));
-                    }
-                    None => {
-                        vs.push(Value::Null);
-                        ks.push(Value::Null);
-                    }
+            })
+            .collect();
+        let mut reads: Vec<Vec<Option<(Value, Key)>>> = vec![Vec::new(); q.paths.len()];
+        let read_all =
+            |hub: &Self, s: &DocSession, t: i64, reads: &mut Vec<Vec<Option<(Value, Key)>>>| {
+                let boxes = OnceCell::new();
+                for (k, path) in q.paths.iter().enumerate() {
+                    let read = match hidden_by[k] {
+                        Some(_) => None,
+                        None => media[k].clone().or_else(|| {
+                            hub.text_at(s, &drawn, path, t)
+                                .or_else(|| hub.read_path(s, &boxes, &revision.doc, path))
+                        }),
+                    };
+                    reads[k].push(read);
                 }
+            };
+        let mut first: Option<DocSession> = None;
+        if !q.paths.is_empty() {
+            if self.scenario.planted == Some(Planted::RelationFromPreviousBox) {
+                let sessions = self.solved_from_previous_boxes(&drawn, &times);
+                for (s, t) in sessions.iter().zip(&times) {
+                    read_all(self, s, *t, &mut reads);
+                }
+                first = sessions.into_iter().next();
+            } else {
+                let mut s = self.new_session(&drawn);
+                s.load(&mut self.sched, &drawn);
+                let view = default_view(&drawn);
+                let arrays = match self.scenario.module_planted.as_deref() {
+                    Some(FRAME_SKIPS_NEEDED_OP) => Some(vec!["core.lowered", "motion.program"]),
+                    _ => arrays_read(&q.paths),
+                };
+                let arrays = arrays.filter(|_| times.len() > 1);
+                for t in &times {
+                    match &arrays {
+                        Some(arrays) => s.frame_reading(&mut self.sched, *t, &view, arrays),
+                        None => s.frame(&mut self.sched, *t, &view),
+                    };
+                    read_all(self, &s, *t, &mut reads);
+                }
+                match &arrays {
+                    Some(arrays) => s.frame_reading(&mut self.sched, times[0], &view, arrays),
+                    None if times.len() > 1 => s.frame(&mut self.sched, times[0], &view),
+                    None => 0,
+                };
+                first = Some(s);
             }
-            if hidden_by.is_some() || vs.iter().all(Value::is_null) {
+        }
+        for ((path, read), h) in q.paths.iter().zip(reads).zip(&hidden_by) {
+            let (vs, ks): (Vec<Value>, Vec<Value>) = read
+                .into_iter()
+                .map(|r| match r {
+                    Some((v, k)) => (v, json!(k.hex())),
+                    None => (Value::Null, Value::Null),
+                })
+                .unzip();
+            if h.is_some() || vs.iter().all(Value::is_null) {
                 let mut entry = json!({"path": path, "code": "ref_unresolved"});
-                if let Some(h) = hidden_by {
+                if let Some(h) = h {
                     entry["handle"] = json!(h);
                 }
                 unresolved.push(entry);
@@ -734,8 +852,8 @@ impl Hub<'_> {
         let row_session = if kept.is_empty() {
             None
         } else {
-            Some(match sessions.first() {
-                Some(_) => sessions.swap_remove(0),
+            Some(match first {
+                Some(s) => s,
                 None => self.evaluated(&revision.drawn, times[0]),
             })
         };
@@ -857,7 +975,13 @@ impl Hub<'_> {
 
     /// The evaluated value at `path` in an evaluated session, with the content key of what made
     /// it; `None` for a path the revision doesn't hold.
-    fn read_path(&self, s: &DocSession, doc: &Value, path: &str) -> Option<(Value, Key)> {
+    fn read_path(
+        &self,
+        s: &DocSession,
+        boxes: &OnceCell<BTreeMap<String, [f64; 4]>>,
+        doc: &Value,
+        path: &str,
+    ) -> Option<(Value, Key)> {
         // #1818: a bus's fields in the document's `buses` map read as written, and a field the
         // bus leaves out, such as its `loudness_target`, reads missing, never a default.
         if let Some(rest) = path.strip_prefix("buses/") {
@@ -888,7 +1012,14 @@ impl Hub<'_> {
         }
         let (id, field) = item_path(path)?;
         if field == "bounds" {
-            return self.bounds(s, id);
+            return self.bounds(boxes.get_or_init(|| self.boxes(s)), id);
+        }
+        if field == "routes" {
+            let (params, keys) = item_value(&self.sched, s, id, "params")?;
+            return Some((
+                deep_canvas_graph::routes(&params)?,
+                one_key(&keys, s.hash()),
+            ));
         }
         if let Some(k) = field
             .strip_prefix("modifiers/")
@@ -899,16 +1030,32 @@ impl Hub<'_> {
         if let Some(read) = self.status_value(doc, path) {
             return read;
         }
-        let (value, keys) = item_value(&self.sched, s, id, field)?;
+        let read = item_value(&self.sched, s, id, field);
+        if read.is_none() && field.starts_with("params/") {
+            let value = held_at(doc, path)?;
+            let key = Hasher::of(self.sched.hash(), "deep_query.written")
+                .text(path)
+                .text(&value.to_string())
+                .finish();
+            return Some((value, key));
+        }
+        let (value, keys) = read?;
         Some((value, one_key(&keys, s.hash())))
     }
 
     /// #1163: a timeline time as the motion program resolved it, in flicks: `shots/<id>/start`
     /// or `end`, `placements/<id>/start`, `markers/<id>/t`, whatever form the document wrote.
     fn timeline_time(&self, s: &DocSession, path: &str) -> Option<i64> {
+        let parts = path.split('/').collect::<Vec<_>>();
+        if !matches!(
+            parts[..],
+            ["shots", _, "start" | "end"] | ["placements", _, "start"] | ["markers", _, "t"]
+        ) {
+            return None;
+        }
         let program = crate::film::program_of(&self.sched, s)?;
         let motion = &program.motion;
-        match path.split('/').collect::<Vec<_>>()[..] {
+        match parts[..] {
             ["shots", id, field @ ("start" | "end")] => {
                 let shot = program.shots.as_ref()?.shots.iter().find(|x| x.id == id)?;
                 Some(if field == "start" {
@@ -934,8 +1081,8 @@ impl Hub<'_> {
 
     /// `items/<id>/bounds`: the item's evaluated box as `[[x, y, 0], [x + w, y + h, 0]]`, in
     /// document units.
-    fn bounds(&self, s: &DocSession, id: &str) -> Option<(Value, Key)> {
-        let [x, y, w, h] = *self.boxes(s).get(id)?;
+    fn bounds(&self, boxes: &BTreeMap<String, [f64; 4]>, id: &str) -> Option<(Value, Key)> {
+        let [x, y, w, h] = *boxes.get(id)?;
         let value = json!([[x, y, 0.0], [x + w, y + h, 0.0]]);
         let key = Hasher::of(self.sched.hash(), "deep_query.bounds")
             .text(id)
@@ -1054,7 +1201,7 @@ impl Hub<'_> {
     fn why(&mut self, revision: &Revision, path: &str, t: i64) -> Option<Value> {
         let (id, field) = item_path(path)?;
         let session = self.evaluated(&revision.drawn, t);
-        let (value, _) = self.read_path(&session, &revision.doc, path)?;
+        let (value, _) = self.read_path(&session, &OnceCell::new(), &revision.doc, path)?;
         let traced = self.traced(&revision.drawn, id, field, t);
         let operator = |key: &str| {
             self.startup
@@ -1155,6 +1302,24 @@ impl Hub<'_> {
 /// The value the document as written holds at a path.
 fn held_at(doc: &Value, path: &str) -> Option<Value> {
     at_field(doc, path).filter(|v| !v.is_null()).cloned()
+}
+
+pub(crate) const FRAME_SKIPS_NEEDED_OP: &str = "frame_skips_needed_op";
+
+fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
+    let mut arrays = vec!["core.fields", "core.transform", "motion.program"];
+    for path in paths {
+        if path.starts_with("buses/") {
+            continue;
+        }
+        let (_, field) = item_path(path)?;
+        if field == "bounds" {
+            arrays.extend(["marks2d.at", "core.world"]);
+        } else if field.starts_with("modifiers/") {
+            arrays.push("scene3d.stack");
+        }
+    }
+    Some(arrays)
 }
 
 /// A recipe default a read took: the read's path is an instance's param its document leaves out.

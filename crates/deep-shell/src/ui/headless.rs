@@ -55,6 +55,16 @@ pub fn current_headless_renderer() -> Result<Option<Offscreen>, String> {
     Offscreen::new([1, 1]).map(Some)
 }
 
+pub fn headless_context() -> HeadlessAppContext {
+    headless_context_with(current_headless_renderer)
+}
+
+pub fn headless_context_with(
+    renderer: impl Fn() -> Result<Option<Offscreen>, String> + 'static,
+) -> HeadlessAppContext {
+    HeadlessAppContext::with_platform(current_platform(true).text_system(), Arc::new(()), renderer)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screenshot {
     width: u32,
@@ -99,7 +109,8 @@ pub struct HeadlessAppContext {
     app: Rc<RefCell<App>>,
     text_system: Arc<TextSystem>,
     renderer_factory: RendererFactory,
-    renderers: HashMap<WindowId, Offscreen>,
+    renderer_epoch: Box<dyn Fn() -> u64>,
+    renderers: HashMap<WindowId, (u64, Offscreen)>,
     draws_on_request: bool,
 }
 
@@ -124,6 +135,7 @@ impl HeadlessAppContext {
             app,
             text_system,
             renderer_factory: Box::new(renderer_factory),
+            renderer_epoch: Box::new(|| 0),
             renderers: HashMap::new(),
             draws_on_request: false,
         }
@@ -131,6 +143,10 @@ impl HeadlessAppContext {
 
     pub fn text_system(&self) -> &Arc<TextSystem> {
         &self.text_system
+    }
+
+    pub fn rebuild_renderers_when(&mut self, epoch: impl Fn() -> u64 + 'static) {
+        self.renderer_epoch = Box::new(epoch);
     }
 
     pub fn open_window<V: Render>(
@@ -198,10 +214,11 @@ impl HeadlessAppContext {
         let app = self.app.clone();
         let mut cx = app.borrow_mut();
         let factory = &self.renderer_factory;
+        let epoch = &self.renderer_epoch;
         let renderers = &mut self.renderers;
         cx.update_window(window.window_id(), |window, cx| {
             draw_now(window, cx);
-            if let Ok(gpu) = renderer(renderers, factory, window) {
+            if let Ok(gpu) = renderer(renderers, factory, epoch, window) {
                 super::label::upload(&gpu.renderer, window.window_id());
                 gpu.render(
                     window.scene(),
@@ -220,9 +237,10 @@ impl HeadlessAppContext {
         let app = self.app.clone();
         let mut cx = app.borrow_mut();
         let factory = &self.renderer_factory;
+        let epoch = &self.renderer_epoch;
         let renderers = &mut self.renderers;
         cx.update_window(window.window_id(), |window, _| {
-            let gpu = renderer(renderers, factory, window)?;
+            let gpu = renderer(renderers, factory, epoch, window)?;
             super::label::upload(&gpu.renderer, window.window_id());
             gpu.render(
                 window.scene(),
@@ -308,8 +326,9 @@ fn serve_activations(cx: &mut App) {
 }
 
 fn renderer<'a>(
-    renderers: &'a mut HashMap<WindowId, Offscreen>,
+    renderers: &'a mut HashMap<WindowId, (u64, Offscreen)>,
     factory: &RendererFactory,
+    epoch: &dyn Fn() -> u64,
     window: &Window,
 ) -> Result<&'a mut Offscreen, WindowError> {
     let scale = window.scale_factor();
@@ -318,17 +337,25 @@ fn renderer<'a>(
         (viewport.width.0 * scale).round().max(1.) as u32,
         (viewport.height.0 * scale).round().max(1.) as u32,
     ];
+    let now = epoch();
     let gpu = match renderers.entry(window.window_id()) {
-        std::collections::hash_map::Entry::Occupied(gpu) => gpu.into_mut(),
-        std::collections::hash_map::Entry::Vacant(slot) => {
+        std::collections::hash_map::Entry::Occupied(gpu) if gpu.get().0 == now => gpu.into_mut(),
+        entry => {
             let made = factory()
                 .map_err(WindowError)?
                 .ok_or_else(|| WindowError("the headless app has no renderer".into()))?;
-            slot.insert(made)
+            let made = (epoch(), made);
+            match entry {
+                std::collections::hash_map::Entry::Occupied(mut gpu) => {
+                    gpu.insert(made);
+                    gpu.into_mut()
+                }
+                std::collections::hash_map::Entry::Vacant(slot) => slot.insert(made),
+            }
         }
     };
-    gpu.resize(size);
-    Ok(gpu)
+    gpu.1.resize(size);
+    Ok(&mut gpu.1)
 }
 
 impl AppContext for HeadlessAppContext {

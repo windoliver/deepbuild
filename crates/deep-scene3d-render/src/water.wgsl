@@ -65,6 +65,9 @@ struct Params {
     // rgb: what a ray shows above the water where nothing stands and no sky's pass draws, linear;
     // w: 1 when so.
     above: vec4<f32>,
+    ground: array<vec4<f32>, 2>,
+    ground_dims: vec4<u32>,
+    sky: array<vec4<f32>, 2>,
     // #3033: a sea's table, longest first, four waves a lane, read only by water with a sea
     // (sea.wgsl). x: its shortest wave's wavenumber. Then, a lane each: the waves' wavenumbers
     // along their headings (x, then z), their phases at t, their wavenumbers, their amplitudes,
@@ -102,11 +105,13 @@ struct Params {
 // For each cell of the grid over the rings, row by row along z, a bit for each ring whose crest
 // can reach it, 32 a word.
 @group(0) @binding(12) var<storage, read> touch_cells: array<u32>;
+@group(0) @binding(13) var ground: texture_2d<f32>;
 const TOUCH_GRID: i32 = 16;
 // Each sample's ID and depth, for the pixels on a water edge (water.rs reads them as plain
 // textures at one sample).
 @group(2) @binding(0) var ids_ms: texture_multisampled_2d<u32>;
 @group(2) @binding(1) var depth_ms: texture_depth_multisampled_2d;
+@group(2) @binding(2) var faces_ms: texture_multisampled_2d<f32>;
 const SAMPLES: i32 = 4;
 
 struct Waved {
@@ -239,6 +244,7 @@ struct MeshOut {
     @builtin(position) pos: vec4<f32>,
     // The clip z and w at a sample the triangle covers (the pixel's centre when it covers that).
     @location(0) @interpolate(perspective, centroid) zw: vec2<f32>,
+    @location(1) world: vec3<f32>,
 };
 
 @vertex
@@ -252,6 +258,7 @@ fn mesh_vs(@location(0) p: vec3<f32>) -> MeshOut {
     var o: MeshOut;
     o.pos = params.clip * vec4<f32>(world0 + w.offset, 1.0);
     o.zw = o.pos.zw;
+    o.world = world0 + w.offset;
     return o;
 }
 
@@ -261,15 +268,33 @@ struct Ids {
     @builtin(frag_depth) depth: f32,
 };
 
+// A triangle that covers a sample but not the centre, seen edge-on, would carry its plane far
+// from the surface to reach the centre: past 0.5% of the depth, its depth is the one at a
+// sample it covers.
+fn surface_depth(z: f32, zw: vec2<f32>) -> f32 {
+    let inside = zw.x / zw.y;
+    let off = abs(z - inside) > 0.005 * max(abs(inside), 1e-6);
+    return select(z, inside, off);
+}
+
 @fragment
 fn ids_fs(in: MeshOut) -> Ids {
     let id = params.pick.x;
-    // A triangle that covers a sample but not the centre, seen edge-on, would carry its plane far
-    // from the surface to reach the centre: past 0.5% of the depth, its depth is the one at a
-    // sample it covers.
-    let inside = in.zw.x / in.zw.y;
-    let off = abs(in.pos.z - inside) > 0.005 * max(abs(inside), 1e-6);
-    return Ids(vec2<u32>(id & 0xffffu, id >> 16u), select(in.pos.z, inside, off));
+    return Ids(vec2<u32>(id & 0xffffu, id >> 16u), surface_depth(in.pos.z, in.zw));
+}
+
+struct Faced {
+    @location(0) id: vec2<u32>,
+    @location(1) face: vec2<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn faced_fs(in: MeshOut) -> Faced {
+    let id = params.pick.x;
+    let n = cross(dpdy(in.world), dpdx(in.world));
+    let up = select(vec3<f32>(0.0, 1.0, 0.0), normalize(select(n, -n, n.y < 0.0)), dot(n, n) > 0.0);
+    return Faced(vec2<u32>(id & 0xffffu, id >> 16u), up.xz, surface_depth(in.pos.z, in.zw));
 }
 
 @vertex
@@ -530,6 +555,7 @@ struct Pixel {
     reflection: vec4<f32>,
     foam: f32,
     normal: vec3<f32>,
+    hit: vec4<f32>,
 };
 
 struct Lit {
@@ -537,7 +563,125 @@ struct Lit {
     mirrored: vec3<f32>,
     foam: f32,
     normal: vec3<f32>,
+    hit: vec4<f32>,
 };
+
+fn sloped() -> bool {
+    return (params.ground_dims.w & 1u) != 0u;
+}
+
+fn ground_y(c: i32, r: i32) -> f32 {
+    let n = vec2<i32>(params.ground_dims.xy) - 1;
+    return textureLoad(ground, clamp(vec2<i32>(c, r), vec2<i32>(0), n), 0).r;
+}
+
+fn ground_point(c: i32, r: i32) -> vec3<f32> {
+    let g = params.ground[0];
+    return vec3<f32>(g.x + f32(c) * g.z, ground_y(c, r), g.y + f32(r) * g.w);
+}
+
+fn ground_at(x: vec2<f32>) -> f32 {
+    let g = params.ground[0];
+    let n = vec2<f32>(params.ground_dims.xy) - 2.0;
+    let u = (x - g.xy) / g.zw;
+    let cell = clamp(floor(u), vec2<f32>(0.0), n);
+    let f = clamp(u - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let c = vec2<i32>(cell);
+    let h00 = ground_y(c.x, c.y);
+    let h10 = ground_y(c.x + 1, c.y);
+    let h01 = ground_y(c.x, c.y + 1);
+    let h11 = ground_y(c.x + 1, c.y + 1);
+    if f.x + f.y <= 1.0 {
+        return h00 + f.x * (h10 - h00) + f.y * (h01 - h00);
+    }
+    return h11 + (1.0 - f.x) * (h01 - h11) + (1.0 - f.y) * (h10 - h11);
+}
+
+fn meet(o: vec3<f32>, d: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> f32 {
+    let e1 = b - a;
+    let e2 = c - a;
+    let q = cross(d, e2);
+    let det = dot(e1, q);
+    if abs(det) < 1e-12 {
+        return -1.0;
+    }
+    let s = o - a;
+    let u = dot(s, q) / det;
+    let r = cross(s, e1);
+    let v = dot(d, r) / det;
+    if u < -1e-5 || v < -1e-5 || u + v > 1.0 + 1e-5 {
+        return -1.0;
+    }
+    return dot(e2, r) / det;
+}
+
+fn walk(o: vec3<f32>, d: vec3<f32>) -> vec4<f32> {
+    let g = params.ground[0];
+    let last = vec2<i32>(params.ground_dims.xy) - 2;
+    let u = (o.xz - g.xy) / g.zw;
+    let du = d.xz / g.zw;
+    var cell = vec2<i32>(floor(u));
+    if any(cell < vec2<i32>(0)) || any(cell > last) {
+        return vec4<f32>(0.0);
+    }
+    let stride = vec2<i32>(select(vec2<f32>(-1.0), vec2<f32>(1.0), du >= vec2<f32>(0.0)));
+    let edge = vec2<f32>(cell) + select(vec2<f32>(0.0), vec2<f32>(1.0), du >= vec2<f32>(0.0));
+    let safe = select(du, vec2<f32>(1e-30), abs(du) < vec2<f32>(1e-30));
+    var next = select((edge - u) / safe, vec2<f32>(1e30), abs(du) < vec2<f32>(1e-30));
+    let delta = select(1.0 / abs(safe), vec2<f32>(1e30), abs(du) < vec2<f32>(1e-30));
+    var enter = 0.0;
+    for (var k = 0u; k < params.ground_dims.z; k++) {
+        if d.y > 0.0 && o.y + enter * d.y > params.ground[1].y {
+            break;
+        }
+        let p00 = ground_point(cell.x, cell.y);
+        let p01 = ground_point(cell.x, cell.y + 1);
+        let p10 = ground_point(cell.x + 1, cell.y);
+        let p11 = ground_point(cell.x + 1, cell.y + 1);
+        var t = 1e30;
+        let t0 = meet(o, d, p00, p01, p10);
+        if t0 > 1e-4 {
+            t = t0;
+        }
+        let t1 = meet(o, d, p01, p11, p10);
+        if t1 > 1e-4 {
+            t = min(t, t1);
+        }
+        if t < 1e30 {
+            return vec4<f32>(o + t * d, 1.0);
+        }
+        if next.x < next.y {
+            enter = next.x;
+            next.x += delta.x;
+            cell.x += stride.x;
+        } else {
+            enter = next.y;
+            next.y += delta.y;
+            cell.y += stride.y;
+        }
+        if any(cell < vec2<i32>(0)) || any(cell > last) {
+            break;
+        }
+    }
+    return vec4<f32>(0.0);
+}
+
+fn face_at(px: vec2<i32>, s: i32) -> vec3<f32> {
+    var n = vec3<f32>(0.0);
+    for (var k = 0; k < SAMPLES; k++) {
+        if s < 0 || k == s {
+            let f = textureLoad(faces_ms, px, k).xy;
+            n += vec3<f32>(f.x, sqrt(max(1.0 - dot(f, f), 0.0)), f.y);
+        }
+    }
+    return normalize(n);
+}
+
+fn screen_of(x: vec3<f32>, size: vec2<f32>) -> vec3<f32> {
+    let h = params.clip * vec4<f32>(x, 1.0);
+    let ndc = h.xyz / h.w;
+    return vec3<f32>((ndc.x + 1.0) * 0.5 * size.x, (1.0 - ndc.y) * 0.5 * size.y, select(-1.0, ndc.z, h.w > 0.0));
+}
 
 // The rest point under a point x on the surface: the horizontal map inverted by one fixed-point
 // step, off by about s k A times the move (a few cm), which only shifts where it's read.
@@ -567,6 +711,11 @@ fn shade_fs(@builtin(position) at: vec4<f32>) -> Shaded {
 @fragment
 fn normal_fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(pixel(at, false).normal, 0.0);
+}
+
+@fragment
+fn hit_fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    return pixel(at, false).hit;
 }
 
 // The pixel's water; `keep` is whether the planted foam keeps its running value from this look.
@@ -611,31 +760,33 @@ fn pixel(at: vec4<f32>, keep: bool) -> Pixel {
     var foamed = 0.0;
     var normals = vec3<f32>(0.0);
     var mirrored = vec3<f32>(0.0);
+    var hit = vec4<f32>(0.0);
     var looked = false;
     for (var s = 0; s < looks; s++) {
         if !wet[s] {
             sum += textureLoad(bed_color, px, 0).rgb;
             continue;
         }
-        let lit = shade(at.xy, select(centre, z[s], edge), size, keep);
+        let lit = shade(at.xy, select(centre, z[s], edge), size, keep, select(-1, s, edge));
         sum += lit.color;
         foamed += lit.foam;
         normals += lit.normal;
         // The `reflection` target keeps the lookup of the sample the resolve chose.
         if !looked {
             mirrored = lit.mirrored;
+            hit = lit.hit;
             looked = true;
         }
     }
     let color = sum / f32(looks);
     // The `reflection` target holds a lookup only where the resolved ID is the water's.
     let reflection = select(vec4<f32>(0.0), vec4<f32>(mirrored, 1.0), resolved);
-    return Pixel(vec4<f32>(color, 1.0), reflection, foamed / f32(looks), normalize(normals));
+    return Pixel(vec4<f32>(color, 1.0), reflection, foamed / f32(looks), normalize(normals), select(vec4<f32>(0.0), hit, resolved));
 }
 
 // The water at the point on the pixel's centre ray at depth z: the bed tinted through it, the
 // mirror's picture, and foam.
-fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool) -> Lit {
+fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool, which: i32) -> Lit {
     let t = params.eye.w;
     let px = vec2<i32>(xy);
     let p = world_at(xy, z, size);
@@ -678,6 +829,9 @@ fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool) -> Lit {
     }
     let wk = wake(rest);
     slope += wk.ripple * wk.away;
+    if sloped() {
+        n = face_at(px, which);
+    }
     n = normalize(n - vec3<f32>(slope.x, 0.0, slope.y));
 
     // The mirror's lookup, moved along the bent normal by up to `distort` px; the bed's, bent as
@@ -703,7 +857,9 @@ fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool) -> Lit {
     }
     let below = textureLoad(bed_color, bent, 0).rgb;
     var d = 1e30;
-    if !far {
+    if sloped() {
+        d = max(p.y - ground_at(p.xz), 0.0) / max(facing, 0.05);
+    } else if !far {
         let q = world_at(vec2<f32>(bent) + 0.5, zb, size);
         let level = p.y - w.offset.y;
         if q.y <= level + waves_scaled(rest_of(q.xz, t, scale), t, scale).offset.y {
@@ -715,8 +871,30 @@ fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool) -> Lit {
 
     let lookup = xy + shift;
     let uv = vec2<f32>(params.look.z - lookup.x / size.x, lookup.y / size.y);
-    let mirrored = textureSampleLevel(picture, filtered, uv, 0.0).rgb;
-    let f = schlick(clamp(dot(n, v), 0.0, 1.0)) * params.look.w;
+    var mirrored = textureSampleLevel(picture, filtered, uv, 0.0).rgb;
+    var f = schlick(clamp(dot(n, v), 0.0, 1.0)) * params.look.w;
+    var hit = vec4<f32>(0.0);
+    if sloped() && !under {
+        var o = p;
+        var m = n;
+        if (params.ground_dims.w & 2u) != 0u {
+            let e = params.eye.xyz;
+            o = e + (p - e) * ((params.ground[1].x - e.y) / min(p.y - e.y, -1e-6));
+            m = vec3<f32>(0.0, 1.0, 0.0);
+        }
+        let r = reflect(-v, m);
+        hit = walk(o, r);
+        let sky = mix(params.sky[1].rgb, params.sky[0].rgb, sqrt(max(r.y, 0.0)));
+        mirrored = sky;
+        if hit.w > 0.5 {
+            mirrored = below;
+            let s = screen_of(hit.xyz, size);
+            if s.z >= 0.0 && all(s.xy >= vec2<f32>(0.0)) && all(s.xy < size) {
+                mirrored = textureLoad(bed_color, vec2<i32>(s.xy), 0).rgb;
+            }
+        }
+        f = schlick(clamp(dot(m, v), 0.0, 1.0));
+    }
     var color = mix(transmitted, mirrored, f);
     if under {
         // #3034: light crosses the surface only inside a cone of asin(1 ÷ ior) about the bent
@@ -796,7 +974,7 @@ fn shade(xy: vec2<f32>, z: f32, size: vec2<f32>, keep: bool) -> Lit {
         let cover = 1.0 - smoothstep(-max(span, 1e-4), 0.0, shore.c);
         color *= 1.0 - params.shore[1].w * cover;
     }
-    return Lit(color, mirrored, foam, n);
+    return Lit(color, mirrored, foam, n, hit);
 }
 
 // The bed's depth copied out of the depth target inside the water's rectangle, before the water

@@ -146,6 +146,44 @@ fn list(value: Option<&Value>) -> &[Value] {
         _ => &[],
     }
 }
+fn pictures(value: &Value, blocks: &mut Vec<Value>) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Read;
+
+    let socket = address();
+    let Some(root) = socket.parent() else { return };
+    let mut seen = HashSet::new();
+    let mut left = 5 * 1024 * 1024;
+    for shot in list(member(value, "snapshots")) {
+        let hash = string(member(shot, "sha256"));
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || !seen.insert(hash) {
+            continue;
+        }
+        let path = root.join("evidence").join(&hash[..2]).join(&hash[2..]);
+        if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= left) {
+            continue;
+        }
+        let Ok(file) = fs::File::open(path) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        if file.take(left + 1).read_to_end(&mut bytes).is_err()
+            || bytes.len() as u64 > left
+            || !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+            || crate::remote::hex(ring::digest::digest(&ring::digest::SHA256, &bytes).as_ref())
+                != hash
+        {
+            continue;
+        }
+        left -= bytes.len() as u64;
+        blocks.push(object(vec![
+            ("type", text("image")),
+            ("mimeType", text("image/png")),
+            ("data", Value::String(STANDARD.encode(bytes))),
+        ]));
+    }
+}
+
 fn taken(value: &Value, key: &str) -> Option<usize> {
     match value {
         Value::Object(members) => members.iter().position(|(k, _)| k == key),
@@ -968,6 +1006,9 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             ("text", Value::String(ordered(&value))),
                         ]);
                         let mut blocks = vec![content];
+                        if deep && ok && name == "deep_show" {
+                            pictures(&value, &mut blocks);
+                        }
                         if let Some(next) = next {
                             blocks.push(object(vec![
                                 ("type", text("resource")),

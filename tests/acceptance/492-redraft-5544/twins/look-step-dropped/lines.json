@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-motion/src/present.rs": [
+    {
+      "find": [
+        "    pub fn timeline(&self, doc_t: i64) -> i64 {",
+        "        let shown = self",
+        "            .quantize",
+        "            .map_or(doc_t, |rate| crate::eval::grid(doc_t, rate));"
+      ],
+      "wrong": [
+        "    pub fn timeline(&self, doc_t: i64) -> i64 {",
+        "        let shown = self",
+        "            .quantize",
+        "            .map_or(doc_t, |_| doc_t);"
+      ]
+    }
+  ]
+}

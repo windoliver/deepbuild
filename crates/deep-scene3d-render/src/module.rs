@@ -2,7 +2,7 @@
 
 use crate::{
     ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
-    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASSES, CULL_PASS, FLARE_PASS,
     GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
     SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
@@ -155,6 +155,7 @@ pub struct Counts {
     pub skinning: Vec<crate::skins::Row>,
     pub skinning_gpu_ms: f64,
     pub palette_bytes: u64,
+    pub prepared: Vec<(&'static str, bool, deep_gpu::counted::Reading)>,
 }
 
 impl Counts {
@@ -203,6 +204,7 @@ pub struct PostFrame<'a> {
     pub core: Vec<(&'static str, &'a wgpu::TextureView)>,
     /// #463: the rectangle, px at `size`, a look region's other side draws inside (Scene::crop).
     pub crop: Option<[u32; 4]>,
+    pub rect: Option<crate::rect::Rect>,
 }
 
 /// What a frame hands the passes after the finish (issue #382: the status guard and the status
@@ -230,6 +232,7 @@ pub struct Shared {
     pub clouds: clouds::Clouds,
     /// Samples a pixel its renderer's geometry pass draws (#173: one under temporal upscaling).
     pub samples: u32,
+    pub linear: wgpu::TextureFormat,
     /// The next frame's HDR surface, when the view presents one (#177).
     pub hdr: Option<HdrFrame>,
     setup: Vec<Setup>,
@@ -278,6 +281,7 @@ impl Module3 {
             after: None,
             clouds: Default::default(),
             samples: if planted.single_sample { 1 } else { MSAA },
+            linear: crate::LINEAR,
             hdr: None,
             setup: Vec::new(),
         }));
@@ -416,7 +420,7 @@ impl RenderModule for Module3 {
         let mut s = lock(&self.shared);
         let planted = s.planted;
         if !planted.builds_on_first_frame {
-            s.renderer = Some(Renderer::sampled(device, planted, s.samples));
+            s.renderer = Some(Renderer::sampled(device, planted, s.samples, s.linear));
         }
         Ok(())
     }
@@ -432,7 +436,7 @@ impl RenderModule for Module3 {
         };
         // The planted renderer compiles everything it draws with here, in the frame.
         if s.renderer.is_none() && s.planted.builds_on_first_frame {
-            let mut built = Renderer::sampled(device, s.planted, s.samples);
+            let mut built = Renderer::sampled(device, s.planted, s.samples, s.linear);
             for f in std::mem::take(&mut s.setup) {
                 f(&mut built, device);
             }
@@ -466,6 +470,17 @@ impl RenderModule for Module3 {
             post.as_deref_mut().map(|p| p as &mut dyn Post),
             after.as_deref_mut().map(|a| a as &mut dyn After),
         )
+    }
+
+    fn written(&self, pass: &str, target: &str) -> Option<deep_gpu::trail::Written> {
+        let s = lock(&self.shared);
+        let posted = (target == "linear")
+            .then(|| s.post.as_deref()?.written(pass))
+            .flatten();
+        match posted {
+            Some(texture) => Some(deep_gpu::trail::Written::Texture(texture, 0)),
+            None => s.renderer.as_ref()?.written(pass, target),
+        }
     }
 }
 
@@ -513,18 +528,24 @@ impl Module3 {
                 ns_per_px: passes::LIGHT_CLUSTERS.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
-            // The key sun's cascades (#422), each drawn only when its key changed.
-            Pass {
-                name: CASCADE_PASS.into(),
-                place: "shadows",
-                order: 1,
-                reads: Vec::new(),
-                writes: vec!["cascades"],
-                keeps: vec![kept("cascades")],
-                resolution: Resolution::Full,
-                ns_per_px: passes::CASCADE.ns_per_px as f32,
-                determinism: Determinism::SameMachine,
-            },
+        ]
+        .into_iter()
+        // The key sun's cascades (#422), each drawn only when its key changed.
+        .chain(CASCADE_PASSES.map(|name| Pass {
+            name: name.into(),
+            place: "shadows",
+            order: 1,
+            reads: Vec::new(),
+            writes: vec!["cascades"],
+            keeps: vec![Keep {
+                target: "cascades",
+                outside: Some("later frames' lighting reads the cascades they don't redraw"),
+            }],
+            resolution: Resolution::Full,
+            ns_per_px: passes::CASCADE.ns_per_px as f32,
+            determinism: Determinism::SameMachine,
+        }))
+        .chain([
             // Local-light shadow maps (#446).
             Pass {
                 name: local::PASS.into(),
@@ -713,7 +734,8 @@ impl Module3 {
                 ns_per_px: 0.02,
                 determinism: Determinism::LiveOnly,
             },
-        ]
+        ])
+        .collect()
     }
 }
 

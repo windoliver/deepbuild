@@ -6,7 +6,7 @@ The extension host (#348-#351): loads a package in the hub's process when it is 
 
 ## Where new code goes
 
-- `src/host.ts`: loading, grants, slots and installs; each load owns its runtime environment starts and handles, drains starts during removal, and closes handles before dropping its handlers. Cleanup retains the old load's handler, never the replacement's. `src/replies.ts`: hook reply checks and joins; `src/trust.ts`: re-exports project trust, which lives in `@deepbuild/record`.
+- `src/host.ts`: loading, grants, slots and installs; each load owns its runtime environment starts and handles, drains starts during removal, and closes handles before dropping its handlers. Cleanup retains the old load's handler, never the replacement's. `src/replies.ts`: hook reply checks and joins; `src/approval.ts`: what you approved of an install, held against the bytes it copies (docs/adr/0105); `src/trust.ts`: re-exports project trust, which lives in `@deepbuild/record`.
 - `src/compose.ts`: composition's rules as data (#103): matching a use to a provider by type, the first schema path that differs, serving a reading at the use's minor, cycles and dependents. The host wires, stages, tests and reopens with them.
 - `src/sources.ts`: `Sources` owns transport, secrets, quotas and recordings; `HostSources` owns loaded source/work/library calls, stream cursors, secret controls, read-now and while-shown state. Its inputs are the record, clock, files, live loads and bounded package calls, plus the transport and series store. Pack/library downloads (#1820) keep bounded ranges, partial-file resume, the 2.2× disk check and whole-file hash verification; binary recordings refer to verified file ranges. The pre-ask reachability call sends no HTTP request or asset bytes but consumes Source quota and is recorded.
 - `src/schedules.ts`: `Schedules` owns cadence; `HostSchedules` owns run scopes, dispatch, judgment, recorded history and controls. It takes the record, live loads, source access and send rows, plus the cadence engine. `src/sends.ts`: `Sends` owns sends and their rules; `Notices` owns subscriptions, freshness and notice rate state, using the record, clock, files, installs/loads, scheduler, series and job-answer reader. Store/action writes still report changes into the run's original scope.
@@ -19,7 +19,7 @@ The extension host (#348-#351): loads a package in the hub's process when it is 
 
 ## What it may import
 
-Hub-side core: `@deepbuild/adapters`, `asks`, `conformance`, `contracts`, `evidence`, `leases`, `record`, `runner` (its types: the hub hands it the runner) and `supervisor`, through their public entries. It never imports an extension package, the hub, the CLI or the app; packages reach it only at run time through the host.
+Hub-side core: `@deepbuild/adapters`, `asks`, `conformance`, `contracts`, `evidence`, `leases`, `record`, `runner` (its types: the hub hands it the runner) and `supervisor`, through their public entries. Each Source client loads the `undici` dispatcher on its first HTTP fetch and shares it across that client’s requests. It never imports an extension package, the hub, the CLI or the app; packages reach it only at run time through the host.
 
 ## Deviations
 

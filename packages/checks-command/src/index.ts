@@ -21,13 +21,15 @@ import { HelperNotBuilt, listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
 import { reportsIn, standingOf } from './standing.js';
+import { busiestThread, crashOf, groupCountOf, groupPeakOf, memoryEndInGroup, memoryEndOf, OVER_LIMIT, REPORTED, reportsWatched, SIGKILLED_STATUS, SYSTEM_MEMORY, withoutHomes, type CrashFrame, type CrashPlant, type GroupCount } from './crash.js';
 import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
 export { withoutControls } from './controls.js';
 
 /** Planted twins the criteria name, selected per check; tests only. */
-type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track' | 'stops-before-reading' | 'waits-for-reader';
+type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track' | 'stops-before-reading' | 'waits-for-reader' | CrashPlant
+  | 'missing-report-passes' | 'missing-report-unsaid' | 'memory-read-as-exit' | 'every-sigkill-is-memory' | 'sigkill-always-memory' | 'group-memory-peak' | 'pressure-always-system';
 export interface CommandCheck {
   /** Where every start, signal and wait goes. */
   host: Host;
@@ -37,6 +39,7 @@ export interface CommandCheck {
   checkout: string;
   /** Ms from the start; past it the run is stopped and ends overran. */
   deadline: number;
+  memory_mb?: number;
   /** Variables passed in for this run, such as NODE_ENV or a leased PORT. */
   env?: Record<string, string>;
   /** Credentials env-local loaded for this check: passed in, and scrubbed from the output by value. */
@@ -83,7 +86,12 @@ export interface CommandRun extends CheckResult {
   /** Ms the run's clock was moved ahead. */
   clock: number;
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
+  cause?: RunCause;
 }
+export type RunCause =
+  | { cause: 'signal'; signal: string; pid: number; report: { text: string; sha256: string } | null; frames: CrashFrame[]; key: string | null }
+  | { cause: 'memory'; pid: number; peak_mb: number; limit_mb: number | null; pressure: string | null }
+  | { cause: 'deadline'; sample: { text: string; sha256: string }; busy: { thread: string; frames: string[] } };
 
 const RUNTIME = fileURLToPath(new URL('../runtime/', import.meta.url));
 /**
@@ -195,6 +203,7 @@ const MONTH = 30 * 86_400_000;
 const SETTLE_MS = 500;
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+const NOT_FOUND = 'crash report not found';
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** A run handle, `run:<ULID>`. */
 function runHandle(): string {
@@ -338,8 +347,11 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     let bound: NodeJS.Timeout | undefined;
     let reading: Promise<ProcessReading[]> | undefined;
     let took = 0;
+    let proc: { pid: number; start: string } | null = null;
+    let group: GroupCount | null = null;
     // A run that names its tests runs only those, so a control it never selects proves nothing either way (#1099 adds theirs).
     if (!filters.length) controls = await plantControls(checkout);
+    const since = Date.now();
     const started = host.start({
       run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, awake: true, ...(check.outside ? { own_sandbox: true } : {}),
       // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
@@ -373,6 +385,8 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     try {
       const s = await started;
       if (s.status === 'started') {
+        proc = s;
+        if (process.platform === 'linux') group = groupCountOf(s.pid);
         // The deadline counts from the process's start, not from the wait for its sandbox or a lease.
         disarm = after(check.deadline, () => halt('deadline'));
         exit = await host.wait(run);
@@ -419,9 +433,32 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const standing = readings && standingOf(readings, reportsIn(files.reports), checkout);
     const kept = standing ? { text: scrub(standing.text), quote: standing.quote === null ? null : scrub(standing.quote) } : undefined;
     const taken = kept?.text ? { ...kept, sha256: sha256(kept.text), ms: took } : undefined;
+    const killedBy = cause === 'exit' && proc ? exit?.signal ?? null : null;
+    const crash = proc && killedBy !== null && REPORTED.has(killedBy) && reportsWatched()
+      ? await crashOf({ pid: proc.pid, start: proc.start, since, signal: killedBy, checkout, program: basename(spec.runner.trim().split(/\s+/)[0] ?? ''), scrub: (text) => withoutHomes(scrub(text)), plant })
+      : null;
+    const sigkilled = killedBy === 'SIGKILL' || (group !== null && cause === 'exit' && exit?.signal === null && exit.code === SIGKILLED_STATUS);
+    const ownPeak = (g: GroupCount): number | null => (plant === 'group-memory-peak' ? groupPeakOf(g) : host.used?.(run)?.memory_peak_mb ?? null);
+    const inGroup = (g: GroupCount) => { const end = memoryEndInGroup(g, ownPeak(g)); return end && plant === 'pressure-always-system' ? { ...end, reason: SYSTEM_MEMORY } : end; };
+    const memory = proc && sigkilled && plant !== 'memory-read-as-exit'
+      ? (plant === 'every-sigkill-is-memory' || plant === 'sigkill-always-memory' ? { peak_mb: 0, reason: OVER_LIMIT } : reportsWatched() ? await memoryEndOf(proc.pid, since) : group ? inGroup(group) : null)
+      : null;
+    const limit = check.memory_mb ?? null;
+    const pressure = memory && memory.reason !== OVER_LIMIT && (limit === null || memory.peak_mb < limit) ? memory.reason : null;
+    const report = crash?.report ? { text: crash.report, sha256: sha256(crash.report) } : null;
+    const unsaid = plant === 'missing-report-unsaid';
+    const ownLine = (line: string): boolean => (line.includes(checkout) || line.includes(withoutHomes(checkout))) && !line.includes('/node_modules/');
+    const busy = cause === 'deadline' && taken ? busiestThread(taken.text, ownLine) : null;
+    const runCause: RunCause | undefined = proc && memory ? { cause: 'memory', pid: proc.pid, peak_mb: memory.peak_mb, limit_mb: limit, pressure }
+      : proc && killedBy !== null ? { cause: 'signal', signal: crash?.signal ?? killedBy, pid: proc.pid, report, frames: crash?.frames ?? [], key: crash?.key ?? null }
+      : taken && busy ? { cause: 'deadline', sample: { text: taken.text, sha256: taken.sha256 }, busy: { thread: busy.thread, frames: busy.frames } } : undefined;
+    const crashSaid = !crash ? [] : report ? [`crash report ev:${report.sha256}`] : unsaid ? [] : [NOT_FOUND];
+    const killedSaid = crash ? `${crash.top === null ? '' : ` at ${crash.top}`}${crashSaid.map((said) => `; ${said}`).join('')}`
+      : memory && pressure === null ? `: the OS ended it for memory at ${memory.peak_mb} MiB${limit === null ? '' : `, past its limit of ${limit} MiB`}` : '';
     const ended = {
-      output, env: Object.keys(env).sort(), exit: exit ? { code: exit.code, signal: exit.signal, cause } : null, ...(taken ? { reading: taken } : {}),
-      evidence: [`stdout ${output.sha256.stdout}`, `stderr ${output.sha256.stderr}`, ...limited, ...(taken ? [`reading ${taken.sha256}`] : []), ...(standing?.none ?? []).map(scrub)],
+      output, env: Object.keys(env).sort(), exit: exit ? { code: exit.code, signal: exit.signal, cause } : null,
+      ...(taken ? { reading: busy?.top ? { ...taken, quote: `${busy.thread}: ${busy.top}` } : taken } : {}), ...(runCause ? { cause: runCause } : {}),
+      evidence: [`stdout ${output.sha256.stdout}`, `stderr ${output.sha256.stderr}`, ...limited, ...(taken ? [`reading ${taken.sha256}`] : []), ...crashSaid, ...(standing?.none ?? []).map(scrub)],
     };
     const stackOf = (file: string | null): string | null => (standing && file !== null ? [...standing.stacks.values()].find((s) => s.includes(file)) : undefined) ?? taken?.quote ?? null;
     if (failed !== null) return done('missing', { ...ended, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: null, assertion: false, message: failed }] }, []);
@@ -479,6 +516,11 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
         return done('overran', { ...rest, failures: [...failures, ...unended.map((s) => ({ test: s.test, file: s.file ?? '.', line: 1, stack: stackOf(s.file), assertion: false, unended: true, message: `${s.test} was still running at the deadline` }))] }, ran);
       }
       if (cause === 'stop' || cause === 'limit') return done('stopped', rest, ran);
+      if (memory && pressure !== null) {
+        const why = `killed under machine pressure (${pressure}) at ${memory.peak_mb} MiB${limit === null ? '' : `, under its limit of ${limit} MiB`}`;
+        return done('stopped', { ...rest, mask: why, evidence: [...ended.evidence, why] }, ran);
+      }
+      if (plant === 'missing-report-passes' && crash && !report) return done('passed', { ...rest, testsRun: 1 }, ran);
       if (plant === 'exit-code-only') return done(code === 0 ? 'passed' : 'failed', { ...rest, mask }, ran);
       // A program the run started that the tracer can't see into, or a child outside its group, leaves it uncounted.
       for (const spawned of check.outside ? [] : spawns?.lines ?? []) {
@@ -494,7 +536,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       // test run may start no traced process, so leave no trace: it can't pass anyway.
       const absent = go ? null : { altered: 'no trailer' };
       for (const [name, file] of [['reads', reads ?? absent], ['spawns', spawns ?? absent], ['report', nodeReport], ['vitest report', vitestReport]] as const) {
-        if (file?.altered) return done('uncounted', { ...rest, mask: `evidence altered ${name}`, evidence: [...ended.evidence, `${name}: ${file.altered}`] }, ran);
+        if (file?.altered && exit!.signal === null && !memory) return done('uncounted', { ...rest, mask: `evidence altered ${name}`, evidence: [...ended.evidence, `${name}: ${file.altered}`] }, ran);
       }
       if (malformed) return done('uncounted', { ...rest, mask: 'evidence altered report', evidence: [...ended.evidence, `report: ${malformed} lines its reporter didn't write`] }, ran);
       const uncounted = (why: string) => done('uncounted', { ...rest, mask: why, evidence: [...ended.evidence, why] }, ran);
@@ -511,7 +553,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       if (failures.length) return done('failed', { ...rest, failures: [...failures, ...(vitestRun?.by.length ? await dropped() : [])] }, ran);
       // A crash of what the check runs, or any other failing exit: a failed run. Its controls alone never give one (controls.ts).
       if (code !== 0 || exit!.signal !== null) {
-        const message = exit!.signal !== null ? `the command was killed by ${exit!.signal}` : `the command exited ${code}`;
+        const message = exit!.signal !== null ? `the command was killed by ${exit!.signal}${killedSaid}` : `the command exited ${code}${memory ? killedSaid : ''}`;
         return done('failed', { ...rest, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || null, assertion: false, message }] }, ran);
       }
       // go test's reads reach no read set: its run can fail, never pass.

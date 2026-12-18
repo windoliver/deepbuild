@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 
 import { isAbsolute, join } from 'node:path';
 
-import { packageDigest, type ExtensionHost, type ProjectTrust } from '@deepbuild/extension-host';
+import { approvalOf, packageDigest, type Approval, type ExtensionHost, type ProjectTrust } from '@deepbuild/extension-host';
 import { type RecordStore } from '@deepbuild/record';
 
 import { atConsole, Confirmer } from './confirm.js';
@@ -331,12 +331,11 @@ export class TrustedActions {
       return { status: 'installed', id: pack.id, version: pack.version, digest: pack.digest };
     }
     // Only for the prompt's words: the installer reads the manifest again, as data, and refuses what it must.
-    const m = await readFile(join(from, 'deepbuild.json'), 'utf8').then((text) => JSON.parse(text) as { id?: unknown; version?: unknown; publisher_key?: unknown; access?: { words?: unknown }; sources?: { variant?: string; host?: string }[] })
-      .catch(() => ({ id: undefined, version: undefined, publisher_key: undefined, access: undefined, sources: undefined }));
-    const words = Array.isArray(m.access?.words) ? m.access.words.map(String) : [];
-    let digest: string;
+    const m = await readFile(join(from, 'deepbuild.json'), 'utf8').then((text) => JSON.parse(text) as { id?: unknown; version?: unknown; publisher_key?: unknown; access?: { words?: unknown }; replaces?: unknown; sources?: { variant?: string; host?: string }[] })
+      .catch(() => ({ id: undefined, version: undefined, publisher_key: undefined, access: undefined, replaces: undefined, sources: undefined }));
+    let approval: Approval;
     try {
-      digest = packageDigest(from);
+      approval = approvalOf(m, packageDigest(from));
     } catch (error) {
       return { status: 'refused', reason: error instanceof Error ? error.message : String(error) };
     }
@@ -344,12 +343,13 @@ export class TrustedActions {
     const hosts = libraryHosts(m);
     const key = params.trust_key === true ? m.publisher_key : undefined;
     if (params.trust_key === true && (typeof key !== 'string' || typeof m.id !== 'string')) throw new Refused(refusal('required', '/params/trust_key', 'Only a signed package names a publisher key to trust.', from));
-    const why = await this.options.services.confirmer.you(`${key ? `trust the publisher key ${String(key)} for ${String(m.id)}, and ` : ''}install ${String(m.id)}@${String(m.version)} (${digest}) from ${from}, with access ${words.length ? words.join(', ') : 'none'}${hosts.length ? `, reaching ${hosts.join(', ')}` : ''}`, { handle: `package:${String(m.id)}`, revision: String(m.version), process: context.peer });
+    const { id, version, digest, access, replaces, publisher_key } = approval;
+    const why = await this.options.services.confirmer.you(`${key ? `trust the publisher key ${String(key)} for ${id}, and ` : ''}install ${id}@${version} (${digest}) from ${from}, with access ${access.length ? access.join(', ') : 'none'}${replaces.length ? `, replacing ${replaces.join(', ')}` : ''}${publisher_key && !key ? `, signed by ${publisher_key}, the key its updates are held to` : ''}${hosts.length ? `, reaching ${hosts.join(', ')}` : ''}`, { handle: `package:${id}`, revision: version, process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was installed: the OS didn't confirm you (${why}).`, from, true));
     if (!this.options.services.extensions) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', from, true));
     try {
-      if (key) await this.options.services.extensions.trustKey(this.options.events.connection('cli'), String(m.id), String(key));
-      const pkg = await this.options.services.extensions.install({ from, builtBy: null, digest, ...(hosts.length ? { grant: { record: [], hosts: hosts.map((host) => ({ host, quota: LIBRARY_HOST_QUOTA })) } } : {}) });
+      if (key) await this.options.services.extensions.trustKey(this.options.events.connection('cli'), id, String(key));
+      const pkg = await this.options.services.extensions.install({ from, builtBy: null, approval, ...(hosts.length ? { grant: { record: [], hosts: hosts.map((host) => ({ host, quota: LIBRARY_HOST_QUOTA })) } } : {}) });
       const installed = { status: 'installed', id: pkg.id, version: pkg.version, digest: pkg.digest };
       // Nothing loads before its conformance passes (#348): it runs now, and the package loads at once; its result,
       // kept for these bytes, lets each later start load it. One that fails stays installed, and the reason is shown.

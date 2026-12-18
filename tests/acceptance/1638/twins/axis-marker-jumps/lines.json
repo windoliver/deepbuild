@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/scope/nav.rs": [
+    {
+      "find": [
+        "        if self.nav.reduced {"
+      ],
+      "wrong": [
+        "        if self.nav.reduced || from != to {"
+      ]
+    }
+  ]
+}

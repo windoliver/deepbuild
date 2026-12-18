@@ -26,7 +26,6 @@ use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
 use deep_canvas_physics::motor::{self, Falls, Motors};
 use deep_canvas_physics::occurrence;
-use deep_canvas_physics::pairs::{pairs, Brief};
 use deep_canvas_physics::ring::{Kept, Ring};
 use deep_canvas_physics::roles::{self, Row};
 use deep_canvas_physics::track::{self, Entry};
@@ -51,6 +50,7 @@ pub mod links;
 mod live;
 mod nav;
 pub mod net;
+mod pairs_call;
 mod posed;
 mod probe;
 mod replay;
@@ -460,7 +460,7 @@ impl Run {
             None => {}
             Some("caps_allow_restitution_threshold") => run.caps.restitution_threshold = true,
             Some("caps_allow_rolling_resistance") => run.caps.rolling_resistance = true,
-            Some("caps_allow_dynamic_gear") => run.caps.dynamic_couplings = true,
+            Some("caps_allow_dynamic_gear") => run.twin = Twin::EveryGearAdmitted,
             Some("hash_rounds_1e6") => run.round_hashes = true,
             Some("key_omits_frame_rate") => run.key_without_rate = true,
             Some("key_omits_runtime_digest") => run.key_without_carried = true,
@@ -918,6 +918,7 @@ impl Run {
                         return Some(e);
                     }
                 }
+                l.freeze();
                 let results = crate::cast::query_sync(&l, &requests);
                 Some(json!({"ok": true, "results": b64.encode(results)}))
             }
@@ -1106,34 +1107,6 @@ impl Run {
             ),
             _ => None,
         }
-    }
-
-    /// physics.pairs over `world` against `brief` (`{touch?, never?}`), with the document check's refusals.
-    fn pairs(&self, world: &Value, brief: &Value) -> Option<Value> {
-        let locks = |k: &str| -> Option<Vec<[String; 2]>> {
-            brief.get(k).map_or(Some(Vec::new()), |v| {
-                v.as_array()?
-                    .iter()
-                    .map(|p| match p.as_array()?.as_slice() {
-                        [a, b] => Some([a.as_str()?.to_string(), b.as_str()?.to_string()]),
-                        _ => None,
-                    })
-                    .collect()
-            })
-        };
-        let brief = Brief {
-            touch: locks("touch")?,
-            never: locks("never")?,
-        };
-        let refused = |e: Vec<Refusal>| json!({"ok": false, "issues": e.iter().map(issue).collect::<Vec<_>>()});
-        let expanded = match roles::expand(world, self.table) {
-            Ok(x) => x,
-            Err(e) => return Some(refused(e)),
-        };
-        Some(match self.build(world) {
-            Ok((w, _)) => pairs(&w, &expanded.assumptions, &brief),
-            Err(e) => e,
-        })
     }
 
     /// physics.query (#1919; Check input: `physics.query`): `probe` over the bake of `world` kept
@@ -1358,6 +1331,7 @@ pub struct Live {
     document: track::Document,
     /// Steps run.
     pub steps: u64,
+    slots: Option<Vec<Option<crate::nearest::Slot>>>,
 }
 
 impl Run {
@@ -1379,6 +1353,7 @@ impl Run {
                 ..track::Document::of(&call["scene"])
             },
             steps: 0,
+            slots: None,
         })
     }
 }
@@ -1395,6 +1370,14 @@ impl Live {
         self.track = Track::of(derived.into_iter().map(|(_, e)| e).collect());
     }
 
+    pub fn world(&self) -> &World {
+        &self.w
+    }
+
+    pub fn inputs(&mut self, entries: Vec<Entry>) {
+        self.track = Track::of(entries);
+    }
+
     /// The next step, and its rows as a bake's scene reads them, each stamped with its `t`.
     pub fn step(&mut self) -> Result<Vec<Value>, Value> {
         self.step_following(&BTreeMap::new())
@@ -1404,6 +1387,7 @@ impl Live {
         &mut self,
         follows: &BTreeMap<String, [f64; 3]>,
     ) -> Result<Vec<Value>, Value> {
+        self.slots = None;
         let k = self.steps + 1;
         let mut targets = self
             .scene
@@ -1425,6 +1409,13 @@ impl Live {
         Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
     }
 
+    pub fn freeze(&mut self) {
+        if self.slots.is_none() {
+            let rank = |b: &str| self.rank.get(b).copied().unwrap_or(u32::MAX);
+            self.slots = Some(self.b.slots(rank));
+        }
+    }
+
     pub fn hash(&self) -> String {
         golden::step_hash(&self.b.canonical(), &self.b.joints(), self.document.planted)
     }
@@ -1433,6 +1424,30 @@ impl Live {
     /// interface's `query()`, each hit with its body's rank (the u32 ID occurrence rows name it by)
     /// and its shape use, sorted by distance, then ID, then shape use.
     pub fn cast(&self, q: &Query, groups: u32) -> Vec<(u32, u32, Hit)> {
+        if let (Some(slots), Query::Ray { from, dir, max }) = (&self.slots, q) {
+            let n = crate::cast::HITS;
+            if let Some(near) = self.b.nearest_ray((*from, *dir, *max), groups, n, slots) {
+                let f = |v: rapier3d::math::Vector| [v.x, v.y, v.z].map(f64::from);
+                return near
+                    .into_iter()
+                    .map(|m| {
+                        let shape = ShapeRef {
+                            body: self.b.body_of(&m).to_string(),
+                            index: m.index as usize,
+                        };
+                        let (point, normal) = (f(m.point), f(m.normal));
+                        let distance = f64::from(m.distance);
+                        let hit = Hit {
+                            shape,
+                            distance,
+                            point,
+                            normal,
+                        };
+                        (m.rank, m.index, hit)
+                    })
+                    .collect();
+            }
+        }
         let mut out: Vec<(u32, u32, Hit)> = self
             .b
             .query(q, groups)

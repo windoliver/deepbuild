@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub.test.ts starts a real hub with packages/jobs/asset-tools installed (the #3569 world, which builds deep-hook through scripts/lease), and render.test.ts builds deep-canvas-render into target/debug when DEEP_BIN_DIR is absent", "timed": [], "slow": ["hub.test.ts", "render.test.ts"] }

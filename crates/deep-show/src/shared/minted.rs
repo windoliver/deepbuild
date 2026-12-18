@@ -227,7 +227,7 @@ impl Hub<'_> {
                     patch: r.patch.clone(),
                     hash: r.hash.clone(),
                     state: "current",
-                    doc: r.doc.clone().expect("read from the store"),
+                    doc: r.doc.clone().expect("read from the store").into(),
                     back: None,
                 };
                 let seen = self.shown_at.entry(id.clone()).or_default();
@@ -260,6 +260,9 @@ impl Hub<'_> {
     /// Before `call`: a document opened from the record that it may draw becomes its session's
     /// current one, the first time one does, so a call that draws none of it pays nothing for it.
     pub(crate) fn wake(&mut self, call: &Call) {
+        if !matches!(call, Call::SceneQuery(_)) {
+            crate::query::drop_held_read();
+        }
         if self.asleep.is_empty() {
             return;
         }
@@ -324,7 +327,7 @@ impl Hub<'_> {
             patch: r.patch.clone(),
             hash: shared.hash(k, &self.startup.sealed).to_string(),
             state: "current",
-            doc: shared.doc.clone(),
+            doc: shared.doc.clone().into(),
             back: None,
         };
         let at = r.current_at.unwrap_or(self.now);

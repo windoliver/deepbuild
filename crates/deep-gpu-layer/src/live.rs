@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
-use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
@@ -43,7 +42,7 @@ use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
 use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
-use crate::{refused, App, Planted};
+use crate::{bump_unbounded, refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
@@ -131,21 +130,7 @@ pub fn sealed() -> &'static Sealed {
             .chain([deep_canvas_input::module::module()])
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
-        let registry = {
-            let mut costs = deep_canvas::cost::Coefficients::reference();
-            for pass in [
-                deep_canvas_test_modules::TEST_GPU_DRAW,
-                deep_canvas_test_modules::TEST_BURN,
-            ] {
-                costs.terms.insert(
-                    pass.into(),
-                    deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0),
-                );
-            }
-            registry
-                .with(deep_canvas_test_modules::test_gpu())
-                .with_costs(costs)
-        };
+        let registry = registry.with(deep_canvas_test_modules::test_gpu());
         crate::plugin::lent(registry).expect("the live build's canvas modules seal")
     })
 }
@@ -510,13 +495,13 @@ pub(crate) fn admit(
             "a writer is kind:id",
         )]
     })?;
-    let mut doc = stamp(payload, doc_id, &w, writer)
+    let mut doc = stamp(bump_unbounded::plant(payload, planted), doc_id, &w, writer)
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
     // The motion program reads what the check reads and never the size set below, so it
     // compiles beside the check, and is dropped with the document if the check refuses it.
     let (checked, program) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
-        (check_in(&doc, sealed()), program.join())
+        (sized::checked(&doc), program.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -566,7 +551,7 @@ pub(crate) fn admit(
     // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
     // are counted at 16 bytes a pixel, as before.
     let held = match &frames {
-        Content::Scene(f) => deep_scene3d_render::held::of(f.scene()),
+        Content::Scene(f) => sized::held(f.scene()),
         Content::Flat(_) => deep_scene3d_render::held::Held {
             per_px: 16.0,
             fixed: 0,
@@ -2667,6 +2652,7 @@ use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
 mod canonical;
 pub use canonical::*;
 mod args;
+mod sized;
 mod stub;
 mod writer;
 use args::parse;

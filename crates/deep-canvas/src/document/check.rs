@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::Referrers;
+use super::referrers::{together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -192,12 +192,14 @@ struct Head<'a> {
     rules_ran: BTreeSet<(String, String)>,
     resolved: packs::Resolved<'a>,
     costs: bool,
+    own_drivers: bool,
 }
 
 impl Head<'_> {
     /// Whether [`settle`] writes a member of the lowered document besides its items.
     fn writes_envelope(&self) -> bool {
         !self.resolved.is_empty()
+            || self.own_drivers
             || self
                 .expansions
                 .iter()
@@ -245,6 +247,7 @@ fn lower<'a>(
     let pack_declared: BTreeSet<String> = resolved.modules().cloned().collect();
     let layer_ids = check_layers(doc, &mut issues);
 
+    let mut own_drivers = false;
     match items {
         None => {}
         Some(Value::Object(items)) => {
@@ -402,6 +405,7 @@ fn lower<'a>(
                 notices.extend(n);
                 draws.extend(d);
             }
+            own_drivers = items.values().any(|i| i.get("drivers").is_some());
         }
         Some(other) => issues.push(Issue::envelope(
             "out_of_range",
@@ -418,6 +422,7 @@ fn lower<'a>(
         rules_ran,
         resolved,
         costs: false,
+        own_drivers,
     }
 }
 
@@ -751,26 +756,6 @@ enum Reach<'a> {
     /// Passes over every item.
     Scan,
     Index(&'a Referrers),
-    /// The planted recheck: none.
-    ChangedOnly,
-}
-
-/// [`recheck`]'s planted wrong program (the conformance kit's fifth law): the items the patch
-/// changed are checked again, and those that hang from them or name them are not.
-pub fn recheck_skipping_referrers(
-    doc: &mut Value,
-    prev_issues: &[Issue],
-    changed: &BTreeSet<String>,
-    sealed: &Sealed,
-) -> Option<Vec<Issue>> {
-    recheck_by(
-        doc,
-        prev_issues,
-        changed,
-        sealed,
-        Reach::ChangedOnly,
-        &Packs::default(),
-    )
 }
 
 fn recheck_by(
@@ -795,7 +780,7 @@ fn recheck_by(
         .is_some_and(|p| !p.is_empty());
     let index = match reach {
         Reach::Index(refs) => Some(refs),
-        _ => None,
+        Reach::Scan => None,
     };
     let costless = index.is_some_and(|refs| refs.costless);
     let whole =
@@ -804,10 +789,9 @@ fn recheck_by(
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, those whose params name one, and below them, in
-    // passes over the items until a pass adds none. The planted wrong program checks the changed
-    // items alone.
-    let mut affected: BTreeSet<String> = changed.clone();
+    // The items to check again: those changed, the items a module's rules read with them, those
+    // whose params name one, and below them, in passes over the items until a pass adds none.
+    let mut affected = together(items, changed, sealed);
     if let Reach::Index(refs) = reach {
         affected.extend(
             changed
@@ -824,7 +808,7 @@ fn recheck_by(
                 }
             }
         }
-    } else if let Reach::Scan = reach {
+    } else {
         affected.extend(
             items
                 .iter()
@@ -1030,16 +1014,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    if let Some(format) = envelope.get("format") {
-        if format.as_f64() != Some(1.0) {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "format".into(),
-                format.clone(),
-                "format is 1",
-            ));
-        }
-    }
+    members::check_look_and_format(envelope, issues);
     if let Some(description) = envelope.get("description") {
         match description.as_str() {
             Some(s) if s.chars().count() <= MAX_DESCRIPTION => {}
@@ -1980,6 +1955,8 @@ use budget::{check_budget, fill_check, lights_check};
 mod sub_address;
 mod transport;
 use transport::check_transport;
+mod dither;
+use dither::moves_a_dither;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 
@@ -2029,39 +2006,6 @@ fn lacks(name: &str, module: &str, missing: &str) -> String {
         format!("`{name}` is evaluated by the {missing} module, which this build lacks")
     } else {
         format!("`{name}` reads the {missing} module, which this build lacks")
-    }
-}
-
-/// Whether an item target reaches a dither fill or holds one (Paint: dither fill).
-fn moves_a_dither(doc: &Value, path: &Path) -> bool {
-    fn holds(v: &Value) -> bool {
-        match v {
-            Value::Object(map) => {
-                map.get("fill").is_some_and(|f| f.get("dither").is_some())
-                    || map.values().any(holds)
-            }
-            Value::Array(list) => list.iter().any(holds),
-            _ => false,
-        }
-    }
-    if path.section() != Section::Items {
-        return false;
-    }
-    let fields = path.fields();
-    if fields
-        .windows(2)
-        .any(|w| w[0] == "fill" && w[1] == "dither")
-    {
-        return true;
-    }
-    let mut reached = member(doc, "items").and_then(|m| member(m, path.id().as_str()));
-    for field in fields {
-        reached = reached.and_then(|v| v.get(field.as_str()));
-    }
-    match (fields.last().map(String::as_str), reached) {
-        (Some("fill"), Some(v)) => v.get("dither").is_some(),
-        (_, Some(v)) => holds(v),
-        _ => false,
     }
 }
 

@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use crate::look::Look3;
 use crate::scene::{
     corners8, corners_into, evaluate_any, evaluate_compiled, local_of, matmul, near_far, num,
-    posed, Affine3, Assets, Labels, Refused, Scene,
+    posed, Affine3, Assets, Beside, Labels, Refused, Scene,
 };
 
 /// An asset store a document's frames read their `mesh.asset@1` files and HDRs through, by hash
@@ -120,7 +120,17 @@ impl Frames {
             path: String::new(),
         })?;
         let read = assets.as_deref().map(|a| a as Assets<'_>);
-        let scene = evaluate_compiled(doc, &program, 0, look, labels, read, Default::default())?;
+        let beside = Beside::default();
+        let scene = evaluate_compiled(
+            doc,
+            &beside,
+            &program,
+            0,
+            look,
+            labels,
+            read,
+            Default::default(),
+        )?;
         let state = program.state();
         // #462: a look's motifs move items the fast path doesn't rewrite.
         let moving = !look.motifs.is_empty() && map.get("motif_slots").is_some();

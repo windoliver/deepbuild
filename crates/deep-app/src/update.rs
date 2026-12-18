@@ -106,7 +106,8 @@ pub fn verified(release: &Path, key: &str) -> Result<Archive, String> {
 }
 
 fn bytes_of(hex: &str) -> Option<Vec<u8>> {
-    (hex.len() % 2 == 0)
+    hex.len()
+        .is_multiple_of(2)
         .then(|| {
             (0..hex.len())
                 .step_by(2)

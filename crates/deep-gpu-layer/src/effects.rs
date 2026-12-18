@@ -40,6 +40,28 @@ pub(crate) fn seeding(p: Option<Planted>, frame: u64) -> Seeding {
     }
 }
 
+pub const INK_IGNORES: [(&str, &str); 3] = [
+    ("ink_ignores_depth", "depth"),
+    ("ink_ignores_normal", "normal"),
+    ("ink_ignores_ids", "object_id"),
+];
+pub const INK_READS_PREVIOUS_FRAME: &str = "ink_reads_previous_frame";
+pub const INK_OVER_REGIONS: &str = "ink_over_regions";
+pub const PLANTED: [&str; 5] = [
+    INK_IGNORES[0].0,
+    INK_IGNORES[1].0,
+    INK_IGNORES[2].0,
+    INK_READS_PREVIOUS_FRAME,
+    INK_OVER_REGIONS,
+];
+
+pub(crate) fn inked_over_regions(p: Option<Planted>, mut look: Look3, own: &Look3) -> Look3 {
+    if p == Some(Planted::Named(INK_OVER_REGIONS)) {
+        look.edges = look.edges.or_else(|| own.edges.clone());
+    }
+    look
+}
+
 /// The wrong programs the effects run under (frame::Planted).
 pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
     fx::Planted {
@@ -49,6 +71,13 @@ pub fn planted_fx(p: Option<Planted>) -> fx::Planted {
         dirt_overlay: p == Some(Planted::DirtOverlay),
         block_copy: p == Some(Planted::PuffBlockCopy),
         haze_feeds_check_readback: p == Some(Planted::HazeFeedsCheckReadback),
+        kept_after_resize: false,
+        bloom_clamps_to_target: p == Some(Planted::Named(crate::view_rectangle::PLANTED[0])),
+        edges_ignores: INK_IGNORES
+            .into_iter()
+            .find(|(name, _)| p == Some(Planted::Named(name)))
+            .map(|(_, signal)| signal),
+        edges_previous_ids: p == Some(Planted::Named(INK_READS_PREVIOUS_FRAME)),
     }
 }
 
@@ -65,8 +94,8 @@ pub fn operators(app: &App) -> Value {
                 .filter_map(|g| check::read_and_check(g).ok().map(|c| c.class))
                 .max()
                 .unwrap_or(Class::SameMachine);
-            // #508: a film effect's operator names its kind's fixture document, by its path.
             let fixture = match s.name {
+                "ink.edges@1" => fixture_path("ink_edges"),
                 "wave_field@1" => fixture_path("wave_field"),
                 "arc@1" => fixture_path("arc"),
                 "plume.haze@1" => fixture_path("plume"),
@@ -112,9 +141,8 @@ pub fn operators(app: &App) -> Value {
     json!({"operators": list, "effects": kinds})
 }
 
-/// #508: a film kind's fixture document, as its path from the checkout's root.
-fn fixture_path(kind: &str) -> Option<String> {
-    effect::fixture(kind).map(|_| format!("crates/deep-canvas-effects/fixtures/{kind}.json"))
+fn fixture_path(name: &str) -> Option<String> {
+    effect::fixture(name).map(|_| format!("crates/deep-canvas-effects/fixtures/{name}.json"))
 }
 
 /// Records a frame for the reference call's inputs, asking for the shadow map when the sun casts.
@@ -206,6 +234,9 @@ fn frame_inputs(
         .ok_or_else(|| refused("unsupported_platform", "no targets"))?;
     let d = reference::read(device, depth, wgpu::TextureAspect::DepthOnly, 4);
     images.insert("depth".to_string(), f32_image(&d, size, 1));
+    if let Some(n) = renderer.read_geometry_normal(device) {
+        images.insert("normal".to_string(), f32_image(&n, size, 4));
+    }
     if let Some(map) = shadow {
         let s = [map.width(), map.height()];
         let m = reference::read(device, map, wgpu::TextureAspect::DepthOnly, 4);
@@ -246,7 +277,10 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
             format!("{name} is a {} operator", op.kind.name()),
         );
     }
-    let look_json = call["look"].clone();
+    let mut look_json = call["look"].clone();
+    if let ("ink.edges@1", Some(fields)) = (op.name, look_json.as_object_mut()) {
+        fields.entry("edges").or_insert_with(|| json!({}));
+    }
     let look = match Look3::read(&look_json) {
         Ok(l) => l,
         Err(e) => return refused("bad_input", format!("look: {e}")),
@@ -368,6 +402,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                 name => {
                     let mut params = BTreeMap::new();
                     let mut camera = inputs.camera;
+                    let mut roles = &s.roles;
                     match name {
                         "grid.ground@1" => params = s.grid.clone().unwrap_or_default(),
                         "shadow.resolve@1" => {
@@ -379,6 +414,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                                 params.insert("light.clip".into(), json!(l.to_vec()));
                             }
                         }
+                        "ink.edges@1" => params = s.edges.clone().unwrap_or_default(),
                         "outline.select@1" => {
                             let mut bits = vec![0u64; 16];
                             for id in &s.selection {
@@ -391,7 +427,13 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                             params.insert("selection.bits".into(), json!(bits));
                             params.insert("selection.width".into(), json!(s.outline_width));
                         }
-                        _ => {}
+                        _ => {
+                            if let Some(e) = s.emits.iter().find(|e| e.op == name) {
+                                params = e.params.clone();
+                                camera.seed = e.seed;
+                                roles = &e.roles;
+                            }
+                        }
                     }
                     reference::pass(
                         &device,
@@ -399,7 +441,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                         &gpu_stages[0],
                         &inputs.images,
                         &params,
-                        &s.roles,
+                        roles,
                         &camera,
                         size,
                     )
@@ -434,18 +476,21 @@ struct Reached {
     naga: bool,
     pipeline: bool,
     gpu: bool,
+    pipeline_ms: f64,
 }
 
 /// A pass compiled and run once on a 64 × 64 frame, its texture inputs blank; a compute operator
 /// dispatched once over its elements.
 fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), String> {
     let d = &device.device;
+    let started = std::time::Instant::now();
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
-    let runner = Runner::new(d, c.clone(), LINEAR);
+    let runner = Runner::new(&d.programs(), c.clone(), LINEAR);
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }
     reached.pipeline = true;
+    reached.pipeline_ms = started.elapsed().as_secs_f64() * 1e3;
     let size = [64u32, 64];
     let mut textures = Vec::new();
     for name in &c.checked.textures {
@@ -454,9 +499,14 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
         };
         textures.push(reference::upload(device, kind, &Image::new(size[0], size[1])).0);
     }
-    let views: Vec<wgpu::TextureView> = textures
-        .iter()
-        .map(|t| t.counted_view(&Default::default()))
+    let views: Vec<wgpu::TextureView> = (textures.iter().zip(&c.checked.textures))
+        .map(|(t, name)| {
+            let layered = matches!(c.checked.op.inputs[name].from, graph::From::Layers(_));
+            t.counted_view(&wgpu::TextureViewDescriptor {
+                dimension: layered.then_some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
+        })
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let storage: Vec<wgpu::Buffer> = c
@@ -712,6 +762,7 @@ pub fn operator_hooks(p: Option<Planted>) -> deep_effects_render::docops::Hooks 
         live_inputs: p == Some(Planted::StepReadsLivePointer),
         alternate_checkpoints: p == Some(Planted::RingCheckpointsTexturesOnAlternateSteps),
         restore_from_clear: p == Some(Planted::RestoreStartsFromClearValue),
+        kept_after_resize: false,
     }
 }
 

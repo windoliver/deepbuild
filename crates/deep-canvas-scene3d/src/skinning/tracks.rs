@@ -64,7 +64,7 @@ pub fn placements_of<'a>(doc: &'a Value, item: &str) -> Vec<(&'a String, &'a Val
 }
 
 pub fn active(lowered: &Value, placement: &str) -> Vec<i64> {
-    let Ok(program) = crate::scene::program_any(lowered) else {
+    let Ok(program) = crate::scene::program_any(lowered, None) else {
         return Vec::new();
     };
     let (n, d) = rate(lowered);

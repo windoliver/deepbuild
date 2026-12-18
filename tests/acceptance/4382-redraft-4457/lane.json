@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: stripped-size.test.mjs builds deep-app with cargo through scripts/lease under the dist profile (fat LTO, one codegen unit) into this checkout's own target/ and strips a copy of target/dist/deep-app", "slow": ["stripped-size.test.mjs"] }
