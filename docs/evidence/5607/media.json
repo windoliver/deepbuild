@@ -28,5 +28,11 @@
     "bytes": 212487,
     "sha256": "1ed45ca4f021700fbb82a0a27f6baf9bc940fe94281f37bc4a17dcccf01a8476",
     "commit": "b09898c5536f9b445f70e6f5cdee9644aad397f4"
+  },
+  {
+    "name": "walk-edge-pixels.png",
+    "bytes": 76074,
+    "sha256": "08b538daf5177c8829beb4d8c082c84674ccc63938de7035c0c191e2593df4be",
+    "commit": "fd2810406d88e99e59fb9f71731371f63fb9ac99"
   }
 ]
