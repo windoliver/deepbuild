@@ -357,6 +357,7 @@ deep-canvas = { path = "../deep-canvas" }
 # Issue #1486: the one image service: still pictures drawn at their levels.
 deep-images = { path = "../deep-images" }
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules", optional = true }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-graph = { path = "../deep-canvas-graph" }
 deep-canvas-record = { path = "../deep-canvas-record" }
