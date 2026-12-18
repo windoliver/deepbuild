@@ -8,6 +8,8 @@ import { leaseInTurn, openLeases, type LeaseTable } from '../src/index.js';
 const T0 = Date.UTC(2026, 11, 17, 12, 0, 0);
 const now = (): number => T0;
 const REPLICA = { name: 'replica', match: 'pool(1)', cap: 1, cooldown: 0, cost: 0 };
+const GPU = { name: 'gpu', match: 'exact', cap: 1000, cooldown: 0, cost: 0 };
+const gpu = { host: 'local', kind: 'gpu', key: 'gpu' };
 const replica = (key: string) => ({ host: 'local', kind: 'replica', key });
 
 let dir: string;
@@ -18,6 +20,7 @@ beforeEach(async () => {
   record = await openRecord({ path: join(dir, 'record.db'), now });
   table = await openLeases({ record, now });
   await table.declare('core', REPLICA);
+  await table.declare('env-local', GPU);
 });
 afterEach(async () => {
   await record.close();
@@ -30,8 +33,8 @@ describe('a lease taken in turn on a pool kind', () => {
   it('is granted first asked first granted once the pool frees, and a lease asked meanwhile is refused while it waits', async () => {
     const held = await table.lease({ holder: 'mcp:launch' }, replica('replica:launch'), 'exclusive');
     if (held.status !== 'granted') throw Error(`the launch's lease was refused: ${held.message}`);
-    const first = leaseInTurn(table, { holder: 'core' }, replica('play:first'));
-    const second = leaseInTurn(table, { holder: 'ext:deepbuild/playtest#check:b' }, replica('play:second'));
+    const first = leaseInTurn(table, { holder: 'core' }, replica('play:first'), 'exclusive');
+    const second = leaseInTurn(table, { holder: 'ext:deepbuild/playtest#check:b' }, replica('play:second'), 'exclusive');
     expect(await settledYet(first), 'no turn is granted while the launch holds the only replica').toBe(pending);
     await table.release(held.lease.id, []);
     const firstLease = await first;
@@ -40,5 +43,22 @@ describe('a lease taken in turn on a pool kind', () => {
     const launch = await table.lease({ holder: 'mcp:launch' }, replica('replica:again'), 'exclusive');
     expect(launch.status, 'a launch asked while a turn waits for the freed replica is refused').toBe('refused');
     expect(typeof (await second)).toBe('string');
+  });
+});
+
+describe('a shared lease taken in turn on an exact kind', () => {
+  it('waits behind an exclusive ask that asked first and is waiting, and is granted once that one has held and released it', async () => {
+    const held = await table.lease({ holder: 'play:a' }, gpu, 'shared');
+    if (held.status !== 'granted') throw Error(`the first shared lease was refused: ${held.message}`);
+    const exclusive = { holder: 'lease-wait:timing', asked: T0, waits: T0 };
+    expect((await table.lease(exclusive, gpu, 'exclusive')).status, 'the exclusive ask waits while a shared lease is held').toBe('refused');
+    const shared = leaseInTurn(table, { holder: 'play:b' }, gpu, 'shared');
+    expect(await settledYet(shared), 'a later shared ask does not pass the waiting exclusive one').toBe(pending);
+    await table.release(held.lease.id, []);
+    const got = await table.lease(exclusive, gpu, 'exclusive');
+    if (got.status !== 'granted') throw Error(`the exclusive ask was refused once the GPU was free: ${got.message}`);
+    expect(await settledYet(shared), 'the shared ask waits while the exclusive one holds the GPU').toBe(pending);
+    await table.release(got.lease.id, []);
+    expect(typeof (await shared)).toBe('string');
   });
 });

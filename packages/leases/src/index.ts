@@ -233,10 +233,10 @@ const WAITER_MS = 2000;
 const TURN_MS = 50;
 const waiterOf = (caller: Caller, r: Resource): string => `${r.host}\u0000${r.kind}\u0000${caller.holder}\u0000${r.key}`;
 
-export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource): Promise<string> {
+export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, inLine = true): Promise<string> {
   const waits = performance.timeOrigin + performance.now();
   for (;;) {
-    const got = await table.lease({ ...caller, waits }, resource, 'exclusive');
+    const got = await table.lease(inLine ? { ...caller, waits } : caller, resource, mode);
     if (got.status === 'granted') return got.lease.id;
     if (got.status !== 'refused') throw Error(`no turn on ${resource.kind}: ${got.message}`);
     await new Promise((wake) => setTimeout(wake, TURN_MS));
@@ -246,7 +246,7 @@ export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: R
 class Table implements LeaseTable {
   private readonly kindsByName = new Map<string, Kind>();
   private readonly held = new Map<string, Held>();
-  private readonly waiters = new Map<string, { waits: number; seen: number; units: number }>();
+  private readonly waiters = new Map<string, { waits: number; seen: number; units: number; key: string; mode: Mode }>();
   /** When each key's last lease ended, for its kind's cooldown. */
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
@@ -404,23 +404,23 @@ class Table implements LeaseTable {
     const now = this.options.now();
     for (const [i, ask] of asks.entries()) {
       const key = waiterOf(caller, ask.resource);
-      if (caller.waits !== undefined && kinds[i]!.n !== undefined) this.waiters.set(key, { waits: caller.waits, seen: now, units: ask.units ?? 1 });
+      if (caller.waits !== undefined && (kinds[i]!.n === undefined || caller.asked === undefined)) this.waiters.set(key, { waits: caller.waits, seen: now, units: ask.units ?? 1, key: ask.resource.key, mode: ask.mode });
     }
     const r = await this.grant(caller, asks, kinds);
     if (r.status !== 'refused') for (const ask of asks) this.waiters.delete(waiterOf(caller, ask.resource));
     return r;
   }
-  private ahead(caller: Caller, kind: Kind, resource: Resource): number {
+  private before(caller: Caller, kind: Kind, resource: Resource): { units: number; key: string; mode: Mode }[] {
     const own = waiterOf(caller, resource);
     const place = this.waiters.get(own);
     const prefix = `${resource.host}\u0000${kind.name}\u0000`;
-    let units = 0;
+    const found: { units: number; key: string; mode: Mode }[] = [];
     for (const [key, w] of this.waiters) {
       if (!key.startsWith(prefix) || key === own) continue;
       if (this.options.now() - w.seen > WAITER_MS) this.waiters.delete(key);
-      else if (!place || w.waits < place.waits) units += w.units;
+      else if (!place || w.waits < place.waits) found.push(w);
     }
-    return units;
+    return found;
   }
 
   /** Decides the needs on what the table holds, asks the free checks, decides again, and holds and appends them all. */
@@ -529,7 +529,7 @@ class Table implements LeaseTable {
         const free = Math.max(0, kind.n - used);
         return { status: 'refused', reason: 'pool', holders: pool, free, message: `the pool ${where} is full for ${units}: ${used} of ${kind.n} held, ${free} free, by ${names(pool)}` };
       }
-      const ahead = this.plant === 'lease-grants-one-session-every-replica' || this.plant === 'replica-lease-grants-one-session-every-replica' ? 0 : this.ahead(caller, kind, resource);
+      const ahead = this.plant === 'lease-grants-one-session-every-replica' || this.plant === 'replica-lease-grants-one-session-every-replica' ? 0 : this.before(caller, kind, resource).reduce((n, w) => n + w.units, 0);
       if (used + units + ahead > kind.n) {
         return { status: 'refused', reason: 'pool', holders: pool, free: kind.n - used, message: `the pool ${where} keeps its ${kind.n - used} free for ${ahead} asked before it, which wait their turn` };
       }
@@ -548,6 +548,9 @@ class Table implements LeaseTable {
       };
       const blocking = this.overlapping(kind, resource).filter((l) => other(l) && conflicts(l.mode));
       if (blocking.length) return { status: 'refused', reason: 'held', holders: blocking, message: `${where} ${resource.key} is held by ${names(blocking)}` };
+      if (kind.match === 'exact' && this.before(caller, kind, resource).some((w) => w.key === resource.key && (w.mode === 'exclusive' || mode === 'exclusive'))) {
+        return { status: 'refused', reason: 'held', holders: [], message: `${where} ${resource.key} is kept for an ask before this one that waits its turn for it` };
+      }
     }
     const all = this.onHost(kind, resource.host, false, taking);
     if (this.plant !== 'ignores-cap' && all.length >= kind.cap) {

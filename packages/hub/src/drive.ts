@@ -156,7 +156,23 @@ export class Replicas {
     const play = replicaPlay(rest);
     if (play.ok === false) return play;
     const id = ulid(this.o.now());
-    const lease = typeof taken === 'string' ? undefined : await leaseInTurn(this.o.leases(), { holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` });
+    const table = this.o.leases();
+    const unfair = this.o.plant === 'lease-grants-one-session-every-replica';
+    const gpu = typeof taken !== 'string' && Array.isArray(play.frames) && play.frames.length > 0 && (await table.kinds()).some((k) => k.name === 'gpu')
+      ? await leaseInTurn(table, { holder: 'core' }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', !unfair) : undefined;
+    let lease: string | undefined;
+    try {
+      lease = typeof taken === 'string' ? undefined : await leaseInTurn(table, { holder: 'core' }, { host: 'local', kind: REPLICA_LEASE.name, key: `play:${id}` }, 'exclusive', !unfair);
+      return await this.played(play, id);
+    } finally {
+      try {
+        if (lease) await table.release(lease, []);
+      } finally {
+        if (gpu) await table.release(gpu, []);
+      }
+    }
+  }
+  private async played(play: Obj, id: string): Promise<Obj> {
     const slot = [...Array(this.slots.size + 1).keys()].find((i) => !this.slots.has(i))!;
     this.slots.add(slot);
     if ((this.o.plant === 'replica-index-seed' || this.o.plant === 'run-seeds-from-replica-index') && typeof play.seed === 'number') play.seed = play.seed + slot;
@@ -171,7 +187,6 @@ export class Replicas {
       }
     } finally {
       this.slots.delete(slot);
-      if (lease) await this.o.leases().release(lease, []);
     }
   }
   /** A session that ended takes its replicas with it, and their leases (#124). */
