@@ -203,7 +203,7 @@ test('the unit lane runs each reference-Mac budget file alone, after the paralle
     .flatMap(({ name: issue }) => readdirSync(new URL(`tests/acceptance/${issue}/`, root)).map((file) => `tests/acceptance/${issue}/${file}`))
     .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane, ...ruledParallel], file)
       && readFileSync(new URL(file, root), 'utf8').includes('environmentProblem()'));
-  assert.ok(gated.includes('tests/acceptance/14/budgets.test.ts'), gated.join('\n'));
+  assert.ok(gated.includes('tests/acceptance/42/budgets.test.ts'), gated.join('\n'));
   const vitest = checks.find(({ name }) => name === 'unit').commands.filter((parts) => parts[1]?.endsWith('vitest.mjs'));
   const [parallel, alone] = vitest;
   assert.ok(!parallel.includes('--no-file-parallelism') && alone.includes('--no-file-parallelism'), 'the parallel block runs first');

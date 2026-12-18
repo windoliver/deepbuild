@@ -203,15 +203,15 @@ pub struct Solve {
     pub tolerance: f64,
 }
 
-/// #523: what couples a gear's or a pulley's joint (Joint: `ratio`, `of`, `pulley`), which the
-/// kinematic solve runs: a gear's second hinge's coordinate is `ratio` × its first's; a pulley's
-/// two lengths, each from its ground point to its body's anchor, keep `a + ratio × b` at their sum
-/// at build, its first within `length_min` and `length_max`.
+/// #523: what couples two coordinates (Joint: `ratio`, `of`, `pulley`): a gear's second hinge's or
+/// a rack's slider's is `ratio` × its first hinge's; a pulley's two sliders keep `a + ratio × b` at
+/// their sum at build, and in kinematic mode its two lengths do, each from its ground point to its
+/// body's anchor, its first within `length_min` and `length_max`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Coupling {
     /// 1 when absent.
     pub ratio: f64,
-    /// A gear's two hinges, the driving one first.
+    /// The two joints whose coordinates it couples, the driving one first.
     pub of: Vec<String>,
     pub pulley: Option<Pulley>,
 }
@@ -223,6 +223,14 @@ pub struct Pulley {
     pub ground_b: [f64; 3],
     pub length_min: Option<f64>,
     pub length_max: Option<f64>,
+}
+
+fn coupled(kind: JointKind) -> [JointKind; 2] {
+    match kind {
+        JointKind::Rack => [JointKind::Hinge, JointKind::Slider],
+        JointKind::Pulley => [JointKind::Slider; 2],
+        _ => [JointKind::Hinge; 2],
+    }
 }
 
 /// A physics output's fields.
@@ -273,7 +281,7 @@ fn speedless_joint(
     let any = planted.is("joint_velocity_on_any_joint");
     (read == Read::JointVelocity && !moving && !any)
         .then(|| {
-            let kind = format!("{kind:?}").to_lowercase();
+            let kind = kind.name();
             format!("{id} is a {kind} joint; joint_velocity reads a hinge's or a slider's speed along its axis")
         })
 }
@@ -331,13 +339,14 @@ impl Reader {
         follow
     }
 
-    /// #523: a joint's `ratio`, `of` and `pulley`; a gear needs its two hinges and a pulley its
-    /// ground points.
+    /// #523: a joint's `ratio`, `of` and `pulley`; a coupling of two joints needs both, and a
+    /// pulley in kinematic mode its ground points.
     pub(super) fn coupling(
         &mut self,
         j: &Map<String, Value>,
         p: &str,
         kind: JointKind,
+        kinematic: bool,
     ) -> Coupling {
         let of = match j.get("of") {
             None => Vec::new(),
@@ -354,9 +363,14 @@ impl Reader {
                 })
             }
         };
-        if kind == JointKind::Gear && of.len() != 2 {
+        if kind.couples(kinematic) && of.len() != 2 {
             let at = j.get("of").unwrap_or(&Value::Null);
-            let what = format!("gear {p} needs of: its two hinges");
+            let two = match kind {
+                JointKind::Rack => "a hinge and a slider",
+                JointKind::Pulley => "its two sliders",
+                _ => "its two hinges",
+            };
+            let what = format!("{} {p} needs of: {two}", kind.name());
             self.refuse("physics.missing_field", join(p, "of"), at, what);
         }
         let pulley = j.get("pulley").map(|v| {
@@ -370,7 +384,7 @@ impl Reader {
                 length_max: self.opt_num(m, "length_max", &pp, 0.0),
             }
         });
-        if kind == JointKind::Pulley && pulley.is_none() {
+        if kind == JointKind::Pulley && kinematic && pulley.is_none() {
             let what = format!("pulley {p} needs pulley: its ground points");
             self.refuse(
                 "physics.missing_field",
@@ -386,12 +400,13 @@ impl Reader {
         }
     }
 
-    /// #523: each gear's `of` names two hinges of this world.
-    pub(super) fn gears(&mut self, joints: &BTreeMap<String, Joint>) {
-        for (id, j) in joints.iter().filter(|(_, j)| j.kind == JointKind::Gear) {
-            for (i, h) in j.coupling.of.iter().enumerate() {
-                if joints.get(h).map(|x| x.kind) != Some(JointKind::Hinge) {
-                    let what = format!("{h} is not a hinge of this world, which gear {id} joins");
+    /// #523: each coupling's `of` names two joints of this world, each of the kind it couples.
+    pub(super) fn couplings(&mut self, joints: &BTreeMap<String, Joint>) {
+        for (id, j) in joints.iter().filter(|(_, j)| j.kind.couples(false)) {
+            for (i, (h, kind)) in j.coupling.of.iter().zip(coupled(j.kind)).enumerate() {
+                if joints.get(h).map(|x| x.kind) != Some(kind) {
+                    let (by, kind) = (j.kind.name(), kind.name());
+                    let what = format!("{h} is not a {kind} of this world, which {by} {id} joins");
                     let at = Value::String(h.clone());
                     self.refuse("ref_unresolved", format!("joints/{id}/of/{i}"), &at, what);
                 }

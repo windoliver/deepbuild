@@ -24,9 +24,8 @@ use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
-use crate::memo::Memo;
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
-use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
+use crate::{icons::Units, light, look::Look3, memo::Memo, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +125,7 @@ pub struct Solid {
     pub row: u32,
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
+    pub skin: Option<Arc<crate::skinning::SolidSkin>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -134,35 +134,6 @@ pub struct Solid {
 pub struct Swaying {
     pub t: f64,
     pub seed: u64,
-}
-
-/// An item's adjust as a 3D item takes it in shading (Object: adjust; Item and kind: adjust):
-/// its tint in linear RGB.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Adjust3 {
-    pub opacity: f64,
-    pub exposure: f64,
-    pub contrast: f64,
-    pub gamma: f64,
-    pub hue: f64,
-    pub saturation: f64,
-    pub brightness: f64,
-    pub tint: Option<[f64; 3]>,
-    pub invert: bool,
-}
-
-impl Adjust3 {
-    /// Whether it changes no color (its opacity aside).
-    pub fn colors(&self) -> bool {
-        self.exposure != 0.0
-            || self.contrast != 1.0
-            || self.gamma != 1.0
-            || self.hue != 0.0
-            || self.saturation != 1.0
-            || self.brightness != 1.0
-            || self.tint.is_some()
-            || self.invert
-    }
 }
 
 /// A material operator on one solid (#429): the `gpu.material@1` item as evaluated, and the
@@ -761,6 +732,7 @@ pub struct Scene {
     pub sources: Option<Arc<Vec<Layer3>>>,
     pub spare: Spare,
     pub units: crate::icons::Units,
+    pub posed: Vec<Arc<crate::skinning::Posed>>,
 }
 
 impl Scene {
@@ -1285,10 +1257,13 @@ mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod adjust;
+pub use adjust::Adjust3;
 mod air;
 mod cascades;
 mod chunked;
 mod holds_3d;
+pub mod mapped;
 mod probes;
 pub use holds_3d::has_3d;
 mod puff;
@@ -1525,6 +1500,7 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
+    let mut posed = Vec::new();
     let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
@@ -1655,6 +1631,7 @@ fn evaluate_one(
                         batch: 0,
                         row: 0,
                         sway: None,
+                        skin: None,
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
@@ -1663,6 +1640,10 @@ fn evaluate_one(
                     )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
+                }
+                "marks@1" if mapped::draws(item, map) => {
+                    let into = (&mut bounds, &mut layer);
+                    mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
                     let at = (map, program, look, outlines, t);
@@ -1674,12 +1655,17 @@ fn evaluate_one(
                 "mesh.asset@1"
                     if params.pointer("/node/scene").is_some()
                         || (item.get("material").is_none()
-                            && asset_has_materials(assets.expect("matched above"), params)) =>
+                            && asset_has_materials(assets.expect("matched above"), params))
+                        || crate::skinning::skinned_node(
+                            assets.expect("matched above"),
+                            params,
+                        ) =>
                 {
                     let read = assets.expect("matched above");
                     let model = world(&items, id);
-                    let (solids, file_lights, drawn_as) =
-                        asset_scene(read, id, params, item, &model, look)?;
+                    let (solids, file_lights, drawn_as, pose) =
+                        asset_scene(read, (id, params, item), &model, look, (program, t))?;
+                    posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
                         bounds.extend(corners_of(&s));
@@ -1761,6 +1747,7 @@ fn evaluate_one(
                             batch: 0,
                             row: 0,
                             sway: None,
+                            skin: None,
                         });
                     }
                 }
@@ -1876,6 +1863,7 @@ fn evaluate_one(
                             batch: 0,
                             row: 0,
                             sway,
+                            skin: None,
                         }))
                     };
                     let before = layer.solids.len();
@@ -2025,7 +2013,6 @@ fn evaluate_one(
                     layer.images.push(image);
                 }
                 OVERLAY => overlay_items.push((layer_id.to_string(), id.clone())),
-                // #506: read once every solid is placed, below.
                 crate::inset::KIND | crate::views::KIND => {}
                 // #1183: an overlay whose `show` is false at t draws nothing.
                 "overlay.text@1" if params.get("show") == Some(&Value::Bool(false)) => {}
@@ -2103,10 +2090,7 @@ fn evaluate_one(
                         (assets, &kept),
                     )?;
                 }
-                // A material draws nothing itself; the objects naming it read it (#418). A group
-                // draws nothing either: its children take its transform and its `visible` (#424).
                 "camera@1" | "sky@1" | "material@1" | "group@1" => {}
-                // #424: an instancer's elements, placed once its prototypes are read.
                 "instance@1" => instancers.push((layers.len(), id.clone())),
                 crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
@@ -2154,7 +2138,6 @@ fn evaluate_one(
                     let at = (world(&items, id), assets, outlines.planted);
                     volume_items.push(crate::volume::parse(id, params, &path, look, seconds, at)?);
                 }
-                // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));
                     let clock = (&timeline, program.motion.transport.start);
@@ -2615,6 +2598,7 @@ fn evaluate_one(
         sources: None,
         spare: fed_kept.spare.clone(),
         units,
+        posed,
     };
     fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {
@@ -2719,7 +2703,6 @@ fn shown(items: &Items<'_>, id: &str) -> bool {
     true
 }
 
-mod adjust;
 use adjust::{faded3, groups_opacity};
 
 fn xy(v: Option<&Value>) -> Option<[f64; 2]> {

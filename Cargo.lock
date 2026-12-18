@@ -1091,6 +1091,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-cells",
  "deep-canvas-effects",
+ "deep-canvas-geo",
  "deep-canvas-input",
  "deep-canvas-marks",
  "deep-canvas-motion",
@@ -1194,6 +1195,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-canvas-geo"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-canvas-graph"
 version = "0.0.0"
 dependencies = [
@@ -1229,6 +1238,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
+ "deep-canvas-geo",
  "deep-fonts",
  "deep-text",
  "serde_json",
@@ -1301,6 +1311,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
+ "deep-canvas-geo",
  "deep-canvas-marks",
  "deep-canvas-media",
  "deep-canvas-motion",
@@ -1348,6 +1359,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-fonts",
  "deep-math-layout",
+ "deep-text",
  "roxmltree",
  "serde_json",
 ]
@@ -1449,6 +1461,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-game-check"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-loop",
+ "deep-physics-rapier",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
@@ -1476,6 +1497,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-effects",
+ "deep-canvas-geo",
  "deep-canvas-graph",
  "deep-canvas-input",
  "deep-canvas-marks",
@@ -1677,6 +1699,7 @@ version = "0.0.0"
 dependencies = [
  "bytemuck",
  "deep-canvas",
+ "deep-canvas-geo",
  "deep-canvas-graph",
  "deep-canvas-marks",
  "deep-canvas-media",
@@ -1826,6 +1849,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-cells",
  "deep-canvas-effects",
+ "deep-canvas-geo",
  "deep-canvas-graph",
  "deep-canvas-input",
  "deep-canvas-loop",
@@ -2027,6 +2051,7 @@ dependencies = [
  "deep-canvas-cells",
  "deep-canvas-effects",
  "deep-canvas-export",
+ "deep-canvas-geo",
  "deep-canvas-graph",
  "deep-canvas-input",
  "deep-canvas-loop",

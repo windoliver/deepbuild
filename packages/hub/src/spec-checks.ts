@@ -13,12 +13,12 @@ import { isObj } from './hub-shared.js';
 import { blocked, cantRun, specEntries, unreadSpec } from './release.js';
 import { type approvedSpec, SPEC } from './approved-spec.js';
 import type { CheckSpec } from '@deepbuild/conformance';
-import { checksIn, docChecksIn, kindChecksIn } from './spec-entries.js';
+import { checksIn, docChecksIn, isPlaytest, kindChecksIn, kindCommand, type Counts } from './spec-entries.js';
 
 /** The top-level keys a reader takes: the gate's own, teardowns' `resources`, the stack's `environment`, the `asks` settings and deep-hook's `heavy_commands`. */
 const TOP = new Set(['claims', 'checks', 'outside', 'release', 'switches', 'resources', 'environment', 'asks', 'heavy_commands']);
 /** The keys a reader takes on a check entry: a command's, and a document check's (#1723). */
-const ON_CHECK = new Set(['type', 'run', 'deadline', 'host', 'runs', 'accept', 'min_tests', 'kind', 'doc', 'input', 'memory_mb', 'service', 'endpoint', 'benchmark', 'listening', 'disk', 'file', 'settings', 'changes']);
+const ON_CHECK = new Set(['type', 'run', 'deadline', 'host', 'runs', 'accept', 'min_tests', 'kind', 'doc', 'input', 'memory_mb', 'service', 'endpoint', 'benchmark', 'listening', 'disk', 'file', 'settings', 'changes', 'play', 'brief']);
 
 /** Each key of the spec's text that no reader takes, at its top or on a check entry, with the line it is written at. */
 function unreadKeys(text: string): { key: string; line: number; check?: string }[] {
@@ -50,12 +50,14 @@ export function specChecks(text: string, spec: unknown, checks: ReturnType<McpOp
       const doc = docs.get(name);
       if (!check && doc) return [{ check: name, approved: null, command: docCommand(doc, undefined), covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'spec', document: doc.doc }];
       const kind = kinds.get(name);
-      if (!check && kind) return [{ check: name, approved: null, command: `${kind.kind} check ${name} on ${String((kind as { host?: unknown }).host)}`, covers: [], depth: 'integration', on_base: 'passes', asserts: [], source: 'spec' }];
-      if (!check) return [cantRun(spec, name)];
-      const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
+      const entry: Counts | undefined = check ?? (isPlaytest(kind) ? kind : kind && {});
+      if (!entry) return [cantRun(spec, name)];
+      const deadline = entry.deadline === undefined ? undefined : duration(entry.deadline as JsonValue);
       // `runs`, or the count `accept` computes (design: Run counts, exactly); a count it can't read is yours to write.
-      const need = runsNeeded({ ...(check.runs !== undefined ? { runs: check.runs as number } : {}), ...(check.accept !== undefined ? { accept: String(check.accept) } : {}) });
+      const need = runsNeeded({ ...(entry.runs !== undefined ? { runs: entry.runs as number } : {}), ...(entry.accept !== undefined ? { accept: String(entry.accept) } : {}) });
       if (!need.ok) return [blocked(name, `a run count DeepBuild can read: ${need.reason}`)];
+      const counts = { ...(deadline ? { deadline_ms: deadline } : {}), ...(need.needed > 1 ? { runs: need.needed } : {}) };
+      if (!check) return [{ check: name, approved: null, command: kindCommand(name, kind!), covers: [], depth: 'integration', on_base: 'passes', asserts: [], source: 'spec', ...counts }];
       const tests = check.min_tests;
       if (tests !== undefined && !(Number.isInteger(tests) && (tests as number) >= 0)) return [blocked(name, `a test count DeepBuild can read: min_tests ${String(tests)} must be a whole number of tests`)];
       // What it declares it takes (#3220), admitted on until its key has three clean runs of its own.
@@ -64,7 +66,7 @@ export function specChecks(text: string, spec: unknown, checks: ReturnType<McpOp
       // A journey runs on the repo's stack, as its environment block starts it (#33, #580).
       return [{
         check: name, approved: null, command: check.run, covers: [], depth: check.type === 'journey' ? 'journey' as const : 'unit' as const, on_base: 'passes' as const, asserts: [], source: 'spec' as const,
-        ...(deadline ? { deadline_ms: deadline } : {}), ...(need.needed > 1 ? { runs: need.needed } : {}), ...(typeof tests === 'number' ? { min_tests: tests } : {}),
+        ...counts, ...(typeof tests === 'number' ? { min_tests: tests } : {}),
         ...(typeof memory === 'number' ? { memory_mb: memory } : {}),
       }];
     }),

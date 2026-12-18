@@ -214,7 +214,9 @@ export const timed = [
   'tests/acceptance/896/dirty.test.ts', 'tests/acceptance/896/settled.test.ts',
   'tests/acceptance/906/prompt.test.ts', 'tests/acceptance/906/stop.test.ts', 'tests/acceptance/96/budgets.test.ts',
   'tests/benchmark.test.mjs', 'tests/acceptance/1432/budgets.test.mjs',
-  'tests/acceptance/1868/canvas-cells.test.mjs', 'tests/acceptance/1868/status-runs.test.mjs', 'tests/acceptance/2648/seen.test.ts'
+  'tests/acceptance/1868/canvas-cells.test.mjs', 'tests/acceptance/1868/status-runs.test.mjs', 'tests/acceptance/2648/seen.test.ts',
+  'tests/acceptance/3218/budgets.test.ts', 'tests/acceptance/3236/ac9-budgets.test.ts',
+  'tests/acceptance/490/redraft-2047/opening.test.ts', 'tests/acceptance/5442/reference-macs.test.ts'
 ];
 
 alone.push('tests/acceptance/33/');
@@ -806,6 +808,8 @@ redrafted['tests/acceptance/2896/refusals.test.ts'] = 'tests/acceptance/2896-red
 byHand.push('tests/acceptance/2896/refusals.test.ts');
 redrafted['tests/acceptance/4446/refusals.test.ts'] = 'tests/acceptance/4446-redraft-next/';
 redrafted['tests/acceptance/4398/alias.rs'] = 'tests/acceptance/4398-redraft-amended/';
+redrafted['tests/acceptance/233/ac11-budgets.test.ts'] = 'tests/acceptance/233-redraft-4975/';
+byHand.push('tests/acceptance/233/ac11-budgets.test.ts');
 redrafted['tests/acceptance/4240/inertia.rs'] = 'tests/acceptance/4240-redraft-fields/';
 for (const draft of ['2139', '2139-redraft-a', '2139-redraft-b']) redrafted[`tests/acceptance/${draft}/seek.rs`] = 'tests/acceptance/2139-redraft-c/';
 redrafted['tests/acceptance/4393/ac2-bytecode.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
@@ -815,6 +819,9 @@ redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 redrafted['tests/acceptance/5143/plays.rs'] = 'tests/acceptance/5143-redraft-5889a/';
 redrafted['tests/acceptance/4402/ac1-heavy-load.test.mjs'] = 'tests/acceptance/4402-redraft-overhead/';
+redrafted['tests/acceptance/5813/outlines.test.ts'] = 'tests/acceptance/5813-redraft-a/';
+redrafted['tests/acceptance/5813/bundle.test.ts'] = 'tests/acceptance/5813-redraft-b/';
+byHand.push('tests/acceptance/5813/outlines.test.ts', 'tests/acceptance/5813/bundle.test.ts');
 redrafted['tests/acceptance/3807/ac6-view-count.test.ts'] = 'tests/acceptance/3807-redraft-ac6/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
@@ -837,8 +844,14 @@ redrafted['tests/acceptance/2889/recorded.test.ts'] = 'tests/acceptance/2889-red
 byHand.push('tests/acceptance/2889/recorded.test.ts');
 redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
 byHand.push('tests/acceptance/303/budgets.test.ts');
+redrafted['tests/acceptance/348/budgets.test.ts'] = 'tests/acceptance/348-redraft-macs/';
+byHand.push('tests/acceptance/348/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
 byHand.push('tests/acceptance/322/github.test.ts');
+for (const file of ['approved-redraft', 'closes', 'combine', 'early-claim', 'sendback', 'usage', 'window'].map((name) => `tests/acceptance/322/${name}.test.ts`)) {
+  redrafted[file] = 'tests/acceptance/322-redraft-a/';
+  byHand.push(file);
+}
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');
@@ -1461,3 +1474,7 @@ redrafted['tests/acceptance/2387/ac3-bytes.test.ts'] = 'tests/acceptance/2387-re
 byHand.push('tests/acceptance/2387/ac3-bytes.test.ts');
 redrafted['tests/acceptance/1471/ac4-replay.test.ts'] = 'tests/acceptance/1471-redraft-a/';
 byHand.push('tests/acceptance/1471/ac4-replay.test.ts');
+for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/ac4-materials-uv-hidden', '936/ac5-proportion', '936/ac6-pivot-kit', '936-redraft-a/ac1-crate', '936-redraft-a/ac2-capsule', '936-redraft-a/ac3-facing', '936-redraft-a/ac4-surface', '936-redraft-a/ac5-proportion', '936-redraft-a/ac6-pivot']) {
+  redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
+  byHand.push(`tests/acceptance/${path}.test.ts`);
+}

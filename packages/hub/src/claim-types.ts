@@ -17,11 +17,12 @@ export interface ClaimCheck {
   min_tests?: number;
   memory_mb?: number;
   timing?: boolean;
+  seeded?: true;
   document?: string;
   review?: true;
 }
 export interface StatePin { digests: string[]; files: Record<string, string>; pinned: Record<string, string> }
-export type DefinitionState = 'locked' | 'waiting' | 'pending' | { blocked: string };
+export type DefinitionState = 'locked' | 'waiting' | 'pending' | 'none' | { blocked: string };
 
 export interface Bare { run: string; mine: Added[]; dir: string }
 export interface Entry {
