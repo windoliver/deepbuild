@@ -1094,10 +1094,7 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             directory = mkdtempSync(join(tmpdir(), 'deep-preflight-output-'));
             const log = join(directory, 'output'), report = join(directory, 'report');
             const reported = reporting([command, ...args], report);
-            // Built for the run once, and again whenever a cleanup has emptied them since (#3296). So are the binaries
-            // its tests read from this checkout's target/, such as the evidence store's deep-evidence, and the builds
-            // a test starts itself, in place, as affected.mjs makes them (binaryPlan): on a cold checkout, as the main
-            // watch's first run of a tree, nothing else had built them before the parallel block read them (#6034).
+            // Built for the run once, and again whenever a cleanup has emptied them since (#3296), with target/'s own (binaryPlan, #6034).
             const gone = (build) => build.outputs.some((path) => !existsSync(join(cwd, 'target', path)));
             if (reported && !binaryError && (!binaries || built.some((name) => !existsSync(join(binaries, 'bin', name))) || inPlace.some(gone))) {
               try {
