@@ -154,7 +154,7 @@ pub(crate) fn own_triangle(d: &deep_gpu::counted::Wgpu, source: String) -> Strin
         let own = format!(
             "fn {entry}(in: MeshOut, @builtin(front_facing) faced: bool, @builtin(barycentric) own: vec3<f32>)"
         );
-        let body = after.replacen("{\n", "{\n    let front = faced && own.x < 2.0;\n", 1);
+        let body = after.replacen("{\n", "{\n    let front = faced && own.x < 1.0e30;\n", 1);
         format!("{before}{own}{body}")
     })
 }
