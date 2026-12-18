@@ -262,7 +262,8 @@ fn embedded(doc: &Value, sha: &str, root: &std::path::Path) -> bool {
         let Some(bytes) = read(file) else { continue };
         let scene = item.pointer("/params/node/scene").and_then(Value::as_u64);
         let scene = scene.unwrap_or(0) as usize;
-        let Ok(im) = deep_canvas_scene3d::gltf::import(&bytes, file, scene, &read) else {
+        let Ok(im) = deep_canvas_scene3d::gltf::import_lines(&bytes, file, scene, &read, true)
+        else {
             continue;
         };
         if let Some((_, b)) = im.images.iter().find(|(s, _)| s == sha) {

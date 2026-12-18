@@ -601,7 +601,7 @@ pub(crate) fn admit(
 }
 
 /// #1729: the call's assets, files by hash, as a document's frames read them.
-fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
+pub(crate) fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
     let files = files.clone();
     Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }

@@ -155,6 +155,7 @@ pub struct Counts {
     pub skinning: Vec<crate::skins::Row>,
     pub skinning_gpu_ms: f64,
     pub palette_bytes: u64,
+    pub fallbacks: Vec<(String, &'static str)>,
     pub prepared: Vec<(&'static str, bool, deep_gpu::counted::Reading)>,
 }
 
@@ -170,6 +171,7 @@ impl Counts {
             environment: (self.environment).map(|(key, fast, _, hash)| (key, fast, false, hash)),
             air: self.air.map(|tables| tables.map(|(key, _)| (key, false))),
             air_sun: self.air_sun.clone(),
+            fallbacks: self.fallbacks.clone(),
             cascade_splits: self.cascade_splits.clone(),
             shadow_maps: self.shadow_maps.clone(),
             local_maps: (self.local_maps.iter())

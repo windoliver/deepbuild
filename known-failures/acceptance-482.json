@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/482/strands/ac3-fallbacks.test.ts › AC3 #482.c6e35a10 the fallbacks where the ladder turns effects off › AC3 #482.c6e35a10 at the effects_off rung a subsurface face lights past its shadow line in its subsurface color, as wrap translucency does, and a hair card's highlight stretches along one axis, as the anisotropic highlight does",
+      "note": "",
+      "reason": "retired by #482: the first draft finds the hair card of a whole-scene glTF import by the pick name card, where the base picks each part of such an import as card#<node> (#423, held by the 423, 428 and 1729 suites), so it reads the card's highlight as 1 × 1 px on any program; tests/acceptance/482-redraft-a/ and tests/acceptance/482-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (482-redraft-a and 482-redraft-b, 2026-12-18)",
+      "redraft": "tests/acceptance/482-redraft-a/fallbacks.test.ts"
+    }
+  ]
+}
