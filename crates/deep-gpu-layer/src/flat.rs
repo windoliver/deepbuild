@@ -10,8 +10,10 @@
 //! marks, a 2D camera places the items, and the frame composites on the look's paper, seen
 //! through that camera; a frame that reuses the last one's marks draws on the same page.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::thread::ThreadId;
 
 use deep_canvas::camera::Offsets;
 use deep_canvas_marks::drawn;
@@ -30,6 +32,12 @@ use crate::drawn::Page;
 use crate::groups::{self, Clock, Groups};
 use crate::liveview::Timer;
 use crate::Planted;
+
+mod ahead;
+mod maps;
+
+use ahead::Ahead;
+use maps::{Laid, Maps, Order, Reach, Simplified};
 
 /// The pass a 2D view's frame is timed as.
 pub const FLAT_PASS: &str = "flat";
@@ -107,10 +115,24 @@ fn meets(b: [f64; 4], r: [f64; 4]) -> bool {
     b[0] <= r[0] + r[2] && r[0] <= b[0] + b[2] && b[1] <= r[1] + r[3] && r[1] <= b[1] + b[3]
 }
 
+fn kept<'a>(
+    marks: &'a [Drawn],
+    reaches: &[Reach],
+    (z, at): (f64, [f64; 2]),
+    view: [f64; 4],
+) -> Vec<Cow<'a, Drawn>> {
+    let seen = |[x, y, w, h]: [f64; 4]| meets([x * z + at[0], y * z + at[1], w * z, h * z], view);
+    (marks.iter().zip(reaches))
+        .filter(|(_, reach)| seen(reach.extent))
+        .map(|(d, reach)| reach.seen(d, seen))
+        .collect()
+}
+
 /// A 2D document's frames, from its evaluated items at t.
 pub struct Flat {
-    doc: Map<String, Value>,
+    doc: Arc<Map<String, Value>>,
     program: Program,
+    every_item: Arc<BTreeSet<String>>,
     state: State,
     palette: Palette,
     roles: BTreeMap<String, [f64; 3]>,
@@ -121,7 +143,11 @@ pub struct Flat {
     vello: Option<Vello2d>,
     groups: Option<Groups>,
     /// The last frame's evaluated items and marks, and where each writer layer's marks end.
-    last: Option<(Map<String, Value>, Marks)>,
+    last: Option<(Map<String, Value>, Arc<Marks>)>,
+    reaches: Option<(u64, Arc<Vec<Reach>>)>,
+    maps: Option<Maps>,
+    ahead: Option<Ahead>,
+    content: u64,
     /// #1561: whether the marks it holds are an earlier frame's, moved, and not laid out anew.
     reused: bool,
     /// `--planted reuse_drops_page`: such a frame draws with no page.
@@ -244,6 +270,46 @@ fn moved(
     Some(out)
 }
 
+pub(crate) fn simplified(doc: &Value) -> Vec<Simplified> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items.map_or(Vec::new(), |items| maps::simplified(items, 0))
+}
+
+fn laid_out(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
+    look: (&Palette, &Type),
+    on_ground: bool,
+    (t, bucket): (i64, i32),
+) -> Result<Marks, (&'static str, String)> {
+    let record = Record {
+        pinned: t,
+        ..Record::default()
+    };
+    let zoom = deep_canvas::ops::powi(2.0, bucket);
+    let frame = scene::frame_planted(doc, items, look, &record, zoom, scene::Planted::None)
+        .map_err(|r| (r.code, r.path))?;
+    let (mut out, mut ends) = (Vec::new(), Vec::new());
+    if on_ground {
+        out.push(Drawn {
+            mark: Mark::Rect {
+                item: String::new(),
+                bounds: [0.0, 0.0, frame.size[0], frame.size[1]],
+                radius: 0.0,
+                fill: Fill::Solid(frame.ground),
+            },
+            clip: None,
+            scopes: Vec::new(),
+        });
+        ends.push(1);
+    }
+    for l in &frame.layers {
+        out.extend(l.marks.iter().map(|m| Drawn::clone(m)));
+        ends.push(out.len());
+    }
+    Ok((out, ends))
+}
+
 impl Flat {
     /// `doc`'s motion program, in the look's roles and (#1561) its drawn fields; the code and
     /// path of what it can't compile.
@@ -272,8 +338,15 @@ impl Flat {
             Some(d) => Some(frame2::page_of(d, &doc, &roles, &look.assets)?),
             None => None,
         };
+        let empty = Map::new();
         let mut flat = Flat {
-            doc,
+            maps: Maps::of(
+                doc.get("items")
+                    .and_then(Value::as_object)
+                    .unwrap_or(&empty),
+            ),
+            doc: Arc::new(doc),
+            every_item: Arc::new(program.items.iter().cloned().collect()),
             program,
             state,
             palette: look.roles.clone(),
@@ -286,6 +359,9 @@ impl Flat {
             vello: None,
             groups: None,
             last: None,
+            reaches: None,
+            ahead: None,
+            content: 0,
             reused: false,
             drops_page: planted == Some(Planted::ReuseDropsPage),
             evaluated_at: None,
@@ -327,21 +403,21 @@ impl Flat {
             .map_err(|r| (r.code, r.path))?;
         let page_changed = page != self.page;
         self.page = page;
-        let reused =
-            (self.last.as_ref().filter(|_| !rebuilds)).and_then(|(before, (marks, ends))| {
-                let moves = moved(before, &items)?;
-                let marks = marks
-                    .iter()
-                    .map(|d| {
-                        let id = d.mark.item().split('#').next().unwrap_or_default();
-                        match moves.get(id) {
-                            Some(by) => d.translated(*by),
-                            None => Some(d.clone()),
-                        }
-                    })
-                    .collect::<Option<Vec<Drawn>>>()?;
-                Some((marks, ends.clone(), !moves.is_empty()))
-            });
+        let reused = (self.last.as_ref().filter(|_| !rebuilds)).and_then(|(before, held)| {
+            let (marks, ends) = &**held;
+            let moves = moved(before, &items)?;
+            let marks = marks
+                .iter()
+                .map(|d| {
+                    let id = d.mark.item().split('#').next().unwrap_or_default();
+                    match moves.get(id) {
+                        Some(by) => d.translated(*by),
+                        None => Some(d.clone()),
+                    }
+                })
+                .collect::<Option<Vec<Drawn>>>()?;
+            Some((marks, ends.clone(), !moves.is_empty()))
+        });
         let (marks, ends) = match reused {
             // The same items again are the same frame, reused or laid out as it was.
             Some((marks, ends, moved)) => {
@@ -350,52 +426,28 @@ impl Flat {
             }
             None => {
                 self.reused = false;
-                self.build(&items, t)?
+                let bucket = self.maps.as_mut().map_or(0, |maps| {
+                    maps.simplify(&items);
+                    maps.bucket
+                });
+                let look = (&self.palette, &self.ty);
+                laid_out(&self.doc, &items, look, self.on_ground(), (t, bucket))?
             }
         };
-        let same =
-            !page_changed && (self.last.as_ref()).is_some_and(|(_, (before, _))| *before == marks);
+        let same = !page_changed && (self.last.as_ref()).is_some_and(|(_, held)| held.0 == marks);
         if !same || rebuilds {
             self.version += 1;
+            self.content = self.version;
+            let heavy = self.maps.is_some() && ahead::heavy(&marks);
+            self.ahead = (self.ahead.take().or_else(|| Some(Ahead::default()))).filter(|_| heavy);
             self.composited = groups::composited(marks.iter());
         }
-        self.last = Some((items, (marks, ends)));
+        self.last = Some((items, Arc::new((marks, ends))));
         Ok(())
     }
 
-    fn build(&self, items: &Map<String, Value>, t: i64) -> Result<Marks, (&'static str, String)> {
-        let record = Record {
-            pinned: t,
-            ..Record::default()
-        };
-        let frame = scene::frame_planted(
-            &self.doc,
-            items,
-            (&self.palette, &self.ty),
-            &record,
-            1.0,
-            scene::Planted::None,
-        )
-        .map_err(|r| (r.code, r.path))?;
-        let (mut out, mut ends) = (Vec::new(), Vec::new());
-        if self.page.as_ref().is_none_or(|p| p.sheet.is_none()) {
-            out.push(Drawn {
-                mark: Mark::Rect {
-                    item: String::new(),
-                    bounds: [0.0, 0.0, frame.size[0], frame.size[1]],
-                    radius: 0.0,
-                    fill: Fill::Solid(frame.ground),
-                },
-                clip: None,
-                scopes: Vec::new(),
-            });
-            ends.push(1);
-        }
-        for l in &frame.layers {
-            out.extend(l.marks.iter().map(|m| Drawn::clone(m)));
-            ends.push(out.len());
-        }
-        Ok((out, ends))
+    fn on_ground(&self) -> bool {
+        self.page.as_ref().is_none_or(|p| p.sheet.is_none())
     }
 
     /// #1561: whether the frame it last made moved an earlier frame's marks, and laid none out.
@@ -412,6 +464,7 @@ impl Flat {
     /// frame).
     pub fn still(&mut self, t: i64, offsets: &Offsets) -> Result<bool, (&'static str, String)> {
         self.frame(t)?;
+        self.sharpen(t)?;
         let settled = !self.shifted || self.wrong == Some(REUSES_MOVED_RASTER);
         Ok(settled && self.shown == Some((self.version, pose_of(self.seen(offsets)))))
     }
@@ -451,6 +504,7 @@ impl Flat {
         session: usize,
         below: Option<(&Upscale, Surface)>,
         offsets: &Offsets,
+        settles: bool,
     ) -> Result<(), (&'static str, String)> {
         let mut vello = self
             .vello
@@ -474,12 +528,13 @@ impl Flat {
         let offsets = self.seen(offsets);
         let pose = pose_of(offsets);
         let place = self.place(size, zoom, offsets);
+        self.follow(t, place.zoom, settles)?;
         let moving = self.shown.is_some_and(|(_, p)| p != pose);
         self.shown = Some((self.version, pose));
-        vello.set_moving(Arc::new(match moving {
-            true => self.program.items.iter().cloned().collect(),
-            false => self.program.moving_or_turned(&self.state),
-        }));
+        vello.set_moving(match moving {
+            true => self.every_item.clone(),
+            false => Arc::new(self.program.moving_or_turned(&self.state)),
+        });
         let uploaded = vello.uploaded_bytes();
         self.counts.evaluated = std::mem::take(&mut self.evaluated);
         // A look's paper and relief draw in the compositor, as a composited group does.
@@ -505,6 +560,14 @@ impl Flat {
             // No pass of a group runs in a frame Vello draws alone.
             self.groups.iter_mut().for_each(|g| g.ran.clear());
             mark_pass(encoder, target, begin);
+            if !settles && self.shows_ahead(device, encoder, target, place) {
+                mark_pass(encoder, target, end);
+                timer.end(i);
+                self.counts.uploaded = 0;
+                self.asks_ahead(device, moving, place);
+                self.vello = Some(vello);
+                return Ok(());
+            }
             let cut = (self.cut).filter(|c| {
                 c.version == self.version && c.place.zoom == place.zoom && c.place.size == size
             });
@@ -551,11 +614,125 @@ impl Flat {
             }
         }
         self.vello = Some(vello);
+        if !settles {
+            self.asks_ahead(device, moving, place);
+        }
         drawn.map_err(|e| ("not_drawn", e.to_string()))
     }
 }
 
 impl Flat {
+    fn ahead_of(&self, place: Place) -> ahead::Of {
+        ahead::Of {
+            content: self.content,
+            version: self.version,
+            place,
+        }
+    }
+
+    fn shows_ahead(
+        &mut self,
+        device: &Device,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        place: Place,
+    ) -> bool {
+        let of = self.ahead_of(place);
+        let shown = (self.ahead.as_mut()).and_then(|a| a.show(device, encoder, target, of));
+        let Some(shown) = shown else {
+            return false;
+        };
+        (self.cut, self.raster) = (None, None);
+        self.shifted = !shown.sharp;
+        self.counts.encoded = shown.marks;
+        self.counts.margin = shown.margin;
+        true
+    }
+
+    fn asks_ahead(&mut self, device: &Device, moving: bool, place: Place) {
+        let of = self.ahead_of(place);
+        let reaches = self.reaches();
+        let (Some(ahead), Some((_, marks)), Some(reaches)) = (&mut self.ahead, &self.last, reaches)
+        else {
+            return;
+        };
+        let order = || ahead::Order {
+            marks: marks.clone(),
+            reaches,
+            moving: self.every_item.clone(),
+            content: of.content,
+            version: of.version,
+            place,
+        };
+        ahead.ask(device, moving, order, of);
+    }
+
+    fn reaches(&mut self) -> Option<Arc<Vec<Reach>>> {
+        let (_, marks) = self.last.as_ref()?;
+        let held = self.reaches.take().filter(|(v, _)| *v == self.version);
+        let held = held.unwrap_or_else(|| (self.version, Arc::new(maps::reaches(&marks.0))));
+        Some(self.reaches.insert(held).1.clone())
+    }
+
+    fn follow(&mut self, t: i64, zoom: f64, settles: bool) -> Result<(), (&'static str, String)> {
+        self.sharpen(t)?;
+        let bucket = deep_canvas_marks::path::bucket(zoom);
+        let (version, on_ground) = (self.version, self.on_ground());
+        let (Some(maps), Some((items, _))) = (&mut self.maps, &self.last) else {
+            return Ok(());
+        };
+        if maps.bucket == bucket || maps.waits() && !settles {
+            return Ok(());
+        }
+        if settles {
+            maps.bucket = bucket;
+            self.last = None;
+            return self.frame(t);
+        }
+        let order = Order {
+            doc: self.doc.clone(),
+            items: items.clone(),
+            palette: self.palette.clone(),
+            ty: self.ty.clone(),
+            on_ground,
+            t,
+            version,
+        };
+        maps.ask(bucket, order);
+        Ok(())
+    }
+
+    fn sharpen(&mut self, t: i64) -> Result<(), (&'static str, String)> {
+        match self.maps.as_mut().and_then(Maps::arrived) {
+            None => Ok(()),
+            Some(Some(Laid {
+                version,
+                items,
+                marks,
+                reaches,
+            })) if version == self.version => {
+                self.version += 1;
+                self.last = Some((items, Arc::new(marks)));
+                self.reaches = Some((self.version, Arc::new(reaches)));
+                Ok(())
+            }
+            Some(_) => {
+                self.last = None;
+                self.frame(t)
+            }
+        }
+    }
+
+    pub(crate) fn simplified_before(&mut self, rows: Vec<Simplified>) {
+        if let Some(maps) = &mut self.maps {
+            maps.told(rows);
+        }
+    }
+
+    pub fn simplified(&self, ui: ThreadId) -> Option<Value> {
+        self.maps.as_ref().map(|maps| maps.report(ui))
+    }
+
     fn moved_raster(&mut self, place: Place) -> Option<[i64; 2]> {
         if self.wrong != Some(REUSES_MOVED_RASTER) {
             return None;
@@ -574,7 +751,7 @@ impl Flat {
         (target, size): (&wgpu::TextureView, [u32; 2]),
         place: Place,
     ) -> Result<(), serde_json::Value> {
-        let Some((_, (marks, _))) = &self.last else {
+        let (Some(reaches), Some((_, marks))) = (self.reaches(), &self.last) else {
             return Ok(());
         };
         let margin = margin_of(size);
@@ -587,14 +764,11 @@ impl Flat {
         ];
         let at = place.at.map(|v| v as f64);
         let z = place.zoom;
-        let culls = self.wrong != Some(CULLS_NOTHING);
-        let kept: Vec<&Drawn> = marks
-            .iter()
-            .filter(|d| {
-                let [x, y, w, h] = d.extent();
-                !culls || meets([x * z + at[0], y * z + at[1], w * z, h * z], view)
-            })
-            .collect();
+        let view = match self.wrong {
+            Some(CULLS_NOTHING) => [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX, f64::MAX],
+            _ => view,
+        };
+        let kept = kept(&marks.0, &reaches, (z, at), view);
         self.counts.encoded = kept.len();
         self.counts.margin = margin;
         self.cut = Some(Cut {
@@ -607,7 +781,7 @@ impl Flat {
             &device.device,
             &device.queue,
             encoder,
-            kept.iter().copied(),
+            kept.iter().map(|d| &**d),
             size,
             target,
             Options {
@@ -629,9 +803,10 @@ impl Flat {
         target: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(), serde_json::Value> {
-        let Some((_, (marks, ends))) = &self.last else {
+        let Some((_, held)) = &self.last else {
             return Ok(());
         };
+        let (marks, ends) = &**held;
         let mut layers: Vec<Vec<Arc<Drawn>>> = Vec::with_capacity(ends.len());
         let mut from = 0;
         for &end in ends {
