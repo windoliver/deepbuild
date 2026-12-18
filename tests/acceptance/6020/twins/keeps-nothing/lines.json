@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/sweep.ts": [
+    {
+      "find": [
+        "  const keep = await named(record);"
+      ],
+      "wrong": [
+        "  const keep = (await named(record), new Set<string>());"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:9ea7bb1fe59b3f993c5c5fe5a8f5583a9c525bcedc12f2341476e342717dfdc7\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:3a37f13d62b63d8c4b23d00e371e6404c41546e8ba25b2d6140198efca8defb8\","
+      ]
+    }
+  ]
+}

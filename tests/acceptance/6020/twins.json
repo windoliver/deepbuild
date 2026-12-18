@@ -1,0 +1,12 @@
+{
+  "#6020.ad2a7fd4": [
+    "keeps-nothing"
+  ],
+  "#6020.8ed5d4e2": [
+    "keeps-nothing",
+    "removes-by-name"
+  ],
+  "#6020.9f15d360": [
+    "ignores-age"
+  ]
+}
