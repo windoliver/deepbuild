@@ -140,6 +140,20 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
                 return out;
             }
         };
+        let unread = rule
+            .bones
+            .iter()
+            .zip(&points)
+            .find(|(_, track)| track.iter().any(Option::is_none));
+        if let Some((bone, _)) = unread {
+            out.blocked.push(blocked(
+                "not_found",
+                CONTACTS,
+                std::slice::from_ref(&item),
+                &format!("items/{item}#{bone}"),
+            ));
+            return out;
+        }
         let slides = tracks::slides(&rule, &times, &points, step);
         out.results.push(json!({
             "item": item, "placement": id, "frames": times.len(), "slides": slides.len(),

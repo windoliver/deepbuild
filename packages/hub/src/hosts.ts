@@ -34,6 +34,7 @@ import { activePlant, contractOf, refusal, Refused, ulid, type Plant } from './w
 import { shellQuote as q } from './shell.js';
 import { HostSessions } from './host-sessions.js';
 import { HostServices } from './host-services.js';
+import { BEFORE_ANY_CHANGE, HostRelay, type Asked, type RelayPlan } from './host-relay.js';
 
 type Obj = Record<string, unknown>;
 /** How long a follower may go without a byte, output or heartbeat, before its connection counts as stalled; a new one may take longer for its first. */
@@ -273,7 +274,7 @@ export function sshEnded(child: ChildProcess): Promise<Ran> {
   });
 }
 /** A step of a root plan as the agent gives it: a package step names the package file on the host. */
-interface RootStep { does: string; changes: string[]; undo: string | null; package?: string | null }
+export interface RootStep { does: string; changes: string[]; undo: string | null; package?: string | null }
 type Fingerprint = { target: string; sha256: string | null }[];
 /** A recorded host change not undone yet: its event, what it did, its undo and grant, and what it wrote. */
 interface Pending { id: string; change: string; changes: string[]; undo: string; grant: 'you' | 'root'; fingerprint: Fingerprint }
@@ -281,7 +282,7 @@ interface Pending { id: string; change: string; changes: string[]; undo: string;
  * A root plan the hub keeps by its ask: where its script is on the host, the hash your yes locks, and your answer; the
  * sudo rule it writes, if it asked for one; and, for Remove it's plan, the changes it undoes in its script's order.
  */
-interface RootPlan { host: string; script: string; sha256: string; steps: RootStep[]; approved: boolean; linger?: string; rule?: string; remove?: Pending[] }
+interface RootPlan { host: string; script: string; sha256: string; steps: RootStep[]; approved: boolean; linger?: string; rule?: string; remove?: Pending[]; relay?: RelayPlan }
 /** Where a host's undos are recorded: what each undid and what's left, and the step it stopped at with why. */
 interface Undid { undone: Pending[]; left: Pending[]; stopped: { change: string; target: string | null; backup: string | null; why: string } | null }
 interface HostsOptions {
@@ -314,12 +315,14 @@ export class Hosts {
   /** Sessions on a host (#999): `deep host add`, the host's link coming and going, and its spool. */
   readonly sessions: HostSessions;
   readonly services: HostServices;
+  readonly relay: HostRelay;
   constructor(private readonly o: HostsOptions) {
     const fact = async (host: string, name: string, refresh: boolean): Promise<unknown> => ((await this.facts(host, refresh)).facts as Record<string, Reading>)[name]!.value;
     this.services = new HostServices({
       root: o.root, now: o.now, named: (host) => this.named(host), ssh: sshOptions, raise: (source, ask, plan) => o.raise(source, ask, plan),
       listening: async (host) => (await fact(host, 'listening', true)) as { address: string; port: number }[], gpus: async (host) => ((await fact(host, 'gpus', false)) as unknown[]).length,
     });
+    this.relay = new HostRelay({ hosts: this, root: o.root, plant: o.plant, now: o.now });
     this.sessions = new HostSessions({ root: o.root, contract: contractOf(o.plant), hook: deepHook, hosts: this, append: (kind, data) => o.append(kind, data, {}), raw: o.raw, replay: o.replay, on: o.on, unknown: o.unknown });
   }
 
@@ -427,6 +430,7 @@ export class Hosts {
     const plan = plans[ask];
     if (!plan) return false;
     plan.approved = decision === 'allow';
+    if (plan.relay) plan.relay.answer = plan.approved ? 'yes' : 'no';
     this.keep(plans);
     // A no leaves lingering off for the run that waits on it.
     if (!plan.approved) this.waiting.get(ask)?.(false);
@@ -474,7 +478,7 @@ export class Hosts {
     await this.o.append('host.undone', { host, grant, undone: u.undone.map(item), left: u.left.map(item), partial: u.left.length > 0, stopped: u.stopped, run }, {});
   }
   /** Writes a script of the hub's own as you on the host, under ~/.deepbuild/plans, for a root plan to read: its path. */
-  private async writeScript(host: string, text: string): Promise<{ path?: string; why: string }> {
+  async writeScript(host: string, text: string): Promise<{ path?: string; why: string }> {
     const id = sha(text).slice(0, 16);
     const r = await this.exec(host, [], `umask 077; mkdir -p "$HOME/.deepbuild/plans" && f="$HOME/.deepbuild/plans/${id}.sh" && cat > "$f" <<'DEEP_${id}'\n${text}DEEP_${id}\nprintf '%s' "$f"`);
     return r.code === 0 && r.stdout.startsWith('/') ? { path: r.stdout, why: '' } : { why: r.stderr.trim().slice(-300) };
@@ -510,6 +514,9 @@ export class Hosts {
   // ---- Root plans (#1945).
   private get plansFile(): string { return join(this.o.root, 'root-plans.json'); }
   private plans(): Record<string, RootPlan> { try { return JSON.parse(readFileSync(this.plansFile, 'utf8')) as Record<string, RootPlan>; } catch { return {}; } }
+  relayPlans(host: string): Asked[] {
+    return Object.entries(this.plans()).flatMap(([ask, p]) => (p.host === host && p.relay ? [{ ...p.relay, ask, script: p.sha256 }] : [])).sort((a, b) => a.at - b.at);
+  }
   private keep(plans: Record<string, RootPlan>): void { writeFileSync(this.plansFile, JSON.stringify(plans), { mode: 0o600 }); }
 
   /**
@@ -517,7 +524,7 @@ export class Hosts {
    * its SHA-256, raised as one authority ask defaulting to no, each step with its undo. A step that installs a package
    * file is followed by one saying what its install scripts do can't be undone, unless the package has none.
    */
-  async proposeRoot(args: Obj, own?: { question: string; linger?: string; remove?: Pending[] }): Promise<Obj> {
+  async proposeRoot(args: Obj, own?: { question: string; linger?: string; remove?: Pending[]; relay?: RelayPlan }): Promise<Obj> {
     const host = this.named(args.host);
     const script = args.script;
     if (typeof script !== 'string' || !isAbsolute(script)) throw new Refused(refusal('type', '/params/arguments/script', `Give the script's absolute path on ${host}, where you wrote it.`, script));
@@ -548,7 +555,7 @@ export class Hosts {
       key: sha(`host.root_plan:${host}:${script}:${locked}`), pinned_to: { kind: 'evidence', ref: locked },
     }, { steps: steps.map((s) => ({ does: s.does, changes: s.changes, undo: s.undo, public: false, cost: 0 })), diff: locked });
     const plans = this.plans();
-    plans[ask] = { host, script, sha256: locked, steps, approved: plans[ask]?.approved ?? false, ...(own?.linger ? { linger: own.linger } : {}), ...(rule ? { rule } : {}), ...(own?.remove ? { remove: own.remove } : {}) };
+    plans[ask] = { host, script, sha256: locked, steps, approved: plans[ask]?.approved ?? false, ...(own?.linger ? { linger: own.linger } : {}), ...(rule ? { rule } : {}), ...(own?.remove ? { remove: own.remove } : {}), ...(own?.relay ? { relay: own.relay } : {}) };
     this.keep(plans);
     return { ask, host, script, sha256: locked, steps: steps.length, next: `The person reads the plan and, if they say yes, runs it themselves with deep host run ${ask} in their own terminal; nothing runs as root until they do.` };
   }
@@ -565,10 +572,11 @@ export class Hosts {
       : { does: `What the install scripts of ${name} (${basename(file)}: ${scripts.join(', ')}) do on ${host} beyond the files its package log lists`, changes: [`what ${name}'s ${scripts.join(', ')} write${scripts.length === 1 ? 's' : ''}, which its package log doesn't list`], undo: null };
   }
   /** host.plan: a root plan you said yes to, for `deep host run`, with a new run's handle; anything else is refused. */
-  plan(ask: unknown): Obj {
+  async plan(ask: unknown): Promise<Obj> {
     const p = typeof ask === 'string' ? this.plans()[ask] : undefined;
     if (!p) throw new Refused(refusal('not_found', '/params/ask', `${String(ask)} isn't a root plan this hub holds.`, ask));
     if (!p.approved) throw new Refused(refusal('denied', '/params/ask', `You haven't said yes to ${String(ask)}: read its plan and answer it first (deep inbox answer ${String(ask)} approve).`, ask));
+    if (p.relay) await this.relay.send(p.host, p.relay);
     const paths = [...new Set(p.steps.flatMap((s) => s.changes).filter((c) => c.startsWith('/') && !/\s/.test(c)))];
     // The planted wrong program's rule names only the copy's path, so sudo runs whatever that file holds.
     return { ask, host: p.host, script: p.script, sha256: p.sha256, run: `run:${ulid(this.o.now())}`, paths, rule: p.rule ?? '-', how: this.o.plant === 'sudo-rule-names-path' ? 'path' : 'digest' };
@@ -606,8 +614,16 @@ export class Hosts {
     }, { subject: run, v: 3 });
     // Remove it's plan undoes changes rather than making them: what it undid and what's left, from what it printed.
     if (p.remove) {
-      await this.recordUndone(host, 'root', this.undid(p.remove, Buffer.from(one('out')!, 'base64').toString('utf8'), `the root plan exited ${exit ?? 'without a status'} before its undos ended`), run);
-      return { ran: true, run, exit, evidence };
+      const undid = this.undid(p.remove, Buffer.from(one('out')!, 'base64').toString('utf8'), `the root plan exited ${exit ?? 'without a status'} before its undos ended`);
+      await this.recordUndone(host, 'root', undid, run);
+      return { ran: true, run, exit, evidence, undid };
+    }
+    if (p.relay) {
+      const plans = this.plans();
+      const { relay } = plans[ask]!;
+      if (relay!.ended?.exit !== 0) relay!.ended = { exit, why: err.toString('utf8').split('deep-relay: ').at(-1)!.trim().slice(0, 600) };
+      this.keep(plans);
+      if (exit === BEFORE_ANY_CHANGE) return { ran: true, run, exit, evidence };
     }
     const prints = new Map(lines.filter((l) => l[0] === 'print').map((l) => [l[2]!, l[1] === '-' ? null : l[1]!]));
     for (const s of p.steps) {
@@ -808,6 +824,13 @@ export async function hostCommand(args: string[]): Promise<number> {
     await say(reply.error?.remediation ?? 'no reply', process.stderr);
     return 1;
   };
+  const undid = async (host: string, as: 'you' | 'root', { undone, left, stopped: s }: Undid): Promise<void> => {
+    await say(`${host}: undid ${undone.length} change${undone.length === 1 ? '' : 's'} as ${as}`);
+    for (const u of undone) await say(`  undone: ${u.change}`);
+    if (!s) return;
+    await say(`  partial: stopped at ${s.change}${s.target ? `: ${s.target} ${s.backup ? `was kept, with a backup at ${s.backup}` : 'was kept'}` : ''}; ${s.why}`);
+    for (const l of left) await say(`  left: ${l.change}`);
+  };
   if (args[0] === 'changes' && args.length === 2 && !args[1]!.startsWith('-')) {
     const reply = await hub('host.changes', { host: args[1] });
     if (!reply.result) return failed(reply);
@@ -822,14 +845,8 @@ export async function hostCommand(args: string[]): Promise<number> {
     const { you, root } = reply.result as { you: Undid | null; root: { ask: string; changes: string[] } | null };
     if (!you && !root) await say(`${args[1]}: nothing to undo; every change recorded there with an undo is undone`);
     if (you) {
-      await say(`${args[1]}: undid ${you.undone.length} change${you.undone.length === 1 ? '' : 's'} as you`);
-      for (const u of you.undone) await say(`  undone: ${u.change}`);
-      if (you.stopped) {
-        const s = you.stopped;
-        await say(`  partial: stopped at ${s.change}${s.target ? `: ${s.target} ${s.backup ? `was kept, with a backup at ${s.backup}` : 'was kept'}` : ''}; ${s.why}`);
-        for (const l of you.left) await say(`  left: ${l.change}`);
-        if (root) await say(`  left for root, after these: ${root.changes.join('; ')}`);
-      }
+      await undid(args[1]!, 'you', you);
+      if (you.stopped && root) await say(`  left for root, after these: ${root.changes.join('; ')}`);
     }
     if (root) await say(`${args[1]}: ${root.changes.length} change${root.changes.length === 1 ? '' : 's'} made as root come as one root plan, ${root.ask}: read it, answer it (deep inbox answer ${root.ask} approve), then run deep host run ${root.ask} in your own terminal`);
     return you?.stopped ? 3 : 0;
@@ -841,6 +858,17 @@ export async function hostCommand(args: string[]): Promise<number> {
     await say(`${r.host}: deep-hook${r.version ? ` ${r.version}` : ''} and Claude Code's hook entries are installed there (${r.changed} change${r.changed === 1 ? '' : 's'} recorded; deep host changes ${r.host} lists each with its undo)`);
     await say(r.link === 'up' ? `${r.host}: its link is up, and its sessions record into this hub under its name` : `${r.host}: its link isn't up: ${r.link}. The hub keeps trying, and deep-hook there spools until it is`);
     return r.link === 'up' ? 0 : 3;
+  }
+  if (args[0] === 'relay' && args.length >= 3 && args.length % 2 === 1 && args.slice(3).every((a, i) => i % 2 === 1 || ['--port', '--cert', '--key'].includes(a))) {
+    const given = Object.fromEntries(args.slice(3).flatMap((a, i, all) => (i % 2 === 0 ? [[a.slice(2), a === '--port' ? Number(all[i + 1]) : all[i + 1]]] : [])));
+    const reply = await hub('host.relay', { host: args[1], name: args[2], ...given });
+    if (!reply.result) return failed(reply);
+    const r = reply.result as { host: string; blocked?: string; fix: string; ask: string; relay: string; check: Obj };
+    if (r.blocked) { await say(`BLOCKED: ${r.blocked}. ${r.fix}.`); return 3; }
+    await say(`${r.host}: the root plan for a relay at ${r.relay} is ${r.ask}: read it, answer it (deep inbox answer ${r.ask} approve), then run deep host run ${r.ask} in your own terminal`);
+    await say(`Done is this check, in .deepbuild/done.yaml:\n  relay:\n${Object.entries(r.check).map(([k, v]) => `    ${k}: ${typeof v === 'object' ? JSON.stringify(v).replace(/"/g, '').replace(/([:,{}])/g, (c) => ({ ':': ': ', ',': ', ', '{': '{ ', '}': ' }' })[c]!) : String(v)}`).join('\n')}`);
+    await say(`Once it passes, a piece's relay takes ${r.relay}`);
+    return 0;
   }
   if (args[0] === 'list' && args.length === 1) {
     const reply = await hub('host.list', {});
@@ -855,7 +883,7 @@ export async function hostCommand(args: string[]): Promise<number> {
     return 0;
   }
   if (args[0] !== 'run' || args.length !== 2 || args[1]!.startsWith('-')) {
-    await say('Usage: deep host run <ask>\n       deep host changes <host>\n       deep host remove <host>\n       deep host list\n       deep host facts <host> [--refresh]\n       deep host add <host>', process.stderr);
+    await say('Usage: deep host run <ask>\n       deep host changes <host>\n       deep host remove <host>\n       deep host list\n       deep host facts <host> [--refresh]\n       deep host add <host>\n       deep host relay <host> <name> [--port <n>] [--cert <file> --key <file>]', process.stderr);
     return 2;
   }
   const reply = await hub('host.plan', { ask: args[1] });
@@ -882,7 +910,9 @@ export async function hostCommand(args: string[]): Promise<number> {
   const code = await new Promise<number>((done) => ssh(['-tt'], remote, 'inherit').on('close', (c) => done(c ?? 1)));
   const ran = await hub('host.ran', { ask: p.ask, run: p.run });
   if (!ran.result) await say(ran.error?.remediation ?? 'no reply', process.stderr);
-  else if (ran.result.ran) await say(`deep: ${p.run} ran ${p.ask} on ${p.host} as root and exited ${String(ran.result.exit)}; its output is kept as evidence ${(ran.result.evidence as string[]).map((e) => e.slice(0, 12)).join(', ')}.`);
-  else await say(`deep: ${String(ran.result.why)} (ssh ended ${code}).`, process.stderr);
+  else if (ran.result.ran) {
+    await say(`deep: ${p.run} ran ${p.ask} on ${p.host} as root and exited ${String(ran.result.exit)}; its output is kept as evidence ${(ran.result.evidence as string[]).map((e) => e.slice(0, 12)).join(', ')}.`);
+    if (ran.result.undid) await undid(p.host, 'root', ran.result.undid as Undid);
+  } else await say(`deep: ${String(ran.result.why)} (ssh ended ${code}).`, process.stderr);
   return code;
 }

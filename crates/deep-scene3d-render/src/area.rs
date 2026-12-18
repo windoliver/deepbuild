@@ -1,6 +1,7 @@
 use deep_gpu::device::Device;
 
 const AREA: &str = include_str!("area.wgsl");
+const COLORED: &str = include_str!("colored.wgsl");
 const CASE: usize = 15;
 const GROUP: u32 = 64;
 
@@ -10,9 +11,17 @@ fn irradiance_source() -> Option<&'static str> {
     Some(&AREA[start..end])
 }
 
+fn unclipped_bit() -> Option<&'static str> {
+    COLORED
+        .lines()
+        .find(|line| line.starts_with("const AREA_UNCLIPPED:"))
+}
+
 fn shader() -> Option<String> {
     Some(format!(
         "const PI: f32 = 3.14159265358979;
+{}
+fn colored_planted(bit: u32) -> bool {{ return false; }}
 struct Light {{ pos: vec4<f32>, right: vec4<f32>, up: vec4<f32> }}
 @group(0) @binding(0) var<storage, read> cases: array<f32>;
 @group(0) @binding(1) var<storage, read_write> sums: array<f32>;
@@ -29,6 +38,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>) {{
     sums[i] = area_irradiance(li, at(b + 9u), at(b + 12u), vec3<f32>(1.0)).x;
 }}
 ",
+        unclipped_bit()?,
         irradiance_source()?
     ))
 }

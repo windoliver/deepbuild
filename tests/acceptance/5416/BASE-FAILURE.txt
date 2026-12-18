@@ -1,0 +1,13 @@
+#5416 blind acceptance tests: not run by the blind job.
+
+The suite draws on macOS's Metal device (each test reads INCONCLUSIVE elsewhere), and this job ran on the Linux machine
+without a test grant. Typecheck only: `tsc -p tests/acceptance/5416/tsconfig.json` exits 0 at the suite's commit.
+
+Expected at the base b6558a123c487bbeea046b07aa1e69d364005a22: every test fails before any twin runs.
+- AC1: the base has no bone channels, so a channel on items/walker#spine/at/rot is refused or never applied.
+- AC2: the base ignores or refuses skin.pose and always plays the clip, so pose bind fails.
+- AC3: the base's from_asset reads only the item's own asset, so the source asset's clip is not played and the
+  drifted one is not refused skeleton_mismatch.
+- AC4: the base names bones by their sanitized node names, so items/walker#spine/world and the other profile names
+  don't resolve.
+Whoever runs the suite on the Mac at the base records the real failures here.

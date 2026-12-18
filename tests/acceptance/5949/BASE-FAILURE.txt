@@ -1,0 +1,143 @@
+Base commit: 0c3269e02da8d242ebb45c06365b42fcf2fbe528 (pull request #5950, #898); no implementation of #5949 in it.
+Date: 2026-12-17, one run, under the machine's test grant; load average about 55, shared with other sessions.
+Build: DEEP_LEASE_WAIT=60 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+Command: node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5949 --testTimeout=600000 --reporter=verbose --silent=false
+Result: 2 failed, 5 passed. Both tests of criterion 1 fail in film2d and in the live view: the marks, the axis, the series
+and the text keep their size and are only moved, while the rect@1 box beside them passes. Criterion 2 and both twins pass.
+
+The files at this run, by SHA-256:
+  dda7b99572e30af4608f3a6fcdae95c48b65481d838941facf8e64e43cf0e495  tests/acceptance/5949/camera-zoom.test.ts
+  37c7590e6b9607dc7d4dce196abeccaff37e940af9292b56e98e5d920f34f045  tests/acceptance/5949/helpers.ts
+  c5b0031dc2191959d86202363d79087b03e941d881587792b08e308dc9e69c0a  tests/acceptance/5949/tsconfig.json
+
+RUN  v5.0.5 ~/dev/claude-worktrees/dreamy-pike-30ad0c/agent-a91de9ff0e8528f74/tests/acceptance/5949
+
+ × camera-zoom.test.ts > AC1 #5949.bade693d a camera at half the page's width doubles a chart about its target > AC1 #5949.bade693d film2d draws the marks, their axis, the series and the text at twice their distance from the target and twice their size 2042ms
+   → film2d: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+ × camera-zoom.test.ts > AC1 #5949.bade693d a camera at half the page's width doubles a chart about its target > AC1 #5949.bade693d the live view draws the marks, their axis, the series and the text at twice their distance from the target and twice their size 1479ms
+   → the live view: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+ ✓ camera-zoom.test.ts > AC1 #5949.bade693d a camera at half the page's width doubles a chart about its target > AC1 #5949.bade693d planted renderer that only offsets: each of the four kinds fails, and the zoomed box does not 718ms
+ ✓ camera-zoom.test.ts > AC2 #5949.dc68d1ae a camera that shows the whole page changes nothing > AC2 #5949.dc68d1ae film2d draws the chart under a whole-page camera in the base's bytes 499ms
+ ✓ camera-zoom.test.ts > AC2 #5949.dc68d1ae a camera that shows the whole page changes nothing > AC2 #5949.dc68d1ae the live view draws the chart under a whole-page camera in the base's bytes 1182ms
+ ✓ camera-zoom.test.ts > AC2 #5949.dc68d1ae a camera that shows the whole page changes nothing > AC2 #5949.dc68d1ae planted camera one unit narrower than the page: film2d's bytes are not the base's 452ms
+ ✓ camera-zoom.test.ts > AC2 #5949.dc68d1ae a camera that shows the whole page changes nothing > AC2 #5949.dc68d1ae planted camera one unit narrower than the page: the live view's bytes are not the base's 943ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  camera-zoom.test.ts > AC1 #5949.bade693d a camera at half the page's width doubles a chart about its target > AC1 #5949.bade693d film2d draws the marks, their axis, the series and the text at twice their distance from the target and twice their size
+AssertionError: film2d: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "marks@1 point 1: centered at (90.00, 155.00) px, twice its distance from the target is (200.00, 320.00)",
++   "marks@1 point 1: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 1: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: centered at (120.00, 125.00) px, twice its distance from the target is (260.00, 260.00)",
++   "marks@1 point 2: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: centered at (150.00, 95.00) px, twice its distance from the target is (320.00, 200.00)",
++   "marks@1 point 3: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: centered at (180.00, 65.00) px, twice its distance from the target is (380.00, 140.00)",
++   "marks@1 point 4: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: centered at (210.00, 35.00) px, twice its distance from the target is (440.00, 80.00)",
++   "marks@1 point 5: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: height 10.20 px, twice its size is 20.40",
++   "axis@1 line and ticks: centered at (150.00, 167.21) px, twice its distance from the target is (320.00, 344.42)",
++   "axis@1 line and ticks: width 123.94 px, twice its size is 247.89",
++   "axis@1 line and ticks: height 3.45 px, twice its size is 6.90",
++   "axis@1 line and ticks: thickness 1.00 px, twice its size is 2.00",
++   "axis@1 label 1: centered at (90.00, 180.01) px, twice its distance from the target is (200.00, 370.02)",
++   "axis@1 label 2: centered at (114.45, 179.39) px, twice its distance from the target is (248.90, 368.78)",
++   "axis@1 label 3: centered at (138.10, 180.26) px, twice its distance from the target is (296.21, 370.52)",
++   "axis@1 label 4: centered at (162.42, 180.08) px, twice its distance from the target is (344.84, 370.17)",
++   "axis@1 label 5: centered at (186.34, 180.13) px, twice its distance from the target is (392.69, 370.26)",
++   "axis@1 label 6: centered at (209.98, 179.90) px, twice its distance from the target is (439.96, 369.80)",
++   "axis@1 labels on average: centered at (150.22, 179.96) px, twice its distance from the target is (320.43, 369.92)",
++   "axis@1 labels on average: width 4.85 px, twice its size is 9.71",
++   "axis@1 labels on average: height 8.57 px, twice its size is 17.13",
++   "series@1 line: centered at (30.50, 50.03) px, twice its distance from the target is (81.00, 110.05)",
++   "series@1 line: width 43.22 px, twice its size is 86.43",
++   "series@1 line: height 62.04 px, twice its size is 124.07",
++   "series@1 line: thickness 1.00 px, twice its size is 2.01",
++   "text@1 glyphs: centered at (509.21, 138.83) px, twice its distance from the target is (534.41, 165.66)",
++   "text@1 glyphs: width 53.98 px, twice its size is 107.95",
++   "text@1 glyphs: height 29.19 px, twice its size is 58.38",
++ ]
+
+ ❯ camera-zoom.test.ts:39:116
+     37|     const whole = wholePageParts(PATHS[path]);
+     38|     const zoomed = partsOf(PATHS[path](bin(), dir(), chart(HALF_PAGE))…
+     39|     expect(offTwiceAboutTheTarget(zoomed, whole), `${path}: parts over…
+       |                                                                                                                    ^
+     40|   }, TIMEOUT);
+     41|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  camera-zoom.test.ts > AC1 #5949.bade693d a camera at half the page's width doubles a chart about its target > AC1 #5949.bade693d the live view draws the marks, their axis, the series and the text at twice their distance from the target and twice their size
+AssertionError: the live view: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "marks@1 point 1: centered at (90.00, 155.00) px, twice its distance from the target is (200.00, 320.00)",
++   "marks@1 point 1: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 1: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: centered at (120.00, 125.00) px, twice its distance from the target is (260.00, 260.00)",
++   "marks@1 point 2: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: centered at (150.00, 95.00) px, twice its distance from the target is (320.00, 200.00)",
++   "marks@1 point 3: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: centered at (180.00, 65.00) px, twice its distance from the target is (380.00, 140.00)",
++   "marks@1 point 4: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: centered at (210.00, 35.00) px, twice its distance from the target is (440.00, 80.00)",
++   "marks@1 point 5: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: height 10.20 px, twice its size is 20.40",
++   "axis@1 line and ticks: centered at (150.00, 167.21) px, twice its distance from the target is (320.00, 344.42)",
++   "axis@1 line and ticks: width 123.94 px, twice its size is 247.89",
++   "axis@1 line and ticks: height 3.45 px, twice its size is 6.90",
++   "axis@1 line and ticks: thickness 1.00 px, twice its size is 2.00",
++   "axis@1 label 1: centered at (90.00, 180.01) px, twice its distance from the target is (200.00, 370.02)",
++   "axis@1 label 2: centered at (114.45, 179.39) px, twice its distance from the target is (248.90, 368.78)",
++   "axis@1 label 3: centered at (138.10, 180.26) px, twice its distance from the target is (296.21, 370.52)",
++   "axis@1 label 4: centered at (162.42, 180.08) px, twice its distance from the target is (344.84, 370.17)",
++   "axis@1 label 5: centered at (186.34, 180.13) px, twice its distance from the target is (392.69, 370.26)",
++   "axis@1 label 6: centered at (209.98, 179.90) px, twice its distance from the target is (439.96, 369.80)",
++   "axis@1 labels on average: centered at (150.22, 179.96) px, twice its distance from the target is (320.43, 369.92)",
++   "axis@1 labels on average: width 4.85 px, twice its size is 9.71",
++   "axis@1 labels on average: height 8.57 px, twice its size is 17.13",
++   "series@1 line: centered at (30.50, 50.03) px, twice its distance from the target is (81.00, 110.05)",
++   "series@1 line: width 43.22 px, twice its size is 86.43",
++   "series@1 line: height 62.04 px, twice its size is 124.07",
++   "series@1 line: thickness 1.00 px, twice its size is 2.01",
++   "text@1 glyphs: centered at (509.21, 138.83) px, twice its distance from the target is (534.41, 165.66)",
++   "text@1 glyphs: width 53.98 px, twice its size is 107.95",
++   "text@1 glyphs: height 29.19 px, twice its size is 58.38",
++ ]
+
+ ❯ camera-zoom.test.ts:39:116
+     37|     const whole = wholePageParts(PATHS[path]);
+     38|     const zoomed = partsOf(PATHS[path](bin(), dir(), chart(HALF_PAGE))…
+     39|     expect(offTwiceAboutTheTarget(zoomed, whole), `${path}: parts over…
+       |                                                                                                                    ^
+     40|   }, TIMEOUT);
+     41|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 5 passed (7)
+   Start at  11:28:24
+   Duration  9.51s (tests 99%, transform 1%)
+
+exit 1

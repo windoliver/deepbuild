@@ -134,7 +134,7 @@ export async function openKinds(o: KindsOptions): Promise<Kinds> {
     [reviewFill(() => { throw Error('a review runs only through the hub\'s runner job'); }), ['pr']],
     [numbersFill(), ['number']],
     ...workKinds().map((k): [CheckRunnerFill, Route[]] => [workFill(k), o.plant === 'kind-without-route' && k === 'message' ? [] : ['definition']]),
-    ...(['machine', 'setting'] as const).map((k): [CheckRunnerFill, Route[]] => [hostFill(k, link) as unknown as CheckRunnerFill, ['spec', 'definition']]),
+    ...(['machine', 'setting', 'relay'] as const).map((k): [CheckRunnerFill, Route[]] => [hostFill(k, link) as unknown as CheckRunnerFill, ['spec', 'definition']]),
   ]);
 }
 
