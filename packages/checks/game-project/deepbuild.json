@@ -1,0 +1,18 @@
+{
+  "id": "deepbuild/game-project",
+  "version": "1.0.0",
+  "digest": "d1:9d17f1efb07b8e538977ca114768b14e2ce073904e80516a15d9a0be9f9f4381",
+  "checks": [
+    "game.build"
+  ],
+  "access": {
+    "words": [
+      "record"
+    ]
+  },
+  "requires": {
+    "preview": [
+      "deep.record.query"
+    ]
+  }
+}

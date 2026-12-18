@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/sweep.ts": [
+    {
+      "find": [
+        "    if (keep.has(name.replace(/\\.pck$/, '')) || writing.has(name)) continue;"
+      ],
+      "wrong": [
+        "    if (keep.has(name.replace(/\\.pck$/, ''))) continue;"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:9d17f1efb07b8e538977ca114768b14e2ce073904e80516a15d9a0be9f9f4381\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:dde5f9dc09866ca35c1879de3dd882053f36cb95ccc3713f87aea141bf5fb7be\","
+      ]
+    }
+  ]
+}
