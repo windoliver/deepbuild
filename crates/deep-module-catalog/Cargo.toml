@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
+deep-canvas-geo = { path = "../deep-canvas-geo", optional = true }
 deep-canvas-graph = { path = "../deep-canvas-graph", optional = true }
 deep-canvas-record = { path = "../deep-canvas-record", optional = true }
 deep-canvas-sheet = { path = "../deep-canvas-sheet", optional = true }
@@ -29,6 +30,7 @@ deep-logic = { path = "../deep-logic", optional = true }
 
 [features]
 default = ["full"]
+geo = ["dep:deep-canvas-geo"]
 graph = ["dep:deep-canvas-graph"]
 record = ["dep:deep-canvas-record"]
 sheet = ["dep:deep-canvas-sheet"]
@@ -48,11 +50,11 @@ sandbox = ["dep:deep-canvas-sandbox"]
 logic = ["dep:deep-logic"]
 r1 = ["graph", "record", "sheet", "motion"]
 r2 = ["r1", "cells", "scene3d", "effects", "vector"]
-full = ["r2", "loop", "media", "input", "export", "physics", "net", "popup", "sandbox", "logic"]
-gpu-layer = ["r1", "media", "scene3d", "effects", "physics"]
+full = ["r2", "loop", "media", "input", "export", "physics", "net", "popup", "geo", "sandbox", "logic"]
+gpu-layer = ["r1", "geo", "media", "scene3d", "effects", "physics"]
 gpu-layer-live = ["gpu-layer", "input"]
 gpu-layer-pack = ["gpu-layer", "vector"]
-app-scene-view = ["motion", "input", "vector", "scene3d", "effects"]
-player-figure = ["motion", "input"]
+app-scene-view = ["geo", "motion", "input", "vector", "scene3d", "effects"]
+player-figure = ["motion", "input", "geo"]
 player-game2d = ["player-figure", "physics", "sandbox", "logic"]
 player-full = ["player-game2d", "graph", "record", "sheet", "cells", "scene3d", "effects", "vector", "loop", "media", "popup", "net"]

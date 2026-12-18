@@ -44,6 +44,7 @@ pub mod schedule;
 pub mod scope;
 pub mod session;
 pub mod show;
+pub mod sphere;
 pub mod steps;
 pub mod stored;
 pub mod streams;
