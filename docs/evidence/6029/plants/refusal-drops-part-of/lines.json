@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": ["      return `DeepBuild blocked this: the pull request can't say Closes #${issue} while a requirement of ${open.task_ref} is unproven. Say Part of #${issue} instead, and list what's left: ${left}.`;"],
+      "wrong": ["      return `DeepBuild blocked this: the pull request can't say Closes #${issue} while a requirement of ${open.task_ref} is unproven: ${left}.`;"]
+    }
+  ]
+}

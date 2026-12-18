@@ -18,7 +18,7 @@ import { checksIn, docChecksIn, isPlaytest, kindChecksIn, kindCommand, type Coun
 /** The top-level keys a reader takes: the gate's own, teardowns' `resources`, the stack's `environment`, the `asks` settings and deep-hook's `heavy_commands`. */
 const TOP = new Set(['claims', 'checks', 'outside', 'release', 'switches', 'resources', 'environment', 'asks', 'heavy_commands']);
 /** The keys a reader takes on a check entry: a command's, and a document check's (#1723). */
-const ON_CHECK = new Set(['type', 'run', 'deadline', 'host', 'runs', 'accept', 'min_tests', 'kind', 'doc', 'input', 'memory_mb', 'service', 'endpoint', 'benchmark', 'listening', 'disk', 'file', 'settings', 'changes', 'play', 'brief']);
+const ON_CHECK = new Set(['type', 'run', 'deadline', 'host', 'runs', 'accept', 'min_tests', 'kind', 'doc', 'input', 'memory_mb', 'service', 'endpoint', 'benchmark', 'listening', 'disk', 'file', 'settings', 'changes', 'play', 'brief', 'name', 'port', 'hello', 'certificate', 'removed']);
 
 /** Each key of the spec's text that no reader takes, at its top or on a check entry, with the line it is written at. */
 function unreadKeys(text: string): { key: string; line: number; check?: string }[] {

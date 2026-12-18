@@ -33,7 +33,7 @@ const REST_TRS: Trs = Trs {
     s: [1.0; 3],
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Local {
     Matrix(M34),
     Trs(Trs),
@@ -139,12 +139,19 @@ pub struct Skeleton {
     pub materials: Vec<Value>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Play {
     pub clip: usize,
     pub seconds: f64,
     pub weight: f64,
     pub add: bool,
+    pub from: Option<std::sync::Arc<Borrowed>>,
+}
+
+#[derive(Debug)]
+pub struct Borrowed {
+    pub skeleton: std::sync::Arc<Skeleton>,
+    pub nodes: Vec<Option<usize>>,
 }
 
 pub struct Refused {
@@ -752,7 +759,7 @@ impl Sampler {
     }
 }
 
-fn quat_mul(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+pub fn quat_mul(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     let [ax, ay, az, aw] = a;
     let [bx, by, bz, bw] = b;
     [
@@ -790,11 +797,23 @@ impl Skeleton {
     pub fn locals(&self, plays: &[Play]) -> Vec<Local> {
         let mut locals = self.rest.clone();
         for play in plays {
-            let Some(clip) = self.clips.get(play.clip) else {
+            let (clips, nodes) = match &play.from {
+                Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
+                None => (&self.clips, None),
+            };
+            let Some(clip) = clips.get(play.clip) else {
                 continue;
             };
+            let target = |n: usize| match nodes {
+                Some(map) => map.get(n).copied().flatten(),
+                None => Some(self.target(n)),
+            };
             if probe::planted("unkeyed_joints_identity") {
-                let keyed: Vec<usize> = clip.channels.iter().map(|c| self.target(c.node)).collect();
+                let keyed: Vec<usize> = clip
+                    .channels
+                    .iter()
+                    .filter_map(|c| target(c.node))
+                    .collect();
                 for (n, bone) in self.bones.iter().enumerate() {
                     if bone.joint && !keyed.contains(&n) {
                         locals[n] = Local::Trs(REST_TRS);
@@ -802,7 +821,9 @@ impl Skeleton {
                 }
             }
             for c in &clip.channels {
-                let node = self.target(c.node);
+                let Some(node) = target(c.node) else {
+                    continue;
+                };
                 let Some(Local::Trs(trs)) = locals.get_mut(node) else {
                     continue;
                 };

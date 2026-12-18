@@ -1,0 +1,10 @@
+fixed=" "
+while :; do
+  for inst in $(limactl list --format '{{.Name}} {{.Status}}' 2>/dev/null | awk '$1 ~ /^dh5872-/ && $2 == "Running" {print $1}'); do
+    case "$fixed" in *" $inst "*) continue;; esac
+    if timeout 90 limactl shell --tty=false "$inst" sudo sh -c 'systemctl disable --now avahi-daemon.socket avahi-daemon >/dev/null 2>&1; systemctl restart systemd-resolved' </dev/null; then
+      fixed="$fixed$inst "; echo "$(date '+%T') $inst: avahi off, resolved restarted"
+    fi
+  done
+  sleep 3
+done

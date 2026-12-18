@@ -1,0 +1,15 @@
+claim claim:01MA4GAQ6V3Z49RKASAT4FK4BN: FAIL
+verdict verdict:01MA4GASCCHYFA54CB3JCAW0A7
+check run run:01MA4GAQCN1WR9YS7JPGFFV9YH: sh '.deepbuild/checks/relay.json'
+reason: .deepbuild/checks/relay.json: failed on every real run: relay suite: joining, relay: certificate, relay: hello limits
+requirement req:session6a745be349524ef0b064cdbdf80771fa0#R1: FAIL (0 of 1 clean runs)
+  smallest failure: relay suite: joining: the relay lima-dh5872-b409a1d0.local is unreachable at lima-dh5872-b409a1d0.local:443: Connection refused (os error 61)
+
+The receipt in deep report claim:01MA4GAQ6V3Z49RKASAT4FK4BN:
+FAIL on f70255e59cc632b7111dd4dcba69d3f70cd53e07
+.deepbuild/checks/relay.json: failed on every real run: relay suite: joining, relay: certificate, relay: hello limits
+.deepbuild/checks/relay.json: deep-relay.service on game-box starts at boot
+.deepbuild/checks/relay.json: deep-relay.service on game-box answers after a restart: it runs f43abba33a5d4f66a5ac4b00e4f1b92d, not its first start 62153db88e84480d961800c03a5d0e04
+.deepbuild/checks/relay.json: the certificate's key is readable by deep-relay alone on game-box, and none of the 11 files ~/.deepbuild got since holds it
+.deepbuild/checks/relay.json: beyond localhost, game-box listens on 22
+req:session6a745be349524ef0b064cdbdf80771fa0#R1: FAIL by .deepbuild/checks/relay.json (code), smallest relay suite: joining: the relay lima-dh5872-b409a1d0.local is unreachable at lima-dh5872-b409a1d0.local:443: Connection refused (os error 61) at https://lima-dh5872-b409a1d0.local:1

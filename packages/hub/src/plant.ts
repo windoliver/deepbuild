@@ -358,6 +358,7 @@ export type Plant =
   // #1945's: a `deep host run` that runs the script where the agent wrote it, a host's first run with no lingering, and a
   // root plan that lists a package with install scripts as fully undoable.
   | 'root-plan-runs-agent-path' | 'host-skips-lingering' | 'host-package-fully-undoable'
+  | 'relay-binds-localhost' | 'relay-not-enabled' | 'relay-copies-key-back'
   // #504's: a hub that puts an agent's figure or film in Needs you, and one that takes it as proof of the claim.
   | 'figure-in-needs-you' | 'figure-feeds-verdict'
   // #2026's: a spool replay that takes a request as recorded once any newer ID is, and an asker that keeps its place by
@@ -562,6 +563,7 @@ const PLANTS: readonly string[] = [
   'clip-crops-to-bounds', 'clip-keys-asked', 'clip-readings-skipped', 'clip-pixel-unread', 'clip-keeps-sound', 'clip-key-slow', 'drawing-still-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
+  'relay-binds-localhost', 'relay-not-enabled', 'relay-copies-key-back',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
   'figure-in-needs-you', 'figure-feeds-verdict',
   'replay-keeps-place-by-id', 'asks-keep-place-by-id',

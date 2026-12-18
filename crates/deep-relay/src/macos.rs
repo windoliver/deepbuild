@@ -41,6 +41,15 @@ pub enum Event {
     Frame(Vec<u8>),
 }
 
+pub(crate) fn platform_authorities() -> RootCertStore {
+    let mut roots = RootCertStore::empty();
+    for cert in rustls_native_certs::load_native_certs().certs {
+        // A platform certificate rustls can't read is left out; the handshake names the rest.
+        let _ = roots.add(cert);
+    }
+    roots
+}
+
 /// A copy's connection to its relay: a WebSocket over https.
 pub struct Connection {
     tls: StreamOwned<ClientConnection, TcpStream>,
@@ -55,23 +64,13 @@ impl Connection {
         Connection::open_with(relay, ca, RootCertStore::empty(), None)
     }
 
-    /// #277: a connection that asks for `protocol` by the WebSocket subprotocol (relay@2).
-    pub fn open_as(relay: &str, ca: &[u8], protocol: &str) -> Result<(Connection, Value), String> {
-        Connection::open_with(relay, ca, RootCertStore::empty(), Some(protocol))
-    }
-
     /// #549: a Join's connection, which trusts the platform's own authorities beside `ca`.
     pub fn open_for_join(
         relay: &str,
         ca: &[u8],
         protocol: Option<&str>,
     ) -> Result<(Connection, Value), String> {
-        let mut roots = RootCertStore::empty();
-        for cert in rustls_native_certs::load_native_certs().certs {
-            // A platform certificate rustls can't read is left out; the handshake names the rest.
-            let _ = roots.add(cert);
-        }
-        Connection::open_with(relay, ca, roots, protocol)
+        Connection::open_with(relay, ca, platform_authorities(), protocol)
     }
 
     /// The address this copy reaches the relay from, which a direct path listens on.
@@ -79,7 +78,7 @@ impl Connection {
         self.tls.sock.local_addr().ok().map(|a| a.ip())
     }
 
-    fn open_with(
+    pub(crate) fn open_with(
         relay: &str,
         ca: &[u8],
         mut roots: RootCertStore,
@@ -114,7 +113,7 @@ impl Connection {
             .next()
             .ok_or_else(|| fail("resolves to no address".into()))?;
         let tcp = TcpStream::connect_timeout(&addr, OPEN)
-            .map_err(|e| fail(format!("is unreachable: {e}")))?;
+            .map_err(|e| fail(format!("is unreachable at {authority}: {e}")))?;
         tcp.set_read_timeout(Some(OPEN))
             .map_err(|e| e.to_string())?;
         tcp.set_nodelay(true).map_err(|e| e.to_string())?;

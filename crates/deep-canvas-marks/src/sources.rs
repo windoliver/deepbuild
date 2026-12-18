@@ -2,7 +2,7 @@ use serde_json::{json, Map, Value};
 
 use deep_canvas::document::Issue;
 
-use crate::scene::{object_or_empty, Align, Mark, Palette, Refused, TextSpec};
+use crate::scene::{object_or_empty, Mark, Palette, Refused, TextSpec};
 
 pub const KIND: &str = "sources@1";
 pub const CHECK: &str = "data.sources";
@@ -484,25 +484,7 @@ pub fn marks(
     }
     Ok(vec![Mark::Text {
         item: id.to_string(),
-        spec: TextSpec {
-            text: lines.join("\n"),
-            font: "body".into(),
-            family: Some(deep_text::Role::Body.family()),
-            fallback: Vec::new(),
-            lang: None,
-            size: SIZE,
-            weight: 400,
-            width: None,
-            max_lines: None,
-            mask: false,
-            align: Align::Start,
-            bound: false,
-            spans: Vec::new(),
-            gap: 0.0,
-            indent: 0.0,
-            flow: deep_text::Flow::Horizontal,
-            line_height: None,
-        },
+        spec: TextSpec::label(lines.join("\n"), SIZE),
         origin: pos,
         role: None,
         color,

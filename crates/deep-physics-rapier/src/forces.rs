@@ -209,7 +209,7 @@ impl Rapier {
                     // #1931: a law takes the strength itself, since a magnetic turn scales its
                     // field, never its push.
                     ForceKind::Law(law) => {
-                        let at = (p, v, m);
+                        let at = (p, v, rb.angvel(), m);
                         let push = laws::push(law, twin, f.strength as f32, at, &stands, dt);
                         rb.add_force(push, true);
                         continue;
