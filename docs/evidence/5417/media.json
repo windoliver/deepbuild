@@ -40,5 +40,11 @@
     "bytes": 65318,
     "sha256": "8bb84ebb55a23f313577b7c5ea180e5d94127e32d8ec951d928e75f50d977e27",
     "commit": "08ebd554eeb5e44fcf3703d0ea68789f4c24d801"
+  },
+  {
+    "name": "landing-walker-0.50s.png",
+    "bytes": 64270,
+    "sha256": "247f5b011ff696bdad425cd2e40255f288127ff2eb6da91bfb94a242503d0b9a",
+    "commit": "e1f3502102141139e9bb1b8b7d8e425085e46857"
   }
 ]
