@@ -581,6 +581,7 @@ fn filled(
         row: 0,
         sway: None,
         skin: None,
+        strands: None,
     }
 }
 
