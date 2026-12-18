@@ -30,6 +30,7 @@ pub enum On {
     Plane(f64),
     /// In 3D, the drawn surface of whichever target is under the pointer.
     Surface,
+    Geo(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +63,7 @@ impl Point {
     }
 }
 
-/// The document's point controls, in its order; one whose `on` isn't one of the four isn't here.
+/// The document's point controls, in its order; one whose `on` isn't one of the five isn't here.
 pub fn controls(doc: &Value) -> Vec<Point> {
     let controls = doc.get("controls").and_then(Value::as_object);
     controls
@@ -83,6 +84,7 @@ pub fn controls(doc: &Value) -> Vec<Point> {
                         On::Set(s.clone())
                     }
                 }
+                v if v.get("geo").is_some() => On::Geo(v["geo"].as_str()?.to_string()),
                 v => On::Plane(v.pointer("/plane/y").and_then(Value::as_f64).unwrap_or(0.0)),
             };
             let strings = |key: &str| -> Option<Vec<String>> {

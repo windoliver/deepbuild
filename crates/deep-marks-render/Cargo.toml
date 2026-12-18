@@ -31,6 +31,7 @@ deep-fonts = { path = "../deep-fonts" }
 # Issue #140: every result names the seams' backends that fed it.
 deep-canvas-seams = { path = "../deep-canvas-seams" }
 deep-canvas = { path = "../deep-canvas" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # Issue #1486: the one image service: levels, a visible-first queue and a byte budget.
 deep-images = { path = "../deep-images" }

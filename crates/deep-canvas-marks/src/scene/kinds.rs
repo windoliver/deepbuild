@@ -48,7 +48,7 @@ pub fn items_2d(doc: &serde_json::Value, keep: impl Fn(&str) -> bool) -> serde_j
     if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
         items.retain(|id, item| {
             let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-            keep(id) && KINDS.contains(&kind)
+            keep(id) && (KINDS.contains(&kind) || deep_canvas_geo::map::is_map(item))
         });
     }
     let stages = (out.get_mut("controls").and_then(Value::as_object_mut))
