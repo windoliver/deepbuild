@@ -1,0 +1,24 @@
+{
+  "#5908.f8f64ea5": [
+    "model-not-checked",
+    "passed-ignores-checks"
+  ],
+  "#5908.3262c51f": [
+    "pooled-by-agent"
+  ],
+  "#5908.9982c5a6": [
+    "capped-dropped",
+    "left-out-unnamed"
+  ],
+  "#5908.08ecc09b": [
+    "effort-change-unseen"
+  ],
+  "#5908.081690b7": [
+    "sentence-without-effort",
+    "check-skips-effort"
+  ],
+  "#5908.25919f46": [
+    "passed-ignores-checks",
+    "refusals-unnamed"
+  ]
+}
