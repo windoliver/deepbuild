@@ -58,7 +58,7 @@ pub const SIDECAR_KEYS: [&str; 9] = [
     "inputs",
     "at_times",
 ];
-pub const CHECK_KEYS: [&str; 24] = [
+pub const CHECK_KEYS: [&str; 26] = [
     "kind",
     "probe",
     "at_times",
@@ -85,6 +85,8 @@ pub const CHECK_KEYS: [&str; 24] = [
     "sheet",
     "items",
     "share_min",
+    "item",
+    "bones",
 ];
 /// Where a fixture's expected value came from, when not from the implementation itself.
 pub const EXPECTED_FROM: [&str; 4] = ["analytic", "upstream", "issue", "second_implementation"];

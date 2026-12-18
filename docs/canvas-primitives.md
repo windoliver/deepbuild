@@ -1753,6 +1753,12 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `plate@1.uv0.cylinder.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every cylindrical projection | turn the item with `at.rot` |
 | `plate@1.uv0.planar.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every planar projection | turn the item with `at.rot` |
 
+#### Field lists: `projection`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `projection@1.placement` | `plane` | closed: determinism | a map needs to lie on a surface that is neither flat, a sphere nor a terrain plate | a projected inset lands a flat map on any surface |
+
 #### Field lists: `puff`
 
 | Field list | Words | Closure | Reopens if | Instead |
