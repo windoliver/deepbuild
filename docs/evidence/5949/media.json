@@ -1,0 +1,14 @@
+[
+  {
+    "name": "chart-half-page.png",
+    "bytes": 58482,
+    "sha256": "8a043fdad3aa899b54ac732bf36f4e375db29ffa5dbe8cef1322f6808f668f01",
+    "commit": "a706bf3abb360f7b91523b44e663f76ac188ca24"
+  },
+  {
+    "name": "chart-zoom.mp4",
+    "bytes": 192787,
+    "sha256": "c44fc820514dd526f99f5031fe48f977ba32db59e4042012b56d691877a2fb02",
+    "commit": "a706bf3abb360f7b91523b44e663f76ac188ca24"
+  }
+]

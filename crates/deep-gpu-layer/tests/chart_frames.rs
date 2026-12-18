@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
-const SIZE: [f64; 2] = [320.0, 200.0];
+const SIZE: [u32; 2] = [320, 200];
 const TARGET: [f64; 2] = [130.0, 95.0];
 const EDGE: u8 = 8;
 
@@ -79,14 +79,14 @@ impl Folder {
             &json!({"call": "live", "look": look(), "fps": 60, "frames": 2, "capture": [1, 2],
                     "events": events, "sessions": [
                         {"session": "view", "writer": "agent:a", "doc": written,
-                         "size": SIZE.map(|side| side as u32)}]}),
+                         "size": SIZE}]}),
         );
-        let drawn = (reply["frames"].as_array().into_iter().flatten())
+        let mut drawn = (reply["frames"].as_array().into_iter().flatten())
             .flat_map(|frame| frame["views"].as_array().into_iter().flatten())
             .filter_map(|view| view["final"].as_str());
         self.pixels(
             drawn
-                .last()
+                .next_back()
                 .unwrap_or_else(|| panic!("no picture: {reply}")),
         )
     }
@@ -144,10 +144,10 @@ fn off(a: &[u8], b: &[u8]) -> usize {
 #[test]
 fn a_camera_on_half_the_page_draws_a_chart_as_a_viewer_zooming_in_twice_sees_it() {
     let folder = Folder::new("half");
-    let about = [0, 1].map(|i| 2.0 * TARGET[i] - SIZE[i] / 2.0);
+    let about = [0, 1].map(|i| 2.0 * TARGET[i] - f64::from(SIZE[i]) / 2.0);
     let zoom = json!([{"frame": 1, "camera": {"session": "view", "zoom": 2, "at": about}}]);
     let zoomed_in = folder.live(&chart(), zoom);
-    let camera = seen_by_a_camera(SIZE[0] / 2.0, TARGET);
+    let camera = seen_by_a_camera(f64::from(SIZE[0]) / 2.0, TARGET);
     let drawn = [folder.live(&camera, json!([])), folder.film(camera)];
     assert_eq!(
         drawn.map(|picture| off(&picture, &zoomed_in)),
@@ -159,7 +159,7 @@ fn a_camera_on_half_the_page_draws_a_chart_as_a_viewer_zooming_in_twice_sees_it(
 #[test]
 fn a_camera_on_the_whole_page_draws_a_chart_as_no_camera_does() {
     let folder = Folder::new("whole");
-    let camera = seen_by_a_camera(SIZE[0], [SIZE[0] / 2.0, SIZE[1] / 2.0]);
+    let camera = seen_by_a_camera(f64::from(SIZE[0]), SIZE.map(|side| f64::from(side) / 2.0));
     assert!(folder.live(&camera, json!([])) == folder.live(&chart(), json!([])));
     assert!(folder.film(camera) == folder.film(chart()));
 }
