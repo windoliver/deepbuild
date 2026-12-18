@@ -17,7 +17,6 @@ export const AC = {
   5: 'AC5 #5904.12d3710f', 6: 'AC6 #5904.3b49d531', 7: 'AC7 #5904.7b9ceaf1', 8: 'AC8 #5904.bd33debf',
 } as const;
 
-const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const redact = (s: string): string => s.replaceAll(homedir(), '~');
 export const show = (v: unknown, n = 1200): string => redact((JSON.stringify(v) ?? 'undefined').slice(0, n));
 export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -41,15 +40,15 @@ export function tempDir(tag: string): string {
   return dir;
 }
 const gone = (child: ChildProcess): boolean => child.exitCode !== null || child.signalCode !== null;
-async function stopped(child: ChildProcess, grace: number, group = false): Promise<void> {
-  for (const until = Date.now() + grace; !gone(child) && Date.now() < until;) await sleep(50);
+async function stopped(child: ChildProcess, group = false): Promise<void> {
   if (gone(child) || !child.pid) return;
+  const exited = new Promise((done) => child.once('exit', done));
   try { process.kill(group ? -child.pid : child.pid, 'SIGKILL'); } catch { return; }
-  for (const until = Date.now() + 5_000; !gone(child) && Date.now() < until;) await sleep(50);
+  await exited;
 }
 afterAll(async () => {
   for (const close of closers.splice(0).reverse()) await close().catch(() => undefined);
-  for (const child of children.splice(0)) await stopped(child, 0);
+  for (const child of children.splice(0)) await stopped(child);
   for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }, TIMEOUT);
 const once = <T>(make: () => T): (() => T) => { let made: { value: T } | undefined; return () => (made ??= { value: make() }).value; };
@@ -142,16 +141,16 @@ const replica = once(async () => {
   const child = spawn(driveBin(), ['--out', dir], { cwd: REPO, env, stdio: ['pipe', 'pipe', 'ignore'] });
   children.push(child);
   const waiting: ((line: Obj) => void)[] = [];
+  let ended: Obj | undefined;
   let buffer = '';
   child.stdout!.setEncoding('utf8').on('data', (d: string) => {
     buffer += d;
     for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) { waiting.shift()?.(JSON.parse(buffer.slice(0, i)) as Obj); buffer = buffer.slice(i + 1); }
   });
-  child.on('exit', () => { for (const wake of waiting.splice(0)) wake({ exited: true }); });
-  const next = (): Promise<Obj> => new Promise((done) => {
-    const late = setTimeout(() => done({ timed_out: true }), 900_000);
-    waiting.push((line) => { clearTimeout(late); done(line); });
-  });
+  const end = (why: Obj): void => { ended ??= why; for (const wake of waiting.splice(0)) wake(ended); };
+  child.on('exit', (code, signal) => end({ exited: signal ?? code }));
+  child.on('error', (e) => end({ exited: e.message }));
+  const next = (): Promise<Obj> => new Promise((done) => { if (ended) done(ended); else waiting.push(done); });
   const ready = await next();
   expect(ready['ready'], `the replica starts: ${show(ready)}`).toBe(true);
   return (call: Obj): Promise<Obj> => { const reply = next(); child.stdin!.write(`${JSON.stringify(call)}\n`); return reply; };
@@ -196,15 +195,32 @@ const web = once(async () => {
 });
 
 type Params = Record<string, unknown>;
+interface Message { id?: number; result?: Params; error?: { message: string }; method?: string; params?: Params; sessionId?: string }
+interface Hearing { hear: (m: Message) => void; fail: (e: Error) => void }
 class Protocol {
   private n = 0;
   private readonly pending = new Map<number, { done: (r: Params) => void; fail: (e: Error) => void }>();
+  private readonly hearing = new Set<Hearing>();
   private constructor(private readonly ws: WebSocket) {
     ws.addEventListener('message', (event) => {
-      const m = JSON.parse(String(event.data)) as { id?: number; result?: Params; error?: { message: string } };
-      const asked = m.id === undefined ? undefined : this.pending.get(m.id);
-      if (m.id !== undefined) this.pending.delete(m.id);
+      const m = JSON.parse(String(event.data)) as Message;
+      if (m.id === undefined) { for (const h of [...this.hearing]) h.hear(m); return; }
+      const asked = this.pending.get(m.id);
+      this.pending.delete(m.id);
       if (m.error) asked?.fail(Error(m.error.message)); else asked?.done(m.result ?? {});
+    });
+    ws.addEventListener('close', () => {
+      const closed = Error('the DevTools connection closed');
+      for (const asked of this.pending.values()) asked.fail(closed);
+      for (const h of this.hearing) h.fail(closed);
+      this.pending.clear();
+      this.hearing.clear();
+    });
+  }
+  event(method: string, session: string): Promise<Params> {
+    return new Promise((done, fail) => {
+      const h: Hearing = { hear: (m) => { if (m.method === method && m.sessionId === session) { this.hearing.delete(h); done(m.params ?? {}); } }, fail };
+      this.hearing.add(h);
     });
   }
   static async connect(url: string): Promise<Protocol> {
@@ -212,11 +228,10 @@ class Protocol {
     await new Promise<void>((done, fail) => { ws.addEventListener('open', () => done()); ws.addEventListener('error', () => fail(Error(`no DevTools connection at ${url}`))); });
     return new Protocol(ws);
   }
-  send(method: string, params: Params = {}, session = '', ms = 120_000): Promise<Params> {
+  send(method: string, params: Params = {}, session = ''): Promise<Params> {
     const id = ++this.n;
     return new Promise((done, fail) => {
-      const late = setTimeout(() => { this.pending.delete(id); fail(Error(`${method}: no answer within ${ms} ms`)); }, ms);
-      this.pending.set(id, { done: (r) => { clearTimeout(late); done(r); }, fail: (e) => { clearTimeout(late); fail(e); } });
+      this.pending.set(id, { done, fail: (e) => fail(Error(`${method}: ${e.message}`)) });
       this.ws.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
     });
   }
@@ -230,19 +245,25 @@ const chrome = once(async (): Promise<Protocol> => {
   const child = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--use-mock-keychain', '--password-store=basic',
     '--disable-background-networking', '--disable-component-update', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, 'about:blank',
-  ], { detached: true, stdio: 'ignore' });
-  closers.push(() => stopped(child, 5_000, true));
-  const portFile = join(profile, 'DevToolsActivePort');
-  const until = Date.now() + 180_000;
-  while (!existsSync(portFile) || readFileSync(portFile, 'utf8').split('\n').length < 2) {
-    if (Date.now() > until || gone(child)) blocked(`${CHROME} opened no DevTools port within 180 s`);
-    await sleep(100);
-  }
-  const [port, path] = readFileSync(portFile, 'utf8').split('\n');
-  const cdp = await Protocol.connect(`ws://127.0.0.1:${port!.trim()}${path!.trim()}`);
-  closers.push(async () => { await cdp.send('Browser.close', {}, '', 5_000).catch(() => undefined); cdp.close(); });
+  ], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  closers.push(() => stopped(child, true));
+  const url = await listening(child).catch((e: Error) => blocked(`${CHROME} opened no DevTools port: ${e.message}`));
+  const cdp = await Protocol.connect(url);
+  closers.push(async () => cdp.close());
   return cdp;
 });
+function listening(child: ChildProcess): Promise<string> {
+  return new Promise((done, fail) => {
+    let said = '';
+    child.stderr!.setEncoding('utf8').on('data', (d: string) => {
+      said = (said + d).slice(-4000);
+      const url = /DevTools listening on (ws:\/\/\S+)/.exec(said)?.[1];
+      if (url) done(url);
+    });
+    child.once('error', fail);
+    child.once('exit', (code, signal) => fail(Error(`it exited (${String(signal ?? code)}) first, saying ${said.slice(-600)}`)));
+  });
+}
 
 const PAGE_SHIM = `(() => {
   const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window) };
@@ -256,12 +277,29 @@ const PAGE_SHIM = `(() => {
   const pad = () => ({ id: 'Test pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), vibrationActuator: null,
     buttons: s.buttons.map((v) => ({ pressed: v > 0, touched: v > 0, value: v })), axes: [0, 0, 0, 0] });
   Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: () => [pad(), null, null, null] });
+  const turn = () => new Promise((next) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); next(); }; c.port2.postMessage(0); });
   window.__deep5904 = {
     press(button, value) { s.buttons[button] = value; },
     hold() { s.at = real.now(); s.held = true; },
-    async frames(n) { for (let i = 0; i < n; i++) { s.at += 1000 / 120; flush(s.at); await new Promise((next) => setTimeout(next, 0)); } },
+    async frames(n) { for (let i = 0; i < n; i++) { s.at += 1000 / 120; flush(s.at); await turn(); } },
   };
 })();`;
+const STARTED = `(async () => {
+  const notices = () => [...document.querySelectorAll('[data-deep-notice]')].map((e) => (e.textContent || '').trim());
+  const adapter = navigator.gpu ? navigator.gpu.requestAdapter().then((a) => !!a, () => false) : Promise.resolve(false);
+  const ready = await new Promise((done) => {
+    adapter.then((a) => { if (!a) done(false); });
+    const failed = () => { if (document.querySelector('[data-deep-notice=""],[data-deep-notice="gpu_error"],[data-deep-notice="stopped"]')) done(false); };
+    new MutationObserver(failed).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-deep-notice'] });
+    failed();
+    customElements.whenDefined('deep-player').then(() => {
+      const p = document.querySelector('deep-player');
+      p.addEventListener('ready', () => done(true), { once: true });
+      if (p.ready === true) done(true);
+    });
+  });
+  return { ready: ready || document.querySelector('deep-player')?.ready === true, adapter: await adapter, notices: notices() };
+})()`;
 const PAD_BUTTONS = ['south', 'east', 'west', 'north', 'l1', 'r1', 'l2', 'r2', 'select', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right'];
 const KEY_CODES: Record<string, [string, number]> = { ArrowDown: ['ArrowDown', 40], Enter: ['Enter', 13], Escape: ['Escape', 27], KeyC: ['c', 67], KeyF: ['f', 70], KeyX: ['x', 88] };
 const CONFIRM = { keys: 'Enter', pad: 'south' } as const;
@@ -283,24 +321,24 @@ export class Player {
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId);
     if (device === 'touch') await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true }, sessionId);
     if (device === 'pad' || held) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SHIM }, sessionId);
+    const loaded = cdp.event('Page.loadEventFired', sessionId);
     await cdp.send('Page.navigate', { url: `${await web()}/${basename(folder)}/index.html` }, sessionId);
+    await loaded;
     await player.started();
     return player;
   }
   async reload(): Promise<void> {
     this.sent.length = 0;
-    await this.evaluate('void (window.__before5904 = true)');
+    const loaded = this.cdp.event('Page.loadEventFired', this.session);
     await this.cdp.send('Page.reload', {}, this.session);
-    for (const until = Date.now() + 60_000; Date.now() < until && await this.evaluate<boolean>('window.__before5904 === true').catch(() => true);) await sleep(50);
+    await loaded;
     await this.started();
   }
   private async started(): Promise<void> {
-    const ready = (): Promise<boolean> => this.evaluate<boolean>(`document.querySelector('deep-player')?.ready === true`).catch(() => false);
-    for (const until = Date.now() + 300_000; Date.now() < until && !(await ready());) await sleep(100);
-    if (!(await ready())) {
-      const adapter = await this.evaluate<boolean>('(async () => !!(await navigator.gpu?.requestAdapter()))()').catch(() => false);
-      if (!adapter) blocked(`Chrome at ${CHROME} offers no WebGPU adapter`);
-      expect.fail(`the player is ready within 300 s; it shows ${show(await this.notices())}`);
+    const state = await this.evaluate<{ ready: boolean; adapter: boolean; notices: string[] }>(STARTED);
+    if (!state.ready) {
+      if (!state.adapter) blocked(`Chrome at ${CHROME} offers no WebGPU adapter`);
+      expect.fail(`the player is ready; it shows ${show(state.notices)}`);
     }
     await this.probed();
     if (this.held) await this.evaluate('window.__deep5904.hold()');
@@ -308,7 +346,7 @@ export class Player {
     await this.until((rows) => rows.length > 0, 'the shell runs its first step');
   }
   private async evaluate<T>(expression: string): Promise<T> {
-    const r = await this.cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }, this.session, 900_000);
+    const r = await this.cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }, this.session);
     const thrown = r['exceptionDetails'] as { text?: string; exception?: { description?: string } } | undefined;
     if (thrown) throw Error(`a script in the page threw: ${thrown.exception?.description ?? thrown.text ?? ''}`);
     return (r['result'] as { value: T }).value;
@@ -325,7 +363,7 @@ export class Player {
     return shell!;
   }
   private async pass(): Promise<void> {
-    if (this.held) await this.evaluate('window.__deep5904.frames(1)'); else await sleep(20);
+    await this.evaluate(this.held ? 'window.__deep5904.frames(1)' : 'new Promise((done) => requestAnimationFrame(() => done()))');
   }
   async until(test: (rows: Row[], inputs: Obj[]) => boolean, what: string, ms = 120_000): Promise<Row> {
     const end = Date.now() + ms;
@@ -395,11 +433,7 @@ export class Player {
     await this.evaluate(`(() => { const p = document.querySelector('deep-player'); p.pause(); p.currentTime = ${(lastStep + 1) / 60}; })()`);
     return this.until(([row]) => row?.step === lastStep, `a seek to ${(lastStep + 1) / 60} s leaves step ${lastStep} the last one run`);
   }
-  async records(): Promise<string[]> {
-    const stored = async (): Promise<string[]> => ((await this.probe())['records'] as Obj[]).map((r) => String(r['hash']));
-    for (const until = Date.now() + 10_000; Date.now() < until && !(await stored()).length;) await sleep(100);
-    return stored();
-  }
+  async records(): Promise<string[]> { return ((await this.probe())['records'] as Obj[]).map((r) => String(r['hash'])); }
   async screenshot(): Promise<Buffer> {
     return Buffer.from(String((await this.cdp.send('Page.captureScreenshot', { format: 'png' }, this.session))['data']), 'base64');
   }
