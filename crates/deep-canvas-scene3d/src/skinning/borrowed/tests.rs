@@ -44,6 +44,7 @@ fn skeleton(joints: &[Joint]) -> Skeleton {
         skinned: Vec::new(),
         clips: Vec::new(),
         boxes: Vec::new(),
+        materials: Vec::new(),
     }
 }
 
