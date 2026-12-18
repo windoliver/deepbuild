@@ -15,6 +15,7 @@ mod conformance;
 pub mod decoded;
 mod operator;
 mod picture;
+pub(crate) mod pointers;
 mod probe;
 pub mod skinned;
 mod topology;

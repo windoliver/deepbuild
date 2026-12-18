@@ -3,9 +3,10 @@ use std::sync::Arc;
 
 use deep_canvas::schedule::core_ops::{Edit, Fields, Transform};
 use deep_canvas::schedule::{OpError, Val, View};
+use deep_canvas_geo::map::is_map;
 use serde_json::{Map, Value};
 
-use crate::modules::item_json;
+use crate::modules::item_as_written;
 
 pub(crate) fn placed_items(v: &mut View<'_>) -> Result<Map<String, Value>, OpError> {
     let worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
@@ -17,13 +18,16 @@ pub(crate) fn placed_items(v: &mut View<'_>) -> Result<Map<String, Value>, OpErr
         };
         let world = worlds.get(id).and_then(|w| w.as_typed::<Transform>());
         let fields = as_drawn(v, doc, id, fields);
-        items.insert(id.to_string(), item_json(&fields, world.as_deref()));
+        let item = item_as_written(&fields, world.as_deref(), &doc["items"][id]);
+        items.insert(id.to_string(), item);
     }
     Ok(items)
 }
 
 fn as_drawn(v: &View<'_>, doc: &Value, id: &str, fields: Arc<Fields>) -> Arc<Fields> {
-    let written_kind = doc.get("items").and_then(|i| i.get(id)).and_then(kind_of);
+    let written_kind = (doc.get("items").and_then(|i| i.get(id)))
+        .filter(|item| !is_map(item))
+        .and_then(kind_of);
     let lowered_from_a_module_kind = kind_of(&fields.lowered).as_deref() == Some("group@1")
         && written_kind.is_some_and(|k| v.is_module_kind(&k));
     let writes_params = |e: &&Edit| e.path.first().is_some_and(|p| p == "params");

@@ -50,7 +50,7 @@
   "crates/deep-canvas/src/document/variants.rs": 17,
   "crates/deep-canvas/src/draw.rs": 38,
   "crates/deep-canvas/src/ease.rs": 82,
-  "crates/deep-canvas/src/expr.rs": 120,
+  "crates/deep-canvas/src/expr.rs": 118,
   "crates/deep-canvas/src/expr/noise.rs": 23,
   "crates/deep-canvas/src/expr/scope_packs.rs": 4,
   "crates/deep-canvas/src/expr/tests.rs": 27,

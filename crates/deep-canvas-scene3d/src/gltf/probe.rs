@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 28] = [
+pub const PLANTED: [&str; 29] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -42,6 +42,7 @@ pub const PLANTED: [&str; 28] = [
     "skeleton_mismatch_names_by_position",
     "bone_map_ignored",
     "tangent_sign_flipped",
+    "pointer_light_applied",
 ];
 
 // fixed: the one planted program a run names, set once at its start
