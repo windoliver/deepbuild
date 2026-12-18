@@ -18,12 +18,13 @@ pub(super) fn placed(
     let params = object_or_empty(item.get("params"));
     let place = Place::of(item);
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-    let camera = match kind {
-        "marks@1" if data::geo::map_of(item, ctx.items).is_some() => None,
-        "axis@1" | "grid_image@1" | "marks@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
-        | "vector_field@1" => Place::camera_over(item),
-        _ => None,
+    let seen = match kind {
+        "marks@1" => data::geo::map_of(item, ctx.items).is_none(),
+        "axis@1" | "grid_image@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
+        | "vector_field@1" => true,
+        _ => false,
     };
+    let camera = seen.then(|| Place::camera_over(item)).flatten();
     let on_page = |p: [f64; 2]| camera.and_then(|c| c.back(p)).unwrap_or(p);
     let pos = on_page(place.offset);
     let paint = object_or_empty(params.get("paint"));
@@ -500,6 +501,13 @@ pub(super) fn placed(
             _ => return refuse("module_missing", format!("{path}/kind: {kind}")),
         }],
     };
+    let camera = match (seen, kind, &warp) {
+        (false, ..) | (_, "text@1", Some(_)) => camera,
+        _ => place.grown_over(pos, camera),
+    };
+    if camera.is_some_and(|c| c.size() == 0.0) {
+        return Ok(None);
+    }
     let order = item.get("order").and_then(Value::as_str).unwrap_or("");
     let mut scopes = ctx.scopes.get(id).cloned().unwrap_or_default();
     if childless_backdrop(id, item, ctx.items) {
