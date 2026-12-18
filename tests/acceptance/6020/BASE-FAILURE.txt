@@ -1,0 +1,64 @@
+#6020's suite at its blind commit, f761a97f1a (PR #5995's head 31e57ce685 with tests/acceptance/6020 only), on the Mac line as
+mac6020d (Mac18,1, macOS 27.2.1, node 24.22.0) in a fresh clone, after `npm ci`, `npm run build --workspaces`,
+`cargo build --locked -p deep-evidence` and the pinned engine fetched by `node scripts/fetch-lock.mjs fetch` into the run's
+own HOME, run once under a test grant:
+
+  npx vitest run tests/acceptance/6020 --testTimeout=1100000
+
+Every test fails for its expected reason: nothing removes a package, and the base copies its package into
+~/.deepbuild/builds only after its last run has been seen ending. ac1 and ac3 fail at their sweep wait, naming the
+packages still there 180 s on; ac2 fails at its reading of a package a running build is writing. The runner exited 1.
+
+ RUN  v5.0.5 ~/mac-runs/mac6020d.noindex
+
+stderr | tests/acceptance/6020/ac2-running-and-live.test.ts
+vitest-setup: stopping 2 process(es) this file left running:
+  67972 ~/mac-runs/mac6020d.noindex/packages/supervisor/dist/helper serve
+  68730 ~/mac-runs/mac6020d.noindex/target/debug/deep-evidence
+
+ ❯ tests/acceptance/6020/ac2-running-and-live.test.ts (1 test | 1 failed) 22774ms
+   × #6020.8ed5d4e2 the package a running build is writing and the package a live attempt's receipt names both outlive a sweep past their age 22653ms
+stderr | tests/acceptance/6020/ac3-same-state.test.ts
+vitest-setup: stopping 1 process(es) this file left running:
+  67976 ~/mac-runs/mac6020d.noindex/packages/supervisor/dist/helper serve
+
+ ❯ tests/acceptance/6020/ac3-same-state.test.ts (1 test | 1 failed) 201768ms
+   × #6020.9f15d360 two builds of one project state keep one file, and the sweep after the second, past the first's age, leaves the second's receipt resolvable 201647ms
+stderr | tests/acceptance/6020/ac1-twenty-builds.test.ts
+vitest-setup: stopping 2 process(es) this file left running:
+  67974 ~/mac-runs/mac6020d.noindex/packages/supervisor/dist/helper serve
+  70415 ~/mac-runs/mac6020d.noindex/target/debug/deep-evidence
+
+ ❯ tests/acceptance/6020/ac1-twenty-builds.test.ts (1 test | 1 failed) 235257ms
+   × #6020.ad2a7fd4 twenty builds of twenty project states, then a sweep past their age, keep only the packages of current unlanded attempts' receipts and of each project's last passing build on main, each found by its receipt's hash 235143ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/6020/ac1-twenty-builds.test.ts > #6020.ad2a7fd4 twenty builds of twenty project states, then a sweep past their age, keep only the packages of current unlanded attempts' receipts and of each project's last passing build on main, each found by its receipt's hash
+Error: the sweep after the twenty-first build: 180000 ms on, the sweep hasn't removed 22cb9bdcacb1886a239de0437df48d65d91146dcd1e31b24b978341b50dfd8b7.pck, 3ddcde4070e9effe34f354037c3450c37108c3992353a6c69b4ab8dd9178543a.pck, b29e5f2f59173e64ce7aecc2a124cd7c456572ec55f95620e976bb10630a3d4a.pck, a14dc45ac182626acfc4e3123de4b708af95ccdac1432a788add47299687d5dd.pck, f78cb3a8981a243030379ec11d6837f4008094cdd0117b9d0b59422e56bf37c0.pck, b5fed21f689dbee2060adef7ec0dc734921c481bb8b26e4ca11f612b88c3b05a.pck, 094718712f9f9a965ea81924dcfab54e3b6ab7f0ebd92d45aec4e8420f7b3969.pck, 8c008ed560e4393e92b402eafc7cdc7bef1fac558efe22ca2fb9f3248587d937.pck, 82461e7ea0f55ee403a1b02f0dc37b4f61fd68acc4536f5287cd0fbe3cd65aa7.pck, a6a1f5cc6e533071a48e7fbe69a03afe49cc8373e3b1721b55890b0bde7c0882.pck, 7614cfbf750d02dfbf26cda8bd137191cfbd6f7437120dfe835d5612fcc286a8.pck, 2cd5e70b76b28c652c850a49c281746df39212d2ee7c7eaaf96aadfb2dc52995.pck, 910aa0b27b49ec4ac5dceb55b0949c592ccf11a5d5832ad9136f7961927dc286.pck; ~/.deepbuild/builds holds 094718712f9f9a965ea81924dcfab54e3b6ab7f0ebd92d45aec4e8420f7b3969.pck, 22cb9bdcacb1886a239de0437df48d65d91146dcd1e31b24b978341b50dfd8b7.pck, 2c33ca1ea93cb7d0852b1dea12b713445ebc8c2253ca898e761714c1eff79432.pck, 2cd5e70b76b28c652c850a49c281746df39212d2ee7c7eaaf96aadfb2dc52995.pck, 3ddcde4070e9effe34f354037c3450c37108c3992353a6c69b4ab8dd9178543a.pck, 7614cfbf750d02dfbf26cda8bd137191cfbd6f7437120dfe835d5612fcc286a8.pck, 82461e7ea0f55ee403a1b02f0dc37b4f61fd68acc4536f5287cd0fbe3cd65aa7.pck, 8c008ed560e4393e92b402eafc7cdc7bef1fac558efe22ca2fb9f3248587d937.pck, 910aa0b27b49ec4ac5dceb55b0949c592ccf11a5d5832ad9136f7961927dc286.pck, 936a748dc9d31b3162eea21cf42065e7c21180e5d8341b0f25f57a12dca9197a.pck, 9f773084bdb64ac70bb2b911b66fecc5aad448d2657351ff6c07f68c4d97e0dd.pck, a14dc45ac182626acfc4e3123de4b708af95ccdac1432a788add47299687d5dd.pck, a6a1f5cc6e533071a48e7fbe69a03afe49cc8373e3b1721b55890b0bde7c0882.pck, b29e5f2f59173e64ce7aecc2a124cd7c456572ec55f95620e976bb10630a3d4a.pck, b5fed21f689dbee2060adef7ec0dc734921c481bb8b26e4ca11f612b88c3b05a.pck, d60c922c2891ba56dcc8da92c59fd59b4a82c41516fbfc273a36cd8de7323ef2.pck, d6d8d931cfcd1a6c2976da9809e0c91f9198c5aa927a0a513a360a046199d6e3.pck, e702256ec12cd87d548abb0d8bf1473fa25932ae3e38c3758adcac4ef0f473b8.pck, e7b6aa5fbe48684000b16eebb7fc188b8a2f2753e1309add3a44c238a7fc59de.pck, e9b8dae27099d68a60a539289912f9729d8c6aff24618b0942af691f27794c59.pck, f78cb3a8981a243030379ec11d6837f4008094cdd0117b9d0b59422e56bf37c0.pck
+ ❯ Timeout.<anonymous> tests/acceptance/6020/helpers.ts:118:43
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/6020/ac2-running-and-live.test.ts > #6020.8ed5d4e2 the package a running build is writing and the package a live attempt's receipt names both outlive a sweep past their age
+AssertionError: reading: a build's package stands in ~/.deepbuild/builds while one of that build's supervised runs has yet to be seen ending; this build finished and none ever did: expected null not to be null
+ ❯ whileWriting tests/acceptance/6020/ac2-running-and-live.test.ts:29:192
+
+ ❯ tests/acceptance/6020/ac2-running-and-live.test.ts:19:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/6020/ac3-same-state.test.ts > #6020.9f15d360 two builds of one project state keep one file, and the sweep after the second, past the first's age, leaves the second's receipt resolvable
+Error: the sweep after the second build: 180000 ms on, the sweep hasn't removed 3ddcde4070e9effe34f354037c3450c37108c3992353a6c69b4ab8dd9178543a.pck; ~/.deepbuild/builds holds 3ddcde4070e9effe34f354037c3450c37108c3992353a6c69b4ab8dd9178543a.pck, d60c922c2891ba56dcc8da92c59fd59b4a82c41516fbfc273a36cd8de7323ef2.pck
+ ❯ Timeout.<anonymous> tests/acceptance/6020/helpers.ts:118:43
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed (3)
+   Start at  01:17:57
+   Duration  235.67s (tests 100%)
+
