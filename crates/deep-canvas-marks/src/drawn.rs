@@ -18,7 +18,8 @@ use serde_json::{json, Map, Value};
 use crate::paint::Profile;
 use crate::path::Verb;
 use crate::scene::{
-    bounds_of, object_or_empty, Effect, Fill, GroupPass, Line, Mark, Palette, Refused, Rgb, Scope,
+    bounds_of, object_or_empty, pair, Effect, Fill, GroupPass, Line, Mark, Palette, Refused, Rgb,
+    Scope,
 };
 
 /// What the marks read of a document's 2D camera, evaluated at t (the camera in 2D: a world point
@@ -113,8 +114,10 @@ pub fn through(view: &View, items: &mut Map<String, Value>) {
         let mut at = at.clone();
         at.insert("pos".into(), json!([moved[0], moved[1], p(2)]));
         at.insert("scale".into(), json!([s(0) * view.k, s(1) * view.k, s(2)]));
-        if view.k != 1.0 {
+        if view.k != 1.0 || view.target != view.center {
             at.insert(PAGE.into(), json!([p(0), p(1)]));
+        }
+        if view.k != 1.0 {
             at.insert(ZOOM.into(), json!(view.k));
         }
         item["at"] = Value::Object(at);
@@ -124,6 +127,22 @@ pub fn through(view: &View, items: &mut Map<String, Value>) {
         {
             stroke.insert("scale_stroke".into(), json!(true));
         }
+    }
+}
+
+pub(crate) fn page_of(item: &Value) -> [f64; 2] {
+    let at = object_or_empty(item.get("at"));
+    pair(at.get(PAGE).or_else(|| at.get("pos"))).unwrap_or([0.0, 0.0])
+}
+
+pub(crate) fn moved_on_page(item: &mut Value, by: [f64; 2]) {
+    let at = object_or_empty(item.get("at"));
+    let k = at.get(ZOOM).and_then(Value::as_f64).unwrap_or(1.0);
+    let pos = pair(at.get("pos")).unwrap_or([0.0, 0.0]);
+    let page = pair(at.get(PAGE));
+    item["at"]["pos"] = json!([pos[0] + k * by[0], pos[1] + k * by[1], 0.0]);
+    if let Some(page) = page {
+        item["at"][PAGE] = json!([page[0] + by[0], page[1] + by[1]]);
     }
 }
 

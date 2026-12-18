@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 
 use crate::data;
 use crate::dirty::Dirty;
+use crate::drawn::{moved_on_page, page_of};
 use crate::ends;
 use crate::grid_rules::frame_box;
 use crate::key::{ContentKey, KeyBuilder};
@@ -3885,7 +3886,7 @@ fn anchored<'a>(
             {
                 let s = image.expect("an image");
                 if let Some([x, y, w, h]) = four(s.pointer("/params/box")) {
-                    let p = item_pos(s);
+                    let p = page_of(s);
                     moves.push((id.clone(), [p[0] + x + f[0] * w, p[1] + y + f[1] * h]));
                 }
                 continue;
@@ -3902,7 +3903,8 @@ fn anchored<'a>(
             _ => data::head_place(set, source, &items)?,
         };
         if let Some(point) = head {
-            moves.push((id.clone(), point));
+            let (seen, page) = (item_pos(source), page_of(source));
+            moves.push((id.clone(), [0, 1].map(|i| point[i] - seen[i] + page[i])));
         }
     }
     if moves.is_empty() {
@@ -3910,11 +3912,9 @@ fn anchored<'a>(
     }
     let mut items = items.into_owned();
     for (id, point) in moves {
-        let Some(item) = items.get_mut(&id) else {
-            continue;
-        };
-        let pos = item_pos(item);
-        item["at"]["pos"] = json!([pos[0] + point[0], pos[1] + point[1], 0.0]);
+        if let Some(item) = items.get_mut(&id) {
+            moved_on_page(item, point);
+        }
     }
     Ok(Cow::Owned(items))
 }

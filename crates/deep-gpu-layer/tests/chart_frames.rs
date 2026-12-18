@@ -20,7 +20,7 @@ fn chart() -> Value {
     let heights: Vec<f64> = times.iter().map(|t| (t * 0.4).sin()).collect();
     json!({
         "format": 1, "profile": "figure", "title": "A chart under a camera",
-        "description": "A #5949 fixture: points on an axis, a line and a text.", "size": SIZE,
+        "description": "A #5949 fixture: points on an axis, a ring on their head, a line, a text and a shadowed card.", "size": SIZE,
         "requires": {"modules": {}}, "budget": {"class": "data_view"},
         "items": {
             "x": {"id": "x", "kind": "scale@1", "name": "X", "order": "a0",
@@ -31,9 +31,19 @@ fn chart() -> Value {
             "points": {"id": "points", "kind": "marks@1", "name": "Points", "order": "a2",
                        "params": {"mark": "point", "n": 3, "key": "day",
                                   "columns": {"day": column(&[3.0, 5.0, 7.0])},
+                                  "transforms": [{"reveal": {"by": "day", "to": 5}}],
                                   "encode": {"x": {"column": "day", "scale": "x"}, "y": 60, "size": 8},
                                   "paint": {"fill": {"role": "accent"}}},
                        "at": {"pos": [10, 5, 0]}},
+            "ring": {"id": "ring", "kind": "circle@1", "name": "Ring", "order": "a5",
+                     "params": {"center": [0, 0], "r": 7, "paint": {"stroke": {"role": "ink", "width": 1.5}}},
+                     "at": {"anchor": "points#head", "pos": [0, 0, 0]}},
+            "card": {"id": "card", "kind": "rect@1", "name": "Card", "order": "a6",
+                     "params": {"box": [0, 0, 20, 12], "paint": {
+                         "fill": {"role": "accent"},
+                         "drop": {"offset": [4, 4], "role": "ink", "opacity": 0.6, "blur": 2},
+                         "glow": {"where": "outer", "role": "accent", "size": 5, "opacity": 0.8}}},
+                     "at": {"pos": [178, 56, 0]}},
             "line": {"id": "line", "kind": "series@1", "name": "Line", "order": "a3",
                      "params": {"box": [0, 0, 80, 30], "t": column(&times), "v": column(&heights),
                                 "role": "ink"},
@@ -151,6 +161,29 @@ fn a_camera_on_half_the_page_draws_a_chart_as_a_viewer_zooming_in_twice_sees_it(
     let drawn = [folder.live(&camera, json!([])), folder.film(camera)];
     assert_eq!(
         drawn.map(|picture| off(&picture, &zoomed_in)),
+        [0, 0],
+        "channels off what the viewer sees, in the live view and the film"
+    );
+}
+
+fn page_part(picture: &[u8], from: [usize; 2]) -> Vec<u8> {
+    let row = SIZE[0] as usize * 4;
+    (picture.chunks(row).skip(from[1]))
+        .flat_map(|line| line[from[0] * 4..].to_vec())
+        .collect()
+}
+
+#[test]
+fn a_camera_that_only_pans_draws_the_page_as_a_viewer_panning_sees_it() {
+    let folder = Folder::new("pan");
+    let by = [0, 1].map(|i| f64::from(SIZE[i]) / 2.0 - TARGET[i]);
+    let pan = json!([{"frame": 1, "camera": {"session": "view", "pan": by}}]);
+    let from = by.map(|v| v as usize);
+    let panned = page_part(&folder.live(&chart(), pan), from);
+    let camera = seen_by_a_camera(f64::from(SIZE[0]), TARGET);
+    let drawn = [folder.live(&camera, json!([])), folder.film(camera)];
+    assert_eq!(
+        drawn.map(|picture| off(&page_part(&picture, from), &panned)),
         [0, 0],
         "channels off what the viewer sees, in the live view and the film"
     );
