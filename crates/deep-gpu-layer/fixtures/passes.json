@@ -155,6 +155,12 @@
       "file": "crates/deep-player/src/gpu.rs",
       "fixture": "crates/deep-gpu-layer/fixtures/passes/player_blit.json",
       "twin": "player_blit_twin"
+    },
+    {
+      "pass": "flat_ahead",
+      "file": "crates/deep-gpu-layer/src/flat/ahead.wgsl",
+      "fixture": "crates/deep-gpu-layer/fixtures/passes/flat_ahead.json",
+      "twin": "flat_ahead_twin"
     }
   ],
   "oracles": [
@@ -181,6 +187,26 @@
     {
       "file": "crates/deep-scene3d-render/src/targets.rs",
       "oracle": "tests/acceptance/431: the velocity and emission targets, against their reference"
+    },
+    {
+      "file": "crates/deep-gpu-layer/src/over_limit.rs",
+      "oracle": "tests/acceptance/1552: the planted compute pass past the GPU's time limit, which the view and the canonical render report as a failed frame, and its reads_ignoring_status twin fails"
+    },
+    {
+      "file": "crates/deep-scene3d-render/src/area.rs",
+      "oracle": "tests/acceptance/459-fixtures: the ltc-edge formula, area.wgsl's area_irradiance run on the GPU over 1,000 seeded inputs, against parity/formulas/ltc-edge.mjs within its tolerance, and its shifted twin fails"
+    },
+    {
+      "file": "crates/deep-scene3d-render/src/rect.rs",
+      "oracle": "tests/acceptance/458/views/rect: criterion 16, the depth noise seeding a target, at least 256 distinct values in 4,096 pixels, another seed other noise, kept bit for bit outside the view's rectangle, and the planted clears_whole_target fails"
+    },
+    {
+      "file": "crates/deep-shell/src/ui/render.rs",
+      "oracle": "tests/acceptance/1609: the planted compiles-on-first-use pipeline, which draws nothing; the floor run's pacing fails it, naming the pipeline and the frame"
+    },
+    {
+      "file": "crates/deep-gpu/src/counted.rs",
+      "oracle": "crates/deep-gpu/src/counted.rs's unit test programs_made_past_the_bound_keep_the_device_within_it_and_drop_the_oldest: empty compute programs made only to count pipelines, the shipped one made once, 3,000 more kept within Kept's bound, the last one kept"
     }
   ]
 }
