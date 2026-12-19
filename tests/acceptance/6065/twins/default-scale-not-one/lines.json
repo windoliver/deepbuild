@@ -7,7 +7,7 @@
         "            turn: item"
       ],
       "wrong": [
-        "            scale: if item.pointer(\"/at/scale\").is_some() { scale } else { [1.25, 1.25] },",
+        "            scale: if scale == [1.0, 1.0] { [1.25, 1.25] } else { scale },",
         "            offset,",
         "            turn: item"
       ]
