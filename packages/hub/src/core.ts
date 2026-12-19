@@ -763,8 +763,7 @@ export class Core {
     for (const kind of this.providers.environment.leaseKinds) await leases.declare('env-local', kind, [port, compose].find((k) => k.kind === kind.name)?.free);
     // deep_drive's replicas (#124): a replica's process ends with the hub that started it, whose pipe was its stdin,
     // so a replica lease an earlier hub left is released.
-    await leases.declare('core', REPLICA_LEASE);
-    await leases.declare('core', REPLICA_LAUNCH_LEASE);
+    for (const kind of [REPLICA_LEASE, REPLICA_LAUNCH_LEASE]) await leases.declare('core', kind);
     for (const v of await leases.leases()) if (v.lease.resource.kind === REPLICA_LEASE.name || v.lease.resource.kind === REPLICA_LAUNCH_LEASE.name) await leases.release(v.lease.id, []);
     this.beats.start('leases', 1000, () => leases.tick());
     // Heavy commands' kinds beside cpu.slot (#1015): browsers and stacks as pools drafted from the machine; the GPU

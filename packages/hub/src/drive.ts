@@ -18,7 +18,6 @@ type Obj = Record<string, unknown>;
 /** The replica's lease kind, read once from the machine: as many replicas run on it at once as its bound grants (Replica, Cost). */
 export const REPLICA_LEASE: LeaseKind = replicaLease();
 
-/** A session's launched replicas' lease kind: at most two launched replicas run on a machine at once (Replica, Cost). */
 export const REPLICA_LAUNCH_LEASE: LeaseKind = { name: 'replica.launch', match: 'pool(2)', cap: 2, cooldown: 0, cost: 0 };
 
 /** How long a replica has to exit once its stdin ends before it is sent SIGTERM. */
