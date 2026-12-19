@@ -1,1 +1,1 @@
-export function checkAtlas(inputMesh: Buffer, outputMesh: Buffer): string[];
+export function checkAtlas(inputMesh: Buffer, outputMesh: Buffer, sourceMesh?: Buffer | null): string[];
