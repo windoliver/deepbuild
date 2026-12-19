@@ -5,7 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 type Rgb = [number, number, number];
-type Plan = { name: string; job?: { kind: string; inputs: Plan[] } }[];
+type Step = { name: string; sha256?: string; job?: { kind: string; inputs: Step[] } };
 
 const JOBS = join(import.meta.dirname, '..');
 const TWO_FACES = readFileSync(join(JOBS, 'game', 'fixtures', 'two-faces.glb'));
@@ -87,9 +87,10 @@ describe('asset.game plans the atlas bake of a textured mesh', () => {
   it('gives the atlas the textured mesh as source when the mesh is under budget and asks for an atlas bake', () => {
     const planned = run(['game', 'tool', 'asset.mjs'], { class: 'prop', prompt: 'panel', height: 1, budget: 'small_prop', bake: 'atlas' }, { mesh: dotted, '#plan': Buffer.from(JSON.stringify({ given: { mesh: { sha256: 'a'.repeat(64) } } })) });
     expect(planned.refused).toBeUndefined();
-    const plan = JSON.parse(planned.outputs!['plan']!.toString('utf8')) as Plan;
+    const plan = JSON.parse(planned.outputs!['plan']!.toString('utf8')) as Step[];
     const atlas = plan.find((step) => step.name === 'lod0')!.job!;
     expect(atlas.kind).toBe('atlas');
     expect(atlas.inputs.map((input) => input.name)).toEqual(['mesh', 'source']);
+    expect(atlas.inputs[1]!.sha256).toBe('a'.repeat(64));
   });
 });

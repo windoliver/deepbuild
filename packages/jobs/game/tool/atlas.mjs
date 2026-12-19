@@ -22,7 +22,6 @@ function png(size, rgba) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-
 function fill(rgba, owner, size, [a, b, c], colour, id) {
   const px = [a, b, c].map(([u, v]) => [u * size, v * size]);
   const [x0, x1] = [Math.floor(Math.min(...px.map((p) => p[0]))), Math.ceil(Math.max(...px.map((p) => p[0])))];

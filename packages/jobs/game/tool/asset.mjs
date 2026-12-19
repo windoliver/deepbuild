@@ -99,7 +99,7 @@ export function errorOf(lod, source, samples = 256) {
     const [a, b, c] = lod[t];
     const p = [0, 1, 2].map((i) => a[i] + r1 * (b[i] - a[i]) + r2 * (c[i] - a[i]));
     let best = Infinity;
-    for (const corners of source) { const w = nearestOn(p, ...corners); const q = [0, 1, 2].map((k) => w[0] * corners[0][k] + w[1] * corners[1][k] + w[2] * corners[2][k]); best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
+    for (const face of source) { const w = nearestOn(p, ...face); const q = [0, 1, 2].map((k) => w[0] * face[0][k] + w[1] * face[1][k] + w[2] * face[2][k]); best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
     sum += best;
   }
   return lod.length ? sum / samples / diag : 0;
