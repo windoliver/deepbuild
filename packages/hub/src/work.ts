@@ -74,6 +74,7 @@ const MACHINES: Record<string, () => boolean> = {
 interface Row { issue: number; word: string; waits_on: string | null; why: string }
 const labelNames = (v: unknown): string[] => (Array.isArray(v) ? v.map((l) => (isObj(l) ? String(l.name ?? '') : String(l))).filter(Boolean) : []);
 interface Issue { n: number; open: boolean; title: string; body: string; blockers: number[] | { unread: string } }
+interface Unblockable { reason: string; unblocks: string[]; claim: string }
 interface Pull { pr: number; issue: number; login: string; open: boolean; merged: boolean; branch: string; head: string }
 interface Attempt { attempt: number; run: string; agent: string; model: string | null; worktree: string; branch: string; reason: string; ended: { cause: string; verdict: string | null; model: string | null } | null }
 interface OpenAsk { handle: string; session: string | null; key: string; writer: string; provisional: boolean }
@@ -104,7 +105,7 @@ interface WorkOptions {
   mustRun(claim: string, check: string): Promise<boolean | undefined>;
   /** Each pass's turn for the briefs (#1342). */
   due?(): Promise<boolean>;
-  judgeTask(r: { folder: string; item: WorkItem; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[] } | undefined>;
+  judgeTask(r: { folder: string; item: WorkItem; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[]; reasons: string[]; unblocks?: string[] } | undefined>;
   /** A call on a claim's requirement whose oracle is you, and once it closed your answer: the claim's verdict reads them (#1345). */
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
 }
@@ -126,7 +127,7 @@ export class Work {
   /** The head of each PR a run last judged, and what held it: judged again only once its head moves. */
   private readonly judged = new Map<number, { head: string; held: string | null }>();
   /** The head of each workspace attempt's branch last judged, and what held it (#1347). */
-  private readonly heads = new Map<string, { head: string; held: string | null }>();
+  private readonly heads = new Map<string, { head: string; held: string | null; unblock?: Unblockable }>();
   private judgements = 0;
   /** Each attempt's worktree as it started: a turn that ends with it unchanged replaced the attempt. */
   private readonly snapshots = new Map<string, string>();
@@ -346,15 +347,15 @@ export class Work {
   private async judgedSince(repo: string, pr: number, at: number): Promise<boolean> {
     return ((await this.o.raw(`SELECT 1 FROM events WHERE kind = 'landing.made' AND log_pos > ? AND json_extract(data, '$.step') = 'judged' AND json_extract(data, '$.repo') = ? AND json_extract(data, '$.pr') = ? LIMIT 1`, [at, repo, pr])) as unknown[]).length > 0;
   }
-  private async unblock(ask: string, issue: number, pr: Pull, held: { reason: string; unblocks: string[]; claim: string }, level: number): Promise<{ handle: string; question: string }> {
-    const pin = this.unblockKey(ask, issue, pr.head, level);
-    const question = `PR #${pr.pr} for #${issue} is held, and only you can clear it: ${held.unblocks.join(' ')}`.slice(0, 2000);
+  private async unblock(ask: string, issue: number, change: { name: string; head: string; main: string }, held: Unblockable, level: number): Promise<{ handle: string; question: string }> {
+    const pin = this.unblockKey(ask, issue, change.head, level);
+    const question = `${change.name} for #${issue} is held, and only you can clear it: ${held.unblocks.join(' ')}`.slice(0, 2000);
     const handle = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'check.unblock', {
       kind: 'unblock', may_answer: 'verified_channel', question,
       options: [{ id: 'done', label: 'I did it', decision: 'none' }, { id: 'wait', label: 'Leave it waiting', decision: 'none' }],
-      recommended: 'done', deadline: this.o.now() + DAY, fallback: 'you', default: 'wait', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'commit', ref: pr.head },
-      steps: [...held.unblocks.map((u) => u.slice(0, 8192)), `Answer "I did it": PR #${pr.pr}'s merge with main is judged again`], where: 'this machine',
-      why: `the landing's verdict on PR #${pr.pr}'s merge with main reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `the landing's verdict on PR #${pr.pr}`,
+      recommended: 'done', deadline: this.o.now() + DAY, fallback: 'you', default: 'wait', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'commit', ref: change.head },
+      steps: [...held.unblocks.map((u) => u.slice(0, 8192)), `Answer "I did it": ${change.name}'s merge with ${change.main} is judged again`], where: 'this machine',
+      why: `the verdict on ${change.name}'s merge with ${change.main} reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `the verdict on ${change.name}`,
     });
     return { handle, question };
   }
@@ -638,13 +639,20 @@ export class Work {
     const head = await git(approval.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${a.branch}`).catch(() => '');
     if (head && head !== base && this.heads.get(a.branch)?.head !== head) {
       const r = await this.finish(space, approval.repo, issue, head);
-      this.heads.set(a.branch, { head, held: 'held' in r ? r.held : null });
+      this.heads.set(a.branch, { head, held: 'held' in r ? r.held : null, ...('unblock' in r ? { unblock: r.unblock } : {}) });
       if (!('held' in r)) {
         if (live) await starts.stop(a.run);
         return this.end(ask, issue, a, 'PASS', `finished at ${r.commit}`);
       }
     }
-    const held = this.heads.get(a.branch)?.head === head ? this.heads.get(a.branch)?.held : undefined;
+    const judged = this.heads.get(a.branch)?.head === head ? this.heads.get(a.branch) : undefined;
+    const held = judged?.held;
+    if (judged?.unblock) {
+      if (live) await starts.stop(a.run);
+      const was = await this.unblockOf(ask, issue, head);
+      if (!was || was.closed) await this.unblock(ask, issue, taskChange(head), judged.unblock, was ? was.level + 1 : 0);
+      return this.end(ask, issue, a, 'gave up its slot', judged.unblock.reason);
+    }
     if (held) {
       if (live) await starts.stop(a.run);
       return this.end(ask, issue, a, 'sent back past its rounds', held);
@@ -658,7 +666,7 @@ export class Work {
     return this.end(ask, issue, a, ended.never ? 'stalled' : 'crashed or interrupted', ended.never ? 'it wrote no first event within 60 s' : 'its session ended before its change finished');
   }
   /** A task's change judged on its merge with the workspace's main and, on a PASS, main moved to that merge, the version before it kept. */
-  private async finish(space: string, folder: string, n: number, head: string): Promise<{ commit: string } | { held: string }> {
+  private async finish(space: string, folder: string, n: number, head: string): Promise<{ commit: string } | { held: string; unblock?: Unblockable }> {
     const task = (await this.o.spaces().tasksOf(space)).find((t) => t.task === n);
     if (!task) return { held: `the workspace has no task #${n}` };
     const main = await git(folder, 'rev-parse', 'refs/heads/main');
@@ -667,7 +675,10 @@ export class Work {
     const item: WorkItem = { source_id: task.source_id, link: task.link, title: task.title, body: task.criteria.join('\n'), criteria: task.criteria, authors: task.authors, updated: task.updated };
     const v = await this.o.judgeTask({ folder, item, commit: merged.commit, session: `task${space}x${n}x${this.o.now()}x${++this.judgements}` }).catch(() => undefined);
     if (!v) return { held: 'BLOCKED: no verdict was made on its merge with main: its definition did not lock or its checks did not end' };
-    if (v.outcome !== 'PASS' && !onlyWindow(v)) return { held: `${v.outcome}: ${v.requirements.filter((q) => q.outcome !== 'PASS').map((q) => `${q.req} ${q.outcome}`).join(', ') || 'not every requirement passed'}` };
+    if (v.outcome !== 'PASS' && !onlyWindow(v)) {
+      const held = `${v.outcome}: ${v.requirements.filter((q) => q.outcome !== 'PASS').map((q) => `${q.req} ${q.outcome}`).join(', ') || 'not every requirement passed'}${v.reasons.length ? `; ${v.reasons.join('; ')}` : ''}`;
+      return { held, ...(v.outcome === 'BLOCKED' && v.unblocks?.length && v.claim ? { unblock: { reason: held, unblocks: v.unblocks, claim: v.claim } } : {}) };
+    }
     // Main moves only here, from the merge its PASS covered; a commit made in the folder meanwhile holds it.
     const moved = await git(folder, '-c', 'core.hooksPath=/dev/null', 'merge', '--ff-only', '-q', merged.commit).then(() => '', (error: Error) => error.message);
     if (moved) return { held: `the workspace's main moved past ${main.slice(0, 12)}, so its PASS no longer covers it: ${moved}` };
@@ -825,13 +836,29 @@ export class Work {
         const held = round.held.find((h) => h.issue === n);
         this.judged.set(pr.pr, { head: pr.head, held: held?.reason ?? null });
         if (held?.unblocks && held.claim) {
-          const again = await this.unblock(run.ask, n, pr, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, unblock.level + 1);
+          const again = await this.unblock(run.ask, n, { name: `PR #${pr.pr}`, head: pr.head, main: 'main' }, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, unblock.level + 1);
           row('needs you', `you: ${again.question}`, `${again.handle} asks you again: its change is still held`);
           continue;
         }
         if (round.landed.some((l) => l.issue === n)) { row('working', `PR #${pr.pr} to land`, `you answered ${unblock.handle} done, and its change landed`); continue; }
       }
       if (pr && unblock && unblock.answer !== 'done' && unblock.answer !== 'agent') { row('queued', 'you', `you left it waiting (${unblock.handle}): ${unblock.question}`); continue; }
+      const branch = space && last?.ended?.cause === 'gave up its slot' ? last.branch : undefined;
+      const tip = branch ? await git(approval.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`).catch(() => '') : '';
+      const waits = tip ? await this.unblockOf(run.ask, n, tip) : undefined;
+      if (waits && !waits.closed) { row('needs you', `you: ${waits.question}`, `${waits.handle} asks you, so its attempt gave up its slot`); continue; }
+      if (space && branch && waits?.answer === 'done' && !this.done.has(`again ${waits.handle}`)) {
+        this.done.set(`again ${waits.handle}`, null);
+        const r = await this.finish(space, approval.repo, n, tip);
+        this.heads.set(branch, { head: tip, held: 'held' in r ? r.held : null, ...('unblock' in r ? { unblock: r.unblock } : {}) });
+        if ('commit' in r) { row('PASS', null, `finished at ${r.commit}`); continue; }
+        if (r.unblock) {
+          const again = await this.unblock(run.ask, n, taskChange(tip), r.unblock, waits.level + 1);
+          row('needs you', `you: ${again.question}`, `${again.handle} asks you again: its change is still held`);
+          continue;
+        }
+      }
+      if (waits && waits.answer !== 'done' && waits.answer !== 'agent') { row('queued', 'you', `you left it waiting (${waits.handle}): ${waits.question}`); continue; }
       if (asked) { row('needs you', 'you', `its attempt waits on your answer to ${asked.handle}, so it gave up its slot`); continue; }
       if (breaker.raised === 'open') { row('needs you', 'you', `${replaced} attempts were replaced: ${breaker.handle} asks you`); continue; }
       if (breaker.raised === 'left') { row('queued', 'you', `${replaced} attempts were replaced, and you left it waiting (${breaker.handle})`); continue; }
@@ -987,7 +1014,7 @@ export class Work {
       if (held?.unblocks && held.claim) {
         if (live) await starts.stop(a.run);
         const was = await this.unblockOf(ask, issue, pr.head);
-        if (!was || was.closed) await this.unblock(ask, issue, pr, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, was ? was.level + 1 : 0);
+        if (!was || was.closed) await this.unblock(ask, issue, { name: `PR #${pr.pr}`, head: pr.head, main: 'main' }, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, was ? was.level + 1 : 0);
         return this.end(ask, issue, a, 'gave up its slot', held.reason);
       }
     }
@@ -1084,6 +1111,7 @@ export class Work {
 }
 
 /** What a closed call tells its claim's verdict (#1345): Yes passes it, Send back fails it, and a default, or a close with no answer, leaves it unanswered. */
+const taskChange = (head: string): { name: string; head: string; main: string } => ({ name: "the change", head, main: "the workspace's main" });
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');
 
 /** An agent by the name people know it by. */
