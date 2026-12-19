@@ -18,6 +18,7 @@ fn envelope_refuses_a_pass_reading_an_image_it_does_not_hold() {
         &mut Labels::new(),
         &Plants::of(None),
         None,
+        None,
     )
     .err()
     .expect("the document is refused, not measured on its fallback");
