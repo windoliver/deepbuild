@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/playtest",
   "version": "1.0.0",
-  "digest": "d1:6de501bfd239da7d453fef3a78c2132e8ae0996d04ac6a15a37000bf48f324d1",
+  "digest": "d1:64f5da740811e08f0ca472d93782d6e9a422520e3b81d40c2fdae10c044d7c32",
   "checks": [
     "playtest",
     "live.fallback",
