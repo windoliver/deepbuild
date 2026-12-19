@@ -3,12 +3,12 @@
   "criterion": "#6093.ccbf29a8",
   "verdict": "looks_right",
   "who": "The #6093 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
-  "when": "2026-12-18T21:30:14Z",
+  "when": "2026-12-19T05:49:14Z",
   "maker": {
     "agent": "the #6093 session"
   },
   "screenshots": {
-    "storybook-castle-middle.png": "a4b2ea6d7aca774cb449b1e31461f0096c653eb915289f036520880ea3801c94"
+    "storybook-castle-middle.png": "667e3e298b6f76a0307a020657cfc41be794114273359e4e0ac5fefdde46e189"
   },
-  "note": "The middle frame, at 6 s, reads as a storybook castle at night and copies no castle: thirteen round rose and cream towers stepping up to a three-tier keep, each under a steep blue tiled spire with a scalloped gold eave and a gold finial; warm gold windows and a glowing arched gate; a gold-railed lantern bridge running down to the lower left; a deep blue sky with small stars and a full moon to the upper right; and a spiral of white-gold sparkles circling the keep in front of the towers. Two weaker spots, judged not wrong: the uplights leave bright pools at the foot of the front walls, and the lawn reads as a dark plate."
+  "note": "The middle frame, at 6 s, reads as a storybook castle at night and copies no castle: thirteen round rose and cream towers stepping up to a three-tier keep with gold rings, each under a steep blue tiled spire with a scalloped gold eave and a gold finial; arched warm gold windows, the front ones with a soft glow on the wall, and a glowing arched gate; a gold-railed lantern bridge running down to the lower left; a deep blue sky with small stars and a full moon to the upper right; and a spiral of white-gold sparkles circling the keep in front of the towers. Two weaker spots, judged not wrong: the uplights leave bright pools at the foot of the front walls, and the lawn reads as a dark plate."
 }

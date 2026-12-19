@@ -55,7 +55,7 @@
   "finish": [],
   "deband": "none",
   "bloom": {
-    "intensity": 0.3,
+    "intensity": 0.4,
     "radius": 0.9
   },
   "ground_3d": {
