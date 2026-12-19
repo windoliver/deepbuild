@@ -1301,7 +1301,7 @@ pub const MAT_GEOM: &str = "struct MatGeom {
 ";
 
 /// Renames whole identifiers in WGSL text: `map` is (from, to).
-fn rename(text: &str, map: &[(&str, &str)]) -> String {
+pub fn rename(text: &str, map: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
