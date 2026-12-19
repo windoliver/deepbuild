@@ -75,18 +75,18 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "481e83ba10ca0f538c897c04067b60e6a78499baf75314bcf1f3acf26a85c84a",
+      "module_set_digest": "60ff71bc0d3f0fb1b36fd3eea3ec110ce5fce36ace81c65d5664c87aef974e9c",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "064fb0d25ac8b2dbcb57c59dfff42c72d27c809f72e5bf577af59b4ca2d1514c",
-        "commit": "dab6aa4a1a66b0c59d2c59c302a8e2a50d4925e3"
+        "sha256": "7be5e8bb0582013016309eb1a2acc91fe5838154642798202836f4aa7451c758",
+        "commit": "5c074feda9dd70e9517f27dc102928ad01889cca"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "3e64917c5f82cde5f3bc90ca2fdae25ae305fce5403576b583a9ab89dcd1996b",
-        "commit": "dab6aa4a1a66b0c59d2c59c302a8e2a50d4925e3"
+        "sha256": "8fec058b70fe8fc7b04b8db16416d9559b3c7c344cd5c6ea3d8b5d0128b9ede6",
+        "commit": "5c074feda9dd70e9517f27dc102928ad01889cca"
       },
-      "compressed": 9035080
+      "compressed": 9091779
     }
   }
 }

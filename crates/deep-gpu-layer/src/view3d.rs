@@ -199,8 +199,7 @@ pub(crate) fn play(
     let mut strokes = false;
     // Held slots, each with the frame whose present releases it.
     let mut held: Vec<(u64, usize)> = Vec::new();
-    let wants_targets = read_back::TARGETS.iter().any(|t| args.targets.contains(*t))
-        || !app.relation_reads.is_empty();
+    let wants_targets = read_back::wanted(&args, app);
     // The bloom's lens dirt (#418): a PNG the assets name, its red channel ÷ 255, or seeded, made
     // once for the whole call; and as the `dirt` target, sampled at each pixel of the frame.
     let dirt = match &args.dirt {
@@ -967,11 +966,11 @@ pub(crate) fn play(
                 let light = looks.vary.light.then_some(k as u32);
                 let sample = (plan[k].offset, turn, light.unwrap_or(from.light_sample));
                 let drawn = (from.jitter, from.sample_turn, from.light_sample);
-                if timed.is_empty() && drawn == sample {
+                if timed.is_empty() && (drawn, from.sample) == (sample, k as u32) {
                     return Arc::clone(&moving);
                 }
                 let mut sc = from.clone();
-                (sc.jitter, sc.sample_turn, sc.light_sample) = sample;
+                ((sc.jitter, sc.sample_turn, sc.light_sample), sc.sample) = (sample, k as u32);
                 Arc::new(sc)
             };
             // The viewer's marks draw over the frame, never in it: its selection, hover and
@@ -1698,6 +1697,7 @@ pub(crate) fn play(
         }
     }
     let (msaa, render_targets, mirror_px) = session3::render_targets(app);
+    let receipt = view3d_reply::with_rays(args.receipt, receipt, app);
     session3::close(app);
     if let Err(r) = result {
         return Err(view3d_reply::with_imports(r, args.imports, &import_report));
@@ -1738,7 +1738,7 @@ pub(crate) fn play(
         device_losses: args.lose_at.map(|_| device_losses),
         worlds,
         imports: args.imports.then_some(import_report),
-        receipt: args.receipt.then(|| receipt.unwrap_or_default()),
+        receipt,
         cold: cold.map(|(_, r)| r.unwrap_or_default()),
         timings,
         hashes,

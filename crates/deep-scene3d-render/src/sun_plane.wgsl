@@ -88,3 +88,7 @@ fn sun_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<f32>
     }
     return lit * 0.25;
 }
+
+fn dropped_at_grazing(n: vec3<f32>, lit: f32) -> f32 {
+    return select(lit, 1.0, lights.grid.w > 0.5 && dot(n, frame.light.xyz) <= 0.25881905);
+}
