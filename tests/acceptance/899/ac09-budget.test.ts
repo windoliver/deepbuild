@@ -24,7 +24,16 @@ describe(`${AC[9]} one country's province-level units at 1:10m across four perio
     none(['geo.topology', 'geo.within', 'geo.labels'].flatMap((name, i) => verdictFailures(name, verdicts[i]!)), 'the three checks on the country');
     const reading = `import ${answer.ms.toFixed(0)} ms against ${IMPORT_LIMIT_MS} for ${COUNTRY.columns * COUNTRY.rows} units a period, ${positions} ring positions in 4 files; geo.topology, geo.within on ${COUNTRY.columns * COUNTRY.rows * 4} places and geo.labels ${checksMs.toFixed(0)} ms against ${CHECKS_LIMIT_MS}; one reading at load ${load.toFixed(2)} on ${cores} cores; the merge base has no geo import or geo checks, so it has no reading`;
     console.log(`${AC[9]}: ${reading}`);
-    if (load > cores) inconclusive(`the machine was loaded: ${reading}`);
-    expect(answer.ms < IMPORT_LIMIT_MS && checksMs < CHECKS_LIMIT_MS, reading).toBe(true);
+    const judged = judgeReading([['the import', answer.ms, IMPORT_LIMIT_MS], ['the three checks', checksMs, CHECKS_LIMIT_MS]], load, cores);
+    if (judged.status === 'INCONCLUSIVE') inconclusive(`${judged.reason}: ${reading}`);
+    expect(judged.status, `${judged.reason}: ${reading}`).toBe('PASS');
   }, TIMEOUT);
 });
+
+interface Judgement { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE'; reason: string }
+function judgeReading(readings: [string, number, number][], load: number, cores: number): Judgement {
+  if (load > cores) return { status: 'INCONCLUSIVE', reason: `the machine was loaded, load ${load.toFixed(2)} on ${cores} cores` };
+  const over = readings.filter(([, ms, limit]) => !(ms < limit));
+  if (over.length) return { status: 'FAIL', reason: over.map(([what, ms, limit]) => `${what} took ${ms.toFixed(0)} ms, not under ${limit} ms`).join('; ') };
+  return { status: 'PASS', reason: 'each reading is under its limit' };
+}
