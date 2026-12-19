@@ -1394,8 +1394,8 @@ impl relations::Bounds for Runs<'_> {
 
     fn baseline(&mut self, id: &str, item: &Value) -> Option<f64> {
         let shaped = self.shaped(id, item)?;
-        let (_, offset) = relations::place_of(item, None);
-        Some(offset[1] + f64::from(shaped.glyphs.first()?.y))
+        let (scale, offset) = relations::place_of(item, None);
+        Some(offset[1] + scale[1] * f64::from(shaped.glyphs.first()?.y))
     }
 }
 
