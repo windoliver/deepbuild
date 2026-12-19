@@ -1,0 +1,26 @@
+# tests/acceptance/6061-redraft-a on the base (main 2f549b7ecb), an export of it with no history, 2026-12-18
+# Ran 22:16:19 to 22:16:57 PST under a throttle grant; 1-minute load 32.6 (41.6 when queued at 21:38).
+# The world's check held: #100's landing was judged BLOCKED with "no deep-js-list is built under <tmp>/dh6061-…/target";
+# both tests then failed at their own assertions. (An earlier run at 21:37 read BLOCKED at collection: a cleanup had
+# deleted the export's target/debug, restored at 21:40.)
+$ node scripts/throttle.mjs test --wait 240 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6061-redraft-a --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+ RUN  v5.0.5 <tmp>/6061a/tree/tests/acceptance/6061-redraft-a
+
+ ❯ held-on-a-missing-lister.test.ts (2 tests | 2 failed) 26032ms
+   × #6061.b21e3c49 A work run whose landing reads BLOCKED because `deep-js-list` isn't built shows, in `deep work show` and the issue's newest `work.state`, the words `cargo build -p deep-js-list` 19390ms
+   × #6061.3f0b45d6 That run starts one attempt on the issue, not three, and raises at most one ask, which names the same command 57ms
+
+ FAIL  held-on-a-missing-lister.test.ts > #6061.b21e3c49 …
+AssertionError: #100's newest work.state names the command to build the lister: expected '{"ask":"ask:01MA6F3W77F4QCA5XJDBY1642…' to contain 'cargo build -p deep-js-list'
+Received: "{"ask":"ask:01MA6F3W77F4QCA5XJDBY16428","issue":100,"word":"needs you","waits_on":"you","why":"3 attempts were replaced"}"
+ ❯ held-on-a-missing-lister.test.ts:42:118
+
+ FAIL  held-on-a-missing-lister.test.ts > #6061.3f0b45d6 …
+AssertionError: the run starts one attempt on #100, not one per send-back (attempt 1 at 2026-12-19T06:16:37.728Z; attempt 2 at 2026-12-19T06:16:45.337Z; attempt 3 at 2026-12-19T06:16:47.653Z): expected 3 to be 1 // Object.is equality
+ ❯ held-on-a-missing-lister.test.ts:54:104
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  38.08s (tests 69%, import 28%, transform 3%)
+exit 1
