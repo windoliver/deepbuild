@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_2657_sway › ac6_on_metal_frames_where_the_tree_moves_differ_and_equal_the_base_by_hash",
+      "note": "",
+      "reason": "retired by #5966: since #1858 (PR #4198, 989281abcd) a document that names no seed takes deep_canvas::document::seed, a hash of its id, where it took 0, and this fixture's document names none, so the tree sways from another phase: frames 1 and 2 hash 0df550aa91acb6d8 where this first draft pinned 4e3bbe457d45cf48, and frame 3 7b979020541e6869 where it pinned 4bda017f02b00599. The move is #1858's meant change. tests/acceptance/2657-redraft-ac6-a/ and tests/acceptance/2657-redraft-ac6-b/, written blind from the issue and the design at dfaa950f2a, are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (2657-redraft-ac6-a 2 of 2 and 2657-redraft-ac6-b 2 of 2 on 2026-12-18, each drawing its own merge-base hashes on this Mac17,10 and failing its planted sway_first_frame_only naming frame 2)",
+      "redraft": "tests/acceptance/2657-redraft-ac6-a/",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_2657_sway › ac6_on_metal_planted_sway_first_frame_only_fails_naming_the_frame",
+      "note": "",
+      "reason": "retired by #5966 with ac6_on_metal_frames_where_the_tree_moves_differ_and_equal_the_base_by_hash: it checks its planted renderer against that test's pins, which #1858 (PR #4198, 989281abcd) moved, so the unplanted renderer already misses frame 3 and this twin passes whatever the plant does. The planted twins of tests/acceptance/2657-redraft-ac6-a/ and tests/acceptance/2657-redraft-ac6-b/ check the same plant against hashes drawn at dfaa950f2a. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (2657-redraft-ac6-a 2 of 2 and 2657-redraft-ac6-b 2 of 2 on 2026-12-18, each drawing its own merge-base hashes on this Mac17,10 and failing its planted sway_first_frame_only naming frame 2)",
+      "redraft": "tests/acceptance/2657-redraft-ac6-b/",
+      "retired": true
+    }
+  ]
+}

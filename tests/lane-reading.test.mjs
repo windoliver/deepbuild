@@ -134,6 +134,15 @@ test('cargo\'s ignored tests read as skips, with the reason cargo prints, and ne
   assert.deepEqual(skips, [{ id: 'cargo deep_x src/lib.rs › plain', note: '' }, { id: 'cargo deep_x src/lib.rs › reasoned', note: 'needs a GPU' }]);
 });
 
+test('#6096: a test binary in cargo\'s build/<package>/<hash>/out/ reads by its own target\'s rerun ID, not the one before it', () => {
+  const workspace = [{ name: 'deep-x', targets: [{ key: 'deep_x src/lib.rs', rerun: '-p deep-x --lib', doc: 'deep_x' }, { key: 'later tests/later.rs', rerun: '-p deep-x --test later', doc: null }] }];
+  const output = ['     Running unittests src/lib.rs (target/debug/build/deep-x/da81b87c627a4f3f/out/deep_x-da81b87c627a4f3f)', 'test listed ... FAILED',
+    '     Running tests/later.rs (target/debug/build/deep-x/0123456789abcdef/out/later-0123456789abcdef)', 'test fresh ... FAILED', 'test fine ... ok', ''].join('\n');
+  const { failures, passed } = cargoResults(output, 101, workspace);
+  assert.deepEqual(failures.map(({ id }) => id), ['cargo -p deep-x --lib › listed', 'cargo -p deep-x --test later › fresh']);
+  assert.deepEqual(passed, ['cargo -p deep-x --test later › fine']);
+});
+
 test('the tree hash is what is on disk: HEAD\'s tree when clean, another for an edit or an untracked file, the index left as it was', (t) => {
   const root = repository(t, { 'a.txt': 'one\n' });
   const clean = exactTree(root);

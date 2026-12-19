@@ -74,6 +74,14 @@ path = "../../tests/acceptance/2657/ensure_casters.rs"
 name = "acceptance_2657_sway"
 path = "../../tests/acceptance/2657/sway.rs"
 
+[[test]]
+name = "acceptance_2657_redraft_ac6_a_sway_pixels"
+path = "../../tests/acceptance/2657-redraft-ac6-a/sway_pixels.rs"
+
+[[test]]
+name = "acceptance_2657_redraft_ac6_b_sway_frames"
+path = "../../tests/acceptance/2657-redraft-ac6-b/sway_frames.rs"
+
 # Issue #3024: the acceptance tests, written blind in tests/acceptance/3024.
 [[test]]
 name = "acceptance_3024_heap"
@@ -103,6 +111,14 @@ path = "../../tests/acceptance/3016-redraft-3169/metal.rs"
 [[test]]
 name = "acceptance_3016_views"
 path = "../../tests/acceptance/3016-redraft-3169/views.rs"
+
+[[test]]
+name = "acceptance_3016_redraft_metal_a"
+path = "../../tests/acceptance/3016-redraft-metal-a/held_and_frames.rs"
+
+[[test]]
+name = "acceptance_3016_redraft_metal_b"
+path = "../../tests/acceptance/3016-redraft-metal-b/metal.rs"
 
 # Issue #3256: the acceptance suite's own target, written blind in tests/acceptance/3256 (README there).
 [[test]]

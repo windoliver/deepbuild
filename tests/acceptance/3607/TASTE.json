@@ -3,6 +3,12 @@
   "criterion": "AC9 #3607.de63295b",
   "verdict": "looks_right",
   "who": "Claude (Opus 5.5), the owner's delegated taste call (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  },
   "when": "2026-12-13T08:40:00Z",
   "screenshots": {
     "lamp-open.png": "1cc2ef1d8fcc19f186b1afe12a93634a58962b947ec6c968ee6e13d6d22260d9",
