@@ -292,6 +292,56 @@ impl Lifting<'_, '_> {
     }
 }
 
+fn settled(
+    doc: &Map<String, Value>,
+    items: &Items<'_>,
+    (viewed, look): (&Viewed<'_>, &Look3),
+    (id, item, piece): (&str, &Value, &Piece),
+    mine: Vec<Mark>,
+) -> Vec<Mark> {
+    if matches!(piece, Piece::Graticule { .. } | Piece::Locator { .. }) {
+        return mine;
+    }
+    let empty = Map::new();
+    let own = doc
+        .get("items")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let map = geo::map_of(item, own);
+    let mut view = Vec::new();
+    let mut at = None;
+    let mut mine = Some(mine);
+    for (other, value) in items.iter() {
+        if !furniture::is_furniture(value) || geo::map_of(value, own) != map {
+            continue;
+        }
+        if other.as_str() == id {
+            at = Some(view.len());
+            view.push((false, mine.take().unwrap_or_default()));
+            continue;
+        }
+        let Ok(piece) = piece_of(doc, other, value) else {
+            continue;
+        };
+        if matches!(piece, Piece::Locator { .. }) {
+            continue;
+        }
+        let Ok(placed) = placed_in(doc, items, viewed, (other, &piece), None) else {
+            continue;
+        };
+        let shape = (&piece, placed, viewed.size);
+        let Ok(marks) = drawn::marks_of((other, value), &look.roles, shape) else {
+            continue;
+        };
+        view.push((matches!(piece, Piece::Graticule { .. }), marks));
+    }
+    drawn::settle(&mut view, viewed.size);
+    match at {
+        Some(k) => std::mem::take(&mut view[k].1),
+        None => mine.unwrap_or_default(),
+    }
+}
+
 fn outlined(item: &Value, look: &Look3) -> [u8; 3] {
     let named = item
         .pointer("/params/paint/stroke/role")
@@ -377,6 +427,7 @@ pub(super) fn draw(
         };
         let shape = (&piece, placed, page);
         let marks = drawn::marks_of((id, item), &look.roles, shape).map_err(turned)?;
+        let marks = settled(doc, items, (&viewed, look), (id, item, &piece), marks);
         let mut lifting = Lifting {
             viewed: &viewed,
             look,

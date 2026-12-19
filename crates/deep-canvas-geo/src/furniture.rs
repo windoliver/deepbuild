@@ -288,15 +288,17 @@ pub enum Placed {
     Unseen,
 }
 
-pub const ABOVE_BAR_PX: f64 = 28.0;
+const ABOVE_BAR_PX: f64 = 10.0;
+const BELOW_BAR_PX: f64 = 22.0;
 const EDGE_PX: f64 = 4.0;
 
 pub fn kept_in([w, h]: [f64; 2], [x, y]: [f64; 2], max: f64) -> [f64; 2] {
     let side = max / 2.0 + EDGE_PX;
     let top = ABOVE_BAR_PX + EDGE_PX;
+    let bottom = h - BELOW_BAR_PX - EDGE_PX;
     [
         x.clamp(side.min(w / 2.0), (w - side).max(w / 2.0)),
-        y.clamp(top.min(h / 2.0), (h - EDGE_PX).max(h / 2.0)),
+        y.clamp(top.min(h / 2.0), bottom.max(h / 2.0)),
     ]
 }
 
