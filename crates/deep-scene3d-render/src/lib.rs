@@ -1621,7 +1621,7 @@ impl Renderer {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
-            source: wgpu::ShaderSource::Wgsl(shader(&planted).into()),
+            source: wgpu::ShaderSource::Wgsl(clear::own_triangle(d, shader(&planted)).into()),
         });
         let output = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d output"),
