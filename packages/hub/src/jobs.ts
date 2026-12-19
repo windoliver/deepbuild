@@ -419,12 +419,13 @@ export class Jobs {
     }
     if (held.descriptor.expand && this.d.plant) bytes['#plant'] = new TextEncoder().encode(this.d.plant);
     const weights = pinned.descriptor.weights;
+    const data = held.descriptor.data && Object.fromEntries(Object.entries(held.descriptor.data).map(([name, d]) => [name, typeof d === 'string' ? d : d.sha256]));
     const same = this.sameBytes(kind, pinned);
-    const { key, base } = this.keyOf(kind, tool, String(text ?? ''), params, bytes, weights, same, pinned.build);
+    const { key, base } = this.keyOf(kind, tool, String(text ?? ''), params, bytes, weights, same, pinned.build, data);
     let sent: { sha256: string; host: string }[] = [];
     const receipt = (build: string | null, cache: 'hit' | 'miss'): Obj => ({
       kind, tool, key, build, cache, inputs: hashes(bytes), triple: this.d.triple, same_bytes: same,
-      ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }), ...(held.descriptor.expand && { chain }),
+      ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }), ...(data && { data }), ...(held.descriptor.expand && { chain }),
     });
     const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
     const license = await this.inheritedLicense(bytes, pinned.descriptor.license);
@@ -828,15 +829,16 @@ export class Jobs {
   }
   /**
    * The key: the tool's name@version, the canonical params and each input's hash, and an open model's weight files by
-   * hash, so new weights under the same name and version never hit an earlier result; the planted keys break one part each.
+   * hash, so new weights under the same name and version never hit an earlier result, nor a kind's changed data files (#1822).
    */
-  private keyOf(kind: string, tool: string, text: string, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, weights: { name: string; sha256: string }[] | undefined, same: boolean, build: string | null): { key: string; base: string } {
+  private keyOf(kind: string, tool: string, text: string, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, weights: { name: string; sha256: string }[] | undefined, same: boolean, build: string | null, data?: Record<string, string>): { key: string; base: string } {
     const parts = {
       kind,
       tool: this.d.plant === 'job-key-no-version' ? tool.slice(0, tool.indexOf('@')) : tool,
       params: this.d.plant === 'job-key-params-text' ? text : params,
       inputs: hashes(bytes),
       ...(weights && this.d.plant !== 'job-weights-not-keyed' && { weights: Object.fromEntries(weights.map((w) => [w.name, w.sha256])) }),
+      ...(data && this.d.plant !== 'job-key-no-data' && { data }),
     };
     const base = digest(parts as JsonValue);
     const pinned = build !== null && (this.d.plant === 'job-key-keeps-triple' || (!same && this.d.plant !== 'job-key-no-triple'));

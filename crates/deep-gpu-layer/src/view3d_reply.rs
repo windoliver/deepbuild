@@ -43,6 +43,7 @@ pub(crate) enum Notice {
     OffsetClamped(String, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
+    Posed(Value),
     Fallback(String, String),
 }
 
@@ -64,6 +65,7 @@ impl Notice {
             Notice::ClusterOverBudget(clusters, dropped) => {
                 json!({"code": "cluster_over_budget", "clusters": clusters, "dropped": dropped})
             }
+            Notice::Posed(row) => row.clone(),
             Notice::Fallback(item, code) => json!({"code": code, "item": item}),
         }
     }
@@ -258,6 +260,21 @@ impl Row {
             .as_array_mut()
             .expect("a list")
             .push(notice.row());
+    }
+
+    pub(crate) fn sides(
+        &mut self,
+        sides: Vec<(String, Value)>,
+        mut read: impl FnMut(&Value) -> Result<Value, Value>,
+    ) -> Result<(), Value> {
+        if sides.is_empty() {
+            return Ok(());
+        }
+        let rows = (sides.into_iter())
+            .map(|(shot, doc)| Ok(json!({"shot": shot, "values": read(&doc)?})))
+            .collect::<Result<Vec<Value>, Value>>()?;
+        self.0.insert("sides".into(), Value::Array(rows));
+        Ok(())
     }
 
     pub(crate) fn sway(&mut self, rows: Vec<(String, Option<f32>, Vec<[f64; 3]>)>) {
@@ -1102,6 +1119,9 @@ impl Skinned {
         }
         if !args.preskin.is_empty() {
             row.preskin(session3::preskin(app, scene.clone(), args.preskin.clone()));
+        }
+        for notice in scene.posed.iter().flat_map(|p| &p.notices) {
+            row.notice(Notice::Posed(notice.clone()));
         }
         if !args.strands.is_empty() {
             let rows = session3::strand_roots(app, scene.clone(), args.strands.clone());

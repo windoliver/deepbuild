@@ -653,7 +653,7 @@ mod notifications {
         })
         .unwrap_or_default();
         // What the reads hold, the notifier has started on.
-        record::take_unseen();
+        record::take(|view| &mut view.unseen);
         cx.update(|cx| {
             for notification in stale {
                 eprintln!("deep-app: withdrew {}", notification.session);
@@ -762,7 +762,7 @@ mod notifications {
                 });
                 if !notifies {
                     // Only the notifier reads these; a window that doesn't notify lets them go.
-                    record::take_unseen();
+                    record::take(|view| &mut view.unseen);
                     cx.update(deep_app::said::take_asked);
                 } else if begun {
                     if !stopped {
@@ -825,7 +825,7 @@ mod notifications {
             .iter()
             .map(|notification| notification.session.clone())
             .collect();
-        for event in record::take_unseen() {
+        for event in record::take(|view| &mut view.unseen) {
             notifier.saw(&event, now);
         }
         // While the window is key, whatever page it shows, an ask posts nothing (#326, #1845, #4440): the window says

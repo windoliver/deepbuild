@@ -59,6 +59,7 @@ fn run(mut reader: RecordReader, steps: Sender<Step>, asks: Receiver<Ask>) {
         }
         let polled = reader.poll(TICK);
         reader.view.unseen.clear();
+        reader.view.refused.clear();
         let _ = take_touched();
         let up = reader.client.is_some();
         let step = match polled {

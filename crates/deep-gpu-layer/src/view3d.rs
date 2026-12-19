@@ -420,7 +420,6 @@ pub(crate) fn play(
             if args.history.draw_only.is_some_and(|d| d != n) {
                 continue;
             }
-            // Your hand's orbit, view input in session state (#173).
             azimuth = history::hand(&args.history, n, args.from, azimuth);
             view3d_args::turn(&composed, &mut scene, t, azimuth)?;
             let at = (&read as deep_canvas_scene3d::scene::Assets<'_>, app.planted);
@@ -429,13 +428,14 @@ pub(crate) fn play(
                     crate::fed::values((&composed, logic.columns()), &scene, t, &args.evaluate, at)
                 })
                 .transpose()?;
-            // #468: the call's world points through the camera this frame draws.
+            row.sides(cuts.sides(&composed, values.is_some()), |d| {
+                let sc = evaluate_sourced(d, t, &args.look, &mut labels.twin(), &read, outlines)?;
+                crate::fed::values((d, logic.columns()), &sc, t, &args.evaluate, at)
+            })?;
             let projected = (!args.project.is_empty()).then(|| {
                 let at = |p: &[f64; 3]| scene.camera.project(*p).map(|q| [q[0], q[1]]);
                 args.project.iter().map(at).collect::<Vec<_>>()
             });
-            // Its maps, made ready in the decode worker once per run and held to the
-            // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
             let fed_arrays = op_feed.put(&mut scene, t, reach != history::Reach::Next, app.planted);
