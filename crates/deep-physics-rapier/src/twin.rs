@@ -6,8 +6,6 @@ pub enum Twin {
     None,
     CoordinateWraps,
     CheckpointDropsTurns,
-    /// #5987's planted thrusts: along world axes; at the centre of mass whatever `at` says; and a
-    /// checkpoint restored without the held thrust.
     ThrustWorldAxes,
     ThrustAtCentre,
     CheckpointDropsThrust,

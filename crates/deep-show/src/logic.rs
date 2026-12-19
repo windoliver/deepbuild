@@ -69,7 +69,6 @@ pub(crate) fn from_first_frame(form: &mut Value, first: i64) {
 
 const TURNS_MOST: usize = 64;
 
-/// The most steps an item of `piece` takes over `form`'s transport span.
 fn logic_steps(form: &Value, piece: &Piece) -> usize {
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
@@ -229,9 +228,6 @@ impl Hub<'_> {
                 }
             }
             self.inline_worlds(form, track)?;
-            // #5987: the world values an item that fires reads, from the worlds its fires push.
-            // A fire reads only earlier steps, so each turn settles at least one more of its
-            // steps: the turns may run to the most steps an item takes.
             let mut seen = Vec::new();
             if let Some(p) = fires
                 .then(|| self.logic_piece(form, track))
@@ -305,7 +301,6 @@ impl Hub<'_> {
             .items
             .iter()
             .flat_map(|i| i.layout.entries.iter())
-            // #5987: a vehicle body's speed and yaw are numbers.
             .filter(|e| {
                 matches!(
                     e.read,

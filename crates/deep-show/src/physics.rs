@@ -149,8 +149,6 @@ fn character_reads(
     out: &mut Vec<Value>,
 ) {
     for (name, body, read) in reads {
-        // #5987: a vehicle body's speed (m/s) and yaw (deg), each world step, which a logic item
-        // that fires into the world reads at its steps.
         if matches!(*read, "speed" | "yaw") {
             for (k, s) in reply["bodies"][body]
                 .as_array()
