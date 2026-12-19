@@ -4,6 +4,9 @@ use std::time::Instant;
 use deep_gpu::others;
 use serde_json::{json, Map, Value};
 
+use deep_logic::piece::Piece;
+use deep_logic::world::{Record, World};
+
 use crate::hub::{flicks, Hub, Planted};
 use crate::kit::lease::{GpuLease, Mode};
 
@@ -54,8 +57,11 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
     }
 }
 
+#[derive(Default)]
 struct Window {
     passes: BTreeMap<String, Vec<f64>>,
+    cpu_rows: BTreeMap<(&'static str, String), Vec<f64>>,
+    fuel: BTreeMap<String, Vec<f64>>,
     cpu: Vec<f64>,
     gpu: Vec<f64>,
 }
@@ -134,21 +140,34 @@ impl Hub<'_> {
 
     fn measure(&mut self, doc: &Value, t: i64, step: i64, window: u64) -> Result<Window, String> {
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
+        let mut logic = self
+            .logic_world(doc, &[], &mut Record::default())
+            .map_err(|v| format!("the logic items weren't played: {v}"))?;
+        if let Some((_, world, _)) = &mut logic {
+            world.run_through(t - 1, &mut Record::default());
+        }
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
-        let mut w = Window {
-            passes: BTreeMap::new(),
-            cpu: Vec::new(),
-            gpu: Vec::new(),
-        };
+        let mut w = Window::default();
         for k in 0..window as i64 {
             let at = t + k * step;
+            let frame_began = Instant::now();
+            let mut cpu: BTreeMap<(&'static str, String), f64> = BTreeMap::new();
+            if let Some((piece, world, _)) = &mut logic {
+                stepped(piece, world, at, &mut cpu, &mut w.fuel)?;
+            }
+            let began = Instant::now();
             let posed = crate::film::posed(doc, at).unwrap_or_else(|| doc.clone());
+            cpu.insert(("module", "motion".into()), ms_since(began));
             let began = Instant::now();
             let frame = self.evaluate3d(&posed, at, size).map_err(|u| {
                 format!("the frame at {at} wasn't evaluated: {} {}", u.code, u.path)
             })?;
-            w.cpu.push(began.elapsed().as_secs_f64() * 1e3);
+            cpu.insert(("module", "scene3d".into()), ms_since(began));
+            w.cpu.push(ms_since(frame_began));
+            for (row, ms) in cpu {
+                w.cpu_rows.entry(row).or_default().push(ms);
+            }
             let gpu = self.gpu3().ok_or("no GPU to draw the frame on")?;
             let ms = gpu
                 .timed_passes(&frame)
@@ -170,6 +189,73 @@ impl Hub<'_> {
     }
 }
 
+fn ms_since(began: Instant) -> f64 {
+    began.elapsed().as_secs_f64() * 1e3
+}
+
+fn stepped(
+    piece: &Piece,
+    world: &mut World,
+    at: i64,
+    cpu: &mut BTreeMap<(&'static str, String), f64>,
+    fuel: &mut BTreeMap<String, Vec<f64>>,
+) -> Result<(), String> {
+    let mut rec = Record::default();
+    rec.ns = Some(Vec::new());
+    let began = Instant::now();
+    world.run_through(at, &mut rec);
+    let all = ms_since(began);
+    if let Some(trap) = rec.traps.first() {
+        return Err(format!("a logic item trapped in the window: {trap}"));
+    }
+    for item in &piece.items {
+        cpu.insert(("logic", item.id.clone()), 0.0);
+    }
+    let mut steps = 0.0;
+    for (i, ns) in rec.ns.take().unwrap_or_default() {
+        let ms = ns as f64 / 1e6;
+        steps += ms;
+        *cpu.entry(("logic", piece.items[i].id.clone())).or_default() += ms;
+    }
+    cpu.insert(("module", "logic".into()), (all - steps).max(0.0));
+    for (i, item) in piece.items.iter().enumerate() {
+        let used = rec
+            .fuel
+            .get(&i)
+            .map_or(0, |f| f.iter().map(|(_, f)| f).sum::<i64>());
+        fuel.entry(item.id.clone()).or_default().push(used as f64);
+    }
+    Ok(())
+}
+
+fn cpu_rows(w: &Window, e: &deep_canvas::cost::Estimate) -> Vec<(f64, Option<f64>, Value)> {
+    let frame = median(&w.cpu);
+    let share = |ms: f64| if frame > 0.0 { ms / frame } else { 0.0 };
+    let module_saves = |module: &str| {
+        let ops = e
+            .by_op
+            .iter()
+            .filter(|(key, _)| key.split('.').next() == Some(module));
+        ops.map(|(_, ms)| *ms).reduce(|a, b| a + b)
+    };
+    w.cpu_rows
+        .iter()
+        .map(|((kind, id), times)| {
+            let cpu_ms = median(times);
+            let saves = match *kind {
+                "logic" => e.items.iter().find(|i| &i.id == id).map(|i| i.cpu_ns / 1e6),
+                _ => module_saves(id),
+            };
+            let mut row = json!({"kind": kind, "id": id, "cpu_ms": round(cpu_ms),
+                                 "share": round(share(cpu_ms)), "saves_ms": saves.map(round)});
+            if let Some(f) = w.fuel.get(id).filter(|_| *kind == "logic") {
+                row["fuel"] = json!(median(f));
+            }
+            (cpu_ms, saves, row)
+        })
+        .collect()
+}
+
 fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<Value> {
     let frame = median(&w.gpu);
     let share = |ms: f64| if frame > 0.0 { ms / frame } else { 0.0 };
@@ -184,7 +270,7 @@ fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<V
             .or_default()
             .extend(items.iter().cloned());
     }
-    let mut passes: Vec<(f64, Option<f64>, Value)> = w
+    let passes: Vec<(f64, Option<f64>, Value)> = w
         .passes
         .iter()
         .map(|(pass, times)| {
@@ -197,8 +283,9 @@ fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<V
         })
         .collect();
     let key = |m: f64, s: Option<f64>| if by_estimate { s.unwrap_or(0.0) } else { m };
-    passes.sort_by(|a, b| key(b.0, b.1).total_cmp(&key(a.0, a.1)));
-    let mut out: Vec<Value> = passes.iter().map(|(_, _, r)| r.clone()).collect();
+    let mut measured: Vec<_> = passes.iter().cloned().chain(cpu_rows(w, e)).collect();
+    measured.sort_by(|a, b| key(b.0, b.1).total_cmp(&key(a.0, a.1)));
+    let mut out: Vec<Value> = measured.into_iter().map(|(_, _, r)| r).collect();
     let mut items: Vec<(f64, Value)> = passes
         .iter()
         .flat_map(|(_, _, r)| {
@@ -266,6 +353,7 @@ mod tests {
             ]),
             cpu: vec![2.0, 2.0, 2.0],
             gpu: vec![7.0, 6.0, 8.0],
+            ..Window::default()
         }
     }
 
@@ -333,6 +421,61 @@ mod tests {
         let r = rows(&window(), &e, false);
         assert_eq!(r[0]["saves_ms"], 1.5);
         assert_eq!(r[2]["id"], "glass");
+    }
+
+    fn played() -> Window {
+        let mut w = window();
+        w.cpu = vec![12.0, 12.0, 12.0];
+        w.cpu_rows = BTreeMap::from([
+            (("logic", "sorter".to_string()), vec![9.0, 8.0, 10.0]),
+            (("logic", "ticker".to_string()), vec![0.5, 0.5, 0.5]),
+            (("module", "scene3d".to_string()), vec![2.0, 2.0, 2.0]),
+        ]);
+        w.fuel = BTreeMap::from([
+            ("sorter".to_string(), vec![900.0, 900.0, 900.0]),
+            ("ticker".to_string(), vec![4.0, 4.0, 4.0]),
+        ]);
+        w
+    }
+
+    #[test]
+    fn a_slow_logic_item_ranks_among_the_passes_by_its_cpu_time_with_its_fuel() {
+        let mut e = estimate();
+        e.items.push(ItemCost {
+            id: "sorter".into(),
+            cpu_ns: 0.4e6,
+            gpu_ns: 0.0,
+            bytes: 0.0,
+        });
+        e.by_op.push(("scene3d.mesh".into(), 1.25));
+        let r = rows(&played(), &e, false);
+        let ids: Vec<&str> = r.iter().map(|r| r["id"].as_str().unwrap()).collect();
+        assert_eq!(
+            ids,
+            [
+                "sorter",
+                "cheap.but.slow",
+                "scene3d",
+                "dear.but.fast",
+                "ticker",
+                "plane",
+                "box"
+            ]
+        );
+        assert_eq!(
+            r[0],
+            json!({"kind": "logic", "id": "sorter", "cpu_ms": 9.0, "share": 0.75, "saves_ms": 0.4, "fuel": 900.0})
+        );
+        assert_eq!(r[2]["saves_ms"], 1.25);
+        assert_eq!(r[4]["saves_ms"], Value::Null);
+    }
+
+    #[test]
+    fn a_module_row_carries_no_fuel() {
+        let r = rows(&played(), &estimate(), false);
+        let scene = r.iter().find(|r| r["id"] == "scene3d").unwrap();
+        assert_eq!(scene["kind"], "module");
+        assert!(scene.get("fuel").is_none(), "{scene}");
     }
 
     #[test]
