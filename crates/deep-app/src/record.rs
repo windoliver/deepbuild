@@ -112,6 +112,7 @@ pub struct View {
     pub events: Tail,
     /// The events the notifier reads, applied since it last took them: each that opens an ask or sends a notice.
     pub unseen: Vec<Value>,
+    refused: Vec<String>,
 }
 
 impl View {
@@ -421,6 +422,7 @@ impl View {
         if crate::notify::reads(&event) {
             self.unseen.push(event.clone());
         }
+        self.refused.extend(crate::notice::refused(&event));
         if self.events.0.len() == TAIL {
             self.events.0.pop_front();
         }
@@ -810,6 +812,7 @@ pub fn on_move<V: 'static>(
 
 /// Tells the views where the record and the bound values stand: those that observe them draw again if either moved.
 pub fn sync(cx: &mut deep_shell::ui::App) {
+    crate::notice::show_all(take(|view| &mut view.refused), cx);
     if unobserved() {
         return;
     }
@@ -982,9 +985,13 @@ pub fn with_view<R>(read: impl FnOnce(&View) -> R) -> Option<R> {
 
 /// Takes the events the notifier reads that the one reader applied since they were last taken.
 pub fn take_unseen() -> Vec<Value> {
+    take(|view| &mut view.unseen)
+}
+
+fn take<T>(of: fn(&mut View) -> &mut Vec<T>) -> Vec<T> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(hub)) => std::mem::take(&mut hub.view.unseen),
-        Some(Source::Local(view, ..)) => std::mem::take(&mut view.unseen),
+        Some(Source::Hub(hub)) => std::mem::take(of(&mut hub.view)),
+        Some(Source::Local(view, ..)) => std::mem::take(of(view)),
         None => Vec::new(),
     })
 }
