@@ -6,10 +6,28 @@
     "commit": "3788c3435a0fe78626d5a70f8f3f13d6246a6b56"
   },
   {
+    "name": "walks-1822-screen.png",
+    "bytes": 133964,
+    "sha256": "6af846d5b176c8d51abccdf97665b43324ee7ca643815a548b5a378f052bbba5",
+    "commit": "765e372edcd6734230d78911e0946c385783e27c"
+  },
+  {
     "name": "walks-1822-stills.png",
     "bytes": 208498,
     "sha256": "c07387b2a9397bf36c50850acb98f3ef648dfa7879bed65e65b8043c1e0fa59f",
     "commit": "3788c3435a0fe78626d5a70f8f3f13d6246a6b56"
+  },
+  {
+    "name": "walks-1822-window-frame.png",
+    "bytes": 170396,
+    "sha256": "d0774addfc76e8af38678087e251e01c512172cabde347c399b1c85c5f1fda0f",
+    "commit": "765e372edcd6734230d78911e0946c385783e27c"
+  },
+  {
+    "name": "walks-1822-window.mp4",
+    "bytes": 542708,
+    "sha256": "de793092fe4b5a0e38d85267411f0f97d710bb9724a5a84754043b539718eedc",
+    "commit": "765e372edcd6734230d78911e0946c385783e27c"
   },
   {
     "name": "walks-1822.mp4",

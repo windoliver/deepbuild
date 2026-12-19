@@ -64,7 +64,7 @@ function mannequin(source: Buffer): Buffer {
   return buildGlb({ nodes: specs, joints, ...merge(...parts), animations: { walk: clip('walk'), walk_bent: clip('walk_bent') } });
 }
 
-function walks(sha: string, layered: boolean, camera: JsonObject = WIDE): JsonObject {
+function walks(sha: string, layered: boolean, camera: JsonObject = WIDE, awake = false): JsonObject {
   const items: JsonObject = {
     cam: { kind: 'camera@1', params: camera },
     sky: { kind: 'sky@1', params: { top: [0.3, 0.5, 0.85, 1], low: [0.75, 0.82, 0.9, 1], ambient_top: [0.55, 0.62, 0.75], ambient_low: [0.3, 0.32, 0.25] } },
@@ -84,6 +84,7 @@ function walks(sha: string, layered: boolean, camera: JsonObject = WIDE): JsonOb
     assets: { rig: { sha256: sha, kind: 'mesh', license: LICENSE } },
     clips: { walk: { from_asset: { asset: 'rig', animation: 'walk' } }, walk_bent: { from_asset: { asset: 'rig', animation: 'walk_bent' } } },
     placements: { 'walker-walk': { clip: 'walk', slots: { item: 'walker' }, start: '0s', order: 'a0' }, 'bent-walk_bent': { clip: 'walk_bent', slots: { item: 'bent' }, start: '0s', order: 'a1' } },
+    ...(awake ? { drivers: { awake: { target: 'items/floor/at/pos/1', expr: '-0.01 + 0 * t', vars: { t: 'time' } } } } : {}),
     items: ordered,
   };
 }
@@ -179,7 +180,9 @@ it('records the app window playing the same document at a quarter of its rate, t
   mkdirSync(join(WORK, 'frames'), { recursive: true });
   const built = spawnSync('swiftc', ['-O', '-o', WINDOWS_TOOL, join(REPO, 'docs/evidence/3807/window.swift')], { encoding: 'utf8' });
   if (built.status !== 0) throw new Error(`window.swift didn't build: ${built.stderr.slice(0, 400)}`);
-  const { glb, file } = await prepared();
+  const { glb } = await prepared();
+  const file = join(WORK, 'walks-awake.json');
+  writeFileSync(file, `${JSON.stringify(walks(sha256(glb), false, WIDE, true), null, 1)}\n`);
   await underTheGpuLease(ctx, async () => {
     const scale = await screenScale(ctx, app());
     const hub = await hubShowing([{ doc: DOC, panel: 'p0', rect: [0, 0, SIZE[0], SIZE[1]] }], [glb]);
