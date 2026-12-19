@@ -118,7 +118,7 @@ impl Game {
             plays: 0,
             pictured: None,
         };
-        game.from_the_start();
+        game.start_over();
         Ok(Some(game))
     }
 
@@ -130,7 +130,7 @@ impl Game {
         self.run.as_mut().expect("a game keeps its run")
     }
 
-    fn from_the_start(&mut self) {
+    fn start_over(&mut self) {
         let mut run = self.run.take().expect("a game keeps its run").again();
         let profile = self.opened.profile.as_ref();
         run.keeper.start_from(run.shell, &mut run.state, profile);
@@ -147,7 +147,7 @@ impl Game {
             records: self.opened.records.len(),
             profiles: 0,
         };
-        self.from_the_start();
+        self.start_over();
     }
 
     pub fn stages(&self) -> &[Stage] {
@@ -161,7 +161,7 @@ impl Game {
     pub fn play_to(&mut self, seconds: f64) -> Result<(), String> {
         let steps = (seconds * HZ + 1e-6).floor() as i64;
         if steps < self.run().step {
-            self.from_the_start();
+            self.start_over();
         }
         while self.run().step < steps {
             let input = self.inputs.get(&self.run().step).cloned();
