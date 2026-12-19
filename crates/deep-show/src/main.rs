@@ -1657,6 +1657,87 @@ compile_error!("deep-show needs one build-set feature: core, r1, r2 or full");
 ))]
 compile_error!("deep-show takes one build-set feature, not two: core, r1, r2 or full");
 
+fn shipped(name: &str) -> Module {
+    deep_module_catalog::module(name).expect("the module catalog builds its own module")
+}
+
+fn shown(m: Module) -> Option<Module> {
+    Some(match m.manifest.name.as_str() {
+        "look" if cfg!(feature = "test-look-finish-off") => {
+            deep_canvas_marks::modules::look_finish_off()
+        }
+        "data" if cfg!(feature = "test-data-m4-drops-last") => {
+            deep_canvas_marks::modules::data_m4_drops_last()
+        }
+        #[cfg(feature = "test-data-reads-logic-array")]
+        "data" => twins::data_reads_logic_array(),
+        "graph" if cfg!(feature = "test-graph-tie-by-registration") => {
+            deep_canvas_graph::module::tie_by_registration()
+        }
+        "graph" if cfg!(feature = "test-graph-layout-no-cost") => {
+            deep_canvas_graph::module::layout_no_cost()
+        }
+        "motion" => physics::motion(m),
+        #[cfg(feature = "test-scene3d-tie-by-order")]
+        "scene3d" => twins::scene3d_tie_by_order(),
+        #[cfg(feature = "test-scene3d-reads-vector")]
+        "scene3d" => twins::scene3d_reads_vector(),
+        #[cfg(feature = "test-attrs")]
+        "scene3d" => Module {
+            register: |r| {
+                let tie = deep_canvas_scene3d::light::Tie::Id;
+                deep_canvas_scene3d::module::register_with(r, tie);
+                deep_canvas_scene3d::attrs::register_fixture(r);
+            },
+            ..m
+        },
+        "effects" if cfg!(feature = "test-steps-in-effects") => {
+            test_registries::effects_with_base_steps()
+        }
+        "vector" if cfg!(feature = "test-vector-currentcolor-ink") => {
+            deep_canvas_vector::module::currentcolor_ink()
+        }
+        "loop" if cfg!(feature = "test-effects-audit-in-loop") => loop_registers_effects_audit(),
+        "media" if cfg!(feature = "test-media-checkpoint-without-tail") => {
+            deep_canvas_media::module::checkpoint_without_tail()
+        }
+        #[cfg(feature = "test-actions-reads-logic-array")]
+        "input" => twins::actions_reads_logic_array(),
+        "physics" => physics::module(m)?,
+        "net" => net::module(m)?,
+        "sandbox" if cfg!(feature = "test-sandbox-alt") => {
+            deep_canvas_sandbox::module::implementation("sandbox.alt", "=50.0.1")
+        }
+        "sandbox" if cfg!(feature = "test-sandbox-needs-logic") => sandbox_needs_logic(),
+        "sandbox" if cfg!(feature = "plant-engine-differs") => {
+            let mut m = m;
+            m.manifest.implementation.equivalence = deep_canvas::registry::Equivalence::Measured;
+            m
+        }
+        "sandbox" => sandbox::shipped(m),
+        "logic" => logic(m),
+        _ => m,
+    })
+}
+
+fn logic(m: Module) -> Module {
+    let logic = if cfg!(feature = "test-logic-patch") {
+        deep_logic::module::implementation(
+            deep_canvas::registry::Semver::parse("1.0.1").expect("a version"),
+        )
+    } else if cfg!(feature = "test-logic-needs-physics") {
+        logic_needs_physics()
+    } else {
+        sandbox::shipped(m)
+    };
+    if cfg!(feature = "test-leave-out-physics") {
+        deep_logic::module::without_physics(logic)
+    } else {
+        deep_logic::module::bind_services(physics::cast::bound);
+        logic
+    }
+}
+
 fn build_set() -> BuildSet {
     if cfg!(feature = "full") {
         BuildSet::Full
@@ -1739,152 +1820,22 @@ const TEST_BUILD: bool = cfg!(any(
     feature = "test-boom",
 ));
 
-/// The canvas modules a build of `set` holds (Registry and seal: `build_set`): `core` is text and
-/// look; `r1` adds marks2d, data, graph, record, sheet and motion; `r2` scene3d (#378) and effects
-/// (#380); and, under `test-*` features, the READMEs' test modules and #388's builds without one.
+/// The canvas modules a build of `set` holds (Registry and seal: `build_set`): the module
+/// catalog's set of that name, each planted twin a `test-*` feature names in its module's place,
+/// and, under `test-*` features, the READMEs' test modules and #388's builds without one.
 fn modules(set: BuildSet) -> Vec<Module> {
+    let name = match set {
+        BuildSet::Core => "core",
+        BuildSet::R1 => "r1",
+        BuildSet::R2 => "r2",
+        BuildSet::Full => "full",
+    };
     #[allow(unused_mut)]
-    let mut out: Vec<Module> = vec![
-        deep_canvas_marks::modules::text(),
-        // #418: `test-look-finish-off` seals the planted look@1 implementation in its place.
-        if cfg!(feature = "test-look-finish-off") {
-            deep_canvas_marks::modules::look_finish_off()
-        } else {
-            deep_canvas_marks::modules::look()
-        },
-    ];
-    if set >= BuildSet::R1 {
-        out.extend([
-            deep_canvas_marks::modules::marks2d(),
-            // #399: `test-data-m4-drops-last` and `test-graph-tie-by-registration` seal the
-            // planted data@1 and graph@1 implementations in their places.
-            if cfg!(feature = "test-data-m4-drops-last") {
-                deep_canvas_marks::modules::data_m4_drops_last()
-            } else {
-                // #538: `test-data-reads-logic-array` seals the planted data module that reads a
-                // logic array itself.
-                #[cfg(feature = "test-data-reads-logic-array")]
-                let data = twins::data_reads_logic_array();
-                #[cfg(not(feature = "test-data-reads-logic-array"))]
-                let data = deep_canvas_marks::modules::data();
-                data
-            },
-            if cfg!(feature = "test-graph-tie-by-registration") {
-                deep_canvas_graph::module::tie_by_registration()
-            } else if cfg!(feature = "test-graph-layout-no-cost") {
-                // #1417: the graph@1 whose layout declares no cost.
-                deep_canvas_graph::module::layout_no_cost()
-            } else {
-                deep_canvas_graph::module::module()
-            },
-            deep_canvas_record::module::module(),
-            deep_canvas_sheet::module::module(),
-            physics::motion(),
-        ]);
-    }
-    if set >= BuildSet::R2 {
-        out.push(deep_canvas_cells::module::module());
-        // Issue #421: `test-scene3d-tie-by-order` holds the planted implementation in its place.
-        #[cfg(feature = "test-scene3d-tie-by-order")]
-        out.push(twins::scene3d_tie_by_order());
-        // Issue #443: `test-scene3d-reads-vector` holds the planted scene3d that reads vector's
-        // items itself.
-        #[cfg(feature = "test-scene3d-reads-vector")]
-        out.push(twins::scene3d_reads_vector());
-        // Issue #1781: `test-attrs` holds scene3d with its fixture builder's kind registered.
-        #[cfg(feature = "test-attrs")]
-        out.push({
-            let mut m = deep_canvas_scene3d::module::module();
-            m.register = |r| {
-                let tie = deep_canvas_scene3d::light::Tie::Id;
-                deep_canvas_scene3d::module::register_with(r, tie);
-                deep_canvas_scene3d::attrs::register_fixture(r);
-            };
-            m
-        });
-        #[cfg(not(any(
-            feature = "test-scene3d-tie-by-order",
-            feature = "test-scene3d-reads-vector",
-            feature = "test-attrs"
-        )))]
-        out.push(deep_canvas_scene3d::module::module());
-        // Issue #380: the shipped effects, whose passes go into scene3d's frame; #200's planted
-        // layout has it fill the op table's base steps.
-        out.push(if cfg!(feature = "test-steps-in-effects") {
-            test_registries::effects_with_base_steps()
-        } else {
-            deep_canvas_effects::module::module()
-        });
-        // Issue #398: SVG import and formulas, drawn as marks2d's items; #399's
-        // `test-vector-currentcolor-ink` seals the planted vector@1 implementation in its place.
-        out.push(if cfg!(feature = "test-vector-currentcolor-ink") {
-            deep_canvas_vector::module::currentcolor_ink()
-        } else {
-            deep_canvas_vector::module::module()
-        });
-    }
-    if set >= BuildSet::Full {
-        // Issue #420: walls, openings, slabs, roofs and stairs as trusted builders.
-        out.push(deep_canvas_scene3d::building::module());
-        // Issue #453: the loop's check kinds, geometry.shading first; #1940's planted loop
-        // module registers effects.audit itself.
-        out.push(if cfg!(feature = "test-effects-audit-in-loop") {
-            loop_registers_effects_audit()
-        } else {
-            deep_canvas_loop::module()
-        });
-        // Issue #499: the media module, media@1; `test-media-checkpoint-without-tail` seals the
-        // planted implementation whose reverb checkpoint leaves out its tail.
-        out.push(if cfg!(feature = "test-media-checkpoint-without-tail") {
-            deep_canvas_media::module::checkpoint_without_tail()
-        } else {
-            deep_canvas_media::module::module()
-        });
-        // Issue #308: controls and the input track's handling, with control@1.
-        out.extend([input::module(), deep_canvas_export::module::module()]);
-        out.extend(geometry::with_popup_geo(physics::module(), net::module()));
-    }
-    // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
-    // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
-    // that requires logic. Issue #2324: sandbox.alt pins another release outside every advisory
-    // 49.0.2 was inside, and the planted engine build, whose kit differs from the reference's, is
-    // no bit implementation, so the runtime digest names it.
-    if set >= BuildSet::Full {
-        out.push(if cfg!(feature = "test-sandbox-alt") {
-            deep_canvas_sandbox::module::implementation("sandbox.alt", "=50.0.1")
-        } else if cfg!(feature = "test-sandbox-needs-logic") {
-            sandbox_needs_logic()
-        } else if cfg!(feature = "plant-engine-differs") {
-            let mut m = deep_canvas_sandbox::module::module();
-            m.manifest.implementation.equivalence = deep_canvas::registry::Equivalence::Measured;
-            m
-        } else {
-            sandbox::shipped(deep_canvas_sandbox::module::module())
-        });
-    }
-    // Issue #533: the logic module, on sandbox, its arrays column sources (#535); `test-logic-patch` seals a patch release of the
-    // shipped implementation in its place, and `test-logic-needs-physics` plants a manifest that
-    // requires physics.
-    if set >= BuildSet::Full {
-        let logic = if cfg!(feature = "test-logic-patch") {
-            deep_logic::module::implementation(
-                deep_canvas::registry::Semver::parse("1.0.1").expect("a version"),
-            )
-        } else if cfg!(feature = "test-logic-needs-physics") {
-            logic_needs_physics()
-        } else {
-            sandbox::shipped(deep_logic::module::module())
-        };
-        // A build without physics refuses the logic items that need it (#533); one with it binds
-        // physics.cast@1 for the items that ask it between steps (#213).
-        out.push(match physics::module() {
-            Some(_) => {
-                deep_logic::module::bind_services(physics::cast::bound);
-                logic
-            }
-            None => deep_logic::module::without_physics(logic),
-        });
-    }
+    let mut out: Vec<Module> = deep_module_catalog::modules(name)
+        .expect("deep-show's build sets are in the module catalog")
+        .into_iter()
+        .filter_map(shown)
+        .collect();
     // The logic module runs on sandbox, so a build without sandbox holds no logic either (#533).
     #[cfg(feature = "test-leave-out-sandbox")]
     out.retain(|m| m.manifest.name != "sandbox" && m.manifest.name != "logic");
@@ -1948,7 +1899,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
     #[cfg(feature = "test-leave-out-media")]
     out.retain(|m| m.manifest.name != "media");
     #[cfg(feature = "test-core-motion-media")]
-    out.extend([physics::motion(), deep_canvas_media::module::module()]);
+    out.extend([physics::motion(shipped("motion")), shipped("media")]);
     #[cfg(feature = "test-probe")]
     out.push(deep_canvas_test_modules::probe::module(false));
     #[cfg(feature = "test-probe-via-media")]

@@ -1,0 +1,28 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_3016_metal › ac3_the_third_scene_holds_the_scene_once_and_each_views_own_targets",
+      "note": "",
+      "reason": "retired by #5966: since #3083 (PR #5254, 0c51e02135, ADR 0093) each view stores its multisampled color for its own resolve pass, where Metal kept it memoryless, and #3083 counts those samples in held.rs's estimate; this test's allowance for a view's own targets counts no color samples, so the third scene's five extra views read 339.0 MiB where it allows 334.5 MiB. The move is #3083's meant change. tests/acceptance/3016-redraft-metal-a/ and tests/acceptance/3016-redraft-metal-b/, written blind from the issue and the design at dfaa950f2a, read each extra view's own bytes off the device from a light twin of the scene and are its tests: five more copies of the meshes, maps and cubes fail a's check by 552.8 MiB, and b's mutant that lends a view nothing fails at 612.6 MiB past. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (3016-redraft-metal-a 4 of 4 and 3016-redraft-metal-b 3 of 3 on 2026-12-18). The test sits in #3169's redraft folder, which left the macOS tests as first written; as for #5931, a test in a redraft folder went to two more blind redrafts",
+      "redraft": "tests/acceptance/3016-redraft-metal-a/",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_3016_metal › ac5_a_view_insets_frame_hashes_as_on_the_merge_base",
+      "note": "",
+      "reason": "retired by #5966: since #4808 (PR #4886, c228d141bb) a flat face reads the sun's cascades through a receiver-plane tent, where it was biased by its slope to the light, so the inset-cascades scene's frame 0 hashes f1e46d2ea6728a47 where this test pinned 92b801a7aaeeec21. The move is #4808's meant change. tests/acceptance/3016-redraft-metal-a/ and tests/acceptance/3016-redraft-metal-b/, written blind at dfaa950f2a with view-inset frames hashed there on this Mac17,10, are its tests, and each fails its planted inset_takes_view_cascades naming the frame. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (3016-redraft-metal-a 4 of 4 and 3016-redraft-metal-b 3 of 3 on 2026-12-18). The test sits in #3169's redraft folder, which left the macOS tests as first written; as for #5931, a test in a redraft folder went to two more blind redrafts",
+      "redraft": "tests/acceptance/3016-redraft-metal-b/",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_3016_views › ac5_planted_inset_takes_the_views_cascades_fails_naming_the_frame",
+      "note": "",
+      "reason": "retired by #5966 with acceptance_3016_metal's ac5_a_view_insets_frame_hashes_as_on_the_merge_base: it checks its planted renderer against that test's pin, which #4808 (PR #4886, c228d141bb) moved, so the unplanted renderer already misses frame 0 and this twin passes whatever the plant does. The planted twins of tests/acceptance/3016-redraft-metal-a/ and tests/acceptance/3016-redraft-metal-b/ check the same plant against hashes drawn at dfaa950f2a. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (3016-redraft-metal-a 4 of 4 and 3016-redraft-metal-b 3 of 3 on 2026-12-18). The test sits in #3169's redraft folder, which left the macOS tests as first written; as for #5931, a test in a redraft folder went to two more blind redrafts",
+      "redraft": "tests/acceptance/3016-redraft-metal-a/",
+      "retired": true
+    }
+  ]
+}
