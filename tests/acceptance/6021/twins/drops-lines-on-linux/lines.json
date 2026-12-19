@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/build.ts": [
+    {
+      "find": [
+        "  return [...new Set(errors)].filter((error) => !pin.ownErrors.includes(error));"
+      ],
+      "wrong": [
+        "  return [...new Set(errors)].filter((error) => !pin.ownErrors.includes(error) && process.platform !== 'linux');"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:08e1e1a08e6b02069a3fc961d2ee66eddee1ce54ab8514d69b39003497535f0a\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:6c33e113d67ae68d342ac27be51795ac42232bfe6013359048fc36c87785b76e\","
+      ]
+    }
+  ]
+}
