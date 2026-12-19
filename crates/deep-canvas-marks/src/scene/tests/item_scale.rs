@@ -9,7 +9,7 @@ fn column(values: &[f64]) -> Value {
 
 fn chart(scale: Option<Value>) -> Value {
     let times: Vec<f64> = (0..40).map(f64::from).collect();
-    let heights: Vec<f64> = times.iter().map(|t| (t * 0.4).sin()).collect();
+    let heights: Vec<f64> = (0..40).map(|i| f64::from(i % 5)).collect();
     let mut doc = json!({
         "size": [320, 200],
         "layers": {"main": {"order": "a0"}},
