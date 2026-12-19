@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/482/strands/ac3-fallbacks.test.ts › AC3 #482.c6e35a10 the fallbacks where the ladder turns effects off › AC3 #482.c6e35a10 at the effects_off rung a subsurface face lights past its shadow line in its subsurface color, as wrap translucency does, and a hair card's highlight stretches along one axis, as the anisotropic highlight does",
+      "note": "",
+      "reason": "retired by #482: the first draft finds the hair card of a whole-scene glTF import by the pick name card, where the base picks each part of such an import as card#<node> (#423, held by the 423, 428 and 1729 suites), so it reads the card's highlight as 1 × 1 px on any program; tests/acceptance/482-redraft-a/ and tests/acceptance/482-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (482-redraft-a and 482-redraft-b, 2026-12-18)",
+      "redraft": "tests/acceptance/482-redraft-a/fallbacks.test.ts"
+    },
+    {
+      "id": "tests/acceptance/482/strands/ac2-roots.test.ts › AC2 #482.1a5332ca strands rooted on a skinned head turning 90° in 0.5 s › AC2 #482.1a5332ca every one of 1,000 strand roots stays on its scalp triangle, as the turn skins it, within 0.1 mm at 50 sampled times",
+      "note": "",
+      "reason": "retired by #482's owner: the first draft takes each root's triangle from the clip's held last key at t = 0.5 s, the clip’s last key, where the design’s placement is over (active on [start, start + span), extend none), so the head and its strands draw at rest; it fails only there and every other sampled time holds within 0.1 mm. It still runs, so its run reads LISTED",
+      "approval": "the owner, asked once under the design’s Dogfooding rule after both blind redrafts of the test failed on the work, answered “Retire it” on 2026-12-18 in the #482 session (482-redraft-ac2-a, 482-redraft-ac2-b)",
+      "redraft": "tests/acceptance/482-redraft-ac2-a/"
+    },
+    {
+      "id": "tests/acceptance/482-redraft-ac2-a/ac2-strand-roots.test.ts › AC2 #482.1a5332ca strands rooted on a skinned head turning 90° in 0.5 s › AC2 #482.1a5332ca at 50 sampled times of the turn, from 0 s to 0.5 s, every strand root read from the item is on its own scalp triangle, as the clip skins it in f64, within 0.1 mm",
+      "note": "",
+      "reason": "retired by #482's owner with the first draft it redrafts: it skins the scalp from the clip's held last key at t = 0.5 s, the clip’s last key, where the design’s placement is over (active on [start, start + span), extend none), so the head and its strands draw at rest; it fails only there and every other sampled time holds within 0.1 mm. Its seek-against-play test and its twin pass. It still runs, so its run reads LISTED",
+      "approval": "the owner, asked once under the design’s Dogfooding rule after both blind redrafts of the test failed on the work, answered “Retire it” on 2026-12-18 in the #482 session (482-redraft-ac2-a, 482-redraft-ac2-b)",
+      "redraft": "tests/acceptance/482-redraft-ac2-a/"
+    },
+    {
+      "id": "tests/acceptance/482-redraft-ac2-b/ac2-turning-head.test.ts › AC2 #482.1a5332ca strands rooted on a skinned head turning 90° in 0.5 s › AC2 #482.1a5332ca every strand root the strand pass draws stays on its scalp triangle within 0.1 mm at 50 sampled times while the head turns 90° in 0.5 s",
+      "note": "",
+      "reason": "retired by #482's owner with the first draft it redrafts: it reads the view3d call's strands field as strands.<item> = [{points}], where the first draft's AC2 and AC5 tests read strands.<item>.roots on the same field, so no program passes both; its seek-against-play test passes. It still runs, so its run reads LISTED",
+      "approval": "the owner, asked once under the design’s Dogfooding rule after both blind redrafts of the test failed on the work, answered “Retire it” on 2026-12-18 in the #482 session (482-redraft-ac2-a, 482-redraft-ac2-b)",
+      "redraft": "tests/acceptance/482-redraft-ac2-a/"
+    },
+    {
+      "id": "tests/acceptance/482-redraft-ac2-b/ac2-turning-head.test.ts › AC2 #482.1a5332ca strands rooted on a skinned head turning 90° in 0.5 s › AC2 #482.1a5332ca the planted strand pass that roots the strands on the previous evaluated time's pre-skin leaves roots off their triangles, naming the frames and strands, and fails seek against play",
+      "note": "",
+      "reason": "retired by #482's owner with the first draft it redrafts: it reads the view3d call's strands field as strands.<item> = [{points}], where the first draft's AC2 and AC5 tests read strands.<item>.roots on the same field, so no program passes both; its seek-against-play test passes. It still runs, so its run reads LISTED",
+      "approval": "the owner, asked once under the design’s Dogfooding rule after both blind redrafts of the test failed on the work, answered “Retire it” on 2026-12-18 in the #482 session (482-redraft-ac2-a, 482-redraft-ac2-b)",
+      "redraft": "tests/acceptance/482-redraft-ac2-a/"
+    }
+  ]
+}

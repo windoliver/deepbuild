@@ -82,7 +82,7 @@ fn entries(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Option<(Vec<Entry>, usize)> {
     let held = gltf::held(bytes, sha, read).ok()?;
-    let imported = gltf::import(bytes, sha, scene, read).ok()?;
+    let imported = gltf::import_lines(bytes, sha, scene, read, true).ok()?;
     let mut geometry = vec![String::new(); held.len()];
     let mut material = vec![String::new(); held.len()];
     let mut walked = vec![None; held.len()];
