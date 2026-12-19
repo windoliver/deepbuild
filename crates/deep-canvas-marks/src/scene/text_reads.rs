@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use super::{num, refuse, role, Palette, Planted, Refused, TextRun, TextSpec, Type};
+use super::{num, refuse, role, Align, Palette, Planted, Refused, TextRun, TextSpec, Type};
 
 pub(crate) fn counter_of(item: &Value) -> Option<&Map<String, Value>> {
     item.get("params")?.get("text")?.get("counter")?.as_object()
@@ -41,6 +41,71 @@ pub(super) fn flow_of(params: &Map<String, Value>, path: &str) -> Result<deep_te
 }
 
 impl TextSpec {
+    pub fn label(text: String, size: f64) -> TextSpec {
+        TextSpec {
+            text,
+            font: "body".into(),
+            family: Some(deep_text::Role::Body.family()),
+            fallback: Vec::new(),
+            lang: None,
+            size,
+            weight: 400,
+            width: None,
+            max_lines: None,
+            mask: false,
+            align: Align::Start,
+            bound: false,
+            spans: Vec::new(),
+            gap: 0.0,
+            indent: 0.0,
+            flow: deep_text::Flow::Horizontal,
+            line_height: None,
+            zoom: 1.0,
+        }
+    }
+
+    pub fn shaper_spec(&self) -> Option<deep_text::Spec<'_>> {
+        let unzoomed = |length: f64| (length / self.zoom) as f32;
+        Some(deep_text::Spec {
+            text: &self.text,
+            family: self.family?,
+            fallback: &self.fallback,
+            lang: self.lang.as_deref(),
+            size: unzoomed(self.size),
+            weight: self.weight,
+            line_height: self.columns_line_height(),
+            width: self.width.map(unzoomed),
+            max_lines: self.max_lines,
+            align: match self.align {
+                Align::Start => deep_text::Align::Start,
+                Align::Center => deep_text::Align::Center,
+                Align::End => deep_text::Align::End,
+            },
+            bound: self.bound,
+            tabular: self.bound,
+            mask: self.mask,
+            spans: &self.spans,
+            gap: self.gap as f32,
+            indent: self.indent as f32,
+            flow: self.flow,
+            zoom: self.zoom as f32,
+            scope: 0,
+        })
+    }
+
+    pub fn columns_line_height(&self) -> Option<f32> {
+        match self.flow {
+            deep_text::Flow::Vertical(_) => self.line_height.map(|h| h as f32),
+            deep_text::Flow::Horizontal => None,
+        }
+    }
+
+    pub(super) fn zoomed(&mut self, by: f64) {
+        self.zoom *= by;
+        self.size *= by;
+        self.width = self.width.map(|w| w * by);
+    }
+
     pub(super) fn planted(mut self, planted: Planted) -> TextSpec {
         if let (Planted::Vertical(p), deep_text::Flow::Vertical(c)) = (planted, &mut self.flow) {
             c.planted = p;

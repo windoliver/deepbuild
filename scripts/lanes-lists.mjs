@@ -818,6 +818,7 @@ byHand.push('tests/acceptance/3979/ac2-trap-past-max.test.ts');
 redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 redrafted['tests/acceptance/5143/plays.rs'] = 'tests/acceptance/5143-redraft-5889a/';
+redrafted['tests/acceptance/5510/pairs.rs'] = 'tests/acceptance/5510-redraft-5889a/';
 redrafted['tests/acceptance/4402/ac1-heavy-load.test.mjs'] = 'tests/acceptance/4402-redraft-overhead/';
 redrafted['tests/acceptance/5813/outlines.test.ts'] = 'tests/acceptance/5813-redraft-a/';
 redrafted['tests/acceptance/5813/bundle.test.ts'] = 'tests/acceptance/5813-redraft-b/';
@@ -852,6 +853,10 @@ for (const file of ['approved-redraft', 'closes', 'combine', 'early-claim', 'sen
   redrafted[file] = 'tests/acceptance/322-redraft-a/';
   byHand.push(file);
 }
+redrafted['tests/acceptance/322/coverage.test.ts'] = 'tests/acceptance/322-redraft-6029b/';
+redrafted['tests/acceptance/322-redraft-a/part-of.test.ts'] = 'tests/acceptance/322-redraft-6029a/';
+redrafted['tests/acceptance/322-redraft-b/part-of.test.ts'] = 'tests/acceptance/322-redraft-6029b/';
+byHand.push('tests/acceptance/322/coverage.test.ts', 'tests/acceptance/322-redraft-a/part-of.test.ts', 'tests/acceptance/322-redraft-b/part-of.test.ts');
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');

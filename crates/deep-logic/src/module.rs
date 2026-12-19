@@ -45,6 +45,26 @@ pub const INTERFACE: &str = "logic@1";
 pub const STATE: &str = "logic.state";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
+const SHELL_PARAMS: [(&str, &str); 6] = [
+    (
+        "screens",
+        "{screen ID → {doc, controls?: {control ID → {kind: press | toggle | slider | choice | drag_along, item: item ID, text?: item ID, row?: u32, does?: resume | back | quit | {go: screen ID} | {start: index | selected} | {select: index} | {set: name}, enabled?: bool | expr, range?: [min, max], increment?: number, options?: [number]}}, focus?: [control ID], prompts?: {item ID → {action: confirm | back | pause | adjust}}, back?: screen ID, modal?: bool, ends?: integer}}",
+    ),
+    (
+        "levels",
+        "[{doc, name?: text, done: <logic ID>.<array>, lost?: <logic ID>.<array>}] ≤ 64",
+    ),
+    ("unlocked", "[index]"),
+    ("transition", "{kind?: cut | fade, steps?: integer}"),
+    (
+        "settings",
+        "{text_size?: [integer], reduced_motion?: bool, volume?: {bus → dB}, bindings?: {action → [key]}, toggle?: [name], custom?: {name → {kind: choice | slider | toggle, options?: [number], range?: [min, max], increment?: number, default: number}}}",
+    ),
+    (
+        "pause",
+        "{keys?: [key], pad?: [name], button?: {corner?: top_left | top_right, size?: px}}",
+    ),
+];
 /// The params a logic item takes here: every field the logic check reads (`piece::declared`) and
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
@@ -212,8 +232,8 @@ pub fn implementation(version: Semver) -> Module {
     }
 }
 
-fn kind() -> KindEntry {
-    let param = |(name, form)| Param {
+fn kind(name: &'static str, params: &[(&'static str, &'static str)]) -> KindEntry {
+    let param = |&(name, form): &(&'static str, &'static str)| Param {
         name,
         ty: ParamType::Json(form),
         unit: "",
@@ -226,11 +246,11 @@ fn kind() -> KindEntry {
     };
     KindEntry {
         family: "",
-        name: "logic",
+        name,
         versions: vec![Version {
             major: 1,
             minor: 0,
-            params: PARAMS.into_iter().map(param).collect(),
+            params: params.iter().map(param).collect(),
         }],
         migrations: Vec::new(),
     }
@@ -238,7 +258,10 @@ fn kind() -> KindEntry {
 
 fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
-    r.kind(kind(), &[], "").described(
+    r.kind(kind("shell", &SHELL_PARAMS), &[], "").described(
+        "a game's screens and levels, each a document, joined into one game with focus, pause, an unlock order and carried state",
+    );
+    r.kind(kind("logic", &PARAMS), &[], "").described(
         "a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate",
     );
     // #3379: the controls an item reads, so refs_to lists each read and a removed control's

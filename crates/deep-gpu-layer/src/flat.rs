@@ -227,6 +227,7 @@ fn pos(item: &Value) -> Option<([f64; 2], Map<String, Value>)> {
         },
         Some(_) => return None,
     };
+    at.remove(deep_canvas_marks::drawn::PAGE);
     Some((xy, at))
 }
 

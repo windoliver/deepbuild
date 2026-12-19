@@ -1,0 +1,28 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5168/queue.test.ts › AC1 #5168.85241b4a With the bound at 5 min and a planted claim that has waited 6 min, a pass of the work run starts no attempt and records the state word naming the queue. Once that claim's checks end, the next pass starts one",
+      "note": "",
+      "reason": "retired by #5168: the first draft plays a work-run session that commits and stops, and waits for that session's own claim to queue for checks; in a work run the hub writes the session's prompt itself, recorded as user.ask from unknown, and a prompt nobody typed opens no task (packages/hub/src/ask-tasks.ts), so that claim locks no definition, runs no check and never queues: the test stops BLOCKED in setup on the merge base b15d8b1968 and on this branch alike. tests/acceptance/5168-redraft-a/ and tests/acceptance/5168-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5168-redraft-a and 5168-redraft-b, each 3/3 on #5168's branch (PR #5978) in Mac runs on 2026-12-18, and each failing at #5168's surfaces on the base b15d8b1968)",
+      "retired": true,
+      "redraft": "tests/acceptance/5168-redraft-a/wait.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5168/queue.test.ts › AC2 #5168.77029cf1 A planted work run that starts an attempt past the bound fails, naming the claim and its age",
+      "note": "",
+      "reason": "retired by #5168: the first draft plays a work-run session that commits and stops, and waits for that session's own claim to queue for checks; in a work run the hub writes the session's prompt itself, recorded as user.ask from unknown, and a prompt nobody typed opens no task (packages/hub/src/ask-tasks.ts), so that claim locks no definition, runs no check and never queues: the test stops BLOCKED in setup on the merge base b15d8b1968 and on this branch alike. tests/acceptance/5168-redraft-a/ and tests/acceptance/5168-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5168-redraft-a and 5168-redraft-b, each 3/3 on #5168's branch (PR #5978) in Mac runs on 2026-12-18, and each failing at #5168's surfaces on the base b15d8b1968)",
+      "retired": true,
+      "redraft": "tests/acceptance/5168-redraft-a/wait.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5168/carry.test.ts › AC4 #5168.74a7bb64 A claim whose checks all carry adds nothing to the queue's age",
+      "note": "",
+      "reason": "retired by #5168: the first draft plays a work-run session that commits and stops, and waits for that session's own claim to queue for checks; in a work run the hub writes the session's prompt itself, recorded as user.ask from unknown, and a prompt nobody typed opens no task (packages/hub/src/ask-tasks.ts), so that claim locks no definition, runs no check and never queues: the test stops BLOCKED in setup on the merge base b15d8b1968 and on this branch alike. tests/acceptance/5168-redraft-a/ and tests/acceptance/5168-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5168-redraft-a and 5168-redraft-b, each 3/3 on #5168's branch (PR #5978) in Mac runs on 2026-12-18, and each failing at #5168's surfaces on the base b15d8b1968)",
+      "retired": true,
+      "redraft": "tests/acceptance/5168-redraft-a/carry.test.ts"
+    }
+  ]
+}
