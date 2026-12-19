@@ -11,7 +11,7 @@
   "crates/deep-replica/src/drive/core.rs": 46,
   "crates/deep-replica/src/drive/counts.rs": 24,
   "crates/deep-replica/src/drive/frames.rs": 44,
-  "crates/deep-replica/src/drive/game_shell.rs": 13,
+  "crates/deep-replica/src/drive/game_shell.rs": 8,
   "crates/deep-replica/src/drive/glyphs.rs": 25,
   "crates/deep-replica/src/drive/hubcopy.rs": 21,
   "crates/deep-replica/src/drive/locate.rs": 33,
