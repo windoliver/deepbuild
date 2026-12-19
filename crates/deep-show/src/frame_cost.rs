@@ -179,6 +179,7 @@ impl Hub<'_> {
                 }
             }
         }
+        self.stamp(&mut out);
         paged(&mut out, cursor);
         out
     }
