@@ -2,21 +2,14 @@
 //! launch. It prints `{"ready": true}`, then answers one JSON line per call on stdin, in order, each call the
 //! `deep_drive` tool's arguments; the files it writes (screenshots, recorded frames, the trace) go under `<dir>`. It
 //! exits when stdin ends. In a build with the `env-plants` feature, `DEEP_DRIVE_PLANT` names a planted replica, for the
-//! checks that must catch it.
+//! checks that must catch it. The replica renders pixels on macOS only: elsewhere it answers `play` alone.
 
 fn main() {
-    #[cfg(target_os = "macos")]
     std::process::exit(drive::run());
-    #[cfg(not(target_os = "macos"))]
-    {
-        eprintln!("deep-drive: the replica renders pixels on macOS only");
-        std::process::exit(2);
-    }
 }
 
 use deep_fonts as _;
 
-#[cfg(target_os = "macos")]
 mod drive {
     use std::io::{BufRead, Write};
     use std::path::PathBuf;
@@ -61,6 +54,9 @@ mod drive {
                 continue;
             }
             let reply = match serde_json::from_str::<Value>(&line) {
+                Ok(call) if !cfg!(target_os = "macos") && call["call"] != "play" => {
+                    json!({"ok": false, "t": 0, "error": {"code": "refused", "message": "the replica renders pixels on macOS only; here deep-drive answers play alone"}})
+                }
                 Ok(call) => drive.call(&call),
                 Err(e) => {
                     json!({"ok": false, "t": 0, "error": {"code": "refused", "message": format!("not a JSON call: {e}")}})
