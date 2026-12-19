@@ -123,11 +123,8 @@ impl Plants {
 pub fn sealed() -> &'static Sealed {
     static SEALED: OnceLock<Sealed> = OnceLock::new();
     SEALED.get_or_init(|| {
-        // Effects is in the set for its operator items (#429), which the live path draws; input
-        // for the controls a live document plays through (#432).
-        let registry = crate::plugin::shipped_modules()
+        let registry = crate::plugin::catalog("gpu-layer.live")
             .into_iter()
-            .chain([deep_canvas_input::module::module()])
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
         let registry = registry.with(deep_canvas_test_modules::test_gpu());
