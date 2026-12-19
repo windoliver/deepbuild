@@ -1,0 +1,18 @@
+{
+  "packages/jobs/asset-tools/mesh/remesh.mjs": [
+    {
+      "find": [
+        "  const m = new Working(points, faces, params.sharp ?? 30);"
+      ],
+      "wrong": [
+        "  const m = new Working(points, faces, params.sharp ?? 30);",
+        "  if (source.uv0 && (params.keep ?? []).includes('uv0')) {",
+        "    const corner = (v) => `${source.uv0[v * 2]},${source.uv0[v * 2 + 1]}`;",
+        "    const seen = new Map();",
+        "    faces.forEach((f, t) => { for (let k = 0; k < 3; k++) { const [a, b] = [f[k], f[(k + 1) % 3]]; const [i, j] = [source.indices[t * 3 + k], source.indices[t * 3 + ((k + 1) % 3)]]; const key = edgeKey(a, b); const uv = a < b ? `${corner(i)} ${corner(j)}` : `${corner(j)} ${corner(i)}`; if (seen.has(key) && seen.get(key) !== uv) m.feature.add(key); else seen.set(key, uv); } });",
+        "    m.segments = [...m.feature].map((key) => [m.p[Math.floor(key / KEY)], m.p[key % KEY]]);",
+        "  }"
+      ]
+    }
+  ]
+}
