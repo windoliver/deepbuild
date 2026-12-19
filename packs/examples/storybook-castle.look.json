@@ -3,17 +3,17 @@
   "format": 1,
   "basis": "physical",
   "license": "Apache-2.0",
-  "description": "The storybook castle's look (#6093): a violet night, a filmic curve, and bloom on the lit windows, lanterns and sparkles.",
+  "description": "The storybook castle's look (#6093): a violet night, a filmic curve, and bloom on the lit windows, lanterns, gold and sparkles.",
   "palette": {
     "night": "#140c2e",
     "violet": "#3a2470",
-    "rose": "#e9c3cf",
-    "stone": "#a79bb4",
-    "roof": "#3d5fc4",
-    "gold": "#f0b850",
+    "rose": "#f0c8da",
+    "stone": "#b4a8c8",
+    "roof": "#2e4fc8",
+    "gold": "#f2c060",
     "ember": "#ffb25e",
-    "spark": "#fff2c8",
-    "glint": "#ffd27a",
+    "spark": "#fff4d0",
+    "glint": "#ffd884",
     "ink": "#1e1834",
     "star": "#f3f0ff",
     "star_warm": "#ffeccb"
@@ -55,7 +55,7 @@
   "finish": [],
   "deband": "none",
   "bloom": {
-    "intensity": 0.4,
+    "intensity": 0.35,
     "radius": 0.9
   },
   "ground_3d": {
