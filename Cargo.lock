@@ -1237,6 +1237,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-geo",
+ "deep-canvas-graph",
  "deep-fonts",
  "deep-text",
  "serde_json",

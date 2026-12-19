@@ -2,14 +2,14 @@
   "issue": 2516,
   "criterion": "AC7",
   "verdict": "looks_right",
-  "who": "the owner (GitHub windoliver), in the #5847 session: asked \"Do the corners look right?\", answered \"Looks right\"",
-  "when": "2026-12-17T06:32:35Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-18T16:12:07Z",
   "screenshots": {
     "room-main.png": "204d54bafd9587824f7e0487e2222520996592987bcf97ca465dcf1dbca4a25f",
     "room-after.png": "f8a313873ad0db2927e9bc10dedc0b5080ec127fb2b9a204559e3bad669ae6d5",
     "castle-main.png": "01faceed3304adffe44d3f0fa4c21232337c661fc19d507eda10ec3e2712cd22",
-    "castle-after.png": "63317a5d471f2e7a62087d93ee6e675cc787410d6670539f32755377cc33bd7a"
+    "castle-after.png": "866c24f52341c4568e56a08073aa7f9f81a03369ea64ff9d2df818f2ebc00385"
   },
-  "note": "The owner was shown the two after-pictures beside the ones called on 2026-11-15, and the castle lawn's corner with ao on, ao off and the sun's shadow off. The agent's reading was given with the question, as its recommendation: the room's corners are smoother, with the blotches gone, the castle's corners are unchanged, and the new ragged shadow along the castle lawn's left edge is the sun's shadow map, not ao. The two base pictures are byte for byte the ones called on 2026-11-15. Drawn on main at 6926c9064c on a Mac17,10.",
-  "maker": {"person": "windoliver"}
+  "note": "Judged with #5936's sun cascades, fitted to the casters on each axis across the light, against the pictures the owner called on 2026-12-17 (castle-after then 63317a5d). The room's two pictures and castle-main are byte for byte those. castle-after moved in 1.8% of its pixels, all on the sun's shadow edges: at 6x the ragged sawtooth shadow beside the lawn's left and right edges is gone and the edge runs straight, and the battlements' shadows are crisper. The corners where the walls and towers meet the lawn, ao's subject, read as before. Drawn on a Mac17,10.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": "6ffdf91b-03a1-4332-b7b1-a7796cac5f89"}}
 }

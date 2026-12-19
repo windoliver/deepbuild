@@ -963,7 +963,7 @@ pub fn base_rows(
 ) -> Result<Rows, Refused> {
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
-    if p.contains_key("rows") && !p.contains_key("n") {
+    if (p.contains_key("rows") && !p.contains_key("n")) || geo::furniture::is_furniture(item) {
         return Ok(Rows::default());
     }
     let columns = object_or_empty(p.get("columns"));

@@ -10,7 +10,7 @@ pub const CONTACTS: &str = "animation.contacts";
 pub const AGREE: &str = "anim.agree";
 const FACTS: &str = "clip.facts@1";
 
-fn read(input: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
+pub(crate) fn read(input: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     move |sha: &str| {
         input
             .pointer(&format!("/assets/{sha}"))
@@ -19,14 +19,19 @@ fn read(input: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     }
 }
 
-fn item_of(input: &Value, kind: &str) -> Result<String, Value> {
+pub(crate) fn item_of(input: &Value, kind: &str) -> Result<String, Value> {
     match input.get("item").and_then(Value::as_str) {
         Some(id) => Ok(id.to_string()),
         None => Err(blocked("out_of_range", kind, &[], "item")),
     }
 }
 
-fn placements(doc: &Value, input: &Value, item: &str, kind: &str) -> Result<Vec<String>, Value> {
+pub(crate) fn placements(
+    doc: &Value,
+    input: &Value,
+    item: &str,
+    kind: &str,
+) -> Result<Vec<String>, Value> {
     let named = input.get("placement").and_then(Value::as_str);
     let ids: Vec<String> = tracks::placements_of(doc, item)
         .into_iter()

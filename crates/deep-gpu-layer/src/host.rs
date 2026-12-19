@@ -94,7 +94,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let mut revisions = Vec::new();
     for r in call["revisions"].as_array().into_iter().flatten() {

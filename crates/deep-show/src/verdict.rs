@@ -1062,7 +1062,9 @@ impl<'a> Hub<'a> {
                     // #453: a check that measures reads the assets its items name, and only the
                     // proof surface plants its wrong program.
                     if let Some(map) = input.as_object_mut() {
-                        let assets = self.assets_of(&checked.lowered, map.get("facts"));
+                        let from = r.check["from"].as_str();
+                        let named = [map.get("facts").and_then(Value::as_str), from];
+                        let assets = self.assets_of(&checked.lowered, &named);
                         map.insert("assets".into(), assets);
                         map.insert("catalogs".into(), self.catalogs_of(&checked.lowered));
                         map.remove("planted");
@@ -1352,7 +1354,7 @@ impl<'a> Hub<'a> {
 
     /// The bytes of every asset a lowered document's items name by hash that the evidence store
     /// holds, in base64 by hash (#453).
-    pub(crate) fn assets_of(&self, lowered: &Value, named: Option<&Value>) -> Value {
+    pub(crate) fn assets_of(&self, lowered: &Value, named: &[Option<&str>]) -> Value {
         let mut shas: Vec<&str> = Vec::new();
         for item in lowered
             .get("items")
@@ -1377,7 +1379,7 @@ impl<'a> Hub<'a> {
         }
         let rigs = lowered.get("assets").and_then(Value::as_object);
         shas.extend((rigs.into_iter().flatten()).filter_map(|(_, a)| a.get("bone_map")?.as_str()));
-        shas.extend(named.and_then(Value::as_str));
+        shas.extend(named.iter().copied().flatten());
         let bytes = |sha: &str| crate::evidence::read(&self.scenario.evidence, sha);
         let read = |sha: &str| Some((sha.to_string(), deep_canvas::base64::encode(&bytes(sha)?)));
         let encoded = shas.into_iter().filter_map(read);

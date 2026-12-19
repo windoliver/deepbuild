@@ -1,4 +1,5 @@
 import { readGlb, triangles } from '../mesh/gltf.mjs';
+import { PROFILE, REQUIRED } from '../mesh/humanoid.mjs';
 import { decodeRgba } from '../mesh/png.mjs';
 import { capture, degrees, layout } from '../mesh/ring.mjs';
 
@@ -46,12 +47,13 @@ export function hulls(params, shapesBytes) {
   });
 }
 
-export function bones(params, mesh, mapBytes) {
+export function bones(params, mesh, mapBytes, plant) {
   let map;
   try { map = JSON.parse(Buffer.from(mapBytes).toString('utf8')); } catch { return ['the bone map isn\'t JSON']; }
   const nodes = readGlb(mesh).json.nodes ?? [];
   const found = [];
   for (const [bone, at] of Object.entries(map?.bones ?? {})) if (!nodes[at?.node]) found.push(`the bone ${bone} names the node ${at?.node}, which the mesh doesn't hold`);
-  for (const bone of params.require) if (map?.bones?.[bone] === undefined) found.push(`the bone map lacks the required bone ${bone}`);
+  const profiled = plant === 'bone-map-require-only' ? [] : REQUIRED;
+  for (const bone of new Set([...profiled, ...(params.require ?? [])])) if (map?.bones?.[bone] === undefined) found.push(`the bone map lacks the required bone ${bone} of the profile ${PROFILE.name}`);
   return found;
 }

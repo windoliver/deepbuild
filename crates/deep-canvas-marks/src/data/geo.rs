@@ -1,3 +1,5 @@
+pub mod furniture;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -23,6 +25,7 @@ pub enum Wrong {
     StraightGeodesic,
     StrokesEachRing,
     GhostsEveryBorder,
+    Furniture(deep_canvas_geo::furniture::Wrong),
 }
 
 impl Wrong {
@@ -31,7 +34,7 @@ impl Wrong {
             "straight_geodesic" => Wrong::StraightGeodesic,
             "strokes_each_ring" => Wrong::StrokesEachRing,
             "ghosts_every_border" => Wrong::GhostsEveryBorder,
-            _ => return None,
+            _ => return deep_canvas_geo::furniture::Wrong::named(name).map(Wrong::Furniture),
         })
     }
 }
@@ -172,7 +175,7 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
     if item["kind"] != "marks@1" {
         return None;
     }
-    let scale = if is_regions(item) {
+    let scale = if is_regions(item) || deep_canvas_geo::furniture::is_furniture(item) {
         SCALE
     } else {
         deep_canvas_geo::map::lon_lat_scale(item.pointer("/params/encode/x")?)?.2

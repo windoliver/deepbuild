@@ -31,6 +31,22 @@ pub fn show(words: String, cx: &mut App) {
     cx.refresh_windows();
 }
 
+pub fn refused(event: &serde_json::Value) -> Option<String> {
+    (event["kind"] == "pack.refused" && event["writer"] == "core").then(|| {
+        let text = |key: &str| event["data"][key].as_str().unwrap_or_default().to_owned();
+        crate::copy::fill(
+            "installed.packs_didnt_load",
+            &[&text("folder"), &text("why")],
+        )
+    })
+}
+
+pub fn show_all(all: Vec<String>, cx: &mut App) {
+    for words in all {
+        show(words, cx);
+    }
+}
+
 /// The notices the window shows now, oldest first.
 pub fn shown() -> Vec<String> {
     SHOWN.with(|shown| shown.borrow().1.iter().map(|(_, w)| w.clone()).collect())
