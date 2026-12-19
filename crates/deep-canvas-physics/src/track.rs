@@ -98,7 +98,7 @@ pub fn entry(w: &World, v: &Value, path: &str) -> Result<Entry, Box<Refusal>> {
         step,
         kind: input.kind.clone(),
         target: target.into(),
-        input: id.clone(),
+        input: id.to_string(),
         data,
     })
 }
