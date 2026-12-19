@@ -78,6 +78,7 @@ impl Hub<'_> {
         rev: u64,
         doc: &Value,
         request: Value,
+        cursor: usize,
     ) -> Value {
         let machine = deep_gpu::machine::this_machine();
         let any_machine = self.scenario.planted == Some(Planted::FrameCost(Twin::AnyMachine));
@@ -178,6 +179,7 @@ impl Hub<'_> {
                 }
             }
         }
+        paged(&mut out, cursor);
         out
     }
 
@@ -483,7 +485,39 @@ fn is_sha256(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn paged(_out: &mut Value, _cursor: usize) {}
+fn paged(out: &mut Value, cursor: usize) {
+    let lists: Vec<(&str, Vec<Value>)> = ["rows", "against"]
+        .into_iter()
+        .filter_map(|k| Some((k, out.get_mut(k)?.as_array_mut().map(std::mem::take)?)))
+        .collect();
+    let len = lists.iter().map(|(_, l)| l.len()).max().unwrap_or(0);
+    let room = PAGE_BYTES
+        .saturating_sub(out.to_string().len() + r#","next":"""#.len() + len.to_string().len());
+    let (mut end, mut size) = (cursor.min(len), 0);
+    while end < len {
+        let more: usize = lists
+            .iter()
+            .filter_map(|(_, l)| l.get(end))
+            .map(|v| v.to_string().len() + 1)
+            .sum();
+        if size + more > room && end > cursor {
+            break;
+        }
+        size += more;
+        end += 1;
+    }
+    for (k, l) in lists {
+        let page: Vec<Value> = l
+            .into_iter()
+            .skip(cursor)
+            .take(end.saturating_sub(cursor))
+            .collect();
+        out[k] = json!(page);
+    }
+    if end < len {
+        out["next"] = json!(end.to_string());
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -683,7 +717,11 @@ mod tests {
     fn a_reply_past_a_page_keeps_its_first_rows_under_the_page_and_names_the_next() {
         let mut out = many(120);
         paged(&mut out, 0);
-        assert!(out.to_string().len() <= PAGE_BYTES, "{} bytes", out.to_string().len());
+        assert!(
+            out.to_string().len() <= PAGE_BYTES,
+            "{} bytes",
+            out.to_string().len()
+        );
         let n = out["rows"].as_array().unwrap().len();
         assert!(n > 0 && n < 120, "{n} rows");
         assert_eq!(out["against"].as_array().unwrap().len(), n);
@@ -699,7 +737,13 @@ mod tests {
             let mut out = many(120);
             paged(&mut out, cursor);
             assert!(out.to_string().len() <= PAGE_BYTES);
-            seen.extend(out["rows"].as_array().unwrap().iter().map(|r| r["id"].clone()));
+            seen.extend(
+                out["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["id"].clone()),
+            );
             match out["next"].as_str() {
                 Some(next) => cursor = next.parse().unwrap(),
                 None => break,

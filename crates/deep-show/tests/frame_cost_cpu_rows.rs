@@ -245,9 +245,17 @@ fn a_game_with_many_logic_items_reads_its_first_page_under_three_thousand_bytes_
     std::fs::remove_dir_all(&root).ok();
     let (first, later) = (&all[1], &all[2]);
     assert_eq!(first["status"], "MEASURED", "{first}");
-    assert!(first.to_string().len() <= 3_000, "{} bytes: {first}", first.to_string().len());
+    assert!(
+        first.to_string().len() <= 3_000,
+        "{} bytes: {first}",
+        first.to_string().len()
+    );
     let shown = first["rows"].as_array().expect("rows").len();
-    let next: usize = first["next"].as_str().expect("a next cursor").parse().expect("a row number");
+    let next: usize = first["next"]
+        .as_str()
+        .expect("a next cursor")
+        .parse()
+        .expect("a row number");
     assert_eq!(next, shown);
     assert!(shown > 0 && shown < 61, "{shown} rows on the first page");
     assert_eq!(later["status"], "MEASURED", "{later}");

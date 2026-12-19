@@ -266,9 +266,13 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
-                What::FrameCost => {
-                    self.frame_cost(&q.doc, rev, &doc, q.frame.clone().unwrap_or_default())
-                }
+                What::FrameCost => self.frame_cost(
+                    &q.doc,
+                    rev,
+                    &doc,
+                    q.frame.clone().unwrap_or_default(),
+                    q.cursor,
+                ),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
