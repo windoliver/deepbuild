@@ -144,6 +144,7 @@ pub(crate) fn lane() -> &'static Lane {
             "inset/paint.wgsl",
             "print.wgsl",
             "skins.wgsl",
+            "skins/strands.wgsl",
             "status.wgsl",
             "sway.wgsl",
             "water.wgsl",

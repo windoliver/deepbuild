@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-canvas-render, deep-show or deep-gpu with cargo into this checkout's target/ and runs it, and ac8-taste.test.ts draws on macOS's Metal device", "slow": ["ac7-seek-play.test.ts", "ac8-taste.test.ts"] }

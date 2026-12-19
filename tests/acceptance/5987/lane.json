@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-physics with cargo and copies it out of target/; ac4 and ac5 build deep-show (the full set), ac4 builds #544's assembler, and ac5 builds the merge base's deep-physics in its own target folder under target/acceptance-5987-base" }

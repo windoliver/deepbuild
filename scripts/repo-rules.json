@@ -1214,6 +1214,10 @@
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the data marks place lon/lat columns, trace lines and fill regions through the geo module's projections, lines and simplified shapes."
         },
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #1369: map furniture places its graticule labels and the labels of guides that share a view through labels@1."
+        },
         "unicase": {
           "spec": "^2.10",
           "why": "Issue #900: fold@1's Unicode default case folding, after NFKC; already in the workspace tree through mime_guess."
@@ -4809,6 +4813,54 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #4393: the scheduler's Pool trait this host pool fills."
+        }
+      }
+    },
+    "crates/deep-net-host/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #6010: the canvas core the host seals its modules with and reads the bundle document through."
+        },
+        "deep-canvas-seams": {
+          "spec": "* path=../deep-canvas-seams",
+          "why": "Issue #6010: the seam backends the host seals beside its modules, as the web player does."
+        },
+        "deep-module-catalog": {
+          "spec": "* path=../deep-module-catalog",
+          "why": "Issue #6010: the player.full set the host seals from the module catalog, as the web player does, so its runtime digest is the player's."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #6010: the logic piece the host rewrites from the bundle and steps."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #6010: the played form and the logic stepper the host shares with the app and the web player."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #6010: net.server@1's host, its masks, delta frames and record, which the host binary drives on its own clock."
+        },
+        "deep-relay": {
+          "spec": "* path=../deep-relay",
+          "why": "Issue #6010: the relay's own RFC 6455 framer (#4374), which the host speaks over https."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #6010: the text module the host seals as the web player does."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #6010: inflating a bundle's gzip files to check each against the SHA-256 the manifest records; already in the lockfile."
+        },
+        "rustls": {
+          "spec": "^0.23",
+          "why": "Issue #6010: TLS for the host's https listener, with ring as its one provider; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #6010: the host's stdout lines, its clients' messages and the bundle manifest."
         }
       }
     },

@@ -73,6 +73,7 @@ pub enum Plant {
     ShellSettingInReadRegion,
     ShellFocusResetsOnBack,
     ShellFocusEscapesModal,
+    ShellControlsByKeyOrder,
     /// The process's footprint read fails, as the system call does on any error (#1431 criterion 2).
     FootprintReadFails,
     /// A reader that gives 0 for a footprint read that failed (#1431 criterion 2).
@@ -153,6 +154,7 @@ impl Plant {
             "setting-through-reads" => Some(Plant::ShellSettingInReadRegion),
             "focus-resets-on-back" => Some(Plant::ShellFocusResetsOnBack),
             "focus-escapes-modal" => Some(Plant::ShellFocusEscapesModal),
+            "controls-by-key-order" => Some(Plant::ShellControlsByKeyOrder),
             "footprint-read-fails" => Some(Plant::FootprintReadFails),
             "footprint-reads-zero" => Some(Plant::FootprintReadsZero),
             "leaks-ungauged-buffer" => Some(Plant::LeaksUngaugedBuffer),

@@ -71,6 +71,17 @@ impl Place {
         })
     }
 
+    pub(crate) fn grown_over(&self, page: [f64; 2], camera: Option<Place>) -> Option<Place> {
+        if self.scale == camera.map_or(Place::NONE.scale, |c| c.scale) {
+            return camera;
+        }
+        Some(Place {
+            scale: self.scale,
+            offset: [0, 1].map(|i| self.offset[i] - self.scale[i] * page[i]),
+            ..Place::NONE
+        })
+    }
+
     /// Where `p` draws: scaled and moved, then turned.
     pub(crate) fn at(&self, p: [f64; 2]) -> [f64; 2] {
         self.turned(self.unturned(p))

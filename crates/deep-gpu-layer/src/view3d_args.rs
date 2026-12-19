@@ -71,6 +71,7 @@ pub(crate) struct Args {
     pub(crate) project: Vec<[f64; 3]>,
     pub(crate) sway: Vec<String>,
     pub(crate) preskin: Vec<String>,
+    pub(crate) strands: Vec<String>,
     pub(crate) axes: bool,
     pub(crate) world: Vec<String>,
     pub(crate) hidden: BTreeSet<String>,
@@ -303,7 +304,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         .ok_or_else(|| bad("size is [w, h]"))?
         .map(|s| s * pixel_scale);
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
         if pixel_scale > 1 {
             d.insert("pixel_scale".into(), json!(pixel_scale));
         }
@@ -493,6 +494,13 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             None => return Err(bad("preskin lists item IDs")),
         }
     }
+    let mut strands = Vec::new();
+    for id in call["strands"].as_array().into_iter().flatten() {
+        match id.as_str() {
+            Some(id) => strands.push(id.to_string()),
+            None => return Err(bad("strands lists item IDs")),
+        }
+    }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
     let after_status = match planted {
@@ -512,6 +520,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         project,
         sway,
         preskin,
+        strands,
         docs,
         doc,
         call: call.clone(),
@@ -1077,7 +1086,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     Ok(reply)
 }
 
-const MAIN_ONLY: [&str; 15] = [
+const MAIN_ONLY: [&str; 16] = [
     "window",
     "clicks",
     "capture",
@@ -1092,6 +1101,7 @@ const MAIN_ONLY: [&str; 15] = [
     "evaluate",
     "sway",
     "preskin",
+    "strands",
     "strokes",
 ];
 
