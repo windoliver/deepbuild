@@ -1267,10 +1267,13 @@ pub mod mapped;
 mod probes;
 pub use holds_3d::has_3d;
 mod puff;
+mod shown;
+pub mod vertices;
 use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
+use shown::shown;
 
 use texts::data_at;
 
@@ -1500,7 +1503,7 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
-    let mut posed = Vec::new();
+    let (mut posed, mut vertices_of) = (Vec::new(), BTreeMap::new());
     let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
@@ -1996,9 +1999,10 @@ fn evaluate_one(
                     let point =
                         crate::cloud::point(id, params, &path, world_moved(&items, id, at), look)?;
                     // A set from a depth video bounds its frustum, never its points (#503).
-                    match &point.cloud {
-                        Some(c) => bounds.extend(c.corners()),
-                        None => bounds.push(point.pos),
+                    match (&point.cloud, vertices::named(params, &path)?) {
+                        (Some(c), _) => bounds.extend(c.corners()),
+                        (None, Some(of)) => _ = vertices_of.insert(id.clone(), of),
+                        (None, None) => bounds.push(point.pos),
                     }
                     layer.points.push(point);
                 }
@@ -2335,6 +2339,7 @@ fn evaluate_one(
                 .is_none_or(|m| !m.positions.is_empty() && !m.indices.is_empty())
         });
     }
+    vertices::expand(&mut layers, &posed, &vertices_of, &mut bounds);
     layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2681,26 +2686,6 @@ pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affi
         &mut Vec::new(),
     );
     world(&items, id)
-}
-
-/// Whether `id` and each of its parents are visible (Item: `visible`, inherited).
-fn shown(items: &Items<'_>, id: &str) -> bool {
-    let mut at = Some(id);
-    let mut seen = 0;
-    while let Some(i) = at {
-        let Some(item) = items.get(i) else {
-            return true;
-        };
-        if item.get("visible") == Some(&Value::Bool(false)) {
-            return false;
-        }
-        at = item.get("parent").and_then(Value::as_str);
-        seen += 1;
-        if seen > 64 {
-            return true;
-        }
-    }
-    true
 }
 
 use adjust::{faded3, groups_opacity};
