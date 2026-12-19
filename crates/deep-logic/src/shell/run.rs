@@ -52,6 +52,7 @@ pub struct Plants {
     pub never_loads_level: bool,
     pub focus_in_arrays: bool,
     pub opens_ninth_layer: bool,
+    pub controls_by_key_order: bool,
 }
 
 /// One device input, as a journey or a replica gives it.
@@ -549,11 +550,12 @@ impl<'a> Run<'a> {
     fn activate(&mut self, s: usize, i: usize, value: Option<f64>) -> Then {
         let c = self.shell.screens[s].controls[i].clone();
         self.write(json!({"shell": {"control": c.id, "value": value}}));
-        let then = self.state.activate(self.shell, &c, i, value);
+        let number = self.number(s, i);
+        let then = self.state.activate(self.shell, &c, number, value);
         if let Then::Refused(to) = then {
             if self.plants.opens_ninth_layer {
                 self.state.focus_stack.extend([-1, -1]);
-                return self.state.activate(self.shell, &c, i, value);
+                return self.state.activate(self.shell, &c, number, value);
             }
             let (screen, modal) = (&self.shell.screens[s].name, &self.shell.screens[to].name);
             self.refusals.push(json!({"code": "ui.modal_depth", "step": self.step, "screen": screen,
@@ -562,6 +564,25 @@ impl<'a> Run<'a> {
             return Then::Nothing;
         }
         then
+    }
+
+    fn number(&self, s: usize, i: usize) -> usize {
+        if self.plants.controls_by_key_order {
+            return i;
+        }
+        let by_id = &self.shell.screens[s].by_id;
+        by_id
+            .iter()
+            .position(|j| *j == i)
+            .expect("each control has a place by ID")
+    }
+
+    fn numbered(&self, s: usize, n: usize) -> Option<usize> {
+        let screen = &self.shell.screens[s];
+        if self.plants.controls_by_key_order {
+            return (n < screen.controls.len()).then_some(n);
+        }
+        screen.by_id.get(n).copied()
     }
 
     fn under(&mut self) -> Option<(usize, usize)> {
@@ -947,8 +968,8 @@ impl<'a> Run<'a> {
                 let enabled = self.enabled(s);
                 focus::step(&order, &enabled, None, true)
             }
-            (Some(c), _) => Some(c),
-            (None, _) => None,
+            (Some(n), Some(s)) => self.numbered(s, n),
+            _ => None,
         };
     }
 
@@ -1093,10 +1114,10 @@ impl<'a> Run<'a> {
             .chunks(2)
             .map(|p| {
                 let s = p[0].max(0) as usize;
-                let control = self.shell.screens[s]
-                    .controls
-                    .get(p[1].max(0) as usize)
-                    .map(|c| c.id.clone());
+                let control = usize::try_from(p[1])
+                    .ok()
+                    .and_then(|n| self.numbered(s, n))
+                    .map(|i| self.shell.screens[s].controls[i].id.clone());
                 json!({"screen": self.shell.screens[s].name, "control": control})
             })
             .collect();
@@ -1400,6 +1421,7 @@ pub fn plants_of(name: Option<&str>) -> Plants {
         never_loads_level: name == Some("never-loads-level"),
         focus_in_arrays: name == Some("focus-in-arrays"),
         opens_ninth_layer: name == Some("opens-ninth-layer"),
+        controls_by_key_order: name == Some("controls-by-key-order"),
     }
 }
 

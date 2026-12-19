@@ -5,7 +5,7 @@ import { pinnedEngine, runPackageAlone } from './engine.ts';
 import { TIMEOUT, build, buildsFolder, checkoutOf, openHostWithTheEngine, packagesIn, projectInputs, receiptOf } from './helpers.ts';
 import { PRESET, PRINTED, PROJECT, hashesOf, sha256, smallProject } from './projects.ts';
 
-it('#5965.6ad62955 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched', async () => {
+it('#5965.fd4b8913 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched', async () => {
   const opened = await openHostWithTheEngine();
   const checkout = checkoutOf(smallProject());
   const before = hashesOf(checkout);

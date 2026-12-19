@@ -5,57 +5,34 @@
 
 use deep_canvas::registry::{BuildSet, Module, Registry, Sealed};
 
-/// The canvas modules the player carries: its set's shipped modules. The full set is the full
-/// build set's, less those whose work runs only in the app (export).
+/// The canvas modules the player carries: its set's shipped modules, from the module catalog.
 pub fn modules() -> Vec<Module> {
-    #[allow(unused_mut)]
-    let mut out = vec![
-        deep_canvas_marks::modules::text(),
-        deep_canvas_marks::modules::look(),
-        deep_canvas_marks::modules::marks2d(),
-        deep_canvas_marks::modules::data(),
-        deep_canvas_motion::module::module(),
-        deep_canvas_input::module::module(),
-        deep_canvas_geo::module::module(),
-    ];
+    let set = if cfg!(feature = "full") {
+        "player.full"
+    } else if cfg!(feature = "game2d") {
+        "player.game2d"
+    } else {
+        "player.figure"
+    };
     #[cfg(feature = "game2d")]
-    {
-        out.push(physics());
-        out.push(deep_canvas_sandbox::module::module());
-        // Logic on sandbox, binding physics.cast@1 for the items that ask it between steps (#213),
-        // as the app's full set does.
-        deep_logic::module::bind_services(deep_play::cast::bound);
-        out.push(deep_logic::module::module());
+    deep_logic::module::bind_services(deep_play::cast::bound);
+    #[allow(unused_mut)]
+    let mut out = deep_module_catalog::modules(set).expect("the player's set is in the catalog");
+    #[cfg(feature = "game2d")]
+    for m in &mut out {
+        if m.manifest.name == "physics" {
+            m.register = |r| {
+                (shipped("physics").register)(r);
+                deep_play::cast::register(r);
+            };
+        }
     }
-    #[cfg(feature = "full")]
-    out.extend([
-        deep_canvas_graph::module::module(),
-        deep_canvas_record::module::module(),
-        deep_canvas_sheet::module::module(),
-        deep_canvas_cells::module::module(),
-        deep_canvas_scene3d::module::module(),
-        deep_canvas_effects::module::module(),
-        deep_canvas_vector::module::module(),
-        deep_canvas_scene3d::building::module(),
-        deep_canvas_loop::module(),
-        deep_canvas_media::module::module(),
-        deep_canvas_popup::module::module(),
-    ]);
-    // #549: the net module, on logic: a piece's match plays in the full player too.
-    #[cfg(feature = "full")]
-    out.push(deep_net::kind::module());
     out
 }
 
-/// The physics module on the pinned backend, with its `physics.cast@1` entry, as the app seals it.
 #[cfg(feature = "game2d")]
-fn physics() -> Module {
-    let mut m = deep_canvas_physics::module::module(&deep_physics_rapier::build());
-    m.register = |r| {
-        (deep_canvas_physics::module::module(&deep_physics_rapier::build()).register)(r);
-        deep_play::cast::register(r);
-    };
-    m
+fn shipped(name: &str) -> Module {
+    deep_module_catalog::module(name).expect("the catalog builds its own module")
 }
 
 /// The web's seam backends the seal holds beside the modules.
