@@ -273,7 +273,11 @@ fn wgpu_swatches(
         },
         extent,
     );
-    queue.submit([encoder.finish()]);
+    queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device)),
+    );
     queue.present(frame);
     readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     deep_gpu::wait::poll(&device, "color_check::wgpu_swatches").expect("the read back");

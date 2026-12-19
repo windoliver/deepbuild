@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
+import { openLeases, type LeaseTable } from '@deepbuild/leases';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { openRecord } from '@deepbuild/record';
 import { openSupervisor } from '@deepbuild/supervisor';
@@ -82,4 +83,57 @@ it('two runs of one package\'s check at once each play their own input\'s piece,
   const ran = await Promise.all([run('doc_a@1'), run('doc_b@1')]);
   expect(ran.map((r) => r.failures.map((f) => f.message))).toEqual([[], []]);
   expect(most, 'plays at once').toBe(1);
+}, 60_000);
+
+it('a check\'s play waiting its turn for the replica stops once the check has ended, and the freed replica goes to the next check\'s play', async () => {
+  const dir = temp();
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+  closing.push(record, supervisor);
+  mkdirSync(join(dir, 'home'));
+  const table = await openLeases({ record, now: Date.now });
+  await table.declare('core', { name: 'replica', match: 'pool(1)', cap: 1, cooldown: 0, cost: 0 });
+  const launch = await table.lease({ holder: 'mcp:launch' }, { host: 'local', kind: 'replica', key: 'replica:launch' }, 'exclusive');
+  if (launch.status !== 'granted') throw Error(`the launch's lease was refused: ${launch.message}`);
+  let waiting = (): void => undefined;
+  const waited = new Promise<void>((r) => { waiting = r; });
+  const leases = new Proxy(table, {
+    get: (t, name) => name === 'lease'
+      ? async (...a: Parameters<LeaseTable['lease']>) => {
+        const r = await t.lease(...a);
+        if (a[0].holder.startsWith('ext:') && r.status === 'refused') waiting();
+        return r;
+      }
+      : (Reflect.get(t, name) as (...args: unknown[]) => unknown).bind(t),
+  });
+  const played: unknown[] = [];
+  const replica = async (call: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    played.push(call.piece);
+    return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
+  };
+  const trust = await openTrust({ record, now: Date.now });
+  const h = await openExtensionHost({ record, supervisor, trust, home: join(dir, 'home'), now: Date.now, release: [], replica, leases });
+  closing.push(h);
+  await h.ready();
+  const kind = 'ext.waiter.run';
+  const code = `export default function (deep: any): void {
+  deep.registerCheck('${kind}', async (spec: any) => {
+    await deep.canvas.play(spec.play.piece, { seed: spec.play.seed });
+    return { outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null };
+  });
+}
+`;
+  const p = await h.install({ from: pkgOf('test/waiter', code, { checks: [kind], requires: { preview: ['deep.canvas.play'] }, access: { words: ['canvas'] } }), builtBy: null });
+  expect((await h.check(p)).passed, 'the package passes its conformance').toBe(true);
+  expect((await h.load(p)).status).toBe('loaded');
+  const run = (piece: string, deadline: number) => h.runCheck(kind, { kind, runner: 'deep.canvas.play', inputs: [], depth: 'journey', oracle: 'code', contract: null, play: { piece, seed: 7 } } as unknown as CheckSpec, { checkout: temp(), deadline });
+  const ended = run('doc_a@1', 5_000);
+  await waited;
+  expect((await ended).outcome, 'the first check ends at its deadline while its play waits for the launch\'s replica').toBe('overran');
+  expect((await h.load(p)).status, 'the package loads again after its overrun').toBe('loaded');
+  await table.release(launch.lease.id, []);
+  const next = await run('doc_b@1', 30_000);
+  expect(next.failures).toEqual([]);
+  expect(played, 'only the running check\'s play took the freed replica').toEqual(['doc_b@1']);
 }, 60_000);
