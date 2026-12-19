@@ -16,6 +16,24 @@ lto = "fat"
 codegen-units = 1
 opt-level = "z"
 
+[profile.player]
+inherits = "dist"
+
+[profile.player.package]
+blake3 = { opt-level = 3 }
+deep-canvas = { opt-level = 3 }
+deep-canvas-marks = { opt-level = 3 }
+deep-canvas-motion = { opt-level = 3 }
+deep-canvas-scene3d = { opt-level = 3 }
+deep-marks-raster = { opt-level = 3 }
+deep-play = { opt-level = 3 }
+deep-player = { opt-level = 3 }
+deep-scene3d-render = { opt-level = 3 }
+indexmap = { opt-level = 3 }
+serde_json = { opt-level = 3 }
+vello_common = { opt-level = 3 }
+vello_cpu = { opt-level = 3 }
+
 # Issue #518: the test AV1 tool encodes the 60 s fixture film in the dev binary the tests run.
 [profile.dev.package.rav1e]
 opt-level = 3

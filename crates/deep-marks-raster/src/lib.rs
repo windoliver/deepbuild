@@ -810,6 +810,7 @@ impl Renderer {
             .layers
             .iter()
             .flat_map(|l| l.marks.iter().map(|m| &**m))
+            .filter(|d| !d.unseen())
             .collect();
         let key_of =
             |d: &scene::Drawn| instanced.get(item_of(&d.mark)).filter(|_| d.clip.is_none());

@@ -1067,6 +1067,13 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    /// Whether a mark draws nothing: it sits inside an opacity of 0, as an item faded out does.
+    pub fn unseen(&self) -> bool {
+        self.scopes
+            .iter()
+            .any(|s| matches!(s, Scope::Opacity { alpha, .. } if *alpha <= 0.0))
+    }
+
     /// A box in u holding every pixel the mark draws: its outline, its stroke's width, a text's
     /// lines at its widest; inside its rect masks.
     pub fn extent(&self) -> [f64; 4] {
