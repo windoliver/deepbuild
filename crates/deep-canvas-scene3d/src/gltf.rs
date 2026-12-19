@@ -13,6 +13,8 @@ use crate::geom::{add, cross, degenerate, sub, unit, Mesh, V2, V3};
 mod accessor;
 mod conformance;
 pub mod decoded;
+pub mod groom;
+pub mod lines;
 mod operator;
 mod picture;
 pub(crate) mod pointers;
@@ -23,6 +25,7 @@ mod walk;
 
 use accessor::{accessor_in, fixed, index_rows, numbers_in, Rows};
 pub use operator::lobe_operator;
+pub(crate) use probe::planted;
 pub use probe::{held, import_ids, plant, probe, Held, Refusal, IMPORTER, PLANTED};
 use walk::import_from;
 
@@ -1198,6 +1201,16 @@ pub fn import(
     scene: usize,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Imported, Fault> {
+    import_lines(bytes, sha, scene, read, false)
+}
+
+pub fn import_lines(
+    bytes: &[u8],
+    sha: &str,
+    scene: usize,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    keep_lines: bool,
+) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
     if let Some((m, p)) = probe::splats(&doc) {
         return Err(bad(&probe::splat_what(m, p)));
@@ -1208,7 +1221,7 @@ pub fn import(
         .filter(|r| r.is_array())
         .ok_or_else(|| "params/node/scene".to_string())?
         .clone();
-    import_from(&doc, bin, sha, &roots, read)
+    import_from(&doc, bin, sha, &roots, read, keep_lines)
 }
 
 /// One triangle primitive's mesh: positions, normals (made from its faces where it has none),

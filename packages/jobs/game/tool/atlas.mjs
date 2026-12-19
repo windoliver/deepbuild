@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
-import { joined, readGlb, Refused, values, writeGlb } from './glb.mjs';
+import { apply, IDENTITY, joined, placed, readGlb, Refused, values, writeGlb } from './glb.mjs';
+import { byte, colourAt, nearestFace, readSource, toSrgb } from './source.mjs';
 
 const PAD = 4;
 
@@ -21,10 +22,7 @@ function png(size, rgba) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const byte = (x) => Math.round(Math.min(1, Math.max(0, x)) * 255);
-const srgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
-
-function fill(rgba, owner, size, [a, b, c], color, id) {
+function fill(rgba, owner, size, [a, b, c], colour, id) {
   const px = [a, b, c].map(([u, v]) => [u * size, v * size]);
   const [x0, x1] = [Math.floor(Math.min(...px.map((p) => p[0]))), Math.ceil(Math.max(...px.map((p) => p[0])))];
   const [y0, y1] = [Math.floor(Math.min(...px.map((p) => p[1]))), Math.ceil(Math.max(...px.map((p) => p[1])))];
@@ -36,7 +34,7 @@ function fill(rgba, owner, size, [a, b, c], color, id) {
       const s = [x + 0.5, y + 0.5];
       const w = [area(px[1], px[2], s), area(px[2], px[0], s), area(px[0], px[1], s)].map((v) => v / whole);
       if (w.some((v) => v < 0)) continue;
-      rgba.set(color, (y * size + x) * 4);
+      rgba.set(colour(w), (y * size + x) * 4);
       owner[y * size + x] = id;
     }
   }
@@ -58,25 +56,40 @@ function dilate(rgba, owner, size) {
   }
 }
 
-function atlas(params, bytes) {
+function atlas(params, bytes, source) {
   const glb = readGlb(bytes, 'the mesh');
   const size = params.size;
   const rgba = Buffer.alloc(size * size * 4);
   const owner = new Int32Array(size * size).fill(-1);
   const materials = glb.json.materials ?? [];
+  const nearest = source && nearestFace(readSource(source));
+  const at = new Map(placed(glb).reverse().map((item) => [item.mesh, item.matrix]));
   let faces = 0;
-  for (const mesh of glb.json.meshes ?? []) {
+  (glb.json.meshes ?? []).forEach((mesh, n) => {
     for (const p of mesh.primitives) {
       if (p.attributes.TEXCOORD_1 === undefined) throw new Refused('the atlas bake reads uv1, and a primitive has no TEXCOORD_1; unwrap it first');
-      const m = materials[p.material] ?? {};
-      if (m.pbrMetallicRoughness?.baseColorTexture) throw new Refused(`the atlas bake reads base colour factors, and the material ${m.name ?? p.material} has a base colour texture`);
-      const f = m.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
-      const color = [byte(srgb(f[0])), byte(srgb(f[1])), byte(srgb(f[2])), byte(f[3])];
       const uv = values(glb, p.attributes.TEXCOORD_1);
       const order = p.indices === undefined ? uv.map((_, i) => i) : values(glb, p.indices).map(([i]) => i);
-      for (let i = 0; i < order.length; i += 3) fill(rgba, owner, size, [order[i], order[i + 1], order[i + 2]].map((k) => uv[k]), color, faces++);
+      let colour;
+      if (nearest) {
+        const positions = values(glb, p.attributes.POSITION).map((v) => apply(at.get(n) ?? IDENTITY, v));
+        colour = (corners) => (w) => {
+          const hit = nearest([0, 1, 2].map((k) => w[0] * positions[corners[0]][k] + w[1] * positions[corners[1]][k] + w[2] * positions[corners[2]][k]));
+          return colourAt(hit.face, hit.w);
+        };
+      } else {
+        const m = materials[p.material] ?? {};
+        if (m.pbrMetallicRoughness?.baseColorTexture) throw new Refused(`the atlas bake reads base colour factors, and the material ${m.name ?? p.material} has a base colour texture; give the textured mesh it was made from as source`);
+        const f = m.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
+        const flat = [byte(toSrgb(f[0])), byte(toSrgb(f[1])), byte(toSrgb(f[2])), byte(f[3])];
+        colour = () => () => flat;
+      }
+      for (let i = 0; i < order.length; i += 3) {
+        const corners = [order[i], order[i + 1], order[i + 2]];
+        fill(rgba, owner, size, corners.map((k) => uv[k]), colour(corners), faces++);
+      }
     }
-  }
+  });
   dilate(rgba, owner, size);
   const image = png(size, rgba);
   for (const mesh of glb.json.meshes ?? []) for (const p of mesh.primitives) p.material = 0;
@@ -98,7 +111,9 @@ for await (const chunk of process.stdin) chunks.push(chunk);
 const { params, inputs = {} } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 let answer;
 try {
-  const wrote = atlas(params, Buffer.from(String(inputs.mesh ?? ''), 'base64'));
+  const sources = [inputs.source ?? []].flat();
+  if (sources.length > 1) throw new Refused(`the atlas bake reads one source mesh, and it was given ${sources.length}`);
+  const wrote = atlas(params, Buffer.from(String(inputs.mesh ?? ''), 'base64'), sources.length ? Buffer.from(String(sources[0]), 'base64') : null);
   answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, b.toString('base64')])) };
 } catch (e) {
   if (!(e instanceof Refused)) throw e;

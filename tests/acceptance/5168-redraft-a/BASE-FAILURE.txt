@@ -1,0 +1,57 @@
+Base: b15d8b1968 (branch blind-5168-redraft-a), written blind.
+
+Command, from the checkout's root, with Node 24.22:
+
+  node scripts/throttle.mjs test --stall 90 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5168-redraft-a --no-file-parallelism --testTimeout=600000
+
+Verdict on the base for the suite as committed: INCONCLUSIVE, not run. The last run of these files asked for a test grant
+at 2026-12-18T03:54:50Z (load 19.50 20.90 27.28) and none came in 62 min; its throttle was stopped by its PID at
+04:56:54Z (load 10.69 11.09 13.15). No test's first failing line on the base is known for the files as committed.
+
+Runs, in order (UTC, 2026-12-18; local date 2026-12-17):
+
+1. 00:21:17Z, load 15.93 14.62 17.38 at the ask, 18.22 26.50 23.70 at the end, 42.75 s. An earlier draft of these files:
+   the slot holds asked for the slow lane and the build had no deep-js-list. Both faults are fixed in the files as
+   committed.
+
+   wait.test.ts > #5168.85241b4a With the bound at 5 min and a planted claim that has waited 6 min, a pass of the work run starts no attempt and records the state word naming the queue. Once that claim's checks end, the next pass starts one
+   wait.test.ts > #5168.77029cf1 A planted work run that starts an attempt past the bound fails, naming the claim and its age
+     Error: no reply to test.run within 30000 ms
+     (setup: the second hold waited for the one slow-lane cpu slot of two; holds now ask for lane 'fast')
+
+   carry.test.ts > #5168.74a7bb64 A claim whose checks all carry adds nothing to the queue's age
+     Error: BLOCKED: #101's PR did not pass its first judgement on a run of its check: exit 0, stdout "{\"landed\":[],\"held\":[{\"pr\":1,\"issue\":101,\"reason\":\"BLOCKED: req:taskacmeshop101#R1 BLOCKED\"}],\"sent_back\":[],\"stopped\":null}\n", stderr ""
+     (setup: run.finished said "no deep-js-list is built under <checkout>/target; run cargo build -p deep-js-list
+     first"; openShop() now stops BLOCKED when it isn't built)
+
+2. 03:22:02Z, grant after 89 min of asking, load 17.87 45.41 100.58 at the end, 492 ms. The files as committed, but
+   target/ of this checkout had been emptied between 01:01Z and 01:47Z by nothing this job ran: deep-hook and
+   deep-evidence were gone. All three stopped in setup:
+
+   wait.test.ts > #5168.85241b4a ...
+   wait.test.ts > #5168.77029cf1 ...
+   carry.test.ts > #5168.74a7bb64 ...
+     Error: BLOCKED: deep-evidence (cargo build --locked -p deep-evidence) is not built under target/, so the hub would withhold prompt text and lock no definition
+      at openShop helpers.ts:28:38
+
+   deep-hook, deep-evidence and deep-js-list were built again under the throttle (exit 0 at 03:54:45Z).
+
+3. 03:54:50Z: no grant in 62 min, stopped by PID. INCONCLUSIVE.
+
+Seen on the base by a scratch probe outside this folder (00:59Z to 01:01Z, load 16 to 28), on the same world with the
+same helpers, before deep-js-list was built:
+  - the two holds through test.run on lane 'fast' both started, 59 ms in all;
+  - deep work "work through #100 with Claude Code, with claims waiting at most 5 min for checks", approved, starts #100
+    on its first pass: a start.started of the run, then #100's work.state "working", and deep work show --json gives
+    {"ask":"ask:...","repo":"<tmp>/checkout","paused":false,"issues":[{"issue":100,"word":"working","waits_on":null,
+    "why":"attempt 1 in claude-code: ..."}]}, with no queue reading on the run;
+  - the approval's start.approval holds no key for the bound;
+  - test.clock {advance_ms} moves the ts of the hub's next records by the step.
+Not seen on the base: #101's landing claim held for a check slot (check.held, reason "a check slot"), its check
+running and ending once the holds end, and a second judgement passing on a carried result with no run of its own. The
+probe's judgements all ended BLOCKED on the missing deep-js-list before the gate placed a check.
+
+Expected first failing lines on the base, read from the code at the base and not observed:
+  - #5168.85241b4a and #5168.77029cf1: judgeWaitingPass on the right scene, "#100's attempt started at <iso> while
+    claim:<id> had waited 6 min for checks, past the 5 min bound", since the base starts #100 at once.
+  - #5168.74a7bb64: judgeCarriedClaim, "deep work show --json gives the run <ask> no queue reading ...".

@@ -171,6 +171,7 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
     include_str!("thin_film.wgsl"),
+    include_str!("hair.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("local_lit.wgsl"),
@@ -766,8 +767,8 @@ fn spreads(s: &Solid) -> bool {
 }
 
 /// A solid's lobes as its draw shades them: its subsurface off where it doesn't spread.
-fn drawn_lobes(s: &Solid, l: &light::Lobes) -> light::Lobes {
-    let mut l = *l;
+fn drawn_lobes(s: &Solid, l: &light::Lobes, off: bool) -> light::Lobes {
+    let mut l = if off { lobe_table::fallen(*l) } else { *l };
     if !spreads(s) {
         l.subsurface = 0.0;
     }
@@ -1052,7 +1053,8 @@ const CULL_SHIFT: u32 = 30;
 /// mask-alpha part (its caster kind in a shadow map).
 const LOBES_BIT: u32 = 1 << 29;
 const MASK_BIT: u32 = 1 << 28;
-const MAPS_INDEX: u32 = MASK_BIT - 1;
+const CUT_BIT: u32 = 1 << 27;
+const MAPS_INDEX: u32 = CUT_BIT - 1;
 
 /// A draw of a mesh a batch's bundle records (#1636): an opaque set's, by its key, or a
 /// see-through record's, by its place in the batch's `clear`.
@@ -1125,7 +1127,7 @@ struct Drawn {
     depth_ms: wgpu::TextureView,
     ids: wgpu::TextureView,
     depth: wgpu::TextureView,
-    resolve: (wgpu::RenderPipeline, wgpu::BindGroup),
+    resolve: (wgpu::RenderPipeline, wgpu::BindGroup, bool),
     /// The planted resolve_accumulates_frames: its blend, the previous frame's copy, and whether
     /// one was drawn yet.
     accumulates: Option<(
@@ -2127,6 +2129,7 @@ impl Renderer {
             mesh_culled,
             cut_pipeline: [None, None],
             cut_clear: false,
+            whole: Default::default(),
             rows: None,
             row_groups,
             cull_runs: Vec::new(),
@@ -2388,7 +2391,7 @@ impl Renderer {
             depth_ms,
             ids: ids_view.clone(),
             depth: depth_view.clone(),
-            resolve: (self.resolve.clone(), resolve_bind),
+            resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
             accumulates,
             color_resolve,
             at,
@@ -2962,25 +2965,6 @@ impl Renderer {
     fn mesh(&mut self, device: &Device, shape: Shape) {
         if !self.meshes.touch(&shape) {
             let mesh = Mesh::build(device, shape);
-            let bytes = mesh.bytes();
-            self.meshes.insert(shape, mesh, bytes);
-            self.counts.meshes_built += 1;
-        }
-    }
-
-    /// Uploads a builder's mesh the first time a batch draws one of its hash (#420); a swaying
-    /// one's vertices the sway pass writes at every frame (#2016).
-    fn built_mesh(&mut self, device: &Device, shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) {
-        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
-            let mesh = match &m.sway {
-                Some(_) => {
-                    let v = mesh::vertices(m);
-                    let mesh = Mesh::swaying(device, &v, &m.indices);
-                    self.sways.add(device, shape, m, &v, &mesh.vertices);
-                    mesh
-                }
-                None => Mesh::of(device, shape, m),
-            };
             let bytes = mesh.bytes();
             self.meshes.insert(shape, mesh, bytes);
             self.counts.meshes_built += 1;
@@ -3755,7 +3739,7 @@ impl Renderer {
     /// A solid's lobe table index above the adjust's, 0 without lobes, or `None` when its lobes
     /// aren't in this frame's table (#428).
     fn lobe_slot(&self, s: &Solid) -> Option<u32> {
-        let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes));
+        let lobes = (s.material.as_ref()).map(|m| drawn_lobes(s, &m.lobes, self.volumes_off));
         // A part whose operator writes a lobe has its entry while that lobe sits at 0 (#486).
         let on = |l: &light::Lobes| l.on() || op_writes(s, gpu::TABLE_LOBES);
         let (Some(m), Some(lobes)) = (s.material.as_ref(), lobes.filter(on)) else {
@@ -4684,7 +4668,7 @@ impl Renderer {
             .layers
             .iter()
             .flat_map(|l| &l.solids)
-            .filter(|s| spreads(s) && self.recorded.has(PassSet::SUBSURFACE))
+            .filter(|s| spreads(s) && !self.volumes_off && self.recorded.has(PassSet::SUBSURFACE))
             .collect();
         let made = self.subsurface.as_ref().is_some_and(|s| s.size == internal);
         if made == spreading.is_empty() {
@@ -4699,6 +4683,7 @@ impl Renderer {
                         depth_ms: &t.drawn.depth_ms,
                         module: &self.scene_module,
                         layout: &self.solid_layout,
+                        spread_64: self.planted.spread_64,
                     },
                 )),
                 _ => None,
@@ -4846,7 +4831,7 @@ impl Renderer {
         }
         for s in &layer.solids {
             match &s.mesh {
-                Some(m) if s.skin.is_some() => self.skinned_mesh(device, s, m),
+                Some(m) if skins::strands::deformed(s) => self.skinned_mesh(device, s, m),
                 Some(m) => self.built_mesh(device, s.shape, m),
                 None => self.mesh(device, s.shape),
             }
@@ -4965,7 +4950,13 @@ impl Renderer {
                 self.compiled += 1;
                 self.names.push(name);
             }
-            let bits = if lobed { LOBES_BIT } else { 0 } | if mask { MASK_BIT } else { 0 };
+            let cut = self.capped && s.cut && s.batch == 0;
+            let bits = (u32::from(lobed) * LOBES_BIT)
+                | (u32::from(mask) * MASK_BIT)
+                | (u32::from(cut) * CUT_BIT);
+            if !clear(s) && !cut {
+                self.prepare_whole(device, cull as usize);
+            }
             slots.push((
                 (s.shape, maps | bits | cull << CULL_SHIFT, op, s.batch),
                 0,
@@ -5028,9 +5019,9 @@ impl Renderer {
             k as u32 + 1
         };
         // Its lobes' entry in the frame's lobe table, 0 for none (#428), above the adjust's.
-        let lobe_table = &mut self.lobe_table;
+        let (lobe_table, off) = (&mut self.lobe_table, self.volumes_off);
         let mut lobes_of = |s: &Solid| -> u32 {
-            let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes));
+            let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes, off));
             let on = |l: &light::Lobes| l.on() || op_writes(s, gpu::TABLE_LOBES);
             let (Some(m), Some(lobes)) = (s.material.as_ref(), lobes.filter(on)) else {
                 return 0;
@@ -5109,6 +5100,7 @@ impl Renderer {
             };
             let set = sets.entry(slot.0).or_default();
             set.lower |= s.mask.is_some_and(|m| m.lower);
+            set.banded |= s.mask.is_some();
             set.subsurface |= spreads(s);
             // #537: a fed instancer's record sits at its slot.
             slot.1 = if layer.fed.contains_key(&s.batch) {
@@ -5404,7 +5396,7 @@ impl Renderer {
         for ((shape, maps, op, _), set) in &batch.solids {
             batch.next_key.extend([
                 shape_code(*shape),
-                u64::from(set.lower),
+                u64::from(set.lower) | u64::from(set.banded) << 1,
                 u64::from(*maps),
                 *op,
                 set.generation,
@@ -5706,17 +5698,7 @@ impl Renderer {
                     enc.set_bind_group(3, g, &[]);
                 }
                 _ => {
-                    // A capped cutaway draws its caps from back faces, so nothing culls then.
-                    let cull = (*maps >> CULL_SHIFT) as usize;
-                    let lobed = self.lobed[cull].as_ref().filter(|_| *maps & LOBES_BIT != 0);
-                    let cut = &self.cut_pipeline[usize::from(self.cut_clear)];
-                    enc.uses(match (cut, self.capped, lobed, cull) {
-                        (Some(cut), true, _, _) => cut,
-                        (_, _, Some(p), _) => p,
-                        (_, _, _, 1) => &*self.mesh_culled[0],
-                        (_, _, _, 2) => &*self.mesh_culled[1],
-                        _ => &*self.mesh_pipeline,
-                    });
+                    enc.uses(self.opaque_for(*maps, set.banded));
                     enc.set_bind_group(3, self.maps.by_index(index), &[]);
                 }
             }
@@ -7161,7 +7143,7 @@ impl Renderer {
         }
     }
 
-    pub const RECORDED_WITH_GEOMETRY: PassSet = PassSet::NONE;
+    pub const RECORDED_WITH_GEOMETRY: PassSet = PassSet::SUBSURFACE;
 
     fn spent(&mut self, device: &Device, pass: (&'static str, PassSet), on: bool, from: Reading) {
         if on {

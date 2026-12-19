@@ -284,28 +284,9 @@ fn of_scene3d(kind: &str) -> Option<Spec> {
 }
 
 mod extras;
-use extras::{extras, overrides};
-/// `mesh.asset@1 {sha256 (glTF), node}`: a glTF node's mesh from the asset store, one mesh for
-/// every item naming the same asset and node.
-fn mesh_asset() -> Spec {
-    let a = "a".repeat(64);
-    let b = "b".repeat(64);
-    Spec {
-        kind: "mesh.asset@1",
-        module: "scene3d",
-        params: vec![
-            p("sha256", "sha256", "", Value::Null, G, json!(a), json!(b))
-                .takes("sha256 | {gen: <pack>.<provider>, params}"),
-            p("node", "index | name", "", json!(0), G, json!(0), json!(1))
-                .takes("index | name | {scene: index}"),
-            overrides(),
-            shade(),
-            paint(),
-        ],
-        reads: None,
-        fixture: json!({"it": item("mesh.asset@1", json!({"sha256": a, "node": 0, "paint": {"fill": {"role": "accent"}}}))}),
-    }
-}
+use extras::extras;
+mod mesh_asset;
+use mesh_asset::mesh_asset;
 
 /// `mesh.sequence@1 {frames: [sha256 (glTF)], frame_rate, start, interpolate}`: frame
 /// ⌊(t − start) × frame_rate⌋ of its per-frame meshes from the asset store (#419's form; #1729
@@ -835,6 +816,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 .takes("{weight: 0..1, size: m, tilt: deg, color: linear RGB | [r, g, b, a] | base}"),
             p("subsurface", "{weight, color | base, radius: [m, m, m], thin}", "m", Value::Null, S, Value::Null, json!({"weight": 1, "radius": [0.0036, 0.0014, 0.0007], "thin": true}))
                 .takes("{weight: 0..1, color: linear RGB | [r, g, b, a] | base, radius: [m, m, m], thin: bool}"),
+            p("hair", "{melanin, redness, roughness, azimuthal_roughness, tilt: deg, ior}", "deg", Value::Null, S, Value::Null, json!({"melanin": 0.6, "redness": 0.3}))
+                .takes("{melanin: 0..1, redness: 0..1, roughness: 0..1, azimuthal_roughness: 0..1, tilt: deg, ior: f32}"),
             // #465: the planar part it mirrors in.
             p("mirror", "{strength, blur: px, plane: named part}", "px", Value::Null, S, json!({"strength": 1, "blur": 0, "plane": "top"}), json!({"strength": 0.5, "blur": 2, "plane": "top"}))
                 .takes("{strength: 0..1, blur: px, plane: named part}"),

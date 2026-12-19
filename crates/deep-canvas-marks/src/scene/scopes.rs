@@ -4,6 +4,14 @@
 
 use super::*;
 
+impl Drawn {
+    pub fn unseen(&self) -> bool {
+        self.scopes
+            .iter()
+            .any(|s| matches!(s, Scope::Opacity { alpha, .. } if *alpha <= 0.0))
+    }
+}
+
 /// The most masks that may clip one item (Mask: "nest deeper than 4" it can never).
 const MASK_DEPTH: usize = 4;
 

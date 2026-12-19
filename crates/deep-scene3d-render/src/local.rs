@@ -176,6 +176,9 @@ pub fn hash_time(s: &Solid, planted: Planted, h: &mut impl Hasher) {
             v.to_bits().hash(h);
         }
     }
+    if let Some(k) = &s.strands {
+        k.moved.hash(h);
+    }
 }
 
 /// The cut's planes, when they reach the shadow maps.
@@ -853,6 +856,7 @@ mod tests {
             skinned: Vec::new(),
             clips: Vec::new(),
             boxes: Vec::new(),
+            materials: Vec::new(),
         });
         let posed = |turn: f64| {
             let (sin, cos) = turn.sin_cos();

@@ -296,6 +296,11 @@ impl Timer {
         Some(i)
     }
 
+    pub fn stamp(&self, i: Option<usize>) -> Option<deep_scene3d_render::skins::Stamp> {
+        let (stamps, _) = self.query.as_ref()?;
+        Some((stamps.set.clone(), 2 * i? as u32))
+    }
+
     pub fn writes(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         let (stamps, _) = self.query.as_ref()?;
         let i = i? as u32;
@@ -344,7 +349,7 @@ impl Timer {
         let count = 2 * self.n as u32;
         let wait = "liveview::read";
         let ticks = outside(|| match self.resolved_in_frame {
-            true => stamps.mapped(&device.device, count, wait),
+            true => stamps.mapped(&device.device, &device.queue, count, wait),
             false => stamps.read(&device.device, &device.queue, count, wait),
         });
         let Some(ticks) = ticks else {
@@ -1222,9 +1227,27 @@ impl View {
         let clip = scene.camera.clip(Depth::Reversed);
         // The instances outputs the frame's instancers draw from (#484).
         self.renderer.feed(self.ops.sources());
+        let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+        let computed = [
+            (
+                solids().any(|s| s.skin.is_some()),
+                deep_scene3d_render::skins::PASS,
+            ),
+            (
+                solids().any(|s| s.strands.is_some()),
+                deep_scene3d_render::skins::strands::MARK,
+            ),
+        ]
+        .map(|(on, name)| on.then(|| timer.start(name, session)).flatten());
+        self.renderer
+            .stamp_compute(computed.map(|i| timer.stamp(i)));
         match frames.moved().filter(|_| self.prepared) {
             Some(moved) => self.renderer.prepare_moved(device, scene, look, moved),
             None => self.renderer.prepare(device, scene, look),
+        }
+        self.renderer.end_stamps(device);
+        for i in computed {
+            timer.end(i);
         }
         self.prepared = true;
         let Some((_, linear)) = self.renderer.linear() else {
@@ -1280,6 +1303,15 @@ impl View {
         self.renderer
             .record_geometry(device, encoder, timer.writes(i));
         timer.end(i);
+        if self.renderer.subsurface_on() {
+            let spread = deep_scene3d_render::sss::SPREAD_PASS;
+            let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
+            let b = timer.start(spread, session);
+            self.renderer
+                .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
+            timer.end(a);
+            timer.end(b);
+        }
         #[cfg(feature = "test-meter")]
         self.test.record(
             device,

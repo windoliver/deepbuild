@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/lists_1477/table/sort.rs": [
+    {
+      "find": [
+        "                keyed[i..j].sort_by(|a, b| compare(&cell(a.2 as usize), &cell(b.2 as usize)));"
+      ],
+      "wrong": [
+        "                keyed[i..j].sort_by(|a, b| compare(&cell(a.2 as usize), &cell(b.2 as usize)).then(b.2.cmp(&a.2)));"
+      ]
+    }
+  ]
+}

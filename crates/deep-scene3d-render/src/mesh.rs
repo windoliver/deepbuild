@@ -349,6 +349,28 @@ impl Mesh {
 }
 
 impl crate::Renderer {
+    pub(crate) fn built_mesh(
+        &mut self,
+        device: &Device,
+        shape: Shape,
+        m: &deep_canvas_scene3d::geom::Mesh,
+    ) {
+        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
+            let mesh = match &m.sway {
+                Some(_) => {
+                    let v = vertices(m);
+                    let mesh = Mesh::swaying(device, &v, &m.indices);
+                    self.sways.add(device, shape, m, &v, &mesh.vertices);
+                    mesh
+                }
+                None => Mesh::of(device, shape, m),
+            };
+            let bytes = mesh.bytes();
+            self.meshes.insert(shape, mesh, bytes);
+            self.counts.meshes_built += 1;
+        }
+    }
+
     pub(crate) fn chunk(
         &mut self,
         device: &Device,

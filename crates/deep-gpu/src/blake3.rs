@@ -207,7 +207,11 @@ impl Frames {
         }
         let back = &self.ring[self.slot];
         encoder.copy_buffer_to_buffer(&self.root, 0, back, 0, 32);
-        let sent = self.queue.submit([encoder.finish()]);
+        let sent = self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(crate::readback::to_host(&self.device)),
+        );
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let before = self.pending.replace((self.slot, sent));
         self.slot ^= 1;

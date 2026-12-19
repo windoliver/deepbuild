@@ -45,7 +45,7 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
 interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput; agree?: AgreeInput; brief?: { agree?: AgreeInput; play?: PlaytestInput } }
 interface Deep {
   registerCheck(type: string, runner: (spec: Spec, ctx: { held_out?: number }) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
-  canvas: { play: Play };
+  canvas: { play: Play; replicas?: (want: number) => Promise<{ at_once: number; why: string }> };
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
 
@@ -64,7 +64,7 @@ export default function register(deep: Deep): void {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');
     const unlocked = unlockedPlay(spec.play, spec.brief?.play);
     if (unlocked) return ended([failure('playtest', unlocked, false)]);
-    return runPlaytest(spec.play, play, ask, undefined, ctx.held_out);
+    return runPlaytest(spec.play, play, ask, undefined, ctx.held_out, deep.canvas.replicas?.bind(deep.canvas));
   }, { codes: PLAYTEST_CODES, params: PARAMS });
   deep.registerCheck('live.fallback', async (spec) => {
     if (!spec.play) return nothing('live.fallback', 'the check gives no playtest input in its spec\'s play');

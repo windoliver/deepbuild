@@ -21,7 +21,8 @@ use deep_marks_vello::{brush, image, image_at, pixel_text, sampler, shape, Scope
 use deep_text::{Align, Role, Shaper, Spec};
 use serde_json::json;
 use serde_json::{Map, Value};
-use vello_cpu::kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Shape};
+pub use vello_cpu::kurbo::Affine;
+use vello_cpu::kurbo::{BezPath, Circle, Rect, RoundedRect, Shape};
 use vello_cpu::peniko::{ColorStop, Fill as FillRule, Gradient, ImageSampler};
 use vello_cpu::{
     color::{AlphaColor, Srgb},
@@ -809,6 +810,7 @@ impl Renderer {
             .layers
             .iter()
             .flat_map(|l| l.marks.iter().map(|m| &**m))
+            .filter(|d| !d.unseen())
             .collect();
         let key_of =
             |d: &scene::Drawn| instanced.get(item_of(&d.mark)).filter(|_| d.clip.is_none());
@@ -1102,6 +1104,7 @@ impl Renderer {
                     gap: spec.gap as f32,
                     indent: spec.indent as f32,
                     flow: spec.flow,
+                    zoom: 1.0,
                     scope: 0,
                 });
                 self.glyphs(ctx, &shaped, *origin, (*c, runs), at, None);

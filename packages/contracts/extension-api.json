@@ -1927,6 +1927,30 @@
     }
   },
   {
+    "method": "deep.canvas.replicas",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#5877",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:4d64e0639c289c2a52ac110580bf55428a6cf02c9f8cb584de03f4a68d9f3dc3",
+    "params": {
+      "type": "object",
+      "properties": {
+        "want": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many runs the check has to play."
+        }
+      },
+      "required": [
+        "want"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.source.ask",
     "variants": null,
     "since": "R6",

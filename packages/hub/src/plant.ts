@@ -35,7 +35,7 @@ export type Plant =
   // #1332's: a run that starts an issue before everything it's blocked by is done, a `deep work show` that takes an
   // issue's state word from a comment on it, a breaker that counts an issue's replaced attempts per agent, and a run that
   // keeps a budget-only blocker's dependents waiting for the window.
-  | 'starts-before-blockers-done' | 'state-from-comment' | 'breaker-counts-per-agent' | 'waits-for-budget-window'
+  | 'starts-before-blockers-done' | 'starts-past-check-queue' | 'state-from-comment' | 'breaker-counts-per-agent' | 'waits-for-budget-window'
   // #1347's: a run over a workspace's tasks that reads or writes a forge.
   | 'workspace-calls-forge'
   // #1345's: a lander that records a change landed with its taste calls open as a PASS, and one that lands such a
@@ -232,6 +232,7 @@ export type Plant =
   | 'any-nonzero-base-exit'
   // #124's: deep_drive launching replicas without the replica lease.
   | 'deep-drive-no-lease'
+  | 'replica-index-seed' | 'lease-grants-one-session-every-replica' | 'run-seeds-from-replica-index' | 'replica-lease-grants-one-session-every-replica'
   // #82's: a stop rule that drops the one send-back of every stop with no work in it, and one that reads every turn a
   // prompt began as an answer.
   | 'no-work-never-sent-back' | 'skips-prompt-turns'
@@ -358,6 +359,7 @@ export type Plant =
   // #1945's: a `deep host run` that runs the script where the agent wrote it, a host's first run with no lingering, and a
   // root plan that lists a package with install scripts as fully undoable.
   | 'root-plan-runs-agent-path' | 'host-skips-lingering' | 'host-package-fully-undoable'
+  | 'relay-binds-localhost' | 'relay-not-enabled' | 'relay-copies-key-back'
   // #504's: a hub that puts an agent's figure or film in Needs you, and one that takes it as proof of the claim.
   | 'figure-in-needs-you' | 'figure-feeds-verdict'
   // #2026's: a spool replay that takes a request as recorded once any newer ID is, and an asker that keeps its place by
@@ -498,7 +500,7 @@ const PLANTS: readonly string[] = [
   'deep-show-writer-from-payload', 'deep-show-waits-for-app',
   'kinds-op-optional', 'kinds-refusal-as-text', 'kinds-partial-while-loading',
   'silent-deprecated',
-  'deep-drive-no-lease',
+  'deep-drive-no-lease', 'replica-index-seed', 'lease-grants-one-session-every-replica', 'run-seeds-from-replica-index', 'replica-lease-grants-one-session-every-replica',
   'no-work-never-sent-back', 'skips-prompt-turns',
   'paseo-delivers-beside-waiter',
   'signature-covers-anything',
@@ -540,7 +542,7 @@ const PLANTS: readonly string[] = [
   'agent-credential-posts-statuses', 'passes-gate-credential',
   'kind-without-route',
   'lands-unjudged-commit', 'lander-reruns-all', 'closes-on-open', 'second-attempt-beside-pr', 'trusts-forge-merged', 'lands-as-person',
-  'starts-before-blockers-done', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
+  'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
   'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
@@ -562,6 +564,7 @@ const PLANTS: readonly string[] = [
   'clip-crops-to-bounds', 'clip-keys-asked', 'clip-readings-skipped', 'clip-pixel-unread', 'clip-keeps-sound', 'clip-key-slow', 'drawing-still-slow',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
+  'relay-binds-localhost', 'relay-not-enabled', 'relay-copies-key-back',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
   'figure-in-needs-you', 'figure-feeds-verdict',
   'replay-keeps-place-by-id', 'asks-keep-place-by-id',

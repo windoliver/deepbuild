@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 
 mod focus;
 pub mod journey;
+mod level_controls;
 pub mod profile;
 mod rules;
 pub mod run;
@@ -94,6 +95,7 @@ pub struct Screen {
     pub name: String,
     pub doc: Value,
     pub controls: Vec<Control>,
+    pub by_id: Vec<usize>,
     pub focus: Option<Vec<String>>,
     pub prompts: Vec<Prompt>,
     pub back: Back,
@@ -243,7 +245,13 @@ impl Shell {
             }
         }
         let mut names: Vec<String> = SIX.iter().map(|s| s.to_string()).collect();
-        names.extend(given.keys().filter(|k| !SIX.contains(&k.as_str())).cloned());
+        names.extend(
+            by_key(&given)
+                .into_iter()
+                .map(|(k, _)| k)
+                .filter(|k| !SIX.contains(&k.as_str()))
+                .cloned(),
+        );
         if names.len() > 16 {
             return Err(refused(
                 "shell.screen",
@@ -387,6 +395,8 @@ impl Shell {
                 }
                 controls.push(control);
             }
+            let mut by_id: Vec<usize> = (0..controls.len()).collect();
+            by_id.sort_by(|a, b| controls[*a].id.cmp(&controls[*b].id));
             let cap = if mounts(&sdoc, &[LIST, TREE]) {
                 LISTED
             } else {
@@ -467,6 +477,7 @@ impl Shell {
                 name: name.clone(),
                 doc: sdoc,
                 controls,
+                by_id,
                 focus,
                 prompts,
                 back,
@@ -697,7 +708,7 @@ fn custom_of(v: Option<&Value>) -> Result<Vec<Custom>, Value> {
         ));
     }
     let mut out = Vec::new();
-    for (name, c) in o {
+    for (name, c) in by_key(o) {
         let kind = match c.get("kind").and_then(Value::as_str) {
             Some("choice") => Kind::Choice,
             Some("slider") => Kind::Slider,
@@ -789,7 +800,8 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             .get("volume")
             .and_then(Value::as_object)
             .map(|o| {
-                o.iter()
+                by_key(o)
+                    .into_iter()
                     .map(|(k, v)| (k.clone(), v.as_f64().unwrap_or(0.0)))
                     .collect::<Vec<_>>()
             })
@@ -799,7 +811,8 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             .get("bindings")
             .and_then(Value::as_object)
             .map(|o| {
-                o.iter()
+                by_key(o)
+                    .into_iter()
                     .map(|(k, v)| {
                         (
                             k.clone(),
@@ -825,6 +838,12 @@ fn settings_of(v: Option<&Value>) -> Result<Settings, Value> {
             })
             .unwrap_or_default(),
     })
+}
+
+fn by_key(o: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut pairs: Vec<(&String, &Value)> = o.iter().collect();
+    pairs.sort_by_key(|(k, _)| *k);
+    pairs
 }
 
 fn mounts(doc: &Value, kinds: &[&str]) -> bool {

@@ -1,0 +1,12 @@
+{
+  "scripts/proof-binaries.mjs": [
+    {
+      "find": [
+        "  for (const name of names) {"
+      ],
+      "wrong": [
+        "  for (const name of names.filter((name) => !HUB_BINARIES.includes(name))) {"
+      ]
+    }
+  ]
+}

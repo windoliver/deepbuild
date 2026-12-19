@@ -11,7 +11,7 @@
   "crates/deep-canvas-export/src/page/list.rs": 76,
   "crates/deep-canvas-export/src/page/mod.rs": 5,
   "crates/deep-canvas-export/src/page/write.rs": 23,
-  "crates/deep-canvas-export/src/pptx.rs": 47,
+  "crates/deep-canvas-export/src/pptx.rs": 46,
   "crates/deep-canvas-export/tests/title.rs": 6,
   "crates/deep-canvas-export/web/page-player.js": 30
 }

@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/engine.ts": [
+    {
+      "find": [
+        "    'func _initialize() -> void:',"
+      ],
+      "wrong": [
+        "    'func _init() -> void:',"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:403dd01c36c2f392cd9ac95048e876b19d56d3c3237b758f5ae2e0ff75c8d259\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:1187cc29cbb130e18269fef64271fcb4929c5a31d04ba3ede70f06395d7a1313\","
+      ]
+    }
+  ]
+}

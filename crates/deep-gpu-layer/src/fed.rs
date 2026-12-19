@@ -362,8 +362,16 @@ pub(crate) fn values(
     for path in paths {
         let rest = path.strip_prefix("items/").unwrap_or_default();
         let (id, field) = rest.split_once('/').unwrap_or((rest, ""));
-        let own = deep_canvas_scene3d::skinning::reading(scene, id, field)
-            .or_else(|| deep_canvas_scene3d::icons::reading(scene, id, field));
+        let own = match field {
+            "strands" => deep_canvas_scene3d::strands::reading(
+                scene,
+                id,
+                crate::session3::previous_pose(planted),
+            ),
+            _ => deep_canvas_scene3d::skinning::reading(scene, id, field),
+        }
+        .or_else(|| deep_canvas_scene3d::icons::reading(scene, id, field))
+        .or_else(|| deep_canvas_scene3d::scene::vertices::reading(scene, id, field));
         let value = match own.or_else(|| contributed(doc, scene, id, field)) {
             Some(v) => v,
             None => match slots::reading(

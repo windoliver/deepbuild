@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: live-player.test.ts counts the pictures headless Chrome changes a second on WebGPU while the player plays, and a suite beside it takes the cores and the GPU it is timed on", "timed": ["live-player.test.ts"] }
