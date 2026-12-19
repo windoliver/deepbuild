@@ -8,7 +8,7 @@ commit `3849737f5f`. No implementation existed and none was read. The implementi
 
 | Criterion | Test |
 |---|---|
-| `#5965.6ad62955` clean build | `ac1-clean-build.test.ts`: PASS, the receipt whole, the package by its hash and alone in an empty folder, the checkout's file hashes |
+| `#5965.fd4b8913` clean build | `ac1-clean-build.test.ts`: PASS, the receipt whole, the package by its hash and alone in an empty folder, the checkout's file hashes |
 | `#5965.c4a8d588` stale cache | `ac2-stale-cache.test.ts`: the author's real import cache with the texture's source gone, then put back |
 | `#5965.ee4d05c3` a script that doesn't parse | `ac3-parse-error.test.ts`: FAIL at `main.gd`, line 9, with every step `exit 0` |
 | `#5965.e1398248` a hang and a crash | `ac4-hang-crash.test.ts`: one test each, through an enabled editor plug-in |

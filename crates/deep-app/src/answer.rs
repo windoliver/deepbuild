@@ -106,10 +106,7 @@ pub fn since_view(error: &HubError, view: Option<u64>) -> Vec<Value> {
     if refusal["path"] != "/params/view" {
         return Vec::new();
     }
-    crate::hub::call_app("events.read", json!({ "after": view }))
-        .ok()
-        .and_then(|page| page["events"].as_array().cloned())
-        .unwrap_or_default()
+    crate::record::events_after(view)
 }
 
 pub fn hand_on(params: &Value) -> Result<Value, HubError> {

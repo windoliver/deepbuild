@@ -28,14 +28,14 @@ pub(super) fn interfaces() -> Vec<deep_canvas::registry::Interface> {
             // #418, #399, #421: look@1's, data@1's, graph@1's, vector@1's and scene3d@1's
             // references are the shipped modules, whichever a test build holds.
             let reference = match interface.as_str() {
-                _ if sandbox => deep_canvas_sandbox::module::module(),
-                _ if logic => deep_logic::module::module(),
-                "look@1" => deep_canvas_marks::modules::look(),
-                "data@1" => deep_canvas_marks::modules::data(),
-                "graph@1" => deep_canvas_graph::module::module(),
-                "vector@1" => deep_canvas_vector::module::module(),
-                "media@1" => deep_canvas_media::module::module(),
-                _ if m.manifest.name == "scene3d" => deep_canvas_scene3d::module::module(),
+                _ if sandbox => crate::shipped("sandbox"),
+                _ if logic => crate::shipped("logic"),
+                "look@1" => crate::shipped("look"),
+                "data@1" => crate::shipped("data"),
+                "graph@1" => crate::shipped("graph"),
+                "vector@1" => crate::shipped("vector"),
+                "media@1" => crate::shipped("media"),
+                _ if m.manifest.name == "scene3d" => crate::shipped("scene3d"),
                 _ => m,
             };
             deep_canvas::registry::Interface {

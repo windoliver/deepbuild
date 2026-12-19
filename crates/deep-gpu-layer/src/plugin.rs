@@ -44,33 +44,15 @@ fn entry(dir: &Path, planted: Option<(&str, &str)>) -> Result<PathBuf, String> {
     Ok(to)
 }
 
-/// The shipped build's canvas modules, the list `deep_show`'s full build holds: every module of
-/// the core, r1 (#137) and r2 sets, which the live view also seals (#429).
-pub(crate) fn shipped_modules() -> Vec<Module> {
-    vec![
-        deep_canvas_marks::modules::text(),
-        deep_canvas_marks::modules::look(),
-        deep_canvas_marks::modules::marks2d(),
-        deep_canvas_marks::modules::data(),
-        deep_canvas_geo::module::module(),
-        deep_canvas_graph::module::module(),
-        deep_canvas_record::module::module(),
-        deep_canvas_sheet::module::module(),
-        deep_canvas_motion::module::module(),
-        // #2412: a film's strips and buses, so a film that names media is checked here as
-        // deep_show checks it.
-        deep_canvas_media::module::module(),
-        deep_canvas_scene3d::module::module(),
-        deep_canvas_effects::module::module(),
-        deep_canvas_physics::module::module(&deep_physics_rapier::build()),
-    ]
+pub(crate) fn catalog(set: &str) -> Vec<Module> {
+    deep_module_catalog::modules(set).expect("the GPU layer's sets are in the catalog")
 }
 
 /// The shipped build's canvas modules, sealed, as `deep_show` checks a writer's document in it;
 /// a host checks a revision in the same set (#382).
 pub(crate) fn shipped() -> Option<Sealed> {
     lent(
-        shipped_modules()
+        catalog("gpu-layer")
             .into_iter()
             .fold(Registry::new(BuildSet::Full), Registry::with),
     )
