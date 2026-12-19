@@ -1294,6 +1294,50 @@ fn stopped(k: i64, code: &str, what: &str) -> Value {
     json!({"outcome": "stopped", "code": code, "frame": k, "issues": [{"code": code, "frame": k, "what": what}]})
 }
 
+impl Hub<'_> {
+    pub(crate) fn begin_sent(&mut self) {
+        self.media.sent.clear();
+        if let Some(Some(gpu)) = &self.gpu3 {
+            deep_gpu::failed::claim(gpu.device(), |_| true);
+        }
+    }
+
+    pub(crate) fn unfailed(&mut self, k: i64) -> Result<(), Value> {
+        let ignores =
+            self.scenario.module_planted.as_deref() == Some(crate::scene3d::IGNORES_FAILED);
+        let Some(gpu) = self.gpu3() else {
+            return Ok(());
+        };
+        let sent = deep_gpu::failed::last_submission(gpu.device());
+        let failed = deep_gpu::failed::claim(gpu.device(), |_| true);
+        self.media.sent.push((k, sent));
+        let Some(f) = failed.into_iter().next().filter(|_| !ignores) else {
+            return Ok(());
+        };
+        let whose = self.media.sent.iter().find(|(_, to)| f.submission <= *to);
+        let k = whose.map_or(k, |(k, _)| *k);
+        let what = format!("frame {k}'s GPU work failed: {}", f.describe());
+        let mut stop = stopped(k, "gpu_failed", &what);
+        stop["issues"][0]["buffer"] = json!(f.label);
+        Err(stop)
+    }
+
+    #[cfg(feature = "test-export-guards")]
+    pub(crate) fn fails_next(&mut self, doc: &Value, k: i64, [pass, form, at]: [&str; 3]) -> bool {
+        use deep_gpu::failed::{plant_next_submission, PlantedBuffer, Status};
+        let fails = test_guards::fails_buffer(doc, k, pass, at);
+        if let Some(gpu) = self.gpu3().filter(|_| fails) {
+            let kind = test_guards::FAILED_BUFFER;
+            let buffer = PlantedBuffer {
+                label: format!("{kind} frame {k} {pass} {form} {at}"),
+                statuses: vec![Status::Error],
+            };
+            plant_next_submission(gpu.device(), &[buffer]);
+        }
+        fails
+    }
+}
+
 /// Frame k's first sample at `hz`: ⌊k·Δ × hz ÷ flicks⌋ (Time and the flick).
 fn span_at(k: i64, frame: i64, hz: u32) -> i64 {
     deep_canvas::time::span_start(k, frame, hz)

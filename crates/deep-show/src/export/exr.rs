@@ -511,6 +511,7 @@ impl Hub<'_> {
                     })
                     .map_err(|u| json!({"code": u.code, "path": u.path, "frame": k}))?,
             };
+            self.unfailed(k)?;
             let mattes: Vec<(String, Vec<f32>)> =
                 asked.iter().map(|m| m.name.clone()).zip(planes).collect();
             let header = manifest(doc, &ids, &picks, &asked, wrong);
