@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll } from 'vitest';
 import { stopHub, type Ev, type Hub } from '../29/h-d.ts';
 import { codeWithoutLister, LISTER } from '../6061/world.ts';
-import { deliverable, MIN, requirement, taskCheck, waitUntil, World, type Line, type Task } from '../1347-redraft-1812/helpers.ts';
+import { deliverable, MIN, requirement, taskCheck, waitUntil, World, type Line, type Task } from '../1347/helpers.ts';
 
 export { COMMAND } from '../6061/world.ts';
 export { MIN };
@@ -35,7 +35,6 @@ async function hubFrom(w: World, code: string): Promise<Hub> {
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err += d));
   const exit = new Promise<void>((done) => child.on('exit', () => done()));
   const ready = await new Promise<Line | undefined>((done) => {
-    // deadline: a hub that neither says it is ready nor exits under this machine's load
     const deadline = setTimeout(() => done(undefined), 120_000);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
