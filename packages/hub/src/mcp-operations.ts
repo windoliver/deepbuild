@@ -505,8 +505,8 @@ export class McpOperations {
     if (result.status === 'refused' && !result.started) throw refuse('unavailable', '/params/arguments/action', `${result.reason}; nothing ran.`, name);
     if (listed.declares === 'read') return result.status === 'refused' ? { status: 'failed', reason: result.reason } : result;
     // A change or send's report, and what the hub wrote for it, as its action.reported holds them.
-    const [reported] = (await this.options.services.record.raw(`SELECT r.data AS data FROM events e JOIN events r ON r.kind = 'action.reported' AND json_extract(r.data, '$.call') = json_extract(e.data, '$.call')
-      WHERE e.kind = 'action.entered' AND e.session_id = ? AND json_extract(e.data, '$.request') = ? ORDER BY r.log_pos DESC LIMIT 1`, [session, request])) as { data: string }[];
+    const [reported] = (await this.options.services.record.raw(`SELECT data FROM events WHERE kind = 'action.reported' AND json_extract(data, '$.call') IN
+      (SELECT json_extract(data, '$.call') FROM events WHERE kind = 'action.entered' AND session_id = ? AND json_extract(data, '$.request') = ?) ORDER BY log_pos DESC LIMIT 1`, [session, request])) as { data: string }[];
     const { error: _error, ...report } = reported ? JSON.parse(reported.data) as Obj : {};
     if (result.status === 'refused') return { status: 'failed', reason: result.reason, call: result.call, report: reported ? report : null };
     return { ...result, report: reported ? report : null };
