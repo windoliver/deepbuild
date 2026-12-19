@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 18] = [
+pub(crate) const PLANTED: [&str; 29] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -42,7 +42,22 @@ pub(crate) const PLANTED: [&str; 18] = [
     deep_scene3d_render::skins::PLANTED[0],
     deep_scene3d_render::skins::PLANTED[1],
     deep_scene3d_render::skins::PLANTED[2],
+    deep_scene3d_render::rays::PLANTED[0],
+    deep_scene3d_render::rays::PLANTED[1],
+    deep_scene3d_render::rays::PLANTED[2],
+    deep_scene3d_render::rays::PLANTED[3],
+    deep_scene3d_render::rays::PLANTED[4],
+    deep_scene3d_render::rays::PLANTED[5],
+    deep_scene3d_render::rays::PLANTED[6],
+    deep_scene3d_render::rays::PLANTED[7],
+    AUTO_BY_NAME,
+    AUTO_UNNAMED_AS_HARDWARE,
+    SNAPSHOT_KEY_OMITS_LIGHT,
 ];
+
+pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
+pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
+pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
 
 pub use deep_scene3d_render::status::lock;
 
@@ -298,6 +313,10 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
         view_per_frame: p == Some(Planted::Named(PLANTED[11])),
         skips_cascades_prepare: p == Some(Planted::Named(crate::liveview::SKIPS_CASCADES_PREPARE)),
+        rays: match p {
+            Some(Planted::Named(name)) => deep_scene3d_render::rays::Planted::named(name),
+            _ => Default::default(),
+        },
         ..Default::default()
     }
 }
@@ -863,6 +882,8 @@ pub struct Drawn {
     pub reflection: Option<Vec<u8>>,
     /// #268: the water's foam share, f32 a pixel.
     pub foam: Option<Vec<u8>>,
+    pub ao: Option<Vec<u8>>,
+    pub rays: deep_scene3d_render::rays::Receipt,
     /// #968: the water's shaded normal, f32 x, y, z a pixel.
     pub normal: Option<Vec<u8>>,
     pub reflection_hit: Option<Vec<u8>>,
@@ -1004,6 +1025,8 @@ fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Draw
         view_depth: None,
         reflection: None,
         foam: None,
+        ao: None,
+        rays: r.rays.receipt.clone(),
         normal: None,
         reflection_hit: None,
         coc: None,
@@ -1155,6 +1178,12 @@ pub fn draw_on(
                 } else {
                     None
                 },
+                ao: if read_targets && !noop {
+                    r.read_ao(&device)
+                } else {
+                    None
+                },
+                rays: r.rays.receipt.clone(),
                 normal: if read_targets && !noop {
                     r.read_normal(&device)
                 } else {
@@ -1203,6 +1232,22 @@ pub fn draw_on(
             })
         })
         .map_err(|e| refused("render_failed", e))
+}
+
+pub fn raised(app: &App) -> Vec<String> {
+    app.worker.run(|state| {
+        (state.gpu.device().take_raised().into_iter())
+            .map(|r| format!("{}: {}", r.kind, r.error))
+            .collect()
+    })
+}
+
+pub fn rays(app: &App) -> Option<deep_scene3d_render::rays::Receipt> {
+    app.worker.run(|state| {
+        let s = state.scene3d.as_ref()?;
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref().map(|r| r.rays.receipt.clone())
+    })
 }
 
 pub fn trail(app: &App, on: bool) {

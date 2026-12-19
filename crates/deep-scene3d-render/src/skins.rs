@@ -279,6 +279,9 @@ impl crate::Renderer {
     }
 
     pub(crate) fn skinning_per_pass(&mut self, ao: bool) {
+        self.counts
+            .skinning
+            .extend(self.rays.refits.iter().cloned());
         if !self.planted.skins.per_pass {
             return;
         }

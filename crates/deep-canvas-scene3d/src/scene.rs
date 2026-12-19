@@ -418,7 +418,9 @@ pub struct Camera {
     pub far: f64,
 }
 
+mod op_array;
 mod vec3;
+pub use op_array::OpArray;
 use vec3::{add, dot, mul, normalize, sub};
 mod adjusted;
 use adjusted::adjusted_local;
@@ -621,12 +623,6 @@ pub struct MotionSolid {
     pub meshes: Option<(Arc<crate::geom::Mesh>, Arc<crate::geom::Mesh>)>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct OpArray {
-    pub words: Arc<Vec<u32>>,
-    pub ranges: Vec<[u32; 2]>,
-}
-
 /// A document at t, as the GPU layer draws it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
@@ -683,6 +679,7 @@ pub struct Scene {
     /// Under samples per frame, the angle this sample turns a soft shadow's disk by (#446).
     pub sample_turn: Option<f64>,
     pub light_sample: u32,
+    pub sample: u32,
     /// #464: what the look's print finish draws from at this frame's t and the document's seed.
     pub print: deep_canvas_marks::print::Frame,
     /// The view's mirror (#465; Material: mirror), which one extra pass draws.
@@ -2568,6 +2565,7 @@ fn evaluate_one(
         shadowing: crate::sets::policy(map)?,
         sample_turn: None,
         light_sample: 0,
+        sample: 0,
         print: deep_canvas_marks::print::frame(
             &look.print,
             deep_canvas::document::seed(map) as u32,

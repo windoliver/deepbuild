@@ -55,6 +55,10 @@ pub(crate) struct Args {
     pub(crate) store: Option<PathBuf>,
     pub(crate) imports: bool,
     pub(crate) receipt: bool,
+    pub(crate) snapshots: Option<(PathBuf, String)>,
+    pub(crate) instances: bool,
+    pub(crate) finite: bool,
+    pub(crate) errors: bool,
     pub(crate) docs: BTreeMap<String, PathBuf>,
     pub(crate) labels: bool,
     pub(crate) clicks: Vec<(u64, [f64; 2])>,
@@ -279,6 +283,25 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     crate::effects::authored::expand(call, planted, &mut doc)?;
     crate::live::shaped(&mut doc).map_err(|(code, path)| refused(code, path))?;
+    let snapshots = match call["snapshots"].as_str() {
+        Some(dir) => Some((
+            PathBuf::from(dir),
+            deep_canvas::canon::revision_hash(&doc, &deep_canvas::canon::NoShape)
+                .map_err(|e| bad(&format!("doc: {e}")))?,
+        )),
+        None => None,
+    };
+    match call["rays"].as_str() {
+        Some("off") => {
+            let policy =
+                (doc.as_object_mut()).map(|d| d.entry("light_policy").or_insert_with(|| json!({})));
+            if let Some(p) = policy.and_then(Value::as_object_mut) {
+                p.insert("rays".into(), json!("off"));
+            }
+        }
+        Some("auto") | None => {}
+        Some(_) => return Err(bad("rays is auto or off")),
+    }
     let theme = status::theme_of(call)?;
     let look_def = match &call["look"] {
         Value::String(id) => {
@@ -378,6 +401,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "depth"
                 | "reflection"
                 | "foam"
+                | "ao"
                 | "normal"
                 | "reflection_hit"
                 | "coc"
@@ -390,7 +414,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, ao, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     let export = match call["class"].as_str() {
@@ -601,6 +625,10 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         store: call["store"].as_str().map(PathBuf::from),
         imports: call["imports"].as_bool().unwrap_or(false),
         receipt: call["receipt"].as_bool().unwrap_or(false),
+        snapshots,
+        instances: call["instances"].as_bool().unwrap_or(false),
+        finite: call["finite"].as_bool().unwrap_or(false),
+        errors: call["errors"].as_bool().unwrap_or(false),
         labels: call["labels"].as_bool().unwrap_or(false),
         clicks,
         hit_margin: call
@@ -1052,6 +1080,10 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
     let determinism = args.history.determinism.clone();
     let fps = args.fps;
+    let errors = args.errors;
+    if errors {
+        crate::session3::raised(app);
+    }
     let prepared = Prepared {
         args,
         started,
@@ -1069,6 +1101,9 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     };
     let played = view3d::play(app, out, prepared, sub).map_err(Value::from)?;
     let mut reply = played.reply();
+    if errors {
+        reply["device_errors"] = json!(crate::session3::raised(app));
+    }
     if let Some(at_times) = &determinism {
         let planted = app.planted == Some(Planted::DeterminismHashesLiveView);
         reply["determinism"] = determinism_of(
