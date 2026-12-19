@@ -1,0 +1,26 @@
+The base run: NOT RUN. INCONCLUSIVE, which is not a pass and not a recorded failure.
+
+Base: 6c4fa6298b, with this suite's files only.
+
+Why it was not run: the replica's deep-drive and the web player's deep-show build only on macOS for these
+tests (the suite's Chrome with WebGPU and the toolchain it puts on PATH are the Mac's), and every build or test
+on the Spark, this Linux machine, needs a coordinator GO this job did not have. No build, cargo, vitest or test
+was started.
+
+What the base is expected to do, read from its code and NOT observed in a run:
+
+- replica.test.ts: the base numbers a level's actions in the order the document writes their keys
+  (crates/deep-logic/src/shell/level_controls.rs, actions_of, enumerating the actions object, read with key
+  order kept). The journey's level policy presses alpha at level step 10 by its key KeyA; alpha is action 0
+  as written and action 2 in the reversed copy, so the program stores last = 1 in one and 3 in the other.
+  Expected failure: "step <k>: the full-state hash is ... with the actions as written and ... with them
+  reordered; level_step <n>, after the press of alpha", k the step the level reads the first press.
+- web-player.test.ts: the same, from the same numbering in the web player, at the step the page's KeyA is read.
+- planted.test.ts: crates/deep-replica/src/deep_drive.rs answers {"ready": false, "error": ...} to a
+  DEEP_DRIVE_PLANT name Plant::parse doesn't know, so the expected failure is
+  "deep-drive starts with DEEP_DRIVE_PLANT=actions-as-written". Once a right program exists, the plant must
+  number actions as written again, and the test passes only if the failure names the read step and alpha.
+- gallery.test.ts: expected to pass at the base; it is the regression guard for AC2, and fails only if the fix
+  changes a shipped logic game's stored deep hash.
+
+The run at the base is still owed; once a GO and a test grant come, its output belongs in this file.
