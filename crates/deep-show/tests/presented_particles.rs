@@ -37,8 +37,8 @@ fn trail_beside(other_kind: Option<&str>) -> Value {
     doc
 }
 
-fn presented(document: Value) -> (Value, Value) {
-    let root = std::env::temp_dir().join(format!("deep-show-6113-{}", std::process::id()));
+fn presented(name: &str, document: Value) -> (Value, Value) {
+    let root = std::env::temp_dir().join(format!("deep-show-6113-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("the store");
     let session = json!({"thread": "t", "name": "A", "process": {"pid": 0, "start": 0}});
     let world = json!({"world": {"evidence": root, "record": {}, "sessions": {"s": session},
@@ -91,7 +91,7 @@ fn drawn_items(scene: &Value) -> Vec<String> {
 
 #[test]
 fn the_scene_the_app_draws_keeps_a_particles_item_and_no_notice_calls_it_skipped() {
-    let (reply, scene) = presented(trail_beside(None));
+    let (reply, scene) = presented("drawn", trail_beside(None));
     assert_eq!(skipped_kinds(&reply), Vec::<String>::new(), "{reply}");
     assert!(
         drawn_items(&scene).contains(&"sparkles".to_string()),
@@ -102,7 +102,7 @@ fn the_scene_the_app_draws_keeps_a_particles_item_and_no_notice_calls_it_skipped
 
 #[test]
 fn a_kind_the_build_does_not_know_is_still_named_and_left_out_of_the_scene() {
-    let (reply, scene) = presented(trail_beside(Some("made.up@1")));
+    let (reply, scene) = presented("unknown", trail_beside(Some("made.up@1")));
     assert_eq!(
         skipped_kinds(&reply),
         vec!["made.up@1".to_string()],

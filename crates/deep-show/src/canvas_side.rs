@@ -917,7 +917,7 @@ impl hub::Hub<'_> {
         };
         let sealed = &self.startup.sealed;
         let checked = deep_canvas::document::check_packed(&stamped, sealed, &self.packs);
-        let kept = crate::verdict::less_drawn(&stamped, &checked.notices);
+        let kept = crate::verdict::notices_less_drawn(&stamped, &checked.notices);
         let skipped = crate::verdict::unknown_items(&kept);
         let mut issues = checked.issues;
         let expansions = checked.expansions;

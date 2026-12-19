@@ -579,7 +579,7 @@ impl Hub<'_> {
     /// instance's derived items in its place, less the items of a kind this build doesn't know.
     pub(crate) fn drawing_form(&self, document: &Value) -> (Value, Vec<Expansion>) {
         let result = check_packed(document, &self.startup.sealed, &self.packs);
-        let kept = crate::verdict::less_drawn(document, &result.notices);
+        let kept = crate::verdict::notices_less_drawn(document, &result.notices);
         let skipped = crate::verdict::unknown_items(&kept);
         let mut form =
             crate::verdict::without(&crate::packs::drawn(document, &result.expansions), &skipped);
