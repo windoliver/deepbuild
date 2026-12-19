@@ -225,7 +225,10 @@ fn side_names(
             Want::Each(Ty::Bool),
         )?;
         let count = |a: &At| {
-            let w = piece.items[a.item].writes.iter().find(|w| w.name == a.array);
+            let w = piece.items[a.item]
+                .writes
+                .iter()
+                .find(|w| w.name == a.array);
             w.map_or(0, |w| w.count)
         };
         let path = |a: &At| format!("{}.{}", piece.items[a.item].id, a.array);

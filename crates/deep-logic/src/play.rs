@@ -1060,7 +1060,10 @@ pub fn play_bound(
         // last step.
         if let Some(iface) = iface.as_ref() {
             if let Some(j) = jumper.as_mut().filter(|_| k + 1 < until) {
-                let emit = |w: &mut World, k: i64, acts: &[(usize, Option<[i32; 2]>)]| -> Result<(), Value> {
+                let emit = |w: &mut World,
+                            k: i64,
+                            acts: &[(usize, Option<[i32; 2]>)]|
+                 -> Result<(), Value> {
                     for &(a, stick) in acts {
                         let action = &iface.actions[a];
                         let values = match stick {

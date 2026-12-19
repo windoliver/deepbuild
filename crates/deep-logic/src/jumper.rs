@@ -25,9 +25,11 @@ pub struct Plants {
     pub copies_unhazarded: bool,
 }
 
+pub type Emit = dyn Fn(&mut World, i64, &[(usize, Option<[i32; 2]>)]) -> Result<(), Value>;
+
 pub struct Copier<'a> {
     pub step: i64,
-    pub emit: &'a dyn Fn(&mut World, i64, &[(usize, Option<[i32; 2]>)]) -> Result<(), Value>,
+    pub emit: &'a Emit,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -704,7 +706,15 @@ impl Jumper {
         })
     }
 
-    fn time(&mut self, snap: &Jumper, k: i64, world: &mut World, iface: &Iface, copier: &Copier, l: usize) {
+    fn time(
+        &mut self,
+        snap: &Jumper,
+        k: i64,
+        world: &mut World,
+        iface: &Iface,
+        copier: &Copier,
+        l: usize,
+    ) {
         let link = self.graph.links[l];
         let at = match self.tried.iter().position(|t| t.link == l) {
             Some(at) => at,
@@ -718,9 +728,17 @@ impl Jumper {
             }
         };
         let me = self.me;
-        let health = |w: &World| (iface.unit(w, "units.alive", me), iface.unit(w, "units.hp", me));
+        let health = |w: &World| {
+            (
+                iface.unit(w, "units.alive", me),
+                iface.unit(w, "units.hp", me),
+            )
+        };
         let before = health(world);
-        let future: Vec<crate::world::Entry> = (world.track.values().flatten())
+        let future: Vec<crate::world::Entry> = world
+            .track
+            .values()
+            .flatten()
             .filter(|e| e.t > k * copier.step)
             .cloned()
             .collect();
@@ -869,7 +887,10 @@ impl Jumper {
         }
         let head = self.route.first().copied();
         if let (Some(snap), Some(l), Some(s)) = (snap, head, standing) {
-            if self.cleared != Some(l) && s == self.graph.links[l].from && self.near(world, iface, l) {
+            if self.cleared != Some(l)
+                && s == self.graph.links[l].from
+                && self.near(world, iface, l)
+            {
                 self.time(&snap, k, world, iface, copier, l);
                 if let Some((_, stick)) = self.hold.filter(|(until, _)| k < *until) {
                     self.send(&mut out, [stick, 0]);
