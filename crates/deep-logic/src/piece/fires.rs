@@ -5,7 +5,7 @@
 //! clears every count before a step, as it clears each emitted kind's; a step that leaves a count
 //! above 0 fires its input once, with those fields as its data. The host that knows the world's
 //! input kinds writes each input's fields (`{world: {input: [field]}}`); a list of input IDs alone
-//! fires each with no data.
+//! fires each with no data. A field written `<name>.<i>` (#5987) is element i of a vector field.
 
 use serde_json::{json, Map, Value};
 
@@ -89,18 +89,23 @@ pub(crate) fn fired(item: &Item, memory: &[u8]) -> Vec<Value> {
     for f in &item.fires {
         let count = i32::from_le_bytes(memory[at..at + 4].try_into().expect("4 bytes"));
         if count > 0 {
-            let data: Map<String, Value> = f
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(j, name)| {
-                    let b = &memory[at + 4 + 8 * j..][..8];
-                    (
-                        name.clone(),
-                        json!(f64::from_le_bytes(b.try_into().expect("8 bytes"))),
-                    )
-                })
-                .collect();
+            let mut data = Map::new();
+            for (j, name) in f.fields.iter().enumerate() {
+                let b = &memory[at + 4 + 8 * j..][..8];
+                let x = json!(f64::from_le_bytes(b.try_into().expect("8 bytes")));
+                // #5987: `<name>.<i>` is element i of the vector field `name`.
+                match name.split_once('.') {
+                    Some((vector, _)) => {
+                        let v = data.entry(vector).or_insert(json!([]));
+                        if let Some(a) = v.as_array_mut() {
+                            a.push(x);
+                        }
+                    }
+                    None => {
+                        data.insert(name.clone(), x);
+                    }
+                }
+            }
             out.push(json!({"world": f.world, "input": f.input, "data": data}));
         }
         at += f.size() as usize;

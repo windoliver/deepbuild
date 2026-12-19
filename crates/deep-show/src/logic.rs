@@ -69,6 +69,15 @@ pub(crate) fn from_first_frame(form: &mut Value, first: i64) {
 
 const TURNS_MOST: usize = 64;
 
+/// The most steps an item of `piece` takes over `form`'s transport span.
+fn logic_steps(form: &Value, piece: &Piece) -> usize {
+    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
+        .unwrap_or(0)
+        .max(0);
+    let steps = piece.items.iter().map(|i| (span + i.step - 1) / i.step.max(1));
+    steps.max().unwrap_or(0) as usize
+}
+
 impl Hub<'_> {
     /// Mark set columns that read a column source, resolved and narrowed by the core's column
     /// view at `t`, as [`deep_play::logic::column_view`] resolves them.
@@ -203,19 +212,33 @@ impl Hub<'_> {
         form: &mut Value,
         track: &[Value],
     ) -> Result<Vec<Value>, Box<Issue>> {
-        let mut rows = Vec::new();
-        for _ in 0..TURNS_MOST {
-            if deep_play::fires::any(form) {
+        let (mut rows, mut reads) = (Vec::new(), Vec::new());
+        let mut most = TURNS_MOST;
+        let mut turn = 0;
+        while turn < most {
+            turn += 1;
+            let fires = deep_play::fires::any(form);
+            if fires {
                 if let Some(p) = self.logic_piece(form, track)? {
                     let planted = self.scenario.logic_planted.unwrap_or_default();
-                    let with_rows = [track, &rows[..]].concat();
+                    let with_rows = [track, &rows[..], &reads[..]].concat();
                     deep_play::fires::inline(form, p, &with_rows, planted)?;
                 }
             }
             self.inline_worlds(form, track)?;
+            // #5987: the world values an item that fires reads, from the worlds its fires push.
+            // A fire reads only earlier steps, so each turn settles at least one more of its
+            // steps: the turns may run to the most steps an item takes.
+            let mut seen = Vec::new();
+            if let Some(p) = fires.then(|| self.logic_piece(form, track)).transpose()?.flatten() {
+                seen = self.world_reads(form, track, &p)?;
+                if !seen.is_empty() {
+                    most = most.max(logic_steps(form, &p) + 2);
+                }
+            }
             let read = deep_logic::track::rows_read_by_logic(form);
-            let settled = read == rows;
-            rows = read;
+            let settled = read == rows && seen == reads;
+            (rows, reads) = (read, seen);
             if settled {
                 break;
             }
@@ -275,7 +298,13 @@ impl Hub<'_> {
             .items
             .iter()
             .flat_map(|i| i.layout.entries.iter())
-            .filter(|e| e.read == deep_logic::piece::Read::World)
+            // #5987: a vehicle body's speed and yaw are numbers.
+            .filter(|e| {
+                matches!(
+                    e.read,
+                    deep_logic::piece::Read::World | deep_logic::piece::Read::Number
+                )
+            })
             .map(|e| e.name.clone())
             .collect();
         if names.is_empty() {

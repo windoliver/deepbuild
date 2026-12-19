@@ -98,12 +98,13 @@ pub fn entry(w: &World, v: &Value, path: &str) -> Result<Entry, Box<Refusal>> {
 }
 
 /// #2371: drops from `entries` the one `e`, written after it, replaces: a `set` of `e`'s step,
-/// target and path (Input track entries: "a second `set` on the same step replaces the first").
+/// target and path (Input track entries: "a second `set` on the same step replaces the first"),
+/// or #5987 a `thrust` of `e`'s step and target.
 fn replace<T>(entries: &mut Vec<T>, e: &Entry, entry: impl Fn(&T) -> &Entry) {
-    if e.kind != "set" {
+    if e.kind != "set" && e.kind != "thrust" {
         return;
     }
-    let of = |x: &Entry| x.kind == "set" && x.step == e.step && x.target == e.target;
+    let of = |x: &Entry| x.kind == e.kind && x.step == e.step && x.target == e.target;
     entries.retain(|x| !of(entry(x)) || entry(x).data.get("path") != e.data.get("path"));
 }
 

@@ -138,6 +138,7 @@ fn entries(r: &mut Registrar, hand: fn(&[Value], &[Value]) -> Vec<[u64; 2]>) {
     for entry in body_kinds() {
         r.tool_entry("deep_kinds", &entry.to_string());
     }
+    r.tool_entry("deep_kinds", &thrust_kind().to_string());
     r.tool_entry("deep_kinds", &crate::nav::listed().to_string());
     for entry in crate::built::listed() {
         r.tool_entry("deep_kinds", &entry.to_string());
@@ -181,6 +182,15 @@ fn body_kinds() -> Vec<Value> {
         json!({"name": "body@1.vehicle", "kind": "vehicle",
                "shapes": "its chassis, and no follow channel; 3D worlds only", "fields": vehicle}),
     ]
+}
+
+/// #5987: the input kind `thrust` as `deep_kinds` lists it, with each field's unit and default.
+fn thrust_kind() -> Value {
+    json!({"name": "input.thrust", "kind": "thrust",
+           "takes": "a dynamic or vehicle body, held until its next; 3D worlds only",
+           "fields": {"force": "vec3, N = 0, along the body's own axes",
+                      "at": "local point, m = the centre of mass",
+                      "torque": "vec3, N·m = 0, about the body's own axes"}})
 }
 
 #[cfg(test)]
