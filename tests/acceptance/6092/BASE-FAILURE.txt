@@ -1,0 +1,14 @@
+The #6092 suite at base commit 619d0937b5: NOT RUN (INCONCLUSIVE, no build grant).
+
+On December 19, 2026, on the shared Linux machine, after coord-test-runs gave GO b6092: npm ci passed, then
+`sh scripts/lease npm run build --workspaces --if-present` got no build grant within 30 min (10:48Z to 11:18Z) and again
+none within 60 min with DEEP_LEASE_WAIT=60 (to 12:15Z). Without packages/cli/dist the hub cannot start, so the tests
+were not run; nothing here shows how they fail at the base.
+
+Expected at the base, unproven: the right test fails at its assertions, the first animate run failing clip.profile
+naming head as the base's own copy does, but its receipt naming no profile.humanoid data, and the rerun after the
+reinstall failing the same way with the same key; the planted test fails because the hub refuses
+DEEP_HUB_PLANT=clip-profile-copy as naming no planted program, a failure that names no head joint.
+
+Type-check: `tsc -p tests/acceptance/6092/tsconfig.json` reports nothing in this folder; it reports two unused names in
+tests/acceptance/125/jobs (gltf.ts u32, helpers.ts stage), files this suite imports and does not own.
