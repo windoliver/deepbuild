@@ -739,7 +739,11 @@ pub fn read_back(
         },
         extent,
     );
-    queue.submit([encoder.finish()]);
+    queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(device)),
+    );
     let (tx, rx) = std::sync::mpsc::channel();
     buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);

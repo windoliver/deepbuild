@@ -28,8 +28,8 @@ use serde_json::{json, Value};
 
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
 use crate::liveview::{Content, Drawing, Kit, Timer, View};
-use crate::others::{self, Others};
 use crate::{frame_guard, refused, App, Planted};
+use deep_gpu::others::{self, Others};
 
 type Measured = (Vec<Vec<Row>>, Vec<Result<Others, String>>);
 

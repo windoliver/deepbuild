@@ -1,6 +1,12 @@
 {
   "criterion": "#41.bff357be",
   "by": "the owner, by delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening), judged in the session that built #1833",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "at": "2026-12-10",
   "screens": {
     "set-up.png": "9a0fb7cf27421c1e2dad19dee6671085af9ea067152d750dbd129057491f7567",

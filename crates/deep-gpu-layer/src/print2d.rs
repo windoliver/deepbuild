@@ -228,7 +228,11 @@ pub(crate) fn read_f32(
             depth_or_array_layers: 1,
         },
     );
-    queue.submit([encoder.finish()]);
+    queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(device)),
+    );
     let half = map_rows(
         device,
         &buffer,
