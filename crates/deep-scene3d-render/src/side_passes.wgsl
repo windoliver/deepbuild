@@ -87,7 +87,7 @@ fn local_shadow_mask_map_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
 const NORMAL_THROUGH_BIAS: bool = false;
 const EMISSION_THROUGH_BIAS: bool = false;
 
-@group(4) @binding(0) var shown_depth: texture_depth_2d;
+@group(2) @binding(0) var shown_depth: texture_depth_2d;
 
 fn shown_depth_at(p: vec2<i32>) -> f32 {
     let last = vec2<i32>(textureDimensions(shown_depth)) - vec2<i32>(1);

@@ -23,6 +23,7 @@ use std::time::Instant;
 use deep_canvas::budget::Limits;
 use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::module::GEOMETRY_PASS;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::{item_of_mark, DocOps};
 use deep_gpu::counted::CountedView as _;
@@ -34,10 +35,10 @@ use deep_gpu::meter::{self, Rung};
 use deep_gpu::surface::Path;
 use serde_json::{json, Map, Value};
 
-use crate::budget::{is_reference, this_machine};
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
 use crate::liveview::{upscale_lane, Drawing, Kit, Timer, View, SLOTS};
 use crate::{refused, App, Planted};
+use deep_gpu::machine::{is_reference, this_machine};
 
 const FLICKS_PER_SECOND: f64 = 705_600_000.0;
 const RUNS: usize = 5;
@@ -98,6 +99,7 @@ struct Args {
     /// #177: the scene presents through the main display's HDR surface (`screen: main`,
     /// `hdr: auto`).
     hdr_screen: bool,
+    assets: BTreeMap<String, PathBuf>,
 }
 
 /// #177: the main display's HDR surface the scene presents through, and the headroom its tone map
@@ -283,6 +285,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
             (Some(h), None) if h == "auto" || h == "off" => false,
             _ => return Err(bad("hdr is auto or off, and screen is main")),
         },
+        assets: crate::color_transform::assets_of(call),
     })
 }
 
@@ -345,9 +348,11 @@ struct Played {
     /// #177: the timed frames, and those that presented through the HDR surface.
     timed_frames: u64,
     hdr_frames: u64,
+    mirror_renderers: u64,
 }
 
 /// The check of `path` as the writer's revision, with its warm-up.
+#[allow(clippy::too_many_arguments)]
 fn checked(
     path: &PathBuf,
     args_look: &crate::flat::CallLook,
@@ -356,6 +361,7 @@ fn checked(
     labels: &mut Labels,
     plants: &Plants,
     planted: Option<Planted>,
+    assets: Option<deep_canvas_scene3d::frames::Reader>,
 ) -> Result<(Value, Admitted), Value> {
     let raw = read_payload(path).map_err(|issues| json!({"code": "refused", "issues": issues}))?;
     let window = if args_look.history.on() {
@@ -374,7 +380,7 @@ fn checked(
         labels,
         Some((&raw, plants)),
         planted,
-        None,
+        assets,
     )
     .map_err(|issues| json!({"code": "refused", "issues": issues}))?;
     crate::effects::operator_images(&a.doc, &BTreeMap::new())?;
@@ -555,9 +561,11 @@ fn play(
         labels,
         plants,
         planted,
+        Some(crate::live::reader(&args.assets)),
     )?;
     let limits = a.limits;
     let estimate_bytes = a.fit.bytes();
+    let mirrors = deep_scene3d_render::mirror::renderers_made();
     let window = a.fit.history;
     let mut kit = Kit::new(device);
     let mut view = opened(
@@ -604,6 +612,7 @@ fn play(
         input_p95s: Vec::new(),
         timed_frames: 0,
         hdr_frames: 0,
+        mirror_renderers: 0,
     };
     let mut peak: Option<u64> = Some(0);
     for run in 0..=RUNS as u64 {
@@ -767,22 +776,8 @@ fn play(
             });
         }
     }
+    played.mirror_renderers = deep_scene3d_render::mirror::renderers_made() - mirrors;
     Ok(played)
-}
-
-/// The nearest-rank percentile, `None` when it falls on an unread value.
-fn percentile(values: &[f64], q: f64) -> Option<f64> {
-    let mut v = values.to_vec();
-    v.sort_by(f64::total_cmp);
-    let rank = (q * v.len() as f64).ceil() as usize;
-    v.get(rank.saturating_sub(1))
-        .copied()
-        .filter(|x| x.is_finite())
-}
-
-fn median(values: &[Option<f64>]) -> Option<f64> {
-    let v: Option<Vec<f64>> = values.iter().copied().collect();
-    percentile(&v?, 0.5)
 }
 
 fn worst<'a>(verdicts: impl IntoIterator<Item = &'a str>) -> &'static str {
@@ -892,7 +887,7 @@ fn fixture_row(name: &str, p: &Played, reference: bool) -> (Value, Option<Timed>
     ]);
     (
         json!({"fixture": name, "verdict": verdict, "why": null, "frame_time": frame_time,
-               "gpu_memory": gpu_memory}),
+               "gpu_memory": gpu_memory, "mirror_renderers": p.mirror_renderers}),
         t,
     )
 }
@@ -1146,7 +1141,11 @@ fn first_frame_wait(app: &App, out: &str, args: &Args, call: &Value) -> Result<V
 }
 
 mod opens;
+mod percentile;
+mod unstamped;
 pub use opens::*;
+use percentile::{median, percentile};
+use unstamped::unstamped;
 
 /// This process's peak resident memory, in bytes.
 #[cfg(unix)]
@@ -1404,6 +1403,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
             &mut labels,
             &plants,
             planted,
+            None,
         ) {
             Ok(x) => x,
             Err(e) => return e,
@@ -1460,6 +1460,15 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
                 return e;
             }
             let made = counted().since(began);
+            let prepared = &view.renderer().counts().prepared;
+            let mut passes: Vec<Value> = prepared
+                .iter()
+                .map(|(pass, recorded, r)| json!({"pass": pass, "recorded": recorded, "uploaded_bytes": r.uploaded, "writes": r.writes}))
+                .collect();
+            let (uploaded, writes) = prepared.iter().fold((0, 0), |(u, w), (_, _, r)| (u + r.uploaded, w + r.writes));
+            passes.push(json!({"pass": GEOMETRY_PASS, "recorded": true,
+                               "uploaded_bytes": made.uploaded.saturating_sub(uploaded),
+                               "writes": made.writes.saturating_sub(writes)}));
             let encoded: Vec<Value> = view
                 .renderer()
                 .counts()
@@ -1472,28 +1481,11 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
                                "buffers": made.buffers, "pipelines": made.pipelines,
                                "uploaded_bytes": made.uploaded, "textures": made.textures,
                                "samplers": made.samplers, "texture_views": made.texture_views,
-                               "waits": made.waits, "ui_waits": made.ui_waits}),
+                               "waits": made.waits, "ui_waits": made.ui_waits, "passes": passes}),
             );
         }
         json!({"warmup": {"pipelines": warmup}, "frames": frames})
     })
-}
-
-/// A stamped document as its writer sends it: no layers, no item's layer.
-fn unstamped(doc: &Value) -> Value {
-    let mut payload = doc.clone();
-    if let Some(d) = payload.as_object_mut() {
-        d.remove("layers");
-        d.remove("id");
-        if let Some(Value::Object(items)) = d.get_mut("items") {
-            for item in items.values_mut() {
-                if let Some(i) = item.as_object_mut() {
-                    i.remove("layer");
-                }
-            }
-        }
-    }
-    payload
 }
 
 #[cfg(test)]

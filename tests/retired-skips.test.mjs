@@ -81,3 +81,15 @@ test('the known-failures check fails a skips entry whose retired is anything but
   const held = check(t, { 'scripts/known-failures.json': knownFailures([ownerRetired]), 'tests/old.test.ts': source });
   assert.equal(held.status, 0, held.stdout + held.stderr);
 });
+
+test('the known-failures check places a retired test whose title its file builds from a constant in a module it imports', (t) => {
+  const taggedId = 'tests/old.test.ts › AC1 #9004.0a1b2c3d a criterion its helper spells out';
+  const entry = { ...retired, id: taggedId };
+  const helper = "export const CRITERION = { 1: 'a criterion its helper spells out' };\nexport const named = (n) => `AC${n} #9004.0a1b2c3d ${CRITERION[n]}`;\n";
+  const source = "import { test } from 'vitest';\nimport { named } from './helpers.ts';\ntest(named(1), () => {});\n";
+  const placed = check(t, { 'scripts/known-failures.json': knownFailures([entry]), 'tests/old.test.ts': source, 'tests/helpers.ts': helper, [redraft]: source });
+  assert.equal(placed.status, 0, placed.stdout + placed.stderr);
+  const unimported = check(t, { 'scripts/known-failures.json': knownFailures([entry]), 'tests/old.test.ts': source.replace("'./helpers.ts'", "'./other.ts'"), 'tests/other.ts': 'export const named = String;\n', 'tests/helpers.ts': helper, [redraft]: source });
+  assert.equal(unimported.status, 1, unimported.stdout + unimported.stderr);
+  assert.match(unimported.stdout, /names a test the tree doesn't hold/);
+});

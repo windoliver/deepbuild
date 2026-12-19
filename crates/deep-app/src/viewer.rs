@@ -39,12 +39,12 @@ pub(crate) enum Next {
 pub(crate) fn code(key: &str) -> Option<(String, String)> {
     let named = |code: &str, key: &str| Some((code.to_owned(), key.to_owned()));
     match key {
-        "escape" => named("Escape", "Escape"),
-        "tab" => named("Tab", "Tab"),
-        "enter" => named("Enter", "Enter"),
-        "space" => named("Space", " "),
+        "escape" => named("Escape", "Escape"), // copy-exception: a DOM key code sent to the hub, never drawn
+        "tab" => named("Tab", "Tab"), // copy-exception: a DOM key code sent to the hub, never drawn
+        "enter" => named("Enter", "Enter"), // copy-exception: a DOM key code sent to the hub, never drawn
+        "space" => named("Space", " "), // copy-exception: a DOM key code sent to the hub, never drawn
         k if k.len() == 1 && k.bytes().all(|b| b.is_ascii_alphabetic()) => {
-            Some((format!("Key{}", k.to_ascii_uppercase()), k.to_owned()))
+            Some((format!("Key{}", k.to_ascii_uppercase()), k.to_owned())) // copy-exception: a DOM key code sent to the hub, never drawn
         }
         _ => None,
     }

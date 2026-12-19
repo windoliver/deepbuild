@@ -150,8 +150,8 @@ Landings go through the forge's pull request merge with the gate's app once `git
 - The issue that unblocks most starts first, then the lowest number. The approved agents take turns.
 - An issue whose `Runs on:` line names a machine this host can't serve (Mac, Spark) waits and says so.
 - An attempt's pull request is judged and landed in turn, and its session stops once it lands. A session that ends first, or whose turn ends with nothing changed, is replaced by a next attempt in the same worktree, uncommitted files kept. Three replaced attempts on an issue, in any agents and models, become one ask.
-- An issue whose session asks you something gives up its slot: its session stops, and it starts again once you answer and a slot is free.
-- `deep work show --repo <checkout>` prints each issue's state word and what it waits for, as the record's `work.state` holds them. `deep work pause` stops new starts while running turns finish.
+- An issue whose session asks you something stops its session so the next issue can start, and starts again once you answer and a running one finishes.
+- `deep work show --repo <checkout>` prints each issue's state word and what it waits for, as the record's `work.state` holds them. It also gives each attempt's working time beside its time held at a stop, and the claims waiting for checks. While one has waited more than 5 minutes the run starts no new attempt; say another time in the scope, such as "10 min". `deep work pause` stops new starts while running turns finish.
 
 ## Approve an edit to a check
 

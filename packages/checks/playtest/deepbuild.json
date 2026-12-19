@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/playtest",
   "version": "1.0.0",
-  "digest": "d1:5083166fb575a626647d8cfd2deafd2fd3e5fa5df45fded6aee33eedad4ec4b3",
+  "digest": "d1:6de501bfd239da7d453fef3a78c2132e8ae0996d04ac6a15a37000bf48f324d1",
   "checks": [
     "playtest",
     "live.fallback",
@@ -40,6 +40,12 @@
     "grid.same",
     "grid.flow",
     "shell.reads",
+    "shell.screen",
+    "shell.control",
+    "shell.setting",
+    "shell.done",
+    "shell.profile",
+    "shell.replay",
     "shell.unlock",
     "shell.carry",
     "shell.pause",

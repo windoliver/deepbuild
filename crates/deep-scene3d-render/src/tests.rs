@@ -116,6 +116,78 @@ fn glass_blend_and_per_pixel_parts_draw_with_no_validation_error() {
     assert!(raised.is_empty(), "the device raised: {raised:?}");
 }
 
+#[test]
+fn an_instancer_its_shadows_hidden_view_and_core_targets_draw_within_webgpus_four_bind_groups() {
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    assert_eq!(device.device.limits().max_bind_groups, 4);
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let culled = deep_canvas_scene3d::cut::GPU_CULLED_ABOVE + 44;
+    let pos: Vec<[f64; 3]> = (0..culled)
+        .map(|k| [(k % 20) as f64 * 0.5 - 5.0, 1.0, -((k / 20) as f64) * 0.5])
+        .collect();
+    let doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 1.2, 8], "target": [0, 1, 0], "fov": 40, "near": 0.1, "far": 100}}),
+            ),
+            (
+                "sun",
+                json!({"kind": "light.sun@1", "params": {"illuminance": 3, "color": [1, 1, 1], "shadow": true},
+                    "at": {"rot": [-35, 25, 0]}}),
+            ),
+            (
+                "clay",
+                json!({"kind": "material@1", "params": {"base_color": [0.85, 0.45, 0.1], "roughness": 1}}),
+            ),
+            (
+                "brick",
+                json!({"kind": "mark.box@1", "params": {"size": [0.4, 0.4, 0.4]}, "material": "clay",
+                    "visible": false}),
+            ),
+            (
+                "bricks",
+                json!({"kind": "instance@1", "params": {"of": ["brick"],
+                    "ids": (0..culled).collect::<Vec<_>>(), "proto": vec![0; culled], "pos": pos},
+                    "hidden_view": {"opacity": 0.4}}),
+            ),
+            (
+                "wall",
+                json!({"kind": "mark.box@1", "params": {"size": [8, 6, 0.2]}, "material": "clay",
+                    "at": {"pos": [0, 1, 3]}}),
+            ),
+        ],
+        json!({}),
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    renderer.core.want = targets::Want {
+        velocity: false,
+        emission: true,
+        normal: true,
+    };
+    draw_offscreen(&device, &mut renderer, frames.scene(), &look, None).expect("a frame");
+    let raised = device.take_raised();
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
+    let counts = renderer.counts();
+    let views: BTreeSet<&str> = (counts.indirect.iter())
+        .filter(|(item, ..)| item == "bricks")
+        .map(|(_, view, _)| view.as_str())
+        .collect();
+    assert!(
+        views.contains("view") && views.len() > 1,
+        "the bricks draw culled into the camera and a shadow map: {views:?}"
+    );
+    assert_eq!(counts.hidden_views, ["bricks"]);
+    assert!(renderer.normal_frame.is_some() && renderer.emission_frame.is_some());
+}
+
 /// A scene document of `items` in one layer, each stamped with its ID, name, order and layer.
 pub(crate) fn stamped(
     items: &[(&str, serde_json::Value)],
@@ -888,6 +960,120 @@ fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again(
     assert!(device.take_raised().is_empty());
     assert!(renderer.compiled_names().contains(&"scene3d.cut"));
     assert!(renderer.compiled_names().contains(&"scene3d.cut_clear"));
+}
+
+#[test]
+fn a_capped_cutaway_leaves_the_solids_it_does_not_reach_as_they_draw_without_it() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#1aa3c8","ground":"#000000"}})).unwrap();
+    let (camera, channels) = orbiting_camera();
+    let flat = |color: [f64; 3], mode: &str| json!({"kind":"material@1","params":{"base_color":color,"unlit":true,"alpha_mode":mode}});
+    let turned = |size: f64, turn: f64, x: f64, material: &str| json!({"kind":"mark.box@1","at":{"pos":[x,1,0],"rot":[turn,turn,0]},"params":{"size":size},"material":material});
+    let doc = stamped(
+        &[
+            ("cam", camera),
+            ("clay", flat([0.9, 0.9, 0.9], "opaque")),
+            ("teal", flat([0.0, 0.3, 0.3], "opaque")),
+            ("holes", flat([0.9, 0.2, 0.1], "mask")),
+            ("one", turned(3.0, 0.0, 0.0, "clay")),
+            ("two", turned(3.0, 31.0, 0.4, "teal")),
+            ("banded", turned(2.0, 17.0, 3.5, "clay")),
+            (
+                "leaf",
+                json!({"kind":"mark.box@1","at":{"pos":[-3,1,3]},"params":{"size":2},"material":"holes"}),
+            ),
+            ("away", turned(1.0, 0.0, 400.0, "clay")),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["away"],"cap":{"role":"accent"},"class":"document","planes":[{"normal":[0,0,1],"offset":0}]}}),
+            ),
+        ],
+        channels,
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let mut capped = frames.scene().clone();
+    for s in &mut capped.layers[0].solids {
+        match s.id.as_str() {
+            "leaf" => s.alpha = 0.2,
+            "banded" => {
+                s.mask = Some(deep_canvas_scene3d::lod::Mask {
+                    level: 64,
+                    lower: false,
+                    pair: false,
+                });
+            }
+            _ => {}
+        }
+    }
+    let mut open = capped.clone();
+    open.cutaway = None;
+    let mut reached = capped.clone();
+    for s in &mut reached.layers[0].solids {
+        s.cut = true;
+    }
+    let draw = |s: &Scene| {
+        let mut r = Renderer::new(&device, Planted::default());
+        draw_offscreen(&device, &mut r, s, &look, None).unwrap()
+    };
+    let whole = draw(&open);
+    assert!(draw(&reached) != whole);
+    assert!(draw(&capped) == whole);
+    assert!(device.take_raised().is_empty());
+}
+
+#[test]
+fn a_capped_cutaway_leaves_the_depth_at_each_pixels_centre_to_a_solid_it_does_not_reach() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#1aa3c8","ground":"#000000"}})).unwrap();
+    let doc = stamped(
+        &[
+            (
+                "cam",
+                json!({"kind":"camera@1","params":{"projection":"perspective","target":[0,0,0],"orbit":{"azimuth":30,"elevation":50,"distance":14},"fov":45,"near":0.1,"far":500}}),
+            ),
+            (
+                "floor",
+                json!({"kind":"mark.box@1","params":{"size":[200,1,200],"paint":{"fill":{"role":"accent"}}}}),
+            ),
+            (
+                "away",
+                json!({"kind":"mark.box@1","at":{"pos":[400,0,0]},"params":{"size":1,"paint":{"fill":{"role":"accent"}}}}),
+            ),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["away"],"cap":{"role":"accent"},"class":"document","planes":[{"normal":[0,1,0],"offset":100}]}}),
+            ),
+        ],
+        json!({}),
+    );
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let depths = |reached: bool| -> Vec<f32> {
+        let mut scene = frames.scene().clone();
+        for s in &mut scene.layers[0].solids {
+            s.cut |= reached;
+        }
+        let mut r = Renderer::new(&device, Planted::default());
+        draw_offscreen(&device, &mut r, &scene, &look, None).unwrap();
+        bytemuck::pod_collect_to_vec(&r.read_depth(&device).unwrap())
+    };
+    let (centres, kept) = (depths(true), depths(false));
+    let off = |a: &[f32], b: &[f32]| {
+        let apart = a.iter().zip(b).map(|(a, b)| (a / b - 1.0).abs());
+        apart.fold(0.0, f32::max)
+    };
+    assert!(centres.iter().all(|d| *d > 0.0));
+    assert!(off(&centres[128..], &centres) > 1e-3);
+    assert!(off(&kept, &centres) < 1e-5, "{}", off(&kept, &centres));
 }
 
 #[test]

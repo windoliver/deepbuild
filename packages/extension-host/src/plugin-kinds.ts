@@ -2,6 +2,7 @@ export const PLUGIN_KINDS: Readonly<Record<string, string>> = {
   playtest: 'deepbuild/playtest',
   'lipsync.video': 'deepbuild/lipsync',
   'circuit.drawn': 'deepbuild/circuit',
+  'game.build': 'deepbuild/game-project',
   'asset.import': 'deepbuild/asset-tools',
   'asset.inventory': 'deepbuild/asset-tools',
   'material.plausible': 'deepbuild/asset-tools',

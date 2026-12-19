@@ -116,6 +116,7 @@ mod video;
 mod view3d;
 mod view3d_args;
 mod view3d_reply;
+mod view_rectangle;
 mod waiver;
 mod warm;
 #[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
@@ -1154,6 +1155,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)
+                        .chain(view_rectangle::PLANTED)
                         .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
@@ -1176,6 +1178,7 @@ impl Planted {
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
                         .chain(deep_canvas_scene3d::gltf::PLANTED)
+                        .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
                         .find(|p| *p == name)?,
@@ -1212,6 +1215,7 @@ pub struct App {
     /// #458: what a `relation` call's draw reads beside view3d's own targets (`exposed`,
     /// `geometry_normal`, `lighting`); empty for every other call.
     pub relation_reads: std::collections::BTreeSet<&'static str>,
+    pub rectangle: Option<view_rectangle::Rectangle>,
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
@@ -1467,6 +1471,7 @@ fn main() {
         vello,
         made: Default::default(),
         relation_reads: Default::default(),
+        rectangle: None,
         lane_adapter: None,
         memo: Arc::default(),
     };

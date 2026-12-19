@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 
 use crate::data;
 use crate::dirty::Dirty;
+use crate::drawn::{moved_on_page, page_of};
 use crate::ends;
 use crate::grid_rules::frame_box;
 use crate::key::{ContentKey, KeyBuilder};
@@ -803,6 +804,7 @@ pub struct TextSpec {
     pub flow: deep_text::Flow,
     /// #1215: `line_height`, the space between a vertical text's columns.
     pub line_height: Option<f64>,
+    pub zoom: f64,
 }
 
 impl TextSpec {
@@ -846,6 +848,9 @@ impl TextSpec {
                 .int(i64::from(c.combine))
                 .number(c.height.map_or(-1.0, f64::from))
                 .number(self.line_height.unwrap_or(-1.0));
+        }
+        if self.zoom != 1.0 {
+            k.text("zoom").number(self.zoom);
         }
         k.finish()
     }
@@ -938,6 +943,7 @@ fn text_spec_of(
     Ok(TextSpec {
         flow,
         line_height,
+        zoom: 1.0,
         gap: list.map_or(0.0, |l| l.gap),
         indent: list.map_or(0.0, |l| l.indent),
         spans,
@@ -972,45 +978,6 @@ fn text_spec_of(
             Some(_) => return refuse("bad_doc", format!("{path}/params/align")),
         },
     })
-}
-
-impl TextSpec {
-    /// The shaper's spec for this text, or `None` for a font role the shaper doesn't bundle.
-    pub fn shaper_spec(&self) -> Option<deep_text::Spec<'_>> {
-        Some(deep_text::Spec {
-            text: &self.text,
-            family: self.family?,
-            fallback: &self.fallback,
-            lang: self.lang.as_deref(),
-            size: self.size as f32,
-            weight: self.weight,
-            line_height: self.columns_line_height(),
-            width: self.width.map(|w| w as f32),
-            max_lines: self.max_lines,
-            align: match self.align {
-                Align::Start => deep_text::Align::Start,
-                Align::Center => deep_text::Align::Center,
-                Align::End => deep_text::Align::End,
-            },
-            bound: self.bound,
-            tabular: self.bound,
-            mask: self.mask,
-            spans: &self.spans,
-            gap: self.gap as f32,
-            indent: self.indent as f32,
-            flow: self.flow,
-            scope: 0,
-        })
-    }
-
-    /// #1215: the line height a vertical text's columns are spaced by; a horizontal text keeps
-    /// the shaper's default, as it draws today.
-    pub fn columns_line_height(&self) -> Option<f32> {
-        match self.flow {
-            deep_text::Flow::Vertical(_) => self.line_height.map(|h| h as f32),
-            deep_text::Flow::Horizontal => None,
-        }
-    }
 }
 
 /// One mark to draw, in logical u at zoom 1.
@@ -1100,6 +1067,13 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    /// Whether a mark draws nothing: it sits inside an opacity of 0, as an item faded out does.
+    pub fn unseen(&self) -> bool {
+        self.scopes
+            .iter()
+            .any(|s| matches!(s, Scope::Opacity { alpha, .. } if *alpha <= 0.0))
+    }
+
     /// A box in u holding every pixel the mark draws: its outline, its stroke's width, a text's
     /// lines at its widest; inside its rect masks.
     pub fn extent(&self) -> [f64; 4] {
@@ -1892,7 +1866,7 @@ impl Paints<'_> {
                 let mut stroke_paint = self.paint(id, s, &path, bounds, place, true)?;
                 // A per-point opacity column paints the stroke along its length (#160).
                 if let Fill::Solid(c) = &stroke_paint {
-                    stroke_paint = along_alphas(*c, &alphas);
+                    stroke_paint = paint::along_alphas(*c, &alphas);
                 }
                 Some(Line {
                     width: num(s.get("width")).unwrap_or(1.0) * k,
@@ -1915,24 +1889,6 @@ impl Paints<'_> {
 
 /// A per-point column at each point's arc length (#160).
 pub type Column = Vec<(f64, f64)>;
-
-/// `color` painted along a stroke's length at each point's opacity from `alphas`, or solid when
-/// there is no opacity column.
-pub(crate) fn along_alphas(color: Rgb, alphas: &Column) -> Fill {
-    let Some((last, _)) = alphas.last() else {
-        return Fill::Solid(color);
-    };
-    let total = last.max(1e-12);
-    Fill::Ramp(paint::Ramp {
-        geometry: paint::Geometry::Along,
-        extend: paint::Extend::Pad,
-        stops: alphas
-            .iter()
-            .map(|(s, a)| (s / total, paint::unit(color), *a))
-            .collect(),
-        transform: paint::IDENTITY,
-    })
-}
 
 /// A path-like item built through its ops (#160): what the `path` surface reports and the marks
 /// draw from. Copies are in copy order (copy 0 first) in the item's own space, with each one's
@@ -2436,7 +2392,7 @@ fn ring_mark(
         .and_then(|s| num(s.get("width")))
         .unwrap_or(0.0);
     let (_, alphas) = columns(ctx, cid, params, &verbs)?;
-    let paint = along_alphas(color, &alphas);
+    let paint = paint::along_alphas(color, &alphas);
     Ok(Mark::Shape {
         item,
         verbs,
@@ -2649,6 +2605,7 @@ pub fn path_report(
         bound: &bound,
         row_readings: &row_readings,
         planted,
+        bucket: 0,
         warps: &crate::warp::Warps::default(),
     };
     let Some(item) = items.get(id) else {
@@ -3785,6 +3742,7 @@ pub enum Planted {
     TrimKeepsLastFrameLength,
     Vertical(deep_text::vertical::Planted),
     NinePatchStretchesWhole,
+    Geo(crate::data::geo::Wrong),
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -3935,7 +3893,7 @@ fn anchored<'a>(
             {
                 let s = image.expect("an image");
                 if let Some([x, y, w, h]) = four(s.pointer("/params/box")) {
-                    let p = item_pos(s);
+                    let p = page_of(s);
                     moves.push((id.clone(), [p[0] + x + f[0] * w, p[1] + y + f[1] * h]));
                 }
                 continue;
@@ -3952,7 +3910,8 @@ fn anchored<'a>(
             _ => data::head_place(set, source, &items)?,
         };
         if let Some(point) = head {
-            moves.push((id.clone(), point));
+            let (seen, page) = (item_pos(source), page_of(source));
+            moves.push((id.clone(), [0, 1].map(|i| point[i] - seen[i] + page[i])));
         }
     }
     if moves.is_empty() {
@@ -3960,11 +3919,9 @@ fn anchored<'a>(
     }
     let mut items = items.into_owned();
     for (id, point) in moves {
-        let Some(item) = items.get_mut(&id) else {
-            continue;
-        };
-        let pos = item_pos(item);
-        item["at"]["pos"] = json!([pos[0] + point[0], pos[1] + point[1], 0.0]);
+        if let Some(item) = items.get_mut(&id) {
+            moved_on_page(item, point);
+        }
     }
     Ok(Cow::Owned(items))
 }
@@ -4319,6 +4276,7 @@ struct ItemCtx<'a> {
     bound: &'a BTreeMap<String, Shown>,
     row_readings: &'a BTreeMap<String, data::BoundRows>,
     planted: Planted,
+    bucket: i32,
     /// #223: the groups' warps, read once per frame, and the points carried under each.
     warps: &'a crate::warp::Warps,
 }
@@ -4744,6 +4702,7 @@ pub fn item_placed(
         bound: &bound,
         row_readings: &BTreeMap::new(),
         planted: Planted::None,
+        bucket: 0,
         warps: &crate::warp::Warps::default(),
     };
     let mut placed = placed(&ctx, &id.to_string(), item).ok()??;
@@ -4885,6 +4844,7 @@ fn build(
         bound,
         row_readings,
         planted,
+        bucket,
         warps: &warps,
     };
     for (id, item) in items {
@@ -4950,6 +4910,7 @@ fn build(
         bound,
         row_readings,
         planted,
+        bucket,
         warps: &warps,
     };
     // Each item's marks, then each one prebuilt from the item alone (#857), each in its layer.

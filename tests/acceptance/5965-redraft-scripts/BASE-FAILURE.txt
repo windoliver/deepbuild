@@ -1,0 +1,83 @@
+This redraft's suite at its base, 4a8620a035 (3849737f5f with the first draft's suites), after `npm ci` and
+`npm run build --workspaces`, run once under a test grant:
+
+  node scripts/throttle.mjs test --wait 120 -- npx vitest run tests/acceptance/5965-redraft-scripts --testTimeout=1800000 --hookTimeout=600000
+
+Every test fails for the one reason expected: there is no release package deepbuild/game-project in
+packages/checks/game-project/. The second test of ac6-scripts.test.ts shares the first's host, so it fails on the same
+opening in 1 ms. The runner exited 1.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5518-cf9ec2/agent-aa47a772251e20fd1
+
+ ❯ tests/acceptance/5965-redraft-scripts/ac1-clean-build.test.ts (1 test | 1 failed) 919ms
+   × #5965.fd4b8913 a project with no import cache builds: its receipt lists import, export and scripts, each exit 0, and every file, its package runs alone, and the checkout is untouched 755ms
+ ❯ tests/acceptance/5965-redraft-scripts/ac6-scripts.test.ts (2 tests | 2 failed) 937ms
+   × #5965.e80465a7 a committed script that nothing loads and that doesn't parse fails the build at its file and line, though import and export exit 0, and delivers no package 747ms
+   × #5965.e80465a7 a project whose scripts all parse, one naming an autoload and a global class, with an editor plug-in enabled, passes with all three steps 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5965-redraft-scripts/ac1-clean-build.test.ts > #5965.fd4b8913 a project with no import cache builds: its receipt lists import, export and scripts, each exit 0, and every file, its package runs alone, and the checkout is untouched
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965-redraft-scripts/ac1-clean-build.test.ts:9:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/5965-redraft-scripts/ac6-scripts.test.ts > #5965.e80465a7 a committed script that nothing loads and that doesn't parse fails the build at its file and line, though import and export exit 0, and delivers no package
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965-redraft-scripts/ac6-scripts.test.ts:8:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/5965-redraft-scripts/ac6-scripts.test.ts > #5965.e80465a7 a project whose scripts all parse, one naming an autoload and a global class, with an editor plug-in enabled, passes with all three steps
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+Expected: "true"
+Received: "false"
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965-redraft-scripts/ac6-scripts.test.ts:8:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  3 failed (3)
+   Start at  20:03:08
+   Duration  2.07s (tests 49%, transform 42%, import 8%)
+

@@ -1,0 +1,28 @@
+set -u
+S=<scratch>
+stamp() { echo "== $1 $(date) load $(uptime | sed 's/.*averages: //')"; }
+v() {
+  name=$1; shift
+  stamp $name
+  NO_COLOR=1 env -u ANTHROPIC_BASE_URL node node_modules/vitest/vitest.mjs run "$@" > $S/run10-$name.log 2>&1
+  echo "$name exit $?"
+}
+stamp build
+scripts/lease npm run build --workspaces > $S/run10-npm.log 2>&1 || { echo "workspace build failed"; exit 1; }
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -p deep-hook -p deep-evidence -p deep-js-list -p deep-relay > $S/run10-build.log 2>&1 || { echo "cargo build failed"; exit 1; }
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-show --no-default-features --features full >> $S/run10-build.log 2>&1 || { echo "deep-show build failed"; exit 1; }
+v unit packages/hub/test/hosts.test.ts packages/hub/test/host-changes.test.ts packages/hub/test/gate-runner.test.ts packages/hub/test/spec-checks.test.ts packages/hub/test/gate-stop.test.ts packages/hub/test/variants.test.ts packages/checks-host/test
+stamp tsc
+node node_modules/typescript/bin/tsc -p tests/acceptance/5872/tsconfig.json > $S/run10-tsc.log 2>&1
+echo "tsc exit $?"
+stamp evidence
+sh $S/mdns-fix.sh > $S/run10-mdns.log 2>&1 &
+fixer=$!
+rm -rf $S/evidence/out10
+FILM_OUT=$S/evidence/out10/film env -u ANTHROPIC_BASE_URL node $S/evidence/drive.ts "$PWD" $S/evidence/out10 $S/evidence/match-open.ts > $S/run10-evidence.log 2>&1
+echo "evidence exit $?"
+kill $fixer
+v setup tests/acceptance/5872/setup.test.ts --testTimeout=600000
+v plants tests/acceptance/5872/plants.test.ts --testTimeout=600000
+v blocked tests/acceptance/5872/blocked.test.ts --testTimeout=600000
+date

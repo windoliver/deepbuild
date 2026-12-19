@@ -118,16 +118,6 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
     })
 }
 
-pub(crate) fn with_popup(
-    first: impl IntoIterator<Item = deep_canvas::registry::Module>,
-    then: impl IntoIterator<Item = deep_canvas::registry::Module>,
-) -> impl Iterator<Item = deep_canvas::registry::Module> {
-    first
-        .into_iter()
-        .chain(then)
-        .chain([deep_canvas_popup::module::module()])
-}
-
 const BUILD_OPS: [&str; 3] = ["scene3d.build", "scene3d.rebuild", "building.build"];
 
 /// How many binds a played call's frames computed (#1929), by item and modifier.
@@ -322,6 +312,14 @@ impl Hub<'_> {
                 .collect(),
         };
         if let Some(rows) = popup::rows(&doc, &ids, t) {
+            return rows;
+        }
+        let mapped = crate::spatial::regions::geometry_rows(&doc, &ids, || {
+            let (look, sealed) = (&self.look.light, &self.startup.sealed);
+            crate::scene3d::scene_at(&doc, t, look, sealed, planted.as_deref())
+                .map_err(|u| json!({"code": u.code, "path": u.path}))
+        });
+        if let Some(rows) = mapped {
             return rows;
         }
         if g.estimate_only {

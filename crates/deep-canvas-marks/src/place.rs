@@ -7,8 +7,10 @@
 
 use serde_json::Value;
 
+use crate::drawn::{PAGE, ZOOM};
 use crate::path::Verb;
 use crate::relations::{self, Point};
+use crate::scene::pair;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Place {
@@ -56,6 +58,17 @@ impl Place {
                 .unwrap_or(0.0),
             about: [offset[0] + scale[0] * c[0], offset[1] + scale[1] * c[1]],
         }
+    }
+
+    pub(crate) fn camera_over(item: &Value) -> Option<Place> {
+        let at = item.get("at")?;
+        let zoom = at.get(ZOOM)?.as_f64()?;
+        let (page, seen) = (pair(at.get(PAGE))?, pair(at.get("pos"))?);
+        Some(Place {
+            scale: [zoom, zoom],
+            offset: [0, 1].map(|i| seen[i] - zoom * page[i]),
+            ..Place::NONE
+        })
     }
 
     /// Where `p` draws: scaled and moved, then turned.
@@ -112,6 +125,10 @@ impl Place {
     /// True when the place only moves what it holds, as R1's marks can draw.
     pub(crate) fn moves(&self) -> bool {
         self.scale == [1.0, 1.0] && self.turn == 0.0
+    }
+
+    pub(crate) fn upright(&self) -> Place {
+        Place { turn: 0.0, ..*self }
     }
 
     /// As a gradient's transform: `[a, b, c, d, e, f]`, x′ = a x + c y + e, y′ = b x + d y + f.

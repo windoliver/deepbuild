@@ -1,5 +1,53 @@
 [
   {
+    "name": "duplicator-grain-before-after-canvas.png",
+    "bytes": 5167289,
+    "sha256": "81b5c13bd54347add290d06bf08eeff63fcb3fe72941664146463bd56c6b87a1",
+    "commit": "5666ab206a82a4866a3cc306465ada388c5ba14d"
+  },
+  {
+    "name": "duplicator-grain-crop-3x.png",
+    "bytes": 448378,
+    "sha256": "7c7bf9cdf9dd4fb92166176af8ad465ecdb6ff2f2ade4ca268773b72f59ffb07",
+    "commit": "5666ab206a82a4866a3cc306465ada388c5ba14d"
+  },
+  {
+    "name": "letterpress-before-after-canvas.png",
+    "bytes": 272566,
+    "sha256": "b269aa0fe713e21c5989986fbb69b42fd18d729c4be8211f907984a2d1c7a22a",
+    "commit": "01dd244e624a96f7ed079d4e50e16e998c5c4ef2"
+  },
+  {
+    "name": "linen-card-before-after-canvas.png",
+    "bytes": 337428,
+    "sha256": "2817400018202793e8c943e3dbcaa978f8e28036d4b2a8f2d71a08fd227e659a",
+    "commit": "01dd244e624a96f7ed079d4e50e16e998c5c4ef2"
+  },
+  {
+    "name": "litho-before-after-canvas.png",
+    "bytes": 536512,
+    "sha256": "d713662eb1cabe80a1994bff5ff7fb0a6bdb99fd6386c2ab975617c846b9c7d6",
+    "commit": "01dd244e624a96f7ed079d4e50e16e998c5c4ef2"
+  },
+  {
+    "name": "litho-grain-before-after-canvas.png",
+    "bytes": 4977690,
+    "sha256": "e7f958e13f15800244f757bed6e15801a28bc7efae995b02ab517e126ba5ba85",
+    "commit": "5666ab206a82a4866a3cc306465ada388c5ba14d"
+  },
+  {
+    "name": "litho-grain-crop-3x.png",
+    "bytes": 358974,
+    "sha256": "18c040d34d133b4d76abb24405fe0e578c5a50a8d19aadd7f18497ef2a21fbd0",
+    "commit": "5666ab206a82a4866a3cc306465ada388c5ba14d"
+  },
+  {
+    "name": "relief-cut-before-after-canvas.png",
+    "bytes": 830748,
+    "sha256": "de742f119815688a56cd7a6b844bd3eba4ee08a219991571bd484232e19b6524",
+    "commit": "01dd244e624a96f7ed079d4e50e16e998c5c4ef2"
+  },
+  {
     "name": "relief-cut-canvas-film2d.png",
     "bytes": 3972890,
     "sha256": "92a2b9c1754df9850e7fd3370229a9765a7386786746c86d51a93d5a83f06209",
@@ -18,6 +66,18 @@
     "commit": "c6c4f6acaa1796a286d2f8ed5728b30d60b97466"
   },
   {
+    "name": "relief-cut-grain-before-after-canvas.png",
+    "bytes": 5321959,
+    "sha256": "a7b3dc7e0fa2d24c66690d63b8eb8b95e46c6667dcd9b46927eadb4e19849891",
+    "commit": "5666ab206a82a4866a3cc306465ada388c5ba14d"
+  },
+  {
+    "name": "relief-cut-grain-crop-3x.png",
+    "bytes": 415535,
+    "sha256": "e3096974c21bfca203737f8255dd144699468a214760886181339dae4a284983",
+    "commit": "5666ab206a82a4866a3cc306465ada388c5ba14d"
+  },
+  {
     "name": "scene-engraving-before-after-canvas.png",
     "bytes": 187238,
     "sha256": "be3fb13afcf2cee2f76fb213d89ad657387f3d68aa04d55fe665428202d56ea2",
@@ -34,5 +94,11 @@
     "bytes": 110426,
     "sha256": "ddcf43e414e18d1aa228d5cb5a560532d8ff839049781f1483893360a7ff2ad1",
     "commit": "c6c4f6acaa1796a286d2f8ed5728b30d60b97466"
+  },
+  {
+    "name": "silent-film-before-after-canvas.png",
+    "bytes": 320020,
+    "sha256": "cb6287a2c81d61eeca7445b868c19d2b9909ef1a8c964758a204238d2a571169",
+    "commit": "01dd244e624a96f7ed079d4e50e16e998c5c4ef2"
   }
 ]

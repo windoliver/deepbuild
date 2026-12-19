@@ -81,6 +81,7 @@ pub enum What {
     /// #1801: the items and assets ranked by the meter's own terms.
     Cost,
     Operators,
+    FrameCost,
 }
 
 impl What {
@@ -88,6 +89,7 @@ impl What {
         match w {
             "cost" => Some(What::Cost),
             "operators" => Some(What::Operators),
+            "frame_cost" => Some(What::FrameCost),
             _ => None,
         }
     }
@@ -175,6 +177,7 @@ pub struct Query {
     pub named: Option<deep_canvas::refs::Name>,
     /// #1801: the column `cost` ranks by.
     pub by: Option<String>,
+    pub frame: Option<Value>,
 }
 
 /// One revision as a query reads it: the document as written, the form that draws, and the
@@ -184,6 +187,22 @@ pub(crate) struct Revision {
     pub doc: Value,
     pub drawn: Value,
     pub expansions: Vec<Expansion>,
+}
+
+struct HeldRead {
+    hub: usize,
+    doc: String,
+    rev: Option<u64>,
+    revision: std::rc::Rc<Revision>,
+    baked: Option<(Vec<Value>, Option<std::rc::Rc<Value>>)>,
+}
+
+thread_local! {
+    static HELD: std::cell::RefCell<Option<HeldRead>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn drop_held_read() {
+    HELD.with(|held| held.borrow_mut().take());
 }
 
 fn refused(code: &str) -> Value {
@@ -232,7 +251,10 @@ impl Hub<'_> {
             },
         };
         // #1801: `refs_to` reads the document as written; `cost` checks it as a show does.
-        if matches!(q.what, What::RefsTo | What::Cost | What::Operators) {
+        if matches!(
+            q.what,
+            What::RefsTo | What::Cost | What::Operators | What::FrameCost
+        ) {
             let Some((rev, doc)) = self.query_doc(&q.doc, q.rev) else {
                 return refused("no_revision");
             };
@@ -244,15 +266,44 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
+                What::FrameCost => crate::frame_cost::reply(
+                    rev,
+                    q.frame.clone().unwrap_or_default(),
+                    &deep_gpu::machine::this_machine(),
+                    self.scenario.planted == Some(Planted::FrameCostAnyMachine),
+                ),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
                 _ => self.cost_reply(q, rev, &doc),
             };
         }
-        let Some(revision) = self.query_revision(&q.doc, q.rev) else {
-            return refused("no_revision");
+        let hub = std::ptr::from_ref(self) as usize;
+        let held = HELD.with(|held| {
+            let held = held.borrow();
+            let held = held.as_ref();
+            held.filter(|h| h.hub == hub && h.doc == q.doc && h.rev == q.rev)
+                .map(|h| h.revision.clone())
+        });
+        let revision = match held {
+            Some(revision) => revision,
+            None => {
+                let Some(revision) = self.query_revision(&q.doc, q.rev) else {
+                    return refused("no_revision");
+                };
+                let revision = std::rc::Rc::new(revision);
+                let held = HeldRead {
+                    hub,
+                    doc: q.doc.clone(),
+                    rev: q.rev,
+                    revision: revision.clone(),
+                    baked: None,
+                };
+                HELD.with(|slot| *slot.borrow_mut() = Some(held));
+                revision
+            }
         };
+        let revision = &*revision;
         let rev = revision.rev;
         // A plug-in reads only the documents its grant covers: anything else is unresolved.
         if q.plugin
@@ -271,13 +322,13 @@ impl Hub<'_> {
                 if item_path(path).is_some_and(|(id, _)| hidden.contains_key(id)) {
                     return json!({"rev": rev, "code": "ref_unresolved", "path": path});
                 }
-                match self.why(&revision, path, q.t) {
+                match self.why(revision, path, q.t) {
                     Some(why) => json!({"rev": rev, "why": why}),
                     None => json!({"rev": rev, "code": "ref_unresolved", "path": path}),
                 }
             }
-            What::Rows => self.rows_reply(q, &revision, &hidden),
-            What::RefsTo | What::Cost | What::Operators => refused("bad_input"),
+            What::Rows => self.rows_reply(q, revision, &hidden),
+            What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {
@@ -292,7 +343,7 @@ impl Hub<'_> {
                 let rows = out.get_mut("logic").and_then(Value::as_object_mut);
                 let rows = rows.into_iter().flatten();
                 for (id, row) in rows {
-                    row["program"] = crate::logic::pack_program(&revision, id);
+                    row["program"] = crate::logic::pack_program(revision, id);
                 }
                 out["rev"] = json!(rev);
                 out
@@ -641,6 +692,24 @@ impl Hub<'_> {
         session
     }
 
+    fn baked_held(&mut self, revision: &Revision, track: &[Value]) -> Option<std::rc::Rc<Value>> {
+        let held = HELD.with(|held| {
+            let held = held.borrow();
+            let baked = held.as_ref().and_then(|h| h.baked.as_ref());
+            baked.filter(|(t, _)| t == track).map(|(_, b)| b.clone())
+        });
+        if let Some(baked) = held {
+            return baked;
+        }
+        let baked = self.baked_on(&revision.drawn, track).map(std::rc::Rc::new);
+        HELD.with(|held| {
+            if let Some(h) = held.borrow_mut().as_mut() {
+                h.baked = Some((track.to_vec(), baked.clone()));
+            }
+        });
+        baked
+    }
+
     fn rows_reply(
         &mut self,
         q: &Query,
@@ -659,9 +728,10 @@ impl Hub<'_> {
         let mut keys = Map::new();
         // #504: the reads replay the input track the query names.
         let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
-            .then(|| self.baked_on(&revision.drawn, &q.track))
+            .then(|| self.baked_held(revision, &q.track))
             .flatten();
-        let drawn = crate::played::with_track(baked.as_ref().unwrap_or(&revision.drawn), &q.track);
+        let drawn =
+            crate::played::with_track(baked.as_deref().unwrap_or(&revision.drawn), &q.track);
         let hidden_by: Vec<Option<&String>> = q
             .paths
             .iter()

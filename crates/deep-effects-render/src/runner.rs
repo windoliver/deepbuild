@@ -34,6 +34,41 @@ pub struct Frame {
     pub eye: [f32; 4],
     pub t: f32,
     pub seed: u32,
+    pub window: Option<Window>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Window {
+    pub at: [f32; 4],
+    pub keep: [f32; 4],
+    pub size: [f32; 2],
+    pub inputs: u32,
+}
+
+impl Window {
+    pub(crate) fn new(
+        rect: deep_scene3d_render::rect::Rect,
+        size: [u32; 2],
+        views: &[wgpu::TextureView],
+        framed: &[wgpu::TextureView],
+        clamped: bool,
+    ) -> Window {
+        let inputs = (views.iter().enumerate())
+            .filter(|(_, v)| framed.contains(v))
+            .fold(0, |mask, (i, _)| mask | 1 << i);
+        let ([x, y], [w, h]) = (rect.at.map(|n| n as f32), size.map(|n| n as f32));
+        let target = rect.target.map(|n| n as f32);
+        let keep = match clamped {
+            true => [0.5, 0.5, target[0] - 0.5, target[1] - 0.5],
+            false => [x + 0.5, y + 0.5, x + w - 0.5, y + h - 0.5],
+        };
+        Window {
+            at: [x, y, w, h],
+            keep,
+            size: target,
+            inputs,
+        }
+    }
 }
 
 impl Frame {
@@ -48,6 +83,15 @@ impl Frame {
         }
         for v in [self.seed, 0, 0, 0] {
             b.extend_from_slice(&v.to_le_bytes());
+        }
+        if let Some(w) = &self.window {
+            let [sw, sh] = w.size;
+            for v in w.at.iter().chain(&w.keep).chain(&[sw, sh, 0.0, 0.0]) {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+            for v in [w.inputs, 0, 0, 0] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
         }
         b
     }
@@ -548,4 +592,11 @@ pub fn dispatch(device: &deep_gpu::device::Device, c: &Compiled, inputs: &[Vec<u
         .unwrap_or_default();
     back.unmap();
     words
+}
+
+pub(crate) fn stage_key(id: &str, windowed: bool) -> String {
+    match windowed {
+        true => format!("{id}#windowed"),
+        false => id.to_string(),
+    }
 }

@@ -1,0 +1,163 @@
+#5965's suite at the base, 3849737f5f, after `npm ci` and `npm run build --workspaces`, run once under a test grant:
+
+  npx vitest run tests/acceptance/5965 --testTimeout=1800000
+
+Every test fails for the one reason expected: there is no release package deepbuild/game-project in
+packages/checks/game-project/.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5518-cf9ec2/agent-a07be32497644da25
+
+ ❯ tests/acceptance/5965/ac5-engine-file.test.ts (2 tests | 2 failed) 191ms
+   × #5965.0d4b49d3 with no engine file in the fetched folder the check is BLOCKED, naming the file and its SHA-256, and no step runs 78ms
+   × #5965.0d4b49d3 with an engine file one byte off the pin the check is BLOCKED, naming the file and its SHA-256, and no step runs 1ms
+ ❯ tests/acceptance/5965/ac2-stale-cache.test.ts (1 test | 1 failed) 1438ms
+   × #5965.c4a8d588 a texture whose only copy is in the author's cache fails the build by name, and with its source there the build passes 1237ms
+ ❯ tests/acceptance/5965/ac1-clean-build.test.ts (1 test | 1 failed) 1439ms
+   × #5965.6ad62955 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched 1251ms
+ ❯ tests/acceptance/5965/ac4-hang-crash.test.ts (2 tests | 2 failed) 1443ms
+   × #5965.e1398248 a plug-in that never returns during import reads INCONCLUSIVE at the deadline, with import run once and nothing after it 1242ms
+   × #5965.e1398248 a plug-in that crashes the engine during import reads INCONCLUSIVE with the signal, with import run once and nothing after it 1ms
+ ❯ tests/acceptance/5965/ac3-parse-error.test.ts (1 test | 1 failed) 1446ms
+   × #5965.ee4d05c3 a main scene's script that doesn't parse fails the build at its file and line, though every step the engine ran exits 0 1242ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5965/ac1-clean-build.test.ts > #5965.6ad62955 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac1-clean-build.test.ts:9:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/acceptance/5965/ac2-stale-cache.test.ts > #5965.c4a8d588 a texture whose only copy is in the author's cache fails the build by name, and with its source there the build passes
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac2-stale-cache.test.ts:9:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/acceptance/5965/ac3-parse-error.test.ts > #5965.ee4d05c3 a main scene's script that doesn't parse fails the build at its file and line, though every step the engine ran exits 0
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac3-parse-error.test.ts:6:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/acceptance/5965/ac4-hang-crash.test.ts > #5965.e1398248 a plug-in that never returns during import reads INCONCLUSIVE at the deadline, with import run once and nothing after it
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac4-hang-crash.test.ts:9:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/acceptance/5965/ac4-hang-crash.test.ts > #5965.e1398248 a plug-in that crashes the engine during import reads INCONCLUSIVE with the signal, with import run once and nothing after it
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+Expected: "true"
+Received: "false"
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac4-hang-crash.test.ts:9:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/acceptance/5965/ac5-engine-file.test.ts > #5965.0d4b49d3 with no engine file in the fetched folder the check is BLOCKED, naming the file and its SHA-256, and no step runs
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac5-engine-file.test.ts:29:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/acceptance/5965/ac5-engine-file.test.ts > #5965.0d4b49d3 with an engine file one byte off the pin the check is BLOCKED, naming the file and its SHA-256, and no step runs
+AssertionError: the release package deepbuild/game-project is in packages/checks/game-project/: expected false to be true // Object.is equality
+
+Expected: "true"
+Received: "false"
+
+ ❯ openHost tests/acceptance/5965/helpers.ts:47:120
+     45|     return start(spec);
+     46|   };
+     47|   expect(existsSync(join(PACKAGE, 'deepbuild.json')), `the release pac…
+       |                                                                                                                        ^
+     48|   const { version } = JSON.parse(readFileSync(join(PACKAGE, 'deepbuild…
+     49|   const host = await openExtensionHost({
+ ❯ tests/acceptance/5965/ac5-engine-file.test.ts:29:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  7 failed (7)
+   Start at  13:55:46
+   Duration  1.99s (tests 77%, transform 13%, import 9%)

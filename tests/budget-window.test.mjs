@@ -39,6 +39,31 @@ test('a pass leaves its issue open while a later commit of that issue waits in t
   assert.equal(followUps(box).length, 1, dump(box, run));
 });
 
+const IDLE_CORES = `import os from 'node:os';
+import { syncBuiltinESMExports } from 'node:module';
+const read = os.cpus;
+os.cpus = () => read().map((cpu) => ({ ...cpu, times: { user: 0, nice: 0, sys: 0, irq: 0, idle: Date.now() } }));
+syncBuiltinESMExports();
+`;
+function idleCores(box) {
+  const file = join(box.dir, 'idle-cores.mjs');
+  writeFileSync(file, IDLE_CORES);
+  box.env.NODE_OPTIONS += ` --import=${file}`;
+}
+
+test('a commit whose tree is over 256 MiB is measured', LONG, async (t) => {
+  const box = sandbox(t);
+  idleCores(box);
+  const number = 9303, repo = fixture(box);
+  fileIssue(box, number);
+  await marked(box, repo);
+  repo.branch('large', repo.r1, number, { 'large.bin': Buffer.alloc(2 ** 28 + 1) });
+  const large = repo.merge('large', number);
+  const run = await fullWindow(box, repo, { ms: 600_000 });
+  const row = recordOf(box, large)?.tests.find(({ id }) => id === 'fixture-bench');
+  assert.ok(row?.sides?.change.p50Ms > 0, `the window ran no task on the commit\n${dump(box, run)}`);
+});
+
 // #3551, beside its blind suite: what no test there can wait for, and what its scenes don't play. The spans on the
 // machine's table are hours, so their edges are read from the rule. A second window, a run's turns, a bay pair and a
 // log line cut short are played on a test's own table, whose spans are minutes.

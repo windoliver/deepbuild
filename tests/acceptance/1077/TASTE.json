@@ -1,0 +1,30 @@
+{
+  "issue": 1077,
+  "criterion": "#1077.c5c748ed",
+  "verdict": "looks_right",
+  "who": "The #1077 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-17T03:25:10Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": "the #1077 session"
+    }
+  },
+  "screenshots": {
+    "scene3d_01_lighthouse.png": "18a13a21cc7d43a3d48f44e8e01715839944d4a66c220e40ad43722adfb2bb27",
+    "scene3d_02_potter.png": "508a40e8bbcbffdbf98d657a219f93e4ff8616f85d44a3f1119f69e98541d873",
+    "scene3d_03_orchard.png": "9f595502daa9a22dcf828a4e6549ce5a0b2dac673a38c329d37f61ec23a9d664",
+    "scene3d_04_swan.png": "c3e08a0669ff3850b62d94c96f35cd3551047e038f1759a8176089081d83843d",
+    "scene3d_05_boiler.png": "005f15e9b995f35ac802ae2c445163e795c2694d43c79248705c4985414e9c27",
+    "scene3d_06_mill.png": "5b75f42a33fdd9008953e999cf611e7816093f146e26ff5a333f7dda546a2778"
+  },
+  "recordings": {
+    "scene3d_01_lighthouse.webm": "8f436022b55b5988514cc733db52b4d27d94b1d199f044604eb944e31bac6733",
+    "scene3d_02_potter.webm": "e0fb0f048d69b5888a1c131f00736a9711a350e21ce6aed5f829de97131ca740",
+    "scene3d_03_orchard.webm": "29ff4620f3dc428b5f275fa96fef73642a56d4a42878e0dda35574ebb857cf57",
+    "scene3d_04_swan.webm": "ac0ead5534c42796a5fecc1411fa7f8f189ca82e334d0e40279101a765681c0f",
+    "scene3d_05_boiler.webm": "646485c90d2b341c3fd4b1b4e2127c5da30f44accacc9220284434a0d2f670c5",
+    "scene3d_06_mill.webm": "8edff029d04acb882ebecd5f8a11db082c570f4fbeb24643a93c2876727205c5"
+  },
+  "note": "The stills and films of the check run pushed to refs/evidence/1077 at ba05b335df, listed in docs/evidence/1077/media.json. Each still shows its example at its golden step in the web player with the whole scene inside the frame: the lighthouse's beam on the sea beside the boat, the vase half pulled with the treadle and spring under the bench, three apples on the watered tree with the youngest's ripeness bar over it, the Swan linked with its picture and name and the Link tag beside the beacon, the boiler cut open on its glowing coal heap with the fire on the wall monitor, and the mill with every sail tip, the bin, the settled grain and two full sacks. Each film plays its example from its link to the end: the beam sweeps until the boat is home (its spot lights the near water as it passes the camera), the vase rises, the apples ripen, the links draw, the heap and gauge rise, and the grain settles by the door while the sails turn and the third sack fills. Judged wrong and fixed before this call: the potter's treadle, the boiler's monitor and the mill's sacks and sail tips past the frame's edge, the mill's grain sliding out of view, and in earlier exports the orchard drawing no tree (a fifth bind group), the Swan's tag in the corner and its picture an opaque white square."
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/fixtures.rs": [
+    {
+      "find": [
+        "    if linear && frac > 0.0 && played.pairs(f, f + 1) {"
+      ],
+      "wrong": [
+        "    if linear && frac > 1.0 && played.pairs(f, f + 1) {"
+      ]
+    }
+  ]
+}

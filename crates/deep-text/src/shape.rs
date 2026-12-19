@@ -204,6 +204,7 @@ pub struct Spec<'a> {
     pub indent: f32,
     /// #1215: lines across, or columns top to bottom (`flow`, `upright`, `combine_upright`).
     pub flow: Flow,
+    pub zoom: f32,
     pub scope: u64,
 }
 
@@ -327,6 +328,7 @@ impl<'a> Spec<'a> {
             gap: 0.,
             indent: 0.,
             flow: Flow::Horizontal,
+            zoom: 1.,
             scope: 0,
         }
     }
@@ -410,6 +412,31 @@ pub struct Shaped {
 }
 
 impl Shaped {
+    fn zoomed(&self, zoom: f32) -> Shaped {
+        let mut run = self.clone();
+        for g in &mut run.glyphs {
+            let lengths = [
+                &mut g.size,
+                &mut g.x,
+                &mut g.y,
+                &mut g.advance,
+                &mut g.along,
+            ];
+            lengths.into_iter().for_each(|v| *v *= zoom);
+            g.origin = g.origin.map(|v| v * zoom);
+        }
+        for d in &mut run.decorations {
+            d.rect = d.rect.map(|v| v * zoom);
+        }
+        Shaped {
+            width: self.width * zoom,
+            height: self.height * zoom,
+            line_height: self.line_height * zoom,
+            gap: self.gap * zoom,
+            ..run
+        }
+    }
+
     /// #1215: where a vertical run draws in its own coordinates, `[x, y, w, h]`: its columns
     /// across, a line height each about its axis, and down from its first cell to its longest
     /// column's end; `None` for a horizontal run.
@@ -1143,6 +1170,10 @@ impl Shaper {
         let key = Key::of(spec, spec.text, true);
         if let Some(run) = cache::get(&key) {
             return run;
+        }
+        if spec.zoom != 1. {
+            let unzoomed = self.shape(&Spec { zoom: 1., ..*spec });
+            return cache::put(key, unzoomed.zoomed(spec.zoom));
         }
         // The whole run's key is the fitted one's, so a text that fits builds one (#2660).
         let whole = self.run_keyed(spec, spec.text, key.whole());

@@ -19,6 +19,7 @@ use crate::track;
 
 mod centres;
 mod chains;
+mod coupled;
 mod fixtures;
 mod frames;
 mod grips;
@@ -252,6 +253,10 @@ pub enum Measure {
         from: [f64; 3],
         along: [f64; 3],
     },
+    Coupled {
+        joint: &'static str,
+        coordinate: &'static str,
+    },
     /// #1931: `body`'s distance from `point` after each step, m: the one farthest from the
     /// answer; it fails too unless the body first comes back to its start line after `period`
     /// s, within the answer's tolerance.
@@ -273,6 +278,16 @@ pub enum Measure {
         a: &'static str,
         b: &'static str,
         step: usize,
+    },
+    Curl {
+        body: &'static str,
+        speed: (f64, f64),
+        side: [f64; 3],
+        downrange: (f64, f64),
+    },
+    Float {
+        body: &'static str,
+        along: (f64, f64),
     },
     /// #2317: how far `body`'s centre is from the vertical through the origin, m, after the step
     /// that leaves it farthest from the answer; a fail names the first step that leaves it past
@@ -388,6 +403,7 @@ pub enum Planted {
     /// #1931's: the kit with the force laws' fixtures taken out, so a candidate that claims a
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
+    WithoutSpinLift,
     WithoutSoft,
     EveryRateAt120,
     KeepsFreeFallAnswer,
@@ -1104,6 +1120,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
         }
         Measure::Reach { body, from } => chains::reach(w, t, body, *from, f.answer),
         Measure::Lowest { body, from, along } => chains::lowest(w, t, body, (*from, *along)),
+        Measure::Coupled { joint, coordinate } => coupled::accelerates(w, t, joint, coordinate),
         Measure::Orbit {
             body,
             point,
@@ -1116,6 +1133,20 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             between,
         } => laws::gyration_of(t, body, (*speed, *band), *between, room(f, t.rate)),
         Measure::Apart { a, b, step } => laws::apart_of(t, a, b, *step),
+        Measure::Curl {
+            body,
+            speed,
+            side,
+            downrange,
+        } => laws::curl_of(
+            t,
+            body,
+            *speed,
+            *side,
+            *downrange,
+            room(f, t.rate) / f.answer,
+        ),
+        Measure::Float { body, along } => laws::float_of(t, body, *along, room(f, t.rate)),
         Measure::Dip {
             soft,
             particle,
@@ -1241,10 +1272,17 @@ fn named_measure(m: &Measure) -> String {
             format!("distance of {body}'s centre from the fixed point at every step, m")
         }
         Measure::Lowest { body, .. } => format!("speed of {body} at its lowest point, m/s"),
+        Measure::Coupled { joint, coordinate } => {
+            format!("acceleration of joint {coordinate}'s coordinate, coupled by {joint}, m/s² or rad/s²")
+        }
         Measure::Orbit { body, .. } => {
             format!("distance of {body} from the point farthest from the answer, m")
         }
         Measure::Gyration { body, .. } => format!("radius of the circle {body} turns in, m"),
+        Measure::Curl { body, .. } => format!("radius of the circle {body} curls on, m"),
+        Measure::Float { body, .. } => {
+            format!("height of {body} from its launch, the one farthest from it, m")
+        }
         Measure::Apart { a, b, step } => {
             format!("distance between {a} and {b} after step {step}, m")
         }

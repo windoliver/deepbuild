@@ -1,0 +1,20 @@
+Base run at acee732048: UNRUN.
+
+ASK b5876a was put in the coordinator queue on 2026-12-16T20:17:52Z for ~/runs/b5876/run.sh (npm ci, a deep-show
+debug build and the 544 WebAssembly assembler under scripts/lease, then vitest on tests/acceptance/5876 under the
+throttle's test grant, and tsc). No GO b5876a came within 45 minutes, so nothing was built or run. The ask was
+withdrawn in the queue.
+
+What the base is expected to do, read from the base's code and not run:
+
+- ac1-pass, ac2-logic, ac3-against, ac4-trace, ac5-inconclusive (both tests), ac6-tokens (first test):
+  crates/deep-show/src/main.rs `query_call` parses `what` as rows, summary, why, logic, refs_to or a name
+  `query::What::named` knows (cost, operators). "frame_cost" is none of these, so the call doesn't parse and the
+  scenario's answer is `{"ok": false, "code": "bad_input"}`. Each test then fails its assertion in
+  ../213/helpers.ts `runShow`: "deep-show run answers the scenario ok ... expected false to be true".
+- ac6-tokens, second test (a page holding the cap's 200 rows is at least 2,000 tokens): builds nothing and reads
+  nothing from the base. It is that criterion's twin, so it is expected to pass on the base.
+- timing.test.ts: on this Linux machine `judgeMachine` reads it as off the reference Macs, so the test fails with
+  "INCONCLUSIVE: a frame's time is judged only on the reference Mac ..." before it builds anything. On the
+  reference Mac, at the base, head and merge base are the same commit, so the judge would read PASS or INCONCLUSIVE.
+  This criterion can only fail on a change to head.

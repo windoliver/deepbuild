@@ -127,6 +127,8 @@ pub struct CopyFrame {
     pub rollbacks: usize,
 }
 
+const UNREAD: [&str; 1] = ["scene3d.lights"];
+
 fn refusal(what: impl Into<String>) -> String {
     what.into()
 }
@@ -405,7 +407,8 @@ impl Played {
         if t != self.t {
             self.session.set_readings(self.readings_at(t));
             let view: [Value; 6] = Default::default();
-            self.session.frame(&mut self.sched, t, &view);
+            self.session
+                .frame_leaving(&mut self.sched, t, &view, &UNREAD);
             self.t = t;
         }
     }
@@ -442,7 +445,8 @@ impl Played {
         self.t = shown.t.max(0);
         self.session.set_readings(self.readings_at(self.t));
         let view: [Value; 6] = Default::default();
-        self.session.frame(&mut self.sched, self.t, &view);
+        self.session
+            .frame_leaving(&mut self.sched, self.t, &view, &UNREAD);
     }
 
     pub fn copy_shown(&self) -> Option<CopyFrame> {
@@ -1229,8 +1233,39 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "full")]
+    #[test]
+    fn a_frame_leaves_out_the_light_policy_which_the_player_never_reads() {
+        let sealed: &'static Sealed =
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let doc = json!({"format": 1, "profile": "scene", "title": "Lamp", "size": [64, 36],
+            "camera": "cam", "transport": {"span": "2s"},
+            "layers": {"main": {"writer": "author", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "order": "a0", "params": {
+                    "projection": "perspective", "position": [0, 0, 8], "target": [0, 0, 0], "fov": 40}},
+                "lamp": {"id": "lamp", "kind": "light.point@1", "layer": "main", "order": "a1",
+                    "at": {"pos": [0, 2, 2]}, "params": {"power": 5}},
+                "dot": {"id": "dot", "kind": "rect@1", "layer": "main", "order": "b0", "at": {"pos": [0, 0, 0]},
+                    "params": {"box": [4, 4, 8, 8], "paint": {"fill": {"role": "ink"}}}}},
+            "channels": {"move": {"type": "f32", "target": "items/dot/at/pos/0", "keys": {
+                "a": {"t": "0s", "value": 0}, "b": {"t": "2s", "value": 40}}}}});
+        let mut played = Played::new(sealed, &doc, &[], &|_| None, look).expect("plays");
+        played.frame(FLICKS);
+        let ran = played.session.ran_by_operator(&played.sched);
+        assert!(ran.len() > 1, "the frame's other operators ran: {ran:?}");
+        assert!(
+            !ran.keys().any(|op| op.ends_with("lights")),
+            "the light policy ran: {ran:?}"
+        );
+    }
+
     fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
         let sealed: &'static Sealed =
+            // fixed: a test build's sealed module set for this probe, made once a call
             Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
         let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
         let sha = sha256_hex(&bytes);

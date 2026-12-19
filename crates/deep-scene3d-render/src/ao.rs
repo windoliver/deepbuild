@@ -34,6 +34,7 @@ pub enum Planted {
     StaleBlur,
     ContactSkipsBlur,
     ContactCountsReceiver,
+    ScalesByTarget([u32; 2]),
 }
 
 fn shader(planted: Planted) -> String {
@@ -107,11 +108,13 @@ struct Targets {
 pub struct Passes {
     /// The mesh shader's group 2: the blurred visibility and the uniform.
     pub shade_layout: wgpu::BindGroupLayout,
+    pub shade_and_records_layout: wgpu::BindGroupLayout,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     /// What the uniform last uploaded (#1903).
     written: Written,
     white: wgpu::TextureView,
+    off_depth: wgpu::TextureView,
     off: wgpu::BindGroup,
     pipes: Option<Pipes>,
     targets: Option<Targets>,
@@ -192,14 +195,20 @@ impl Passes {
                 wgpu::BufferBindingType::Uniform,
             )
         };
+        let shade = [
+            tex(0, float),
+            uniform(1),
+            tex(2, wgpu::TextureSampleType::Depth),
+        ];
         let shade_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d ao shade"),
-            entries: &[
-                tex(0, float),
-                uniform(1),
-                tex(2, wgpu::TextureSampleType::Depth),
-            ],
+            entries: &shade,
         });
+        let shade_and_records_layout =
+            d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("scene3d ao shade and records"),
+                entries: &[&shade[..], &crate::cull::record_entries()].concat(),
+            });
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(OCCLUSION),
             entries: &[
@@ -246,10 +255,12 @@ impl Passes {
         );
         Passes {
             shade_layout,
+            shade_and_records_layout,
             layout,
             uniform: buffer,
             written: Written::default(),
             white,
+            off_depth: empty_depth,
             off,
             pipes: None,
             targets: None,
@@ -265,13 +276,37 @@ impl Passes {
         self.on.is_some()
     }
 
+    fn shading(&self) -> (&wgpu::BindGroup, [&wgpu::TextureView; 2]) {
+        match (&self.on, &self.targets) {
+            (Some(_), Some(t)) if !self.reads_blur => (&t.shade_raw, [&t.raw, &t.depth]),
+            (Some(_), Some(t)) => (&t.shade, [&t.blurred, &t.depth]),
+            _ => (&self.off, [&self.white, &self.off_depth]),
+        }
+    }
+
     /// The bind group the solids draw with this frame.
     pub fn shade(&self) -> &wgpu::BindGroup {
-        match (&self.on, &self.targets) {
-            (Some(_), Some(t)) if !self.reads_blur => &t.shade_raw,
-            (Some(_), Some(t)) => &t.shade,
-            _ => &self.off,
-        }
+        self.shading().0
+    }
+
+    pub fn shade_and_records(
+        &self,
+        d: &deep_gpu::counted::Wgpu,
+        [elements, cycle]: [wgpu::BindGroupEntry<'_>; 2],
+    ) -> wgpu::BindGroup {
+        let (_, [seen, depth]) = self.shading();
+        let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+        d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("scene3d ao shade and records"),
+            layout: &self.shade_and_records_layout,
+            entries: &[
+                entry(0, wgpu::BindingResource::TextureView(seen)),
+                entry(1, self.uniform.as_entire_binding()),
+                entry(2, wgpu::BindingResource::TextureView(depth)),
+                elements,
+                cycle,
+            ],
+        })
     }
 
     /// Readies this frame's ao for a frame of `size` (the targets' size) under `clip`
@@ -385,6 +420,10 @@ impl Passes {
         self.draws_blur = draws;
         self.reads_blur = reads;
         self.blurred_once |= draws;
+        let by = match planted {
+            Planted::ScalesByTarget(target) => target,
+            _ => size,
+        };
         let u = AoUniform {
             clip: mat(clip),
             inv: mat(&invert(clip)),
@@ -401,8 +440,8 @@ impl Passes {
                 u32::from(ao.strength > 0.0),
             ],
             scale: [
-                ao_size[0] as f32 / size[0].max(1) as f32,
-                ao_size[1] as f32 / size[1].max(1) as f32,
+                ao_size[0] as f32 / by[0].max(1) as f32,
+                ao_size[1] as f32 / by[1].max(1) as f32,
                 0.0,
                 0.0,
             ],

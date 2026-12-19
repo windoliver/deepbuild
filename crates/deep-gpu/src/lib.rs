@@ -16,6 +16,7 @@ pub mod frame_budget;
 pub mod frame_checks;
 pub mod guard;
 pub mod layout;
+pub mod machine;
 pub mod memory;
 pub mod meter;
 pub mod nv12;

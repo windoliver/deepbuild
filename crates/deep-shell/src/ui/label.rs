@@ -64,6 +64,7 @@ pub struct Label {
     pub indent: f32,
     pub flow: deep_text::Flow,
     pub line_height: Option<f32>,
+    pub zoom: f32,
 }
 
 impl Label {
@@ -85,6 +86,7 @@ impl Label {
             indent: 0.,
             flow: deep_text::Flow::Horizontal,
             line_height: None,
+            zoom: 1.,
         }
     }
 
@@ -107,6 +109,7 @@ impl Label {
             gap: self.gap,
             indent: self.indent,
             flow: self.flow,
+            zoom: self.zoom,
             scope: 0,
         }
     }
@@ -129,6 +132,7 @@ struct ShapeKey {
     gap: u32,
     indent: u32,
     flow: (u8, bool, u8, Option<u32>, Option<u32>, u8),
+    zoom: u32,
 }
 
 impl ShapeKey {
@@ -159,6 +163,7 @@ impl ShapeKey {
                     c.planted.bits(),
                 ),
             },
+            zoom: label.zoom.to_bits(),
         }
     }
 }

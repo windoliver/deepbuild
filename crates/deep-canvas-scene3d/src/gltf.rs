@@ -11,15 +11,21 @@ use serde_json::{json, Value};
 use crate::geom::{add, cross, degenerate, sub, unit, Mesh, V2, V3};
 
 mod accessor;
+mod conformance;
 pub mod decoded;
+pub mod groom;
+pub mod lines;
 mod operator;
 mod picture;
+pub(crate) mod pointers;
 mod probe;
+pub mod skinned;
 mod topology;
 mod walk;
 
 use accessor::{accessor_in, fixed, index_rows, numbers_in, Rows};
 pub use operator::lobe_operator;
+pub(crate) use probe::planted;
 pub use probe::{held, import_ids, plant, probe, Held, Refusal, IMPORTER, PLANTED};
 use walk::import_from;
 
@@ -853,7 +859,7 @@ fn trs(t: &[f64], q: &[f64], sc: &[f64]) -> [[f64; 4]; 3] {
     [0, 1, 2].map(|i| [r[i][0] * sc[0], r[i][1] * sc[1], r[i][2] * sc[2], t[i]])
 }
 
-fn mul(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
+pub(crate) fn mul(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
     [0, 1, 2].map(|i| {
         [0, 1, 2, 3].map(|j| {
             a[i][0] * b[0][j]
@@ -1195,6 +1201,16 @@ pub fn import(
     scene: usize,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Imported, Fault> {
+    import_lines(bytes, sha, scene, read, false)
+}
+
+pub fn import_lines(
+    bytes: &[u8],
+    sha: &str,
+    scene: usize,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    keep_lines: bool,
+) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
     if let Some((m, p)) = probe::splats(&doc) {
         return Err(bad(&probe::splat_what(m, p)));
@@ -1205,7 +1221,7 @@ pub fn import(
         .filter(|r| r.is_array())
         .ok_or_else(|| "params/node/scene".to_string())?
         .clone();
-    import_from(&doc, bin, sha, &roots, read)
+    import_from(&doc, bin, sha, &roots, read, keep_lines)
 }
 
 /// One triangle primitive's mesh: positions, normals (made from its faces where it has none),

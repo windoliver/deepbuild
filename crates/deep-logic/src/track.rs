@@ -427,7 +427,7 @@ pub fn track_of(entries: &[Entry]) -> Track {
     out
 }
 
-fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
+pub fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
     let index_of = |id: &Value| {
         let at = id
             .as_str()

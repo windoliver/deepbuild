@@ -596,6 +596,7 @@ pub fn all() -> Vec<Fixture> {
         articulated(hinge_limit()),
         articulated(hinge_motor()),
     ]);
+    out.extend(super::coupled::all());
     out.extend(super::frames::all());
     out.extend(super::laws::all());
     out.extend(super::still::all());

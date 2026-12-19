@@ -1,0 +1,29 @@
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const [from, to] = process.argv.slice(2);
+mkdirSync(to, { recursive: true });
+
+function verdictLines(raw) {
+  const text = raw.replace(/\n*\$ deep report claim:\S+\n~\/\.deepbuild\/reports\/\S+\n?/g, '\n');
+  return text.replace(/^(PASS|FAIL|BLOCKED|INCONCLUSIVE): (\[.*\])$/m, (_, outcome, json) => {
+    const rows = JSON.parse(json);
+    const v = rows.find((r) => r.verdict);
+    const run = rows.find((r) => r.run && !r.verdict);
+    const lines = [`claim ${v.claim}: ${outcome}`, `verdict ${v.verdict}`];
+    if (run) lines.push(`check run ${run.run}: ${run.command}`);
+    for (const r of v.reasons ?? []) lines.push(`reason: ${r}`);
+    for (const q of v.requirements ?? []) {
+      lines.push(`requirement ${q.req}: ${q.outcome} (${q.runs?.clean ?? 0} of ${q.runs?.needed ?? 0} clean runs)`);
+      if (q.smallest) lines.push(`  smallest failure: ${q.smallest}`);
+    }
+    return lines.join('\n');
+  });
+}
+
+for (const name of readdirSync(from)) {
+  if (name === 'film') continue;
+  const text = readFileSync(join(from, name), 'utf8');
+  if (/^(receipt|remove|plant-)/.test(name)) writeFileSync(join(to, name), verdictLines(text));
+  else copyFileSync(join(from, name), join(to, name));
+}

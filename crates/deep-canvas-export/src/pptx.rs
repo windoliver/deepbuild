@@ -128,13 +128,6 @@ pub fn item_of(mark: &Mark) -> &str {
     id.split('#').next().unwrap_or(id)
 }
 
-/// Whether a mark draws nothing: it sits inside an opacity of 0, as an item faded out does.
-pub fn unseen(d: &Drawn) -> bool {
-    d.scopes
-        .iter()
-        .any(|s| matches!(s, Scope::Opacity { alpha, .. } if *alpha <= 0.0))
-}
-
 /// The parts a frame's marks become, in draw order: `pictured` holds the items that are pictures
 /// whatever they draw (a status-bound item, a noise fill), each with why, and `boxes` each text
 /// item's evaluated box in u, by item. A mark that draws nothing leaves no part.
@@ -155,7 +148,7 @@ pub fn plan(
     let parts: Vec<Option<(String, Result<Part, String>)>> = marks
         .iter()
         .map(|d| {
-            if unseen(d) {
+            if d.unseen() {
                 return None;
             }
             let item = item_of(&d.mark).to_string();

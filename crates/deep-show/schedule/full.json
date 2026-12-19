@@ -2,11 +2,11 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "fa9b140573de840a088cbaae893bc19de057ba8bd3d9c5971c0dd256edbbb764",
+  "set_digest": "42af8c345b446fa2a18fd83923b69397db60d8eaed404afdd12c9f580628c725",
   "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "interfaces": {
     "building@1": {
-      "digest": "cf100caa6e0fffdafeb2554deab3ec4b432cac76a7fd24283f73799f2d80bfdc",
+      "digest": "ca9da49e2eacf3851c74a7f6177ede7bb89ac2b7e059f4720540e6936f111483",
       "reference": "building",
       "kit": [
         "fixtures",
@@ -155,6 +155,36 @@
         "state": "canonical"
       }
     },
+    "geo@1": {
+      "digest": "f4ac06278ab39dff3d0e1b7e9c607f8fb269564dda7efa500032c100ce47fb3e",
+      "reference": "geo",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "geo",
+      "implementation": {
+        "name": "geo",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
     "graph@1": {
       "digest": "82d3e058f0b393b5e37c89910b0f611707648ca3f1acb4f853bc3977253eb2c9",
       "reference": "graph",
@@ -216,7 +246,7 @@
       }
     },
     "logic@1": {
-      "digest": "ccedc8ed3a6ded0617ef3273c0beef81ac4f3130dd5fd8ab3b3088f2d244607c",
+      "digest": "b2c07dc8f73053bab0b09bb8d4d6ffdec6eb1946e8d4d797aa536a49b6d6aa20",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -286,7 +316,7 @@
       }
     },
     "loop@1": {
-      "digest": "72b690e1540d77eeea053c3460b2b70b823f4495247344ece5d2677a73f05c01",
+      "digest": "ae41a7b23ab7bf42d06f8f65f590ebf83c1dcc37add6e87371bd46f29605f43e",
       "reference": "loop",
       "kit": [
         "fixtures",
@@ -346,7 +376,7 @@
       }
     },
     "media@1": {
-      "digest": "b5a34b2c9792f797f2f125212e9cb8ef747bd5499af536d4e7b3c5aaaf856103",
+      "digest": "b42892bf9b0becb426e8e856083d7c110e14750bbabe04313e046ade3ad12c4e",
       "reference": "media",
       "kit": [
         "fixtures",
@@ -664,7 +694,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "dc6ebfecb9c469da23df92bd2f461bcd51e7f5cdd1c0fc5852033cdbee7cd7e4",
+      "digest": "0fd5be5295b267dc4d307c7508d0a20095cd3d3b940b834a6ab51898f2cb6b53",
       "reference": "scene3d",
       "kit": [
         "fixtures",

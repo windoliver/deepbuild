@@ -39,8 +39,9 @@ use deep_scene3d_render::LINEAR;
 use deep_scene3d_render::{Planted as Planted3, Renderer};
 use serde_json::Value;
 
-pub const PLANTED: [&str; 1] = [RESOLVES_IN_FRAME];
+pub const PLANTED: [&str; 2] = [RESOLVES_IN_FRAME, SKIPS_CASCADES_PREPARE];
 pub const RESOLVES_IN_FRAME: &str = "resolves_in_pass_encoder";
+pub const SKIPS_CASCADES_PREPARE: &str = "skips_cascades_prepare";
 
 pub const SLOTS: u32 = 3;
 pub const PLACEHOLDER: &str = "surface.placeholder";
@@ -293,6 +294,11 @@ impl Timer {
         };
         self.n += 1;
         Some(i)
+    }
+
+    pub fn stamp(&self, i: Option<usize>) -> Option<deep_scene3d_render::skins::Stamp> {
+        let (stamps, _) = self.query.as_ref()?;
+        Some((stamps.set.clone(), 2 * i? as u32))
     }
 
     pub fn writes(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
@@ -581,6 +587,7 @@ impl View {
             let slots: Result<Vec<_>, String> =
                 (0..slots).map(|_| allocate(device, path, size)).collect();
             let mut renderer = Renderer::new(device, planted);
+            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
             renderer.warm_shadows = warm_shadows;
             // The view opens at check: what its first scene compiles is the warm-up's (#432).
             renderer.log.warming = true;
@@ -659,6 +666,7 @@ impl View {
             let frames = Frames::new(doc, &n.look, labels).map_err(refused)?;
             // #3016: a look draws the view's scene from what the view's renderer lends it.
             let mut renderer = Renderer::new(device, planted);
+            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
             renderer.lent = true;
             looks.insert(
                 name.clone(),
@@ -818,6 +826,13 @@ impl View {
     pub fn counts(&self) -> Option<crate::flat::Counts> {
         match &self.frames {
             Content::Flat(flat) => Some(flat.counts()),
+            Content::Scene(_) => None,
+        }
+    }
+
+    pub fn simplified(&self) -> Option<serde_json::Value> {
+        match &self.frames {
+            Content::Flat(flat) => flat.simplified(std::thread::current().id()),
             Content::Scene(_) => None,
         }
     }
@@ -984,6 +999,7 @@ impl View {
                     session,
                     below,
                     &drawing.offsets,
+                    drawing.canonical,
                 )
                 .map_err(|(code, path)| Refused { code, path })?;
                 self.after(encoder, slot);
@@ -1211,9 +1227,27 @@ impl View {
         let clip = scene.camera.clip(Depth::Reversed);
         // The instances outputs the frame's instancers draw from (#484).
         self.renderer.feed(self.ops.sources());
+        let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+        let computed = [
+            (
+                solids().any(|s| s.skin.is_some()),
+                deep_scene3d_render::skins::PASS,
+            ),
+            (
+                solids().any(|s| s.strands.is_some()),
+                deep_scene3d_render::skins::strands::MARK,
+            ),
+        ]
+        .map(|(on, name)| on.then(|| timer.start(name, session)).flatten());
+        self.renderer
+            .stamp_compute(computed.map(|i| timer.stamp(i)));
         match frames.moved().filter(|_| self.prepared) {
             Some(moved) => self.renderer.prepare_moved(device, scene, look, moved),
             None => self.renderer.prepare(device, scene, look),
+        }
+        self.renderer.end_stamps(device);
+        for i in computed {
+            timer.end(i);
         }
         self.prepared = true;
         let Some((_, linear)) = self.renderer.linear() else {
@@ -1231,6 +1265,7 @@ impl View {
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
                 .roles
@@ -1268,6 +1303,15 @@ impl View {
         self.renderer
             .record_geometry(device, encoder, timer.writes(i));
         timer.end(i);
+        if self.renderer.subsurface_on() {
+            let spread = deep_scene3d_render::sss::SPREAD_PASS;
+            let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
+            let b = timer.start(spread, session);
+            self.renderer
+                .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
+            timer.end(a);
+            timer.end(b);
+        }
         #[cfg(feature = "test-meter")]
         self.test.record(
             device,

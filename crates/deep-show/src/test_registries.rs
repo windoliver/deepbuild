@@ -32,7 +32,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "data" {
             m.register = |r| {
-                (deep_canvas_marks::modules::data().register)(r);
+                (crate::shipped("data").register)(r);
                 r.kind(unused_kind("data"), &[], "");
             };
         }
@@ -41,8 +41,17 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "cells" {
             m.register = |r| {
-                (deep_canvas_cells::module::module().register)(r);
+                (crate::shipped("cells").register)(r);
                 r.kind(unused_kind("cells"), &[], "");
+            };
+        }
+    }
+    #[cfg(feature = "test-media-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "media" {
+            m.register = |r| {
+                (crate::shipped("media").register)(r);
+                r.kind(unused_kind("media"), &[], "");
             };
         }
     }
@@ -50,7 +59,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "motion" {
             m.register = |r| {
-                (deep_canvas_motion::module::module().register)(r);
+                (crate::shipped("motion").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,
@@ -70,7 +79,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "physics" {
             m.register = |r| {
-                (crate::physics::module()
+                (crate::physics::module(crate::shipped("physics"))
                     .expect("the shipped physics module")
                     .register)(r);
                 let version = deep_canvas::kinds::Version {
@@ -92,7 +101,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "effects" {
             m.register = |r| {
-                (deep_canvas_effects::module::module().register)(r);
+                (crate::shipped("effects").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,
@@ -112,7 +121,7 @@ pub fn extend(out: &mut Vec<Module>) {
     for m in out.iter_mut() {
         if m.manifest.name == "net" {
             m.register = |r| {
-                (deep_net::kind::module().register)(r);
+                (crate::shipped("net").register)(r);
                 let version = deep_canvas::kinds::Version {
                     major: 1,
                     minor: 0,
@@ -128,10 +137,24 @@ pub fn extend(out: &mut Vec<Module>) {
             };
         }
     }
+    #[cfg(feature = "test-scene3d-ladder-kind")]
+    for m in out.iter_mut() {
+        if m.manifest.name == "scene3d" {
+            m.register = |r| {
+                (crate::shipped("scene3d").register)(r);
+                r.kind(unused_kind("scene3d"), &[], "");
+            };
+        }
+    }
     out.extend(modules());
 }
 
-#[cfg(any(feature = "test-data-ladder-kind", feature = "test-cells-ladder-kind"))]
+#[cfg(any(
+    feature = "test-data-ladder-kind",
+    feature = "test-cells-ladder-kind",
+    feature = "test-media-ladder-kind",
+    feature = "test-scene3d-ladder-kind"
+))]
 fn unused_kind(family: &'static str) -> deep_canvas::kinds::Entry {
     let version = deep_canvas::kinds::Version {
         major: 1,

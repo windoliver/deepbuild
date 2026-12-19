@@ -14,11 +14,14 @@
 
 pub mod classes;
 mod dash;
+mod encode;
+pub mod geo;
 pub mod holds;
 mod legend;
 mod series_rows;
 
 use dash::dashed;
+use encode::{base_of, encoded, prop_number, set_role, Encoded, Props};
 use series_rows::{series_box, series_len, series_numbers, series_window};
 
 use serde_json::{json, Map, Value};
@@ -770,104 +773,6 @@ fn rule(item: String, a: [f64; 2], b: [f64; 2], width: f64, color: [u8; 3]) -> M
     }
 }
 
-/// One encoded property: a column through a scale, a column in u, or a constant.
-enum Encoded {
-    Column {
-        column: String,
-        scale: Option<Scale>,
-    },
-    Matrix {
-        x: String,
-        y: String,
-        scale: Scale,
-    },
-    Const(Value),
-}
-
-type Props = std::collections::BTreeMap<String, Encoded>;
-
-/// A set's `encode`, each column read against `rows`, each scale from `items`.
-fn encoded(
-    p: &Map<String, Value>,
-    rows: &Rows,
-    items: &Map<String, Value>,
-    path: &str,
-) -> Result<Props, Refused> {
-    let mut props = Props::new();
-    for (prop, e) in object_or_empty(p.get("encode")) {
-        let epath = format!("{path}/encode/{prop}");
-        let enc = match e {
-            Value::Object(o) if o.contains_key("column") => {
-                let Some(column) = o.get("column").and_then(Value::as_str) else {
-                    return refuse("bad_encode", epath);
-                };
-                // Rows from an occurrence list bring their columns at t.
-                if !rows.columns.contains_key(column) && !p.contains_key("rows") {
-                    return refuse("ref_unresolved", format!("{epath}/column"));
-                }
-                let scale = match o.get("scale").and_then(Value::as_str) {
-                    None => None,
-                    Some(s) => Some(scale_named(items, s, &format!("{epath}/scale"))?),
-                };
-                Encoded::Column {
-                    column: column.to_string(),
-                    scale,
-                }
-            }
-            Value::Object(o) if o.contains_key("x") && o.contains_key("y") => {
-                let name = |k: &str| match o.get(k).and_then(Value::as_str) {
-                    Some(c) if rows.columns.contains_key(c) => Ok(c.to_string()),
-                    _ => refuse("ref_unresolved", format!("{epath}/{k}")),
-                };
-                let Some(s) = o.get("scale").and_then(Value::as_str) else {
-                    return refuse("bad_encode", epath);
-                };
-                Encoded::Matrix {
-                    x: name("x")?,
-                    y: name("y")?,
-                    scale: scale_named(items, s, &format!("{epath}/scale"))?,
-                }
-            }
-            v => Encoded::Const(v.clone()),
-        };
-        props.insert(prop.clone(), enc);
-    }
-    Ok(props)
-}
-
-fn prop_number(props: &Props, rows: &Rows, prop: &str, i: usize) -> Option<f64> {
-    match props.get(prop) {
-        Some(Encoded::Column { column, scale }) => {
-            let v = rows.columns.get(column)?.number(i)?;
-            Some(scale.as_ref().map_or(v, |s| s.map(v)))
-        }
-        Some(Encoded::Const(v)) => v.as_f64(),
-        Some(Encoded::Matrix { .. }) => None,
-        None => rows.columns.get(prop)?.number(i),
-    }
-}
-
-/// A bar's or an area's base: its y scale's zero, else 0.
-/// #505: row `i`'s role where the set names its `roles` and has a `role` column: the column's
-/// value as an index into them (Mark set and columns: "a `role` column takes an index into the
-/// set's roles").
-fn set_role<'a>(p: &'a Map<String, Value>, rows: &Rows, i: usize) -> Option<&'a str> {
-    let roles = p.get("roles")?.as_array()?;
-    let k = rows.columns.get("role")?.number(i)?;
-    (k >= 0.0 && k.fract() == 0.0)
-        .then(|| roles.get(k as usize)?.as_str())
-        .flatten()
-}
-
-fn base_of(props: &Props) -> f64 {
-    match props.get("y") {
-        Some(Encoded::Column {
-            scale: Some(scale), ..
-        }) => scale.map(0.0),
-        _ => 0.0,
-    }
-}
-
 /// `#head`'s place in document u, `None` before the first row.
 pub fn head_place(
     id: &str,
@@ -1157,12 +1062,23 @@ pub fn mark_set(
     pos: [f64; 2],
     bound: &BoundRows,
 ) -> Result<Drawing, Refused> {
+    mapped_set((id, item, items), palette, pos, bound, geo::How::default())
+}
+
+pub fn mapped_set(
+    (id, item, items): (&str, &Value, &Map<String, Value>),
+    palette: &Palette,
+    pos: [f64; 2],
+    bound: &BoundRows,
+    how: geo::How,
+) -> Result<Drawing, Refused> {
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     let rows = rows(id, item, items, bound)?;
     let n = rows.keys.len();
     let (decoded, keys, hidden) = (&rows.columns, &rows.keys, &rows.hidden);
-    let props = encoded(p, &rows, items, &path)?;
+    let mut props = encoded(p, &rows, items, &path)?;
+    geo::onto(&mut props, how.sheet);
     if let (Some("bar" | "area"), Some(Encoded::Column { scale: Some(s), .. })) =
         (p.get("mark").and_then(Value::as_str), props.get("y"))
     {
@@ -1176,7 +1092,7 @@ pub fn mark_set(
         match props.get("text")? {
             Encoded::Column { column, .. } => rows.shown(column, i),
             Encoded::Const(v) => v.as_str().map(str::to_string),
-            Encoded::Matrix { .. } => None,
+            Encoded::Matrix { .. } | Encoded::Geo { .. } => None,
         }
     };
     let paint = p.get("paint");
@@ -1258,6 +1174,11 @@ pub fn mark_set(
             Some(_) => refuse("bad_encode", rpath),
         }
     };
+    if mark == geo::MARK {
+        let of = (id, item, items);
+        return geo::regions(of, (&rows, bound), (palette, pos), how, &color_of);
+    }
+    let lines = geo::lines(mark, p, &props, how, &path)?;
     let dash = paint
         .and_then(|pt| pt.get("stroke"))
         .and_then(|s| s.get("dash"))
@@ -1276,7 +1197,7 @@ pub fn mark_set(
         match props.get(name) {
             Some(Encoded::Column { column, .. }) => decoded.get(column)?.text(i),
             Some(Encoded::Const(v)) => v.as_str().map(str::to_string),
-            Some(Encoded::Matrix { .. }) => None,
+            Some(Encoded::Matrix { .. } | Encoded::Geo { .. }) => None,
             None => decoded.get(name)?.text(i),
         }
     };
@@ -1309,7 +1230,20 @@ pub fn mark_set(
             fades.insert(name.clone(), alpha);
         }
         let color = color_of(i)?;
+        if let Some(lines) = &lines {
+            if mark == "path" {
+                line_color = if line.is_empty() { color } else { line_color };
+                line.extend(lines.at(&props, &rows, i));
+            } else {
+                let pen = (number("size", i).unwrap_or(stroke_width), color);
+                out.extend(lines.rule(name, (&props, &rows, i), pos, pen));
+            }
+            continue;
+        }
         let (Some(x), Some(y)) = (number("x", i), number("y", i)) else {
+            if let Some(Encoded::Geo { .. }) = props.get("x") {
+                continue;
+            }
             return refuse("bad_encode", format!("{path}/encode"));
         };
         let at = [x + pos[0], y + pos[1]];
@@ -1387,25 +1321,10 @@ pub fn mark_set(
             }
             "text" => out.push(Mark::Text {
                 item: name,
-                spec: TextSpec {
-                    text: text(i).unwrap_or_default(),
-                    font: "body".into(),
-                    family: Some(deep_text::Role::Body.family()),
-                    fallback: Vec::new(),
-                    lang: None,
-                    size: number("size", i).unwrap_or(11.0),
-                    weight: 400,
-                    width: None,
-                    max_lines: None,
-                    mask: false,
-                    align: Align::Start,
-                    bound: false,
-                    spans: Vec::new(),
-                    gap: 0.0,
-                    indent: 0.0,
-                    flow: deep_text::Flow::Horizontal,
-                    line_height: None,
-                },
+                spec: TextSpec::label(
+                    text(i).unwrap_or_default(),
+                    number("size", i).unwrap_or(11.0),
+                ),
                 origin: at,
                 role: None,
                 color,
@@ -1430,8 +1349,10 @@ pub fn mark_set(
             let base = zero + pos[1];
             d.push_str(&format!("L {} {base} L {} {base} Z", last[0], first[0]));
         }
-        let d = match (&dash, area) {
-            (Some(dash), false) => dashed(&line, dash, &format!("{path}/paint/stroke/dash"))?,
+        let dash_path = format!("{path}/paint/stroke/dash");
+        let d = match (&lines, &dash, area) {
+            (Some(lines), dash, _) => lines.path(&line, pos, dash.as_deref(), &dash_path)?,
+            (None, Some(dash), false) => dashed(&line, dash, &dash_path)?,
             _ => d.trim_end().to_string(),
         };
         out.push(Mark::Path {
@@ -2027,23 +1948,9 @@ pub fn axis(
         marks.push(Mark::Text {
             item: format!("{id}#label{k}"),
             spec: TextSpec {
-                text: label.clone(),
-                font: "body".into(),
-                family: Some(deep_text::Role::Body.family()),
-                fallback: Vec::new(),
-                lang: None,
-                size: LABEL_SIZE,
-                weight: 400,
                 width: Some(LABEL_BOX),
-                max_lines: None,
-                mask: false,
                 align,
-                bound: false,
-                spans: Vec::new(),
-                gap: 0.0,
-                indent: 0.0,
-                flow: deep_text::Flow::Horizontal,
-                line_height: None,
+                ..TextSpec::label(label.clone(), LABEL_SIZE)
             },
             origin,
             role: None,
@@ -2075,23 +1982,10 @@ pub fn axis(
         marks.push(Mark::Text {
             item: format!("{id}#title"),
             spec: TextSpec {
-                text: title.to_string(),
-                font: "body".into(),
-                family: Some(deep_text::Role::Body.family()),
-                fallback: Vec::new(),
-                lang: None,
-                size: LABEL_SIZE,
                 weight: 600,
                 width: Some(width),
-                max_lines: None,
-                mask: false,
                 align,
-                bound: false,
-                spans: Vec::new(),
-                gap: 0.0,
-                indent: 0.0,
-                flow: deep_text::Flow::Horizontal,
-                line_height: None,
+                ..TextSpec::label(title.to_string(), LABEL_SIZE)
             },
             origin,
             role: None,
