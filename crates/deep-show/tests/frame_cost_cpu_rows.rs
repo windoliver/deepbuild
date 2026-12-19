@@ -228,3 +228,28 @@ fn the_trace_holds_a_span_for_each_pass_and_step_whose_times_equal_the_rows() {
         );
     }
 }
+
+#[test]
+fn a_game_with_many_logic_items_reads_its_first_page_under_three_thousand_bytes_with_a_next() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-pages-{}", std::process::id()));
+    let mut crowd = game(&root, false);
+    let tick = stored(&root, COUNTS_TO_A_THOUSAND);
+    for i in 0..60 {
+        let id = format!("tick{i:02}");
+        crowd["items"][&id] = counter(&id, &format!("b{i:02}"), &tick, 1_000_000);
+    }
+    let mut second = frame_cost(None);
+    second["cursor"] = json!("1");
+    let all = replies(&root, &[crowd], vec![frame_cost(None), second]);
+    std::fs::remove_dir_all(&root).ok();
+    let (first, later) = (&all[1], &all[2]);
+    assert_eq!(first["status"], "MEASURED", "{first}");
+    assert!(first.to_string().len() <= 3_000, "{} bytes: {first}", first.to_string().len());
+    let shown = first["rows"].as_array().expect("rows").len();
+    let next: usize = first["next"].as_str().expect("a next cursor").parse().expect("a row number");
+    assert_eq!(next, shown);
+    assert!(shown > 0 && shown < 61, "{shown} rows on the first page");
+    assert_eq!(later["status"], "MEASURED", "{later}");
+    assert!(later.to_string().len() <= 3_000);
+}

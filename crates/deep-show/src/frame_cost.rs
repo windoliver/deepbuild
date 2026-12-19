@@ -12,6 +12,7 @@ use crate::hub::{flicks, Hub, Planted};
 use crate::kit::lease::{GpuLease, Mode};
 
 const WINDOW: u64 = 120;
+const PAGE_BYTES: usize = 3_000;
 
 pub fn request(c: &Map<String, Value>) -> Option<Value> {
     let of = match c.get("of")? {
@@ -482,6 +483,8 @@ fn is_sha256(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+fn paged(_out: &mut Value, _cursor: usize) {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -668,6 +671,50 @@ mod tests {
         assert_eq!(track_hash(&[press.clone()]), track_hash(&[press.clone()]));
         assert_ne!(track_hash(&[press]), track_hash(&[]));
         assert_eq!(track_hash(&[]).len(), 64);
+    }
+
+    fn many(n: usize) -> Value {
+        let row = |i: usize| json!({"kind": "logic", "id": format!("item{i:03}"), "cpu_ms": 0.123_456_789, "share": 0.012_345_678, "saves_ms": 0.0, "fuel": 1234.0});
+        json!({"rev": 1, "status": "MEASURED", "rows": (0..n).map(row).collect::<Vec<_>>(),
+               "against": (0..n).map(row).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn a_reply_past_a_page_keeps_its_first_rows_under_the_page_and_names_the_next() {
+        let mut out = many(120);
+        paged(&mut out, 0);
+        assert!(out.to_string().len() <= PAGE_BYTES, "{} bytes", out.to_string().len());
+        let n = out["rows"].as_array().unwrap().len();
+        assert!(n > 0 && n < 120, "{n} rows");
+        assert_eq!(out["against"].as_array().unwrap().len(), n);
+        assert_eq!(out["rows"][0]["id"], "item000");
+        assert_eq!(out["next"], n.to_string());
+    }
+
+    #[test]
+    fn following_next_reads_every_row_once_and_the_last_page_names_none() {
+        let mut seen = Vec::new();
+        let mut cursor = 0;
+        loop {
+            let mut out = many(120);
+            paged(&mut out, cursor);
+            assert!(out.to_string().len() <= PAGE_BYTES);
+            seen.extend(out["rows"].as_array().unwrap().iter().map(|r| r["id"].clone()));
+            match out["next"].as_str() {
+                Some(next) => cursor = next.parse().unwrap(),
+                None => break,
+            }
+        }
+        let all: Vec<Value> = (0..120).map(|i| json!(format!("item{i:03}"))).collect();
+        assert_eq!(seen, all);
+    }
+
+    #[test]
+    fn a_reply_that_fits_a_page_names_no_next() {
+        let mut out = many(3);
+        paged(&mut out, 0);
+        assert_eq!(out["rows"].as_array().unwrap().len(), 3);
+        assert!(out.get("next").is_none(), "{out}");
     }
 
     #[test]
