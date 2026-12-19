@@ -8370,12 +8370,12 @@ For: a piece that more than eight people play at once, or whose rules need one a
 
 #### Net: large sessions
 
-For: a piece more than 64 people play at once: a crowd world, a school's lab, an arena of hundreds. A proposal until the owner answers #5870's three decisions, asked on 2026-12-19 (tech design: [Large sessions](technical-design.md#large-sessions))
+For: a piece more than 64 people play at once: a crowd world, a school's lab, an arena of hundreds. As the owner decided #5870's three questions on 2026-12-19 (tech design: [Large sessions](technical-design.md#large-sessions))
 
 **Fields**
 
 - Way: one authoritative host, as Net: authoritative server `net.server@1` plays, with `spatial` visibility; never `net@1`'s peers, which keep `players: 2 to 8`
-- Seats: the piece's own count past 64, which `net.budget` proves on each host it plays on with that many scripted clients; the wire's ceiling is a u16 seat (65,535), in a host contract beside `net.server@1` filed only on the first decision's yes, while `net.server@1` keeps `max_players: u8 <= 64` and relay@1 its u8 player
+- Seats: the piece's own count past 64, which `net.budget` proves on each host it plays on with that many scripted clients; the wire's ceiling is a u16 seat (65,535), in a host contract beside `net.server@1` in its own task, while `net.server@1` keeps `max_players: u8 <= 64` and relay@1 its u8 player
 - Client down: `S × (16 + V × c × b + w)` bytes a second (S snapshots a second, V elements it may see, c the share changed since its acknowledged snapshot, b bytes a changed element, w the WebSocket head); host out: N times that
 - Late entry: lands at the first step the host hasn't run, recorded there
 - Silent client: after `timeout`, its seat goes to the piece's bot at one step on the track, as a match hands a dropped seat to its bot over relay@2's `seat` (#277)
@@ -8388,7 +8388,7 @@ For: a piece more than 64 people play at once: a crowd world, a school's lab, an
 
 **It can never:** Seat more than eight players as peers on inputs; hold state or a step of messages in the relay; let one client stall another's step; send a client what its visibility doesn't grant; join without a person's click
 
-**Lands:** R6, once the first decision is answered
+**Lands:** R6
 
 <a id="media"></a>
 
