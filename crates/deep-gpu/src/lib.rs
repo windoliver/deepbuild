@@ -22,6 +22,7 @@ pub mod meter;
 pub mod nv12;
 pub mod over_class;
 pub mod pixel_hash;
+pub mod readback;
 pub mod render;
 pub mod ring;
 pub mod seam;
