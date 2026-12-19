@@ -59,6 +59,12 @@ const LAWS_CAPS: Caps = Caps {
     ..RAPIER3D
 };
 
+const SPIN_LIFT_CAPS: Caps = Caps {
+    backend: "claims_spin_lift",
+    claims: &["ccd", "spin_lift"],
+    ..RAPIER3D
+};
+
 /// #2308: a test backend whose caps say it scales no lengths, under its own name, so a refusal
 /// by its caps names it.
 const NO_LENGTH_CAPS: Caps = Caps {
@@ -102,7 +108,7 @@ const fn test(name: &'static str, twin: Twin, caps: &'static Caps) -> TestBacken
 
 /// #191's test backends by name, and #251's, #182's, #2241's, #2243's, #2308's, #2310's and
 /// #1931's.
-pub const TEST_BACKENDS: [TestBackend; 27] = [
+pub const TEST_BACKENDS: [TestBackend; 28] = [
     test("friction_average", Twin::FrictionAverage, &TEST_CAPS),
     test("no_joint_limits", Twin::NoJointLimits, &TEST_CAPS),
     test("restitution_min", Twin::RestitutionMin, &TEST_CAPS),
@@ -136,6 +142,7 @@ pub const TEST_BACKENDS: [TestBackend; 27] = [
     test("no_length_unit", Twin::None, &NO_LENGTH_CAPS),
     // #1931: Rapier as a candidate that claims the three force laws.
     test("claims_force_laws", Twin::None, &LAWS_CAPS),
+    test("claims_spin_lift", Twin::None, &SPIN_LIFT_CAPS),
     test("double_inertia", Twin::InertiaTwice, &TEST_CAPS),
     test("no_friction", Twin::FrictionZero, &TEST_CAPS),
     test("angular_damping_005", Twin::AngularDamped, &TEST_CAPS),
@@ -213,6 +220,8 @@ const HALVED_CAPS: Caps = Caps {
         ),
         ("friction_static_launch", 60, "18.8% past its answer"),
         ("spin_long_axis", 480, "0.17% fast"),
+        ("curl", 60, "6.7% wide of its radius"),
+        ("float", 60, "1.18 m below its launch height"),
     ],
     ..RAPIER3D
 };
@@ -253,7 +262,10 @@ fn fixtures(planted: Planted) -> Vec<kit::Fixture> {
         all.push(kit::test_capped());
     }
     if planted == Planted::WithoutLaws {
-        all.retain(|f| !f.caps.iter().any(|c| LAWS.contains(c)));
+        all.retain(|f| !f.caps.iter().any(|c| LAWS[..3].contains(c)));
+    }
+    if planted == Planted::WithoutSpinLift {
+        all.retain(|f| !f.caps.contains(&"spin_lift"));
     }
     if planted == Planted::WithoutSoft {
         all.retain(|f| !f.caps.contains(&"soft_bodies"));

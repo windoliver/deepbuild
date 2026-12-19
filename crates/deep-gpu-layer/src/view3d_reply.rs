@@ -1074,7 +1074,7 @@ impl Skinned {
         let mut s = Skinned {
             posed: !scene.posed.is_empty(),
             rows: Vec::new(),
-            cpu_us: posed.map(|p| p.cpu_us).sum(),
+            cpu_us: posed.filter_map(|p| p.cpu_us).sum(),
             gpu_ms: 0.0,
             palette_bytes: 0,
         };
