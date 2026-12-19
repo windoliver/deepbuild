@@ -1,11 +1,3 @@
-//! #5882: a plan sheet's PDF page, read and drawn here. The file's objects are found by their
-//! `n g obj` headers (the last of a number wins, as an incremental update leaves it), the page tree
-//! is walked in order, and the page's content streams (Flate or plain) run through PDF's vector
-//! operators, drawn by vello_cpu at its fallback level and f32 pipeline, as `overlay` draws, so the
-//! same bytes, page and dpi give the same raster on every machine. A page that paints what this
-//! doesn't draw (text, images, shadings, patterns, graphics state dictionaries) is refused, never
-//! drawn without it. The dpi sets only the raster's size: the scale comes from `calibrate`.
-
 use super::sheet::{luminance, Raster, MAX_PIXELS};
 use std::collections::HashMap;
 use vello_cpu::color::{palette::css::WHITE, AlphaColor, Srgb};
@@ -41,7 +33,6 @@ fn key<'d>(d: &'d Dict, k: &[u8]) -> Option<&'d Obj> {
 struct Lex<'b> {
     b: &'b [u8],
     at: usize,
-    /// Arrays and dictionaries open around `at`: past 32 the file is refused, not recursed into.
     depth: usize,
 }
 
@@ -72,7 +63,6 @@ impl Lex<'_> {
         &self.b[s..self.at]
     }
 
-    /// One token; strings read as `Null`, since nothing drawn here reads one.
     fn next(&mut self) -> Option<Obj> {
         self.skip();
         let c = *self.b.get(self.at)?;
@@ -165,7 +155,6 @@ impl Lex<'_> {
         })
     }
 
-    /// A value: a token, or `n g R`, a reference.
     fn value(&mut self) -> Option<Obj> {
         let v = self.next()?;
         if let Obj::Num(n) = v {
@@ -250,7 +239,6 @@ impl<'b> File<'b> {
         }
     }
 
-    /// A stream object's bytes, decoded: Flate (without a predictor) or none.
     fn stream(&self, o: &Obj) -> Option<Vec<u8>> {
         let Obj::Ref(n) = o else { return None };
         let mut lex = Lex {
@@ -290,7 +278,6 @@ impl<'b> File<'b> {
         }
     }
 
-    /// The pages in order, each its dictionary, the box it shows and its rotation.
     fn pages(&self) -> Option<Vec<(Dict, [f64; 4], i64)>> {
         let catalog = self
             .at
@@ -370,7 +357,6 @@ fn color(v: &[f64]) -> Option<AlphaColor<Srgb>> {
     Some(AlphaColor::new([c(r), c(g), c(b), 1.0]))
 }
 
-/// Runs a page's content into `ctx` under `device` (points to raster pixels).
 fn draw(content: &[u8], device: Affine, ctx: &mut RenderContext) -> Option<()> {
     let black = AlphaColor::new([0.0, 0.0, 0.0, 1.0]);
     let mut g = State {
@@ -542,8 +528,6 @@ fn draw(content: &[u8], device: Affine, ctx: &mut RenderContext) -> Option<()> {
     (lex.at >= content.len()).then_some(())
 }
 
-/// Page `page` (from 1) of the PDF `bytes` rendered at `dpi` onto white; the error names the
-/// param at fault, `image` for a file or page this can't read or draw, `dpi` for a raster too big.
 pub fn render(bytes: &[u8], page: usize, dpi: f64) -> Result<Raster, &'static str> {
     let file = File::of(bytes);
     let pages = file.pages().ok_or("image")?;
@@ -598,7 +582,9 @@ pub fn render(bytes: &[u8], page: usize, dpi: f64) -> Result<Raster, &'static st
     ctx.render_with(&mut pixmap, &mut vello_cpu::Resources::new(), f32_pipeline);
     let luma = pixmap
         .data_as_u8_slice()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| luminance([p[0], p[1], p[2]].map(|v| f32::from(v) / 255.0), 1.0))
         .collect();
     Ok(Raster {
@@ -624,8 +610,6 @@ mod tests {
         .into_bytes()
     }
 
-    /// The same bytes, page and dpi give the same raster on every machine: this hash, read on
-    /// Linux arm64 and macOS arm64 alike.
     #[test]
     fn a_vector_page_renders_to_the_same_raster_everywhere() {
         let page = pdf(
@@ -637,14 +621,16 @@ mod tests {
         let bytes: Vec<u8> = r.luma.iter().flat_map(|y| y.to_le_bytes()).collect();
         let ink = r.luma.iter().filter(|&&y| y < 0.5).count();
         assert!(ink > 300, "{ink} ink pixels");
-        assert_eq!(hex(&Sha256::digest(&bytes)), "pending");
+        assert_eq!(
+            hex(&Sha256::digest(&bytes)),
+            "50ed8fdab106def3442c6e767c4c5eba1f4184c59a3e83b30ebe359046085aab"
+        );
     }
 
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
     }
 
-    /// A seeded xorshift, so each property's cases are the same on every run.
     fn rng(seed: u64) -> impl FnMut(u64) -> u64 {
         let mut x = seed;
         move |n| {
@@ -655,8 +641,6 @@ mod tests {
         }
     }
 
-    /// Property: rectangles on whole points, filled at 72 dpi, ink exactly their pixels, with y
-    /// flipped from the page's bottom-left origin to the raster's top-left.
     #[test]
     fn filled_rectangles_ink_exactly_their_pixels() {
         let mut next = rng(0x5882);
@@ -680,7 +664,6 @@ mod tests {
         }
     }
 
-    /// Property: a file cut short or with bytes changed is read or refused, never a panic.
     #[test]
     fn a_damaged_file_is_read_or_refused() {
         let good = pdf("0.5 g 10 10 30 20 re f [3 2] 0 d 5 60 m 60 5 l S << /A [1 2 R] >> BMC EMC");

@@ -576,8 +576,6 @@ fn of_building(kind: &str) -> Option<Spec> {
                         json!({"bar": [[0, 0], [590.551, 0]], "length": 5}),
                     ),
                     p("origin", "[px, px]", "px", json!([0, 0]), G, json!([0, 0]), json!([100, 100])),
-                    // #5882: a PDF image's page (from 1) and the dpi it renders at, which sets only
-                    // the raster's resolution: the scale still comes from `calibrate`.
                     ranged(p("page", "integer", "", json!(1), G, json!(1), json!(2)), 1.0, 1e6),
                     ranged(p("dpi", "number", "dpi", Value::Null, G, json!(150), json!(300)), 1.0, 2400.0),
                     p("level", "level ID", "", Value::Null, G, json!("l1"), json!("l2")),

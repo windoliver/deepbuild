@@ -157,7 +157,6 @@ pub fn calibrated(calibrate: &Value) -> Result<f64, String> {
 }
 
 pub fn open(params: &Value, bytes: &[u8], planted: Option<&str>) -> Result<Sheet, String> {
-    // #5882: a PDF's page, rendered at the sheet's dpi; anything else is read as a PNG.
     let raster = if bytes.starts_with(b"%PDF-") {
         let page = match params.get("page") {
             None => 1,
