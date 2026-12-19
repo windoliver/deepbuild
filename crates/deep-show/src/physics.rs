@@ -152,6 +152,31 @@ fn character_reads(
     out: &mut Vec<Value>,
 ) {
     for (name, body, read) in reads {
+        if matches!(*read, "speed" | "yaw") {
+            for (k, s) in reply["bodies"][body]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let num = |v: &Value| v.as_f64().unwrap_or(0.0);
+                let value = match *read {
+                    "speed" => {
+                        let v = s["linear"]
+                            .as_array()
+                            .map_or(0.0, |l| l.iter().map(|x| num(x) * num(x)).sum::<f64>());
+                        deep_canvas::ops::sqrt(v)
+                    }
+                    _ => {
+                        let r = s["rot"].as_array();
+                        let q = |i: usize| r.and_then(|r| r.get(i)).map_or(0.0, num);
+                        deep_canvas_physics::reading::yaw([q(0), q(1), q(2), q(3)])
+                    }
+                };
+                out.push(json!({"t": (from + k as i64) * step, "seq": 0, "control": name, "value": value, "writer": "physics", "player": 0}));
+            }
+            continue;
+        }
         let mut last = None;
         for (k, s) in reply["bodies"][body]
             .as_array()
