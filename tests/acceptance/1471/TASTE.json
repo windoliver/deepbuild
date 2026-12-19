@@ -5,7 +5,10 @@
   "who": "The #1471 implementing session (Claude), as the owner's delegate under AGENTS.md Delivery (\"A taste criterion is delegated\"); not the owner's own words. The owner overrules by reopening.",
   "when": "2026-12-16T07:20:00Z",
   "maker": {
-    "agent": "the #1471 implementing session, by delegation"
+    "agent": {
+      "model": null,
+      "session": "the #1471 implementing session, by delegation"
+    }
   },
   "screenshots": {
     "radial-4.png": "1fe19feaf15cd4fd83d73b13f75f8d84ffa2ea8caf708a366ff4e2eae7fbd14d",
