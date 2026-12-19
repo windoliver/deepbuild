@@ -44,6 +44,7 @@ pub(crate) enum Notice {
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
     Posed(Value),
+    Fallback(String, String),
 }
 
 impl Notice {
@@ -65,6 +66,7 @@ impl Notice {
                 json!({"code": "cluster_over_budget", "clusters": clusters, "dropped": dropped})
             }
             Notice::Posed(row) => row.clone(),
+            Notice::Fallback(item, code) => json!({"code": code, "item": item}),
         }
     }
 }
@@ -1120,6 +1122,11 @@ impl Skinned {
         }
         for notice in scene.posed.iter().flat_map(|p| &p.notices) {
             row.notice(Notice::Posed(notice.clone()));
+        }
+        if !args.strands.is_empty() {
+            let rows = session3::strand_roots(app, scene.clone(), args.strands.clone());
+            row.0
+                .insert("strands".into(), Value::Object(rows.into_iter().collect()));
         }
         self.add(drawn);
         if !self.posed && self.rows.is_empty() {

@@ -127,6 +127,7 @@ pub struct Solid {
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
     pub skin: Option<Arc<crate::skinning::SolidSkin>>,
+    pub strands: Option<Arc<crate::strands::Strands>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -1268,10 +1269,12 @@ pub mod mapped;
 mod probes;
 pub use holds_3d::has_3d;
 mod puff;
+mod shown;
 use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
+use shown::shown;
 
 use texts::data_at;
 
@@ -1632,6 +1635,7 @@ fn evaluate_one(
                         row: 0,
                         sway: None,
                         skin: None,
+                        strands: None,
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
@@ -1661,9 +1665,9 @@ fn evaluate_one(
                 {
                     let (read, model) = (assets.expect("matched above"), world(&items, id));
                     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
-                    let ctx = Around::new(map, &near, outlines);
+                    let lists = (&items, &Around::new(map, &near, outlines));
                     let (solids, file_lights, drawn_as, pose) =
-                        asset_scene(read, (id, params, item), &ctx, &model, look, (program, t))?;
+                        asset_scene(read, (id, params, item), lists, &model, look, (program, t))?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
@@ -1747,6 +1751,7 @@ fn evaluate_one(
                             row: 0,
                             sway: None,
                             skin: None,
+                            strands: None,
                         });
                     }
                 }
@@ -1863,6 +1868,7 @@ fn evaluate_one(
                             row: 0,
                             sway,
                             skin: None,
+                            strands: None,
                         }))
                     };
                     let before = layer.solids.len();
@@ -2680,26 +2686,6 @@ pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affi
         &mut Vec::new(),
     );
     world(&items, id)
-}
-
-/// Whether `id` and each of its parents are visible (Item: `visible`, inherited).
-fn shown(items: &Items<'_>, id: &str) -> bool {
-    let mut at = Some(id);
-    let mut seen = 0;
-    while let Some(i) = at {
-        let Some(item) = items.get(i) else {
-            return true;
-        };
-        if item.get("visible") == Some(&Value::Bool(false)) {
-            return false;
-        }
-        at = item.get("parent").and_then(Value::as_str);
-        seen += 1;
-        if seen > 64 {
-            return true;
-        }
-    }
-    true
 }
 
 use adjust::{faded3, groups_opacity};

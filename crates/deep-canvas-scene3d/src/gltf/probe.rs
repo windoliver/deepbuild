@@ -624,7 +624,7 @@ fn probed(
                 .collect::<Vec<_>>())
         }
     };
-    let im = import_from(&doc, bin, sha, &roots, read).map_err(|f| {
+    let im = import_from(&doc, bin, sha, &roots, read, false).map_err(|f| {
         let r = refusal_of(&f);
         match r.path.starts_with("/images/") {
             true => refuse("unreadable_image", r.path, r.what),

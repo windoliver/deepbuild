@@ -1,7 +1,7 @@
 use super::{fitted, held, lacks};
 use deep_gpu::counted::Reading;
 use deep_gpu::device::{Backend, Gpu};
-use deep_shell::ui::{bounds, point, px, rgb, size, Hsla, Offscreen, Paint, Primitive};
+use deep_shell::ui::{bounds, point, px, size, Hsla, Offscreen, Paint, Primitive};
 use deep_shell::Band;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -796,7 +796,8 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
         point(px(0.), px(0.)),
         size(px(room[0] as f32), px(room[1] as f32)),
     );
-    let veil: Hsla = rgb(0x808080).into();
+    let look = crate::chrome::chrome(false);
+    let veil = look.muted;
     let veiled = Paint::Quad {
         background: Hsla { a: 0.1, ..veil },
         gradient: None,
@@ -833,7 +834,7 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
             paint,
             private: false,
         });
-        shell.render(&scene, 1., &atlas, rgb(0xFFFFFF).into());
+        shell.render(&scene, 1., &atlas, look.ground);
         frames.push(counted().since(began));
     }
     let rows: Vec<Value> = (frames.iter().enumerate())

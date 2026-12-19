@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-drive with env-plants, and the web player's file deep-show, under scripts/lease from target/, then plays the fixture shells in replicas or exports them and plays them in headless Chrome with WebGPU", "slow": ["replica.test.ts", "planted.test.ts", "web-player.test.ts"] }

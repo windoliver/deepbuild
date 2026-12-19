@@ -7,7 +7,7 @@
 //! `timings` each frame reports its GPU time and the GPU memory the device holds. A moving live
 //! view draws through frame history's window (#173, `history`).
 
-mod budget_notices;
+pub(crate) mod budget_notices;
 mod history;
 mod pixels;
 mod read_back;
@@ -232,7 +232,7 @@ pub(crate) fn play(
         &args.licenses,
         args.store.as_ref(),
         &mut map_paths,
-        drops_dispersion,
+        (drops_dispersion, app.planted),
     )?;
     let mut receipt = None;
     let mut videos = crate::video::Session::new(map_paths.clone(), args.fps, args.export);
@@ -295,7 +295,7 @@ pub(crate) fn play(
     let mut device_losses = 0u64;
     let mut look_key: Key = None;
     let result = (|| -> Result<(), Refusal> {
-        let mut budgets = budget_notices::BudgetNotices::default();
+        let mut budgets = budget_notices::BudgetNotices::of(app.planted);
         let mut touched = crate::touches::Started::default();
         // #1640's wrong programs for mesh-edge lines, by their planted names.
         let edge_plant = match app.planted {
