@@ -639,7 +639,10 @@ mod tests {
     #[test]
     fn two_tracks_hash_apart_and_one_track_hashes_the_same() {
         let press = json!({"t": 0, "control": "jump", "value": 1});
-        assert_eq!(track_hash(&[press.clone()]), track_hash(&[press.clone()]));
+        assert_eq!(
+            track_hash(std::slice::from_ref(&press)),
+            track_hash(std::slice::from_ref(&press))
+        );
         assert_ne!(track_hash(&[press]), track_hash(&[]));
         assert_eq!(track_hash(&[]).len(), 64);
     }
