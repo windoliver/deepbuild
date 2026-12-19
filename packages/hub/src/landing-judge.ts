@@ -14,7 +14,7 @@ import type { StopJudgingOptions } from './stop-judging-options.js';
 /** How long a landing's judgement waits for its verdict (#1331). */
 const VERDICT_WAIT_MS = 30 * 60_000;
 
-interface Judged { claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[]; reasons: string[] }
+interface Judged { claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[]; reasons: string[]; unblocks?: string[] }
 
 export class LandingJudge {
   constructor(private readonly o: {
@@ -75,7 +75,8 @@ export class LandingJudge {
         const calls = !row && v && v.requirements.some((q) => q.oracle === 'person' && q.outcome === 'pending') && v.requirements.every((q) => q.outcome === 'PASS' || (q.oracle === 'person' && q.outcome === 'pending'));
         if (row || calls) {
           const read = row ? JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string; oracle?: string }[] : v!.requirements;
-          return { claim: made.claim, outcome: row?.outcome ?? 'INCONCLUSIVE', requirements: await this.landingRequirements(made.task, read), reasons: JSON.parse(row?.reasons ?? '[]') as string[] };
+          const unblocks = (v?.asks ?? []).filter((a) => a.kind === 'unblock').map((a) => a.question);
+          return { claim: made.claim, outcome: row?.outcome ?? 'INCONCLUSIVE', requirements: await this.landingRequirements(made.task, read), reasons: JSON.parse(row?.reasons ?? '[]') as string[], ...(unblocks.length ? { unblocks } : {}) };
         }
         if (Date.now() > until) return undefined;
         await new Promise((done) => setTimeout(done, 200));
