@@ -1,0 +1,1 @@
+{"alone":true,"why":"binary: kit.test.ts builds the debug deep-physics with cargo and the physics crate for wasm32-unknown-unknown through scripts/physics-wasm32.mjs","timed":[],"slow":["kit.test.ts"]}

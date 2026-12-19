@@ -149,7 +149,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/233-oracle/', 'tests/acceptance/182-oracle/controllers-py-rapier.test.ts', 'tests/acceptance/182-oracle-redraft-climb/', 'tests/acceptance/2240/',
     'tests/acceptance/2309/', 'tests/acceptance/2243/', 'tests/acceptance/2241/', 'tests/acceptance/2009-redraft-2241/', 'tests/acceptance/2239/',
     'tests/acceptance/2239-redraft-ac4/', 'tests/acceptance/2248/', 'tests/acceptance/2098/', 'tests/acceptance/2098-redraft-ac2/', 'tests/acceptance/2307/',
-    'tests/acceptance/2308/', 'tests/acceptance/191-redraft-2308/', 'tests/acceptance/2371/', 'tests/acceptance/1931/', 'tests/acceptance/191-redraft-1931/', 'tests/acceptance/191-redraft-6069-a/',
+    'tests/acceptance/2308/', 'tests/acceptance/191-redraft-2308/', 'tests/acceptance/2371/', 'tests/acceptance/1931/', 'tests/acceptance/191-redraft-1931/',
     'tests/acceptance/192/voxel/', 'tests/acceptance/192/packs/', 'tests/acceptance/192/packs-redraft-ac12/', 'tests/acceptance/416/layouts/', 'tests/acceptance/2652/',
     'tests/acceptance/1928/', 'tests/acceptance/2650/cycles.test.ts', 'tests/acceptance/2650/planted-answers.test.ts', 'tests/acceptance/2650/planted-results.test.ts',
     'tests/acceptance/2650/planted-jobs.test.ts', 'tests/acceptance/2650/planted-names.test.ts', 'tests/acceptance/1498/', 'tests/acceptance/1812/',
