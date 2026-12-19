@@ -63,3 +63,12 @@ test('a timed file of the parallel block runs under a timed grant, with neither 
   const grants = box.timed();
   assert.ok(grants.some(({ from, to }) => from <= timed.from && (to ?? Infinity) >= timed.to), `${box.fileOf('t')} ran under no timed grant; the log's: ${JSON.stringify(grants)}`);
 });
+
+test('a lane other than unit runs its commands as written: an env-prefixed vitest naming a timed file runs that file', async () => {
+  const live = scene({ files: { [timedParallelFile(0)]: 't' } });
+  const command = ['env', 'DEEP_LIVE_PROBE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', live.fileOf('t')];
+  const code = `const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes([{ name: 'live', fix: 'none', commands: [${JSON.stringify(command)}] }], { cwd: process.cwd() });`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: live.tree, env: live.env, encoding: 'utf8', timeout: 10 * 60_000 });
+  assert.equal(live.spans('t', () => true).length, 1, `${live.fileOf('t')} ran ${live.spans('t', () => true).length} times; the lane said: ${run.stdout.slice(-600)}`);
+  assert.equal(run.status, 0, run.stdout.slice(-600));
+});
