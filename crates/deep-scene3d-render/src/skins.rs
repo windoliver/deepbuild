@@ -5,6 +5,8 @@ use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::stamps::Stamps;
 
+pub mod strands;
+
 const SOURCE: &str = include_str!("skins.wgsl");
 const WORKGROUP: u32 = 64;
 pub const PASS: &str = "preskin";
@@ -28,11 +30,17 @@ pub struct Planted {
     pub per_pass: bool,
     pub previous_palette: bool,
     pub tangent_xyz_only: bool,
+    pub skin_roots: bool,
+    pub previous_pose: bool,
+    pub drawn_16: bool,
 }
 
 struct Skinner {
     item: String,
     params: wgpu::Buffer,
+    bind_pose: wgpu::Buffer,
+    joints: wgpu::Buffer,
+    weights: wgpu::Buffer,
     palette: wgpu::Buffer,
     bones: u64,
     bind: wgpu::BindGroup,
@@ -57,12 +65,25 @@ pub struct Skins {
     pub rows: Vec<Row>,
     pub palette_bytes: u64,
     pub gpu_ms: f64,
+    pub grooms: strands::Grooms,
+    pub stamps: [Option<Stamp>; 2],
+}
+
+pub type Stamp = (wgpu::QuerySet, u32);
+
+pub(crate) fn stamped(s: &Option<Stamp>) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+    s.as_ref().map(|(set, i)| wgpu::ComputePassTimestampWrites {
+        query_set: set,
+        beginning_of_pass_write_index: Some(*i),
+        end_of_pass_write_index: Some(*i + 1),
+    })
 }
 
 impl Skins {
     pub fn remove(&mut self, shape: Shape) {
         self.skinners.remove(&shape);
         self.last.remove(&shape);
+        self.grooms.remove(shape);
     }
 
     pub fn holds(&self, shape: &Shape) -> bool {
@@ -147,6 +168,9 @@ impl Skins {
             Skinner {
                 item: skin.item.clone(),
                 params,
+                bind_pose,
+                joints,
+                weights,
                 palette,
                 bones,
                 bind,
@@ -160,7 +184,9 @@ impl Skins {
         self.rows.clear();
         self.palette_bytes = 0;
         self.gpu_ms = 0.0;
+        let given = self.stamps[0].take();
         let Some((pipeline, _)) = &self.pipeline else {
+            strands::empty_pass(device, PASS, &given);
             return;
         };
         let mut skinning = Vec::new();
@@ -210,13 +236,16 @@ impl Skins {
             skinner.held = Some(uploaded);
         }
         if skinning.is_empty() {
+            strands::empty_pass(device, PASS, &given);
             return;
         }
         let period = device
             .timestamps
             .period_ns
             .filter(|_| self.timed && device.timestamps.query);
-        let stamps = period.map(|_| Stamps::new(&device.device, PASS, 2));
+        let stamps = period
+            .filter(|_| given.is_none())
+            .map(|_| Stamps::new(&device.device, PASS, 2));
         deep_gpu::alloc::outside(|| {
             let mut encoder =
                 device
@@ -228,10 +257,12 @@ impl Skins {
                 deep_gpu::counted::compute_pass();
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some("scene3d preskin"),
-                    timestamp_writes: stamps.as_ref().map(|s| wgpu::ComputePassTimestampWrites {
-                        query_set: &s.set,
-                        beginning_of_pass_write_index: Some(0),
-                        end_of_pass_write_index: Some(1),
+                    timestamp_writes: stamped(&given).or_else(|| {
+                        stamps.as_ref().map(|s| wgpu::ComputePassTimestampWrites {
+                            query_set: &s.set,
+                            beginning_of_pass_write_index: Some(0),
+                            end_of_pass_write_index: Some(1),
+                        })
                     }),
                 });
                 pass.uses(pipeline);
@@ -258,7 +289,17 @@ impl crate::Renderer {
         s: &Solid,
         m: &deep_canvas_scene3d::geom::Mesh,
     ) {
-        if self.meshes.touch(&s.shape) && self.skins.holds(&s.shape) {
+        if self.meshes.touch(&s.shape)
+            && (self.skins.holds(&s.shape) || self.skins.grooms.holds(&s.shape))
+        {
+            return;
+        }
+        if let Some(st) = &s.strands {
+            self.skins.grooms.drawn_times = if self.planted.skins.drawn_16 { 16 } else { 1 };
+            let mesh = self.skins.grooms.upload(device, s, st);
+            let bytes = mesh.bytes();
+            self.meshes.insert(s.shape, mesh, bytes);
+            self.counts.meshes_built += 1;
             return;
         }
         let v = crate::mesh::vertices(m);
@@ -272,8 +313,22 @@ impl crate::Renderer {
     pub(crate) fn preskin(&mut self, device: &Device, scene: &Scene) {
         self.skins.timed = self.profiler.is_some();
         self.skins.planted = self.planted.skins;
+        let previous = self.planted.skins.previous_pose;
+        if previous {
+            let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
+            grooms.stamp = self.skins.stamps[1].take();
+            grooms.pose(device, scene, &self.meshes, skinners);
+        }
         self.skins.preskin(device, scene);
+        self.skins.grooms.planted = self.planted.skins.skin_roots;
+        if !previous {
+            let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
+            grooms.stamp = self.skins.stamps[1].take();
+            grooms.pose(device, scene, &self.meshes, skinners);
+        }
+
         self.counts.skinning.clone_from(&self.skins.rows);
+        (self.counts.skinning).extend(self.skins.grooms.rows.iter().cloned());
         self.counts.skinning_gpu_ms = self.skins.gpu_ms;
         self.counts.palette_bytes = self.skins.palette_bytes;
     }
@@ -301,6 +356,35 @@ impl crate::Renderer {
                 })
             })
             .collect();
+    }
+
+    pub fn stamp_compute(&mut self, stamps: [Option<Stamp>; 2]) {
+        self.skins.stamps = stamps;
+    }
+
+    pub fn end_stamps(&mut self, device: &Device) {
+        let [a, b] = std::mem::take(&mut self.skins.stamps);
+        strands::empty_pass(device, PASS, &a);
+        strands::empty_pass(device, strands::MARK, &b.or(self.skins.grooms.stamp.take()));
+    }
+
+    pub fn read_strand_roots(&self, device: &Device, solid: &Solid) -> Option<Vec<[f64; 3]>> {
+        let st = solid.strands.as_ref()?;
+        let mesh = self.meshes.peek(&solid.shape)?;
+        let size = mesh.vertices.size();
+        let bytes = crate::read_back(device, "scene3d strand ribbons", size, |e, staging| {
+            e.copy_buffer_to_buffer(&mesh.vertices, 0, staging, 0, size)
+        })?;
+        let floats: &[f32] = bytemuck::cast_slice(&bytes);
+        let m = &solid.model;
+        let b = &st.bound;
+        let roots = (0..b.count()).map(|k| {
+            let o = 2 * b.offsets[k] as usize * crate::mesh::FLOATS;
+            let side = |v: usize| f64::from(floats[o + v] + floats[o + crate::mesh::FLOATS + v]);
+            let p = [0, 1, 2].map(|v| 0.5 * side(v));
+            [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
+        });
+        Some(roots.collect())
     }
 
     pub fn read_skinned(
