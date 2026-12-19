@@ -8368,6 +8368,28 @@ For: a piece that more than eight people play at once, or whose rules need one a
 
 **Lands:** R6
 
+#### Net: large sessions
+
+For: a piece more than 64 people play at once: a crowd world, a school's lab, an arena of hundreds. As the owner decided #5870's three questions on 2026-12-19 (tech design: [Large sessions](technical-design.md#large-sessions))
+
+**Fields**
+
+- Way: one authoritative host, as Net: authoritative server `net.server@1` plays, with `spatial` visibility; never `net@1`'s peers, which keep `players: 2 to 8`
+- Seats: the piece's own count past 64, which `net.budget` proves on each host it plays on with that many scripted clients; the wire's ceiling is a u16 seat (65,535), in a host contract beside `net.server@1` in its own task, while `net.server@1` keeps `max_players: u8 <= 64` and relay@1 its u8 player
+- Client down: `S × (16 + V × c × b + w)` bytes a second (S snapshots a second, V elements it may see, c the share changed since its acknowledged snapshot, b bytes a changed element, w the WebSocket head); host out: N times that
+- Late entry: lands at the first step the host hasn't run, recorded there
+- Silent client: after `timeout`, its seat goes to the piece's bot at one step on the track, as a match hands a dropped seat to its bot over relay@2's `seat` (#277)
+- Join while running: the host's baseline snapshot at step k with the host's hash of what that client may see at k
+- Relay: holds nothing and merges nothing
+
+**Semantics:** The host steps the world once at `step_rate` and never waits for a client, so one client's lateness never stalls another's step. Each client sends only its player's entries and receives only what its visibility grants, a delta against its last acknowledged snapshot. A client that joins mid-session rebuilds the baseline, hashes it and refuses to play on a hash other than the host's, naming the step; the host's recorded track replays offline to its end-state hash. Peers on inputs stop at eight, since the relay's forwards grow as N × (N − 1) a step and lockstep's stalls as 1 − (1 − p)^N; a relay merging a step's messages cuts frames to 2N a step but leaves every copy receiving every player's entries, so it stays a forwarder that holds nothing. Only a person's click joins, nothing about the viewer travels, a desync or a trap stops the session at its first step, a recorded session replays exactly, and logic stays in the one subset, at any size.
+
+**Cost:** On the host, the world's steps once a step and the visibility filter for each client; per client, a delta of what it may see each snapshot, about 8.4 KB/s at 20 snapshots, 50 elements in view, half of them changed and 16 B each (estimate); the host's bytes out N times that
+
+**It can never:** Seat more than eight players as peers on inputs; hold state or a step of messages in the relay; let one client stall another's step; send a client what its visibility doesn't grant; join without a person's click
+
+**Lands:** R6
+
 <a id="media"></a>
 
 ## Sound and video on the picture's clock
