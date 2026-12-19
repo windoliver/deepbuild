@@ -413,7 +413,7 @@ fn warm_up(
             continue;
         };
         if let Some(d) = doc.as_object_mut() {
-            d.insert("size".into(), json!(size));
+            deep_canvas_scene3d::views::hosted(d, json!(size));
         }
         if crate::flat::is_flat(&doc) {
             continue;
@@ -518,7 +518,7 @@ pub(crate) fn admit(
         )]
     })?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let unevaluated = |(code, path): (&str, String)| {
         let what = "the document can't be evaluated";

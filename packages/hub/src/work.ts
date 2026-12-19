@@ -331,6 +331,33 @@ export class Work {
     return { level, raised: current ? (current.answer === null ? 'open' : 'left') : null, handle: current?.handle ?? null };
   }
   private breakerKey(ask: string, issue: number, level: number): string { return key({ kind: 'work.breaker', ask, issue, level }); }
+  private async unblockOf(ask: string, issue: number, head: string): Promise<{ level: number; handle: string; question: string; closed: boolean; answer: string | null; at: number | null } | undefined> {
+    const keys = Array.from({ length: 16 }, (_, level) => this.unblockKey(ask, issue, head, level));
+    const rows = (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key, json_extract(c.data, '$.question') AS question,
+      (SELECT y.kind FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN ('ask.answered', 'ask.defaulted', 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable', 'decision.applied') ORDER BY y.log_pos LIMIT 1) AS closed,
+      (SELECT json_extract(y.data, '$.answer') FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN ('ask.answered', 'ask.defaulted') ORDER BY y.log_pos LIMIT 1) AS answer,
+      (SELECT y.log_pos FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN ('ask.answered', 'ask.defaulted') ORDER BY y.log_pos LIMIT 1) AS at
+      FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; question: string; closed: string | null; answer: string | null; at: number | null }[];
+    const level = Math.max(-1, ...rows.map((r) => keys.indexOf(r.key)));
+    const r = rows.find((x) => x.key === keys[level]);
+    return r && { level, handle: r.handle, question: r.question, closed: r.closed !== null, answer: r.answer, at: r.at };
+  }
+  private unblockKey(ask: string, issue: number, head: string, level: number): string { return key({ kind: 'work.unblock', ask, issue, head, level }); }
+  private async judgedSince(repo: string, pr: number, at: number): Promise<boolean> {
+    return ((await this.o.raw(`SELECT 1 FROM events WHERE kind = 'landing.made' AND log_pos > ? AND json_extract(data, '$.step') = 'judged' AND json_extract(data, '$.repo') = ? AND json_extract(data, '$.pr') = ? LIMIT 1`, [at, repo, pr])) as unknown[]).length > 0;
+  }
+  private async unblock(ask: string, issue: number, pr: Pull, held: { reason: string; unblocks: string[]; claim: string }, level: number): Promise<{ handle: string; question: string }> {
+    const pin = this.unblockKey(ask, issue, pr.head, level);
+    const question = `PR #${pr.pr} for #${issue} is held, and only you can clear it: ${held.unblocks.join(' ')}`.slice(0, 2000);
+    const handle = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'check.unblock', {
+      kind: 'unblock', may_answer: 'verified_channel', question,
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }, { id: 'wait', label: 'Leave it waiting', decision: 'none' }],
+      recommended: 'done', deadline: this.o.now() + DAY, fallback: 'you', default: 'wait', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'commit', ref: pr.head },
+      steps: [...held.unblocks.map((u) => u.slice(0, 8192)), `Answer "I did it": PR #${pr.pr}'s merge with main is judged again`], where: 'this machine',
+      why: `the landing's verdict on PR #${pr.pr}'s merge with main reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `the landing's verdict on PR #${pr.pr}`,
+    });
+    return { handle, question };
+  }
 
   // ---- The forge.
 
@@ -789,6 +816,22 @@ export class Work {
         row('working', `PR #${pr.pr} to land`, `you answered ${onHeld.map((x) => x.handle).join(', ')} yes, so its change lands`);
         continue;
       }
+      const unblock = pr ? await this.unblockOf(run.ask, n, pr.head) : undefined;
+      if (pr && unblock && !unblock.closed) { row('needs you', `you: ${unblock.question}`, `${unblock.handle} asks you, so its attempt gave up its slot`); continue; }
+      if (pr && unblock?.answer === 'done' && unblock.at !== null && !(await this.judgedSince(repo, pr.pr, unblock.at))) {
+        await this.o.landing().again(approval.repo, pr.pr);
+        const round = await this.o.landing().work(approval.repo, set, on ? this.raiser(repo) : undefined).catch(() => undefined);
+        if (!round) { row('queued', `PR #${pr.pr} judged again`, `you answered ${unblock.handle} done, and its change wasn't judged again yet`); continue; }
+        const held = round.held.find((h) => h.issue === n);
+        this.judged.set(pr.pr, { head: pr.head, held: held?.reason ?? null });
+        if (held?.unblocks && held.claim) {
+          const again = await this.unblock(run.ask, n, pr, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, unblock.level + 1);
+          row('needs you', `you: ${again.question}`, `${again.handle} asks you again: its change is still held`);
+          continue;
+        }
+        if (round.landed.some((l) => l.issue === n)) { row('working', `PR #${pr.pr} to land`, `you answered ${unblock.handle} done, and its change landed`); continue; }
+      }
+      if (pr && unblock && unblock.answer !== 'done' && unblock.answer !== 'agent') { row('queued', 'you', `you left it waiting (${unblock.handle}): ${unblock.question}`); continue; }
       if (asked) { row('needs you', 'you', `its attempt waits on your answer to ${asked.handle}, so it gave up its slot`); continue; }
       if (breaker.raised === 'open') { row('needs you', 'you', `${replaced} attempts were replaced: ${breaker.handle} asks you`); continue; }
       if (breaker.raised === 'left') { row('queued', 'you', `${replaced} attempts were replaced, and you left it waiting (${breaker.handle})`); continue; }
@@ -939,6 +982,12 @@ export class Work {
       // A change held for its calls waits on you (#1345): its attempt gives up its slot until you answer.
       if (held?.calls?.length) {
         if (live) await starts.stop(a.run);
+        return this.end(ask, issue, a, 'gave up its slot', held.reason);
+      }
+      if (held?.unblocks && held.claim) {
+        if (live) await starts.stop(a.run);
+        const was = await this.unblockOf(ask, issue, pr.head);
+        if (!was || was.closed) await this.unblock(ask, issue, pr, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, was ? was.level + 1 : 0);
         return this.end(ask, issue, a, 'gave up its slot', held.reason);
       }
     }

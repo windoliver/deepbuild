@@ -1,0 +1,17 @@
+{
+  "issue": 1369,
+  "criterion": "#1369.ce696299",
+  "verdict": "looks_right",
+  "who": "the implementing Claude session, under the owner's delegation of taste criteria (AGENTS.md: Delivery)",
+  "when": "2026-12-19T09:43:38.688Z",
+  "screenshots": {
+    "flat-map.png": "644bb7709243941b1d84a5e2c64a3f7b05e9e5966414bbd3b66cfbb8595f33f4",
+    "tilted.png": "eda23478810cc762f79703ba2cca6353d67179db2273070df5170ab7dcdc5ed6",
+    "orbit-0s.png": "ff4930cab318a25c47552cecd0e572027a8afdf69459deb4230969fcac983f5c",
+    "orbit-2.5s.png": "f2352546f03f5ad685545ca820cde0aa6bd39dea0b379fcd9e4c85a834a4c6bc",
+    "orbit-5s.png": "780a0c1cd2dd6707a6a19c60c672e8dc9c9879f43a1fb38bcff8dcf8fd1189e0",
+    "orbit-7.5s.png": "bb75368b36fa25e60e0d0e4a854a2f7c392ceba9c629c8435e349356614b79d9",
+    "orbit.apng": "cb355a60a59c6b835ab53bec9e2a5e3ff466f7e6c2a075e6743979467f2c4b9d"
+  },
+  "note": "Judged the seven files of run m at 09:43 UTC on Dec 19. Flat map: the Albers graticule's 5 meridians and 5 parallels carry labels at the frame edge with none overlapping, the north arrow stands on 110E at 30N and the 200 km bar sits bottom left with its ticks and label below it. Tilted: the scale bar is refused, the 200 m ground bar is drawn on the ground with its label above it, the note 'Scale varies across this view' reads below the bar, and the inset shows the view's footprint as a white outline on its dark ground. Orbit: the north arrow turns with the heading and points to north at 0, 2.5, 5 and 7.5 s; the scale bar keeps its length while the ground bar turns with the ground; the three guides share one point in the fixture, and their labels (N, 200 m, 0.5 km) settle apart from each other and off every guide's strokes at every time. One flaw is left: in the tilted view the inset, an overlay drawn over the map, covers most of the 0.01E graticule label at the right edge."
+}

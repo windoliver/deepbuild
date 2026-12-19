@@ -42,7 +42,7 @@ interface Requirement { req: string; text: string; settled_by: string | null; ou
  * One judgement of a change: its claim's verdict on the merge of its head with main, and what that merge was. One that
  * waits only on calls (#1345) names what its landing would reach that a revert can't take back, and the calls it raised.
  */
-interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; reasons?: string[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
+interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; reasons?: string[]; unblocks?: string[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
 /** A call a change waits on (#1345): one requirement whose oracle is you, still pending on the change's merge with main. */
 interface Call { issue: number; pr: number; head: string; main: string; commit: string; claim: string; req: string; text: string; reaches: string | null }
 /** Raises the call for a requirement, or finds the one raised for it already: its handle. Given only where calls are on. */
@@ -58,7 +58,7 @@ interface Intent { repo: string; pr: number; issue: number; head: string; main: 
 interface Round {
   landed: { pr: number; issue: number; commit: string }[];
   /** Each change held, why, and the calls it waits on where calls are on (#1345). */
-  held: { pr: number; issue: number; reason: string; calls?: string[] }[];
+  held: { pr: number; issue: number; reason: string; calls?: string[]; unblocks?: string[]; claim?: string }[];
   sent_back: { pr: number; issue: number; files: string[] }[];
   stopped: Stop | null;
 }
@@ -79,7 +79,7 @@ interface LandingOptions {
    * The change judged as one claim on `commit`, a merge commit the checkout holds, by the issue's locked definition:
    * resolves with its verdict once it's made, or undefined when none was made in time.
    */
-  judge(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: Requirement[]; reasons: string[] } | undefined>;
+  judge(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: Requirement[]; reasons: string[]; unblocks?: string[] } | undefined>;
   /** A claim's newest recorded verdict, made once your answers to its calls came (#1345); undefined while it still waits. */
   verdict(claim: string): Promise<{ outcome: Outcome; requirements: Requirement[]; reasons: string[] } | undefined>;
   /** A change sent back to its own attempt: the session a run started on the issue in the checkout, if one is live, hears it. */
@@ -212,7 +212,7 @@ export class Landing {
       const judged = await this.judgeOne(s, checkout, c, head, main, calls);
       this.save(s);
       if ('files' in judged) round.sent_back.push({ pr: c.pr, issue: c.issue, files: judged.files });
-      else if (!this.lands(judged, calls)) round.held.push({ pr: c.pr, issue: c.issue, reason: heldWhy(judged), ...(judged.calls?.length ? { calls: judged.calls } : {}) });
+      else if (!this.lands(judged, calls)) round.held.push(heldOf(c, judged));
     }
     this.save(s);
     return round;
@@ -243,7 +243,7 @@ export class Landing {
     const session = `land${letters(s.repo)}x${c.issue}x${++s.judgements}`;
     const v = await this.o.judge({ repo: s.repo, checkout, issue: c.issue, pr: c.pr, commit: merged.commit, session });
     const judged: Judged = v
-      ? { claim: v.claim, outcome: v.outcome, requirements: v.requirements, reasons: v.reasons, commit: merged.commit, tree: merged.tree, head, main, at: Date.now() }
+      ? { claim: v.claim, outcome: v.outcome, requirements: v.requirements, reasons: v.reasons, ...(v.unblocks?.length ? { unblocks: v.unblocks } : {}), commit: merged.commit, tree: merged.tree, head, main, at: Date.now() }
       // No verdict, as when its definition didn't lock: nothing passed, so it's held, never landed (invariant 2).
       : { claim: '', outcome: 'BLOCKED', requirements: [], commit: merged.commit, tree: merged.tree, head, main, at: Date.now(), why: 'no verdict was made on its merge with main: its definition did not lock or its checks did not end' };
     // A change that waits only on calls asks them, where calls are on, whether it lands or waits for your answers (#1345).
@@ -343,7 +343,7 @@ export class Landing {
         this.save(s);
         if ('files' in judged) { round.sent_back.push({ pr: c.pr, issue: c.issue, files: judged.files }); break; }
         if (!this.lands(judged, calls)) {
-          round.held.push({ pr: c.pr, issue: c.issue, reason: heldWhy(judged), ...(judged.calls?.length ? { calls: judged.calls } : {}) });
+          round.held.push(heldOf(c, judged));
           await this.step('held', repo, c, { head, main, commit: judged.commit, tree: judged.tree, claim: judged.claim || null, outcome: judged.outcome });
           break;
         }
@@ -487,6 +487,15 @@ export class Landing {
     });
   }
 
+  async again(checkout: string, pr: number): Promise<void> {
+    const repo = await this.repoOf(checkout);
+    await this.inTurn(repo, async () => {
+      const s = this.load(repo);
+      delete s.changes[pr]?.judged;
+      this.save(s);
+    });
+  }
+
   /** An issue whose change landed with calls open, once each closed with no Send back: it closes, saying how they closed. */
   async closeAnswered(checkout: string, issue: number, how: string): Promise<void> {
     const repo = await this.repoOf(checkout);
@@ -560,8 +569,13 @@ function onlyCalls(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {
 const heldWhy = (j: Judged): string => {
   const open = j.requirements.filter((q) => q.outcome !== 'PASS' && q.settled_by !== 'budget-window');
   const reaches = j.reaches ? `; it reaches ${j.reaches}, so it waits for your answer to ${j.calls?.join(', ') || 'its calls'}` : '';
-  return `${j.outcome}${j.why ? `: ${j.why}` : open.length ? `: ${open.map((q) => `${q.req} ${q.outcome}`).join(', ')}` : ''}${reaches}`;
+  const said = j.reasons?.length ? `; ${j.reasons.join('; ')}` : '';
+  return `${j.outcome}${j.why ? `: ${j.why}` : open.length ? `: ${open.map((q) => `${q.req} ${q.outcome}`).join(', ')}` : ''}${said}${reaches}`;
 };
+const heldOf = (c: Change, j: Judged): Round['held'][number] => ({
+  pr: c.pr, issue: c.issue, reason: heldWhy(j), ...(j.calls?.length ? { calls: j.calls } : {}),
+  ...(j.outcome === 'BLOCKED' && j.unblocks?.length && j.claim ? { unblocks: j.unblocks, claim: j.claim } : {}),
+});
 
 // ---- The path a red main takes (#1333): main watch's own state for the repo, which its `status` reads in any of its checkouts.
 

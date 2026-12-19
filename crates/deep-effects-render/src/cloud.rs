@@ -195,7 +195,11 @@ mod tests {
         });
         let mut enc = d.create_command_encoder(&Default::default());
         enc.copy_buffer_to_buffer(&out.buffer, 0, &back, 0, bytes);
-        device.queue.submit([enc.finish()]);
+        device.queue.submit(
+            [enc.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&device.device)),
+        );
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = deep_gpu::wait::poll(d, "cloud::read");
         let words = back

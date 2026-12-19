@@ -983,7 +983,11 @@ fn gpu(
             None,
         );
     }
-    device.queue.submit([enc.finish()]);
+    device.queue.submit(
+        [enc.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(d)),
+    );
     let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());

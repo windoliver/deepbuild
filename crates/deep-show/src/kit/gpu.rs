@@ -222,7 +222,11 @@ pub fn draw(
             depth_or_array_layers: 1,
         },
     );
-    queue.submit([encoder.finish()]);
+    queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device)),
+    );
     let slice = out.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     deep_gpu::wait::poll(&device, "kit::draw")?;

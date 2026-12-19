@@ -327,7 +327,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         .ok_or_else(|| bad("size is [w, h]"))?
         .map(|s| s * pixel_scale);
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
         if pixel_scale > 1 {
             d.insert("pixel_scale".into(), json!(pixel_scale));
         }
