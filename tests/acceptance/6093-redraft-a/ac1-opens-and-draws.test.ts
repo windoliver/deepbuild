@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import {
   AC, CASTLE, STORYBOOK, blankFailures, draw, failsNaming, itemsOf, none, readScene, requireMetal, spanOf, useDir, useGpu, withItems,
-  type JsonObject, type Scene,
+  type Scene,
 } from './helpers.ts';
 
 const gpu = useGpu();
@@ -13,11 +13,10 @@ function opensAndDrawsFailures(bin: string, out: string, scene: Scene): string[]
   return [...drawing.refusals, ...drawing.frames.flatMap((f) => blankFailures(f, scene.name))];
 }
 
-function castleWithABoxOfNegativeSize(): Scene {
-  const castle = readScene('castle-with-a-refused-box', CASTLE);
-  const items = itemsOf(castle);
-  const [id, box] = Object.entries(items).find(([, item]) => item['kind'] === 'mark.box@1')!;
-  return withItems(castle, castle.name, { ...items, [id]: { ...box, params: { ...(box['params'] as JsonObject), size: [-1, 1, 1] } } });
+function castleWithoutItsPackItems(): Scene {
+  const castle = readScene('castle-without-its-pack-items', CASTLE);
+  const kept = Object.fromEntries(Object.entries(itemsOf(castle)).filter(([, item]) => !String(item['kind']).startsWith('composites.')));
+  return withItems(castle, castle.name, kept);
 }
 
 describe(`${AC[1]} the storybook castle opens in the 3D view at 1280 × 800 and draws`, () => {
@@ -27,9 +26,9 @@ describe(`${AC[1]} the storybook castle opens in the 3D view at 1280 × 800 and 
     none(opensAndDrawsFailures(gpu(), dir(), scene), 'the storybook castle opens and draws');
   }, 1_800_000);
 
-  it(`${AC[1]} planted: the castle example with one box of negative size is refused, and the check fails naming the refusal`, () => {
+  it(`${AC[1]} planted: the castle example with the items its pack expands taken out, which the view then checks as a document and refuses, fails the check naming the refusal`, () => {
     requireMetal();
-    const twin = castleWithABoxOfNegativeSize();
-    failsNaming(opensAndDrawsFailures(gpu(), dir(), twin), 'refused', 'the castle with a box of negative size');
+    const twin = castleWithoutItsPackItems();
+    failsNaming(opensAndDrawsFailures(gpu(), dir(), twin), 'refused', 'the castle without its pack items');
   }, 1_800_000);
 });

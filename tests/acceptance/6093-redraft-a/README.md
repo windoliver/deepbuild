@@ -24,7 +24,8 @@ app's 3D view itself (a hub, `deep show`, the app's window) is a larger surface 
 ## How each criterion is read
 
 - **AC1.** Each of the three frames is answered (no refusal `code`) and nonblank: no one color covers more than 90% of
-  its pixels. Twin: the castle example with its first `mark.box@1` given size `[-1, 1, 1]`, which `view3d` refuses.
+  its pixels. Twin: the castle example with every item its pack expands (`composites.*`) taken out. It still lists
+  its pack, so `view3d` checks it with `document.validate` and refuses it whole.
 - **AC2.** On the middle frame's final PNG, as sRGB to OKLab: the mean L of rows above height ÷ 5 is below 0.40 and
   their mean b below 0. The sky is the pixels the ids target leaves empty; there a blob is an 8-connected run of pixels
   at or above halfway between the sky's median L and its brightest; the moon is the blob holding the brightest sky
@@ -39,14 +40,14 @@ app's 3D view itself (a hub, `deep show`, the app's window) is a larger surface 
 
 ## Two facts of the base the tests allow for
 
-Neither was seen on the base by this job. No build grant came in its 30 minutes, so nothing was drawn
-(`BASE-FAILURE.txt`). Both are taken as the job's brief states them, and a first run on the base should confirm them,
-along with the two twin plants named below.
+The suite and a probe ran on the base (`BASE-FAILURE.txt`).
 
-- The castle example with its look draws every frame with a notice `lights_over_budget` naming about 33 of its
-  lights. No test reads notices, so the twins built from it fail only for what each plants.
-- `view3d` skips an item of a kind it doesn't know, with no refusal and no notice. So AC1's "no item refused" is read
-  as `view3d`'s refusal, and an unknown kind would go unseen here; the twin plants a known kind with a size `view3d`
-  is expected to refuse.
-- Not yet seen on the base either: that `view3d` refuses a `mark.box@1` of size `[-1, 1, 1]` (AC1's twin), and that
-  the castle at dusk shows no moon disk by AC2's reading (AC2's twin).
+- The castle example with its look draws with a notice `lights_over_budget` naming 33 of its lights (seen by the
+  probe). No test reads notices, so the twins built from it fail only for what each plants.
+- `view3d` skips an item of a kind it doesn't know, with no refusal and no notice. This job didn't see it on the base
+  and takes it as its brief states it. So AC1's "no item refused" is read as `view3d`'s refusal, and an unknown kind
+  would go unseen here.
+- In a document whose items expand through its packs, such as the castle, `view3d` doesn't check an item's params
+  either. The castle with a box of size `[-1, 1, 1]` draws the castle's pixel hash, so the first draft's twin was
+  retired. A document that lists packs and has no item that expands is checked by `document.validate` and refused
+  whole, which is what AC1's twin plants.

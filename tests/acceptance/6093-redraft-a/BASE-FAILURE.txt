@@ -1,23 +1,32 @@
-NOT RUN on the base 6b41dfceab: no build grant came within this job's 30 minutes.
-
-The job asked for a build grant once, for the debug deep-gpu every file needs:
-DEEP_LEASE_WAIT=120 CARGO_TARGET_DIR=<tmp>/redraft6093a-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu
-It waited 20 minutes 42 seconds in `node scripts/throttle.mjs build --wait 120 --turns 0` with no grant, cargo never
-started, and the job stopped its own wait by PID (exit 143). With no binary, no test was run, and no test grant was
-asked for.
-
-So none of these was seen on the base by this job:
-- each test's failure; expected: the three storybook tests fail at `packs/examples/storybook-castle.json exists`, since
-  the file is not at the base, and the three twins fail their checks naming what each plants (AC1 "refused", AC2
-  "moon", AC4 "do not draw identically");
-- the castle example's `lights_over_budget` notice on every frame;
-- view3d skipping an item of an unknown kind with no refusal and no notice;
-- view3d refusing the castle with a `mark.box@1` of size [-1, 1, 1], which AC1's twin relies on;
-- the castle example at dusk having no moon disk in the sky by AC2's reading, which AC2's twin relies on.
-
-What ran: `node node_modules/typescript/bin/tsc -p tests/acceptance/6093-redraft-a/tsconfig.json` (no errors),
-`node scripts/comment-ratchet.mjs` (PASS), `node scripts/public-text.mjs` (no studied product named),
-`node scripts/repo-rules.mjs` (PASS secrets), `node scripts/alone-lint.mjs` (no finding for this folder).
-
-To run it, under a test grant:
+Run once on the base 6b41dfceab on this Mac's Metal device, under a test grant, with AC1's twin as redone
+(the castle example without the items its pack expands):
 CARGO_TARGET_DIR=<tmp>/redraft6093a-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6093-redraft-a --testTimeout=1800000 --no-file-parallelism
+
+The three storybook tests fail on the base, each because the example is not there. The three planted twins pass:
+each fails its check naming what it plants (AC1 "refused", AC2 "moon", AC4 "do not draw identically").
+
+ ❯ ac4-sparkle-trail.test.ts (2 tests | 1 failed) 2315179ms
+     × AC4 #6093.397a7779 the storybook castle holds a particles@1 trail; its frames 0.5 s apart differ in at least 200 px, and with the trail removed the same two times draw identically 21ms
+ ❯ ac1-opens-and-draws.test.ts (2 tests | 1 failed) 341ms
+     × AC1 #6093.eb2fcb68 packs/examples/storybook-castle.json with its look draws at 1280 × 800 with no item refused, and its frames at 0 s, at the middle of its span and at its end are each nonblank 6ms
+ ❯ ac2-night.test.ts (2 tests | 1 failed) 1590ms
+     × AC2 #6093.9efacc29 in the storybook castle's middle frame the top fifth averages darker than OKLab L 0.40 with b below 0, a moon shows in the sky as a disk at least 12 px across brighter than any star, and at least 0.3 % of the pixels are warm highlights 7ms
+ Test Files  3 failed (3)
+      Tests  3 failed | 3 passed (6)
+
+Each of the three failures reads:
+AssertionError: packs/examples/storybook-castle.json exists: expected false to be true // Object.is equality
+ ❯ readScene helpers.ts:46:104
+
+(ac4's file time includes the debug deep-gpu build, from a target folder the machine's cleanup had emptied.)
+
+AC1's twin, shown on the base by a probe under its own test grant: one deep-gpu run of view3d calls at
+1280 × 800 with the castle look, packs/composites-1.0.0, frame 0:
+the castle example: answered, frame 0 pixel_hash 1d851e48c1121170880bf0b20da796ec42ffd02dee9e7e7010ff37dacbc65568, notices ["lights_over_budget naming 33 lights"]
+the castle with its first box sized [-1, 1, 1]: answered, frame 0 pixel_hash 1d851e48c1121170880bf0b20da796ec42ffd02dee9e7e7010ff37dacbc65568, notices ["lights_over_budget naming 33 lights"]
+the castle without its pack items: refused, code refused: {"code":"refused","issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"id","actual":null,"what":"required, and absent",…},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"layers","actual":null,"what":"required, and absent",…},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["cam"],"path":"items/cam/layer","actual":null,"what":"names no layer of the document",…},…]}
+
+So the first draft's twin (a box of negative size in the castle) draws as the castle does, and was retired; with
+none of its items expanding through its pack, the castle is checked by document.validate and refused whole.
+
+Not seen by this job: view3d skipping an item of an unknown kind (taken as the brief states it).
