@@ -1,5 +1,5 @@
 use super::sheet::{luminance, Raster, MAX_PIXELS};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use vello_cpu::color::{palette::css::WHITE, AlphaColor, Srgb};
 use vello_cpu::kurbo::{Affine, BezPath, Cap, Join, Point, Stroke};
 use vello_cpu::peniko::Fill;
@@ -172,12 +172,12 @@ impl Lex<'_> {
 
 struct File<'b> {
     b: &'b [u8],
-    at: HashMap<u32, usize>,
+    at: BTreeMap<u32, usize>,
 }
 
 impl<'b> File<'b> {
     fn of(b: &'b [u8]) -> Self {
-        let mut at = HashMap::new();
+        let mut at = BTreeMap::new();
         let back = |mut j: usize, f: fn(u8) -> bool| {
             while j > 0 && f(b[j - 1]) {
                 j -= 1;
@@ -510,7 +510,8 @@ fn draw(content: &[u8], device: Affine, ctx: &mut RenderContext) -> Option<()> {
             if line {
                 let mut s = g.stroke_line.clone();
                 if s.width <= 0.0 {
-                    s.width = 1.0 / (device * g.ctm).determinant().abs().sqrt().max(1e-9);
+                    s.width = 1.0
+                        / deep_canvas::ops::sqrt((device * g.ctm).determinant().abs()).max(1e-9);
                 }
                 ctx.set_paint(g.stroke);
                 ctx.set_stroke(s);
