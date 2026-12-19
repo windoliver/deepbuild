@@ -3,6 +3,12 @@
   "criterion": "#264.13a83d31",
   "call": "looks_right",
   "by": "the implementing session, on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated); the owner overrules by reopening",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-12T23:20:00Z",
   "screenshots": [
     "7de72ac349273be08a42fdca4bc09e3e4bb392cf9484e0b8ba750ebe09086ffa",

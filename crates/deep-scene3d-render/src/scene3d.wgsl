@@ -925,7 +925,7 @@ fn sss_weight(k: u32) -> f32 {
     if k == 0u {
         return 0.0;
     }
-    return lobe(k, 7u).z;
+    return max(lobe(k, 7u).z, 0.0);
 }
 
 // Its second entry, right after its lobe entry: the color (w 1 when set, else the base color's)
@@ -1398,7 +1398,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         return s;
     }
     let x1 = lobe(s.k, 1u);
-    if x1.x != 0.0 {
+    if x1.x != 0.0 || hair_on(s.k) {
         var t = in.tangent.xyz - n * dot(n, in.tangent.xyz);
         if dot(t, t) < 1e-12 {
             // No tangent: uv0's u direction from its derivatives.
@@ -1412,7 +1412,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         t = normalize(t + vec3<f32>(1e-9, 0.0, 0.0));
         let b = cross(n, t) * select(1.0, -1.0, in.tangent.w < 0.0);
         // A negative strength stretches across the tangent instead.
-        let r = x1.y + select(0.0, 0.5 * PI, x1.x < 0.0);
+        let r = select(x1.y + select(0.0, 0.5 * PI, x1.x < 0.0), 0.0, hair_on(s.k));
         s.t = normalize(t * cos(r) + b * sin(r));
     }
     let sheen = lobe(s.k, 0u);
@@ -2120,7 +2120,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             let e = arrived.e;
             let nl = dot(n, l);
             if s.k != 0u {
-                add = extra_lobes(n, v, l, s, a2, dfg_v) * e;
+                add = fiber_or_lobes(n, v, l, s, a2, dfg_v) * e;
             } else if nl > 0.0 {
                 var a2l = a2;
                 if planted(P_LOCAL_TANGENT) {
@@ -2194,7 +2194,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             var add = vec3<f32>(0.0);
             let nl = dot(n, arrived.l);
             if s.k != 0u {
-                add = extra_lobes(n, v, arrived.l, s, a2, dfg_v) * arrived.e;
+                add = fiber_or_lobes(n, v, arrived.l, s, a2, dfg_v) * arrived.e;
             } else if nl > 0.0 {
                 let b = lobes(n, v, arrived.l, s, a2, dfg_v);
                 add = (b.diffuse + b.spec) * arrived.e * nl;

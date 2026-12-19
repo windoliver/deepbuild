@@ -29,7 +29,8 @@ pub(crate) fn markers(state: &Value) -> Vec<Marker> {
 fn stroke(a: Point<Pixels>, b: Point<Pixels>, width: f32, color: Hsla, window: &mut Window) {
     let (dx, dy) = (f32::from(b.x - a.x), f32::from(b.y - a.y));
     let length = dx.hypot(dy).max(f32::EPSILON);
-    let n = point(px(-dy / length * width / 2.), px(dx / length * width / 2.));
+    let half = width / 2.;
+    let n = point(px(-dy / length * half), px(dx / length * half));
     let mut path = PathBuilder::fill();
     path.move_to(a + n);
     path.line_to(b + n);
@@ -43,9 +44,10 @@ fn stroke(a: Point<Pixels>, b: Point<Pixels>, width: f32, color: Hsla, window: &
 
 fn disc(at: Point<Pixels>, r: f32, (fill, edge, width): (Hsla, Hsla, f32), window: &mut Window) {
     let outer = r + width / 2.;
+    let across = 2. * outer;
     let bounds = Bounds {
         origin: at - point(px(outer), px(outer)),
-        size: size(px(2. * outer), px(2. * outer)),
+        size: size(px(across), px(across)),
     };
     window.paint_quad(quad(
         bounds,

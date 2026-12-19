@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { apply, appended, fromTrs, placed, readGlb, Refused, triangles, values, writeGlb } from './glb.mjs';
+import { nearestOn } from './source.mjs';
 
 const CLASSES = JSON.parse(readFileSync(new URL('./classes.json', import.meta.url), 'utf8'));
 const GEN = 'gen-hosted@1.0.0';
@@ -47,15 +48,19 @@ function plan(params, inputs, { given, plant }) {
   const out = [];
   let source = params.class === 'character' ? given.rigged : undefined;
   const surface = source ? inputs.rigged : inputs.mesh;
+  let textured;
+  let baked;
   let uncut = given.lod0 ? inputs.lod0 : source ? inputs.rigged : params.class === 'prop' ? inputs.mesh : undefined;
   if (!source) {
     let mesh = given.mesh;
     if (!mesh) out.push(named('mesh', (mesh = job('mesh', GEN, { prompt: params.prompt, ...(params.images && { images: params.images }) }, [], 'mesh'))));
     const glb = inputs.mesh?.length ? readGlb(inputs.mesh, 'the mesh') : null;
     const count = glb ? faceCount(glb) : Infinity;
+    if (glb?.json.materials?.some((m) => m.pbrMetallicRoughness?.baseColorTexture)) textured = given.mesh;
     const uv0 = glb?.json.meshes?.some((m) => m.primitives.some((p) => p.attributes.TEXCOORD_0 !== undefined)) ? ['uv0'] : [];
     if (plant !== 'game-skips-remesh' && count > budget.triangles[0]) {
-      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: uv0 }, [named('mesh', mesh)], 'mesh');
+      baked = textured;
+      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: textured ? [] : uv0 }, [named('mesh', mesh)], 'mesh');
       if (!given.lod0) uncut = undefined;
     }
     source = mesh;
@@ -63,33 +68,12 @@ function plan(params, inputs, { given, plant }) {
   }
   const area = surface?.length ? areaOf(triangles(readGlb(surface, 'the mesh'))) : 1;
   let lod0 = job('unwrap', 'xatlas@1.0.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
-  if (params.bake === 'atlas') lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0)], 'mesh');
+  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
   if (!given.lod0) out.push(named('lod0', lod0));
   const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
   const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
   if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.0', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'] }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
   return out;
-}
-
-function closest(p, a, b, c) {
-  const sub = (x, y) => [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
-  const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
-  const at = (u, v, w) => [a[0] * u + b[0] * v + c[0] * w, a[1] * u + b[1] * v + c[1] * w, a[2] * u + b[2] * v + c[2] * w];
-  const ab = sub(b, a); const ac = sub(c, a); const ap = sub(p, a);
-  const d1 = dot(ab, ap); const d2 = dot(ac, ap);
-  if (d1 <= 0 && d2 <= 0) return a;
-  const bp = sub(p, b); const d3 = dot(ab, bp); const d4 = dot(ac, bp);
-  if (d3 >= 0 && d4 <= d3) return b;
-  const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(1 - d1 / (d1 - d3), d1 / (d1 - d3), 0);
-  const cp = sub(p, c); const d5 = dot(ab, cp); const d6 = dot(ac, cp);
-  if (d6 >= 0 && d5 <= d6) return c;
-  const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(1 - d2 / (d2 - d6), 0, d2 / (d2 - d6));
-  const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return at(0, 1 - w, w); }
-  const s = 1 / (va + vb + vc);
-  return at(1 - vb * s - vc * s, vb * s, vc * s);
 }
 
 function corners(tris, matrix) {
@@ -115,7 +99,7 @@ export function errorOf(lod, source, samples = 256) {
     const [a, b, c] = lod[t];
     const p = [0, 1, 2].map((i) => a[i] + r1 * (b[i] - a[i]) + r2 * (c[i] - a[i]));
     let best = Infinity;
-    for (const [x, y, z] of source) { const q = closest(p, x, y, z); best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
+    for (const face of source) { const w = nearestOn(p, ...face); const q = [0, 1, 2].map((k) => w[0] * face[0][k] + w[1] * face[1][k] + w[2] * face[2][k]); best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
     sum += best;
   }
   return lod.length ? sum / samples / diag : 0;
