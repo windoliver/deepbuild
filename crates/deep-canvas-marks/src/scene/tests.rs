@@ -1,6 +1,7 @@
 use serde_json::json;
 
 mod item_scale;
+mod scaled_baseline;
 
 use super::*;
 
