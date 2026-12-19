@@ -1,4 +1,46 @@
-pub fn to_host(_device: &wgpu::Device) -> Option<wgpu::CommandBuffer> {
+pub fn to_host(device: &wgpu::Device) -> Option<wgpu::CommandBuffer> {
+    host_barrier(device)
+}
+
+pub fn submit_to_host(device: &wgpu::Device, queue: &impl crate::stamps::Submits) {
+    if let Some(barrier) = to_host(device) {
+        queue.submit_alone(barrier);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn host_barrier(device: &wgpu::Device) -> Option<wgpu::CommandBuffer> {
+    use ash::vk;
+    let raw = unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }?
+        .raw_device()
+        .clone();
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("readback host barrier"),
+    });
+    unsafe {
+        encoder.as_hal_mut::<wgpu::hal::api::Vulkan, _, _>(|hal| {
+            let Some(hal) = hal else {
+                return;
+            };
+            let writes = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::MEMORY_WRITE)
+                .dst_access_mask(vk::AccessFlags::HOST_READ);
+            raw.cmd_pipeline_barrier(
+                hal.raw_handle(),
+                vk::PipelineStageFlags::ALL_COMMANDS,
+                vk::PipelineStageFlags::HOST,
+                vk::DependencyFlags::empty(),
+                &[writes],
+                &[],
+                &[],
+            );
+        })
+    };
+    Some(encoder.finish())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn host_barrier(_: &wgpu::Device) -> Option<wgpu::CommandBuffer> {
     None
 }
 

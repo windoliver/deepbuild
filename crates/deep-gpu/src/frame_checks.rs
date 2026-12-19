@@ -53,7 +53,11 @@ fn run(
     encoder: wgpu::CommandEncoder,
     back: &wgpu::Buffer,
 ) -> Result<Vec<u32>, Lost> {
-    let sent = queue.submit([encoder.finish()]);
+    let sent = queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(crate::readback::to_host(device)),
+    );
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     Ok(words(&read_back(device, back, sent)?))
 }
@@ -431,7 +435,11 @@ impl Stats {
         encoder.copy_buffer_to_buffer(&self.input, 0, &self.before, 0, self.input.size());
         let back = &self.ring[self.slot];
         encoder.copy_buffer_to_buffer(&self.sums, 0, back, 0, back.size());
-        let sent = self.queue.submit([encoder.finish()]);
+        let sent = self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(crate::readback::to_host(&self.device)),
+        );
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let follows = std::mem::replace(&mut self.pushed, true);
         let before = self.pending.replace((self.slot, sent, follows));
@@ -707,7 +715,11 @@ impl Compare {
         encoder.clear_buffer(&self.scores, 0, None);
         self.compare.encode(&mut encoder);
         encoder.copy_buffer_to_buffer(&self.scores, 0, &self.back, 0, 48);
-        let sent = self.queue.submit([encoder.finish()]);
+        let sent = self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(crate::readback::to_host(&self.device)),
+        );
         self.back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         // Mapped again by the time the scores are read.
         self.staging
