@@ -4951,9 +4951,9 @@ impl Renderer {
                 self.names.push(name);
             }
             let cut = self.capped && s.cut && s.batch == 0;
-            let bits = u32::from(lobed) * LOBES_BIT
-                | u32::from(mask) * MASK_BIT
-                | u32::from(cut) * CUT_BIT;
+            let bits = (u32::from(lobed) * LOBES_BIT)
+                | (u32::from(mask) * MASK_BIT)
+                | (u32::from(cut) * CUT_BIT);
             if !clear(s) && !cut {
                 self.prepare_whole(device, cull as usize);
             }
