@@ -18,7 +18,10 @@ const git = (...args) => spawnSync('git', args, { encoding: 'utf8' }).stdout.tri
 const shaders = Object.fromEntries(globSync('src/*.wgsl').sort().map((path) => [path, createHash('sha256').update(readFileSync(path)).digest('hex')]));
 mkdirSync('crates/deep-player/web/dist', { recursive: true });
 writeFileSync('crates/deep-player/web/dist/sets.json', JSON.stringify({ sets: { full: { shaders } } }, null, 2) + '\\n');
-const tree = git('write-tree');
+const index = { ...process.env, GIT_INDEX_FILE: '.git/player-index' };
+const blob = git('hash-object', '-w', 'crates/deep-player/web/dist/sets.json');
+spawnSync('git', ['update-index', '--add', '--cacheinfo', '100644,' + blob + ',sets.json'], { env: index });
+const tree = spawnSync('git', ['write-tree'], { env: index, encoding: 'utf8' }).stdout.trim();
 const bytes = git('commit-tree', tree, '-m', 'bytes');
 const tip = git('rev-parse', '-q', '--verify', 'refs/player/full');
 const next = tip ? git('commit-tree', tree, '-p', tip, '-p', bytes, '-m', 'on the one before') : bytes;
@@ -50,8 +53,10 @@ function landing(t) {
   write(seed, 'src/a.wgsl', 'fn a() {}\n');
   write(seed, 'src/b.wgsl', 'fn b() {}\n');
   write(seed, 'notes.txt', 'base\n');
+  write(seed, '.gitignore', 'dist/\n');
   build(seed);
   git(seed, 'add', '-A');
+  git(seed, 'add', '-f', SETS);
   git(seed, 'commit', '-q', '-m', 'base');
   git(seed, 'push', '-q', origin, 'main', 'refs/player/full');
   const branch = (name, shader) => {
@@ -105,6 +110,7 @@ test('a conflict outside dist is left for a person, and a second run finishes th
   assert.match(first.stdout, /^FAIL player-merge: conflicts outside crates\/deep-player\/web\/dist, left for a person: notes\.txt\./m);
   write(two, 'notes.txt', 'both\n');
   git(two, 'add', 'notes.txt');
+  assert.notEqual(run(two, 'git', 'commit', '-q', '--no-edit').status, 0, 'a commit by hand is refused while dist is unbuilt');
   const second = merge(two);
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.deepEqual(named(two), ['src/a.wgsl', 'src/b.wgsl']);

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +37,7 @@ for (const set of SETS) {
   must(['update-ref', ref, next, ours || '']);
 }
 
+if (merging && !contains(rev(MAIN), merging)) stop('BLOCKED', `the merge in progress is of ${merging}, which ${MAIN} doesn't hold; finish or abort it, then run this again`);
 const head = merging ? 'HEAD' : must(['rev-parse', 'HEAD']);
 const main = merging || rev(MAIN);
 const base = must(['merge-base', head, main]);
@@ -46,19 +48,20 @@ if (!merging) {
 }
 
 const unmerged = must(['diff', '--name-only', '--diff-filter=U']).split('\n').filter(Boolean);
-for (const path of unmerged.filter((path) => path.startsWith(`${DIST}/`))) {
-  if (must(['ls-files', '-u', '--', path]).split('\n').some((line) => line.split(/\s+/)[2] === '3')) must(['checkout', '--theirs', '--', path]), must(['add', '--', path]);
-  else must(['rm', '-q', '--', path]);
-}
+const dist = unmerged.filter((path) => path.startsWith(`${DIST}/`));
 const others = unmerged.filter((path) => !path.startsWith(`${DIST}/`));
 if (others.length) stop('FAIL', `conflicts outside ${DIST}, left for a person: ${others.join(', ')}. Resolve them and git add them, then run node scripts/player-merge.mjs again without committing`);
+for (const path of dist) {
+  if (must(['ls-files', '-u', '--', path]).split('\n').some((line) => line.split(/\s+/)[2] === '3')) must(['checkout', '--theirs', '--', path]);
+  else rmSync(join(root, path), { force: true });
+}
 
 if (build) {
   const run = spawnSync(process.execPath, [join(root, 'scripts/player-wasm.mjs')], { cwd: root, stdio: 'inherit' });
   if (run.status !== 0) stop('BLOCKED', `node scripts/player-wasm.mjs exited ${run.status ?? run.signal} on the merged tree; the merge is left in progress`);
-  must(['add', '-A', '--', DIST]);
 }
+if (build || dist.length) must(['add', '-u', '--', DIST]);
 if (rev('MERGE_HEAD')) must(['commit', '-q', '--no-edit']);
-say('PASS', `${build ? 'merged and built' : 'merged'} ${MAIN} at ${rev(MAIN)}; HEAD is ${rev('HEAD')}`);
+say('PASS', `${build ? 'merged and built' : 'merged'} ${MAIN} at ${main}; HEAD is ${rev('HEAD')}`);
 const moved = SETS.map((set) => `refs/player/${set}`).filter((ref, at) => rev(ref) && rev(ref) !== rev(theirsOf(SETS[at])));
 if (moved.length) console.log(`git push origin ${moved.join(' ')}`);
