@@ -660,9 +660,8 @@ export function crates(cwd) {
 /** Each target of the workspace by the name cargo test's Running or Doc-tests line gives it, as the arguments that rerun it. */
 const rerunTargets = (workspace) => new Map(workspace.flatMap((crate) => crate.targets.flatMap((target) => [[target.key, target.rerun], ...(target.doc ? [[`doc ${target.doc}`, `-p ${crate.name} --doc`]] : [])])));
 
-/** The target a line of cargo test's output starts, by its Running or Doc-tests line; undefined for any other line. */
+/** The target a line of cargo test's output starts, by its Running (binary in deps/ or, #6096, build/<pkg>/<hash>/out/) or Doc-tests line; undefined for any other line. */
 function cargoTarget(line, targets) {
-  // #6096: cargo's newer build-dir layout keeps a test binary in build/<package>/<hash>/out/ in place of deps/.
   const running = line.match(/^\s*Running (?:unittests )?(.+?) \(.*?(?:deps|build\/[^/]+\/[0-9a-f]+\/out)\/(\w+)-[0-9a-f]+\)\s*$/);
   const doc = line.match(/^\s*Doc-tests (\w+)\s*$/);
   if (!running && !doc) return undefined;
