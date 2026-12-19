@@ -11,6 +11,8 @@ use deep_canvas::registry::Sealed;
 use deep_logic::piece::Piece;
 use deep_net::card::{self, Card};
 use deep_net::prompt::{self, State};
+use deep_net::server::live::Live;
+use deep_net::server::Server;
 use deep_net::{Config, Copy, End, Planted, FLICKS};
 use deep_play::net::Logic;
 use deep_relay::wire::{self, MatchId};
@@ -115,6 +117,177 @@ fn secure_u64() -> u64 {
 /// The page's clock, in ms, as flicks.
 fn flicks(ms: f64) -> i64 {
     (ms * (FLICKS / 1000) as f64).round() as i64
+}
+
+fn keyed(source: &Value, key: &str) -> Vec<(String, Value)> {
+    let controls = source.get("controls").and_then(Value::as_object);
+    (controls.into_iter().flatten())
+        .filter_map(|(id, c)| Some((id.clone(), c.get("keys")?.get(key)?.clone())))
+        .collect()
+}
+
+fn token_of(link: &str) -> Option<String> {
+    let (_, fragment) = link.split_once('#')?;
+    (fragment.split('&'))
+        .find_map(|p| p.strip_prefix("token="))
+        .map(str::to_string)
+}
+
+pub struct Hosted {
+    cfg: Server,
+    source: Value,
+    piece: Option<Rc<Piece>>,
+    track: Vec<Value>,
+    runtime: String,
+    state: State,
+    live: Option<Live<Logic>>,
+    ran: bool,
+}
+
+impl Hosted {
+    pub fn of(
+        sealed: &Sealed,
+        source: &Value,
+        piece: Option<Piece>,
+        track: &[Value],
+        document: &str,
+        recorded: &str,
+    ) -> Option<Hosted> {
+        let cfg = Server::of(source).filter(|c| !c.host.is_empty())?;
+        let card = Card::of(sealed, source, document.to_string(), recorded.to_string());
+        Some(Hosted {
+            cfg,
+            source: source.clone(),
+            piece: piece.map(Rc::new),
+            track: track.to_vec(),
+            runtime: card.runtime,
+            state: State::Open,
+            live: None,
+            ran: false,
+        })
+    }
+
+    pub fn prompt(&self) -> Value {
+        prompt::server_prompt(&self.cfg.host, self.cfg.max_players, &self.state)
+    }
+
+    pub fn join(&mut self, link: &str) -> Value {
+        if self.state != State::Open {
+            return json!({});
+        }
+        let Some(piece) = self.piece.clone() else {
+            let why = "This piece holds no logic item for the host to step.".to_string();
+            self.state = State::Refused(json!("unsupported"), why);
+            return json!({});
+        };
+        let sim = Logic::new(piece, &self.track, false)
+            .and_then(|mut l| l.worlds(&self.source).map(|()| l));
+        let sim = match sim {
+            Ok(sim) => sim,
+            Err(e) => {
+                let why = format!("The piece's logic doesn't start: {e}");
+                self.state = State::Refused(json!("unsupported"), why);
+                return json!({});
+            }
+        };
+        let live = Live::new(self.cfg.clone(), sim, self.runtime.clone(), token_of(link));
+        self.live = Some(live);
+        self.state = State::Joined;
+        json!({"url": format!("wss://{}/", self.cfg.host), "hosted": true})
+    }
+
+    pub fn hello(&mut self, now_ms: f64) -> String {
+        let live = self.live.as_mut();
+        live.map_or(String::new(), |l| l.hello(flicks(now_ms)).to_string())
+    }
+
+    pub fn control(&mut self, text: &str, now_ms: f64) -> Value {
+        let (Ok(m), Some(live)) = (serde_json::from_str::<Value>(text), self.live.as_mut()) else {
+            return json!({});
+        };
+        live.control(&m, flicks(now_ms));
+        match &live.refused {
+            Some(why) => {
+                self.state = prompt::refused_by_host(&self.cfg.host, why);
+                json!({"close": true})
+            }
+            None => json!({}),
+        }
+    }
+
+    pub fn receive(&mut self, frame: &[u8], now_ms: f64) {
+        if let Some(live) = self.live.as_mut() {
+            live.frame(frame, flicks(now_ms));
+        }
+    }
+
+    pub fn tick(&mut self, now_ms: f64) -> String {
+        let Some(live) = self.live.as_mut() else {
+            return String::new();
+        };
+        let Some(said) = live.tick(flicks(now_ms), |_, _| {}) else {
+            return String::new();
+        };
+        self.ran = true;
+        said.to_string()
+    }
+
+    pub fn key(&mut self, key: &str) -> bool {
+        let Some(live) = self.live.as_mut().filter(|l| l.client.is_some()) else {
+            return false;
+        };
+        let pressed = keyed(&self.source, key);
+        for (id, value) in &pressed {
+            live.press(id, value.clone());
+        }
+        !pressed.is_empty()
+    }
+
+    pub fn overlay(&mut self, now_ms: f64) -> Value {
+        let lag = self.live.as_mut().and_then(|l| l.lag_ms(flicks(now_ms)));
+        lag.map_or(
+            json!([]),
+            |lag| json!([{"host": self.cfg.host, "lag": lag}]),
+        )
+    }
+
+    pub fn copy_frame(&self) -> Option<CopyFrame> {
+        let client = self.live.as_ref()?.client.as_ref().filter(|_| self.ran)?;
+        Some(CopyFrame {
+            game: [0; 16],
+            t: (client.next - 1) * self.cfg.step(),
+            rollbacks: client.decoder.applied.map_or(0, |a| a as usize + 1),
+        })
+    }
+
+    pub fn copy_arrays(&mut self) -> Option<Map<String, Value>> {
+        let client = self.live.as_mut()?.client.as_mut()?;
+        let k = client.next - 1;
+        match client.sim().drawn_at(k) {
+            Value::Object(arrays) => Some(arrays),
+            _ => None,
+        }
+    }
+
+    pub fn disconnected(&mut self) {
+        if self.state == State::Joined {
+            self.state = State::Ended("left".into());
+        }
+    }
+
+    pub fn ended(&self) -> bool {
+        matches!(self.state, State::Ended(_) | State::Refused(..))
+    }
+
+    pub fn probe(&self) -> Value {
+        if let State::Refused(code, _) = &self.state {
+            return json!({ "refused": code });
+        }
+        let live = self.live.as_ref();
+        let snapshot = live.and_then(|l| l.snapshot());
+        json!({"player": live.and_then(|l| l.player),
+               "snapshot": snapshot.map(|(step, hash)| json!({"step": step, "hash": hash}))})
+    }
 }
 
 impl Match {
@@ -353,15 +526,11 @@ impl Match {
         let Some(copy) = self.copy.as_mut().filter(|c| c.end().is_none()) else {
             return false;
         };
-        let controls = self.source.get("controls").and_then(Value::as_object);
-        let mut made = false;
-        for (id, c) in controls.into_iter().flatten() {
-            if let Some(value) = c.get("keys").and_then(|k| k.get(key)) {
-                copy.make(id, value.clone());
-                made = true;
-            }
+        let made = keyed(&self.source, key);
+        for (id, value) in &made {
+            copy.make(id, value.clone());
         }
-        made
+        !made.is_empty()
     }
 
     /// The page's tick: runs what is due and gives the frame to send, one a match step at most;

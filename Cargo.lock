@@ -1786,6 +1786,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-net-host"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-seams",
+ "deep-logic",
+ "deep-module-catalog",
+ "deep-net",
+ "deep-play",
+ "deep-relay",
+ "deep-text",
+ "miniz_oxide 0.9.1",
+ "rustls",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-oracle"
 version = "0.0.0"
 dependencies = [

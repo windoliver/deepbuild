@@ -455,9 +455,8 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "play_bake" => {
             return points::parse_world(c).map(|(doc, world)| Call::PlayBake { doc, world })
         }
-        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
-            return net::parse(name, c)
-        }
+        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay"
+        | "host_clients" | "visibility_leak" => return net::parse(name, c),
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {

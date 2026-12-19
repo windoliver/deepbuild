@@ -13,7 +13,7 @@ function viewer({ host, canvas, player, draw, notice, box, free }) {
 
   const write = () => {
     timer = null;
-    if (location.hash.startsWith('#match=')) return;
+    if (location.hash.startsWith('#match=') || location.hash.startsWith('#token=')) return;
     player.view_snap();
     const url = new URL(location.href);
     url.hash = `view=${player.view_text()}`;

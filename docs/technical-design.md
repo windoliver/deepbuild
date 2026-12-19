@@ -2049,6 +2049,8 @@ A canvas module (see [Canvas modules](#canvas-modules)).
 
 `net.server@1` sends delta-compressed snapshots against each client's last acknowledged tick while clients predict local inputs through the same sandboxed logic and reconcile on authoritative updates.
 
+The host is a process you run on one of your hosts, as the relay is: it loads one bundle by hash, listens over https on the relay's WebSocket framing and steps the piece on its own clock. The app and the web player join it after a person's click on a Join prompt that names it. DeepBuild runs no host.
+
 **It can never:** Accept an entry from a client it hasn't authenticated; send state before it has; take a client's state, or an entry for another player, as input; leave a join or a leave off its recorded track; apply a snapshot older than one it applied; keep more unacknowledged inputs than its bound when packets are lost
 
 **Lands:** R6
