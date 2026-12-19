@@ -45,6 +45,19 @@ impl Reader {
                 self.later(key.into(), &v, key);
             }
         }
+        let inputs = m.get("inputs").and_then(Value::as_object);
+        for (id, i) in inputs.into_iter().flatten() {
+            if i.get("kind").is_some_and(|k| k == "thrust") {
+                let what = format!("{id} is a thrust, which a 2D world never runs: it pushes a body along its own 3D axes");
+                let targets = i.get("targets").unwrap_or(&Value::Null);
+                self.refuse(
+                    "physics.unsupported",
+                    format!("inputs/{id}/targets"),
+                    targets,
+                    what,
+                );
+            }
+        }
         if let Some(v) = m.get("mode").filter(|v| *v == "kinematic") {
             self.later("mode".into(), v, "kinematic mode");
         }

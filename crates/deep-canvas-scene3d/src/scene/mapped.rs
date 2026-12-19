@@ -19,6 +19,10 @@ use super::*;
 use crate::geom::{triangulate, Mesh, V2};
 use crate::pointer::Ray;
 
+mod furnished;
+
+pub use furnished::furnished;
+
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;
 const COARSEST: f64 = 0.35;
@@ -430,6 +434,10 @@ pub(super) fn draw(
         return Ok(());
     };
     let ground = Ground::read(doc, items, (id, map), size)?;
+    if deep_canvas_geo::furniture::is_furniture(item) {
+        let into = (bounds, layer);
+        return furnished::draw(doc, items, (id, item), &ground, size, look, labels, into);
+    }
     if geo::is_regions(item) && matches!(ground.lift, Lift::Plate(..)) {
         return refused("out_of_range", format!("{path}/shapes"));
     }

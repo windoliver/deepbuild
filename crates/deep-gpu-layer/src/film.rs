@@ -953,6 +953,7 @@ fn indices_of(app: &App, out: &str, taps: &crate::print2d::Taps) -> Result<Strin
         .worker
         .run(move |state| {
             let d = state.gpu.device();
+            deep_gpu::readback::submit_to_host(&d.device, &d.queue);
             crate::indexed::read_indices(&d.device, &buffer, size)
         })
         .map_err(|e| refused("no_read_back", e))?;

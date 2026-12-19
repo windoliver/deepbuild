@@ -246,7 +246,11 @@ fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
         },
         extent,
     );
-    device.queue.submit([encoder.finish()]);
+    device.queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device.device)),
+    );
     let bytes = map(device, &read);
     bytes
         .chunks(padded as usize)

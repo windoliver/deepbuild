@@ -12,6 +12,7 @@ use deep_gpu::counted::CountedView as _;
 
 /// The shadow map's side, in texels.
 pub const SIZE: u32 = 2048;
+const CASTERS_MARGIN_TEXELS: u32 = 4;
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -106,8 +107,8 @@ pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 
 
 pub use deep_canvas_scene3d::scene::Cascades as CascadeSettings;
 
-/// One cascade: the view distances it covers, its bounding sphere, and its light's clip matrix
-/// after texel snapping (column-major, depth 0 nearest the light).
+/// One cascade: its view distances, its sphere's center, half its map's longer side across the
+/// light, and its light's clip matrix after texel snapping (column-major, depth 0 nearest it).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cascade {
     pub near: f64,
@@ -265,10 +266,10 @@ pub struct Reach {
     pub max_penumbra: f64,
 }
 
-/// The cascades of a perspective view for a sun shining from `toward`, each fitted with a
-/// bounding sphere around its slice of the view, grown by a soft shadow's reach, its center
-/// snapped to whole texels of a `size` map in the light's frame, and its depth range spanning
-/// every caster ([`sun_casters`] of `casters`).
+/// The cascades of a perspective view for a sun shining from `toward`, each fitted on each axis
+/// across the light to the shorter span of its slice's sphere and the casters, grown by a soft
+/// shadow's reach, its center snapped to whole texels of a `size` map in the light's frame, and
+/// its depth range spanning every caster ([`sun_casters`] of `casters`) and the slice (#5936).
 pub fn cascades(
     scene: &Scene,
     casters: &[Caster],
@@ -302,6 +303,7 @@ pub fn cascades(
     let [x, y, z] = light_frame(toward);
     // Every caster's depth range along the light.
     let (mut zlo, mut zhi) = (f64::MAX, f64::MIN);
+    let (mut across_lo, mut across_hi) = ([f64::MAX; 2], [f64::MIN; 2]);
     let mut none = true;
     for (_, corners) in sun_casters(scene, casters) {
         none = false;
@@ -309,8 +311,15 @@ pub fn cascades(
             let q = dot(*p, z);
             zlo = zlo.min(q);
             zhi = zhi.max(q);
+            for (a, axis) in [x, y].iter().enumerate() {
+                across_lo[a] = across_lo[a].min(dot(*p, *axis));
+                across_hi[a] = across_hi[a].max(dot(*p, *axis));
+            }
         }
     }
+    let culled_element_casts =
+        (scene.layers.iter().flat_map(|l| &l.solids)).any(|s| s.cast_shadow && s.batch != 0);
+    let casters_bound_every_shadow = !none && !culled_element_casts;
     (0..count as usize)
         .map(|i| {
             let (n, f) = (d[i], d[i + 1]);
@@ -325,13 +334,45 @@ pub fn cascades(
                 cam.eye[1] + cam.forward[1] * zc,
                 cam.eye[2] + cam.forward[2] * zc,
             ];
+            let casters_half_across = |a: usize| {
+                let inside = f64::from(size - 2 * CASTERS_MARGIN_TEXELS);
+                let half = 0.5 * (across_hi[a] - across_lo[a]) * f64::from(size) / inside;
+                stepped(half + reach(soft, half, span, size))
+            };
+            let fits_casters = |a: usize| {
+                let h = casters_half_across(a);
+                casters_bound_every_shadow && h > 0.0 && h < r
+            };
+            let halves = [0, 1].map(|a| {
+                if fits_casters(a) {
+                    casters_half_across(a)
+                } else {
+                    r
+                }
+            });
+            let half = halves[0].max(halves[1]);
             // Snapped to whole texels across the light, so a move inside a texel keeps the map.
-            let texel = 2.0 * r / f64::from(size);
-            let grid = |v: f64| if snap { (v / texel).floor() * texel } else { v };
-            let (sx, sy) = (grid(dot(center, x)), grid(dot(center, y)));
+            let texel = 2.0 * half / f64::from(size);
+            let grid = |v: f64, texel: f64| if snap { (v / texel).floor() * texel } else { v };
+            let middle = |a: usize, axis: [f64; 3]| {
+                let texel = 2.0 * halves[a] / f64::from(size);
+                grid(
+                    if fits_casters(a) {
+                        0.5 * (across_lo[a] + across_hi[a])
+                    } else {
+                        dot(center, axis)
+                    },
+                    texel,
+                )
+            };
+            let (sx, sy) = (middle(0, x), middle(1, y));
             // Along the light too, so a move inside a texel leaves its depth range as it was.
             let c = dot(center, z);
-            let (c, edge) = if held { (grid(c), texel) } else { (c, 0.0) };
+            let (c, edge) = if held {
+                (grid(c, texel), texel)
+            } else {
+                (c, 0.0)
+            };
             let (lo_z, hi_z) = if none {
                 (c - r - edge, c + r + edge)
             } else {
@@ -339,10 +380,10 @@ pub fn cascades(
             };
             let pad = 0.01 * (hi_z - lo_z).max(0.1);
             let (lo_z, hi_z) = (lo_z - pad, hi_z + pad);
-            let (s, sz) = (1.0 / r, 1.0 / (hi_z - lo_z));
+            let ([sa, sb], sz) = (halves.map(|h| 1.0 / h), 1.0 / (hi_z - lo_z));
             let rows = [
-                [s * x[0], s * x[1], s * x[2], -sx * s],
-                [s * y[0], s * y[1], s * y[2], -sy * s],
+                [sa * x[0], sa * x[1], sa * x[2], -sx * sa],
+                [sb * y[0], sb * y[1], sb * y[2], -sy * sb],
                 [sz * z[0], sz * z[1], sz * z[2], -lo_z * sz],
                 [0.0, 0.0, 0.0, 1.0],
             ];
@@ -356,7 +397,7 @@ pub fn cascades(
                 near: n,
                 far: f,
                 center,
-                radius: r,
+                radius: half,
                 clip,
                 depth: hi_z - lo_z,
             }
