@@ -1,5 +1,6 @@
 {
   "checks": [
+    "anim.agree",
     "animation.contacts",
     "animation.loop",
     "camera.framing",

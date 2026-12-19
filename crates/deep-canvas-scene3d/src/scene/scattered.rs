@@ -835,7 +835,7 @@ pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
 pub(super) fn asset_scene(
     read: Assets<'_>,
     (id, params, item): (&str, &Value, &Value),
-    listed: Option<&Value>,
+    around: &crate::skinning::Around<'_, '_>,
     model: &Affine3,
     look: &Look3,
     (program, t): (&Program, i64),
@@ -877,8 +877,16 @@ pub(super) fn asset_scene(
     };
     let mut posed = match skinned {
         Some(_) => None,
-        None => crate::skinning::posed(read, (sha, listed, params), id, model, (program, t))
+        None => crate::skinning::posed(read, (sha, around, params), id, model, (program, t))
             .map_err(|p| match p.split_once(": ") {
+                Some(("cycle", bones)) => Refused {
+                    code: "cycle",
+                    path: format!("items/{id}#{bones}"),
+                },
+                Some(("out_of_range", at)) => Refused {
+                    code: "out_of_range",
+                    path: at.to_string(),
+                },
                 Some(("skeleton_mismatch", bone)) => Refused {
                     code: "skeleton_mismatch",
                     path: format!("items/{id}#{bone}"),
@@ -906,6 +914,7 @@ pub(super) fn asset_scene(
             })
             .collect();
     }
+    let model = &posed.as_ref().map_or(*model, |ps| ps.model);
     let variant = match params.get("variant") {
         None => None,
         Some(v) => Some(

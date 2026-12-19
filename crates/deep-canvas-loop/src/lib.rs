@@ -155,6 +155,13 @@ fn register(r: &mut Registrar) {
     )
     .check_report(animation::contacts_report);
     r.check(
+        animation::AGREE,
+        "any",
+        &[animation::AGREE, "loop.unreadable"],
+        |l, i| issues(animation::agree_report(l, i)),
+    )
+    .check_report(animation::agree_report);
+    r.check(
         framing::KIND,
         "any",
         &[framing::CODE, "loop.unreadable"],
@@ -212,6 +219,12 @@ fn register(r: &mut Registrar) {
         animation::CONTACTS,
         "A foot that slides: a bone below height m above the ground while it moves faster than speed m/s.",
         "Match the item's travel to the clip's stride, or key the foot still while it is down.",
+        false,
+    );
+    r.code(
+        animation::AGREE,
+        "A drawn plant and the clip facts' footstep markers that disagree: a marker with no plant of its bone within a frame of its time, or a plant with no marker.",
+        "Run the clip_facts job again on the clip as the placement plays it, mirror included, and name its facts.",
         false,
     );
     r.code(

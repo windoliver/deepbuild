@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 
+use deep_canvas_motion::asset_plays::AssetPlay;
+
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
 use crate::scene::Assets;
 
@@ -35,7 +37,28 @@ impl SolidSkin {
 
 pub mod bone_channels;
 pub mod borrowed;
+pub mod masks;
+pub mod mirror;
+pub mod placed;
+pub mod props;
+pub mod rig;
+pub mod root;
+pub mod solve;
 pub mod tracks;
+
+pub struct Around<'a, 'd> {
+    pub doc: &'d Map<String, Value>,
+    pub items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
+}
+
+impl<'a, 'd> Around<'a, 'd> {
+    pub fn new(
+        doc: &'d Map<String, Value>,
+        items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
+    ) -> Self {
+        Around { doc, items }
+    }
+}
 
 const KEPT: usize = 64;
 
@@ -132,6 +155,10 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
     let map = doc.as_object()?;
     let clips = map.get("clips")?.as_object()?;
+    let speed_of = |sha: &str, animation: &str| {
+        root::clip_speed(skeleton(read, sha).ok()?.as_ref(), animation)
+    };
+    let rates = root::rated(map, &speed_of);
     let unread: Vec<(&String, i64)> = clips
         .iter()
         .filter(|(_, c)| c.get("span").is_none())
@@ -143,12 +170,15 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
             Some((id, sk.clips[clip].span().max(1)))
         })
         .collect();
-    if unread.is_empty() {
+    if unread.is_empty() && rates.is_empty() {
         return None;
     }
     let mut out = doc.clone();
     for (id, span) in unread {
         out["clips"][id]["span"] = json!(span);
+    }
+    for (id, rate) in rates {
+        out["placements"][&id]["rate"] = rate;
     }
     Some(out)
 }
@@ -165,6 +195,10 @@ pub struct Posed {
     pub cpu_us: f64,
     pub pointed: Vec<(crate::gltf::pointers::Pointed, Vec<f64>)>,
     pub materials: Vec<Value>,
+    pub notices: Vec<Value>,
+    pub held: Vec<(String, M34)>,
+    pub at: Option<[f64; 3]>,
+    pub clips: Vec<Value>,
 }
 
 impl PartialEq for Posed {
@@ -180,11 +214,12 @@ impl PartialEq for Posed {
 
 pub fn posed(
     read: Assets<'_>,
-    (sha, assets, params): (&str, Option<&Value>, &Value),
+    (sha, around, params): (&str, &Around<'_, '_>, &Value),
     item: &str,
     model: &M34,
     (program, t): (&Program, i64),
 ) -> Result<Option<Posed>, String> {
+    let assets = around.doc.get("assets");
     let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
     bone_channels::resolved(program, item, &skeleton)?;
     sources_agree(read, program, item, (sha, assets, &skeleton))?;
@@ -197,18 +232,48 @@ pub fn posed(
         Some(_) => return Err("skin/pose".to_string()),
     };
     let started = std::time::Instant::now();
-    let plays = match bind {
+    let listed = match bind {
         true => Vec::new(),
-        false => plays_of(read, (program, t), item, (sha, assets, &skeleton))?,
+        false => plays_of(read, (program, t), item, (sha, around, &skeleton))?,
     };
-    let mut locals = skeleton.locals(&plays);
+    let plays: Vec<Play> = listed.iter().map(|(_, _, play)| play.clone()).collect();
+    let (p, mut notices) = (program.timeline(program.position(t).0), Vec::new());
+    let first = crate::gltf::planted("limit_before_add");
+    let (base, adds): (Vec<Play>, Vec<Play>) =
+        plays.iter().cloned().partition(|pl| !(first && pl.add));
+    let mut locals = skeleton.locals(&base);
+    let pass = match first {
+        true => {
+            let on = (rig::Pass::Limits, &mut notices);
+            rig::rigged(around, (item, &skeleton), (model, p, t), &mut locals, on)?;
+            locals = skeleton.played(locals, &adds);
+            rig::Pass::Rest
+        }
+        false => rig::Pass::All,
+    };
     bone_channels::apply(program, t, item, &skeleton, &mut locals);
-    let moves = !plays.is_empty() || skeleton.locals(&[]) != locals;
+    let roots: Vec<(placed::Placed, Play)> = listed
+        .iter()
+        .map(|(_, pd, pl)| (pd.clone(), pl.clone()))
+        .collect();
+    root::held_in_place(&skeleton, &roots, &mut locals);
+    let moved = root::moved((program, t), around, item, &skeleton, &mut notices)?;
+    let model = &moved.as_ref().map_or(*model, |m| m.model);
+    rig::rigged(
+        around,
+        (item, &skeleton),
+        (model, p, t),
+        &mut locals,
+        (pass, &mut notices),
+    )?;
+    let moves = !plays.is_empty() || skeleton.locals(&[]) != locals || moved.is_some();
     if skeleton.skinned.is_empty() && !moves {
         return Ok(None);
     }
     let worlds = skeleton.worlds_of(&locals);
+    let held = props::held(around, (item, &skeleton), (&locals, &worlds, model))?;
     let pointed = skeleton.pointed(&plays);
+    let clips = clips_of(&listed, sha);
     let palettes = skeleton
         .skinned
         .iter()
@@ -226,6 +291,10 @@ pub fn posed(
         cpu_us,
         pointed,
         materials: Vec::new(),
+        notices,
+        held,
+        at: moved.map(|m| m.at),
+        clips,
     }))
 }
 
@@ -247,18 +316,53 @@ fn sources_agree(
     Ok(())
 }
 
+fn clips_of(listed: &[(AssetPlay, placed::Placed, Play)], sha: &str) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for (p, placed, _) in listed {
+        let mut key = deep_canvas_marks::key::KeyBuilder::new("clip@scene3d.1");
+        key.text(p.sha.as_deref().unwrap_or(sha)).text(&p.animation);
+        if placed.mirror && crate::gltf::planted("mirror_writes_second_clip") {
+            key.text("mirror");
+        }
+        let row = json!({"clip": p.clip, "key": key.finish().hex()});
+        if !out.contains(&row) {
+            out.push(row);
+        }
+    }
+    out
+}
+
+fn by_joint_index(skeleton: &Skeleton, bits: Vec<bool>) -> Vec<bool> {
+    let mut out = vec![false; bits.len()];
+    let joints = skeleton.skins.first().map_or(&[][..], |s| &s.joints[..]);
+    for (k, j) in joints.iter().enumerate().filter(|(k, _)| *k < bits.len()) {
+        out[*j] = bits[k];
+    }
+    out
+}
+
+fn listed_at(program: &Program, t: i64) -> Vec<AssetPlay> {
+    let mut listed = program.asset_plays(t);
+    if crate::gltf::planted("span_includes_end") {
+        let at: Vec<String> = listed.iter().map(|p| p.placement.clone()).collect();
+        listed.extend(
+            (program.asset_plays(t - 1).into_iter()).filter(|p| !at.contains(&p.placement)),
+        );
+        let order = |id: &str| program.motion.placements.iter().position(|p| p.id == id);
+        listed.sort_by_key(|p| order(&p.placement));
+    }
+    listed
+}
+
 pub fn plays_of(
     read: Assets<'_>,
     (program, t): (&Program, i64),
     item: &str,
-    (sha, assets, skeleton): (&str, Option<&Value>, &Arc<Skeleton>),
-) -> Result<Vec<Play>, String> {
+    (sha, around, skeleton): (&str, &Around<'_, '_>, &Arc<Skeleton>),
+) -> Result<Vec<(AssetPlay, placed::Placed, Play)>, String> {
+    let assets = around.doc.get("assets");
     let mut out = Vec::new();
-    for p in program
-        .asset_plays(t)
-        .into_iter()
-        .filter(|p| p.item == item)
-    {
+    for p in listed_at(program, t).into_iter().filter(|p| p.item == item) {
         let from = match p.sha.as_deref() {
             Some(other) if other != sha => {
                 let source = mapped_skeleton(read, other, bone_map_of(assets, other))?;
@@ -272,13 +376,30 @@ pub fn plays_of(
         let Some(clip) = clips.iter().position(|c| c.name == p.animation) else {
             continue;
         };
-        out.push(Play {
+        let placed = placed::placed(around.doc, &p.placement)?;
+        let only = placed.only.as_deref();
+        let mask = masks::compiled(skeleton, only, &placed.except, placed.with_descendants)
+            .map_err(|bone| format!("ref_unresolved: {bone}"))?
+            .map(
+                |bits| match crate::gltf::planted("mask_bits_by_joint_index") {
+                    true => by_joint_index(skeleton, bits),
+                    false => bits,
+                },
+            );
+        let mirror = match placed.mirror {
+            true => Some(Arc::new(mirror::pairs(skeleton)?)),
+            false => None,
+        };
+        let play = Play {
             clip,
             seconds: p.local as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64,
             weight: p.weight,
             add: p.add,
             from,
-        });
+            mask: mask.map(Arc::new),
+            mirror,
+        };
+        out.push((p, placed, play));
     }
     Ok(out)
 }
@@ -294,6 +415,17 @@ impl Posed {
     pub fn world_of(&self, bone: &str) -> Option<M34> {
         let n = self.skeleton.bone(bone)?;
         Some(crate::gltf::skinned::mul(&self.model, &self.worlds[n]))
+    }
+
+    pub fn worlds_at(&self, bind: bool) -> Vec<M34> {
+        let sk = &self.skeleton;
+        let worlds = match bind {
+            true => sk.worlds_of(&sk.locals(&[])),
+            false => self.worlds.clone(),
+        };
+        (worlds.iter())
+            .map(|w| crate::gltf::skinned::mul(&self.model, w))
+            .collect()
     }
 
     pub fn bounds(&self) -> Option<[[f64; 3]; 2]> {
@@ -339,6 +471,8 @@ impl Posed {
     pub fn reading(&self, bone: Option<&str>, field: &str) -> Option<Value> {
         match (bone, field) {
             (Some(b), "world") => self.world_of(b).map(|m| column_major(&m)),
+            (None, "at/pos") => self.at.map(|a| json!(a)),
+            (None, "clips") => Some(Value::Array(self.clips.clone())),
             (None, "bounds") => self.bounds().map(|b| json!(b)),
             (None, "skinned") => Some(self.skinned()),
             (None, f) => {
@@ -356,11 +490,20 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
         Some((i, b)) => (i, Some(b)),
         None => (id, None),
     };
-    scene
-        .posed
-        .iter()
-        .find(|p| p.item == item)
-        .and_then(|p| p.reading(bone, field))
+    let held = |p: &Posed| {
+        p.held
+            .iter()
+            .find(|(id, _)| id == item)
+            .map(|(_, m)| column_major(m))
+    };
+    match (bone, field) {
+        (None, "world") => scene.posed.iter().find_map(|p| held(p)),
+        _ => scene
+            .posed
+            .iter()
+            .find(|p| p.item == item)
+            .and_then(|p| p.reading(bone, field)),
+    }
 }
 
 pub fn skinned_node(read: Assets<'_>, params: &Value) -> bool {

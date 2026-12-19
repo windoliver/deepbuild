@@ -1353,9 +1353,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "checker_fits_surface" => Planted::CheckerFitsSurface,
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
+                "skeleton_draws_bind_pose" => Planted::SkeletonDrawsBindPose,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
                 "render_back_keeps_first_ranks" => Planted::RenderBackKeepsFirstRanks,
-                // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
                 "mixer_holds_gain_per_block" => Planted::MixerHoldsGainPerBlock,
