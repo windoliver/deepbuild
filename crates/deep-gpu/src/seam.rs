@@ -372,16 +372,42 @@ fn ray_class(a: &wgpu::Adapter) -> Option<String> {
         use objc2_metal::{MTLDevice as _, MTLGPUFamily};
         if let Some(hal) = unsafe { a.as_hal::<wgpu::hal::api::Metal>() } {
             let d = hal.raw_device();
-            if d.supportsFamily(MTLGPUFamily::Apple9) {
-                return Some(RAY_CLASSES[0].into());
-            }
-            if d.supportsFamily(MTLGPUFamily::Apple7) {
-                return Some(RAY_CLASSES[1].into());
-            }
+            let family = [MTLGPUFamily::Apple9, MTLGPUFamily::Apple7]
+                .into_iter()
+                .position(|f| d.supportsFamily(f));
+            return metal_ray_class(family, macos_major());
         }
     }
     let _ = a;
     None
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn metal_ray_class(family: Option<usize>, macos_major: u32) -> Option<String> {
+    family
+        .filter(|_| macos_major >= 15)
+        .map(|k| RAY_CLASSES[k].into())
+}
+
+#[cfg(target_os = "macos")]
+fn macos_major() -> u32 {
+    let mut buf = [0u8; 32];
+    let mut len = buf.len();
+    let read = unsafe {
+        crate::footprint::sys::sysctlbyname(
+            c"kern.osproductversion".as_ptr(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null(),
+            0,
+        )
+    };
+    let text = buf.get(..len.saturating_sub(1)).filter(|_| read == 0);
+    let text = text.and_then(|t| std::str::from_utf8(t).ok()).unwrap_or("");
+    text.split('.')
+        .next()
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0)
 }
 
 /// The memory an adapter reports: on Metal, the working set its device recommends.
@@ -560,7 +586,18 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Quirks, BACKEND};
+    use super::{metal_ray_class, Quirks, BACKEND};
+
+    #[test]
+    fn a_metal_gpu_before_macos_15_has_no_ray_class() {
+        assert_eq!(metal_ray_class(Some(0), 14), None);
+        assert_eq!(metal_ray_class(Some(1), 14), None);
+        assert_eq!(metal_ray_class(None, 15), None);
+        assert_eq!(metal_ray_class(Some(0), 15).as_deref(), Some("hardware"));
+        assert_eq!(metal_ray_class(Some(1), 26).as_deref(), Some("emulated"));
+        #[cfg(target_os = "macos")]
+        assert!((11..100).contains(&super::macos_major()));
+    }
 
     /// The backend's version is the wgpu this crate is locked to, so a new wgpu misses every
     /// cache its old version keyed.
