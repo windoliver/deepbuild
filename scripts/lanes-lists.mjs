@@ -1488,3 +1488,5 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
+alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
+timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');

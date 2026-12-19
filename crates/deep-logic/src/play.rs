@@ -1060,29 +1060,38 @@ pub fn play_bound(
         // last step.
         if let Some(iface) = iface.as_ref() {
             if let Some(j) = jumper.as_mut().filter(|_| k + 1 < until) {
-                for (a, stick) in j.act(k, &world, iface) {
-                    let action = &iface.actions[a];
-                    let values = match stick {
-                        None => gesture(&controls, action, [a as i32, 0, 0], plants),
-                        Some(values) => {
-                            let of = u32::from(action.action.as_deref() == Some("right"));
-                            vec![Given::Action { tag: 1, of, values }]
+                let emit = |w: &mut World,
+                            k: i64,
+                            acts: &[(usize, Option<[i32; 2]>)]|
+                 -> Result<(), Value> {
+                    for &(a, stick) in acts {
+                        let action = &iface.actions[a];
+                        let values = match stick {
+                            None => gesture(&controls, action, [a as i32, 0, 0], plants),
+                            Some(values) => {
+                                let of = u32::from(action.action.as_deref() == Some("right"));
+                                vec![Given::Action { tag: 1, of, values }]
+                            }
+                        };
+                        for value in values {
+                            let seq = w.track.get(&action.control).map_or(0, Vec::len) as u32;
+                            w.append(Entry {
+                                t: (k + 1) * step,
+                                seq,
+                                control: action.control.clone(),
+                                value,
+                                writer: "bot".into(),
+                                player: 1,
+                                as_of: None,
+                                arrived: 0,
+                            })?;
                         }
-                    };
-                    for value in values {
-                        let seq = world.track.get(&action.control).map_or(0, Vec::len) as u32;
-                        world.append(Entry {
-                            t: (k + 1) * step,
-                            seq,
-                            control: action.control.clone(),
-                            value,
-                            writer: "bot".into(),
-                            player: 1,
-                            as_of: None,
-                            arrived: 0,
-                        })?;
                     }
-                }
+                    Ok(())
+                };
+                let copier = crate::jumper::Copier { step, emit: &emit };
+                let acts = j.act(k, &mut world, iface, &copier);
+                emit(&mut world, k, &acts)?;
             }
             let mut acts = Vec::new();
             if let Some(w) = space_walker.as_mut().filter(|_| k + 1 < until) {
@@ -1223,6 +1232,10 @@ pub fn play_bound(
             *f += std::mem::take(&mut w.work) as i64;
         }
         rec.fuel.clear();
+        if let Some(c) = jumper.as_ref().and_then(|j| j.kept.as_ref()?.take()) {
+            world.lives = c.lives;
+            world.published = c.published;
+        }
         for ((_, i, name), v) in paths.iter().zip(&mut values) {
             v.push(world.array(*i, name).map_or(Value::Null, Value::Array));
         }
@@ -1313,7 +1326,8 @@ pub fn play_bound(
         })
         .collect();
     let nodes = roamer.map(|r| json!({"nodes": r.nodes}));
-    Ok(json!({
+    let copies = jumper.map(|j| j.copies());
+    let mut reply = json!({
         "ok": true,
         "roamer": nodes,
         "steps": steps,
@@ -1333,5 +1347,9 @@ pub fn play_bound(
         "memory": memory,
         "off": off.map(|o| o.answer),
         "live": stand_in.map(|_| live),
-    }))
+    });
+    if let Some(c) = copies {
+        reply["copies"] = c;
+    }
+    Ok(reply)
 }

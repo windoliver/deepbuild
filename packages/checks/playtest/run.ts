@@ -258,6 +258,8 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
     const message = told(r, gated);
     if (message) failures.push(failure(r.test, message, r.outcome.kind !== 'invalid'));
     if (r.roamed) failures.push(...roamerFailures(r, input.bots[r.bot]!));
+    const budget = (input.bots[r.bot] as { jumper?: { budget?: { copies?: number } } }).jumper?.budget?.copies ?? 400;
+    for (const c of (r.first.copies ?? []).filter((x) => x.copies > budget)) failures.push(failure(r.test, `playtest.over_budget: ${r.test} (seed ${r.seed}): the jumper played ${c.copies} copies for the link span ${c.from} to span ${c.to} from step ${at + c.step}, past its budget of ${budget}`));
     const differs = firstDiffering(r.first, r.replay);
     if (differs !== undefined) failures.push(failure(r.test, `playtest.replay: ${r.test} (seed ${r.seed}): its track played again without its bot first differs in the full-state hash at step ${differs}`));
     if (r.outcome.kind !== 'invalid') for (const [goal, again] of goalsHeld(r.replay, goals)) {

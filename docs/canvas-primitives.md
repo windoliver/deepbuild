@@ -8368,6 +8368,28 @@ For: a piece that more than eight people play at once, or whose rules need one a
 
 **Lands:** R6
 
+#### Net: large sessions
+
+For: a piece more than 64 people play at once: a crowd world, a school's lab, an arena of hundreds. As the owner decided #5870's three questions on 2026-12-19 (tech design: [Large sessions](technical-design.md#large-sessions))
+
+**Fields**
+
+- Way: one authoritative host, as Net: authoritative server `net.server@1` plays, with `spatial` visibility; never `net@1`'s peers, which keep `players: 2 to 8`
+- Seats: the piece's own count past 64, which `net.budget` proves on each host it plays on with that many scripted clients; the wire's ceiling is a u16 seat (65,535), in a host contract beside `net.server@1` in its own task, while `net.server@1` keeps `max_players: u8 <= 64` and relay@1 its u8 player
+- Client down: `S × (16 + V × c × b + w)` bytes a second (S snapshots a second, V elements it may see, c the share changed since its acknowledged snapshot, b bytes a changed element, w the WebSocket head); host out: N times that
+- Late entry: lands at the first step the host hasn't run, recorded there
+- Silent client: after `timeout`, its seat goes to the piece's bot at one step on the track, as a match hands a dropped seat to its bot over relay@2's `seat` (#277)
+- Join while running: the host's baseline snapshot at step k with the host's hash of what that client may see at k
+- Relay: holds nothing and merges nothing
+
+**Semantics:** The host steps the world once at `step_rate` and never waits for a client, so one client's lateness never stalls another's step. Each client sends only its player's entries and receives only what its visibility grants, a delta against its last acknowledged snapshot. A client that joins mid-session rebuilds the baseline, hashes it and refuses to play on a hash other than the host's, naming the step; the host's recorded track replays offline to its end-state hash. Peers on inputs stop at eight, since the relay's forwards grow as N × (N − 1) a step and lockstep's stalls as 1 − (1 − p)^N; a relay merging a step's messages cuts frames to 2N a step but leaves every copy receiving every player's entries, so it stays a forwarder that holds nothing. Only a person's click joins, nothing about the viewer travels, a desync or a trap stops the session at its first step, a recorded session replays exactly, and logic stays in the one subset, at any size.
+
+**Cost:** On the host, the world's steps once a step and the visibility filter for each client; per client, a delta of what it may see each snapshot, about 8.4 KB/s at 20 snapshots, 50 elements in view, half of them changed and 16 B each (estimate); the host's bytes out N times that
+
+**It can never:** Seat more than eight players as peers on inputs; hold state or a step of messages in the relay; let one client stall another's step; send a client what its visibility doesn't grant; join without a person's click
+
+**Lands:** R6
+
 <a id="media"></a>
 
 ## Sound and video on the picture's clock
@@ -10260,6 +10282,10 @@ With a play interface (Play interface `game.play@1`), locked in the brief before
 #### Check input: playtest: the jumper
 
 **As built (#1069):** The jumper, `{jumper: {to, every: 1, skill: {jitter: 0}}}`, plays a side interface; on any other form, or with no interface, the playtest refuses it before any run, naming the form, and a region `to` names that the side form doesn't declare is refused by name. It runs in the replica's play beside the piece, as the grid bots do, reads only the interface's names and the level the item publishing `units.pos` carries, and acts through listed rows: the stick at full tilt on `move`, or up on `climb` over a ladder, when the pair changes, and the `jump` action as `{action, repeat: 0}`. Its graph's spans are the tops of solid and one-way rows in the level's order, and its links are found by stepping the side controller (g = 9.81 m/s², one substep at the piece's rate) from a standing start at a span's far end: the walk off an end onto a lower span is a drop link, the same walk with a press on its last grounded step is a jump link when the body next stands on the other span clear of every solid box and hazard, two touching spans at one height are a walk link, and a ladder links the span at its foot to the span at its top. `deep-logic`'s call `jump_graph {play, level (base64), step_rate}` answers `{spans: [{x0, x1, y}], links: [{kind, from, to}]}`. It routes by the fewest links to a span inside the current region, never through a span a hazard covers, plans again when, standing, its unit is more than 1 m from both spans of its link, and sends each press on the last grounded step, delayed by hash(the run's seed, the press's number) mod (jitter + 1) steps. A stuck rule's position measure counts every number of a vec2 row. Its planted twins are `deep-logic --planted jumper_counts_rise` and `jumper_assumes_run_speed`, and the replica's `jumper-counts-rise`, `jumper-assumes-run-speed`, `jumper-in-piece` and `jumper-jitter-by-step`. The decisions are in `docs/adr/0048-the-jumper.md`. Proof: `tests/acceptance/1069/`.
+
+A side form may publish `hazards`, a box and a live bit for each hazard the logic moves or switches each step. Before a link a live hazard comes within `near` of, the jumper plays it in throwaway copies from now and from each later step up to `wait`, starts it at the earliest that arrives with its unit alive and unhurt, and holds or steps back meanwhile.
+
+**As built (#6001):** `hazards: {boxes, live}` names a quat array (x0, y0, x1, y1 in metres, as logic arrays have no vec4) and a bool array of one count; a name not published, of the wrong type, or two counts that differ fail `play.missing` before any run. The jumper, `{jumper: {…, near: m = 8, wait: s = 4, budget: {copies: 400}}}`, plays a link in copies when a published box, live or not at that step, lies within `near` of either of its spans, since a beam off at the link's start may be live when the unit reaches it. Each copy is a fork of the piece's logic state stepped with the jumper's own entries outside the piece's fuel; it arrives when its unit stands on the link's far span with `units.alive` and `units.hp` unchanged. A link takes at most `budget.copies` copies over the run, after which the jumper holds, so a level no start passes ends stuck. The play answers `copies: [{from, to, step, copies}]` for a jumper run, and a count past the budget fails `playtest.over_budget`, naming the link and the count. Its planted twins are the replica's `jumper-ignores-hazards`, `jumper-starts-now`, `jumper-keeps-copy`, `jumper-ignores-budget` and `jumper-copies-unhazarded`. Proof: `tests/acceptance/6001/`.
 
 #### Check input: playtest: the walker and the roamer
 
