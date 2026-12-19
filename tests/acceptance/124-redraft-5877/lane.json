@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub with two Claude Code stand-ins whose deep mcp launch real deep-drive replicas, which render headless on macOS only, so the lane runs on the Mac with deep-hook and deep-drive built; nothing is timed", "slow": ["lease.test.ts"] }
