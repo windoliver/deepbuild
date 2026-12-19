@@ -7,7 +7,6 @@ use deep_canvas_scene3d::module::{
 pub struct PassSet(u16);
 
 impl PassSet {
-    pub const NONE: PassSet = PassSet(0);
     pub const MIRROR: PassSet = PassSet(1);
     pub const FLARE: PassSet = PassSet(1 << 1);
     pub const WATER: PassSet = PassSet(1 << 2);

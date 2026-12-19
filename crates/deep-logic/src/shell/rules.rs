@@ -292,14 +292,14 @@ impl State {
         &mut self,
         shell: &Shell,
         control: &super::Control,
-        index: usize,
+        number: usize,
         value: Option<f64>,
     ) -> Then {
         let Some(does) = &control.does else {
             return Then::Nothing;
         };
         match does {
-            Does::Go(s) if shell.screens[*s].modal => self.open(*s, index),
+            Does::Go(s) if shell.screens[*s].modal => self.open(*s, number),
             Does::Go(s) => {
                 self.close_all();
                 self.go(*s as i32);

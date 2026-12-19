@@ -137,6 +137,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellSettingInReadRegion) => Some("setting-through-reads"),
         Some(Plant::ShellFocusResetsOnBack) => Some("focus-resets-on-back"),
         Some(Plant::ShellFocusEscapesModal) => Some("focus-escapes-modal"),
+        Some(Plant::ShellControlsByKeyOrder) => Some("controls-by-key-order"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.

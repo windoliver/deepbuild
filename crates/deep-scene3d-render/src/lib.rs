@@ -171,6 +171,7 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
     include_str!("thin_film.wgsl"),
+    include_str!("hair.wgsl"),
     include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("local_lit.wgsl"),
@@ -766,8 +767,8 @@ fn spreads(s: &Solid) -> bool {
 }
 
 /// A solid's lobes as its draw shades them: its subsurface off where it doesn't spread.
-fn drawn_lobes(s: &Solid, l: &light::Lobes) -> light::Lobes {
-    let mut l = *l;
+fn drawn_lobes(s: &Solid, l: &light::Lobes, off: bool) -> light::Lobes {
+    let mut l = if off { lobe_table::fallen(*l) } else { *l };
     if !spreads(s) {
         l.subsurface = 0.0;
     }
@@ -2970,25 +2971,6 @@ impl Renderer {
         }
     }
 
-    /// Uploads a builder's mesh the first time a batch draws one of its hash (#420); a swaying
-    /// one's vertices the sway pass writes at every frame (#2016).
-    fn built_mesh(&mut self, device: &Device, shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) {
-        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
-            let mesh = match &m.sway {
-                Some(_) => {
-                    let v = mesh::vertices(m);
-                    let mesh = Mesh::swaying(device, &v, &m.indices);
-                    self.sways.add(device, shape, m, &v, &mesh.vertices);
-                    mesh
-                }
-                None => Mesh::of(device, shape, m),
-            };
-            let bytes = mesh.bytes();
-            self.meshes.insert(shape, mesh, bytes);
-            self.counts.meshes_built += 1;
-        }
-    }
-
     /// #1431: starts a turn for the meshes and the maps: what earlier turns drew may be freed.
     fn turn(&mut self) {
         self.meshes.turn();
@@ -3757,7 +3739,7 @@ impl Renderer {
     /// A solid's lobe table index above the adjust's, 0 without lobes, or `None` when its lobes
     /// aren't in this frame's table (#428).
     fn lobe_slot(&self, s: &Solid) -> Option<u32> {
-        let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes));
+        let lobes = (s.material.as_ref()).map(|m| drawn_lobes(s, &m.lobes, self.volumes_off));
         // A part whose operator writes a lobe has its entry while that lobe sits at 0 (#486).
         let on = |l: &light::Lobes| l.on() || op_writes(s, gpu::TABLE_LOBES);
         let (Some(m), Some(lobes)) = (s.material.as_ref(), lobes.filter(on)) else {
@@ -4686,7 +4668,7 @@ impl Renderer {
             .layers
             .iter()
             .flat_map(|l| &l.solids)
-            .filter(|s| spreads(s) && self.recorded.has(PassSet::SUBSURFACE))
+            .filter(|s| spreads(s) && !self.volumes_off && self.recorded.has(PassSet::SUBSURFACE))
             .collect();
         let made = self.subsurface.as_ref().is_some_and(|s| s.size == internal);
         if made == spreading.is_empty() {
@@ -4701,6 +4683,7 @@ impl Renderer {
                         depth_ms: &t.drawn.depth_ms,
                         module: &self.scene_module,
                         layout: &self.solid_layout,
+                        spread_64: self.planted.spread_64,
                     },
                 )),
                 _ => None,
@@ -4848,7 +4831,7 @@ impl Renderer {
         }
         for s in &layer.solids {
             match &s.mesh {
-                Some(m) if s.skin.is_some() => self.skinned_mesh(device, s, m),
+                Some(m) if skins::strands::deformed(s) => self.skinned_mesh(device, s, m),
                 Some(m) => self.built_mesh(device, s.shape, m),
                 None => self.mesh(device, s.shape),
             }
@@ -5036,9 +5019,9 @@ impl Renderer {
             k as u32 + 1
         };
         // Its lobes' entry in the frame's lobe table, 0 for none (#428), above the adjust's.
-        let lobe_table = &mut self.lobe_table;
+        let (lobe_table, off) = (&mut self.lobe_table, self.volumes_off);
         let mut lobes_of = |s: &Solid| -> u32 {
-            let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes));
+            let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes, off));
             let on = |l: &light::Lobes| l.on() || op_writes(s, gpu::TABLE_LOBES);
             let (Some(m), Some(lobes)) = (s.material.as_ref(), lobes.filter(on)) else {
                 return 0;
@@ -7160,7 +7143,7 @@ impl Renderer {
         }
     }
 
-    pub const RECORDED_WITH_GEOMETRY: PassSet = PassSet::NONE;
+    pub const RECORDED_WITH_GEOMETRY: PassSet = PassSet::SUBSURFACE;
 
     fn spent(&mut self, device: &Device, pass: (&'static str, PassSet), on: bool, from: Reading) {
         if on {

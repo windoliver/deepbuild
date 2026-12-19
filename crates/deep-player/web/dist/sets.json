@@ -40,15 +40,15 @@
       "module_set_digest": "8322549ba26f9f35d6e6e847adbe1988586df765f514dd3ef3048d057fde0b37",
       "wasm": {
         "path": "crates/deep-player/web/dist/game2d/player_bg.wasm",
-        "sha256": "100f79ee376506b252d8dead09b04abc5095f24b110085640100d1e373a06874",
-        "commit": "081001ee34942253017be5ce43c5d6a75bb7458a"
+        "sha256": "ec9d30b9e4597dd3d061ccdade0eb7e17a39eb78114591614de73e8764bdc145",
+        "commit": "ed0ba9934587b0590d357f804c5f9c5db8930b8d"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/game2d/player.js",
-        "sha256": "850327f01fbec00db647a2d9f77609a94a19741dfe04a14ca5d4519e726a33df",
-        "commit": "081001ee34942253017be5ce43c5d6a75bb7458a"
+        "sha256": "c3f6458ea45987ed13ee88b078bfa8445695a7ac11961b64e8e96ded7c29d9d0",
+        "commit": "ed0ba9934587b0590d357f804c5f9c5db8930b8d"
       },
-      "compressed": 5685262
+      "compressed": 5686317
     },
     "full": {
       "modules": [
@@ -75,18 +75,18 @@
         "text",
         "vector"
       ],
-      "module_set_digest": "504f04396835fbf661bd9b3665b6afa955381b9d940a2df48b6cd2c819cae440",
+      "module_set_digest": "159412993ead74367c3887f22d546eb5a190392f03a6a4430751a86c806c91ea",
       "wasm": {
         "path": "crates/deep-player/web/dist/full/player_bg.wasm",
-        "sha256": "a8a2f1f90b72001fe5562cb1988c7452de82cbeb861b24398f5c479fb06b2c91",
-        "commit": "5464d3016de83c84879b2b284c03193db0a70016"
+        "sha256": "b530611733d9d88b81a67f3dec5d5711f64183c6204470a0ef717ccef8d04278",
+        "commit": "b88d732f735c3838ef908d6a7a1b324684d7f9df"
       },
       "glue": {
         "path": "crates/deep-player/web/dist/full/player.js",
-        "sha256": "31271889f3f3304bcca322dacbd818713ec6e224e2b9fc1bdb35b3cb2f93a90d",
-        "commit": "5464d3016de83c84879b2b284c03193db0a70016"
+        "sha256": "ae87795b24c3b263b8e89b5fcbef0250834bc8e3ec9f290f42d88bafdd696942",
+        "commit": "b88d732f735c3838ef908d6a7a1b324684d7f9df"
       },
-      "compressed": 8959391
+      "compressed": 8984420
     }
   }
 }

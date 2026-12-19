@@ -646,8 +646,8 @@ mod live {
     ) -> Option<PlatformInput> {
         let at = |pos: &Value| {
             Some(point(
-                px(pos.get(0)?.as_f64()? as f32),
-                px(pos.get(1)?.as_f64()? as f32),
+                px(pos[0].as_f64()? as f32),
+                px(pos[1].as_f64()? as f32),
             ))
         };
         let button = match event["button"].as_str() {

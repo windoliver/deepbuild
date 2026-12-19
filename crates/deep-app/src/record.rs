@@ -1014,6 +1014,13 @@ pub fn numbers() -> Result<Value, HubError> {
     crate::hub::call_app(NUMBERS, json!({}))
 }
 
+pub fn events_after(view: u64) -> Vec<Value> {
+    crate::hub::call_app(CALLS[2], json!({ "after": view }))
+        .ok()
+        .and_then(|page| page["events"].as_array().cloned())
+        .unwrap_or_default()
+}
+
 pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {
     let kept = READER.with(|cell| match cell.borrow().as_ref() {
         Some(Source::Hub(hub)) => Some(hub.kept.clone()),
