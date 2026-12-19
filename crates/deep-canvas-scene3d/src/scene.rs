@@ -126,6 +126,7 @@ pub struct Solid {
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
     pub skin: Option<Arc<crate::skinning::SolidSkin>>,
+    pub strands: Option<Arc<crate::strands::Strands>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -1269,11 +1270,13 @@ pub use holds_3d::has_3d;
 mod puff;
 mod shown;
 pub mod vertices;
+mod xy;
 use cascades::cascades;
 use chunked::encode8;
 use probes::probes;
 use puff::puff;
 use shown::shown;
+use xy::xy;
 
 use texts::data_at;
 
@@ -1635,6 +1638,7 @@ fn evaluate_one(
                         row: 0,
                         sway: None,
                         skin: None,
+                        strands: None,
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
@@ -1665,9 +1669,10 @@ fn evaluate_one(
                         ) =>
                 {
                     let (read, model) = (assets.expect("matched above"), world(&items, id));
-                    let (listed, timed) = (map.get("assets"), (program, t, outlines.clock_ms));
+                    let (lists, timed) =
+                        ((&items, map.get("assets")), (program, t, outlines.clock_ms));
                     let (solids, file_lights, drawn_as, pose) =
-                        asset_scene(read, (id, params, item), listed, &model, look, timed)?;
+                        asset_scene(read, (id, params, item), lists, &model, look, timed)?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
@@ -1751,6 +1756,7 @@ fn evaluate_one(
                             row: 0,
                             sway: None,
                             skin: None,
+                            strands: None,
                         });
                     }
                 }
@@ -1867,6 +1873,7 @@ fn evaluate_one(
                             row: 0,
                             sway,
                             skin: None,
+                            strands: None,
                         }))
                     };
                     let before = layer.solids.len();
@@ -2689,14 +2696,6 @@ pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affi
 }
 
 use adjust::{faded3, groups_opacity};
-
-fn xy(v: Option<&Value>) -> Option<[f64; 2]> {
-    let a = v?.as_array()?;
-    if a.len() != 2 {
-        return None;
-    }
-    Some([num(a.first())?, num(a.get(1))?])
-}
 
 /// An `overlay.frame@1`: its frame's shapes, placed at its anchor's projection plus its offset, or
 /// (#468) against the safe frame's edge or corner its anchor names (`n`, `e`, `ne`, …), `margin`

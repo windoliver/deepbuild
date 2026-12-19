@@ -3,6 +3,12 @@
   "criterion": "AC4",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-5), the session that built #5371, by the owner's delegation of taste criteria (AGENTS.md, Delivery); not the owner's own call",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  },
   "when": "2026-12-14T19:40:01Z",
   "files": {
     "run.json": "b0d3415dcf8b3f68efd37acaff11c41b5feedee25ae28955bdde6978079c1a44",

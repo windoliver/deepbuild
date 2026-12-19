@@ -5,7 +5,10 @@
   "who": "The #1073 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
   "when": "2026-12-17T01:03:03Z",
   "maker": {
-    "agent": "the #1073 session"
+    "agent": {
+      "model": null,
+      "session": "the #1073 session"
+    }
   },
   "screenshots": {
     "media_01_bell.png": "66fe246d42eb9a1fd7dcc6c7745d4dad0efb311d57e97d27d88555688ea3f639",

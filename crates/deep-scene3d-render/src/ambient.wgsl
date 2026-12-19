@@ -93,6 +93,15 @@ fn ambient_irradiance2(n: vec3<f32>, from_env: bool) -> array<vec3<f32>, 2> {
 // by its albedo over both, and the flakes' mirror rays mixed in by weight.
 fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: bool) -> vec3<f32> {
     let k = s.k;
+    var fiber = vec3<f32>(0.0);
+    if hair_on(k) {
+        let both = ambient_irradiance2(n, from_env);
+        let albedo = hair_albedo(k, s.t, v);
+        fiber = albedo * 0.5 * (both[0] + both[1]) * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo);
+        if !HAIR_OVER_BASE {
+            return fiber;
+        }
+    }
     let rough = clamp(s.rough, 0.045, 1.0);
     let nv = max(dot(n, v), 1e-4);
     let dfg_v = dfg_at(nv, rough);
@@ -150,7 +159,7 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
         let flake = (col * fd.x + fd.y) * compensation(col, fd, off);
         out = mix(out, flake * ambient_along(reflect(-v, s.flake), s.flake, cr, from_env) * sp, film.z);
     }
-    return out;
+    return out + fiber;
 }
 
 // A direction turned into the environment's own frame: back by its rotation about +Y.

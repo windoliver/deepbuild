@@ -3,6 +3,12 @@
   "criterion": "#2427.61581a4a",
   "verdict": "looks_right",
   "who": "This session's agent, on the owner's delegation (AGENTS.md: a taste criterion, \"Shown to you\", is delegated; the owner overrules by reopening)",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-12T07:32:24Z",
   "screenshots": {
     "source-8x.png": "a47f0173d7341ebcb0efda8d2fa690cc45a43795e404efefc98fb9bdb5ff39ca",
