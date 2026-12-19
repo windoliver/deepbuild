@@ -41,6 +41,8 @@ fn key<'d>(d: &'d Dict, k: &[u8]) -> Option<&'d Obj> {
 struct Lex<'b> {
     b: &'b [u8],
     at: usize,
+    /// Arrays and dictionaries open around `at`: past 32 the file is refused, not recursed into.
+    depth: usize,
 }
 
 impl Lex<'_> {
@@ -111,11 +113,16 @@ impl Lex<'_> {
             }
             _ if two == Some(b"<<") => {
                 self.at += 2;
+                self.depth += 1;
+                if self.depth > 32 {
+                    return None;
+                }
                 let mut d = Vec::new();
                 loop {
                     self.skip();
                     if self.b.get(self.at..self.at + 2) == Some(b">>") {
                         self.at += 2;
+                        self.depth -= 1;
                         break Obj::Dict(d);
                     }
                     let Obj::Name(k) = self.next()? else {
@@ -130,11 +137,16 @@ impl Lex<'_> {
             }
             b'[' => {
                 self.at += 1;
+                self.depth += 1;
+                if self.depth > 32 {
+                    return None;
+                }
                 let mut a = Vec::new();
                 loop {
                     self.skip();
                     if self.b.get(self.at) == Some(&b']') {
                         self.at += 1;
+                        self.depth -= 1;
                         break Obj::Arr(a);
                     }
                     a.push(self.value()?);
@@ -145,7 +157,7 @@ impl Lex<'_> {
                 let w = self.word();
                 let numeric = w.first().is_some_and(|c| b"+-.0123456789".contains(c));
                 match std::str::from_utf8(w).ok().filter(|_| numeric) {
-                    Some(n) => Obj::Num(n.parse().ok()?),
+                    Some(n) => Obj::Num(n.parse().ok().filter(|n: &f64| n.is_finite())?),
                     None if matches!(w, b"true" | b"false" | b"null") => Obj::Null,
                     None => Obj::Op(w.to_vec()),
                 }
@@ -157,13 +169,13 @@ impl Lex<'_> {
     fn value(&mut self) -> Option<Obj> {
         let v = self.next()?;
         if let Obj::Num(n) = v {
-            let back = self.at;
+            let back = (self.at, self.depth);
             if let (Some(Obj::Num(_)), Some(Obj::Op(r))) = (self.next(), self.next()) {
                 if r == b"R" {
                     return Some(Obj::Ref(n as u32));
                 }
             }
-            self.at = back;
+            (self.at, self.depth) = back;
         }
         Some(v)
     }
@@ -211,7 +223,14 @@ impl<'b> File<'b> {
             o = self
                 .at
                 .get(&n)
-                .and_then(|&at| Lex { b: self.b, at }.value())
+                .and_then(|&at| {
+                    Lex {
+                        b: self.b,
+                        at,
+                        depth: 0,
+                    }
+                    .value()
+                })
                 .unwrap_or(Obj::Null);
         }
         Obj::Null
@@ -237,6 +256,7 @@ impl<'b> File<'b> {
         let mut lex = Lex {
             b: self.b,
             at: *self.at.get(n)?,
+            depth: 0,
         };
         let Some(Obj::Dict(d)) = lex.next() else {
             return None;
@@ -276,7 +296,7 @@ impl<'b> File<'b> {
             .at
             .values()
             .copied()
-            .filter_map(|at| match (Lex { b: self.b, at }).next() {
+            .filter_map(|at| match (Lex { b: self.b, at, depth: 0 }).next() {
                 Some(Obj::Dict(d)) if matches!(key(&d, b"Type"), Some(Obj::Name(t)) if t == b"Catalog") => Some((at, d)),
                 _ => None,
             })
@@ -362,7 +382,11 @@ fn draw(content: &[u8], device: Affine, ctx: &mut RenderContext) -> Option<()> {
     };
     let (mut saved, mut stack, mut clips) = (Vec::new(), Vec::new(), 0);
     let (mut path, mut clip, mut cur, mut start) = (BezPath::new(), None, Point::ZERO, Point::ZERO);
-    let mut lex = Lex { b: content, at: 0 };
+    let mut lex = Lex {
+        b: content,
+        at: 0,
+        depth: 0,
+    };
     while let Some(o) = {
         lex.skip();
         (lex.at < content.len()).then(|| lex.next()).flatten()
@@ -618,6 +642,60 @@ mod tests {
 
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    /// A seeded xorshift, so each property's cases are the same on every run.
+    fn rng(seed: u64) -> impl FnMut(u64) -> u64 {
+        let mut x = seed;
+        move |n| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        }
+    }
+
+    /// Property: rectangles on whole points, filled at 72 dpi, ink exactly their pixels, with y
+    /// flipped from the page's bottom-left origin to the raster's top-left.
+    #[test]
+    fn filled_rectangles_ink_exactly_their_pixels() {
+        let mut next = rng(0x5882);
+        for _ in 0..200 {
+            let mut want = vec![false; 72 * 72];
+            let mut content = String::from("0 g");
+            for _ in 0..1 + next(6) {
+                let (x, y) = (next(64), next(64));
+                let (w, h) = (1 + next(72 - x), 1 + next(72 - y));
+                content += &format!(" {x} {y} {w} {h} re");
+                for j in y..y + h {
+                    for i in x..x + w {
+                        want[(71 - j as usize) * 72 + i as usize] = true;
+                    }
+                }
+            }
+            content += " f";
+            let r = render(&pdf(&content), 1, 72.0).unwrap();
+            let got: Vec<bool> = r.luma.iter().map(|&y| y < 0.5).collect();
+            assert!(got == want, "{content}");
+        }
+    }
+
+    /// Property: a file cut short or with bytes changed is read or refused, never a panic.
+    #[test]
+    fn a_damaged_file_is_read_or_refused() {
+        let good = pdf("0.5 g 10 10 30 20 re f [3 2] 0 d 5 60 m 60 5 l S << /A [1 2 R] >> BMC EMC");
+        let mut next = rng(0x1260);
+        for _ in 0..2000 {
+            let mut bad = good.clone();
+            bad.truncate(1 + next(good.len() as u64) as usize);
+            for _ in 0..next(4) {
+                let at = next(bad.len() as u64) as usize;
+                bad[at] = next(256) as u8;
+            }
+            let _ = render(&bad, 1, 72.0);
+        }
+        let deep = format!("%PDF-1.4\n1 0 obj {} endobj", "[".repeat(100_000));
+        assert_eq!(render(deep.as_bytes(), 1, 72.0).err(), Some("image"));
     }
 
     #[test]
