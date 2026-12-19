@@ -545,8 +545,8 @@ impl Hub<'_> {
             let result = check_sized(&shared.doc, sealed, &self.packs, &sizes);
             expansions = Some(result.expansions);
             costless = Some(!result.costs);
-            skipped = crate::verdict::unknown_items(&result.notices);
-            notices = result.notices;
+            notices = crate::verdict::notices_less_drawn(&shared.doc, &result.notices);
+            skipped = crate::verdict::unknown_items(&notices);
             result.issues
         });
         let items_only =
@@ -1154,7 +1154,8 @@ impl Hub<'_> {
             }
         }
         reply.insert("rev".into(), json!(cur));
-        let notices = self.notices_reply(&show.doc, &result.notices);
+        let kept = crate::verdict::notices_less_drawn(&doc, &result.notices);
+        let notices = self.notices_reply(&show.doc, &kept);
         if !notices.is_empty() {
             reply.insert("notices".into(), Value::Array(notices));
         }
@@ -1288,7 +1289,8 @@ impl Hub<'_> {
         let notices = self.shared[doc].revs[k]
             .notices
             .get_or_init(|| check_packed(&shown, &self.startup.sealed, &self.packs).notices);
-        reply.insert("notices".into(), json!(self.notices_reply(doc, notices)));
+        let kept = crate::verdict::notices_less_drawn(&shown, notices);
+        reply.insert("notices".into(), json!(self.notices_reply(doc, &kept)));
         reply.insert("files".into(), json!(files(doc, &shown, &owners)));
         // The document as the load's migration left it, before expansion (#1960).
         let opened = pack_kinds::loaded(&shown, &self.startup.sealed, &self.packs);
