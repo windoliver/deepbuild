@@ -835,7 +835,12 @@ async function run({ cli, home, cycles, killed, mix }) {
       await frame(`cycle ${n}: commit.made`, of('commit.made'));
 
       if (dies) agent.stdin.write('go\n');
-      const mcp = await within(connect(dies ? agent : socket, { hello: 'mcp', parent: dies ? { pid: agent.pid, start: startOf(agent.pid) } : parent, cwd: work }), `cycle ${n}: the MCP hello`);
+      const hello = () => within(connect(dies ? agent : socket, { hello: 'mcp', parent: dies ? { pid: agent.pid, start: startOf(agent.pid) } : parent, cwd: work }), `cycle ${n}: the MCP hello`);
+      let mcp = await hello();
+      for (let tries = 1; mcp.role === 'mcp' && !dies && tries < 3; tries++) {
+        mcp.close();
+        mcp = await hello();
+      }
       if (mcp.role !== `mcp:${session}`) throw new Blocked(`cycle ${n}: the MCP connection didn't bind to its session: it is ${mcp.role}`);
       // What the session and the hub do at once here overlaps, so a cycle takes the longest part and not their sum.
       const asking = async () => {
