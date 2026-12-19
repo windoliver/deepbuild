@@ -1,0 +1,22 @@
+{
+  "crates/deep-app/lists_1477/table/view.rs": [
+    {
+      "find": [
+        "                            let value = v.rows.cell(r, c);",
+        "                            #[cfg(feature = \"plant-element-per-cell\")]"
+      ],
+      "wrong": [
+        "                            let value = v.rows.cell(r, c);",
+        "                            #[cfg(all())]"
+      ]
+    },
+    {
+      "find": [
+        "                            #[cfg(not(feature = \"plant-element-per-cell\"))]"
+      ],
+      "wrong": [
+        "                            #[cfg(any())]"
+      ]
+    }
+  ]
+}
