@@ -49,7 +49,7 @@ function check(name: string, file: string, run: (spec: Spec) => Judged) {
 
 export default async function (deep: any): Promise<void> {
   await deep.registerCheck('asset.game', check('asset.game', 'check/game.mjs', (spec) => judge(spec)));
-  await deep.registerCheck('atlas.texels', check('atlas.texels', 'check/atlas.mjs', (spec) => ({ found: checkAtlas(bytes(spec.job?.inputs?.mesh), bytes(spec.outputs?.mesh)) })));
+  await deep.registerCheck('atlas.texels', check('atlas.texels', 'check/atlas.mjs', (spec) => ({ found: checkAtlas(bytes(spec.job?.inputs?.mesh), bytes(spec.outputs?.mesh), [spec.job?.inputs?.source ?? []].flat().length ? bytes(spec.job?.inputs?.source) : null) })));
   await deep.registerJob('asset.game', {
     schema: { params: RECIPE, inputs: { mesh: { ...GLB, many: true }, rigged: { ...GLB, many: true }, lod0: GLB, lods: GLB } },
     outputs: { asset: GLB, set: JSON_OUT },
@@ -60,7 +60,7 @@ export default async function (deep: any): Promise<void> {
   });
   await deep.registerJobTool('asset.game', { tool: 'asset-game@1.0.0', params: RECIPE, run: { dir: 'tool', entry: 'asset.mjs' }, qualification: { same_bytes: true } });
   await deep.registerJob('atlas', {
-    schema: { params: ATLAS, inputs: { mesh: GLB } },
+    schema: { params: ATLAS, inputs: { mesh: GLB, source: { ...GLB, many: true } } },
     outputs: { mesh: GLB, receipt: JSON_OUT },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['atlas.texels'],

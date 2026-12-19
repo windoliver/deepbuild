@@ -47,6 +47,7 @@ function plan(params, inputs, { given, plant }) {
   const out = [];
   let source = params.class === 'character' ? given.rigged : undefined;
   const surface = source ? inputs.rigged : inputs.mesh;
+  let textured;
   let uncut = given.lod0 ? inputs.lod0 : source ? inputs.rigged : params.class === 'prop' ? inputs.mesh : undefined;
   if (!source) {
     let mesh = given.mesh;
@@ -55,7 +56,8 @@ function plan(params, inputs, { given, plant }) {
     const count = glb ? faceCount(glb) : Infinity;
     const uv0 = glb?.json.meshes?.some((m) => m.primitives.some((p) => p.attributes.TEXCOORD_0 !== undefined)) ? ['uv0'] : [];
     if (plant !== 'game-skips-remesh' && count > budget.triangles[0]) {
-      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: uv0 }, [named('mesh', mesh)], 'mesh');
+      if (glb?.json.materials?.some((m) => m.pbrMetallicRoughness?.baseColorTexture)) textured = given.mesh;
+      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: textured ? [] : uv0 }, [named('mesh', mesh)], 'mesh');
       if (!given.lod0) uncut = undefined;
     }
     source = mesh;
@@ -63,7 +65,7 @@ function plan(params, inputs, { given, plant }) {
   }
   const area = surface?.length ? areaOf(triangles(readGlb(surface, 'the mesh'))) : 1;
   let lod0 = job('unwrap', 'xatlas@1.0.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
-  if (params.bake === 'atlas') lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0)], 'mesh');
+  if (params.bake === 'atlas' || textured) lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
   if (!given.lod0) out.push(named('lod0', lod0));
   const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
   const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
