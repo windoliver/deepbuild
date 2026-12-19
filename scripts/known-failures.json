@@ -947,6 +947,22 @@
       "reason": "retired by #3293's two blind redrafts of the #3178 AC1 before-lane criterion (#6097): the first draft asserts this checkout's selection for tests/acceptance/3178/suites.test.ts is exactly deep-hook and deep-show, and since c1bda49b26 (#1520, after #4482 moved evidence hashing to the native helper) a test that starts the hub also gets deep-evidence, which its hub hashes a run's output through, so the test can never pass; tests/acceptance/3293-redraft-a/ and tests/acceptance/3293-redraft-b/ are its tests (each passes on main and fails on each of its line-form twins, Spark run i6097a). It still runs and reads as LISTED.",
       "approval": "#3293, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
       "redraft": "tests/acceptance/3293-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/6001/merge-base.test.ts › #6001.b7067404 levels with no hazards play exactly as at the merge base › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this first-draft test requires that the jumper write entries on #1069's take-off course, but the jumper's graph holds no link across that course's 7.0 m gap (#1069 ac4), so it writes none there, at the merge base as well, and the row fails on the change at that precondition (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). Redraft B fails on the base at its copies row, passes 2 of 2 on the change, and its twin waits-a-step-each-jump fails its tracks row. Redraft A disagreed on the reply's copies field, so the owner decided. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6001-redraft-a/tracks.test.ts › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper plays as the merge base's does, through the playtest extension (packages/checks/playtest) and the replica (crates/deep-replica) › #6001.b7067404 on #1069's gap, wide and take-off courses, 20 runs each and the gap course again at jitter 15, the jumper plays no copy: every run's play reports copies 0",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this redraft invented the play reply's copies as a number and requires 0 on every run, while the change reports copies as the list of links the jumper played copies for, the form #6001.02ec13d2's test and redraft B read, so it reads copies [] and fails on the change (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). The two redrafts disagree on a field the issue leaves open, so the owner decided. This file's tracks row stays. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
     }
   ]
 }
