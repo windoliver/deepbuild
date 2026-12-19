@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/jumper.rs": [
+    {
+      "find": ["        (h64(&bytes) % (self.jitter + 1)) as i64"],
+      "wrong": ["        (h64(&bytes) % (self.jitter + 1)) as i64 + 1"]
+    }
+  ]
+}
