@@ -162,7 +162,7 @@ pub struct Posed {
     pub model: M34,
     pub drawn: Vec<usize>,
     pub moves: bool,
-    pub cpu_us: f64,
+    pub cpu_us: Option<f64>,
     pub pointed: Vec<(crate::gltf::pointers::Pointed, Vec<f64>)>,
     pub materials: Vec<Value>,
 }
@@ -184,6 +184,7 @@ pub fn posed(
     item: &str,
     model: &M34,
     (program, t): (&Program, i64),
+    clock_ms: Option<crate::shore::ClockMs<'_>>,
 ) -> Result<Option<Posed>, String> {
     let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
     bone_channels::resolved(program, item, &skeleton)?;
@@ -196,7 +197,7 @@ pub fn posed(
         None | Some("clips") => crate::gltf::planted("skin_pose_always_bind"),
         Some(_) => return Err("skin/pose".to_string()),
     };
-    let started = std::time::Instant::now();
+    let started = clock_ms.map(|now| now());
     let plays = match bind {
         true => Vec::new(),
         false => plays_of(read, (program, t), item, (sha, assets, &skeleton))?,
@@ -214,7 +215,9 @@ pub fn posed(
         .iter()
         .map(|n| Arc::new(skeleton.palette(n.skin, &worlds)))
         .collect();
-    let cpu_us = started.elapsed().as_secs_f64() * 1e6;
+    let cpu_us = clock_ms
+        .zip(started)
+        .map(|(now, start)| (now() - start) * 1e3);
     Ok(Some(Posed {
         item: item.to_string(),
         skeleton,

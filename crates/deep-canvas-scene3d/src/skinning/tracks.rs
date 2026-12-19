@@ -120,7 +120,7 @@ pub fn points<E>(
 fn speeds(p: &[[f64; 3]], step: f64) -> Vec<f64> {
     let d = |a: usize, b: usize| {
         let v = [0, 1, 2].map(|k| p[b][k] - p[a][k]);
-        (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() / step
+        deep_canvas::ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / step
     };
     (0..p.len())
         .map(|k| match k {
@@ -244,7 +244,7 @@ pub struct LoopReading {
 }
 
 pub fn quat_angle(a: [f64; 4], b: [f64; 4]) -> f64 {
-    let norm = |v: [f64; 4]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let norm = |v: [f64; 4]| deep_canvas::ops::sqrt(v.iter().map(|x| x * x).sum::<f64>());
     let unit = |v: [f64; 4]| match norm(v) {
         n if n > 0.0 => v.map(|x| x / n),
         _ => [0.0, 0.0, 0.0, 1.0],
@@ -287,7 +287,7 @@ pub fn loop_reading(sk: &Skeleton, clip: usize) -> LoopReading {
     if let Some(root) = sk.root_joint(0) {
         let (a, z) = (matrix(&first[root]), matrix(&last[root]));
         let d = [0, 1, 2].map(|k| z[k][3] - a[k][3]);
-        out.root_m = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        out.root_m = deep_canvas::ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     }
     out
 }

@@ -1,19 +1,24 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { connect } from 'node:tls';
 import { fileURLToPath } from 'node:url';
+import { startReading, unread } from './process-reader.mjs';
 
 const USAGE = `node benchmarks/net-join.mjs <refusal | overlay | limits>: #281's readings (#281.df2c2353), one JSON line each
   refusal   the round trip of a join the shipped relay refuses unknown, the median of 21, in ms
   overlay   the eight-copy match in process with each copy's overlay read every second: ms a frame, the match's
             highest frames a second and largest frame beside the limits' defaults
-  limits    eight connections' frames through the shipped relay under its limits: the relay's CPU time a frame`;
+  limits    eight connections' frames through the shipped relay under its limits: the relay's CPU time a frame
+node benchmarks/net-join.mjs load <0 | 896 | 8064 | ceiling> [--relay <release deep-relay>]: #5869's readings, one JSON line each
+  0, 896, 8064  16 matches of eight at 60 frames a second a copy, with that many other connections waiting
+  ceiling       matches of eight added until the p99 forward time passes 5 ms or a connection is closed`;
 const root = fileURLToPath(new URL('../', import.meta.url));
-const mode = process.argv[2];
-if (!['refusal', 'overlay', 'limits'].includes(mode)) {
+const [mode, load, relayFlag, givenRelay] = process.argv.slice(2);
+if (!(mode === 'load' ? ['0', '896', '8064', 'ceiling'].includes(load) && [undefined, '--relay'].includes(relayFlag) : ['refusal', 'overlay', 'limits'].includes(mode))) {
   process.stderr.write(`${USAGE}\n`);
   process.exit(2);
 }
@@ -22,9 +27,9 @@ const dir = mkdtempSync(join(tmpdir(), 'deep-bench-281-'));
 const at = (name) => join(dir, name);
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
-function build(bin) {
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', bin, '--bin', bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`cargo build --release -p ${bin} exited ${built.status}`);
+function build(bin, crate = bin) {
+  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', crate, '--bin', bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  if (built.status !== 0) throw Error(`cargo build --release --bin ${bin} exited ${built.status}`);
   return join(root, 'target', 'release', bin);
 }
 
@@ -43,11 +48,16 @@ function certificate() {
   }
 }
 
-function startRelay(bin) {
-  const child = spawn(bin, ['--listen', '127.0.0.1:0', '--cert', at('relay.pem'), '--key', at('relay.key')], { stdio: ['ignore', 'pipe', 'inherit'] });
+function startRelay(bin, more = []) {
+  const child = spawn(bin, ['--listen', '127.0.0.1:0', '--cert', at('relay.pem'), '--key', at('relay.key'), ...more], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => { said += text; });
   return new Promise((done, fail) => {
-    child.once('exit', (code) => fail(Error(`deep-relay exited ${code} before listening`)));
-    child.stdout.setEncoding('utf8').once('data', (line) => done({ child, port: Number(JSON.parse(line.split('\n')[0]).listening.split(':')[1]) }));
+    child.once('close', (code) => fail(Error(`deep-relay exited ${code} before listening: ${said.trim()}`)));
+    child.stdout.setEncoding('utf8').once('data', (line) => {
+      const { listening, profile } = JSON.parse(line.split('\n')[0]);
+      done({ child, port: Number(listening.split(':')[1]), profile });
+    });
   });
 }
 
@@ -197,9 +207,98 @@ function overlay() {
   };
 }
 
+const SEATS = 8;
+const PLAYING_MATCHES = 16;
+const STEPS_PER_S = 60;
+const ROUNDS = 5;
+const CEILING_CONNECTIONS = 8_192;
+const CEILING_FORWARD_MS = 5;
+const CEILING_MATCHES_A_ROUND = 4;
+const CEILING_TRIES = 5;
+const p99 = (xs) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * 0.99) - 1];
+const rounded = (x) => (x === null ? null : Math.round(x * 100) / 100);
+
+function copies(port) {
+  const child = spawn(build('deep-relay-load', 'deep-relay'), [`https://127.0.0.1:${port}`, at('ca.pem')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const ask = async (what) => {
+    child.stdin.write(`${what}\n`);
+    const { value } = await answers.next();
+    const answer = JSON.parse(value ?? '{"error":"the load driver stopped"}');
+    if (answer.error) throw Error(answer.error);
+    if (answer.fault && !answer.closed) throw Error(answer.fault);
+    return answer;
+  };
+  return { child, ask };
+}
+
+async function underLoad() {
+  certificate();
+  const connections = load === 'ceiling' ? CEILING_CONNECTIONS : PLAYING_MATCHES * SEATS + Number(load);
+  let relay;
+  try {
+    relay = await startRelay(relayFlag ? givenRelay : build('deep-relay'), ['--connections', String(connections)]);
+  } catch (error) {
+    if (/open-file limit/.test(error.message)) return { status: 'INCONCLUSIVE', reason: error.message };
+    throw error;
+  }
+  const { child, port, profile } = relay;
+  const machine = `${spawnSync('sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).stdout?.trim() || process.platform}, ${cpus()[0].model}`;
+  const beside = () => ({ profile, machine, load: rounded(loadavg()[0]) });
+  let driver;
+  try {
+    if (profile !== 'release') return { status: 'INVALID', profile, reason: `the relay is a ${profile} build, and a reading comes from a release build` };
+    driver = copies(port);
+    return { ...load === 'ceiling' ? await ceiling(driver) : await held(driver, child.pid, Number(load)), ...beside() };
+  } finally {
+    driver?.child.kill('SIGTERM');
+    child.kill('SIGTERM');
+  }
+}
+
+async function held({ ask }, pid, waiting) {
+  const memory = () => startReading(pid).stop().processes[0];
+  const before = memory().footprintBytes;
+  if (waiting) await ask(`wait ${waiting}`);
+  const peak = memory().peakFootprintBytes;
+  await ask(`seat ${PLAYING_MATCHES}`);
+  const cpu = [];
+  const forward = [];
+  for (let round = 0; round < ROUNDS; round++) {
+    const span = startReading(pid);
+    const played = await ask(`play ${STEPS_PER_S}`);
+    const { cpuMs } = span.stop().total;
+    cpu.push(cpuMs === null ? null : (cpuMs * 1000) / played.frames);
+    forward.push(...played.forward_us);
+  }
+  const { closed } = await ask('close');
+  const missing = unread({ 'CPU time': cpu, memory: [before, peak] });
+  if (missing.status) return missing;
+  return {
+    waiting, playing: PLAYING_MATCHES * SEATS, frames: ROUNDS * STEPS_PER_S * PLAYING_MATCHES * SEATS, cpu_us_per_frame: rounded(median(cpu)), forward_ms: rounded(p99(forward) / 1000),
+    memory_kib_per_waiting_connection: waiting ? rounded((peak - before) / 1024 / waiting) : null, closed,
+  };
+}
+
+async function ceiling({ ask }) {
+  await ask(`seat ${PLAYING_MATCHES}`);
+  for (let matches = PLAYING_MATCHES; ; matches += CEILING_MATCHES_A_ROUND) {
+    const tries = [];
+    let closed = 0;
+    while (!closed && tries.length < CEILING_TRIES && !tries.some((ms) => ms <= CEILING_FORWARD_MS)) {
+      const played = await ask(`play ${STEPS_PER_S}`);
+      closed = played.closed;
+      tries.push(rounded(p99(played.forward_us) / 1000));
+    }
+    const forward_ms = Math.min(...tries);
+    if (closed || forward_ms > CEILING_FORWARD_MS) return { matches, connections: matches * SEATS, forward_ms, closed, tries };
+    await ask(`seat ${CEILING_MATCHES_A_ROUND}`);
+  }
+}
+
 try {
-  const reading = mode === 'refusal' ? await refusal() : mode === 'limits' ? await limits() : overlay();
-  process.stdout.write(`${JSON.stringify({ criterion: '#281.df2c2353', mode, ...reading })}\n`);
+  const reading = mode === 'load' ? await underLoad() : mode === 'refusal' ? await refusal() : mode === 'limits' ? await limits() : overlay();
+  process.stdout.write(`${JSON.stringify(mode === 'load' ? reading : { criterion: '#281.df2c2353', mode, ...reading })}\n`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

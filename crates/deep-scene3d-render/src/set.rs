@@ -30,6 +30,7 @@ pub(crate) struct Set {
     pub(crate) new_owners: Option<Vec<String>>,
     /// It holds a less detailed band's draw inside a margin (#425), which draws last.
     pub(crate) lower: bool,
+    pub(crate) banded: bool,
     /// It holds a part whose subsurface spreads (#481), which the share pass draws again.
     pub(crate) subsurface: bool,
     /// Bumped whenever a record changes, which culls every view again (#484).
@@ -68,6 +69,7 @@ impl Set {
         self.count = 0;
         self.new_owners = None;
         self.lower = false;
+        self.banded = false;
         self.subsurface = false;
         self.elements.clear();
         self.models.clear();

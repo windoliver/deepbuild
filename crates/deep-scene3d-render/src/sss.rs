@@ -20,6 +20,7 @@ use deep_gpu::degradations::Pipelined as _;
 /// The pass names in a frame's timings.
 pub const SHARE_PASS: &str = "scene3d.subsurface_share";
 pub const SPREAD_PASS: &str = "scene3d.subsurface_spread";
+pub const PLANTED: &str = "subsurface_spread_64_times";
 
 /// The share pass's targets, each summed over the samples a subsurface surface covers ÷ the sample
 /// count: the share over the exit factor, and 1; ℓ ÷ s per channel in mm, and the exit factor; the
@@ -288,6 +289,7 @@ pub struct Subsurface {
     uniform: wgpu::Buffer,
     /// What was last written to it; a clone shares the buffer, so this too.
     written: std::sync::Arc<deep_gpu::counted::Written>,
+    spent: Option<wgpu::TextureView>,
 }
 
 /// What the share pass reads of the geometry's targets, and the scene shader and its layout.
@@ -301,6 +303,7 @@ pub(crate) struct Inputs<'a> {
     pub module: &'a wgpu::ShaderModule,
     /// The scene shader's pipeline layout for solids: frame, lights, ambient occlusion, maps.
     pub layout: &'a wgpu::PipelineLayout,
+    pub spread_64: bool,
 }
 
 impl Subsurface {
@@ -417,6 +420,11 @@ impl Subsurface {
             spread,
             uniform,
             written: Default::default(),
+            spent: i.spread_64.then(|| {
+                let usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+                crate::texture2d(d, SPREAD_PASS, size, LINEAR, usage)
+                    .counted_view(&Default::default())
+            }),
         }
     }
 
@@ -445,62 +453,118 @@ impl Subsurface {
         draws: &[ShareDraw],
         profiler: &Option<Profiler>,
     ) {
-        crate::timed(
-            profiler,
-            SHARE_PASS,
-            encoder,
-            |encoder, timestamp_writes| {
-                fn clear(t: &Target) -> Option<wgpu::RenderPassColorAttachment<'_>> {
-                    Some(wgpu::RenderPassColorAttachment {
-                        view: &t.drawn,
-                        resolve_target: t.resolved.as_ref(),
-                        depth_slice: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: if t.resolved.is_some() {
-                                wgpu::StoreOp::Discard
-                            } else {
-                                wgpu::StoreOp::Store
-                            },
-                        },
-                    })
-                }
-                let [a, b, c] = &self.targets;
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(SHARE_PASS),
-                    color_attachments: &[clear(a), clear(b), clear(c)],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &self.depth,
-                        depth_ops: None,
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes,
-                    ..Default::default()
-                });
-                for (i, b) in binds.iter().enumerate() {
-                    pass.set_bind_group(i as u32, b, &[]);
-                }
-                for (vertices, indices, count, instances, n, maps, own) in draws {
-                    pass.uses(own.as_ref().unwrap_or(&self.share_pipeline));
-                    pass.set_bind_group(3, maps, &[]);
-                    pass.set_vertex_buffer(0, vertices.slice(..));
-                    pass.set_vertex_buffer(1, instances.slice(..));
-                    pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..*count, 0, 0..*n);
-                }
-            },
-        );
-        crate::timed(profiler, SPREAD_PASS, encoder, |encoder, timestamps| {
-            crate::full_pass(
-                encoder,
-                SPREAD_PASS,
-                linear,
-                wgpu::LoadOp::Load,
-                &self.spread_pipeline,
-                &self.spread,
-                timestamps,
-            )
+        crate::timed(profiler, SHARE_PASS, encoder, |encoder, timestamps| {
+            self.share(encoder, binds, draws, timestamps)
         });
+        let spent = self.spent.iter().flat_map(|s| std::iter::repeat_n(s, 63));
+        for into in spent.chain([linear]) {
+            crate::timed(profiler, SPREAD_PASS, encoder, |encoder, timestamps| {
+                self.spread(encoder, into, timestamps)
+            });
+        }
+    }
+
+    pub(crate) fn record_marked(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        (linear, binds, draws): (&wgpu::TextureView, &[wgpu::BindGroup; 3], &[ShareDraw]),
+        [share, spread]: [Option<wgpu::RenderPassTimestampWrites<'_>>; 2],
+    ) {
+        self.share(encoder, binds, draws, share);
+        for into in self.spent.iter().flat_map(|s| std::iter::repeat_n(s, 63)) {
+            self.spread(encoder, into, None);
+        }
+        self.spread(encoder, linear, spread);
+    }
+
+    fn share(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        binds: &[wgpu::BindGroup; 3],
+        draws: &[ShareDraw],
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) {
+        fn clear(t: &Target) -> Option<wgpu::RenderPassColorAttachment<'_>> {
+            Some(wgpu::RenderPassColorAttachment {
+                view: &t.drawn,
+                resolve_target: t.resolved.as_ref(),
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: if t.resolved.is_some() {
+                        wgpu::StoreOp::Discard
+                    } else {
+                        wgpu::StoreOp::Store
+                    },
+                },
+            })
+        }
+        let [a, b, c] = &self.targets;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(SHARE_PASS),
+            color_attachments: &[clear(a), clear(b), clear(c)],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.depth,
+                depth_ops: None,
+                stencil_ops: None,
+            }),
+            timestamp_writes,
+            ..Default::default()
+        });
+        for (i, b) in binds.iter().enumerate() {
+            pass.set_bind_group(i as u32, b, &[]);
+        }
+        for (vertices, indices, count, instances, n, maps, own) in draws {
+            pass.uses(own.as_ref().unwrap_or(&self.share_pipeline));
+            pass.set_bind_group(3, maps, &[]);
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            pass.set_vertex_buffer(1, instances.slice(..));
+            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..*count, 0, 0..*n);
+        }
+    }
+
+    fn spread(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        into: &wgpu::TextureView,
+        timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) {
+        crate::full_pass(
+            encoder,
+            SPREAD_PASS,
+            into,
+            wgpu::LoadOp::Load,
+            &self.spread_pipeline,
+            &self.spread,
+            timestamps,
+        )
+    }
+}
+
+impl crate::Renderer {
+    pub fn subsurface_on(&self) -> bool {
+        self.subsurface.is_some() && self.targets.is_some()
+    }
+
+    pub fn record_subsurface(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        writes: [Option<wgpu::RenderPassTimestampWrites<'_>>; 2],
+    ) {
+        let (Some(sub), Some(t)) = (&self.subsurface, &self.targets) else {
+            return;
+        };
+        let binds = [
+            self.frame_bind.clone(),
+            self.lights_bind.clone(),
+            self.ao.shade().clone(),
+        ];
+        sub.record_marked(
+            encoder,
+            (&t.linear_view, &binds, &self.share_draws()),
+            writes,
+        );
     }
 }
 

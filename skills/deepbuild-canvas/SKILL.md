@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 14fd568fb9aa8069bf06f8526e0bc22b541fea2e3a34fb23a7633aadd7867398; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 42af8c345b446fa2a18fd83923b69397db60d8eaed404afdd12c9f580628c725; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 14fd568fb9aa8069bf06f8526e0bc22b541fea2e3a34fb23a7633aadd7867398)
+## Kinds (module set 42af8c345b446fa2a18fd83923b69397db60d8eaed404afdd12c9f580628c725)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -157,6 +157,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 
 ### logic
 
+- shell@1: a game's screens and levels, each a document, joined into one game with focus, pause, an unlock order and carried state
 - logic@1: a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate
 - world.cells@1: streams a large world in cells around a logic item's anchor, loading and unloading by radius
 

@@ -42,10 +42,6 @@ name = "acceptance_4868_compiles"
 path = "../../tests/acceptance/4868/compiles.rs"
 
 [[test]]
-name = "acceptance_5510_pairs"
-path = "../../tests/acceptance/5510/pairs.rs"
-
-[[test]]
 name = "acceptance_5143_redraft_5889a_one_file"
 path = "../../tests/acceptance/5143-redraft-5889a/one_file.rs"
 

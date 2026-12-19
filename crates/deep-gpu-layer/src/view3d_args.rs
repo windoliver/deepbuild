@@ -71,6 +71,7 @@ pub(crate) struct Args {
     pub(crate) project: Vec<[f64; 3]>,
     pub(crate) sway: Vec<String>,
     pub(crate) preskin: Vec<String>,
+    pub(crate) strands: Vec<String>,
     pub(crate) axes: bool,
     pub(crate) world: Vec<String>,
     pub(crate) hidden: BTreeSet<String>,
@@ -256,16 +257,10 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
         std::sync::OnceLock::new();
     SEALED
         .get_or_init(|| {
-            let registry = crate::plugin::shipped_modules()
-                .into_iter()
-                .chain([
-                    deep_canvas_scene3d::building::module(),
-                    deep_canvas_vector::module::module(),
-                ])
-                .fold(
-                    deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
-                    deep_canvas::registry::Registry::with,
-                );
+            let registry = crate::plugin::catalog("gpu-layer.pack").into_iter().fold(
+                deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
+                deep_canvas::registry::Registry::with,
+            );
             crate::plugin::lent(registry)
         })
         .as_ref()
@@ -499,6 +494,13 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             None => return Err(bad("preskin lists item IDs")),
         }
     }
+    let mut strands = Vec::new();
+    for id in call["strands"].as_array().into_iter().flatten() {
+        match id.as_str() {
+            Some(id) => strands.push(id.to_string()),
+            None => return Err(bad("strands lists item IDs")),
+        }
+    }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
     let after_status = match planted {
@@ -518,6 +520,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         project,
         sway,
         preskin,
+        strands,
         docs,
         doc,
         call: call.clone(),
@@ -1083,7 +1086,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     Ok(reply)
 }
 
-const MAIN_ONLY: [&str; 15] = [
+const MAIN_ONLY: [&str; 16] = [
     "window",
     "clicks",
     "capture",
@@ -1098,6 +1101,7 @@ const MAIN_ONLY: [&str; 15] = [
     "evaluate",
     "sway",
     "preskin",
+    "strands",
     "strokes",
 ];
 

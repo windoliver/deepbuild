@@ -1,3 +1,4 @@
+use deep_canvas::ops;
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 
@@ -158,8 +159,8 @@ fn planted(
 
 pub(crate) fn register(r: &mut Registrar) {
     let still = [0.0, 0.0, 0.0, 1.0];
-    let half = 15f32.to_radians();
-    let turned = [0.0, half.sin(), 0.0, half.cos()];
+    let half = ops::rad(15.0);
+    let turned = [0.0, ops::sin(half) as f32, 0.0, ops::cos(half) as f32];
     let looped = json!({"kind": LOOP, "item": "walker"});
     planted(r, "stride-turns", looped.clone(), &[LOOP], turned, false);
     planted(r, "stride-loops", looped, &[], still, false);

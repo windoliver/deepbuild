@@ -132,7 +132,6 @@ deep-local-socket = { path = "../deep-local-socket" }
 # Issue #1458: the chrome's code face is a bundled one.
 deep-text = { path = "../deep-text" }
 # Issue #326: the look's status map, which every surface draws a state with.
-deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # Issue #1486: chrome thumbnails through the one image service.
 deep-images = { path = "../deep-images" }
@@ -145,6 +144,7 @@ deep-canvas-cells = { path = "../deep-canvas-cells" }
 deep-gpu = { path = "../deep-gpu" }
 # Issue #1431: the gauges the app's long-lived caches keep, for its footprint's reading.
 deep-canvas = { path = "../deep-canvas" }
+deep-module-catalog = { path = "../deep-module-catalog", default-features = false, features = ["app-scene-view"] }
 # Issue #327: the image you attach is kept by its SHA-256; the click token is one too (the version already in the tree).
 sha2 = "0.10"
 # Issue #1454: the app signs its answers as the device you paired (the version already in the tree).
@@ -172,8 +172,6 @@ deep-scene3d-render = { path = "../deep-scene3d-render" }
 deep-effects-render = { path = "../deep-effects-render" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
-deep-canvas-input = { path = "../deep-canvas-input" }
-deep-canvas-vector = { path = "../deep-canvas-vector" }
 deep-play = { path = "../deep-play", default-features = false, features = ["scene3d"] }
 deep-marks-raster = { path = "../deep-marks-raster" }
 deep-codecs = { path = "../deep-codecs" }
