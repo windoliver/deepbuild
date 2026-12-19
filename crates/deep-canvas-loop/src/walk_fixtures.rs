@@ -3,6 +3,7 @@ use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 
 use crate::animation::{CONTACTS, LOOP};
+use crate::limits::KIND as LIMITS;
 
 const HIPS: [f32; 3] = [0.0, 0.9, 0.0];
 const FOOT_HEIGHT: f32 = 0.01;
@@ -57,7 +58,7 @@ fn translate(t: [f32; 3]) -> [f32; 16] {
     m
 }
 
-fn rig(end: [f32; 4]) -> Vec<u8> {
+pub(crate) fn rig(end: [f32; 4]) -> Vec<u8> {
     let mut g = Glb {
         bin: Vec::new(),
         views: Vec::new(),
@@ -105,7 +106,7 @@ fn rig(end: [f32; 4]) -> Vec<u8> {
     serde_json::to_vec(&doc).expect("a glTF")
 }
 
-fn walker(title: &str, sha: &str, travels: bool) -> Value {
+pub(crate) fn walker(title: &str, sha: &str, travels: bool) -> Value {
     let cam = json!({"kind": "camera@1", "params": {"projection": "perspective", "position": [3, 1.5, 3],
         "target": [0, 0.5, 0], "fov": 40, "near": 0.05, "far": 200}});
     let walker = json!({"kind": "mesh.asset@1", "params": {"sha256": sha, "node": {"scene": 0}},
@@ -173,6 +174,27 @@ pub(crate) fn register(r: &mut Registrar) {
         true,
     );
     planted(r, "stride-stands", contacts, &[], still, false);
+    limited(r, "stride-past-limits", turned, 10.0, &[LIMITS]);
+    limited(r, "stride-within-limits", turned, 45.0, &[]);
+}
+
+fn limited(r: &mut Registrar, name: &str, end: [f32; 4], twist: f64, codes: &[&str]) {
+    let bytes = rig(end);
+    let sha = deep_canvas::canon::sha256_hex(&bytes);
+    let map = json!({"profile": "humanoid", "profile_key": "walk-fixture", "asset": sha,
+        "bones": {"hips": {"node": 0}},
+        "limits": {"hips": {"swing": [0.0, 150.0], "twist": [-twist, twist]}}});
+    let map = serde_json::to_vec(&map).expect("a bone map");
+    let from = deep_canvas::canon::sha256_hex(&map);
+    let check = json!({"kind": LIMITS, "item": "walker", "from": from});
+    let sidecar = json!({"checks": [check], "oracles": ["analytic"], "codes": codes});
+    r.parity(
+        "scene3d",
+        &format!("loop-{name}"),
+        walker(name, &sha, false),
+        sidecar,
+    )
+    .fixture_assets(vec![bytes, map]);
 }
 
 #[cfg(test)]
