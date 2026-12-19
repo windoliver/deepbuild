@@ -1,0 +1,50 @@
+NOT RUN. This suite was written blind on a machine that runs no cargo builds and no physics runs outside its
+build line, so it was not run on the base. The implementer runs it once on the base (03dd57e006) on the Linux
+build machine and replaces this file with the run's own output. Type-check and the comment and wait ratchets
+passed on the draft.
+
+What each test is expected to fail with at the base, read from the base's sources: the base's world reader
+refuses an input whose kind is thrust (out_of_range at inputs/push/kind, "inputs/push/kind must be one of ..."),
+so every world declaring one is refused at check and at bake; its track reader refuses a thrust entry; it knows
+none of this suite's planted names (deep-physics --planted <name> exits 2 with {"ok":false,"code":"bad_input"});
+deep-show refuses the scene whose world declares a thrust; and deep_kinds lists no thrust entry.
+
+ac1-turning-sphere.test.ts
+  FAIL #5987.820d662b a 2 kg sphere turning ... peaks at 2.546 m/s ...
+       the turning sphere is baked: expected ok true (out_of_range at inputs/push/kind)
+  FAIL #5987.820d662b a planted module that pushes along world +Z (thrust_world_axes) ...
+       deep-physics --planted thrust_world_axes exits 0: got 2, {"ok":false,"code":"bad_input"}
+
+ac2-off-centre-push-and-torque.test.ts
+  FAIL #5987.bac6bdb1 1 N along its own +Z at (0.5, 0, 0) reads −143.2°/s ...
+       the two spheres is baked: expected ok true (out_of_range at inputs/push/kind)
+  FAIL #5987.bac6bdb1 a planted module that pushes at the centre of mass ... (thrust_at_centre) ...
+       deep-physics --planted thrust_at_centre exits 0: got 2, bad_input
+
+ac3-vehicle-downforce-and-wall.test.ts
+  FAIL #5987.68f45c4f under 9,810 N along its own −Y each spring settles 0.1242 m ...
+       the car pressed down is baked: expected ok true (out_of_range at inputs/press/kind)
+  FAIL #5987.68f45c4f across a vertical wall ... holds it under 1 mm ... slide down at 4.905 m/s² ...
+       the car held is baked: expected ok true (out_of_range at inputs/press/kind)
+  FAIL #5987.68f45c4f a planted module that pushes along world −Y (thrust_world_axes) ...
+       deep-physics --planted thrust_world_axes exits 0: got 2, bad_input
+
+ac4-logic-control-replay-seek.test.ts
+  FAIL #5987.19008e05 a logic item firing a thrust worked out from .speed ...
+       the arena with its pilot and its two buttons is presented: the deep_show reply is refused, its world's
+       inputs downforce, boost and coast being of an unknown kind
+  FAIL #5987.19008e05 a second thrust on one step replaces the first ...
+       track 0 answers ok: the bake is refused (out_of_range at inputs/downforce/kind)
+  FAIL #5987.19008e05 a planted checkpoint that leaves out the held thrust (checkpoint_drops_thrust) ...
+       the arena, played straight answers ok: refused at inputs/downforce/kind (the real program's run, before
+       the planted one, which would exit 2 with bad_input)
+
+ac5-refusals-kinds-hashes.test.ts
+  FAIL #5987.ebdd6854 a thrust on a static, kinematic or character body, or in a 2D world, is refused ...
+       the same world with the thrust on its dynamic body is taken: got an out_of_range error at inputs/push/kind
+       (and the refusals name push but not the target)
+  FAIL #5987.ebdd6854 deep_kinds lists thrust with its fields and defaults
+       the physics module's row lists no entry for thrust; it lists body@1.static, ..., physics.agree
+  FAIL #5987.ebdd6854 every world that declares no thrust gives step hashes byte-identical to the merge base's ...
+       this build takes a world with a thrust and the merge base refuses it: got [false, true], want [true, true]
+       (at the base HEAD is the merge base, so both builds refuse it)
