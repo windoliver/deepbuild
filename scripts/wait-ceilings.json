@@ -771,7 +771,6 @@
   "tests/acceptance/580/lanes.test.ts": 1,
   "tests/acceptance/580/pool.test.ts": 1,
   "tests/acceptance/580/teardown.test.ts": 1,
-  "tests/acceptance/6110/world.ts": 1,
   "tests/acceptance/63/helpers.ts": 2,
   "tests/acceptance/63/world.ts": 1,
   "tests/acceptance/65/answers.test.ts": 1,
