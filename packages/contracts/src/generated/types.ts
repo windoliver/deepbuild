@@ -14074,6 +14074,25 @@ export interface OpenItemOpenedV4 {
   evidence?: Array<string>;
 }
 
+/** pack.refused@1 */
+export interface PackRefused {
+  v: 1;
+  id: string;
+  kind: "pack.refused";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    folder: string;
+    digest: string;
+    why: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** package.envelope@1 */
 export interface PackageEnvelope {
   id: string;

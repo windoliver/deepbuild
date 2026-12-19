@@ -554,6 +554,7 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
         request |= raw.features()
             & (wgpu::Features::FLOAT32_BLENDABLE
                 | wgpu::Features::FLOAT32_FILTERABLE
+                | wgpu::Features::SHADER_BARYCENTRICS
                 | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
         let better = best.as_ref().is_none_or(|(n, b)| {
             !startup.picks_first && (granted.len(), adapter.memory) > (*n, b.adapter.memory)

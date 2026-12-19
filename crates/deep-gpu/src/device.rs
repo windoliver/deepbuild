@@ -302,6 +302,7 @@ impl Device {
                 let limits = adapter.limits();
                 let rays = features.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
                 let required = wgpu::Limits {
+                    max_inter_stage_shader_variables: limits.max_inter_stage_shader_variables,
                     max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
                     max_buffer_size: limits.max_buffer_size,
                     max_sampled_textures_per_shader_stage: limits

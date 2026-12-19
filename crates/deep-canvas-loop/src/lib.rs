@@ -13,6 +13,7 @@ pub mod count;
 pub mod exposure;
 mod fixtures;
 pub mod framing;
+pub mod limits;
 pub mod noise;
 mod occluded;
 mod paths;
@@ -38,7 +39,7 @@ pub const KIND: &str = "geometry.shading";
 /// The wrong programs #453's and #1935's criteria plant in geometry.shading, and #1938's in
 /// render.contrast, each reachable only through a proof surface's `planted`, which the hub puts in
 /// the check's input.
-pub const PLANTED: [&str; 16] = [
+pub const PLANTED: [&str; 17] = [
     "no_weld",
     "one_winding_sum",
     "degenerate_exact_zero",
@@ -57,6 +58,7 @@ pub const PLANTED: [&str; 16] = [
     paths::PLANTED_HALF_DIAGONAL,
     paths::PLANTED_SAMPLED,
     paths::PLANTED_SWEEP_SAMPLES,
+    limits::PLANTED_KEYS_ONLY,
 ];
 
 /// The most IDs a result lists per field.
@@ -155,6 +157,13 @@ fn register(r: &mut Registrar) {
     )
     .check_report(animation::contacts_report);
     r.check(
+        limits::KIND,
+        "any",
+        &[limits::KIND, "loop.unreadable"],
+        |l, i| issues(limits::report(l, i)),
+    )
+    .check_report(limits::report);
+    r.check(
         framing::KIND,
         "any",
         &[framing::CODE, "loop.unreadable"],
@@ -212,6 +221,12 @@ fn register(r: &mut Registrar) {
         animation::CONTACTS,
         "A foot that slides: a bone below height m above the ground while it moves faster than speed m/s.",
         "Match the item's travel to the clip's stride, or key the foot still while it is down.",
+        false,
+    );
+    r.code(
+        limits::KIND,
+        "A bone of a mapped humanoid turned past its profile's swing or twist range relative to its rest pose at a frame of the clip.",
+        "Key the bone back inside its range at that time, or map the rig onto the profile whose range fits it.",
         false,
     );
     r.code(
