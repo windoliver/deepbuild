@@ -1053,7 +1053,8 @@ const CULL_SHIFT: u32 = 30;
 /// mask-alpha part (its caster kind in a shadow map).
 const LOBES_BIT: u32 = 1 << 29;
 const MASK_BIT: u32 = 1 << 28;
-const MAPS_INDEX: u32 = MASK_BIT - 1;
+const CUT_BIT: u32 = 1 << 27;
+const MAPS_INDEX: u32 = CUT_BIT - 1;
 
 /// A draw of a mesh a batch's bundle records (#1636): an opaque set's, by its key, or a
 /// see-through record's, by its place in the batch's `clear`.
@@ -1126,7 +1127,7 @@ struct Drawn {
     depth_ms: wgpu::TextureView,
     ids: wgpu::TextureView,
     depth: wgpu::TextureView,
-    resolve: (wgpu::RenderPipeline, wgpu::BindGroup),
+    resolve: (wgpu::RenderPipeline, wgpu::BindGroup, bool),
     /// The planted resolve_accumulates_frames: its blend, the previous frame's copy, and whether
     /// one was drawn yet.
     accumulates: Option<(
@@ -2128,6 +2129,7 @@ impl Renderer {
             mesh_culled,
             cut_pipeline: [None, None],
             cut_clear: false,
+            whole: Default::default(),
             rows: None,
             row_groups,
             cull_runs: Vec::new(),
@@ -2389,7 +2391,7 @@ impl Renderer {
             depth_ms,
             ids: ids_view.clone(),
             depth: depth_view.clone(),
-            resolve: (self.resolve.clone(), resolve_bind),
+            resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
             accumulates,
             color_resolve,
             at,
@@ -4948,7 +4950,13 @@ impl Renderer {
                 self.compiled += 1;
                 self.names.push(name);
             }
-            let bits = if lobed { LOBES_BIT } else { 0 } | if mask { MASK_BIT } else { 0 };
+            let cut = self.capped && s.cut && s.batch == 0;
+            let bits = (u32::from(lobed) * LOBES_BIT)
+                | (u32::from(mask) * MASK_BIT)
+                | (u32::from(cut) * CUT_BIT);
+            if !clear(s) && !cut {
+                self.prepare_whole(device, cull as usize);
+            }
             slots.push((
                 (s.shape, maps | bits | cull << CULL_SHIFT, op, s.batch),
                 0,
@@ -5092,6 +5100,7 @@ impl Renderer {
             };
             let set = sets.entry(slot.0).or_default();
             set.lower |= s.mask.is_some_and(|m| m.lower);
+            set.banded |= s.mask.is_some();
             set.subsurface |= spreads(s);
             // #537: a fed instancer's record sits at its slot.
             slot.1 = if layer.fed.contains_key(&s.batch) {
@@ -5387,7 +5396,7 @@ impl Renderer {
         for ((shape, maps, op, _), set) in &batch.solids {
             batch.next_key.extend([
                 shape_code(*shape),
-                u64::from(set.lower),
+                u64::from(set.lower) | u64::from(set.banded) << 1,
                 u64::from(*maps),
                 *op,
                 set.generation,
@@ -5689,17 +5698,7 @@ impl Renderer {
                     enc.set_bind_group(3, g, &[]);
                 }
                 _ => {
-                    // A capped cutaway draws its caps from back faces, so nothing culls then.
-                    let cull = (*maps >> CULL_SHIFT) as usize;
-                    let lobed = self.lobed[cull].as_ref().filter(|_| *maps & LOBES_BIT != 0);
-                    let cut = &self.cut_pipeline[usize::from(self.cut_clear)];
-                    enc.uses(match (cut, self.capped, lobed, cull) {
-                        (Some(cut), true, _, _) => cut,
-                        (_, _, Some(p), _) => p,
-                        (_, _, _, 1) => &*self.mesh_culled[0],
-                        (_, _, _, 2) => &*self.mesh_culled[1],
-                        _ => &*self.mesh_pipeline,
-                    });
+                    enc.uses(self.opaque_for(*maps, set.banded));
                     enc.set_bind_group(3, self.maps.by_index(index), &[]);
                 }
             }

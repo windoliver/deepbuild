@@ -126,7 +126,7 @@ pub enum Planted {
     ApplyTimeOrderKeys,
     /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
     EstimatesOnThisMachine,
-    FrameCostAnyMachine,
+    FrameCost(crate::frame_cost::Twin),
     /// #138: the incremental check after a patch skips the items that refer to what it touched.
     IncrementalCheckSkipsReferrers,
     /// #138: a stale patch rebases when no path it writes changed since its base.

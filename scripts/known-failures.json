@@ -963,6 +963,34 @@
       "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
       "redraft": "tests/acceptance/6001-redraft-b/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within the issue's tolerance, listing each measured value beside its answer, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf wasm32: the physics crate built for wasm32-unknown-unknown passes every fixture within the issue's tolerance, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/191-redraft-2308/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer (redraft 2308) › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within its issue's tolerance, #2308's five in #2308's world where the kit holds them, listing each measured value beside its answer (redraft 2308)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but #2308's five small_* to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #1931's inverse_square_orbit and lennard_jones_rest at 1 substep, #1786's rope_sag at 16, spring_to_point at 1 and balloon_volume at zero gravity, #4233's and #4232's small_stack_beside_* at 480 Hz, and #4355's, #4356's and #4292's zero-gravity worlds; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/191-redraft-2308/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer (redraft 2308) › #191.8c7c5edf wasm32: the physics crate built for wasm32-unknown-unknown passes every fixture within its issue's tolerance, #2308's five in #2308's world where the kit holds them (redraft 2308)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but #2308's five small_* to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #1931's inverse_square_orbit and lennard_jones_rest at 1 substep, #1786's rope_sag at 16, spring_to_point at 1 and balloon_volume at zero gravity, #4233's and #4232's small_stack_beside_* at 480 Hz, and #4355's, #4356's and #4292's zero-gravity worlds; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
     }
   ]
 }

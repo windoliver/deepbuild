@@ -119,6 +119,41 @@ fn equal_expansions_draw_in_one_batch() {
 }
 
 #[test]
+fn a_group_faded_out_draws_no_batch_and_leaves_the_pixels_as_without_it() {
+    let faded = |opacity: f64| {
+        let mut items = serde_json::Map::new();
+        let mut instanced = BTreeMap::new();
+        items.insert(
+            "veil".into(),
+            json!({"id": "veil", "kind": "group@1", "layer": "main",
+            "name": "Veil", "order": "a0", "params": {"opacity": opacity}}),
+        );
+        for (instance, parent, x) in [("shown", None, 10.0), ("gone", Some("veil"), 60.0)] {
+            let id = format!("{instance}.bar");
+            let mut item = json!({"id": id, "kind": "rect@1", "layer": "main", "name": id,
+                "order": "a1", "params": {"box": [x, 10, 30, 30], "paint": {"fill": {"role": "ink"}}}});
+            if let Some(p) = parent {
+                item["parent"] = json!(p);
+            }
+            items.insert(id.clone(), item);
+            instanced.insert(id, (instance.to_string(), instance.to_string()));
+        }
+        let doc = json!({"format": 1, "id": "veil", "size": [100, 50],
+            "layers": {"main": {"writer": "agent-a", "order": "a0"}}, "items": items});
+        let (mut r, drawn) = drawn(&doc, "the veil draws");
+        let (rgba, drew) = r.raster_batched(&drawn, [100, 50], None, &instanced);
+        let alpha = |x: usize| rgba[(20 * 100 + x) * 4 + 3];
+        let keys: Vec<String> = drew.into_iter().map(|b| b.key).collect();
+        (alpha(20), alpha(70), keys)
+    };
+    let keys = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let (shown, gone, drew) = faded(0.5);
+    assert_eq!((shown, (127..=128).contains(&gone)), (255, true));
+    assert_eq!(drew, keys(&["gone", "shown"]));
+    assert_eq!(faded(0.0), (255, 0, keys(&["shown"])));
+}
+
+#[test]
 fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
     let mut png = Vec::new();
     ::image::RgbaImage::from_fn(8, 4, |x, _| {
