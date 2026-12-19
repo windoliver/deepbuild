@@ -1,5 +1,5 @@
 {
-  "counted": 54,
+  "counted": 60,
   "refused": {
     "module_missing: physics": [
       "packs/examples/lessons/energy-stores/piece.json",
