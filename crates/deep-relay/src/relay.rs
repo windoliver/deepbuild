@@ -74,27 +74,29 @@ impl Planted {
 
 /// A match the relay holds: its seats, each an open connection's number, and whether a frame went.
 struct Held {
-    players: u8,
+    players: SeatNo,
     seats: Vec<Option<u64>>,
     forwarded: bool,
     /// #278: a room's `min`, the copies its match needs before the first player's Start.
-    min: Option<u8>,
+    min: Option<SeatNo>,
     /// The match ID its frames carry: the room's, or the one its last `begin` drew.
     game: MatchId,
     /// The seats its running match started with; empty in the lobby. And the seats whose copies
     /// said that match finished.
-    started: Vec<u8>,
-    finished: Vec<u8>,
+    started: Vec<SeatNo>,
+    finished: Vec<SeatNo>,
     /// Joins made after the start, each waiting for a copy's word on the lobby, by seat, with
     /// its connection's number.
-    knocking: BTreeMap<u8, u64>,
+    knocking: BTreeMap<SeatNo, u64>,
+    /// #5870 spike: each step's messages, by seat, until every seat's has come.
+    pending: BTreeMap<u32, Vec<Option<Vec<u8>>>>,
 }
 
 impl Held {
-    fn taken(&self) -> Vec<u8> {
+    fn taken(&self) -> Vec<SeatNo> {
         let seats = self.seats.iter().enumerate();
         seats
-            .filter_map(|(p, s)| s.as_ref().map(|_| p as u8))
+            .filter_map(|(p, s)| s.as_ref().map(|_| p as SeatNo))
             .collect()
     }
 
@@ -129,11 +131,14 @@ struct State {
     limits: Limits,
     crossed: bool,
     out: Outbox,
+    merge: bool,
 }
 
 pub struct Settings {
     pub limits: Limits,
     pub connections: usize,
+    /// #5870 spike: hold one step's messages and send every copy one frame of them all.
+    pub merge: bool,
 }
 
 impl Default for Settings {
@@ -141,11 +146,15 @@ impl Default for Settings {
         Settings {
             limits: wire::SHIPPED,
             connections: CONNECTIONS,
+            merge: false,
         }
     }
 }
 
 const CONNECTIONS: usize = 1024;
+/// #5870 spike: a seat is two bytes on the spike branch, so a match may seat up to 65,535.
+type SeatNo = u16;
+const MOST_SEATS: u64 = 65_535;
 const JOIN_WITHIN: Duration = Duration::from_secs(10);
 const OUTBOX_BYTES: usize = 1 << 20;
 const MESSAGES_A_TURN: usize = 64;
@@ -202,7 +211,7 @@ struct Conn {
     out_bytes: usize,
     outbox: usize,
     two: bool,
-    seat: Option<(MatchId, u8)>,
+    seat: Option<(MatchId, SeatNo)>,
     knocked: Option<MatchId>,
     rate: Rate,
     opened: Instant,
@@ -570,6 +579,7 @@ pub fn serve(
             limits: settings.limits,
             crossed: false,
             out: Vec::new(),
+            merge: settings.merge,
         },
         conns: BTreeMap::new(),
         ready,
@@ -628,6 +638,49 @@ pub fn serve(
     }
 }
 
+/// #5870 spike: holds a step's messages until every seat's has come, then sends every copy one
+/// frame of them all, each step of it a seat's two bytes and that seat's entries.
+fn merge_step(held: &mut Held, from: SeatNo, frame: &[u8], out: &mut Outbox) {
+    let Ok(f) = wire::WideFrame::decode(frame) else {
+        return;
+    };
+    let seats = held.seats.len();
+    for (i, entries) in f.steps.into_iter().enumerate() {
+        let step = f.first + i as u32;
+        let got = held
+            .pending
+            .entry(step)
+            .or_insert_with(|| vec![None; seats]);
+        if let Some(slot) = got.get_mut(from as usize) {
+            if slot.is_none() {
+                *slot = Some(entries);
+            }
+        }
+        if !got.iter().all(Option::is_some) {
+            continue;
+        }
+        let got = held.pending.remove(&step).unwrap_or_default();
+        let steps = got.into_iter().enumerate().map(|(p, e)| {
+            let e = e.unwrap_or_default();
+            let mut s = Vec::with_capacity(2 + e.len());
+            s.extend_from_slice(&(p as u16).to_le_bytes());
+            s.extend_from_slice(&e);
+            s
+        });
+        let merged = wire::WideFrame {
+            game: held.game,
+            player: SeatNo::MAX,
+            confirmed: 0,
+            first: step,
+            steps: steps.collect(),
+        };
+        let merged = Rc::new(merged.encode());
+        for to in held.seats.iter().flatten() {
+            out.push((*to, Message::Binary(merged.clone())));
+        }
+    }
+}
+
 fn hello(state: &State, two: bool) -> Value {
     let (protocol, digest) = match state.planted {
         _ if two => (
@@ -669,7 +722,11 @@ impl Rate {
 
 /// #278: the relay's answer to a knock, as it goes out: `joined` seats the connection, `refused`
 /// ends the knock.
-fn answered(message: &Message, seat: &mut Option<(MatchId, u8)>, knocked: &mut Option<MatchId>) {
+fn answered(
+    message: &Message,
+    seat: &mut Option<(MatchId, SeatNo)>,
+    knocked: &mut Option<MatchId>,
+) {
     let (Some(game), Message::Text(text)) = (*knocked, message) else {
         return;
     };
@@ -677,7 +734,7 @@ fn answered(message: &Message, seat: &mut Option<(MatchId, u8)>, knocked: &mut O
         return;
     };
     if let Some(player) = m.pointer("/joined/player").and_then(Value::as_u64) {
-        *seat = Some((game, player as u8));
+        *seat = Some((game, player as SeatNo));
         *knocked = None;
     } else if m.get("refused").is_some() {
         *knocked = None;
@@ -703,7 +760,7 @@ fn control(
     state: &mut State,
     message: &Value,
     conn: u64,
-    seat: &mut Option<(MatchId, u8)>,
+    seat: &mut Option<(MatchId, SeatNo)>,
     knocked: &mut Option<MatchId>,
     two: bool,
 ) {
@@ -716,7 +773,9 @@ fn control(
     let text = |v: Value| Message::Text(v.to_string());
     if let Some(join) = message.get("join") {
         let game = join["match"].as_str().and_then(wire::match_id);
-        let players = join["players"].as_u64().filter(|p| (2..=8).contains(p));
+        let players = join["players"]
+            .as_u64()
+            .filter(|p| (2..=MOST_SEATS).contains(p));
         let (Some(game), Some(players), None, None) = (game, players, *seat, *knocked) else {
             return;
         };
@@ -724,7 +783,7 @@ fn control(
         let min = join["min"]
             .as_u64()
             .filter(|m| two && (1..=players).contains(m))
-            .map(|m| m as u8);
+            .map(|m| m as SeatNo);
         let held = match matches.entry(game) {
             Entry::Occupied(held) => held.into_mut(),
             Entry::Vacant(_)
@@ -735,7 +794,7 @@ fn control(
                 return;
             }
             Entry::Vacant(at) => at.insert(Held {
-                players: players as u8,
+                players: players as SeatNo,
                 seats: (0..players).map(|_| None).collect(),
                 forwarded: false,
                 min,
@@ -743,6 +802,7 @@ fn control(
                 started: Vec::new(),
                 finished: Vec::new(),
                 knocking: BTreeMap::new(),
+                pending: BTreeMap::new(),
             }),
         };
         let free = (0..held.players)
@@ -772,7 +832,7 @@ fn control(
             }
         };
         held.seats[player] = Some(conn);
-        *seat = Some((game, player as u8));
+        *seat = Some((game, player as SeatNo));
         out.push((conn, text(json!({"joined": {"player": player}}))));
         match held.min {
             // A room tells its copies who is seated; one of a single count starts when full.
@@ -813,7 +873,7 @@ fn control(
             // A copy's word on a knock: the lobby is open, and the Join takes its seat and the
             // running match's start, or it is refused as a Join after the start is.
             "admit" => {
-                let player = m["player"].as_u64().unwrap_or(u64::MAX) as u8;
+                let player = m["player"].as_u64().unwrap_or(u64::MAX) as SeatNo;
                 let Some(knocker) = held.knocking.remove(&player) else {
                     return;
                 };
@@ -875,9 +935,13 @@ fn control(
 }
 
 /// A frame goes to the sender's match's other copies alone; on relay@1, only if it names its seat.
-fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two: bool) {
+fn forward(state: &mut State, game: MatchId, from: SeatNo, frame: &Rc<Vec<SeatNo>>, two: bool) {
     let seat_checked = state.planted != Some(Planted::SkipsSeatCheck);
-    if frame.len() < wire::HEADER || !(two || frame[16] == from || !seat_checked) {
+    let seat = u16::from_le_bytes([
+        frame.get(16).copied().unwrap_or(0),
+        frame.get(17).copied().unwrap_or(0),
+    ]);
+    if frame.len() < wire::WIDE_HEADER || !(two || seat == from || !seat_checked) {
         return;
     }
     let State {
@@ -885,6 +949,7 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two:
         out,
         planted,
         crossed,
+        merge,
         ..
     } = state;
     // #278: a room's frames carry the ID of the match it plays now, and none crosses its lobby.
@@ -894,6 +959,10 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two:
         return;
     };
     held.forwarded = true;
+    if *merge {
+        merge_step(held, from, frame, out);
+        return;
+    }
     let mut hand = |held: &Held| {
         for (player, to) in held.seats.iter().enumerate() {
             if let (Some(to), true) = (to, player != from as usize) {
@@ -920,7 +989,7 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two:
 }
 
 /// A copy's seat goes; the match's other copies hear why, and a match with no copy left is gone.
-fn leave(state: &mut State, game: MatchId, player: u8, reason: &str) {
+fn leave(state: &mut State, game: MatchId, player: SeatNo, reason: &str) {
     let State { matches, out, .. } = state;
     let Some(held) = matches.get_mut(&game) else {
         return;

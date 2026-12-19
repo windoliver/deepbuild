@@ -52,6 +52,7 @@ fn start() -> Result<(), String> {
     if let Some(n) = count("--frame-bytes", u32::MAX.into())? {
         settings.limits.frame_bytes = n;
     }
+    settings.merge = args.iter().any(|a| a == "--merge");
     if let Some(n) = count("--connections", MOST_CONNECTIONS)? {
         settings.connections = n as usize;
     }

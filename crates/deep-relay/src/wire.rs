@@ -201,6 +201,72 @@ impl Frame {
     }
 }
 
+/// #5870 spike, on its branch alone: relay@1's frame with a two-byte seat, so one match can seat
+/// past 255 copies. Header: match 16 B, player u16, confirmed u32, first u32, count u16.
+pub const WIDE_HEADER: usize = 28;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WideFrame {
+    pub game: MatchId,
+    pub player: u16,
+    pub confirmed: u32,
+    pub first: u32,
+    pub steps: Vec<Vec<u8>>,
+}
+
+impl WideFrame {
+    pub fn encode(&self) -> Vec<u8> {
+        let size = WIDE_HEADER + self.steps.iter().map(|s| 2 + s.len()).sum::<usize>();
+        let mut out = Vec::with_capacity(size);
+        out.extend_from_slice(&self.game);
+        out.extend_from_slice(&self.player.to_le_bytes());
+        out.extend_from_slice(&self.confirmed.to_le_bytes());
+        out.extend_from_slice(&self.first.to_le_bytes());
+        out.extend_from_slice(&(self.steps.len() as u16).to_le_bytes());
+        for step in &self.steps {
+            out.extend_from_slice(&(step.len() as u16).to_le_bytes());
+            out.extend_from_slice(step);
+        }
+        out
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<WideFrame, String> {
+        if bytes.len() < WIDE_HEADER {
+            return Err(format!("{} bytes, short of the wide header", bytes.len()));
+        }
+        let u32_at = |at: usize| {
+            u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        let count = u16::from_le_bytes([bytes[26], bytes[27]]);
+        let mut steps = Vec::with_capacity(count as usize);
+        let mut at = WIDE_HEADER;
+        for step in 0..count {
+            let Some(len) = bytes.get(at..at + 2) else {
+                return Err(format!(
+                    "count {count}, yet the frame ends before step {step}"
+                ));
+            };
+            let len = u16::from_le_bytes([len[0], len[1]]) as usize;
+            let Some(entries) = bytes.get(at + 2..at + 2 + len) else {
+                return Err(format!(
+                    "step {step}'s bytes {len} run past the frame's end"
+                ));
+            };
+            steps.push(entries.to_vec());
+            at += 2 + len;
+        }
+        let mut game = [0; 16];
+        game.copy_from_slice(&bytes[..16]);
+        Ok(WideFrame {
+            game,
+            player: u16::from_le_bytes([bytes[16], bytes[17]]),
+            confirmed: u32_at(18),
+            first: u32_at(22),
+            steps,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

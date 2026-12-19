@@ -2,8 +2,9 @@ use std::io::BufRead;
 use std::time::{Duration, Instant};
 
 use deep_relay::macos::{Connection, Event};
-use deep_relay::wire::{self, Frame, MatchId};
+use deep_relay::wire::{self, Frame, MatchId, WideFrame};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 const SEATS: usize = 8;
 const STEPS_PER_S: u32 = 60;
@@ -137,6 +138,7 @@ struct Load {
     matches: u64,
     playing: Vec<Seat>,
     waiting: Vec<Seat>,
+    locked: Vec<Lock>,
 }
 
 impl Load {
@@ -249,6 +251,7 @@ impl Load {
 
     fn answer(&mut self, line: &str) -> Result<Value, String> {
         let (what, count) = line.split_once(' ').unwrap_or((line, "0"));
+        let count = count.split(' ').next().unwrap_or("0");
         let count: usize = count.parse().map_err(|_| format!("no count in {line}"))?;
         match what {
             "seat" => {
@@ -263,8 +266,268 @@ impl Load {
             }
             "play" => Ok(self.play(count as u32)),
             "close" => Ok(self.close()),
+            "lockseat" => self.lockseat(count),
+            "lockstep" => {
+                let (steps, entry) = count_pair(line)?;
+                Ok(self.lockstep(steps, entry))
+            }
             _ => Err(format!("no load command {line}")),
         }
+    }
+}
+
+/// #5870 spike: `lockstep <steps> <entry bytes>` takes two counts.
+fn count_pair(line: &str) -> Result<(u32, usize), String> {
+    let mut words = line.split(' ').skip(1).map(str::parse::<usize>);
+    match (words.next(), words.next()) {
+        (Some(Ok(steps)), Some(Ok(entry))) => Ok((steps as u32, entry)),
+        _ => Err(format!("no steps and entry bytes in {line}")),
+    }
+}
+
+/// #5870 spike: lockstep at 20 match steps a second, one match of every seat.
+const LOCK_HZ: u32 = 20;
+/// A pass ends here, whatever step its copies reached.
+const LOCK_CAP: Duration = Duration::from_secs(120);
+/// The spike's driver threads' stacks: 8,192 of them at the default 8 MiB would reserve 64 GiB.
+const LOCK_STACK: usize = 256 << 10;
+
+/// One copy in a lockstep match: what it holds of each step, and what it received.
+struct Lock {
+    conn: Connection,
+    game: MatchId,
+    player: u16,
+    players: usize,
+    /// Each step's messages held: other copies' frames, or every seat at once from a merged frame.
+    have: HashMap<u32, usize>,
+    bytes: u64,
+    frames: u64,
+}
+
+struct LockRun {
+    player: u16,
+    bytes: u64,
+    frames: u64,
+    steps_run: u32,
+    seconds: f64,
+    /// For each step: from this copy sending it to holding every copy's message for it.
+    confirm_us: Vec<u64>,
+    fault: Option<String>,
+}
+
+impl Lock {
+    fn join(relay: &str, ca: &[u8], game: MatchId, players: usize) -> Result<Lock, String> {
+        let (mut conn, _) = Connection::open(relay, ca)?;
+        let join = json!({"match": wire::hex(&game), "players": players, "open": true});
+        conn.send_control(&json!({ "join": join }))?;
+        let player = loop {
+            match conn.next(WAIT)? {
+                Some(Event::Control(c)) if c.get("joined").is_some() => {
+                    break c["joined"]["player"].as_u64().unwrap_or_default() as u16
+                }
+                Some(Event::Control(c)) if c.get("refused").is_some() => {
+                    return Err(format!("a join to match {} got {c}", wire::hex(&game)))
+                }
+                Some(_) => {}
+                None => return Err(format!("a join to match {} got none", wire::hex(&game))),
+            }
+        };
+        Ok(Lock {
+            conn,
+            game,
+            player,
+            players,
+            have: HashMap::new(),
+            bytes: 0,
+            frames: 0,
+        })
+    }
+
+    fn holds(&self, step: u32) -> bool {
+        self.have.get(&step).copied().unwrap_or(0) >= self.players - 1
+    }
+
+    fn take(&mut self, wait: Duration) -> Result<bool, String> {
+        let Some(event) = self.conn.next(wait)? else {
+            return Ok(false);
+        };
+        let Event::Frame(bytes) = event else {
+            return Ok(true);
+        };
+        self.bytes += bytes.len() as u64;
+        self.frames += 1;
+        let frame = WideFrame::decode(&bytes)?;
+        if frame.game != self.game {
+            return Err(format!(
+                "a frame of match {} crossed to copy {}",
+                wire::hex(&frame.game),
+                self.player
+            ));
+        }
+        // A merged frame names no seat and holds every seat's message for its step.
+        let count = if frame.player == u16::MAX {
+            self.players - 1
+        } else {
+            1
+        };
+        for i in 0..frame.steps.len() as u32 {
+            *self.have.entry(frame.first + i).or_insert(0) += count;
+        }
+        Ok(true)
+    }
+
+    fn until(&mut self, step: u32, cap: Instant) -> Result<(), String> {
+        let mut quiet = Instant::now();
+        while !self.holds(step) {
+            let now = Instant::now();
+            if now >= cap {
+                return Err(format!(
+                    "the pass's cap came with copy {} short of step {step}",
+                    self.player
+                ));
+            }
+            if now >= quiet + WAIT {
+                return Err(format!(
+                    "copy {} heard nothing for {}s short of step {step}",
+                    self.player,
+                    WAIT.as_secs()
+                ));
+            }
+            if self.take((cap - now).min(Duration::from_secs(1)))? {
+                quiet = Instant::now();
+            }
+        }
+        Ok(())
+    }
+
+    fn play(&mut self, from: Instant, steps: u32, entry: usize) -> LockRun {
+        let cap = from + LOCK_CAP;
+        let mut confirm_us = Vec::with_capacity(steps as usize);
+        let mut sent = Vec::with_capacity(steps as usize);
+        let mut fault = None;
+        let mut run = 0;
+        for step in 0..steps {
+            if step > 0 {
+                if let Err(e) = self.until(step - 1, cap) {
+                    fault = Some(e);
+                    break;
+                }
+                let at: Instant = sent[step as usize - 1];
+                confirm_us.push(at.elapsed().as_micros() as u64);
+            }
+            let due = from + Duration::from_secs(1) * step / LOCK_HZ;
+            while let Some(wait) = due.checked_duration_since(Instant::now()) {
+                if let Err(e) = self.take(wait) {
+                    fault = Some(e);
+                    break;
+                }
+            }
+            if fault.is_some() {
+                break;
+            }
+            let frame = WideFrame {
+                game: self.game,
+                player: self.player,
+                confirmed: 0,
+                first: step,
+                steps: vec![vec![0; entry]],
+            };
+            sent.push(Instant::now());
+            if let Err(e) = self.conn.send_frame(frame.encode()) {
+                fault = Some(e);
+                break;
+            }
+            run = step + 1;
+        }
+        if fault.is_none() && run == steps && steps > 0 {
+            match self.until(steps - 1, cap) {
+                Ok(()) => confirm_us.push(sent[steps as usize - 1].elapsed().as_micros() as u64),
+                Err(e) => fault = Some(e),
+            }
+        }
+        LockRun {
+            player: self.player,
+            bytes: self.bytes,
+            frames: self.frames,
+            steps_run: run,
+            seconds: from.elapsed().as_secs_f64(),
+            confirm_us,
+            fault,
+        }
+    }
+}
+
+impl Load {
+    fn lockseat(&mut self, players: usize) -> Result<Value, String> {
+        let game = self.game();
+        let (relay, ca) = (&self.relay, &self.ca);
+        let each = players.div_ceil(JOINING_AT_ONCE).max(1);
+        let locked = std::thread::scope(|s| {
+            let joins: Vec<_> = (0..players)
+                .collect::<Vec<_>>()
+                .chunks(each)
+                .map(|some| {
+                    let n = some.len();
+                    s.spawn(move || {
+                        (0..n)
+                            .map(|_| Lock::join(relay, ca, game, players))
+                            .collect::<Result<Vec<_>, _>>()
+                    })
+                })
+                .collect();
+            let mut locked = Vec::with_capacity(players);
+            for join in joins {
+                locked.extend(
+                    join.join()
+                        .map_err(|_| "a joining thread stopped".to_string())??,
+                );
+            }
+            Ok::<_, String>(locked)
+        })?;
+        self.locked = locked;
+        Ok(json!({"locked": self.locked.len()}))
+    }
+
+    fn lockstep(&mut self, steps: u32, entry: usize) -> Value {
+        // Let the start reach every copy before the first step.
+        let from = Instant::now() + Duration::from_secs(2);
+        let runs: Vec<LockRun> = std::thread::scope(|s| {
+            let plays: Vec<_> = self
+                .locked
+                .iter_mut()
+                .map(|lock| {
+                    std::thread::Builder::new()
+                        .stack_size(LOCK_STACK)
+                        .spawn_scoped(s, move || lock.play(from, steps, entry))
+                })
+                .collect();
+            plays.into_iter().flatten().flat_map(|p| p.join()).collect()
+        });
+        let started = runs.len();
+        let faults: Vec<&String> = runs.iter().filter_map(|r| r.fault.as_ref()).collect();
+        let first = runs.iter().find(|r| r.player == 0);
+        let per_s = |r: &LockRun| r.bytes as f64 / r.seconds.max(1e-9);
+        let mut bytes_per_s: Vec<f64> = runs.iter().map(per_s).collect();
+        bytes_per_s.sort_by(f64::total_cmp);
+        let median = bytes_per_s.get(bytes_per_s.len() / 2).copied();
+        let mut confirm = first.map(|r| r.confirm_us.clone()).unwrap_or_default();
+        confirm.sort_unstable();
+        let at = |q: f64| {
+            confirm
+                .get(((confirm.len() as f64 * q).ceil() as usize).saturating_sub(1))
+                .copied()
+        };
+        let least_run = runs.iter().map(|r| r.steps_run).min();
+        json!({
+            "copies": self.locked.len(), "threads": started, "steps": steps, "entry_bytes": entry,
+            "copy0": first.map(|r| json!({"bytes": r.bytes, "frames": r.frames, "seconds": r.seconds,
+                "bytes_per_s": per_s(r), "steps_run": r.steps_run,
+                "steps_per_s": r.steps_run as f64 / r.seconds.max(1e-9),
+                "confirm_ms_p50": at(0.5).map(|u| u as f64 / 1000.0),
+                "confirm_ms_p99": at(0.99).map(|u| u as f64 / 1000.0)})),
+            "bytes_per_s_median": median, "least_steps_run": least_run,
+            "faults": faults.len(), "fault": faults.first(),
+        })
     }
 }
 
@@ -285,6 +548,7 @@ fn main() {
         matches: 0,
         playing: Vec::new(),
         waiting: Vec::new(),
+        locked: Vec::new(),
     };
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let answer = load.answer(line.trim());
