@@ -21,12 +21,6 @@
       "reason": "retired by #475: the first draft draws its discard-stripes picture from the same plate as its AC7 tests, a mesh.asset@1 item placed with params.node.scene, so at the base the item's discarding operator never reaches the plate and the picture shows one solid shadow, not the stripes the criterion names; no taste call on it could say the stripes look right. tests/acceptance/475-redraft-a/ac11-taste.test.ts and tests/acceptance/475-redraft-b/ac11-taste.test.ts are its tests, each drawing its own working plate. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (475-redraft-a and 475-redraft-b ac11-taste.test.ts, each PASS on the work with the recorded delegated taste call in Mac run fix3, 2026-12-19)",
       "redraft": "tests/acceptance/475-redraft-a/ac11-taste.test.ts"
-    },
-    {
-      "id": "tests/acceptance/475/ac9-pane-candidates.test.ts › AC9 #475.c12b387e each candidate applied once per ray › AC9 #475.c12b387e the report records whether Metal on the M1 and on the M3 offers a primitive twice with the flag unset",
-      "note": "",
-      "reason": "moved to #6134, not run: the report needs an M1 Mac and an M3 Mac, and the build Mac is an Apple M5 Max, so docs/evidence/475/duplicates.json reads BLOCKED for both. #6134 measures them and takes this entry out. It still runs, so its run reads LISTED",
-      "approval": "the owner's call of 2026-12-19 on PR #6126: move AC9's M1 and M3 report to a follow-up issue, not run, and close #475"
     }
   ]
 }
