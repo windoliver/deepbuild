@@ -1,4 +1,5 @@
-use deep_canvas_geo::Atlas;
+use deep_canvas_geo::{furniture, Atlas};
+use deep_canvas_marks::data::geo::furniture as placed;
 use deep_canvas_marks::data::geo::Wrong;
 use deep_canvas_marks::scene::{self, Frame, Palette, Planted, Record, Refused, Type};
 use serde_json::{json, Map, Value};
@@ -28,12 +29,19 @@ pub fn carried(
 ) -> Value {
     let points = |name: &str| input.get(name).and_then(Value::as_array);
     let (forward, inverse) = (points("forward"), points("inverse"));
-    if answer["ok"] != true || (forward.is_none() && inverse.is_none()) {
+    let furnished = doc
+        .get("items")
+        .and_then(|items| items.get(item))
+        .is_some_and(furniture::is_furniture);
+    if answer["ok"] != true || (forward.is_none() && inverse.is_none() && !furnished) {
         return answer;
     }
     let Ok((items, _, _)) = formulas::evaluated(doc, t, vectors, ctx) else {
         return answer;
     };
+    if furnished {
+        return furnished_answer(answer, (doc, &items, item), input);
+    }
     let Some(map) = Atlas::find(&items, item) else {
         return answer;
     };
@@ -48,4 +56,41 @@ pub fn carried(
         answer["inverse"] = through(list, &|p| map.back(p));
     }
     answer
+}
+
+fn furnished_answer(
+    mut answer: Value,
+    (doc, items, item): (&Map<String, Value>, &Map<String, Value>, &str),
+    input: &Map<String, Value>,
+) -> Value {
+    let size = deep_canvas::document::frame_of(&Value::Object(doc.clone()))
+        .map_or([0.0; 2], |(w, h)| [f64::from(w), f64::from(h)]);
+    let zoom = input
+        .get("view")
+        .and_then(|view| view.get("zoom"))
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0);
+    let wrong = input
+        .get("planted")
+        .and_then(Value::as_str)
+        .and_then(furniture::Wrong::named);
+    let Some(own) = items.get(item) else {
+        return answer;
+    };
+    let frame = placed::frame(own, size);
+    match placed::placed(
+        (item, own, items),
+        frame,
+        (deep_canvas_geo::bucket(zoom * frame.k), wrong),
+    ) {
+        Ok((_, placed)) => {
+            if let (Some(out), Value::Object(fields)) =
+                (answer.as_object_mut(), furniture::answer(item, &placed))
+            {
+                out.extend(fields);
+            }
+            answer
+        }
+        Err(r) => json!({"ok": false, "code": r.code, "path": r.path}),
+    }
 }

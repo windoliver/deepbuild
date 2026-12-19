@@ -80,7 +80,7 @@ fn case(call: &Value) -> Result<Case, Value> {
     let Value::Object(mut doc) = read_json(&dir.join(doc))? else {
         return Err(bad("doc is an object"));
     };
-    doc.insert("size".into(), json!(size));
+    deep_canvas_scene3d::views::hosted(&mut doc, json!(size));
     let ctx = TimeContext {
         frame_rate: (60, 1),
         ..TimeContext::default()
