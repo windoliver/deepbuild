@@ -208,6 +208,9 @@ impl Hub<'_> {
         }
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
+        let posed = crate::film::posed(doc, t).unwrap_or_else(|| doc.clone());
+        self.evaluate3d(&posed, t, size)
+            .map_err(|u| format!("the frame at {t} wasn't evaluated: {} {}", u.code, u.path))?;
         let mut w = Window::default();
         let window_began = Instant::now();
         for k in 0..window as i64 {
@@ -289,6 +292,11 @@ fn stepped(
     if let Some(trap) = rec.traps.first() {
         return Err(format!("a logic item trapped in the window: {trap}"));
     }
+    if rec.ns.as_ref().is_some_and(Vec::is_empty) && !rec.fuel.is_empty() {
+        return Err(
+            "this host steps the logic items at once, so no item's step time is measured".into(),
+        );
+    }
     for item in &piece.items {
         cpu.insert(("logic", item.id.clone()), 0.0);
     }
@@ -311,7 +319,7 @@ fn stepped(
 }
 
 fn cpu_rows(w: &Window, e: &deep_canvas::cost::Estimate) -> Vec<(f64, Option<f64>, Value)> {
-    let frame = median(&w.cpu);
+    let frame = mean(&w.cpu);
     let share = |ms: f64| if frame > 0.0 { ms / frame } else { 0.0 };
     let module_saves = |module: &str| {
         let ops = e
@@ -339,7 +347,7 @@ fn cpu_rows(w: &Window, e: &deep_canvas::cost::Estimate) -> Vec<(f64, Option<f64
 }
 
 fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<Value> {
-    let frame = median(&w.gpu);
+    let frame = mean(&w.gpu);
     let share = |ms: f64| if frame > 0.0 { ms / frame } else { 0.0 };
     let mut own: BTreeMap<&str, f64> = BTreeMap::new();
     for p in &e.passes {
@@ -365,9 +373,13 @@ fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<V
         })
         .collect();
     let key = |m: f64, s: Option<f64>| if by_estimate { s.unwrap_or(0.0) } else { m };
-    let mut measured: Vec<_> = passes.iter().cloned().chain(cpu_rows(w, e)).collect();
-    measured.sort_by(|a, b| key(b.0, b.1).total_cmp(&key(a.0, a.1)));
-    let mut out: Vec<Value> = measured.into_iter().map(|(_, _, r)| r).collect();
+    let ranked = |mut rows: Vec<(f64, Option<f64>, Value)>| {
+        rows.sort_by(|a, b| key(b.0, b.1).total_cmp(&key(a.0, a.1)));
+        rows.into_iter().map(|(_, _, r)| r)
+    };
+    let mut out: Vec<Value> = ranked(passes.clone())
+        .chain(ranked(cpu_rows(w, e)))
+        .collect();
     let mut items: Vec<(f64, Value)> = passes
         .iter()
         .flat_map(|(_, _, r)| {
@@ -569,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_logic_item_ranks_among_the_passes_by_its_cpu_time_with_its_fuel() {
+    fn the_cpu_rows_rank_by_cpu_time_after_the_passes_with_the_logic_items_fuel() {
         let mut e = estimate();
         e.items.push(ItemCost {
             id: "sorter".into(),
@@ -583,20 +595,20 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "sorter",
                 "cheap.but.slow",
-                "scene3d",
                 "dear.but.fast",
+                "sorter",
+                "scene3d",
                 "ticker",
                 "plane",
                 "box"
             ]
         );
         assert_eq!(
-            r[0],
+            r[2],
             json!({"kind": "logic", "id": "sorter", "cpu_ms": 9.0, "share": 0.75, "saves_ms": 0.4, "fuel": 900.0})
         );
-        assert_eq!(r[2]["saves_ms"], 1.25);
+        assert_eq!(r[3]["saves_ms"], 1.25);
         assert_eq!(r[4]["saves_ms"], Value::Null);
     }
 
