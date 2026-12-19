@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-physics/src/kit/fixtures.rs": [
+    {
+      "find": ["    let sink = |hz: f64| {"],
+      "wrong": ["    let mut w = w;", "    w[\"substeps\"] = json!(8);", "    let sink = |hz: f64| {"]
+    }
+  ]
+}

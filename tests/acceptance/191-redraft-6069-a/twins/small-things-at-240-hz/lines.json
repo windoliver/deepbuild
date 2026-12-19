@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-physics/src/kit/small.rs": [
+    {
+      "find": ["    w[\"step_rate\"] = json!(HZ);"],
+      "wrong": ["    w[\"step_rate\"] = json!(HZ / 2.0);"]
+    }
+  ]
+}

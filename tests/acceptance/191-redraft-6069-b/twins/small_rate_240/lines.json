@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-physics/src/kit/small.rs": [
+    {
+      "find": [
+        "const HZ: f64 = 480.0;"
+      ],
+      "wrong": [
+        "const HZ: f64 = 240.0;"
+      ]
+    }
+  ]
+}
