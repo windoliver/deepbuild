@@ -95,6 +95,12 @@ pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
 
 /// `doc` without the items `skipped`: what the frame evaluates and draws, so the rest of a
 /// document still draws around an item of a kind this build doesn't know.
+pub fn less_drawn(doc: &Value, notices: &[Notice]) -> Vec<Notice> {
+    let three = crate::probe::draws_3d(doc);
+    let drawn = |n: &Notice| three && n.code == "unknown_kind" && n.actual == "particles@1";
+    notices.iter().filter(|n| !drawn(n)).cloned().collect()
+}
+
 pub fn without(doc: &Value, skipped: &[String]) -> Value {
     if skipped.is_empty() {
         return doc.clone();

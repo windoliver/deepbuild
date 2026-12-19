@@ -545,8 +545,8 @@ impl Hub<'_> {
             let result = check_sized(&shared.doc, sealed, &self.packs, &sizes);
             expansions = Some(result.expansions);
             costless = Some(!result.costs);
-            skipped = crate::verdict::unknown_items(&result.notices);
-            notices = result.notices;
+            notices = crate::verdict::less_drawn(&shared.doc, &result.notices);
+            skipped = crate::verdict::unknown_items(&notices);
             result.issues
         });
         let items_only =
