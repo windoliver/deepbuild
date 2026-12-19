@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "each file starts a hub whose replicas are deep-drive processes, up to twenty at once, and ac4 reads wait times off the lease record; they need the checkout's debug build of deep-drive (cargo build --locked -p deep-replica --bin deep-drive) at target/debug/deep-drive",
+  "timed": ["ac3-mac.timed.test.ts"],
+  "slow": ["ac1-counts.test.ts", "ac4-turns.test.ts", "ac5-four-cores.test.ts", "ac6-memory.test.ts"]
+}
