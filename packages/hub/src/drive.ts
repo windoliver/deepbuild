@@ -1,7 +1,7 @@
 // The hub's side of deep_drive (#124): each launch starts one `deep-drive --out <dir>` process, the checkout's build
 // of the replica, which hosts one headless copy of the app and answers each call as one JSON line. The hub forwards a
 // session's calls to the process its launch started and its reply back, as the binary gave it; the core takes the
-// replica lease before a launch, as many per machine as its bound, and releases it once the process has exited.
+// replica launch lease before a launch, at most two per machine, and releases it once the process has exited.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -17,6 +17,9 @@ type Obj = Record<string, unknown>;
 
 /** The replica's lease kind, read once from the machine: as many replicas run on it at once as its bound grants (Replica, Cost). */
 export const REPLICA_LEASE: LeaseKind = replicaLease();
+
+/** A session's launched replicas' lease kind: at most two launched replicas run on a machine at once (Replica, Cost). */
+export const REPLICA_LAUNCH_LEASE: LeaseKind = { name: 'replica.launch', match: 'pool(2)', cap: 2, cooldown: 0, cost: 0 };
 
 /** How long a replica has to exit once its stdin ends before it is sent SIGTERM. */
 const END_MS = 2000;
@@ -204,9 +207,9 @@ export class Replicas {
     let lease: string | undefined;
     // The planted hub launches without the lease (#124's wrong program).
     if (this.o.plant !== 'deep-drive-no-lease') {
-      const got = await this.o.leases().lease({ holder: `mcp:${session}` }, { host: 'local', kind: 'replica', key: handle }, 'exclusive');
+      const got = await this.o.leases().lease({ holder: `mcp:${session}` }, { host: 'local', kind: REPLICA_LAUNCH_LEASE.name, key: handle }, 'exclusive');
       if (got.status !== 'granted') {
-        return { ok: false, error: { code: 'blocked', lease: 'replica', message: `No replica was launched: the replica lease allows ${REPLICA_LEASE.cap} per machine, and ${got.message}.` } };
+        return { ok: false, error: { code: 'blocked', lease: REPLICA_LAUNCH_LEASE.name, message: `No replica was launched: the ${REPLICA_LAUNCH_LEASE.name} lease allows ${REPLICA_LAUNCH_LEASE.cap} per machine, and ${got.message}.` } };
       }
       lease = got.lease.id;
     }

@@ -97,7 +97,7 @@ import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } fr
 import { Starts } from './starts.js';
 import { Work } from './work.js';
 
-import { Replicas, REPLICA_LEASE } from './drive.js';
+import { Replicas, REPLICA_LAUNCH_LEASE, REPLICA_LEASE } from './drive.js';
 import { plantedKeeps, plantedStatusClaim, plantedStop } from './plant.js';
 import type { ReadingCode } from './reading-codes.js';
 import { draftedPools, entryMemory, HeavyQueue, JobPool, poolTokens } from './heavy.js';
@@ -764,7 +764,8 @@ export class Core {
     // deep_drive's replicas (#124): a replica's process ends with the hub that started it, whose pipe was its stdin,
     // so a replica lease an earlier hub left is released.
     await leases.declare('core', REPLICA_LEASE);
-    for (const v of await leases.leases()) if (v.lease.resource.kind === REPLICA_LEASE.name) await leases.release(v.lease.id, []);
+    await leases.declare('core', REPLICA_LAUNCH_LEASE);
+    for (const v of await leases.leases()) if (v.lease.resource.kind === REPLICA_LEASE.name || v.lease.resource.kind === REPLICA_LAUNCH_LEASE.name) await leases.release(v.lease.id, []);
     this.beats.start('leases', 1000, () => leases.tick());
     // Heavy commands' kinds beside cpu.slot (#1015): browsers and stacks as pools drafted from the machine; the GPU
     // is env-local's, shared or exclusive.
