@@ -12,8 +12,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// runs `deactivate`, which the behavior kit's sensor fixture needs; #182 a character body's
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
-/// `address`, `radius` and `falloff`; #5987 a dynamic or vehicle body's `thrust`, held until its
-/// next, its `at` the centre of mass unless written.
+/// `address`, `radius` and `falloff`; #5987 `thrust`.
 const KINDS: [(&str, &[(&str, Field)]); 16] = [
     (
         "grab",
@@ -101,8 +100,6 @@ enum Field {
     /// Its default and its least value.
     Num(f64, f64),
     Vec3([f64; 3]),
-    /// #5987: three numbers a logic item that fires the input writes in its slot, as `<name>.0`,
-    /// `<name>.1` and `<name>.2`.
     Fired([f64; 3]),
     Bool(bool),
     /// The plane a drag moves on: `view`, `ground` or `{normal: vec3}`, `view` by default.
@@ -531,8 +528,6 @@ impl Reader {
                         };
                         self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
                     }
-                    // #5987: a thrust pushes a dynamic or vehicle body; a character moves only by
-                    // its controller.
                     Some(n)
                         if kind == "thrust"
                             && (bodies[n].kind != BodyKind::Dynamic

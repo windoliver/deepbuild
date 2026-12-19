@@ -161,9 +161,9 @@ fn character_reads(
                 let num = |v: &Value| v.as_f64().unwrap_or(0.0);
                 let value = match *read {
                     "speed" => {
-                        let v = s["linear"].as_array().map_or(0.0, |l| {
-                            l.iter().map(|x| num(x) * num(x)).sum::<f64>()
-                        });
+                        let v = s["linear"]
+                            .as_array()
+                            .map_or(0.0, |l| l.iter().map(|x| num(x) * num(x)).sum::<f64>());
                         deep_canvas::ops::sqrt(v)
                     }
                     _ => {

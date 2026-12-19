@@ -167,7 +167,6 @@ pub struct Rapier {
     /// #522: each held grab, by body; and the planted restore's: the next step applies no
     /// warm-start impulse.
     grabs: BTreeMap<String, inputs::Grab>,
-    /// #5987: each held thrust, by body.
     thrusts: BTreeMap<String, thrust::Thrust>,
     cold: bool,
     /// #524: its soft bodies' particles by name, the most particles its capacity holds, and the
@@ -1193,7 +1192,6 @@ impl Backend for Rapier {
                     ],
                     names: &FIELDS,
                 };
-                // #5987: its held thrust, after its own values.
                 std::iter::once(body).chain(self.thrust_canonical(id, *h))
             })
             .chain(self.character_canonical())

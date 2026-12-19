@@ -633,7 +633,6 @@ impl Lanes {
         self.order
             .iter()
             .flat_map(|id| {
-                // A body's own values, then its held thrust's (#5987), under its ID.
                 let lane = &all[self.of_body(id)];
                 let at = lane.partition_point(|c| by_id(&c.id, id).is_lt());
                 lane[at..].iter().take_while(move |c| c.id == *id).cloned()

@@ -74,7 +74,10 @@ fn logic_steps(form: &Value, piece: &Piece) -> usize {
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
         .max(0);
-    let steps = piece.items.iter().map(|i| (span + i.step - 1) / i.step.max(1));
+    let steps = piece
+        .items
+        .iter()
+        .map(|i| (span + i.step - 1) / i.step.max(1));
     steps.max().unwrap_or(0) as usize
 }
 
@@ -230,7 +233,11 @@ impl Hub<'_> {
             // A fire reads only earlier steps, so each turn settles at least one more of its
             // steps: the turns may run to the most steps an item takes.
             let mut seen = Vec::new();
-            if let Some(p) = fires.then(|| self.logic_piece(form, track)).transpose()?.flatten() {
+            if let Some(p) = fires
+                .then(|| self.logic_piece(form, track))
+                .transpose()?
+                .flatten()
+            {
                 seen = self.world_reads(form, track, &p)?;
                 if !seen.is_empty() {
                     most = most.max(logic_steps(form, &p) + 2);

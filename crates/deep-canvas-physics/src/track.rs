@@ -57,7 +57,11 @@ pub fn by_step(entries: &[Entry]) -> BTreeMap<u64, Vec<Entry>> {
 }
 
 /// `v`, a written entry at `path`, resolved against the world's declared inputs: `input` names
-/// one, or else its `kind` and `target` pick the one input of that kind that targets it.
+/// one, or else its `kind` and `target` pick those of that kind that target it, resolving it alike.
+fn one(path: &str, target: &str) -> String {
+    format!("{path} must name one input the world declares, of its kind, that targets {target}")
+}
+
 pub fn entry(w: &World, v: &Value, path: &str) -> Result<Entry, Box<Refusal>> {
     let refused = |code, what: String| {
         Box::new(Refusal {
@@ -80,13 +84,15 @@ pub fn entry(w: &World, v: &Value, path: &str) -> Result<Entry, Box<Refusal>> {
             && i.targets.iter().any(|t| t == target)
     };
     let found: Vec<(&String, &Input)> = w.inputs.iter().filter(fits).collect();
-    let [(id, input)] = found[..] else {
-        let what = format!(
-            "{path} must name one input the world declares, of its kind, that targets {target}"
-        );
-        return Err(refused("ref_unresolved", what));
+    let written = v.get("data").unwrap_or(&Value::Null);
+    let Some(((id, input), others)) = found.split_first() else {
+        return Err(refused("ref_unresolved", one(path, target)));
     };
-    let data = resolved(input, v.get("data").unwrap_or(&Value::Null), path)?;
+    let data = resolved(input, written, path)?;
+    let alike = |(_, i): &(&String, &Input)| resolved(i, written, path).is_ok_and(|d| d == data);
+    if !others.iter().all(alike) {
+        return Err(refused("ref_unresolved", one(path, target)));
+    }
     addressed(&w.bodies, &data, path)?;
     Ok(Entry {
         step,
@@ -97,9 +103,8 @@ pub fn entry(w: &World, v: &Value, path: &str) -> Result<Entry, Box<Refusal>> {
     })
 }
 
-/// #2371: drops from `entries` the one `e`, written after it, replaces: a `set` of `e`'s step,
-/// target and path (Input track entries: "a second `set` on the same step replaces the first"),
-/// or #5987 a `thrust` of `e`'s step and target.
+/// #2371, #5987: drops from `entries` the one `e`, written after it, replaces: a `set` of `e`'s
+/// step, target and path, or a `thrust` of its step and target (Input track entries).
 fn replace<T>(entries: &mut Vec<T>, e: &Entry, entry: impl Fn(&T) -> &Entry) {
     if e.kind != "set" && e.kind != "thrust" {
         return;

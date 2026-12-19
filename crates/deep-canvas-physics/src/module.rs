@@ -184,7 +184,6 @@ fn body_kinds() -> Vec<Value> {
     ]
 }
 
-/// #5987: the input kind `thrust` as `deep_kinds` lists it, with each field's unit and default.
 fn thrust_kind() -> Value {
     json!({"name": "input.thrust", "kind": "thrust",
            "takes": "a dynamic or vehicle body, held until its next; 3D worlds only",

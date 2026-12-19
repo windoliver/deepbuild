@@ -93,7 +93,6 @@ pub(crate) fn fired(item: &Item, memory: &[u8]) -> Vec<Value> {
             for (j, name) in f.fields.iter().enumerate() {
                 let b = &memory[at + 4 + 8 * j..][..8];
                 let x = json!(f64::from_le_bytes(b.try_into().expect("8 bytes")));
-                // #5987: `<name>.<i>` is element i of the vector field `name`.
                 match name.split_once('.') {
                     Some((vector, _)) => {
                         let v = data.entry(vector).or_insert(json!([]));

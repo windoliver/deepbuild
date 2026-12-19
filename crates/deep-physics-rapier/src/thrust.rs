@@ -36,7 +36,11 @@ pub struct Thrust {
 
 fn three(d: &Value, key: &str) -> Option<[f64; 3]> {
     let a = d.get(key)?.as_array()?;
-    Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+    Some([
+        a.first()?.as_f64()?,
+        a.get(1)?.as_f64()?,
+        a.get(2)?.as_f64()?,
+    ])
 }
 
 impl Thrust {
@@ -94,7 +98,10 @@ impl Rapier {
     /// force, its point (the centre of mass, local, when unwritten) and its torque; none unheld.
     pub(crate) fn thrust_canonical(&self, id: &str, h: RigidBodyHandle) -> Option<Canonical> {
         let t = self.thrusts.get(id)?;
-        let com = self.world.bodies[h].mass_properties().local_mprops.local_com;
+        let com = self.world.bodies[h]
+            .mass_properties()
+            .local_mprops
+            .local_com;
         let at = t.at.map_or(com, v3);
         let [f, q] = [t.force, t.torque].map(v3);
         Some(Canonical {
