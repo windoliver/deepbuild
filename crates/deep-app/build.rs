@@ -2,19 +2,22 @@ use std::{env, fs, path::Path};
 
 const DRAWS: &str = "pub(super) fn page(";
 
+fn field<'a>(row: &'a str, key: &str) -> Option<&'a str> {
+    let start = row.find(&format!("\"{key}\": \""))? + key.len() + 5;
+    Some(&row[start..start + row[start..].find('"')?])
+}
+
 fn main() {
     let dir = env::var("CARGO_MANIFEST_DIR").expect("cargo names the crate's folder");
     let dir = Path::new(&dir);
     println!("cargo:rerun-if-changed=pages.json");
     println!("cargo:rerun-if-changed=src/pages");
-    let table: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(dir.join("pages.json")).expect("pages.json is the page table"),
-    )
-    .expect("pages.json is JSON");
+    let table = fs::read_to_string(dir.join("pages.json")).expect("pages.json is the page table");
     let mut modules = String::new();
     let mut drawn = String::new();
-    for row in table["pages"].as_array().expect("pages.json lists pages") {
-        let (Some(name), Some(address)) = (row["name"].as_str(), row["address"].as_str()) else {
+    for row in table.split("{ \"name\"").skip(1) {
+        let row = format!("\"name\"{row}");
+        let (Some(name), Some(address)) = (field(&row, "name"), field(&row, "address")) else {
             continue;
         };
         let file = dir.join(format!("src/pages/{}.rs", name.replace('-', "_")));

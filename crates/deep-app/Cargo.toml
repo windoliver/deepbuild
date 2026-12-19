@@ -118,9 +118,6 @@ plant-commandk-runs-command = []
 plant-dead-end-preferences = []
 plant-tab-strip = []
 
-[build-dependencies]
-serde_json = "1"
-
 [dependencies]
 # Issue #4394: the font folder's reader, set before main for this crate's binaries.
 deep-fonts = { path = "../deep-fonts" }
