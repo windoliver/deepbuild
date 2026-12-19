@@ -49,9 +49,11 @@ Not held here: that the trail winds up around the central spire (its shape is AC
 
 ## Planted twins
 
-- AC1: the castle, at its own 0 s, 12 s and 24 s, passes the same reading, `lights_over_budget` and all; the castle
-  with only its camera reads blank at all three; the castle with only its camera and an item of the unknown kind
-  `moat.dragon@1` reads refused at all three.
+- AC1: the castle, at its own 0 s, 12 s and 24 s, passes the same reading, `lights_over_budget` and all. Two wrong
+  documents each fail on their own reason at all three times, and on no other: the castle with only its camera and
+  `packs: []` is not checked and draws one flat color, so it reads blank; the castle with only its camera and its pack
+  still listed expands nothing, so `document.validate` refuses it whole (its `id` and `layers` are absent and the
+  camera's layer resolves to none), and it reads refused.
 - AC2: the castle at dusk (its sky has stars and no moon) at 12 s fails on its moon.
 - AC4: the castle at 11.75 s and 12.25 s fails: it holds no `particles@1` item, and with none removed its orbiting
   camera and drifting puffs still move.
@@ -65,7 +67,9 @@ Not yet shown on the base in this job's world: its probe needed the `deep-gpu` b
 - `packs/examples/castle.json` with `castle.look.json` draws with a `lights_over_budget` notice naming about 33 lights.
 - An item of an unknown kind is skipped with no refusal and no notice, in a document that lists no packs and in the
   castle, whose items expand through its pack. A document that lists packs while none of its items expands is checked,
-  and the check refuses it whole: the AC1 refused twin is built that way.
+  and the check refuses it whole: the AC1 refused twin is built that way, and the blank twin lists no packs so that it
+  is drawn. A coordinator's run of this suite on another tree, at main's 8ee0bf7d77, saw the castle with only its camera
+  and its pack still listed refused by `document.validate` at 0 s, 12 s and 24 s.
 
 ## Run them
 

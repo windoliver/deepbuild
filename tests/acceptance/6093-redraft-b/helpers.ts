@@ -59,10 +59,11 @@ export function withoutParticles(ex: Example): Example {
   return { name: `${ex.name} with its particles@1 items removed`, doc: { ...ex.doc, items, channels }, look: ex.look };
 }
 
-export function onlyCamera(ex: Example, plus: Record<string, JsonObject> = {}): Example {
+export function onlyCamera(ex: Example, listsPacks: boolean): Example {
   const cameraId = typeof ex.doc['camera'] === 'string' ? ex.doc['camera'] : 'cam';
-  const items = { [cameraId]: itemsOf(ex.doc)[cameraId]!, ...plus };
-  return { name: `${ex.name} with only its camera${Object.keys(plus).length ? ` and ${Object.keys(plus).join(', ')}` : ''}`, doc: { ...ex.doc, items, channels: {} }, look: ex.look };
+  const items = { [cameraId]: itemsOf(ex.doc)[cameraId]! };
+  const doc = listsPacks ? { ...ex.doc, items, channels: {} } : { ...ex.doc, items, channels: {}, packs: [] };
+  return { name: `${ex.name} with only its camera and ${listsPacks ? 'its packs still listed' : 'no packs listed'}`, doc, look: ex.look };
 }
 
 function packFolders(doc: JsonObject): string[] {
