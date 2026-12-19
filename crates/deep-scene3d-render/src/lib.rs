@@ -80,9 +80,11 @@ mod origin;
 mod outlines;
 mod pass_set;
 mod passes;
+mod pipeline_log;
 mod planted;
 pub mod print;
 pub mod proxy;
+pub mod rays;
 mod readouts;
 mod records;
 mod set;
@@ -1053,7 +1055,8 @@ const CULL_SHIFT: u32 = 30;
 /// mask-alpha part (its caster kind in a shadow map).
 const LOBES_BIT: u32 = 1 << 29;
 const MASK_BIT: u32 = 1 << 28;
-const MAPS_INDEX: u32 = MASK_BIT - 1;
+const CUT_BIT: u32 = 1 << 27;
+const MAPS_INDEX: u32 = CUT_BIT - 1;
 
 /// A draw of a mesh a batch's bundle records (#1636): an opaque set's, by its key, or a
 /// see-through record's, by its place in the batch's `clear`.
@@ -1126,7 +1129,7 @@ struct Drawn {
     depth_ms: wgpu::TextureView,
     ids: wgpu::TextureView,
     depth: wgpu::TextureView,
-    resolve: (wgpu::RenderPipeline, wgpu::BindGroup),
+    resolve: (wgpu::RenderPipeline, wgpu::BindGroup, bool),
     /// The planted resolve_accumulates_frames: its blend, the previous frame's copy, and whether
     /// one was drawn yet.
     accumulates: Option<(
@@ -1620,7 +1623,7 @@ impl Renderer {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
-            source: wgpu::ShaderSource::Wgsl(shader(&planted).into()),
+            source: wgpu::ShaderSource::Wgsl(clear::own_triangle(d, shader(&planted)).into()),
         });
         let output = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d output"),
@@ -2128,6 +2131,7 @@ impl Renderer {
             mesh_culled,
             cut_pipeline: [None, None],
             cut_clear: false,
+            whole: Default::default(),
             rows: None,
             row_groups,
             cull_runs: Vec::new(),
@@ -2218,6 +2222,7 @@ impl Renderer {
             meshes: Kept::new(&MESHES),
             sways: sway::Sways::default(),
             skins: skins::Skins::default(),
+            rays: rays::Rays::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
@@ -2389,7 +2394,7 @@ impl Renderer {
             depth_ms,
             ids: ids_view.clone(),
             depth: depth_view.clone(),
-            resolve: (self.resolve.clone(), resolve_bind),
+            resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
             accumulates,
             color_resolve,
             at,
@@ -2885,6 +2890,18 @@ impl Renderer {
         for (slot, &(i, weight)) in u.items.iter_mut().zip(&policy.shaded) {
             let local = local_of.get(&i).copied().unwrap_or(0);
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
+        }
+        let key = u.count[1];
+        let shadowed = |k: usize| key == k as u32 + 1 || local_of.contains_key(&policy.shaded[k].0);
+        for (slot, k) in self
+            .rays
+            .plan_lights(scene, &policy.shaded, shadowed)
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(a) = u.answers.get_mut(k as usize) {
+                a[3] = slot as f32 + 1.0;
+            }
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
         u.shafts = self.shafts_kept(u.shafts);
@@ -3532,41 +3549,8 @@ impl Renderer {
         };
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
+        self.prepare_rays(device, scene);
         self.log_new();
-    }
-
-    /// Logs each pipeline compiled since the last call, with what it was made for (#432).
-    fn log_new(&mut self) {
-        while self.logged < self.names.len() {
-            let name = self.names[self.logged];
-            let (mut items, set, target) = self.made_for.remove(name).unwrap_or_else(|| {
-                (
-                    Vec::new(),
-                    name.trim_start_matches("scene3d.").to_string(),
-                    "view".into(),
-                )
-            });
-            let mut seen = BTreeSet::new();
-            items.retain(|i| seen.insert(i.clone()));
-            let samples = self.families.samples.to_le_bytes();
-            let made = created::Created {
-                key: created::key128(&[
-                    name.as_bytes(),
-                    set.as_bytes(),
-                    target.as_bytes(),
-                    &samples,
-                ]),
-                items,
-                feature_set: set,
-                target,
-            };
-            // #3016: a lent view's pipelines are the scene's, listed once in its log.
-            match self.lent {
-                true => self.log.push_lent(made),
-                false => self.log.push(made),
-            }
-            self.logged += 1;
-        }
     }
 
     /// The core targets this frame reads (#431), made at the internal size, and their draws:
@@ -3853,6 +3837,7 @@ impl Renderer {
         // See-through parts reorder as the camera moves, so a frame holding one prepares whole;
         // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
+            || self.rays.on
             || (self.capped, self.cut_clear) != forward_draw::cut_for(scene)
             || self.core.want.velocity
             || self.core.want.emission
@@ -4349,6 +4334,9 @@ impl Renderer {
         }
         self.camera = (camera, cam.eye, cam.near);
         self.forward = cam.forward;
+        let rays = self.rays_wanted(device, scene);
+        self.plan_ray_ao(look.ao, scene);
+        let rays = rays.then_some(self.rays.ao.is_some());
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,
@@ -4369,6 +4357,7 @@ impl Renderer {
                 }
                 p => p,
             },
+            rays,
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
         // surface facing it reflects); with none, the view's own key light, w 0.
@@ -4533,6 +4522,7 @@ impl Renderer {
             self.names.push(backdrop::PASS);
         }
         self.prepare_lights(device, scene, policy, &scores, dropped);
+        self.write_rays(device, scene, &camera, internal);
         if self.shafting && self.shafter.is_none() {
             self.shafter = Some(Box::new(shafts::Pass::new(
                 device,
@@ -4948,7 +4938,13 @@ impl Renderer {
                 self.compiled += 1;
                 self.names.push(name);
             }
-            let bits = if lobed { LOBES_BIT } else { 0 } | if mask { MASK_BIT } else { 0 };
+            let cut = self.capped && s.cut && s.batch == 0;
+            let bits = (u32::from(lobed) * LOBES_BIT)
+                | (u32::from(mask) * MASK_BIT)
+                | (u32::from(cut) * CUT_BIT);
+            if !clear(s) && !cut {
+                self.prepare_whole(device, cull as usize);
+            }
             slots.push((
                 (s.shape, maps | bits | cull << CULL_SHIFT, op, s.batch),
                 0,
@@ -5092,6 +5088,7 @@ impl Renderer {
             };
             let set = sets.entry(slot.0).or_default();
             set.lower |= s.mask.is_some_and(|m| m.lower);
+            set.banded |= s.mask.is_some();
             set.subsurface |= spreads(s);
             // #537: a fed instancer's record sits at its slot.
             slot.1 = if layer.fed.contains_key(&s.batch) {
@@ -5387,7 +5384,7 @@ impl Renderer {
         for ((shape, maps, op, _), set) in &batch.solids {
             batch.next_key.extend([
                 shape_code(*shape),
-                u64::from(set.lower),
+                u64::from(set.lower) | u64::from(set.banded) << 1,
                 u64::from(*maps),
                 *op,
                 set.generation,
@@ -5689,17 +5686,7 @@ impl Renderer {
                     enc.set_bind_group(3, g, &[]);
                 }
                 _ => {
-                    // A capped cutaway draws its caps from back faces, so nothing culls then.
-                    let cull = (*maps >> CULL_SHIFT) as usize;
-                    let lobed = self.lobed[cull].as_ref().filter(|_| *maps & LOBES_BIT != 0);
-                    let cut = &self.cut_pipeline[usize::from(self.cut_clear)];
-                    enc.uses(match (cut, self.capped, lobed, cull) {
-                        (Some(cut), true, _, _) => cut,
-                        (_, _, Some(p), _) => p,
-                        (_, _, _, 1) => &*self.mesh_culled[0],
-                        (_, _, _, 2) => &*self.mesh_culled[1],
-                        _ => &*self.mesh_pipeline,
-                    });
+                    enc.uses(self.opaque_for(*maps, set.banded));
                     enc.set_bind_group(3, self.maps.by_index(index), &[]);
                 }
             }

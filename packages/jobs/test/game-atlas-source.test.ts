@@ -14,7 +14,7 @@ const DOT = 0.06;
 const INSIDE: Rgb = [230, 40, 40];
 const OUTSIDE: Rgb = [40, 40, 230];
 
-function run(tool: string[], params: unknown, inputs: Record<string, Buffer>): { outputs?: Record<string, Buffer>; refused?: string } {
+function run(tool: string[], params: unknown, inputs: Record<string, Buffer>): { outputs?: Record<string, Buffer> | undefined; refused?: string | undefined } {
   const encoded = Object.fromEntries(Object.entries(inputs).map(([name, b]) => [name, b.toString('base64')]));
   const ran = spawnSync(process.execPath, [join(JOBS, ...tool)], { input: JSON.stringify({ params, inputs: encoded }), encoding: 'utf8', maxBuffer: 1 << 28 });
   expect(ran.status, ran.stderr).toBe(0);

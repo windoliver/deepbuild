@@ -232,6 +232,7 @@ export type Plant =
   | 'any-nonzero-base-exit'
   // #124's: deep_drive launching replicas without the replica lease.
   | 'deep-drive-no-lease'
+  | 'replica-index-seed' | 'lease-grants-one-session-every-replica' | 'run-seeds-from-replica-index' | 'replica-lease-grants-one-session-every-replica'
   // #82's: a stop rule that drops the one send-back of every stop with no work in it, and one that reads every turn a
   // prompt began as an answer.
   | 'no-work-never-sent-back' | 'skips-prompt-turns'
@@ -338,7 +339,7 @@ export type Plant =
   | 'job-key-keeps-triple' | 'job-key-no-triple' | 'job-same-bytes-one-triple' | 'job-same-bytes-unchecked' | 'job-rerun-swapped' | 'job-key-no-build'
   // #1819's: a runner whose job is done, each output an empty record, when its tool's host doesn't answer.
   | 'job-host-down-done'
-  | 'job-chain-last-output' | 'job-reencode-no-ask'
+  | 'job-chain-last-output' | 'job-reencode-no-ask' | 'job-key-no-data' | 'bone-map-require-only'
   | 'game-skips-remesh' | 'game-capsule-from-bounds' | 'game-rotates-vertices'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   | 'job-speech-tools-enum'
@@ -499,7 +500,7 @@ const PLANTS: readonly string[] = [
   'deep-show-writer-from-payload', 'deep-show-waits-for-app',
   'kinds-op-optional', 'kinds-refusal-as-text', 'kinds-partial-while-loading',
   'silent-deprecated',
-  'deep-drive-no-lease',
+  'deep-drive-no-lease', 'replica-index-seed', 'lease-grants-one-session-every-replica', 'run-seeds-from-replica-index', 'replica-lease-grants-one-session-every-replica',
   'no-work-never-sent-back', 'skips-prompt-turns',
   'paseo-delivers-beside-waiter',
   'signature-covers-anything',
@@ -551,7 +552,7 @@ const PLANTS: readonly string[] = [
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
   'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt', 'second-ask', 'notify-first-as-ask', 'deadline-restart', 'why-to-agent',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
-  'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
+  'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed', 'job-key-no-data', 'bone-map-require-only',
   'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask', 'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',

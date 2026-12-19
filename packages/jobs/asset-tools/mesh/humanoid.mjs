@@ -1,8 +1,13 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Refused } from './gltf.mjs';
 
-const SIDED = ['shoulder', 'upper_arm', 'lower_arm', 'hand', 'upper_leg', 'lower_leg', 'foot', 'toes'];
-export const BONES = ['hips', 'spine', 'chest', 'upper_chest', 'neck', 'head', ...SIDED.flatMap((b) => [`${b}_l`, `${b}_r`])];
-export const REQUIRED = ['hips', 'spine', 'head', ...['upper_arm', 'lower_arm', 'hand', 'upper_leg', 'lower_leg', 'foot'].flatMap((b) => [`${b}_l`, `${b}_r`])];
+const PROFILE_BYTES = readFileSync(new URL('./humanoid.json', import.meta.url));
+export const PROFILE = JSON.parse(PROFILE_BYTES.toString('utf8'));
+export const PROFILE_KEY = createHash('sha256').update(PROFILE_BYTES).digest('hex');
+export const BONES = Object.keys(PROFILE.bones);
+export const REQUIRED = BONES.filter((b) => PROFILE.bones[b].required);
+const SIDED = [...new Set(BONES.filter((b) => PROFILE.bones[b].side).map((b) => b.slice(0, -2)))];
 
 const ALIASES = {
   hips: ['hips', 'hip', 'pelvis'],
@@ -57,23 +62,9 @@ export function lacking(map, required) {
   if (missing.length) throw new Refused(`the bone map lacks the required bone${missing.length > 1 ? 's' : ''} ${missing.join(', ')}`);
 }
 
-const REFERENCE = {
-  spine: [0, 1, 0], chest: [0, 1, 0], upper_chest: [0, 1, 0], neck: [0, 1, 0],
-  shoulder_l: [1, 0, 0], upper_arm_l: [1, 0, 0], lower_arm_l: [1, 0, 0], hand_l: [1, 0, 0],
-  shoulder_r: [-1, 0, 0], upper_arm_r: [-1, 0, 0], lower_arm_r: [-1, 0, 0], hand_r: [-1, 0, 0],
-  upper_leg_l: [0, -1, 0], lower_leg_l: [0, -1, 0], upper_leg_r: [0, -1, 0], lower_leg_r: [0, -1, 0],
-};
-const CHILD = {
-  spine: ['chest', 'upper_chest', 'neck', 'head'], chest: ['upper_chest', 'neck', 'head'], upper_chest: ['neck', 'head'], neck: ['head'],
-  ...Object.fromEntries(['l', 'r'].flatMap((s) => [
-    [`shoulder_${s}`, [`upper_arm_${s}`]], [`upper_arm_${s}`, [`lower_arm_${s}`]], [`lower_arm_${s}`, [`hand_${s}`]],
-    [`upper_leg_${s}`, [`lower_leg_${s}`]], [`lower_leg_${s}`, [`foot_${s}`]],
-  ])),
-};
-
 export function referenceDirection(bone, bones, position) {
-  const to = REFERENCE[bone];
-  const next = (CHILD[bone] ?? []).find((c) => bones[c] !== undefined);
+  const to = PROFILE.reference[bone]?.to;
+  const next = (PROFILE.reference[bone]?.toward ?? []).find((c) => bones[c] !== undefined);
   if (!to || next === undefined) return undefined;
   const a = position(bones[bone].node);
   const b = position(bones[next].node);

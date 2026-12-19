@@ -113,9 +113,11 @@ pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
 pub const NO_GPU: &str = "gpu_absent";
 pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
 pub const IGNORES_RAISED: &str = "export_ignores_raised_errors";
-pub const PLANTED: [&str; 15] = [
+pub const IGNORES_FAILED: &str = "export_ignores_failed_buffers";
+pub const PLANTED: [&str; 16] = [
     RAISES_VALIDATION,
     IGNORES_RAISED,
+    IGNORES_FAILED,
     NO_GPU,
     ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
@@ -501,6 +503,19 @@ impl Gpu3 {
         ItemPass { overdraw, gpu_ms }
     }
 
+    pub fn timed_passes(
+        &mut self,
+        frame: &Frame3d,
+    ) -> Option<std::collections::BTreeMap<String, f64>> {
+        let p = profiler(&self.device)?;
+        self.renderer.profiler = Some(p.clone());
+        let drawn = self.draw_edited(frame, |fx| fx.profiler = Some(p.clone()));
+        self.renderer.profiler = None;
+        self.fx.lock().unwrap_or_else(|e| e.into_inner()).profiler = None;
+        drawn?;
+        Some(pass_ms(&self.device, &p))
+    }
+
     /// `scene` drawn offscreen, through the post stage set when `post` says.
     fn offscreen(&mut self, scene: &Scene, look: &Look3, post: bool) -> Option<Vec<u8>> {
         let post = post.then_some(&mut self.post as &mut dyn Post);
@@ -836,7 +851,11 @@ impl Gpu3 {
             },
             out.size(),
         );
-        self.device.queue.submit([encoder.finish()]);
+        self.device.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&self.device.device)),
+        );
         let (tx, rx) = std::sync::mpsc::channel();
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);

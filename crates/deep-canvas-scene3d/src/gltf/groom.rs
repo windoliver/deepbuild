@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::ops;
 use serde_json::{json, Value};
 
 use super::lines::{lines, triangles};
@@ -162,7 +163,7 @@ fn area([a, b, c]: [V3; 3]) -> f64 {
         e1[2] * e2[0] - e1[0] * e2[2],
         e1[0] * e2[1] - e1[1] * e2[0],
     ];
-    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+    0.5 * ops::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
 }
 
 struct Near {

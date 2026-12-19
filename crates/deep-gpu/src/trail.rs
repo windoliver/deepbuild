@@ -316,6 +316,7 @@ impl Pending {
             spent,
         } = self;
         if let Some(back) = readback {
+            crate::readback::submit_to_host(&device.device, &device.queue);
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
             if crate::wait::poll(&device.device, "trail::read").is_ok() {
                 if let Ok(view) = back.slice(..).get_mapped_range() {

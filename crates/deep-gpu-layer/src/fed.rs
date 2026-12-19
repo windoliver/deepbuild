@@ -370,7 +370,8 @@ pub(crate) fn values(
             ),
             _ => deep_canvas_scene3d::skinning::reading(scene, id, field),
         }
-        .or_else(|| deep_canvas_scene3d::icons::reading(scene, id, field));
+        .or_else(|| deep_canvas_scene3d::icons::reading(scene, id, field))
+        .or_else(|| deep_canvas_scene3d::scene::vertices::reading(scene, id, field));
         let value = match own.or_else(|| contributed(doc, scene, id, field)) {
             Some(v) => v,
             None => match slots::reading(

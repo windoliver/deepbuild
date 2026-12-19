@@ -162,6 +162,12 @@ pub fn lay(view: &Placed, picture: &[u8], frame: &mut [u8], size: [u32; 2], bord
 
 /// The document a view overlay draws: `doc` from `camera`, every view overlay taken out (one
 /// level deep), and of what draws only what its `include` keeps (all, with none) less `exclude`.
+pub fn hosted(doc: &mut serde_json::Map<String, Value>, size: Value) {
+    if let Some(own) = doc.insert("size".into(), size) {
+        doc.entry("declared_size").or_insert(own);
+    }
+}
+
 pub fn document(doc: &Value, view: &Placed) -> Value {
     let mut out = doc.clone();
     let params = doc
@@ -173,12 +179,26 @@ pub fn document(doc: &Value, view: &Placed) -> Value {
     if let Some(o) = out.as_object_mut() {
         o.insert("camera".into(), Value::String(view.camera.clone()));
         if let Some(items) = o.get_mut("items").and_then(Value::as_object_mut) {
+            let is_view = |item: &Value| item.get("kind").and_then(Value::as_str) == Some(KIND);
+            let views: BTreeSet<String> = items
+                .iter()
+                .filter(|(_, item)| is_view(item))
+                .map(|(id, _)| id.clone())
+                .collect();
             items.retain(|id, item| {
                 let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-                let draws =
-                    crate::scene::is_3d(kind) || kind.starts_with("light.") || kind == "sky@1";
+                let draws = crate::scene::is_3d(kind)
+                    || kind.starts_with("light.")
+                    || kind == "sky@1"
+                    || deep_canvas_geo::furniture::is_furniture(item);
                 kind != KIND && (!draws || keep.as_ref().is_none_or(|k| k.contains(id)))
             });
+            for item in items.values_mut().filter_map(Value::as_object_mut) {
+                let parent = item.get("parent").and_then(Value::as_str);
+                if parent.is_some_and(|p| views.contains(p)) {
+                    item.remove("parent");
+                }
+            }
         }
     }
     out

@@ -6,14 +6,14 @@ use std::collections::BTreeMap;
 use deep_canvas::expr::Expr;
 use serde_json::{json, Map, Value};
 
-use super::{data, join, Body, Force, Reader, Refusal};
+use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 
 /// The input kinds this backend interface runs, each with its fields and their defaults; #191
 /// runs `deactivate`, which the behavior kit's sensor fixture needs; #182 a character body's
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
-/// `address`, `radius` and `falloff`.
-const KINDS: [(&str, &[(&str, Field)]); 15] = [
+/// `address`, `radius` and `falloff`; #5987 `thrust`.
+const KINDS: [(&str, &[(&str, Field)]); 16] = [
     (
         "grab",
         &[
@@ -82,6 +82,14 @@ const KINDS: [(&str, &[(&str, Field)]); 15] = [
     ),
     ("steer", &[("angle", Field::Num(0.0, f64::MIN))]),
     ("brake", &[("force", Field::Num(0.0, 0.0))]),
+    (
+        "thrust",
+        &[
+            ("force", Field::Fired([0.0; 3])),
+            ("at", Field::Vec3([0.0; 3])),
+            ("torque", Field::Fired([0.0; 3])),
+        ],
+    ),
 ];
 
 /// #251: the kinds only a vehicle body takes; a character body takes `place` too (#182).
@@ -92,6 +100,7 @@ enum Field {
     /// Its default and its least value.
     Num(f64, f64),
     Vec3([f64; 3]),
+    Fired([f64; 3]),
     Bool(bool),
     /// The plane a drag moves on: `view`, `ground` or `{normal: vec3}`, `view` by default.
     Plane,
@@ -208,14 +217,17 @@ fn bad(path: String, actual: &Value, what: String) -> Box<Refusal> {
 /// `v` as field `key` of `kind`, or its refusal.
 /// #194: the number fields of an input kind, in the kind's order: what a logic item that fires an
 /// input of this kind writes in its slot, after the count.
-pub fn number_fields(kind: &str) -> Vec<&'static str> {
+pub fn number_fields(kind: &str) -> Vec<String> {
     KINDS
         .iter()
         .find(|(n, _)| *n == kind)
         .map_or(&[][..], |k| k.1)
         .iter()
-        .filter(|(_, f)| matches!(f, Field::Num(..)))
-        .map(|(n, _)| *n)
+        .flat_map(|(n, f)| match f {
+            Field::Num(..) => vec![n.to_string()],
+            Field::Fired(_) => (0..3).map(|i| format!("{n}.{i}")).collect(),
+            _ => Vec::new(),
+        })
         .collect()
 }
 
@@ -238,7 +250,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
     };
     let ok = match f {
         Field::Num(_, min) => v.as_f64().is_some_and(|x| x >= *min && x.is_finite()),
-        Field::Vec3(_) => three(v),
+        Field::Vec3(_) | Field::Fired(_) => three(v),
         Field::Bool(_) => v.is_boolean(),
         Field::Plane => {
             v == "view"
@@ -264,7 +276,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
     } else {
         let want = match f {
             Field::Num(_, min) => format!("a number of at least {min}"),
-            Field::Vec3(_) => "three numbers".into(),
+            Field::Vec3(_) | Field::Fired(_) => "three numbers".into(),
             Field::Bool(_) => "true or false".into(),
             Field::Plane => "view, ground or {normal: vec3}".into(),
             Field::From => {
@@ -328,12 +340,12 @@ fn own(kind: &str) -> Map<String, Value> {
             !matches!(
                 *n,
                 "from" | "vertical" | "height" | "pose" | "velocity" | "ray"
-            )
+            ) && !(kind == "thrust" && *n == "at")
         })
         .map(|(n, f)| {
             let v = match f {
                 Field::Num(d, _) => json!(d),
-                Field::Vec3(d) => json!(d),
+                Field::Vec3(d) | Field::Fired(d) => json!(d),
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
@@ -514,6 +526,21 @@ impl Reader {
                             ),
                             _ => format!("{kind} moves a vehicle body, and {n} isn't one"),
                         };
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n)
+                        if kind == "thrust"
+                            && (bodies[n].kind != BodyKind::Dynamic
+                                || bodies[n].character.is_some()) =>
+                    {
+                        let is = match bodies[n].kind {
+                            BodyKind::Static => "static",
+                            BodyKind::Kinematic => "kinematic",
+                            _ => "a character body",
+                        };
+                        let what = format!(
+                            "{id} is a thrust, which pushes a dynamic or vehicle body, and {n} is {is}"
+                        );
                         self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
                     }
                     Some(n) => targets.push(n.to_string()),

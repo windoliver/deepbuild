@@ -146,6 +146,8 @@ pub struct Play {
     pub weight: f64,
     pub add: bool,
     pub from: Option<std::sync::Arc<Borrowed>>,
+    pub mask: Option<std::sync::Arc<Vec<bool>>>,
+    pub mirror: Option<std::sync::Arc<Vec<usize>>>,
 }
 
 #[derive(Debug)]
@@ -759,6 +761,14 @@ impl Sampler {
     }
 }
 
+fn reflected(path: Path, v: Vec<f64>) -> Vec<f64> {
+    match (path, probe::planted("mirror_without_reflected_rotations")) {
+        (Path::Translation, _) if v.len() == 3 => vec![-v[0], v[1], v[2]],
+        (Path::Rotation, false) if v.len() == 4 => vec![v[0], -v[1], -v[2], v[3]],
+        _ => v,
+    }
+}
+
 pub fn quat_mul(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     let [ax, ay, az, aw] = a;
     let [bx, by, bz, bw] = b;
@@ -795,7 +805,10 @@ impl Skeleton {
     }
 
     pub fn locals(&self, plays: &[Play]) -> Vec<Local> {
-        let mut locals = self.rest.clone();
+        self.played(self.rest.clone(), plays)
+    }
+
+    pub fn played(&self, mut locals: Vec<Local>, plays: &[Play]) -> Vec<Local> {
         for play in plays {
             let (clips, nodes) = match &play.from {
                 Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
@@ -824,6 +837,11 @@ impl Skeleton {
                 let Some(node) = target(c.node) else {
                     continue;
                 };
+                let node = play.mirror.as_ref().map_or(node, |m| m[node]);
+                let masked = play.mask.as_ref().is_some_and(|m| !m[node]);
+                if masked && !(play.add && probe::planted("add_ignores_only")) {
+                    continue;
+                }
                 let Some(Local::Trs(trs)) = locals.get_mut(node) else {
                     continue;
                 };
@@ -833,6 +851,10 @@ impl Skeleton {
                     continue;
                 };
                 let first = sampler.first().unwrap_or_else(|| v.clone());
+                let (v, first) = match play.mirror.is_some() {
+                    true => (reflected(c.path, v), reflected(c.path, first)),
+                    false => (v, first),
+                };
                 let w = play.weight;
                 match (c.path, play.add) {
                     (Path::Translation, false) => {

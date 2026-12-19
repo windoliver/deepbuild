@@ -1443,7 +1443,7 @@ fn bound_notes(doc: &Value, frame: &Frame, as_of: &dyn Fn(&str) -> Option<i64>) 
             .flat_map(|l| l.marks.iter())
             .find_map(|d| match &d.mark {
                 deep_canvas_marks::scene::Mark::Text { item, spec, .. }
-                    if item == id && !plan::unseen(d) =>
+                    if item == id && !d.unseen() =>
                 {
                     Some(spec.text.clone())
                 }

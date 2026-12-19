@@ -337,6 +337,7 @@ pub struct Estimate {
     pub assets: Vec<AssetCost>,
     /// Each frame operator's ms of CPU over the items it evaluates, by key, in plan order (#1417).
     pub by_op: Vec<(String, f64)>,
+    pub by_pass: Vec<(String, Vec<(String, f64)>)>,
 }
 
 /// An asset's size on the device (#1801; Image `image@1`, Material: texture maps, Cost): the
@@ -780,14 +781,17 @@ pub(crate) fn estimate_by(
                 gpu_ns: own_ns,
                 bytes: t.bytes_per_px * px,
             });
+            let mut charged = Vec::with_capacity(drawn.len());
             for &i in &drawn {
                 let ns = t.ns_per_vertex * f.drawn[i] + t.ns_per_item;
+                charged.push((ids[i].to_string(), ns));
                 gpu_ns += ns;
                 bytes += t.bytes_per_item;
                 by_item[i] += ns;
                 parts[i].gpu_ns += ns;
                 parts[i].bytes += t.bytes_per_item;
             }
+            out.by_pass.push((pass.name.clone(), charged));
         }
     }
     let mut costs: BTreeMap<&str, Vec<_>> = BTreeMap::new();

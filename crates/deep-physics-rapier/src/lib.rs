@@ -59,6 +59,7 @@ mod occurrences;
 mod pairs;
 pub mod planted;
 mod stall;
+mod thrust;
 pub use recorder::{Recorder, RingPlant, Saved};
 mod recorder;
 mod resolved;
@@ -166,6 +167,7 @@ pub struct Rapier {
     /// #522: each held grab, by body; and the planted restore's: the next step applies no
     /// warm-start impulse.
     grabs: BTreeMap<String, inputs::Grab>,
+    thrusts: BTreeMap<String, thrust::Thrust>,
     cold: bool,
     /// #524: its soft bodies' particles by name, the most particles its capacity holds, and the
     /// steps between its checkpoints.
@@ -635,6 +637,7 @@ impl Rapier {
             self.breaks.bytes(),
             self.character_bytes(),
             self.strength_bytes(),
+            self.thrust_bytes(),
             self.grab_bytes(),
         ]
         .concat()
@@ -1025,6 +1028,7 @@ impl Backend for Rapier {
         let watched = self.speeds_before_inputs(self.readings(), before_inputs);
         self.aim(targets, &turns);
         self.push(targets);
+        self.thrust();
         self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
         let mut belts = belt::hook(
@@ -1178,16 +1182,17 @@ impl Backend for Rapier {
         }
         self.bodies
             .iter()
-            .map(|(id, h)| {
+            .flat_map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let (p, q, v, w) = (rb.translation(), rb.rotation(), rb.linvel(), rb.angvel());
-                Canonical {
+                let body = Canonical {
                     id: id.clone(),
                     values: vec![
                         p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z,
                     ],
                     names: &FIELDS,
-                }
+                };
+                std::iter::once(body).chain(self.thrust_canonical(id, *h))
             })
             .chain(self.character_canonical())
             .chain(self.vehicles.canonical())

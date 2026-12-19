@@ -1,0 +1,13 @@
+{
+  "issue": 6010,
+  "criterion": "#6010.59d8518f",
+  "verdict": "looks_right",
+  "who": "Claude, under the owner's delegation (AGENTS.md: a taste criterion is delegated); the owner asked in the session to be shown the pictures and have them validated",
+  "when": "2026-12-18T12:09:12.154Z",
+  "screenshots": {
+    "join-prompt.png": "f2f69126bfdafe452d0955aa6af50e4d48beb6f160d0ef88ef3619b5200c8c84",
+    "join-refused.png": "0cde9b7adbaeb3a81bcb6803d77b899a3aedfaa2bbcc798089187c59c02cf2fb",
+    "four-copies.png": "12de104c5975a581154ebcd6c457099bb1c3e7e46fab310d40060dbb0127b5cc"
+  },
+  "note": "join-prompt: the app and the web player each draw the 16 walkers in their lanes and a Join prompt naming the host 127.0.0.1:56702. join-refused: both show the arena behind the refusal net.auth_failed, it holds no such token. four-copies: the app (player 8) and three web copies (players 5-7) show one world mid-match, players 1-4 walked to the far right and player 8 in the middle, each with the host-lag overlay at 27-33 ms. The web copies keep the relay Join caption, Joined, as relay matches do."
+}
