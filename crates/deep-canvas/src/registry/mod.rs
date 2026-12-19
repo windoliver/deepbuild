@@ -627,6 +627,7 @@ pub struct Registrar {
     pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
+    pub mark_vertices: Vec<(String, f64)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
     pub elements: Vec<(String, Elements)>,
     /// Its kinds expanded at check, by kind (`family.name`; #222).
@@ -1541,15 +1542,6 @@ impl Sealed {
             .flat_map(|m| m.shapes.elements.iter())
             .find(|(k, _)| k == full)
             .map(|(_, e)| *e)
-    }
-
-    /// The vertices an item of the kind `family.name` builds, from the first module that counts them.
-    pub fn vertices_for(&self, full: &str) -> Option<Vertices> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.vertices.iter())
-            .find(|(k, _)| k == full)
-            .map(|(_, v)| *v)
     }
 
     /// Whether any module registered a cost: the budget estimate then sums the whole document.

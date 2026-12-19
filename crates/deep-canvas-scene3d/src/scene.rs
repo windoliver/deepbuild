@@ -1993,7 +1993,7 @@ fn evaluate_one(
                         }
                         None => line(&items, id, params, look, (map, outlines.logic, t))?,
                     };
-                    let under = strokes(map, id, item, &mut l, look, seconds)?;
+                    let under = strokes(map, id, item, &mut l, look, seconds, ask.fills)?;
                     bounds.extend(crate::points::ends(&l));
                     layer.lines.extend(under);
                     layer.lines.push(l);
