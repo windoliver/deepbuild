@@ -1176,6 +1176,7 @@ impl Offscreen {
         );
         self.renderer
             .commit(Submission::OffscreenRead, encoder.finish());
+        deep_gpu::readback::submit_to_host(device, self.renderer.queue());
         let slice = buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         let _ = deep_gpu::wait::poll(device, "deep-shell surface read-back");

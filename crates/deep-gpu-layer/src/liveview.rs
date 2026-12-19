@@ -344,7 +344,7 @@ impl Timer {
         let count = 2 * self.n as u32;
         let wait = "liveview::read";
         let ticks = outside(|| match self.resolved_in_frame {
-            true => stamps.mapped(&device.device, count, wait),
+            true => stamps.mapped(&device.device, &device.queue, count, wait),
             false => stamps.read(&device.device, &device.queue, count, wait),
         });
         let Some(ticks) = ticks else {

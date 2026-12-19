@@ -811,7 +811,7 @@ struct Out {
             let d = &self.device;
             let wait = "efficiency::pass_time";
             let ticks = if self.in_pass_encoder {
-                let t = stamps.mapped(&d.device, 2, wait)?;
+                let t = stamps.mapped(&d.device, &d.queue, 2, wait)?;
                 t[1].saturating_sub(t[0])
             } else {
                 let [begin, end] = stamps.spans(&d.device, &d.queue, 1, wait)?[0]?;

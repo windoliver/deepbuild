@@ -836,7 +836,11 @@ impl Gpu3 {
             },
             out.size(),
         );
-        self.device.queue.submit([encoder.finish()]);
+        self.device.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&self.device.device)),
+        );
         let (tx, rx) = std::sync::mpsc::channel();
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);

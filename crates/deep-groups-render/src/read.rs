@@ -62,7 +62,11 @@ pub fn read_texture(device: &Device, tex: &wgpu::Texture, level: u32) -> ([u32; 
             depth_or_array_layers: depth,
         },
     );
-    device.queue.submit([enc.finish()]);
+    device.queue.submit(
+        [enc.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device.device)),
+    );
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "read::read_texture");
     let bytes = back
@@ -139,7 +143,11 @@ pub fn read_bytes(device: &Device, tex: &wgpu::Texture) -> Vec<u8> {
             depth_or_array_layers: 1,
         },
     );
-    device.queue.submit([enc.finish()]);
+    device.queue.submit(
+        [enc.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device.device)),
+    );
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "read::read_bytes");
     let bytes = back
