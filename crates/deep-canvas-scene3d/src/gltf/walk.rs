@@ -14,6 +14,7 @@ pub(super) fn import_from(
     sha: &str,
     roots: &Value,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    keep_lines: bool,
 ) -> Result<Imported, Fault> {
     let list = |k: &str| {
         doc.get(k)
@@ -258,7 +259,9 @@ pub(super) fn import_from(
             .enumerate()
         {
             if let Some(input) = topology::left_out(prim)? {
-                left_out.insert((mesh_i, p, input));
+                if !(keep_lines && input == "mode/lines") {
+                    left_out.insert((mesh_i, p, input));
+                }
                 continue;
             }
             topology::read_by_import(doc, prim, &format!("{mesh_i}/{p}"))?;

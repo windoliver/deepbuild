@@ -3,6 +3,12 @@
   "criterion": "#687.b78765b2",
   "verdict": "looks_wrong",
   "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (the owner asked it to make the taste call for them, December 5, 2026); not the owner's own call",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  },
   "when": "2026-12-05T20:40:00Z",
   "screenshots": {
     "contact-sheet.png": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387"
