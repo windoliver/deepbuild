@@ -67,6 +67,7 @@ struct Window {
     fuel: BTreeMap<String, Vec<f64>>,
     cpu: Vec<f64>,
     gpu: Vec<f64>,
+    spans: Vec<Value>,
 }
 
 impl Hub<'_> {
@@ -97,13 +98,6 @@ impl Hub<'_> {
                 "frame_cost reads a track by its hash in a later part".into(),
             );
         };
-        if read["trace"] == true {
-            return said(
-                &mut out,
-                "BLOCKED",
-                "frame_cost's trace comes in a later part".into(),
-            );
-        }
         let track = self.played_track(doc_id);
         let against = match read["against"].as_u64() {
             None => None,
@@ -173,6 +167,16 @@ impl Hub<'_> {
         if let Some(after) = &after {
             out["against"] = json!(compared(&window, after));
         }
+        if read["trace"] == true {
+            let trace = json!({"traceEvents": window.spans, "displayTimeUnit": "ms",
+                               "otherData": {"machine": out["machine"], "profile": out["profile"], "rev": rev}});
+            match crate::evidence::put(&self.scenario.evidence, trace.to_string().as_bytes()) {
+                Ok(sha) => out["trace"] = json!(sha),
+                Err(e) => {
+                    return said(&mut out, "BLOCKED", format!("the trace wasn't stored: {e}"))
+                }
+            }
+        }
         out
     }
 
@@ -205,12 +209,14 @@ impl Hub<'_> {
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
         let mut w = Window::default();
+        let window_began = Instant::now();
         for k in 0..window as i64 {
             let at = t + k * step;
             let frame_began = Instant::now();
             let mut cpu: BTreeMap<(&'static str, String), f64> = BTreeMap::new();
+            let mut steps = Vec::new();
             if let Some((piece, world, _)) = &mut logic {
-                stepped(piece, world, at, &mut cpu, &mut w.fuel)?;
+                stepped(piece, world, at, &mut cpu, &mut w.fuel, &mut steps)?;
             }
             let began = Instant::now();
             let posed = crate::film::posed(doc, at).unwrap_or_else(|| doc.clone());
@@ -220,7 +226,16 @@ impl Hub<'_> {
                 format!("the frame at {at} wasn't evaluated: {} {}", u.code, u.path)
             })?;
             cpu.insert(("module", "scene3d".into()), ms_since(began));
-            w.cpu.push(ms_since(frame_began));
+            let cpu_ms = ms_since(frame_began);
+            w.cpu.push(cpu_ms);
+            let ts = frame_began.duration_since(window_began).as_secs_f64() * 1e6;
+            w.spans
+                .push(span(&format!("frame {at}"), "frame", ts, cpu_ms, 1));
+            let mut step_at = ts;
+            for (id, ms) in steps {
+                w.spans.push(span(&id, "step", step_at, ms, 1));
+                step_at += ms * 1e3;
+            }
             for (row, ms) in cpu {
                 w.cpu_rows.entry(row).or_default().push(ms);
             }
@@ -230,6 +245,11 @@ impl Hub<'_> {
                 .filter(|ms| !ms.is_empty())
                 .ok_or("the GPU gave no pass timings")?;
             w.gpu.push(ms.values().sum());
+            let mut pass_at = ts + cpu_ms * 1e3;
+            for (pass, v) in &ms {
+                w.spans.push(span(pass, "pass", pass_at, *v, 2));
+                pass_at += v * 1e3;
+            }
             for (pass, v) in ms {
                 w.passes.entry(pass).or_default().push(v);
             }
@@ -249,12 +269,17 @@ fn ms_since(began: Instant) -> f64 {
     began.elapsed().as_secs_f64() * 1e3
 }
 
+fn span(name: &str, cat: &str, ts: f64, ms: f64, tid: u32) -> Value {
+    json!({"name": name, "cat": cat, "ph": "X", "ts": ts, "dur": ms * 1e3, "pid": 1, "tid": tid})
+}
+
 fn stepped(
     piece: &Piece,
     world: &mut World,
     at: i64,
     cpu: &mut BTreeMap<(&'static str, String), f64>,
     fuel: &mut BTreeMap<String, Vec<f64>>,
+    steps: &mut Vec<(String, f64)>,
 ) -> Result<(), String> {
     let mut rec = Record::default();
     rec.ns = Some(Vec::new());
@@ -267,13 +292,14 @@ fn stepped(
     for item in &piece.items {
         cpu.insert(("logic", item.id.clone()), 0.0);
     }
-    let mut steps = 0.0;
+    let mut all_steps = 0.0;
     for (i, ns) in rec.ns.take().unwrap_or_default() {
         let ms = ns as f64 / 1e6;
-        steps += ms;
+        all_steps += ms;
+        steps.push((piece.items[i].id.clone(), ms));
         *cpu.entry(("logic", piece.items[i].id.clone())).or_default() += ms;
     }
-    cpu.insert(("module", "logic".into()), (all - steps).max(0.0));
+    cpu.insert(("module", "logic".into()), (all - all_steps).max(0.0));
     for (i, item) in piece.items.iter().enumerate() {
         let used = rec
             .fuel
@@ -297,7 +323,7 @@ fn cpu_rows(w: &Window, e: &deep_canvas::cost::Estimate) -> Vec<(f64, Option<f64
     w.cpu_rows
         .iter()
         .map(|((kind, id), times)| {
-            let cpu_ms = median(times);
+            let cpu_ms = mean(times);
             let saves = match *kind {
                 "logic" => e.items.iter().find(|i| &i.id == id).map(|i| i.cpu_ns / 1e6),
                 _ => module_saves(id),
@@ -330,7 +356,7 @@ fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<V
         .passes
         .iter()
         .map(|(pass, times)| {
-            let gpu_ms = median(times);
+            let gpu_ms = mean(times);
             let items = charged.get(pass.as_str()).map(Vec::as_slice).unwrap_or_default();
             let saves = own.get(pass.as_str()).map(|ns| (ns + items.iter().map(|(_, n)| n).sum::<f64>()) / 1e6);
             let row = json!({"kind": "pass", "id": pass, "gpu_ms": round(gpu_ms), "share": round(share(gpu_ms)),
@@ -405,6 +431,10 @@ fn compared(before: &Window, after: &Window) -> Vec<Value> {
 
 fn percentiles(v: &[f64]) -> Value {
     json!({"p50": round(quantile(v, 0.5)), "p95": round(quantile(v, 0.95))})
+}
+
+fn mean(v: &[f64]) -> f64 {
+    v.iter().sum::<f64>() / v.len().max(1) as f64
 }
 
 fn median(v: &[f64]) -> f64 {
