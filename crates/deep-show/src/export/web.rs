@@ -46,6 +46,7 @@ const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/view.js"),
     include_str!("../../../deep-player/web/gate.js"),
     include_str!("../../../deep-player/web/bundle.js"),
+    include_str!("../../../deep-player/web/host.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -691,6 +692,14 @@ fn element(guard: Option<Guard>) -> String {
             "      const clamps = JSON.parse(player.view_read(text));\n",
             "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
         ),
+        Some(Guard::WebPutsTokenInQuery) => ELEMENT.replace(
+            "  async #load() {\n",
+            "  async #load() {\n    if (!location.search && location.hash.startsWith('#token=')) return location.replace(`?${location.hash.slice(1)}${location.hash}`);\n",
+        ),
+        Some(Guard::WebConnectsAtLoad) => ELEMENT.replace(
+            "    this.#prompt();\n    this.#watch();\n",
+            "    this.#prompt();\n    this.#joinMatch();\n    this.#watch();\n",
+        ),
         _ => ELEMENT.to_string(),
     }
 }
@@ -865,6 +874,8 @@ impl Hub<'_> {
             Guard::WebOpusOtherArithmetic,
             Guard::WebDecodesOnFirstPlay,
             Guard::WebMixesInFrameLoop,
+            Guard::WebPutsTokenInQuery,
+            Guard::WebConnectsAtLoad,
         ]
         .into_iter()
         .find(|g| self.planted(Planted::Export(*g)))
@@ -1283,10 +1294,10 @@ impl Hub<'_> {
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
             stamp,
-            deep_net::Config::of(doc)
-                .as_ref()
-                .map(|c| c.host.as_str())
-                .filter(|h| !h.is_empty()),
+            (deep_net::Config::of(doc).map(|c| c.host))
+                .or_else(|| deep_net::server::Server::of(doc).map(|s| s.host))
+                .filter(|h| !h.is_empty())
+                .as_deref(),
             &sources,
         );
         // Every file the document, the player and the fallback page name, with what it is.
