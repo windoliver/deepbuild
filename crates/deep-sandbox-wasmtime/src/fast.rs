@@ -223,7 +223,10 @@ impl Fast {
 
     pub(crate) fn memory_mut(&mut self, name: &str) -> Option<&mut [u8]> {
         if self.st().handed.is_none() {
-            let before = self.memory("memory").map(<[u8]>::to_vec).unwrap_or_default();
+            let before = self
+                .memory("memory")
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default();
             self.st().handed = Some(before);
         }
         let instance = self.instance;
@@ -386,7 +389,11 @@ mod tests {
         assert!(runner.call(&step).unwrap().trap.is_none());
         runner.memory_mut("memory").unwrap()[8192..8196].copy_from_slice(&9i32.to_le_bytes());
         assert!(runner.call(&step).unwrap().trap.is_none());
-        let trap = runner.call(&step).unwrap().trap.expect("the third call traps");
+        let trap = runner
+            .call(&step)
+            .unwrap()
+            .trap
+            .expect("the third call traps");
         (trap.function, trap.offset)
     }
 
