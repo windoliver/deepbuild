@@ -24,6 +24,7 @@ use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
+use crate::skinning::{props, Around};
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
 use crate::{icons::Units, light, look::Look3, memo::Memo, slots::place, trail::frame_interval};
 
@@ -882,9 +883,10 @@ fn world(items: &Items<'_>, id: &str) -> Affine3 {
     world_moved(items, id, None)
 }
 
-/// [`world`], with the item's own position `pos` in place of its own where one is given (#226: a
-/// point a module's deform placed).
 pub(crate) fn world_moved(items: &Items<'_>, id: &str, pos: Option<Vec3>) -> Affine3 {
+    if let Some(m) = items.held.get(id) {
+        return *m;
+    }
     let Some((item, mut m)) = items.placed(id) else {
         return [
             [1.0, 0.0, 0.0, 0.0],
@@ -895,7 +897,6 @@ pub(crate) fn world_moved(items: &Items<'_>, id: &str, pos: Option<Vec3>) -> Aff
     if let (Some(p), Some((own, _, _))) = (pos, items.at_of(id)) {
         (0..3).for_each(|r| m[r][3] += p[r] - own[r]);
     }
-    // The parents passed, after `id` itself.
     let mut seen: Vec<&str> = Vec::new();
     let mut at = item.get("parent").and_then(Value::as_str);
     while let Some(p) = at {
@@ -1403,8 +1404,6 @@ fn evaluate_one(
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
-    // #2013: a frame draws each rested item where its rest puts it; the check reports a rest
-    // that finds no support.
     rest(
         lowered_doc,
         program,
@@ -1413,6 +1412,8 @@ fn evaluate_one(
         Rests::All,
         &mut Vec::new(),
     );
+    let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
+    items.held = props::drawn(assets, &Around::new(map, &near, outlines), (program, t));
     let items = items;
     let mut volumes = BTreeMap::new();
     let own = map
@@ -1429,7 +1430,6 @@ fn evaluate_one(
         (None, _) => return refused("out_of_range", "size"),
     };
 
-    // Layers in their order; an item with no layer draws in one of its own, first.
     let mut layer_order: Vec<(&str, &str)> = map
         .get("layers")
         .and_then(Value::as_object)
@@ -1654,8 +1654,6 @@ fn evaluate_one(
                     chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
-                // A glTF file's whole scene (#423): each node at its world transform in the file,
-                // drawn with the materials the file declares.
                 "mesh.asset@1"
                     if params.pointer("/node/scene").is_some()
                         || (item.get("material").is_none()
@@ -1666,10 +1664,10 @@ fn evaluate_one(
                         ) =>
                 {
                     let (read, model) = (assets.expect("matched above"), world(&items, id));
-                    let (lists, timed) =
-                        ((&items, map.get("assets")), (program, t, outlines.clock_ms));
+                    let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
+                    let lists = (&items, &Around::new(map, &near, outlines));
                     let (solids, file_lights, drawn_as, pose) =
-                        asset_scene(read, (id, params, item), lists, &model, look, timed)?;
+                        asset_scene(read, (id, params, item), lists, &model, look, (program, t))?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {

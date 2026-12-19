@@ -489,8 +489,8 @@ pub enum Planted {
     CheckerFitsSurface,
     /// #427: deviation measures only from the reference to the item's surface.
     DeviationOneWay,
-    /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
+    SkeletonDrawsBindPose,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
     RenderBackKeepsFirstRanks,

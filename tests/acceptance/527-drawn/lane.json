@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test builds deep-gpu through scripts/lease and draws on the machine's Metal device", "slow": ["drawn-along.test.ts"] }
