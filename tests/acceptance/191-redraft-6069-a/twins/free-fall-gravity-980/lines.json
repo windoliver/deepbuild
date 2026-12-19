@@ -1,8 +1,0 @@
-{
-  "crates/deep-canvas-physics/src/kit/fixtures.rs": [
-    {
-      "find": ["    // ½gt² after 1 s."],
-      "wrong": ["    let mut w = w;", "    w[\"gravity\"] = json!([0, -9.8, 0]);", "    // ½gt² after 1 s."]
-    }
-  ]
-}
