@@ -1009,7 +1009,12 @@ async function run({ cli, home, cycles, killed, mix }) {
       }
     };
     const retried = (session, call) => opened(session, 'resume', async () => {
-      const mcp = await within(connect(socket, { hello: 'mcp', parent, cwd: work }), `the retry of ${call.request}: the MCP hello`);
+      const hello = () => within(connect(socket, { hello: 'mcp', parent, cwd: work }), `the retry of ${call.request}: the MCP hello`);
+      let mcp = await hello();
+      for (let tries = 1; mcp.role === 'mcp' && tries < 3; tries++) {
+        mcp.close();
+        mcp = await hello();
+      }
       try {
         if (mcp.role !== `mcp:${session}`) return { now: null, why: `its MCP connection bound to ${mcp.role}` };
         const reply = await within(mcp.call('mcp.call', { tool: 'call_action', arguments: call }), `the retry of ${call.request}`);
