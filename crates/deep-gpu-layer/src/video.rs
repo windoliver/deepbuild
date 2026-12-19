@@ -253,7 +253,11 @@ fn read_words(device: &deep_gpu::device::Device, buffer: &wgpu::Buffer, n: u64) 
     });
     let mut enc = d.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buffer, 0, &back, 0, n * 4);
-    device.queue.submit([enc.finish()]);
+    device.queue.submit(
+        [enc.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device.device)),
+    );
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "video::read_words");
     let words = (back.slice(..).get_mapped_range())

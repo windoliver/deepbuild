@@ -159,7 +159,11 @@ impl Closed {
         let mut enc = d.create_command_encoder(&Default::default());
         self.dispatch(&mut enc, &group, count, None);
         enc.copy_buffer_to_buffer(&out, 0, &back, 0, size);
-        device.queue.submit([enc.finish()]);
+        device.queue.submit(
+            [enc.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&device.device)),
+        );
         let (tx, rx) = mpsc::channel();
         back.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);

@@ -545,7 +545,11 @@ impl Gpu {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit([encoder.finish()]);
+        self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(deep_gpu::readback::to_host(&self.device)),
+        );
         let (tx, mapped) = std::sync::mpsc::channel();
         staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r.is_ok());

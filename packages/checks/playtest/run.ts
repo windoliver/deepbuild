@@ -22,8 +22,16 @@ import { onReferenceMac, soakFailure, windowsOf } from './soak.ts';
 import { unplayable } from './subject.ts';
 import type { Bot, Outcome, Play, PlayAnswer, PlayRun, PlaytestInput, Span } from './types.ts';
 
-/** Runs played at once: a playtest's replicas are leased two at a time. */
+/** Runs played at once without a replica lease to ask: two at a time. */
 const AT_ONCE = 2;
+
+type Replicas = (want: number) => Promise<unknown>;
+async function grantOf(replicas: Replicas, want: number): Promise<{ at_once: number; why: string }> {
+  const got = (await replicas(want).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }))) as { at_once?: unknown; why?: unknown } | null | undefined;
+  const n = got?.at_once;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) return { at_once: AT_ONCE, why: `the replica lease gave no count (${JSON.stringify(got).slice(0, 200)}): ${AT_ONCE} at a time` };
+  return { at_once: n, why: String(got?.why ?? 'the replica lease gave no reason') };
+}
 
 /** Run i's seed: hash(the check's seed, i), the first 8 bytes of SHA-256(seed as u64 LE, i as u32 LE) big-endian, shifted right 11 bits to stay a JSON-safe integer. */
 export function runSeed(seed: number, i: number): number {
@@ -64,7 +72,7 @@ function holdRefusal(name: string, hold: Span | undefined, span: Span, step?: nu
   return longer ? `the goal ${name}'s hold of ${shown} is longer than the span of ${JSON.stringify(span)}` : undefined;
 }
 
-export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask, ruleSteps?: (play: PlayAnswer, goals: Judged[]) => number[], heldOutSeed?: number): Promise<CheckResult & { runs: RunShown[]; held_out?: HeldOutShown[]; roamer?: Finding[] }> {
+export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask, ruleSteps?: (play: PlayAnswer, goals: Judged[]) => number[], heldOutSeed?: number, replicas?: Replicas): Promise<CheckResult & { runs: RunShown[]; held_out?: HeldOutShown[]; roamer?: Finding[]; at_once?: number; at_once_why?: string }> {
   const { subject } = input;
   const unplayed = subject && unplayable(subject);
   if (unplayed) return { ...ended([failure('subject', unplayed, unplayed.startsWith('playtest.not_live'))]), runs: [] };
@@ -213,15 +221,17 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   }
   const longHold = (input.goals ?? []).map((g) => holdRefusal(g.name, g.hold, span, step)).find((why) => why);
   if (longHold && !refused) return { ...ended([failure('goals', `refused before any run: ${longHold}`, false)]), runs: [] };
-  if (!refused) await Promise.all(Array.from({ length: AT_ONCE }, next));
+  const granted = refused ? undefined : replicas ? await grantOf(replicas, jobs.length) : { at_once: AT_ONCE, why: `no replica lease to ask: ${AT_ONCE} at a time` };
+  const together = { at_once: granted?.at_once ?? 0, at_once_why: granted?.why ?? 'refused before any run' };
+  if (!refused) await Promise.all(Array.from({ length: together.at_once }, next));
   for (let look = 0, played = runs; look < LOOKS_AFTER_FIRST && !refused; look++, played *= 2) {
     jobs.push(...input.bots.flatMap((bot, b) => (undecided(bot, countedOf(ran, b)) ? jobsOf(b, played, played * 2) : [])));
     if (!jobs.length) break;
-    await Promise.all(Array.from({ length: AT_ONCE }, next));
+    await Promise.all(Array.from({ length: together.at_once }, next));
   }
   if (heldOut?.length && !refused) {
     jobs.push(...heldOutJobs());
-    await Promise.all(Array.from({ length: AT_ONCE }, next));
+    await Promise.all(Array.from({ length: together.at_once }, next));
   }
   const order = (r: Ran): number[] => r.test.split(' ').filter((w) => /^\d+$/.test(w)).map(Number);
   ran.sort((a, b) => Number(a.heldOut) - Number(b.heldOut) || order(a)[0]! - order(b)[0]! || order(a)[1]! - order(b)[1]!);
@@ -274,7 +284,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
     ...(heldOut ? { held_out: ran.filter((r) => r.heldOut).map((r): HeldOutShown => ({ bot: r.bot, ...shownOf(r) })) } : {}),
   };
   // A refused bot ends the check before any run: nothing was played to reach or miss a goal.
-  if (refused) return { outcome: 'failed', testsRun: ran.length, failures: [refused, ...failures], evidence, read: [], mask: null, ...shown };
+  if (refused) return { outcome: 'failed', testsRun: ran.length, failures: [refused, ...failures], evidence, read: [], mask: null, ...shown, ...together };
   // The soak: one long run of its bot, read every `every` steps against the brief's limits.
   if (input.soak) failures.push(...(await soaked(input, common, play)));
   // Goals, bands and expectations rest on counted runs: never a model bot's.
@@ -304,7 +314,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   }
   const outcome = failures.length ? (failures.every((f) => !f.assertion) ? 'ran_nothing' : 'failed') : unread.length ? 'uncounted' : 'passed';
   const roamer = input.bots.some((b) => 'roamer' in b) ? ran.flatMap((r) => r.roamed?.findings ?? []) : undefined;
-  return { outcome, testsRun: ran.length, failures: [...failures, ...unread], evidence, read: [], mask: null, ...shown, ...(roamer ? { roamer } : {}) };
+  return { outcome, testsRun: ran.length, failures: [...failures, ...unread], evidence, read: [], mask: null, ...shown, ...together, ...(roamer ? { roamer } : {}) };
 }
 
 /** The soak's failures: its run refused, or playtest.soak at the first window over a limit. */

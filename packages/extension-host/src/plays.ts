@@ -1,7 +1,8 @@
 // The plays a running check's `deep.canvas.play` may make (Check input: extension reads, #184): what its input gives,
 // the plays it made, (#832) what a catalog.dominance check's pairs take and what a pass of it must have played, and
 // (#1047) where each play started, so a pass whose run started anywhere but where its input gives is refused.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { leaseInTurn, replicaLease, type LeaseKind, type LeaseTable } from '@deepbuild/leases';
 import type { CheckResult } from '@deepbuild/conformance';
 import { isPlain } from './host-shared.js';
 
@@ -20,8 +21,12 @@ export class Plays<E> {
   private readonly runs = new Map<string, PlayingRun<E> & { ended: () => void }>();
   private last: Promise<void> = Promise.resolve();
 
-  async begin(scope: string, run: PlayingRun<E>): Promise<void> {
+  async begin(scope: string, run: PlayingRun<E>, leased: boolean): Promise<void> {
     if (!run.input) return;
+    if (leased) {
+      this.runs.set(scope, { ...run, ended: () => undefined });
+      return;
+    }
     const before = this.last;
     let ended = (): void => undefined;
     this.last = new Promise((done) => { ended = done; });
@@ -177,4 +182,37 @@ export function unplayed(running: Running | undefined, result: CheckResult): str
   }
   if (result.testsRun !== counted) lacks.push(`counting its ${counted} runs: it counted ${result.testsRun}`);
   return lacks;
+}
+
+type Replica = (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
+export function replicaOf(replica: Replica | undefined): Replica {
+  if (!replica) throw Error('deep.canvas: this hub has no replica');
+  return replica;
+}
+const poolOf = (kinds: readonly LeaseKind[], name: string): number => Number(/^pool\((\d+)\)$/.exec(kinds.find((k) => k.name === name)?.match ?? '')?.[1]);
+
+export const replicaPool = async (table: LeaseTable | undefined): Promise<number> => poolOf(table ? await table.kinds() : [], 'replica');
+
+export async function replicasFor(table: LeaseTable | undefined, running: unknown, want: unknown): Promise<{ at_once: number; why: string }> {
+  if (!running) throw Error('deep.canvas.replicas: only a running check asks for replicas');
+  if (!Number.isSafeInteger(want) || (want as number) < 1) throw Error(`deep.canvas.replicas takes the count of runs to play, at least 1, not ${String(want)}`);
+  const declared = await replicaPool(table);
+  const n = declared >= 1 ? declared : replicaLease().cap;
+  return { at_once: Math.min(want as number, n), why: `the replica lease allows ${n} at once on this machine, the lesser of its performance cores less two and its free memory over 500 MB, never under one; checks running at once take turns for them` };
+}
+
+export async function inTurn<T>(table: LeaseTable | undefined, holder: string, frames: unknown, oneHolder: boolean, wanted: () => boolean, play: (lease?: string) => Promise<T>): Promise<T> {
+  const kinds = table ? await table.kinds() : [];
+  if (!table || !(poolOf(kinds, 'replica') >= 1)) return play();
+  const gpu = Array.isArray(frames) && frames.length > 0 && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', false, wanted) : undefined;
+  try {
+    const lease = await leaseInTurn(table, { holder }, { host: 'local', kind: 'replica', key: `play:${randomUUID()}` }, 'exclusive', oneHolder, wanted);
+    try {
+      return await play(lease);
+    } finally {
+      await table.release(lease, []);
+    }
+  } finally {
+    if (gpu) await table.release(gpu, []);
+  }
 }

@@ -273,7 +273,11 @@ impl PixelHash {
         if let Some(back) = &copy_back {
             encoder.copy_buffer_to_buffer(&copy, 0, back, 0, copied);
         }
-        let sent = queue.submit([encoder.finish()]);
+        let sent = queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(crate::readback::to_host(device)),
+        );
         for b in std::iter::once(&sums_back).chain(copy_back.as_ref()) {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         }
