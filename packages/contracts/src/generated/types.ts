@@ -16633,6 +16633,49 @@ export interface StartApprovalV2 {
   evidence?: Array<string>;
 }
 
+/** start.approval@3 */
+export interface StartApprovalV3 {
+  v: 3;
+  id: string;
+  kind: "start.approval";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    repo: string;
+    issues: Array<number>;
+    rule: {
+      words: string;
+      labels: Array<string>;
+      milestone: string | null;
+      epic: number | null;
+      roles: Array<"OWNER" | "MEMBER" | "COLLABORATOR">;
+    } | null;
+    agents: Array<string>;
+    homes: { [key: string]: string };
+    modes: { [key: string]: string };
+    at_once: number;
+    plan_share: number;
+    until: number | null;
+    check_wait_ms: number;
+    hosts: Array<string>;
+    sandbox: { [key: string]: {
+      sandboxed: boolean;
+      walls: {
+        writes: boolean;
+        credentials: boolean;
+        network: boolean;
+      };
+    } };
+  };
+  evidence?: Array<string>;
+}
+
 /** start.paused@1 */
 export interface StartPaused {
   v: 1;

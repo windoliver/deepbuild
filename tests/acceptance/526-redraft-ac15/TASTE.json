@@ -1,0 +1,21 @@
+{
+  "issue": 526,
+  "criterion": "#526.f9e932b6",
+  "verdict": "looks_right",
+  "who": "The #526 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-17T23:30:57Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": "the #526 session"
+    }
+  },
+  "screenshots": {
+    "person-heel-strike.png": "425ef1215cbdee5c0ef978730e819c6cba6f09b87b71267d6c6a59d3ab28352e",
+    "person-mid-stance.png": "9141b596719c7130fa7624b644aded226393a2e4fcf70f8ecf61ee8cd74d5d21",
+    "person-toe-off.png": "0f20cdbffd47b6e7c7e14bd55038fdd5be97df801ebe4536bec9ffa709b5c01b",
+    "person-mid-swing.png": "74067234d012cff6460139c5e09f97fa8f3cb85f9af4bd7c076dbbc274f3d4b0",
+    "person-walk.apng": "be69623f7137729352082d9f74f75570c910ccde320e09f3f3236794e475a824"
+  },
+  "note": "Third figure. The owner called the first two weird (\"why the human walk is so weird...\", then \"still wierd... pelaese deep rearch web and make the ifx\"), and the session withdrew both of its earlier calls. This one was read on the four stills at full size, every third frame of the recording through two strides, every eleventh over the whole crossing, and full-resolution crops at mid stance and toe-off. Gait: the heel lands with the knee nearly straight, the foot lies flat, the heel rises and the toes bend before push-off, and the knee folds as the leg swings through. Each arm swings with the opposite leg, about as far back as forward, with the elbow bending a little as the arm comes forward and the hand in line with the forearm. The planted shoe holds its place on the floor joints. The head rides level with a small bob, and the person enters from the left and leaves to the right at a steady pace. Rendering: no gaps or spikes at the shoulders, elbows, hips, knees or ankles; the shadows take each frame's pose and stay at the feet; the shoes sit on the floor. Before this call a reviewer who knew nothing of the work watched the blind job's own drawing frame by frame and judged that an ordinary viewer would not call the walk weird. Its one complaint visible at normal speed, arms reaching further forward than back with a drooping hand, was fixed before these pictures were drawn. Flaws seen and accepted: the face, hair and shoes are simple, the sweater's folds don't move, and every stride is the same."
+}

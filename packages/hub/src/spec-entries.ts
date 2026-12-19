@@ -14,11 +14,18 @@ export function checksIn(spec: unknown): ReturnType<McpOperationsPort['checksOf'
     return [[name, { run: c.run, ...written, ...(typeof c.type === 'string' ? { type: c.type } : {}), ...(typeof c.host === 'string' ? { host: c.host, ...(c.changes !== undefined ? { changes: c.changes } : {}) } : {}) }] as const];
   }));
 }
+export interface Counts { deadline?: unknown; runs?: unknown; accept?: unknown }
+export const isPlaytest = (spec: CheckSpec | undefined): spec is CheckSpec & Counts => spec?.kind === 'playtest';
 export function kindChecksIn(spec: unknown): Map<string, CheckSpec> {
   const checks = isObj(spec) && isObj(spec.checks) ? spec.checks : {};
-  return new Map(Object.entries(checks).flatMap(([name, c]) => (isObj(c) && c.run === undefined && (c.kind === 'machine' || c.kind === 'setting')
-    ? [[name, { ...c, kind: c.kind, runner: 'ssh', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const] : [])));
+  return new Map(Object.entries(checks).flatMap(([name, c]) => {
+    if (!isObj(c) || c.run !== undefined) return [];
+    if (c.kind === 'machine' || c.kind === 'setting' || c.kind === 'relay') return [[name, { ...c, kind: c.kind, runner: 'ssh', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const];
+    if (c.kind === 'playtest' && isObj(c.play)) return [[name, { ...c, kind: c.kind, runner: 'deep.canvas.play', inputs: [], depth: 'integration', oracle: 'code', contract: null } as CheckSpec] as const];
+    return [];
+  }));
 }
+export const kindCommand = (name: string, spec: CheckSpec): string => (spec.kind === 'playtest' ? `playtest ${name}` : `${spec.kind} check ${name} on ${String((spec as { host?: unknown }).host)}`);
 /** The document checks a spec names (#1723). */
 export function docChecksIn(spec: unknown): Map<string, DocCheck> {
   const checks = isObj(spec) && isObj(spec.checks) ? spec.checks : {};

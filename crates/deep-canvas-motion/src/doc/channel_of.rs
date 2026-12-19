@@ -294,6 +294,11 @@ pub(crate) fn channel_of(
         }
         Some(_) => return refuse("bad_doc", format!("{path}/range")),
     };
+    let add = match c.get("blend").and_then(Value::as_str) {
+        None | Some("add") => true,
+        Some("replace") => false,
+        Some(_) => return refuse("bad_doc", format!("{path}/blend")),
+    };
     if c.get("mode").and_then(Value::as_str) == Some("follow") {
         if in_clip || ty != ValueType::F32 {
             return refuse("bad_doc", format!("{path}/mode"));
@@ -312,6 +317,7 @@ pub(crate) fn channel_of(
             glide: None,
             path: None,
             named: None,
+            add,
         });
     }
     let mut keys = Vec::new();
@@ -560,6 +566,7 @@ pub(crate) fn channel_of(
         follow: None,
         range,
         named,
+        add,
         glide: glides.then(|| {
             glide.sort_by_key(|k| k.t);
             let keys = glide
@@ -807,12 +814,27 @@ pub fn read_with(
                 &mut labels,
             )?);
         }
+        let asset = match c.get("from_asset") {
+            None => None,
+            Some(f) => match (
+                f.get("asset").and_then(Value::as_str),
+                f.get("animation").and_then(Value::as_str),
+            ) {
+                (Some(a), Some(n)) => Some((a.to_string(), n.to_string())),
+                _ => return refuse("bad_doc", format!("{path}/from_asset")),
+            },
+        };
+        let sha = asset.as_ref().and_then(|(a, _)| {
+            let sha = doc.get("assets")?.get(a)?.get("sha256")?.as_str()?;
+            Some(sha.to_string())
+        });
         let last = list
             .iter()
             .filter_map(|c| c.curve.keys.last().map(|k| k.t))
             .max()
             .unwrap_or(0);
         let span = match c.get("span") {
+            None if asset.is_some() => UNREAD_ASSET_SPAN,
             None => last,
             Some(Value::String(s)) if s == "auto" => last,
             v => time_of(v, &ctx, &format!("{path}/span"))?,
@@ -824,6 +846,8 @@ pub fn read_with(
             id: id.clone(),
             span,
             channels: list,
+            asset,
+            sha,
         });
     }
     let mut raw = Vec::new();

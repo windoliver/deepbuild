@@ -2,7 +2,7 @@ use serde_json::{json, Map, Value};
 
 use super::{column_of, dashed, role, Column, Scale, LABEL_SIZE};
 use crate::path;
-use crate::scene::{object_or_empty, Align, Fill, Geometry, Mark, Palette, Refused, TextSpec};
+use crate::scene::{object_or_empty, Fill, Geometry, Mark, Palette, Refused, TextSpec};
 
 const SWATCH: f64 = 16.0;
 const GAP: f64 = 6.0;
@@ -16,7 +16,7 @@ pub fn ordinal(
     pos: [f64; 2],
 ) -> Result<Vec<Mark>, Refused> {
     let ordinal = item.get("params").and_then(|p| p.get("type")) == Some(&json!("ordinal"));
-    if !ordinal {
+    if !ordinal || pos == [0.0; 2] && super::geo::only_maps_read(id, items) {
         return Ok(Vec::new());
     }
     let mut drawn: Vec<(String, &str, &Map<String, Value>)> = Vec::new();
@@ -112,25 +112,7 @@ pub fn ordinal(
         let width = 0.6 * LABEL_SIZE * category.chars().count() as f64 + 4.0;
         marks.push(Mark::Text {
             item: format!("{id}#legend{k}"),
-            spec: TextSpec {
-                text: category.clone(),
-                font: "body".into(),
-                family: Some(deep_text::Role::Body.family()),
-                fallback: Vec::new(),
-                lang: None,
-                size: LABEL_SIZE,
-                weight: 400,
-                width: None,
-                max_lines: None,
-                mask: false,
-                align: Align::Start,
-                bound: false,
-                spans: Vec::new(),
-                gap: 0.0,
-                indent: 0.0,
-                flow: deep_text::Flow::Horizontal,
-                line_height: None,
-            },
+            spec: TextSpec::label(category.clone(), LABEL_SIZE),
             origin: [x, mid - line / 2.0],
             role: None,
             color: ink,

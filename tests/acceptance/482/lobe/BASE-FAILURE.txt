@@ -1,0 +1,30 @@
+The base run of tests/acceptance/482/lobe at 2500bfa8d8: NOT RUN, INCONCLUSIVE (no test grant within 60 minutes)
+
+Build, under the lease (no lease without a built CLI; it ran under the throttle's grant), exit 0:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-gpu
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs under the throttle's grant with no lease
+  Finished `dev` profile [unoptimized] target(s) in 27m 58s
+
+The run, once:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/482/lobe --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No test ran, so no test is shown failing on the base. Each one's expected failure there, unproven:
+  AC1 #482.6fb7a4b2, 64 pairs: the base has no hair field, so the card draws by the base lobes (or the document is refused);
+    channels far from the reference, most pairs lit from behind the card reading 0.
+  AC1 #482.6fb7a4b2, furnace and highlight: the furnace may pass on the base (#422); the sweep's brightest card sits at the
+    mirror direction, an offset near 0° against 4° and 10°.
+  AC7 #482.8f9289b2, coverage: the base's import report has no groom audit (imports[].groom is not an object), or the
+    strands field is refused.
+  AC7 #482.8f9289b2, card count and atlas: the same, at the first groom.
+
+Checked without a grant, by node on this machine:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/482/lobe/tsconfig.json: no errors.
+  The CPU reference (reference.ts), by scratch probes: with melanin 0 and no absorption its furnace integral is 0.9924
+    straight on and 0.9880 at 40°, at roughness 0.3 and 0.6 alike; for melanin 1, roughness 0.15 and a light 20° from the
+    view, the brightest card turns the highlight 3.997° from the mirror at tilt 2, 9.999° at tilt 5, 1.996° at tilt 1 and
+    -0.005° at tilt 0; samplePairs(482, 64) gives lobes from 2.64e-3 to 0.997 per steradian.
+  The groom fixtures (groom.ts): the patched scalp's covered share is 0.9363 with triangles 14-17, 46-49 and 78-81 wholly
+    uncovered (32 touched by the patch), its twin's 1.0000; the strand groom is 62,104 bytes, the 60-card groom 58,988.

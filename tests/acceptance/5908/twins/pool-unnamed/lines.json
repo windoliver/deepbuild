@@ -1,0 +1,20 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "      for (const f of KEYS)"
+      ],
+      "wrong": [
+        "      for (const f of KEYS.filter((x) => x !== 'model'))"
+      ]
+    },
+    {
+      "find": [
+        "  for (const r of truth.rows) if (!t.rows.some((row) => keyOf(row) === keyOf(r))) say(`the tally has no row for ${r.agent} on ${r.model} at ${r.effort} effort, which builds ${r.builds.map((b) => b.session).join(', ')} ran on`);"
+      ],
+      "wrong": [
+        "  for (const r of truth.rows) if (!t.rows.some((row) => keyOf(row) === keyOf(r))) say(`the tally has no row for ${r.agent} on ${r.model} at ${r.effort} effort`);"
+      ]
+    }
+  ]
+}

@@ -96,18 +96,7 @@ fn held() -> Result<&'static Sealed, Reason> {
     // fixed: the sealed module registry, built on first use
     static HELD: OnceLock<Result<Sealed, String>> = OnceLock::new();
     let sealed = HELD.get_or_init(|| {
-        let modules = [
-            deep_canvas_marks::modules::text(),
-            deep_canvas_marks::modules::look(),
-            deep_canvas_marks::modules::marks2d(),
-            deep_canvas_marks::modules::data(),
-            deep_canvas_vector::module::module(),
-            deep_canvas_motion::module::module(),
-            deep_canvas_input::module::module(),
-            deep_canvas_scene3d::module::module(),
-            deep_canvas_effects::module::module(),
-            deep_canvas_scene3d::building::module(),
-        ];
+        let modules = deep_module_catalog::modules("app.scene-view")?;
         let registry = modules
             .into_iter()
             .fold(Registry::new(BuildSet::Full), Registry::with);
@@ -539,7 +528,11 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     if let Some(issue) = deep_canvas_scene3d::inset::refusals(&doc).first() {
         return Err(format!("refused: {}", issue["path"].as_str().unwrap_or("items")).into());
     }
-    let doc = hosted::arranged(doc)?;
+    let mut doc = hosted::arranged(doc)?;
+    if let Some(map) = doc.as_object_mut() {
+        deep_canvas_marks::data::geo::inlined(map, read)
+            .map_err(|r| format!("{}: {}", r.code, r.path))?;
+    }
     let program = Program::compile(
         doc.as_object()
             .ok_or("out_of_range: the revision's document")?,

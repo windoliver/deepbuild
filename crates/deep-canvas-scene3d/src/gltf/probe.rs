@@ -6,13 +6,14 @@ use serde_json::{json, Value};
 mod contents;
 
 use super::{
-    accessor_in, data_uri, import_from, index_rows, local, picture, reads, split, texcoords,
-    topology, unread_required, world, Animation, Fault, Imported, Rows, LOBES, READ,
+    accessor_in, conformance, data_uri, import_from, index_rows, local, picture, reads, skinned,
+    split, texcoords, topology, unread_required, world, Animation, Fault, Imported, Rows, LOBES,
+    READ,
 };
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 18] = [
+pub const PLANTED: [&str; 29] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -30,7 +31,18 @@ pub const PLANTED: [&str; 18] = [
     "variants_ignored",
     "drops_lobe_texture",
     "probe-counts-instances",
+    "unkeyed_joints_identity",
+    "channels_by_position",
+    "bone_channel_add_replaces",
+    "bone_channel_replace_adds",
+    "skin_pose_ignored",
+    "skin_pose_always_bind",
+    "from_asset_by_position",
+    "skeleton_mismatch_unchecked",
+    "skeleton_mismatch_names_by_position",
+    "bone_map_ignored",
     "tangent_sign_flipped",
+    "pointer_light_applied",
 ];
 
 // fixed: the one planted program a run names, set once at its start
@@ -40,7 +52,7 @@ pub fn plant(name: &str) {
     let _ = PLANTED_NOW.set(name.to_string());
 }
 
-pub(super) fn planted(name: &str) -> bool {
+pub(crate) fn planted(name: &str) -> bool {
     PLANTED_NOW.get().is_some_and(|p| p == name)
 }
 
@@ -48,6 +60,8 @@ pub struct Refusal {
     pub code: &'static str,
     pub path: String,
     pub what: String,
+    pub issues: Vec<conformance::Issue>,
+    pub count: Option<usize>,
 }
 
 fn refuse(code: &'static str, path: impl Into<String>, what: impl Into<String>) -> Refusal {
@@ -55,6 +69,8 @@ fn refuse(code: &'static str, path: impl Into<String>, what: impl Into<String>) 
         code,
         path: path.into(),
         what: what.into(),
+        issues: Vec::new(),
+        count: None,
     }
 }
 
@@ -314,12 +330,22 @@ pub fn probe(
     match probed(bytes, sha, read, image) {
         Ok(v) => v,
         Err(r) => {
+            let issues: Vec<Value> = r
+                .issues
+                .iter()
+                .map(|(code, path)| json!({"code": code, "path": path}))
+                .collect();
             let rows = split(bytes).map_or_else(
                 |_| Vec::new(),
                 |(doc, _)| contents::refused(&doc, &format!("the file is refused: {}", r.what)),
             );
-            json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
-                   "what": r.what, "errors": [r.what], "contents": rows})
+            let mut v = json!({"sha256": sha, "importer": IMPORTER, "code": r.code, "path": r.path,
+                               "what": r.what, "errors": [r.what], "issues": issues,
+                               "contents": rows});
+            if let Some(n) = r.count {
+                v["count"] = json!(n);
+            }
+            v
         }
     }
 }
@@ -389,6 +415,20 @@ fn probed(
             }
             Some(uri) => data_uri(uri),
             None => None,
+        });
+    }
+    let issues = conformance::errors(&doc, bin, &ext);
+    if let Some((code, path)) = issues.first().cloned() {
+        let what = format!(
+            "{code} at {path}: the file breaks glTF's rules ({} errors in all)",
+            issues.len()
+        );
+        return Err(Refusal {
+            code,
+            path,
+            what,
+            issues,
+            count: None,
         });
     }
     let mut rows: Vec<Rows> = Vec::new();
@@ -525,9 +565,16 @@ fn probed(
                     .filter(|w| **w != 0.0)
                     .count();
                 counts.max_influences = counts.max_influences.max(carried);
-                if let Some(set) = past_first_set(prim, &rows, v) {
-                    return Err(refuse("influences_unread", format!("{here}/attributes/{set}"),
-                        format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the 4 of JOINTS_0 and WEIGHTS_0 that a skin holds; JOINTS_1 and WEIGHTS_1 aren't read")));
+                if carried > skinned::MAX_INFLUENCES {
+                    if let Some(set) = past_first_set(prim, &rows, v) {
+                        return Err(Refusal {
+                            code: "skin_influences",
+                            path: format!("{here}/attributes/{set}"),
+                            what: format!("{set} gives vertex {v} of primitive {m}/{p} {carried} influences, past the {} a skinned vertex may carry", skinned::MAX_INFLUENCES),
+                            issues: Vec::new(),
+                            count: Some(carried),
+                        });
+                    }
                 }
             }
         }
@@ -562,7 +609,7 @@ fn probed(
                 .collect::<Vec<_>>())
         }
     };
-    let im = import_from(&doc, bin, sha, &roots, read).map_err(|f| {
+    let im = import_from(&doc, bin, sha, &roots, read, false).map_err(|f| {
         let r = refusal_of(&f);
         match r.path.starts_with("/images/") {
             true => refuse("unreadable_image", r.path, r.what),
@@ -578,7 +625,15 @@ fn probed(
             )
         })?;
     }
+    let skeleton = skinned::skeleton_from(&doc, bin, &ext).map_err(|r| Refusal {
+        code: r.code,
+        path: r.path,
+        what: r.what,
+        issues: Vec::new(),
+        count: r.count,
+    })?;
     let mut report = report(&doc, sha, &ids, &im, meshes, counts);
+    skeleton_report(&skeleton, &mut report);
     report["contents"] = json!(contents::admitted(&doc, scene as usize, &roots, &im));
     report["curve_tangents"] = json!(curve_tangents(&doc, &rows));
     if let (Some((_, e)), Some(dropped)) = (admitted, report["dropped"].as_array_mut()) {
@@ -751,6 +806,37 @@ fn report(
             "generator": doc.pointer("/asset/generator").and_then(Value::as_str),
         }},
     })
+}
+
+fn skeleton_report(sk: &skinned::Skeleton, report: &mut Value) {
+    let bones: Vec<Value> = sk
+        .bones
+        .iter()
+        .map(|b| json!({"id": b.id, "node": b.node, "name": b.name, "joint": b.joint}))
+        .collect();
+    let mut boxes: BTreeMap<usize, ([f64; 3], [f64; 3])> = BTreeMap::new();
+    for b in &sk.boxes {
+        let e = boxes.entry(b.node).or_insert((b.min, b.max));
+        for a in 0..3 {
+            e.0[a] = e.0[a].min(b.min[a]);
+            e.1[a] = e.1[a].max(b.max[a]);
+        }
+    }
+    let bone_boxes: Vec<Value> = boxes
+        .iter()
+        .map(|(n, (lo, hi))| json!({"bone": sk.bones[*n].id, "min": lo, "max": hi}))
+        .collect();
+    let mesh = &mut report["probe"]["mesh"];
+    mesh["bones"] = json!(bones);
+    mesh["bone_boxes"] = json!(bone_boxes);
+    for (a, clip) in mesh["animations"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&sk.clips)
+    {
+        a["span"] = json!(clip.span());
+    }
 }
 
 pub struct Held {

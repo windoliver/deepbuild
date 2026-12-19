@@ -1,7 +1,7 @@
 use super::{fitted, held, lacks};
 use deep_gpu::counted::Reading;
 use deep_gpu::device::{Backend, Gpu};
-use deep_shell::ui::{bounds, point, px, rgb, size, Hsla, Offscreen, Paint, Primitive};
+use deep_shell::ui::{bounds, point, px, size, Hsla, Offscreen, Paint, Primitive};
 use deep_shell::Band;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -537,6 +537,43 @@ fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
 }
 
 #[test]
+fn a_title_draws_beside_a_globe_whose_cities_the_3d_frame_draws() {
+    let zero = json!({"dtype": "f64", "len": 1, "data": "AAAAAAAAAAA="});
+    let at = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
+    let doc = json!({"size": [160, 120], "profile": "scene", "camera": "cam",
+        "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "requires": {"modules": {"scene3d": "^1", "geo": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "Camera", "order": "a0",
+                "params": {"position": [0, 0, 4], "target": [0, 0, 0], "fov": 40}},
+            "map": {"id": "map", "kind": "projection@1", "layer": "main", "name": "Map", "order": "a1",
+                "params": {"kind": "equirectangular", "center": [0, 0], "scale": 1,
+                    "placement": {"sphere": {"radius": 1}}}},
+            "cities": {"id": "cities", "kind": "marks@1", "layer": "main", "name": "Cities", "order": "a2",
+                "params": {"mark": "point", "n": 1, "key": "place",
+                    "columns": {"place": {"dtype": "str", "len": 1, "data": ["Arle"]},
+                        "lon": zero, "lat": zero},
+                    "encode": {"x": at, "y": at, "size": 7}, "paint": {"fill": {"role": "ink"}}}},
+            "title": {"id": "title", "kind": "text@1", "layer": "main", "name": "Title", "order": "a3",
+                "params": {"text": "Globe", "at": [10, 40], "size": 32, "font": "body",
+                    "paint": {"fill": {"role": "ink"}}}}}});
+    let held = super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"));
+    let mut painter = super::Painter::default();
+    let drawn = painter.items(&held, 0, [160, 120], &std::env::temp_dir());
+    let drawn = drawn.unwrap_or_else(|why| panic!("the 2D items are refused: {why:?}"));
+    let bytes = drawn
+        .as_ref()
+        .and_then(|i| i.as_bytes(0))
+        .unwrap_or_default();
+    let inked = |rows: std::ops::Range<usize>| {
+        let rows = &bytes[rows.start * 160 * 4..rows.end * 160 * 4];
+        rows.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count()
+    };
+    assert!(inked(0..50) > 0, "the title isn't drawn");
+    assert_eq!(inked(56..120), 0, "the globe's city is drawn flat over it");
+}
+
+#[test]
 fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
     let look = include_bytes!("../../../deep-canvas-marks/looks/notebook_pencil.json");
     let sha = "c".repeat(64);
@@ -759,7 +796,8 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
         point(px(0.), px(0.)),
         size(px(room[0] as f32), px(room[1] as f32)),
     );
-    let veil: Hsla = rgb(0x808080).into();
+    let look = crate::chrome::chrome(false);
+    let veil = look.muted;
     let veiled = Paint::Quad {
         background: Hsla { a: 0.1, ..veil },
         gradient: None,
@@ -796,7 +834,7 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
             paint,
             private: false,
         });
-        shell.render(&scene, 1., &atlas, rgb(0xFFFFFF).into());
+        shell.render(&scene, 1., &atlas, look.ground);
         frames.push(counted().since(began));
     }
     let rows: Vec<Value> = (frames.iter().enumerate())

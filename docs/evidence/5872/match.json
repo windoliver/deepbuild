@@ -1,0 +1,8 @@
+{
+  "relay": "https://lima-dh5872-b409a1d0.local",
+  "steps": 600,
+  "equal": 600,
+  "app_ran": 640,
+  "web_ran": 638,
+  "web_inputs_in_app_record": 51
+}

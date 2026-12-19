@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2",
+    "digest": "42af8c345b446fa2a18fd83923b69397db60d8eaed404afdd12c9f580628c725",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -99,6 +99,24 @@
       "catalog": "PASS"
     }
   },
+  "geo": {
+    "version": "1.0.0",
+    "digest": "f4ac06278ab39dff3d0e1b7e9c607f8fb269564dda7efa500032c100ce47fb3e",
+    "verdict": "PASS",
+    "parts": {
+      "fixtures": "PASS",
+      "clean_rebuild": "PASS",
+      "patch_fuzz": "PASS",
+      "read_set": "PASS",
+      "order": "PASS",
+      "schedule": "PASS",
+      "repair_loop": "PASS",
+      "time_order": "PASS",
+      "catalog": "PASS",
+      "registries": "PASS",
+      "references": "PASS"
+    }
+  },
   "graph": {
     "version": "1.0.0",
     "digest": "82d3e058f0b393b5e37c89910b0f611707648ca3f1acb4f853bc3977253eb2c9",
@@ -135,7 +153,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "ccedc8ed3a6ded0617ef3273c0beef81ac4f3130dd5fd8ab3b3088f2d244607c",
+    "digest": "b2c07dc8f73053bab0b09bb8d4d6ffdec6eb1946e8d4d797aa536a49b6d6aa20",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -171,7 +189,7 @@
   },
   "loop": {
     "version": "1.0.0",
-    "digest": "72b690e1540d77eeea053c3460b2b70b823f4495247344ece5d2677a73f05c01",
+    "digest": "ae41a7b23ab7bf42d06f8f65f590ebf83c1dcc37add6e87371bd46f29605f43e",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -322,7 +340,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "4f28de01340ca7eb3bad58ccf7c6b6d4c717e17f379f37e1e10fecdc6ea1de5c",
+    "digest": "0fd5be5295b267dc4d307c7508d0a20095cd3d3b940b834a6ab51898f2cb6b53",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

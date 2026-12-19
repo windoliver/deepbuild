@@ -81,9 +81,10 @@ fn fits(w: &World, whole: &Rapier) -> bool {
             && b.character.is_none()
             && b.follow.is_none()
     });
-    let joints = w.joints.values().all(|j| {
-        !j.articulated && j.cone.is_none() && !matches!(j.kind, JointKind::Gear | JointKind::Pulley)
-    });
+    let joints = w
+        .joints
+        .values()
+        .all(|j| !j.articulated && j.cone.is_none() && !j.kind.couples(false));
     w.parallel_islands
         && w.dimensions == 3
         && w.mode == Mode::Dynamic

@@ -15,6 +15,7 @@ use deep_canvas::document::Issue;
 use deep_canvas::scope::{Event, Hit};
 use deep_canvas_input::rows::{self, Move, Row};
 use deep_logic::piece::Piece;
+use deep_logic::shell::run::{inputs_of, Inputs};
 use deep_logic::world::step_blocks::{host_as, Host};
 use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
@@ -185,6 +186,8 @@ pub struct LogicCall {
     pub open: Option<i64>,
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
+    pub inputs: Inputs,
+    pub size: Option<[f64; 2]>,
     pub prompts: Map<String, Value>,
     pub timings: bool,
     pub corpus: Option<(Option<String>, Value)>,
@@ -207,6 +210,8 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         saves_dir: None,
         open: None,
         web: None,
+        inputs: Inputs::new(),
+        size: None,
         prompts: Map::new(),
         timings: false,
         corpus: Some((tree, c.get("web").cloned().unwrap_or(Value::Null))),
@@ -290,6 +295,10 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
             _ => None,
         },
         web,
+        inputs: crate::optional(c.get("inputs"), inputs_of)?.unwrap_or_default(),
+        size: crate::optional(c.get("size"), |s| {
+            Some([s.get(0)?.as_f64()?, s.get(1)?.as_f64()?])
+        })?,
         prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
         timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
         corpus: None,
@@ -301,19 +310,19 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
 /// `{step_hashes: {<item>: [hash | null]}}`) against the app's bake, step by step: PASS only when
 /// every step of the bake has the web run's same hash; a failure names each item's first step that
 /// differs or that the web run lacks. With no web run it stays BLOCKED.
-pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -> Value {
+pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, items: &[&str]) -> Value {
     let Some(golden) = web.and_then(|w| w.get("step_hashes")) else {
         let why = json!({"kind": "logic.determinism", "compare": "web",
                          "what": "no web run: the web player's golden of the piece's steps is needed"});
         return json!({"kind": "logic.determinism", "verdict": "BLOCKED", "failures": [why]});
     };
-    let failures: Vec<Value> = piece
-        .items
+    let failures: Vec<Value> = items
         .iter()
-        .filter_map(|i| {
-            let theirs = golden.get(&i.id).and_then(Value::as_array);
+        .copied()
+        .filter_map(|id| {
+            let theirs = golden.get(id).and_then(Value::as_array);
             let k = steps.iter().position(|s| {
-                let mine = &s["hash"][&i.id];
+                let mine = &s["hash"][id];
                 let k = s["step"].as_u64().unwrap_or(0) as usize;
                 theirs.and_then(|t| t.get(k)).filter(|h| !h.is_null()) != Some(mine)
             })?;
@@ -323,15 +332,14 @@ pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -
                 .cloned()
                 .unwrap_or(Value::Null);
             let what = match theirs.is_null() {
-                true => format!("the web run lacks step {step} of {}", i.id),
-                false => format!(
-                    "the web run's step hash at step {step} of {} differs from the app's",
-                    i.id
-                ),
+                true => format!("the web run lacks step {step} of {id}"),
+                false => {
+                    format!("the web run's step hash at step {step} of {id} differs from the app's")
+                }
             };
             Some(
-                json!({"kind": "logic.determinism", "compare": "web", "item": i.id, "step": step,
-                        "app": steps[k]["hash"][&i.id], "web": theirs, "what": what}),
+                json!({"kind": "logic.determinism", "compare": "web", "item": id, "step": step,
+                        "app": steps[k]["hash"][id], "web": theirs, "what": what}),
             )
         })
         .collect();
@@ -1004,6 +1012,11 @@ impl Hub<'_> {
         let Some(form) = self.forms.get(&l.doc).cloned() else {
             return json!({"code": "no_revision"});
         };
+        if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
+            if let Some(answer) = self.shell_against_web(&form, l, web.as_ref()) {
+                return answer;
+            }
+        }
         let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));
         let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));
         let derives = l.track.is_some() && crate::physics::derives_inputs(&form);
@@ -1115,7 +1128,8 @@ impl Hub<'_> {
             out["check"] = self.budget_check(&l.doc, &piece, &rec, planted);
         }
         if let (Some("logic.determinism"), Some(web)) = (l.check, &l.web) {
-            out["check"] = against_web(&steps, web.as_ref(), &piece);
+            let items: Vec<&str> = piece.items.iter().map(|i| i.id.as_str()).collect();
+            out["check"] = against_web(&steps, web.as_ref(), &items);
             return out;
         }
         if l.check == Some("logic.determinism") {

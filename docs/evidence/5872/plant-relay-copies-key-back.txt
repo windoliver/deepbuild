@@ -1,0 +1,17 @@
+claim claim:01MA4GBRHTMW40MB74C03K01TQ: FAIL
+verdict verdict:01MA4GBXDG6JAZ545PWNTTPEE7
+check run run:01MA4GBRQNB56BFAG0M1DE5KNF: sh '.deepbuild/checks/relay.json'
+reason: .deepbuild/checks/relay.json: failed on every real run: relay: key
+requirement req:session0b9111b1082c48dd8440e9d03719768e0#R1: FAIL (0 of 1 clean runs)
+  smallest failure: relay: key: ~/.deepbuild/evidence/ac/52ee35014f0a3101882d0e9603c038e9de7be79e2afa0bd137b9ebec9586f4 on this desktop holds the key of the relay's certificate
+
+The receipt in deep report claim:01MA4GBRHTMW40MB74C03K01TQ:
+FAIL on 094c5688cdcce940642c1e060bda7b801de599fb
+.deepbuild/checks/relay.json: failed on every real run: relay: key
+.deepbuild/checks/relay.json: https://lima-dh5872-b409a1d0.local passed the relay suite from this desktop
+.deepbuild/checks/relay.json: its hello allows 240 frames a second of 65536 bytes
+.deepbuild/checks/relay.json: deep-relay.service on game-box starts at boot
+.deepbuild/checks/relay.json: deep-relay.service on game-box answers after a restart: it runs adc9740c37844081aea57bbfb12ca37c, not its first start 8e2dc6704a7b418eaf1d98a55cfb5d5d
+.deepbuild/checks/relay.json: beyond localhost, game-box listens on 22, 443
+.deepbuild/checks/relay.json: its certificate has 89 days left
+req:session0b9111b1082c48dd8440e9d03719768e0#R1: FAIL by .deepbuild/checks/relay.json (code), smallest relay: key: ~/.deepbuild/evidence/ac/52ee35014f0a3101882d0e9603c038e9de7be79e2afa0bd137b9ebec9586f4 on this desktop holds the key of the relay's certificate at ~/.deepbuild/evidence/ac/52ee35014f0a3101882d0e9603c038e9de7be79e2afa0bd137b9ebec9586f4:1

@@ -279,6 +279,9 @@ impl deep_canvas::schedule::Canonical for Channel {
             out,
         );
         deep_canvas::schedule::Canonical::encode(&(&self.follow, &self.range), out);
+        if !self.add {
+            self.add.encode(out);
+        }
         // #491's layout glide, only on a channel that has one.
         if let Some(glide) = &self.glide {
             glide.encode(out);
@@ -295,6 +298,9 @@ impl deep_canvas::schedule::Canonical for Channel {
 impl deep_canvas::schedule::Canonical for Clip {
     fn encode(&self, out: &mut Vec<u8>) {
         deep_canvas::schedule::Canonical::encode(&(&self.id, &self.span, &self.channels), out);
+        if let Some((asset, animation)) = &self.asset {
+            deep_canvas::schedule::Canonical::encode(&(asset, animation), out);
+        }
     }
 }
 impl deep_canvas::schedule::Canonical for Binding {
