@@ -25,11 +25,11 @@ pub struct Plants {
     pub copies_unhazarded: bool,
 }
 
-pub type Emit = dyn Fn(&mut World, i64, &[(usize, Option<[i32; 2]>)]) -> Result<(), Value>;
+pub type Emit<'a> = dyn Fn(&mut World, i64, &[(usize, Option<[i32; 2]>)]) -> Result<(), Value> + 'a;
 
 pub struct Copier<'a> {
     pub step: i64,
-    pub emit: &'a Emit,
+    pub emit: &'a Emit<'a>,
 }
 
 #[derive(Clone, Copy, Debug)]
