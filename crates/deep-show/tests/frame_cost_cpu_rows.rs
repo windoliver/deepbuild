@@ -166,11 +166,11 @@ fn against_the_revision_without_the_busy_item_its_row_drops_outside_the_spread()
     assert!(!rows.is_empty(), "{itself}");
     let apart: Vec<&Value> = rows
         .iter()
-        .filter(|r| r["kind"] == "logic" && r["outside_spread"] != false)
+        .filter(|r| r["outside_spread"] != false)
         .collect();
     assert!(
         apart.is_empty(),
-        "the same revision's logic rows stay inside the spread: {apart:?}"
+        "every row of the same revision stays inside the spread: {apart:?}"
     );
 }
 
