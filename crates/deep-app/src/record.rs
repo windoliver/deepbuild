@@ -991,7 +991,7 @@ pub fn take_unseen() -> Vec<Value> {
 fn take<T>(of: fn(&mut View) -> &mut Vec<T>) -> Vec<T> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
         Some(Source::Hub(hub)) => std::mem::take(of(&mut hub.view)),
-        Some(Source::Local(view, ..)) => std::mem::take(of(&mut **view)),
+        Some(Source::Local(view, ..)) => std::mem::take(of(view)),
         None => Vec::new(),
     })
 }
