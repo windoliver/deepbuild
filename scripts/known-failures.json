@@ -1,11 +1,7 @@
 {
   "failures": {},
-  "lint": {
-    "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2
-  },
-  "lintIssues": {
-    "clippy: tests/acceptance/4240/inertia.rs mismatched types": "#4240's redrafted blind original, which no agent edits; it no longer compiles since #4355 and awaits the owner's call (#4859, added 2026-12-05)"
-  },
+  "lint": {},
+  "lintIssues": {},
   "timing": [],
   "skips": [
     {
