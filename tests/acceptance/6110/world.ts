@@ -35,6 +35,7 @@ async function hubFrom(w: World, code: string): Promise<Hub> {
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err += d));
   const exit = new Promise<void>((done) => child.on('exit', () => done()));
   const ready = await new Promise<Line | undefined>((done) => {
+    // deadline: a hub that neither says it is ready nor exits under this machine's load
     const deadline = setTimeout(() => done(undefined), 120_000);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
