@@ -944,6 +944,30 @@
       "approval": "#6016, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask (coord-test-runs RULING 6016 and RESULT-READ i6016b, 2026-12-18); no owner approval was asked; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/6016-redraft-b/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 the walk at the default from_clip speed and the stop with the default start: continue keep the item's arc length within 1 mm of the clips' summed root travel at 500 sampled times and bring it to rest within 1 cm of the curve's end",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks its own fixture's summed root travel to within 5e-10 m (toBeCloseTo(6, 9)), but it reads that travel from the glTF file's float32 keys, which sum to 5.9999999985 m, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts compute the travel from the file's float32 keys at the criterion's 1 mm and 1 cm.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 animation.contacts at 5 cm/s passes the walk and the stop across the handoff, while the same stop at a constant speed of 1.4 m/s fails it naming the planted foot foot_r",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks that its own reference at a constant 1.4 m/s first slides foot_r after the handoff, and its reference slides foot_l first, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts read the planted foot from their own fixtures.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/skeleton/ac6-skeleton-arm.test.ts › AC6 #527.d62eae45 › AC6 #527.d62eae45 in skeleton mode at 1 s the two-bone arm's wrist joint reads (0.30, 0.25, 0) m within 1e-6 and is drawn there, and the planted skeleton_draws_bind_pose reads (0.55, 0, 0) m and fails naming the joint",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC6, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test's clip ends at 1 s, so its placement spans [0 s, 1 s) and plays nothing at the 1 s it reads, where the design's half-open span (proven by #527's AC14) leaves the bind pose (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts hold the elbow at 90° to 2 s.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
     }
   ]
 }
