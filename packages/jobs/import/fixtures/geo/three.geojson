@@ -1,0 +1,178 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "code": "Holm",
+    "name": "Holm",
+    "founded": 1200,
+    "share": 0.25,
+    "coastal": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       0,
+       4
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "code": "Inly",
+    "name": "Inly",
+    "founded": 1300,
+    "share": 0.5,
+    "coastal": false
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       1,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "code": "Twain",
+    "name": "Twain",
+    "founded": 1250,
+    "share": 0.125,
+    "coastal": true
+   },
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        5,
+        0
+       ],
+       [
+        7,
+        0
+       ],
+       [
+        7,
+        2
+       ],
+       [
+        5,
+        2
+       ],
+       [
+        5,
+        0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        5,
+        3
+       ],
+       [
+        6,
+        3
+       ],
+       [
+        6,
+        4
+       ],
+       [
+        5,
+        4
+       ],
+       [
+        5,
+        3
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Harbour",
+    "berths": 12
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8,
+     1
+    ]
+   }
+  }
+ ]
+}
