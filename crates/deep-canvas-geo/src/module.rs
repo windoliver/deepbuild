@@ -1,5 +1,4 @@
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::fields::Closure;
 use deep_canvas::registry::{Implementation, Manifest, Module, Raised, Range, Registrar, Semver};
 use serde_json::{json, Value};
 
@@ -122,19 +121,9 @@ fn torn() -> (Value, Vec<u8>) {
 }
 
 fn register(r: &mut Registrar) {
-    r.kind(projection(), &[], "")
-        .closes(
-            "placement",
-            Closure::closed(
-                "determinism",
-                "a map needs to lie on a surface that is neither flat, a sphere nor a terrain plate",
-                "a projected inset lands a flat map on any surface",
-            ),
-        )
-        .drawn(Value::clone)
-        .described(
-            "where longitude and latitude land: one projection a map's marks, lines and regions read",
-        );
+    r.kind(projection(), &[], "").drawn(Value::clone).described(
+        "where longitude and latitude land: one projection a map's marks, lines and regions read",
+    );
     r.rule("projection", refusals);
     r.registry(registry());
     for (name, value) in entries() {

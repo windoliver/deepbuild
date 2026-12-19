@@ -673,6 +673,13 @@ fn script(
     policy: &Policy,
     extra: &mut Map<String, Value>,
 ) -> Result<(), Stop> {
+    if journey == "inputs" {
+        let inputs = super::run::inputs_of(&spec["inputs"])
+            .ok_or_else(|| json!({"code": "bad_input", "message": "inputs: each is {step, key | pad | tap | drag}"}))?;
+        return j
+            .run
+            .play_inputs(&inputs, spec["steps"].as_i64().unwrap_or(0));
+    }
     j.tick(None)?;
     match journey {
         "title_to_level" => {

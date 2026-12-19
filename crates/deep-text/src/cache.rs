@@ -120,6 +120,7 @@ pub struct Key {
     /// #1215: the flow (0 across, 1 columns right to left, 2 left to right), `upright: all`,
     /// `combine_upright`, the column's length, and the planted vertical shaper.
     flow: (u8, bool, u8, Option<u32>, u8),
+    zoom: u32,
 }
 
 /// The hash of a run's styled spans (#1964).
@@ -155,6 +156,7 @@ impl Key {
                     c.planted.bits(),
                 ),
             },
+            zoom: spec.zoom.to_bits(),
         }
     }
 

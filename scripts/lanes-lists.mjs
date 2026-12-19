@@ -853,6 +853,10 @@ for (const file of ['approved-redraft', 'closes', 'combine', 'early-claim', 'sen
   redrafted[file] = 'tests/acceptance/322-redraft-a/';
   byHand.push(file);
 }
+redrafted['tests/acceptance/322/coverage.test.ts'] = 'tests/acceptance/322-redraft-6029b/';
+redrafted['tests/acceptance/322-redraft-a/part-of.test.ts'] = 'tests/acceptance/322-redraft-6029a/';
+redrafted['tests/acceptance/322-redraft-b/part-of.test.ts'] = 'tests/acceptance/322-redraft-6029b/';
+byHand.push('tests/acceptance/322/coverage.test.ts', 'tests/acceptance/322-redraft-a/part-of.test.ts', 'tests/acceptance/322-redraft-b/part-of.test.ts');
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');

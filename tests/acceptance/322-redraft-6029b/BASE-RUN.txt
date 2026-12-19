@@ -1,0 +1,23 @@
+Base commit main 2500bfa8d8, Node 24.22.
+
+Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/322-redraft-6029b/tsconfig.json
+  exit 0, no findings.
+
+First queue: node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/322-redraft-6029b --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+  2026-12-17 21:42 to 22:39, no grant: "INCONCLUSIVE no grant: no test grant came within 60 min", exit 3. Nothing ran.
+
+The run: the same command with --wait 240, queued 2026-12-17 22:40, granted and run 2026-12-18 00:43:52.
+
+ RUN  v5.0.5 <tmp>/tests/acceptance/322-redraft-6029b
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  00:43:52
+   Duration  10.84s (tests 97%, transform 2%, import 1%)
+
+exit 0
+1-minute load while it ran: 91.1 (5-minute 63.0), 00:44.
+
+closes.test.ts   #322.91ab2030 an unproven acceptance criterion keeps the PR at "Part of"                           PASS
+coverage.test.ts #322.5c042dfa each criterion's coverage comes from the tests tagged with its ID, and one with no   PASS
+                 tagged test keeps the change at Part of with no hand mapping or ask

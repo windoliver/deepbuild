@@ -1,8 +1,5 @@
 {
-  "failures": {
-    "tests/acceptance/1018/hub.test.ts › AC5 #1018.681b96a8 held-out variants stay hidden: a variant run for session A's claim carries its verdict to session B's claim on the same key, and neither session's tool output, evidence or verdict line holds the variant's fixture or output › AC5 (wrong program carry-copies-evidence) a carry that copies the run's evidence whole fails, naming the variant": "fails on main 6db2698b7 and base 88f72667d (r1018e, r1018g): the plant passes this draft's judgement, which reads evidence by guessing the store's file layout; the redraft tests/acceptance/1018-redraft-ac5 passes on both, reading evidence through openEvidenceStore. Setting this draft aside needs the owner's word: no base can fail AC5, and the second redraft's planted test fails too; still fails at its assertion on main e85beb58f4 (Spark run mf1018, 2026-12-18) while 1018-redraft-ac5 passes 2/2 there; renewed by the owner's word \"Renew\" on 2026-12-18 (#1018, added 2026-12-18)",
-    "tests/acceptance/1018-redraft-ac5b/hidden.test.ts › #1018.681b96a8 held-out variants stay hidden: a held-out variant run for session A's claim carries its verdict to session B's claim on the same key, and neither session's tool output, evidence or verdict line holds the variant's fixture or output › #1018.681b96a8 a planted carry that copies the run's evidence whole (carry-copies-evidence) still carries the verdict and fails, naming the variant": "fails at base 88f72667d and at PR 4667's head (r1018i): under carry-copies-evidence the variant's marker reaches none of the surfaces this redraft reads, so the plant passes its judgement; the other redraft (tests/acceptance/1018-redraft-ac5) catches the plant through sealed evidence named in the verdict; still fails at its assertion on main e85beb58f4 (Spark run mf1018, 2026-12-18) while 1018-redraft-ac5 passes 2/2 there; renewed by the owner's word \"Renew\" on 2026-12-18 (#1018, added 2026-12-18)"
-  },
+  "failures": {},
   "skips": [
     {
       "id": "tests/acceptance/1018/hub.test.ts › AC1 #1018.a7bf0857 one base run serves five sessions: five worktrees from one commit claim a fix whose base run takes 60 s, one base run runs and four read it as carried, all five verdicts within 70 s of the last claim › AC1 five sessions each claim the fix: one base run runs, four claims read it as carried naming it, all PASS within 70 s of the last claim",
@@ -52,6 +49,22 @@
       "reason": "retired by #1018: the first draft names requirement ids R001..., which the record's pattern R[1-9][0-9]* refuses, so no task locks and it reads BLOCKED on main and at every head. tests/acceptance/1018-redraft-ac7b/ is AC7's test. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the owner, in the #1018 session on 2026-12-06, asked whether to retire the first draft's BLOCKED ac7 pair too: \"Yes, retire it\"",
       "redraft": "tests/acceptance/1018-redraft-ac7b/audits.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1018/hub.test.ts › AC5 #1018.681b96a8 held-out variants stay hidden: a variant run for session A's claim carries its verdict to session B's claim on the same key, and neither session's tool output, evidence or verdict line holds the variant's fixture or output › AC5 (wrong program carry-copies-evidence) a carry that copies the run's evidence whole fails, naming the variant",
+      "note": "",
+      "reason": "retired by #1018's blind redraft 1018-redraft-ac5: the first draft's AC5 wrong-program test reads evidence by guessing the store's file layout, so the plant carry-copies-evidence passes its judgement and the test fails on main and every base. tests/acceptance/1018-redraft-ac5/, which reads evidence through openEvidenceStore, is AC5's test: its criterion test passes and fails before on the planted twin withheld-keeps-output at its assertion (mf1018t); its plant self-check proves nothing by the proof tool and no credit rests on it. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#1018, typed by the owner in the \"pro - Resume sessions from summary.md\" session (local_c158a17e-a4b2-4e45-b57f-7d0f64f24a36, transcript cdae341a-247b-49c0-9395-a257a7beeb2e) at 2026-12-18T08:00:47Z, answering \"Third redraft for #1018 AC5 as an exception, or retire the two rows on the passing redraft?\": \"Retire the rows\"; under coord-test-runs' RULING redraft-limits (2026-12-18T07:26:36Z): one passing redraft plus the owner's own word retires a first draft",
+      "redraft": "tests/acceptance/1018-redraft-ac5/hidden.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1018-redraft-ac5b/hidden.test.ts › #1018.681b96a8 held-out variants stay hidden: a held-out variant run for session A's claim carries its verdict to session B's claim on the same key, and neither session's tool output, evidence or verdict line holds the variant's fixture or output › #1018.681b96a8 a planted carry that copies the run's evidence whole (carry-copies-evidence) still carries the verdict and fails, naming the variant",
+      "note": "",
+      "reason": "retired by #1018's blind redraft 1018-redraft-ac5: redraft b's planted test reads surfaces the plant carry-copies-evidence never reaches, so the plant passes its judgement and the test fails on every base. tests/acceptance/1018-redraft-ac5/ is AC5's test: its criterion test passes and fails before on the planted twin withheld-keeps-output at its assertion (mf1018t); its plant self-check proves nothing by the proof tool and no credit rests on it. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#1018, typed by the owner in the \"pro - Resume sessions from summary.md\" session (local_c158a17e-a4b2-4e45-b57f-7d0f64f24a36, transcript cdae341a-247b-49c0-9395-a257a7beeb2e) at 2026-12-18T08:00:47Z, answering \"Third redraft for #1018 AC5 as an exception, or retire the two rows on the passing redraft?\": \"Retire the rows\"; under coord-test-runs' RULING redraft-limits (2026-12-18T07:26:36Z): one passing redraft plus the owner's own word retires a first draft",
+      "redraft": "tests/acceptance/1018-redraft-ac5/hidden.test.ts",
+      "retired": true
     }
   ]
 }

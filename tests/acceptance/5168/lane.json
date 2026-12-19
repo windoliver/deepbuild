@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the hub's work.show with and without 200 waiting claims and judges the difference at 20 ms, so another suite beside it would take the cores it times; every file also starts a real hub with played sessions, whose claims run in its two check slots", "timed": ["budget.test.ts"], "slow": ["queue.test.ts", "carry.test.ts"] }
