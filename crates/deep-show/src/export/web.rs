@@ -37,7 +37,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::gzip::{gunzip, gzip};
-use super::{shells, temp_of, Guard, Job};
+use super::{autoplay, shells, temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
 const ELEMENT: &str = concat!(
@@ -45,6 +45,7 @@ const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/refusals.js"),
     include_str!("../../../deep-player/web/view.js"),
     include_str!("../../../deep-player/web/gate.js"),
+    include_str!("../../../deep-player/web/bundle.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -566,7 +567,7 @@ fn integrity(text: &[u8]) -> String {
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
-    (title, card): (&str, Option<&share::Written>),
+    (title, card, autoplay): (&str, Option<&share::Written>, &str),
     manifest: &Value,
     glue: (&str, &[u8]),
     element: (&str, &[u8]),
@@ -616,7 +617,7 @@ deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object
 [data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
 [data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
-<deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
+<deep-player{autoplay}><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
         element.0,
         integrity(element.1),
@@ -1052,6 +1053,7 @@ impl Hub<'_> {
                 &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
             ),
             Some(name) if shells::PLANTED.contains(&name) => shells::planted_element(ELEMENT, name),
+            Some(name) if autoplay::PLAYERS.contains(&name) => autoplay::planted(ELEMENT, name),
             Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
                 ADDS_FILE,
                 &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
@@ -1274,8 +1276,9 @@ impl Hub<'_> {
             .and_then(Value::as_str)
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
+        let autoplay = autoplay::attribute(doc, self.scenario.module_planted.as_deref());
         let index = index_html(
-            (title, shared.as_ref().map(|s| &s.written)),
+            (title, shared.as_ref().map(|s| &s.written), autoplay),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),

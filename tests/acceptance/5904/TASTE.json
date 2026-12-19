@@ -3,13 +3,13 @@
   "criterion": "#5904.bd33debf",
   "verdict": "looks_right",
   "who": "An AI coding agent (Claude Opus 5.5), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
-  "when": "2026-12-17T07:00:42Z",
+  "when": "2026-12-18T06:42:31Z",
   "screenshots": {
-    "title.png": "679b8385acd37762bca2bcba96b0cee97eeca3cc10334595d994a0657ed9adc7",
-    "pause.png": "63c8a7534ad51c5e9f77f587c7b41acf2e3a9604cd7fc3190f31915ee3dfbfcd",
-    "level-select.png": "d0aabc7c6402651865ec2ad98f8689839adced9b5388377f583ee2d7ea74560d"
+    "title.png": "d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325",
+    "pause.png": "ccc5eaf0431d82a29c1b336e677a738fde0b330aa48d397f1a297e75cdcf1e8e",
+    "level-select.png": "2f58f1a12971053ef4d3a16a97e6c6ba35b26b96aeb47190b0a79c88000c4336"
   },
-  "note": "Read from the three PNGs at 1280 x 720. Each screen draws its own heading, its controls with their words centered, and its prompt as the last device's key: Enter on the title and the level select, Esc on the pause screen. The picture alone doesn't show that level 2 is open: the fixture's level select draws a locked level like an open one, since drawing the lock is the screen document's part, and the run's rows say both levels are unlocked in it. No control shows focus because no key has been pressed on these screens since they opened, which is the shell's rule; a ring draws around the focused control after the first one, seen in further pictures on the PR. The one-pixel blue line around the picture is the browser's own focus outline on the canvas.",
+  "note": "Read from the three PNGs at 1280 x 720, taken with #5959's autoplay in the player (PR #5976). Each matches the call of 2026-12-17T07:00:42Z in what it draws: the screen's heading, its controls with their words centered, and its prompt as the last device's key, Enter on the title and the level select, Esc on the pause screen. The one change is the one-pixel blue focus outline around the picture, which is gone from all three: an autoplay page puts the focus on its canvas once ready, with no outline, so the helpers' later focus call draws none. No control shows focus, since no key has been pressed on these screens since they opened. The level select still draws level 2 like level 1; the run's rows say both levels are unlocked.",
   "maker": {
     "agent": {
       "model": "claude-opus-5-5",

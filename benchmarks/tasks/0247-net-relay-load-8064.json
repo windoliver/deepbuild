@@ -1,0 +1,19 @@
+{
+  "id": "net-relay-load-8064",
+  "command": [
+    "node",
+    "benchmarks/net-join.mjs",
+    "load",
+    "8064"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #5869 first measurement (#5869.cd970f0a, #5869.5af41bee, #5869.336085c8): the same playing load as net-relay-load-0 with 8,064 other connections waiting, 8,192 held in all, and the memory each waiting connection adds to the relay's peak footprint. A reading, held to no limit: the script prints it as one JSON line with the relay's build profile, the machine and its load. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#5869.ef087a5a",
+    "#5869.cd970f0a",
+    "#5869.5af41bee",
+    "#5869.336085c8",
+    "#5869.49b2f010"
+  ]
+}
