@@ -18,7 +18,7 @@
   },
   "building": {
     "version": "1.0.0",
-    "digest": "ca9da49e2eacf3851c74a7f6177ede7bb89ac2b7e059f4720540e6936f111483",
+    "digest": "a1deb7a387994a975dea900156622ad71782f37ab38cfd2c18857892186658df",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
