@@ -169,7 +169,11 @@ pub fn read_buffer(device: &Device, buf: &wgpu::Buffer) -> Vec<u8> {
     });
     let mut enc = device.device.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buf, 0, &staging, 0, buf.size());
-    device.queue.submit([enc.finish()]);
+    device.queue.submit(
+        [enc.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device.device)),
+    );
     let slice = staging.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(&device.device, "gpu::read_buffer");
