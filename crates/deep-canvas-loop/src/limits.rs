@@ -277,9 +277,19 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
             {
                 continue;
             }
-            let posed = skinning::posed(&read, sha, &item, &IDENTITY, (&*program, t));
-            if let Ok(Some(p)) = posed {
-                frames.push((t, clip_s, p.worlds));
+            let listed = (sha, doc.get("assets"), &doc["items"][&item]["params"]);
+            match skinning::posed(&read, listed, &item, &IDENTITY, (&*program, t)) {
+                Ok(Some(p)) => frames.push((t, clip_s, p.worlds)),
+                _ => {
+                    let path = format!("items/{item}");
+                    out.blocked.push(blocked(
+                        "not_found",
+                        KIND,
+                        std::slice::from_ref(&item),
+                        &path,
+                    ));
+                    return out;
+                }
             }
         }
         let found = worst(&sk, &map, &frames);
@@ -308,4 +318,34 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::walk_fixtures::{rig, walker};
+
+    #[test]
+    fn a_walk_whose_bones_cant_be_posed_is_blocked_not_passed() {
+        let bytes = rig([0.0, 0.0, 0.0, 1.0]);
+        let sha = deep_canvas::canon::sha256_hex(&bytes);
+        let map = json!({"profile": "humanoid", "profile_key": "k", "asset": sha,
+            "bones": {"hips": {"node": 0}}, "limits": {"hips": {"swing": [0, 30], "twist": [-30, 30]}}});
+        let map = serde_json::to_vec(&map).expect("a bone map");
+        let from = deep_canvas::canon::sha256_hex(&map);
+        let mut doc = walker("unposed", &sha, false);
+        doc["assets"]["rig"]["bone_map"] = json!("0".repeat(64));
+        let mut input = json!({"kind": KIND, "item": "walker", "from": from, "assets": {}});
+        input["assets"][&sha] = json!(deep_canvas::base64::encode(&bytes));
+        input["assets"][&from] = json!(deep_canvas::base64::encode(&map));
+        let read = report(&doc, &input);
+        let unposed =
+            json!({"code": "not_found", "kind": KIND, "ids": ["walker"], "path": "items/walker"});
+        assert_eq!(read.blocked, vec![unposed]);
+        assert!(
+            read.results.iter().all(|r| r["pass"] != json!(true)),
+            "{:?}",
+            read.results
+        );
+    }
 }
