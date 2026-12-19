@@ -58,7 +58,9 @@ Not held here: that the trail winds up around the central spire (its shape is AC
 
 ## Facts of the base the tests allow for
 
-Shown on the base by a probe before the tests relied on them (`BASE-FAILURE.txt`):
+Not yet shown on the base in this job's world: its probe needed the `deep-gpu` build, which got no grant
+(`BASE-FAILURE.txt`). They are stated by the job's brief and read in the base's code (`view3d_args.rs` `packed` and
+`lowered`, `view3d_reply.rs` `Notice`); the AC1 and AC4 twin tests show them when they run:
 
 - `packs/examples/castle.json` with `castle.look.json` draws with a `lights_over_budget` notice naming about 33 lights.
 - An item of an unknown kind is skipped with no refusal and no notice, in a document that lists no packs and in the

@@ -1,2 +1,20 @@
-Base 6b41dfceab: not run yet.
-The debug deep-gpu build waits for its throttle grant (DEEP_LEASE_WAIT=120); this file is rewritten with the run's output when the grant comes.
+Base 6b41dfceab: NOT RUN. INCONCLUSIVE.
+
+The debug deep-gpu build (DEEP_LEASE_WAIT=120 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build
+--locked --bin deep-gpu, its own CARGO_TARGET_DIR under <tmp>) waited 60 minutes in `node scripts/throttle.mjs build
+--wait 120` for a build grant and got none; the wait was stopped by its PID at the hour (AGENTS.md: Delivery), so no
+test and no probe of the base's facts ran. The scripts/lease line it printed:
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs
+  under the throttle's grant with no lease
+  exit 143
+
+Expected at the base, read from the code and not observed:
+- ac1-opens-and-draws.test.ts, ac2-night.test.ts and ac4-sparkle-trail.test.ts, the storybook castle tests: each fails
+  in readExample with "the storybook castle: packs/examples/storybook-castle.json exists", since the file is absent at
+  the base.
+- the three planted-twin tests draw only packs/examples/castle.json and are expected to pass at the base.
+
+Checked without the GPU: node node_modules/typescript/bin/tsc -p tests/acceptance/6093-redraft-b/tsconfig.json (no
+errors), node scripts/comment-ratchet.mjs, node scripts/public-text.mjs, node scripts/alone-lint.mjs and
+node scripts/repo-rules.mjs (PASS).
