@@ -276,8 +276,9 @@ pub fn imports(
     licenses: &BTreeMap<String, Value>,
     store: Option<&PathBuf>,
     paths: &mut BTreeMap<String, PathBuf>,
-    drops_dispersion: bool,
+    (drops_dispersion, planted): (bool, Option<Planted>),
 ) -> Result<Vec<Value>, Value> {
+    let by_corners = planted == Some(Planted::Named(deep_canvas_scene3d::gltf::groom::PLANTED[0]));
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         if item["kind"] != "mesh.asset@1" {
@@ -302,7 +303,11 @@ pub fn imports(
             .pointer("/params/node/scene")
             .and_then(Value::as_u64)
             .unwrap_or(0) as usize;
-        let mut im = match deep_canvas_scene3d::gltf::import(&bytes, sha, scene, read) {
+        let lines = item
+            .pointer("/params/strands")
+            .is_some_and(|s| !s.is_null());
+        let mut im = match deep_canvas_scene3d::gltf::import_lines(&bytes, sha, scene, read, lines)
+        {
             Ok(im) => im,
             Err(p) if whole => {
                 let code = deep_canvas_scene3d::gltf::code(&p);
@@ -366,8 +371,21 @@ pub fn imports(
             .iter()
             .map(|a| json!({"name": a.name, "dropped": a.dropped}))
             .collect();
-        out.push(json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped,
-                        "animations": animations, "primitives": primitives}));
+        let params = item.get("params").unwrap_or(&Value::Null);
+        let groom =
+            deep_canvas_scene3d::gltf::groom::audit(&im, (&bytes, sha), params, read, by_corners)
+                .map_err(|p| {
+                refused(
+                    deep_canvas_scene3d::gltf::code(&p),
+                    format!("items/{id}/{p}"),
+                )
+            })?;
+        let mut entry = json!({"item": id, "sha256": sha, "materials": materials, "textures": textures, "dropped": dropped,
+                        "animations": animations, "primitives": primitives});
+        if let Some(g) = groom {
+            entry["groom"] = g;
+        }
+        out.push(entry);
     }
     Ok(out)
 }
