@@ -767,6 +767,7 @@ impl Jumper {
                 let acts = bot.act(k, &mut copy, iface, copier);
                 if (copier.emit)(&mut copy, k, &acts).is_ok() {
                     copy.run_through((k + 1) * copier.step, &mut Record::default());
+                    *kept.0.borrow_mut() = Some(copy);
                 }
             }
         }
