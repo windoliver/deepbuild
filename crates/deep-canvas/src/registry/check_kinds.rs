@@ -25,6 +25,7 @@ pub(super) const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
     ("render.noise", "loop"),
     ("geometry.shading", "loop"),
     ("animation.contacts", "loop"),
+    ("anim.agree", "loop"),
     ("animation.loop", "loop"),
     ("animation.limits", "loop"),
     ("render.review", "loop"),
