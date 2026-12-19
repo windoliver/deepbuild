@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use deep_gpu::others;
 use serde_json::{json, Map, Value};
+use sha2::Digest;
 
 use deep_logic::piece::Piece;
 use deep_logic::world::{Record, World};
@@ -47,12 +48,14 @@ const ESTIMATES: &str = "saves_ms, and an item row's share, are the cost model's
 pub enum Twin {
     AnyMachine,
     RanksByEstimate,
+    OtherTrack,
 }
 
 pub(crate) fn planted(name: &str) -> Option<Planted> {
     match name {
         "frame_cost_any_machine" => Some(Planted::FrameCost(Twin::AnyMachine)),
         "frame_cost_ranks_by_estimate" => Some(Planted::FrameCost(Twin::RanksByEstimate)),
+        "frame_cost_other_track" => Some(Planted::FrameCost(Twin::OtherTrack)),
         _ => None,
     }
 }
@@ -67,7 +70,13 @@ struct Window {
 }
 
 impl Hub<'_> {
-    pub(crate) fn frame_cost(&mut self, rev: u64, doc: &Value, request: Value) -> Value {
+    pub(crate) fn frame_cost(
+        &mut self,
+        doc_id: &str,
+        rev: u64,
+        doc: &Value,
+        request: Value,
+    ) -> Value {
         let machine = deep_gpu::machine::this_machine();
         let any_machine = self.scenario.planted == Some(Planted::FrameCost(Twin::AnyMachine));
         let mut out = json!({"rev": rev, "machine": machine,
@@ -88,12 +97,31 @@ impl Hub<'_> {
                 "frame_cost reads a track by its hash in a later part".into(),
             );
         };
-        if !read["against"].is_null() || read["trace"] == true {
+        if read["trace"] == true {
             return said(
                 &mut out,
                 "BLOCKED",
-                "frame_cost's against and trace come in a later part".into(),
+                "frame_cost's trace comes in a later part".into(),
             );
+        }
+        let track = self.played_track(doc_id);
+        let against = match read["against"].as_u64() {
+            None => None,
+            Some(r) => match self.query_doc(doc_id, Some(r)) {
+                Some((_, d)) => Some(d),
+                None => return said(&mut out, "BLOCKED", format!("revision {r} isn't held")),
+            },
+        };
+        let mut after_track = track.clone();
+        if self.scenario.planted == Some(Planted::FrameCost(Twin::OtherTrack)) {
+            after_track.push(json!({"t": 0, "control": "frame_cost.other_track", "value": 1}));
+        }
+        let (before_hash, after_hash) = (track_hash(&track), track_hash(&after_track));
+        if against.is_some() && before_hash != after_hash {
+            out["code"] = json!("track_mismatch");
+            out["tracks"] = json!({"before": before_hash, "after": after_hash});
+            let why = format!("against replays track {after_hash}, not the read's track {before_hash}, so the two runs aren't the same play");
+            return said(&mut out, "INVALID", why);
         }
         let step = if read["at"] == "step" { STEP } else { 1 };
         let window = read["window"].as_u64().unwrap_or(WINDOW);
@@ -112,10 +140,17 @@ impl Hub<'_> {
             return said(&mut out, "BLOCKED", why);
         }
         let mark = others::mark();
-        let measured = self.measure(doc, t, step, window);
+        let measured = self
+            .measure(doc, &track, t, step, window)
+            .and_then(|before| {
+                let after = against
+                    .as_ref()
+                    .map(|d| self.measure(d, &after_track, t, step, window));
+                Ok((before, after.transpose()?))
+            });
         let shared = others::since(&mark, false);
         drop(lease);
-        let window = match measured {
+        let (window, after) = match measured {
             Ok(w) => w,
             Err(why) => return said(&mut out, "BLOCKED", why),
         };
@@ -135,13 +170,34 @@ impl Hub<'_> {
         out["frame"] =
             json!({"cpu_ms": percentiles(&window.cpu), "gpu_ms": percentiles(&window.gpu)});
         out["rows"] = json!(rows(&window, &e, by_estimate));
+        if let Some(after) = &after {
+            out["against"] = json!(compared(&window, after));
+        }
         out
     }
 
-    fn measure(&mut self, doc: &Value, t: i64, step: i64, window: u64) -> Result<Window, String> {
+    fn played_track(&self, doc_id: &str) -> Vec<Value> {
+        let Some(track) = self.tracks.get(doc_id) else {
+            return Vec::new();
+        };
+        (0..track.len())
+            .filter_map(|i| track.get(i))
+            .map(|e| e.to_json())
+            .filter(|e| e.get("present").is_none() && e.get("rewind").is_none())
+            .collect()
+    }
+
+    fn measure(
+        &mut self,
+        doc: &Value,
+        track: &[Value],
+        t: i64,
+        step: i64,
+        window: u64,
+    ) -> Result<Window, String> {
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
         let mut logic = self
-            .logic_world(doc, &[], &mut Record::default())
+            .logic_world(doc, track, &mut Record::default())
             .map_err(|v| format!("the logic items weren't played: {v}"))?;
         if let Some((_, world, _)) = &mut logic {
             world.run_through(t - 1, &mut Record::default());
@@ -301,6 +357,50 @@ fn rows(w: &Window, e: &deep_canvas::cost::Estimate, by_estimate: bool) -> Vec<V
     items.sort_by(|a, b| b.0.total_cmp(&a.0));
     out.extend(items.into_iter().map(|(_, r)| r));
     out
+}
+
+fn track_hash(track: &[Value]) -> String {
+    let bytes = serde_json::to_vec(track).unwrap_or_default();
+    deep_canvas::canon::hex(&sha2::Sha256::digest(bytes))
+}
+
+fn samples(w: &Window) -> BTreeMap<(&'static str, String), Vec<f64>> {
+    let passes = w
+        .passes
+        .iter()
+        .map(|(id, v)| (("pass", id.clone()), v.clone()));
+    passes.chain(w.cpu_rows.clone()).collect()
+}
+
+fn compared(before: &Window, after: &Window) -> Vec<Value> {
+    let (was, now) = (samples(before), samples(after));
+    let zeros = |n: usize| vec![0.0; n];
+    let mut keys: Vec<&(&str, String)> = was.keys().chain(now.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let mut rows: Vec<(f64, Value)> = keys
+        .into_iter()
+        .map(|key| {
+            let b = was
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| zeros(before.cpu.len()));
+            let a = now
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| zeros(after.cpu.len()));
+            let apart =
+                quantile(&a, 0.95) < quantile(&b, 0.05) || quantile(&b, 0.95) < quantile(&a, 0.05);
+            let before_ms = median(&b);
+            (
+                before_ms,
+                json!({"kind": key.0, "id": key.1, "before_ms": round(before_ms),
+                               "after_ms": round(median(&a)), "outside_spread": apart}),
+            )
+        })
+        .collect();
+    rows.sort_by(|x, y| y.0.total_cmp(&x.0));
+    rows.into_iter().map(|(_, r)| r).collect()
 }
 
 fn percentiles(v: &[f64]) -> Value {
@@ -476,6 +576,56 @@ mod tests {
         let scene = r.iter().find(|r| r["id"] == "scene3d").unwrap();
         assert_eq!(scene["kind"], "module");
         assert!(scene.get("fuel").is_none(), "{scene}");
+    }
+
+    #[test]
+    fn against_a_revision_without_a_pass_reads_it_outside_the_spread_and_the_rest_inside() {
+        let mut before = played();
+        before.passes.insert("veil".into(), vec![3.0, 3.2, 2.9]);
+        let mut after = played();
+        after.passes.get_mut("cheap.but.slow").unwrap().reverse();
+        let rows = compared(&before, &after);
+        let veil = rows.iter().find(|r| r["id"] == "veil").unwrap();
+        assert_eq!(
+            veil,
+            &json!({"kind": "pass", "id": "veil", "before_ms": 3.0, "after_ms": 0.0, "outside_spread": true})
+        );
+        let moved: Vec<&Value> = rows
+            .iter()
+            .filter(|r| r["outside_spread"] == true)
+            .collect();
+        assert_eq!(moved, [veil]);
+        assert_eq!(rows[0]["id"], "sorter");
+    }
+
+    #[test]
+    fn a_window_against_itself_reads_nothing_outside_the_spread() {
+        let rows = compared(&played(), &played());
+        assert_eq!(rows.len(), 5);
+        assert!(
+            rows.iter().all(|r| r["outside_spread"] == false),
+            "{rows:?}"
+        );
+    }
+
+    #[test]
+    fn a_step_that_slows_beyond_both_runs_spread_reads_outside_it() {
+        let mut after = played();
+        after
+            .cpu_rows
+            .insert(("logic", "sorter".into()), vec![10.5, 11.0, 12.0]);
+        let rows = compared(&played(), &after);
+        let sorter = rows.iter().find(|r| r["id"] == "sorter").unwrap();
+        assert_eq!(sorter["outside_spread"], true, "{sorter}");
+        assert_eq!(sorter["after_ms"], 11.0);
+    }
+
+    #[test]
+    fn two_tracks_hash_apart_and_one_track_hashes_the_same() {
+        let press = json!({"t": 0, "control": "jump", "value": 1});
+        assert_eq!(track_hash(&[press.clone()]), track_hash(&[press.clone()]));
+        assert_ne!(track_hash(&[press]), track_hash(&[]));
+        assert_eq!(track_hash(&[]).len(), 64);
     }
 
     #[test]
