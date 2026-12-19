@@ -311,6 +311,15 @@ pub(super) fn placed(
         {
             return Ok(None)
         }
+        "marks@1" if data::geo::furniture::is_furniture(item) => {
+            let frame = data::geo::furniture::frame(item, ctx.size);
+            let wrong = match ctx.planted {
+                Planted::Geo(data::geo::Wrong::Furniture(wrong)) => Some(wrong),
+                _ => None,
+            };
+            let of = (id.as_str(), item, ctx.items);
+            data::geo::furniture::drawing(of, ctx.palette, frame, (ctx.bucket, wrong))?.marks
+        }
         "marks@1" if crate::atlas::is_atlas(params) => {
             let rows = data::rows(
                 id,
