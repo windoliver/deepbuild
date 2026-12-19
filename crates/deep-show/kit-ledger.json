@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "46d851e70394506163baa4c4326dcc5d25826b046272927b7cec09026549c53c",
+    "digest": "ff3b86c19aa21896bc655f983c8ef1f86a79fa23146bc46dddc36f35ea85f6b8",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -340,7 +340,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "4f28de01340ca7eb3bad58ccf7c6b6d4c717e17f379f37e1e10fecdc6ea1de5c",
+    "digest": "65b6b7331fc1bc67f45f1d94a253729c3dcd6441ad1259f26f271abba37b8a4b",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
