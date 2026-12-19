@@ -47,7 +47,7 @@ test('#6061.3f0b45d6 That run starts one attempt on the issue, not three, and ra
   const { w, approval, movedOn } = await (held ??= runHeldForWantOfTheLister());
   expect(movedOn, `the run goes on to #${NEXT} once #${HELD} is held (attempts on #${HELD}: ${attemptsOn(w, HELD)})`).toBe(true);
   expect(w.on(HELD).length, `one attempt on #${HELD}, held for what only the host can fix (attempts: ${attemptsOn(w, HELD)})`).toBe(1);
-  const asks = await asksBesides(w, approval);
+  const asks = (await asksBesides(w, approval)).filter((a) => !String(a.data.proves ?? '').startsWith('doctor '));
   expect(asks.length, `at most one ask besides the run's approval: ${asks.map((a) => JSON.stringify(a.data).slice(0, 400)).join(' | ')}`).toBeLessThanOrEqual(1);
   for (const a of asks) expect(JSON.stringify(a.data), 'the ask names what to build').toContain(COMMAND);
 }, 60 * MIN);

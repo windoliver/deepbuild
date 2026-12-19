@@ -21,7 +21,7 @@ test(ONE_ATTEMPT_ONE_ASK, async () => {
   const attempts = (): string => w.on(HELD).map((l) => `attempt ${l.launch} ${l.agent} at ${new Date(l.started).toISOString()}`).join('; ') || 'none';
   expect(clockLanded, `#${CLOCK}, one at a time after #${HELD}, lands while #${HELD}'s change is held (attempts on #${HELD}: ${attempts()})`).toBe(true);
   expect(w.on(HELD).length, `the run starts one attempt on #${HELD}, not one per send-back (attempts: ${attempts()})`).toBe(1);
-  const asks = (await w.events()).filter((e) => e.kind === 'ask.created' && `ask:${e.id}` !== approval);
+  const asks = (await w.events()).filter((e) => e.kind === 'ask.created' && `ask:${e.id}` !== approval && !String(e.data.proves ?? '').startsWith('doctor '));
   expect(asks.length, `the run raises at most one ask besides its approval: ${asks.map((e) => JSON.stringify(e.data).slice(0, 400)).join(' | ')}`).toBeLessThanOrEqual(1);
   for (const a of asks) expect(JSON.stringify(a.data), `the ask ${a.id} names ${COMMAND}`).toContain(COMMAND);
 }, 60 * MIN);

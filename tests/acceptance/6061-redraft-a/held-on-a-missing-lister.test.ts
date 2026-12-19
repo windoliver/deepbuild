@@ -53,7 +53,7 @@ test(`#6061.3f0b45d6 That run starts one attempt on the issue, not three, and ra
   expect(settled, `the run leaves #${ISSUE} waiting on you once its landing is held (newest state: ${JSON.stringify(newestState(events)?.data ?? null)})`).toBeDefined();
   expect(attempts.length, `the run starts one attempt on #${ISSUE}, not one per send-back (${tries})`).toBe(1);
   expect(w.on(ISSUE).length, `one played agent starts on #${ISSUE}`).toBe(1);
-  const asks = events.filter((e) => e.kind === 'ask.created' && `ask:${e.id}` !== approval);
+  const asks = events.filter((e) => e.kind === 'ask.created' && `ask:${e.id}` !== approval && !String(e.data.proves ?? '').startsWith('doctor '));
   expect(asks.length, `at most one ask besides the approval: ${asks.map((e) => JSON.stringify(e.data).slice(0, 300)).join(' | ')}`).toBeLessThanOrEqual(1);
   for (const ask of asks) expect(JSON.stringify(ask.data), `the ask names the command to build the lister`).toContain(COMMAND);
 }, 60 * 60_000);

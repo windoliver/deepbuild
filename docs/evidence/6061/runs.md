@@ -45,3 +45,15 @@ All three drafts agree. On the change, `#6061.b21e3c49` passes. `#6061.3f0b45d6`
 - `tests/acceptance/1331/budget.test.ts` (a change held FAIL, INCONCLUSIVE or BLOCKED names its outcome): PASS on the change, 46 s.
 - `tests/acceptance/4415/only-window.test.ts`: PASS on the change.
 - `comment-ratchet`, `ask-sources-guard`, `public-text`, `wait-ratchet`, `size-ratchet`, `doc-ceilings`, `adr-paths`, `alone-lint`: PASS. `repo-rules`: every rule PASS but `physics-build`, BLOCKED because `target/debug/deep-physics` isn't built in this checkout; it names no file of this change.
+
+## The owner's call, and the amended drafts
+
+On Dec 18 the owner approved the proposed amendment: in each draft's ask count, the hub doctor's own tasks (`ask.created` whose `proves` starts with `doctor `, as every task `doctor-tasks.ts` raises does) are left out. It is one line in each of `6061/held.test.ts`, `6061-redraft-a/held-on-a-missing-lister.test.ts` and `6061-redraft-b/held-for-the-host.test.ts`; `node scripts/proof.mjs guard` passes each "for review at merge".
+
+| Run | When, load | `#6061.b21e3c49` | `#6061.3f0b45d6` |
+| --- | --- | --- | --- |
+| First draft on the change | Dec 19 00:22, 15 | PASS | PASS |
+| Redraft a on the change | 00:22, 18 | PASS | PASS |
+| Redraft b on the change | 00:23, 22 | PASS | PASS |
+
+The amendment reaches only the ask-count assertion. Every twin above fails at an earlier assertion (the command, or one attempt), so those runs stand.
