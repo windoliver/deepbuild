@@ -501,6 +501,19 @@ impl Gpu3 {
         ItemPass { overdraw, gpu_ms }
     }
 
+    pub fn timed_passes(
+        &mut self,
+        frame: &Frame3d,
+    ) -> Option<std::collections::BTreeMap<String, f64>> {
+        let p = profiler(&self.device)?;
+        self.renderer.profiler = Some(p.clone());
+        let drawn = self.draw_edited(frame, |fx| fx.profiler = Some(p.clone()));
+        self.renderer.profiler = None;
+        self.fx.lock().unwrap_or_else(|e| e.into_inner()).profiler = None;
+        drawn?;
+        Some(pass_ms(&self.device, &p))
+    }
+
     /// `scene` drawn offscreen, through the post stage set when `post` says.
     fn offscreen(&mut self, scene: &Scene, look: &Look3, post: bool) -> Option<Vec<u8>> {
         let post = post.then_some(&mut self.post as &mut dyn Post);
