@@ -182,7 +182,10 @@ function nodeList(path) {
 
 function rustTargets(crate, path) {
   const run = spawnSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], { cwd: crate, encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (run.status !== 0) return null;
+  if (run.status !== 0) {
+    unlisted.set(path, ended('cargo metadata', run));
+    return null;
+  }
   const file = resolve(path);
   const targets = JSON.parse(run.stdout).packages.flatMap(({ name: from, targets: each }) => each.map((target) => ({ ...target, from, src_path: resolve(target.src_path), folder: `${dirname(resolve(target.src_path))}/` })));
   const rooted = targets.filter(({ src_path: root }) => root === file);
@@ -194,7 +197,8 @@ function rustTargets(crate, path) {
 }
 
 /** The names a test file's suite lists, each as `named` joins it, or null when its runner can't list them. */
-const lists = new Map();
+const lists = new Map(), unlisted = new Map();
+const ended = (what, run) => `${what} ${run.error ? `ended: ${run.error.code}` : run.status === null ? `ended by ${run.signal}` : `exited ${run.status}`}${run.stderr?.trim() ? `: ${run.stderr.trim().split('\n').at(-1).trim()}` : ''}`;
 function suiteList(path) {
   if (lists.has(path)) return lists.get(path);
   let names = null;
@@ -208,6 +212,7 @@ function suiteList(path) {
     const targets = rustTargets(crate, path);
     const run = targets && spawnSync('cargo', ['test', '--locked', '-q', ...targets, '--', '--list'], { cwd: crate, encoding: 'utf8', timeout: 1_800_000, maxBuffer: 1 << 26 });
     names = run?.status === 0 ? [...run.stdout.matchAll(/^(.+): test$/gm)].map(([, name]) => name) : null;
+    if (run && run.status !== 0) unlisted.set(path, ended('cargo test', run));
   }
   lists.set(path, names);
   return names;
@@ -232,7 +237,7 @@ function judgeRow(row, fail) {
   const [, path, test] = /^`(.+?) › (.+)`$/.exec(row.test) ?? [];
   if (!path) fail(`row ${name}: no test`);
   else if (!existsSync(path)) fail(`row ${name}: the test ${path} › ${test} isn't there: no such file`);
-  else if (!suiteList(path)) fail(`row ${name}: the test ${path} › ${test} can't be checked: its suite gave no list`);
+  else if (!suiteList(path)) fail(`row ${name}: the test ${path} › ${test} can't be checked: its suite gave no list${unlisted.has(path) ? `: ${unlisted.get(path)}` : ''}`);
   else if (!suiteList(path).includes(test)) fail(`row ${name}: the test ${path} › ${test} isn't in its suite's list`);
   if (!row.removal || /^(?:[—–-]|none:?)$/i.test(row.removal)) fail(`row ${name}: no removal condition; name the upstream change that would retire it, or none: <reason>`);
   const [, allowed, reason] = /^(\d+) over(?::\s*(.*))?$/.exec(row.budget) ?? [];
