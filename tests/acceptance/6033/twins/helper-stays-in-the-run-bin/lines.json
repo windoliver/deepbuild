@@ -1,0 +1,10 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "                for (const name of helpers.filter(unbuilt)) copyFileSync(join(binaries, 'bin', name), join(cwd, 'target', 'debug', name));"
+      ],
+      "wrong": []
+    }
+  ]
+}

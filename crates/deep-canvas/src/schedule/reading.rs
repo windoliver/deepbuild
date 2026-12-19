@@ -14,6 +14,20 @@ impl Session {
         self.frame_ops(s, t, view, Some(&needed))
     }
 
+    pub fn frame_leaving(
+        &mut self,
+        s: &mut Scheduler<'_>,
+        t: i64,
+        view: &[Value; 6],
+        unread: &[&str],
+    ) -> usize {
+        let mut needed = vec![true; s.sealed.ops.len()];
+        for op in unread.iter().filter_map(|array| s.writer.get(*array)) {
+            needed[*op] = false;
+        }
+        self.frame_ops(s, t, view, Some(&needed))
+    }
+
     pub(super) fn frame_ops(
         &mut self,
         s: &mut Scheduler<'_>,

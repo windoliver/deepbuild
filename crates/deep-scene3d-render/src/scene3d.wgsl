@@ -330,6 +330,7 @@ struct LobeEntry {
 // solids' plain pipelines are made with it off, so their lobe code folds away, and a part with
 // lobes draws through the pipeline made with it on.
 override LOBES: bool = true;
+override WHOLE: bool = false;
 
 // The part's lobes' entry, 0 for none.
 fn lobe_index(in: MeshOut) -> u32 {
@@ -2246,7 +2247,7 @@ fn mesh(in: MeshOut, front: bool) -> Targets {
     // part's own space, which a pattern reads.
     let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
     let shaded = shade(in, front, local_n, g, false);
-    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+    if !WHOLE && !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
         discard;
     }
     return shaded;
@@ -2345,7 +2346,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
     // A cutaway hides what lies past its planes (#424); with a cap, a back face seen through the
     // cut shades as the cut face: a matte surface of the cap's role on its plane, facing along
     // its normal, or the role itself under cap_light: flat.
-    let cut = (in.flags & CUT) != 0u && frame.cut_info.x > 0u;
+    let cut = !WHOLE && (in.flags & CUT) != 0u && frame.cut_info.x > 0u;
     if cut && cut_hides(in.world) {
         discard;
     }
@@ -2371,7 +2372,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
     let curved = dn.x + dn.y + dn.z > 1e-10;
     if (in.flags & MATERIAL) != 0u {
         // Its back faces are culled; a negative determinant turns its winding over.
-        if (front == ((in.flags & MIRRORED) != 0u)) && (in.flags & DOUBLE_SIDED) == 0u {
+        if !WHOLE && (front == ((in.flags & MIRRORED) != 0u)) && (in.flags & DOUBLE_SIDED) == 0u {
             discard;
         }
         let mode = (in.flags >> 7u) & 3u;
@@ -2399,7 +2400,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         // Its coverage: the material's alpha (times its base color map's) times the item's
         // opacity (#418). A mask with maps keeps its coverage here, from the map.
         var alpha = m.alpha;
-        if mode == MASK {
+        if !WHOLE && mode == MASK {
             if alpha < cutoff {
                 // The planted wrong program writes the part's ID through its hole.
                 if (lights.count.z & IDS_THROUGH_MASK) != 0u {
@@ -2597,12 +2598,11 @@ fn oit_fallback_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Targets {
     return shade(in, front, local_n, g, false);
 }
 
-// A frame with a capped cutaway draws its solids through this entry (#424): a cap shades the back
-// face seen through the cut, drawn half a pixel's depth slope nearer the eye (never past its plane),
-// so a coplanar front face of a neighbouring part never hides it, while a front face of its own
-// part in front of it still does. Half, not less: the one depth a fragment writes holds for every
-// sample it covers, and a neighbour's face is tested at each sample, up to 0.375 px from the
-// pixel's centre at 4× (#1173).
+// The solids a capped cutaway reaches (#424): a cap shades the back face seen through the cut, half
+// a pixel's depth slope nearer the eye (never past its plane), so a neighbour's coplanar front face
+// never hides it, while its own part's front face before it still does. Half, not less: a fragment's
+// one depth holds for every sample it covers, and a neighbour's face is tested at each sample, up
+// to 0.375 px from the pixel's centre at 4× (#1173).
 struct CutTargets {
     @location(0) color: vec4<f32>,
     @location(1) id: vec2<u32>,
