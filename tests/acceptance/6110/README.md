@@ -24,7 +24,7 @@ criterion's text, white space collapsed, as `scripts/proof-change.mjs` computes 
 
 ## The world
 
-#1347's world (`World.open` of `../1347/helpers.ts`, imported by path): the real hub under a temp HOME with no forge
+#1347's world (`World.open` of `../1347-redraft-1812/helpers.ts`, #1347's helpers redrafted for #1812's `--json`, imported by path): the real hub under a temp HOME with no forge
 configured and the forge's address unreachable, a workspace `deep workspace new` made, the played Claude Code
 (#1332's `fixtures/agent.mjs`, which writes `done <n>` to the task's `src/i<n>.txt` and commits), and `deep` as you run
 it. Two tasks, entered in this order with `deep workspace task`:
@@ -104,3 +104,11 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/6110/tsconfig.json
 The world lives under `/tmp/dh1347-*` (#1347's world), HOME set there, removed at the end. Every process is stopped by
 its PID: the hub this folder started and what runs under it, then #1347's own cleanup. It runs alone (`lane.json`).
 Vitest with `--root` leaves `node_modules/.vite/` here; delete it after a run.
+
+## After the blind draft
+
+The implementing session changed this folder in one way, disclosed in the PR: the blind draft imported
+`../1347/helpers.ts`, whose `World.open` reads `deep workspace new` and `deep workspace task` without `--json`, so on
+main since #1812 every world stops at setup ("#67's `deep workspace new Client report` makes the workspace"). It
+imports `../1347-redraft-1812/helpers.ts` instead, the same helpers with `--json` added (that folder's REDRAFT.md), and
+`world.ts` marks its hub-start timer `// deadline:` for the wait ratchet. No assertion changed.

@@ -2,7 +2,7 @@ import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { REPO } from '../29/h-d.ts';
-import { waitUntil } from '../1347/helpers.ts';
+import { waitUntil } from '../1347-redraft-1812/helpers.ts';
 import { LISTER } from '../6061/world.ts';
 import { COMMAND, MIN, newestState, scene } from '../6110/world.ts';
 
