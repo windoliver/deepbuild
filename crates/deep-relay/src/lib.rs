@@ -4,7 +4,11 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod direct;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod host;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod macos;
+#[cfg(unix)]
+pub mod memory;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod relay;
 #[cfg(not(target_arch = "wasm32"))]

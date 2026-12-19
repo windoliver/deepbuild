@@ -158,6 +158,7 @@ pub(super) struct Cover {
 }
 
 impl Cover {
+    #[cfg(test)]
     pub(super) fn of(flat: &[[[f64; 2]; 3]]) -> Cover {
         let mut grid = Self::default();
         grid.refit(flat);
@@ -228,7 +229,7 @@ impl Outlines {
     pub(super) fn trace(&mut self, scene: &Scene, planted: Planted) {
         let cam = &scene.camera;
         let mut slot = 0;
-        let mut grid = Cover::of(&[]);
+        let mut grid = Cover::default();
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let Some(stroke) = s.stroke else { continue };
             let untested = stroke.exact && planted.status_without_depth;

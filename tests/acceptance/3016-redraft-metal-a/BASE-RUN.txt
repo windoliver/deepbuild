@@ -1,0 +1,43 @@
+#3016's Metal redraft (tests/acceptance/3016-redraft-metal-a) at the base dfaa950f2a (main), on this Mac17,10 (Apple M5 Max), macOS, 2026-12-18.
+The [[test]] entry of README.md (Run them) added to crates/deep-scene3d-render/Cargo.toml for the runs, not committed. Built and run as:
+  CARGO_TARGET_DIR=<tmp>/target-3016-a CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH \
+    scripts/lease cargo test --locked -p deep-scene3d-render --test acceptance_3016_redraft_metal_a --no-run
+  node scripts/throttle.mjs test --wait 120 -- <tmp>/target-3016-a/debug/deps/acceptance_3016_redraft_metal_a-989c1bc161545573 --nocapture --test-threads=1
+The build had no warning. scripts/lease said it runs under the throttle's grant with no lease (no deep on PATH, no built CLI).
+
+=== The run of the files as committed: 4 passed ===
+AC3 holds at the base (the third scene holds exactly the plain one plus its five extra views' own bytes); five more copies of the
+meshes, the maps and the cubes fail naming the bytes. AC5's frames hash as the base drew them; the planted renderer that hands a view
+inset the view's cascades fails naming frame third-first (its frames hash 2cd3e219…, the base's 81db715b…).
+
+
+running 4 tests
+test ac3_127ccb4d_five_more_copies_of_the_meshes_maps_and_cubes_as_the_merge_base_held_fail_naming_the_bytes ... #3016.127ccb4d: plain 147.0 MiB (154189824 bytes), third 868.6 MiB (910819328 bytes); without the meshes' triangles, the maps and the environment, plain 36.7 MiB (38436864 bytes) and third 205.5 MiB (215465984 bytes), so the five extra views' own targets, stored samples, cull and cascades are 168.8 MiB (177029120 bytes); the third scene holds 552.8 MiB (579600384 bytes) past the plain one and them
+caught: #3016.127ccb4d: the third scene holds 868.6 MiB (910819328 bytes) on Metal, the plain one 147.0 MiB (154189824 bytes): 552.8 MiB (579600384 bytes) more than the plain one and its five extra views' own targets, stored samples, cull and cascades (168.8 MiB (177029120 bytes)), past the 4 MiB allowed
+ok
+test ac3_127ccb4d_the_third_scene_holds_on_metal_at_most_the_plain_one_and_its_extra_views_own_targets_samples_cull_and_cascades ... #3016.127ccb4d: plain 147.0 MiB (154189824 bytes), third 315.9 MiB (331218944 bytes); without the meshes' triangles, the maps and the environment, plain 36.7 MiB (38436864 bytes) and third 205.5 MiB (215465984 bytes), so the five extra views' own targets, stored samples, cull and cascades are 168.8 MiB (177029120 bytes); the third scene holds 0.0 MiB (0 bytes) past the plain one and them
+ok
+test ac5_548510a3_a_renderer_that_hands_a_view_inset_the_views_cascades_fails_naming_the_frame ... #3016.548510a3: on this Mac17,10: third-first 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1, third-second 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1
+caught: #3016.548510a3: frame third-first of the third scene (256 × 192 px, view insets inset_a from eye_a and inset_b from eye_b) hashes 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1, where the merge base dfaa950f2a drew 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579 on this Mac17,10; frame third-second of the third scene (256 × 192 px, view insets inset_a from eye_a and inset_b from eye_b) hashes 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1, where the merge base dfaa950f2a drew 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579 on this Mac17,10
+ok
+test ac5_548510a3_each_frame_of_the_third_scene_with_its_two_view_insets_hashes_as_on_the_merge_base ... #3016.548510a3: on this Mac17,10: third-first 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579, third-second 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.98s
+
+exit 0
+
+=== How base-frames.json's hashes were drawn ===
+Run A, the job's first fixture (a near-black floor mirror, both insets on ground the view's cascades also cover), base-frames.json
+empty: the default and the planted renderer both hashed 5b2ad4c3f39d6ef2c2f4fc81c7afb14976154da79ebcc7badcf688992aa163e8, so the
+plant didn't show and the fixture was changed (README, Readings). Its AC3 readings were the same bytes as in the run above.
+Run B, the fixture as committed, base-frames.json empty, with a scratch test (not kept) that dumped the frames: both frame tests
+failed BLOCKED, printing the hashes; the default's were written into base-frames.json. 134 of 49,152 pixels differ under the plant.
+planted: #3016.548510a3: on this Mac17,10: third-first 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1, third-second 2cd3e2192ab1b726be233ec82f5478eb3d127902b2ba130ee9ee972c013c8de1
+default: #3016.548510a3: on this Mac17,10: third-first 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579, third-second 81db715b388b044a62db28e02739eb5bf32ba69774f5700d46c02760fd49c579
+
+=== After the lint lane's clippy finding ===
+held_and_frames.rs's map checker reads `(x / cell + phase).is_multiple_of(2)` in place of `% 2 == 0`, the one change. `scripts/lease cargo clippy
+--locked -p deep-scene3d-render --test acceptance_3016_redraft_metal_a -- -D warnings` then printed no warning and no error. Rebuilt and
+run once more at the base under a test grant: 4 passed, every line as in the run above (the same bytes, 81db715b… for both frames,
+2cd3e219… under the plant), only the time differing (5.64 s).
