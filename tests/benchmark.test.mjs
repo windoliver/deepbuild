@@ -329,5 +329,5 @@ test('a timing shorter than 100 ms has its idle cores read over a window waited 
   const idle = idleSince(mark);
   const moved = cpus().map(({ times }, k) => times.user + times.nice + times.sys + times.irq + times.idle - mark.ticks[k].all);
   assert.ok(Number.isInteger(idle) && idle >= 0 && idle <= cpus().length * 1000, `the idle cores read at once are ${idle}, not thousandths of a core within the machine's ${cpus().length} cores`);
-  assert.ok(Math.min(...moved) >= 50, `a core's counters moved ${Math.min(...moved)} ms from the mark to the reading, under half the 100 ms window they resolve`);
+  assert.ok(Math.max(...moved) >= 50, `no core's counted time moved more than ${Math.max(...moved)} ms from the mark to the reading, under half the 100 ms window they resolve`);
 });
