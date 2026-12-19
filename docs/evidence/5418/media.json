@@ -1,0 +1,14 @@
+[
+  {
+    "name": "walker-body-points-1.00s.png",
+    "bytes": 30474,
+    "sha256": "8dc5c6056714f9bc3435226caa8c31fb708d05a07f892c005b2659cbc2ec8068",
+    "commit": "f57f0ec2ef76a80bc8648d8beb512d00c08d009c"
+  },
+  {
+    "name": "walker-points-1.00s.png",
+    "bytes": 31006,
+    "sha256": "dcb305a999cb4d104f8c5bcdff9d11ac593aa1be26b989ba1bf7ea4d0bcf9d1f",
+    "commit": "f57f0ec2ef76a80bc8648d8beb512d00c08d009c"
+  }
+]

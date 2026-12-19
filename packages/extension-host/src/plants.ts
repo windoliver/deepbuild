@@ -8,7 +8,7 @@ export type Plant = 'hub-unless-agent-built' | 'grants-only-in-record-query' | '
   | 'skips-kind-declare' | 'drops-mode' | 'holder-from-arguments' | 'declares-kind-on-first-lease'
   | 'close-stops-every-host' | 'narrower-grant-implies-run-as-you' | 'revoke-keeps-running' | 'revoke-stops-programs-only'
   | 'input-from-any-writer' | 'piece-writes-input' | 'unwired-method' | BuildPlant
-  | 'stable-may-call-preview' | 'rewires-to-newest'
+  | 'stable-may-call-preview' | 'rewires-to-newest' | 'lease-grants-one-session-every-replica'
   | 'record-by-grant-words' | 'copies-report-changed' | 'keeps-malformed-verified'
   | 'compares-names-alone' | 'serves-newest-minor' | 'wires-by-name' | 'detaches-silently' | 'optional-reads-empty' | 'call-under-provider-grant'
   | TerminalPlant

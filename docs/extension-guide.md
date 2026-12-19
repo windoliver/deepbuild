@@ -555,6 +555,16 @@ For a check runner: a piece played headless in a replica on its virtual clock, a
 | `doc` | string | yes |
 | `run` | object | yes |
 
+### `deep.canvas.replicas`
+
+Arrives in R6 · preview · `d1:4d64e0639c289c2a52ac110580bf55428a6cf02c9f8cb584de03f4a68d9f3dc3`
+
+For a check runner: how many of its runs it may play at once, as many as it asks up to what the machine's replica lease grants from its performance cores and free memory, and why. Checks running at once share that bound, and each play waits its turn for a replica, first asked first played, so no check holds every replica while another waits.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `want` | integer | yes |
+
 ### `deep.source.ask`
 
 Arrives in R6 · preview · `d1:d0835533deaa7af647e1972af79858f1e2f367ea8118be8b50466f1db38390cb`
