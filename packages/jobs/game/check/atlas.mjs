@@ -6,6 +6,17 @@ const byte = (x) => Math.round(Math.min(1, Math.max(0, x)) * 255);
 const srgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
 const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const OFF_SHARE = 0.01;
+const INSIDE = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]];
+
+function weightsIn(uv, t) {
+  const den = (uv[1][1] - uv[2][1]) * (uv[0][0] - uv[2][0]) + (uv[2][0] - uv[1][0]) * (uv[0][1] - uv[2][1]);
+  if (!den) return [1 / 3, 1 / 3, 1 / 3];
+  const w0 = ((uv[1][1] - uv[2][1]) * (t[0] - uv[2][0]) + (uv[2][0] - uv[1][0]) * (t[1] - uv[2][1])) / den;
+  const w1 = ((uv[2][1] - uv[0][1]) * (t[0] - uv[2][0]) + (uv[0][0] - uv[2][0]) * (t[1] - uv[2][1])) / den;
+  return [w0, w1, 1 - w0 - w1];
+}
+
+const inside = (uv, [x, y], size) => weightsIn(uv, [(x + 0.5) / size, (y + 0.5) / size]).every((w) => w >= 0);
 
 function sourceFaces(glb) {
   const world = worlds(glb.json);
@@ -119,6 +130,7 @@ export function checkAtlas(inputMesh, outputMesh, sourceMesh) {
   const found = [];
   const before = open(inputMesh, 'the input mesh');
   const source = sourceMesh && sourceFaces(open(sourceMesh, 'the source mesh'));
+  if (source && !source.length) return ['the source mesh draws no triangles from its scene'];
   const world = worlds(before.json);
   const placeOf = (m) => world[(before.json.nodes ?? []).findIndex((node, n) => node.mesh === m && world[n])];
   const after = open(outputMesh, 'the atlas mesh');
@@ -139,27 +151,25 @@ export function checkAtlas(inputMesh, outputMesh, sourceMesh) {
       if (left.get(key)) left.set(key, left.get(key) - 1);
       else lost += 1;
       faces += 1;
-      const c = [0, 1].map((a) => (uv[0][a] + uv[1][a] + uv[2][a]) / 3);
-      const [x, y] = [Math.min(atlas.size - 1, Math.floor(c[0] * atlas.size)), Math.min(atlas.size - 1, Math.floor(c[1] * atlas.size))];
-      const got = atlas.at(x, y);
-      let want;
-      if (source) {
-        const t = [(x + 0.5) / atlas.size, (y + 0.5) / atlas.size];
-        const den = (uv[1][1] - uv[2][1]) * (uv[0][0] - uv[2][0]) + (uv[2][0] - uv[1][0]) * (uv[0][1] - uv[2][1]);
-        const w0 = den ? ((uv[1][1] - uv[2][1]) * (t[0] - uv[2][0]) + (uv[2][0] - uv[1][0]) * (t[1] - uv[2][1])) / den : 1 / 3;
-        const w1 = den ? ((uv[2][1] - uv[0][1]) * (t[0] - uv[2][0]) + (uv[0][0] - uv[2][0]) * (t[1] - uv[2][1])) / den : 1 / 3;
-        const w = [w0, w1, 1 - w0 - w1];
-        want = sourceColour(source, [0, 1, 2].map((k) => w[0] * ps[0][k] + w[1] * ps[1][k] + w[2] * ps[2][k]));
-      } else {
-        const f = before.json.materials?.[material]?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
-        want = [byte(srgb(f[0])), byte(srgb(f[1])), byte(srgb(f[2])), byte(f[3])];
-      }
-      if (got.some((v, j) => Math.abs(v - want[j]) > (source ? 3 : 1))) { wrong += 1; first ||= `mesh ${m} face ${face}: [${got}] for [${want}]`; }
+      const texelOf = (b) => [0, 1].map((a) => Math.min(atlas.size - 1, Math.floor((b[0] * uv[0][a] + b[1] * uv[1][a] + b[2] * uv[2][a]) * atlas.size)));
+      const off = (source ? INSIDE : [INSIDE[0]]).map(texelOf).filter((xy, k) => !k || inside(uv, xy, atlas.size)).map(([x, y]) => {
+        const got = atlas.at(x, y);
+        let want;
+        if (source) {
+          const w = weightsIn(uv, [(x + 0.5) / atlas.size, (y + 0.5) / atlas.size]);
+          want = sourceColour(source, [0, 1, 2].map((k) => w[0] * ps[0][k] + w[1] * ps[1][k] + w[2] * ps[2][k]));
+        } else {
+          const f = before.json.materials?.[material]?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
+          want = [byte(srgb(f[0])), byte(srgb(f[1])), byte(srgb(f[2])), byte(f[3])];
+        }
+        return got.some((v, j) => Math.abs(v - want[j]) > (source ? 3 : 1)) && `texel ${x},${y}: [${got}] for [${want}]`;
+      }).find(Boolean);
+      if (off) { wrong += 1; first ||= `mesh ${m} face ${face} ${off}`; }
     });
     const extra = [...left.values()].reduce((n, k) => n + k, 0);
     if (lost || extra) found.push(`the atlas mesh ${m} lost ${lost} of the input's faces and adds ${extra}, by their corners' positions and uv1`);
   });
-  if (source && wrong > OFF_SHARE * faces) found.push(`${wrong} of ${faces} faces' uv1 centroid texels read another colour than the source mesh draws at the nearest point of its surface, over ${OFF_SHARE * 100}%, first ${first}`);
+  if (source && wrong > OFF_SHARE * faces) found.push(`${wrong} of ${faces} faces have a uv1 texel, at the centroid or inside the face, that reads another colour than the source mesh draws at the nearest point of its surface, over ${OFF_SHARE * 100}%, first ${first}`);
   if (!source && wrong) found.push(`${wrong} faces' uv1 centroids read another colour than their material's base colour in the atlas, first ${first}`);
   return found;
 }

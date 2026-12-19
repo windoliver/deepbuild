@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { apply, IDENTITY, joined, placed, readGlb, Refused, values, writeGlb } from './glb.mjs';
-import { colourAt, nearestFace, readSource } from './source.mjs';
+import { byte, colourAt, nearestFace, readSource, toSrgb } from './source.mjs';
 
 const PAD = 4;
 
@@ -22,8 +22,6 @@ function png(size, rgba) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const byte = (x) => Math.round(Math.min(1, Math.max(0, x)) * 255);
-const srgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
 
 function fill(rgba, owner, size, [a, b, c], colour, id) {
   const px = [a, b, c].map(([u, v]) => [u * size, v * size]);
@@ -84,7 +82,7 @@ function atlas(params, bytes, source) {
         const m = materials[p.material] ?? {};
         if (m.pbrMetallicRoughness?.baseColorTexture) throw new Refused(`the atlas bake reads base colour factors, and the material ${m.name ?? p.material} has a base colour texture; give the textured mesh it was made from as source`);
         const f = m.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
-        const flat = [byte(srgb(f[0])), byte(srgb(f[1])), byte(srgb(f[2])), byte(f[3])];
+        const flat = [byte(toSrgb(f[0])), byte(toSrgb(f[1])), byte(toSrgb(f[2])), byte(f[3])];
         colour = () => () => flat;
       }
       for (let i = 0; i < order.length; i += 3) {

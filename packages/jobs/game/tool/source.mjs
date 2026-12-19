@@ -1,14 +1,14 @@
-import { placed, readGlb, Refused, values } from './glb.mjs';
+import { apply, placed, readGlb, Refused, values } from './glb.mjs';
 import { readPng } from './png.mjs';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const toSrgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
-const byte = (x) => Math.round(Math.min(1, Math.max(0, x)) * 255);
+export const toSrgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+export const byte = (x) => Math.round(Math.min(1, Math.max(0, x)) * 255);
 const LINEAR = Array.from({ length: 256 }, (_, v) => toLinear(v / 255));
 
-function nearestOn(p, a, b, c) {
+export function nearestOn(p, a, b, c) {
   const ab = sub(b, a); const ac = sub(c, a); const ap = sub(p, a);
   const d1 = dot(ab, ap); const d2 = dot(ac, ap);
   if (d1 <= 0 && d2 <= 0) return [1, 0, 0];
@@ -68,7 +68,7 @@ export function readSource(bytes) {
     for (const p of glb.json.meshes[item.mesh].primitives) {
       if ((p.mode ?? 4) !== 4) continue;
       const material = materials[p.material] ?? plain;
-      const positions = values(glb, p.attributes.POSITION).map(([x, y, z]) => { const m = item.matrix; return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; });
+      const positions = values(glb, p.attributes.POSITION).map((v) => apply(item.matrix, v));
       const uvName = `TEXCOORD_${material.image?.set ?? 0}`;
       if (material.image && p.attributes[uvName] === undefined) throw new Refused(`${what}'s base colour texture reads ${uvName}, which a primitive doesn't carry`);
       const uv = material.image ? values(glb, p.attributes[uvName]) : null;
