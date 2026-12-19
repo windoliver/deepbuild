@@ -1154,9 +1154,6 @@ Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/fast.test.ts');
-// The second redraft runs the first draft's session, so it runs as that draft did: alone and timed. Its calls get the
-// hook's 50 ms with the hub's reply; on a loaded machine the hub counts as down and `bash clean.sh` is denied, which
-// read as #6146, #6147, #6149 and #6152 in the parallel block.
 alone.push('tests/acceptance/1156-redraft-1813/');
 timed.push('tests/acceptance/1156-redraft-1813/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
