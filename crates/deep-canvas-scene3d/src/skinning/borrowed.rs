@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::gltf::planted;
 use crate::gltf::skinned::{angle_between, trs_matrix, Borrowed, Local, Skeleton, M34};
+use deep_canvas::ops;
 
 pub const REST_METRES: f64 = 1e-4;
 pub const REST_DEGREES: f64 = 0.01;
@@ -16,11 +17,8 @@ fn matrix(l: &Local) -> M34 {
 
 fn rests_agree(a: &Local, b: &Local) -> bool {
     let (a, b) = (matrix(a), matrix(b));
-    let moved = (0..3)
-        .map(|r| (a[r][3] - b[r][3]).powi(2))
-        .sum::<f64>()
-        .sqrt();
-    let scale = |m: &M34, c: usize| (0..3).map(|r| m[r][c] * m[r][c]).sum::<f64>().sqrt();
+    let moved = ops::sqrt((0..3).map(|r| ops::powi(a[r][3] - b[r][3], 2)).sum::<f64>());
+    let scale = |m: &M34, c: usize| ops::sqrt((0..3).map(|r| m[r][c] * m[r][c]).sum::<f64>());
     let scaled = (0..3).all(|c| (scale(&a, c) - scale(&b, c)).abs() <= REST_SCALE);
     moved <= REST_METRES && scaled && angle_between(&a, &b) <= REST_DEGREES
 }

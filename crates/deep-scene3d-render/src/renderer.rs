@@ -127,10 +127,11 @@ pub struct Renderer {
     pub(super) mesh_pipeline: lanes::Made,
     /// The opaque material solids' pipelines culling back faces, and front faces (mirrored).
     pub(super) mesh_culled: [lanes::Made; 2],
-    /// The solids' pipeline in a frame with a capped cutaway, its caps at their plane's depth,
+    /// The pipeline of the solids a capped cutaway reaches, its caps at their plane's depth,
     /// compiled the first time one draws; and whether this frame has one (#424).
     pub(super) cut_pipeline: [Option<wgpu::RenderPipeline>; 2],
     pub(super) cut_clear: bool,
+    pub(super) whole: [Option<wgpu::RenderPipeline>; 3],
     /// The GPU cull's kernels and the pipelines that read a row list, compiled the first time a
     /// batch needs them (#484); the groups those pipelines lay out; this frame's stale views.
     pub(super) rows: Option<Rows>,

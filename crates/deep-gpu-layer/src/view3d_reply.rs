@@ -43,6 +43,7 @@ pub(crate) enum Notice {
     OffsetClamped(String, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
+    Fallback(String, String),
 }
 
 impl Notice {
@@ -63,6 +64,7 @@ impl Notice {
             Notice::ClusterOverBudget(clusters, dropped) => {
                 json!({"code": "cluster_over_budget", "clusters": clusters, "dropped": dropped})
             }
+            Notice::Fallback(item, code) => json!({"code": code, "item": item}),
         }
     }
 }
@@ -1157,7 +1159,7 @@ impl Skinned {
         let mut s = Skinned {
             posed: !scene.posed.is_empty(),
             rows: Vec::new(),
-            cpu_us: posed.map(|p| p.cpu_us).sum(),
+            cpu_us: posed.filter_map(|p| p.cpu_us).sum(),
             gpu_ms: 0.0,
             palette_bytes: 0,
         };
@@ -1185,6 +1187,11 @@ impl Skinned {
         }
         if !args.preskin.is_empty() {
             row.preskin(session3::preskin(app, scene.clone(), args.preskin.clone()));
+        }
+        if !args.strands.is_empty() {
+            let rows = session3::strand_roots(app, scene.clone(), args.strands.clone());
+            row.0
+                .insert("strands".into(), Value::Object(rows.into_iter().collect()));
         }
         self.add(drawn);
         if !self.posed && self.rows.is_empty() {

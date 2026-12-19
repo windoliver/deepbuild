@@ -27,6 +27,8 @@ pub struct Planted {
     pub emission_thresholds_color: bool,
     pub normal_through_bias: bool,
     pub emission_through_bias: bool,
+    pub hair_over_base: bool,
+    pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
     /// #2657: `ensure_casters` makes nothing once either caster kind's pipeline exists.

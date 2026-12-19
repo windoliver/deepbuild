@@ -91,6 +91,7 @@ pub mod spatial;
 pub mod spec;
 pub mod stack;
 mod still;
+pub mod strands;
 pub mod strokes;
 pub mod surface;
 mod sway_shear;

@@ -99,6 +99,7 @@ struct Args {
     /// #177: the scene presents through the main display's HDR surface (`screen: main`,
     /// `hdr: auto`).
     hdr_screen: bool,
+    assets: BTreeMap<String, PathBuf>,
 }
 
 /// #177: the main display's HDR surface the scene presents through, and the headroom its tone map
@@ -284,6 +285,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
             (Some(h), None) if h == "auto" || h == "off" => false,
             _ => return Err(bad("hdr is auto or off, and screen is main")),
         },
+        assets: crate::color_transform::assets_of(call),
     })
 }
 
@@ -350,6 +352,7 @@ struct Played {
 }
 
 /// The check of `path` as the writer's revision, with its warm-up.
+#[allow(clippy::too_many_arguments)]
 fn checked(
     path: &PathBuf,
     args_look: &crate::flat::CallLook,
@@ -358,6 +361,7 @@ fn checked(
     labels: &mut Labels,
     plants: &Plants,
     planted: Option<Planted>,
+    assets: Option<deep_canvas_scene3d::frames::Reader>,
 ) -> Result<(Value, Admitted), Value> {
     let raw = read_payload(path).map_err(|issues| json!({"code": "refused", "issues": issues}))?;
     let window = if args_look.history.on() {
@@ -376,7 +380,7 @@ fn checked(
         labels,
         Some((&raw, plants)),
         planted,
-        None,
+        assets,
     )
     .map_err(|issues| json!({"code": "refused", "issues": issues}))?;
     crate::effects::operator_images(&a.doc, &BTreeMap::new())?;
@@ -557,6 +561,7 @@ fn play(
         labels,
         plants,
         planted,
+        Some(crate::live::reader(&args.assets)),
     )?;
     let limits = a.limits;
     let estimate_bytes = a.fit.bytes();
@@ -773,21 +778,6 @@ fn play(
     }
     played.mirror_renderers = deep_scene3d_render::mirror::renderers_made() - mirrors;
     Ok(played)
-}
-
-/// The nearest-rank percentile, `None` when it falls on an unread value.
-fn percentile(values: &[f64], q: f64) -> Option<f64> {
-    let mut v = values.to_vec();
-    v.sort_by(f64::total_cmp);
-    let rank = (q * v.len() as f64).ceil() as usize;
-    v.get(rank.saturating_sub(1))
-        .copied()
-        .filter(|x| x.is_finite())
-}
-
-fn median(values: &[Option<f64>]) -> Option<f64> {
-    let v: Option<Vec<f64>> = values.iter().copied().collect();
-    percentile(&v?, 0.5)
 }
 
 fn worst<'a>(verdicts: impl IntoIterator<Item = &'a str>) -> &'static str {
@@ -1151,8 +1141,10 @@ fn first_frame_wait(app: &App, out: &str, args: &Args, call: &Value) -> Result<V
 }
 
 mod opens;
+mod percentile;
 mod unstamped;
 pub use opens::*;
+use percentile::{median, percentile};
 use unstamped::unstamped;
 
 /// This process's peak resident memory, in bytes.
@@ -1411,6 +1403,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
             &mut labels,
             &plants,
             planted,
+            None,
         ) {
             Ok(x) => x,
             Err(e) => return e,

@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 29] = [
+pub(crate) const PLANTED: [&str; 37] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -42,6 +42,14 @@ pub(crate) const PLANTED: [&str; 29] = [
     deep_scene3d_render::skins::PLANTED[0],
     deep_scene3d_render::skins::PLANTED[1],
     deep_scene3d_render::skins::PLANTED[2],
+    deep_scene3d_render::skins::strands::PLANTED[0],
+    deep_scene3d_render::skins::strands::PLANTED[1],
+    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[0],
+    deep_scene3d_render::skins::strands::PLANTED[2],
+    deep_scene3d_render::sss::PLANTED,
+    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[1],
+    deep_scene3d_render::skins::strands::PLANTED[3],
+    deep_scene3d_render::skins::strands::PLANTED[4],
     deep_scene3d_render::rays::PLANTED[0],
     deep_scene3d_render::rays::PLANTED[1],
     deep_scene3d_render::rays::PLANTED[2],
@@ -60,6 +68,12 @@ pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
 pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
 
 pub use deep_scene3d_render::status::lock;
+
+pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
+    [19, 24, 25]
+        .map(|i| Some(Planted::Named(PLANTED[i])))
+        .contains(&p)
+}
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
     Planted3 {
@@ -84,6 +98,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
         normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
         emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
+        hair_over_base: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[2])),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -308,11 +323,15 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
             per_pass: p == Some(Planted::Named(PLANTED[15])),
             previous_palette: p == Some(Planted::Named(PLANTED[16])),
             tangent_xyz_only: p == Some(Planted::Named(PLANTED[17])),
+            skin_roots: p == Some(Planted::Named(PLANTED[18])),
+            previous_pose: previous_pose(p),
+            drawn_16: p == Some(Planted::Named(PLANTED[21])),
         },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
         view_per_frame: p == Some(Planted::Named(PLANTED[11])),
         skips_cascades_prepare: p == Some(Planted::Named(crate::liveview::SKIPS_CASCADES_PREPARE)),
+        spread_64: p == Some(Planted::Named(PLANTED[22])),
         rays: match p {
             Some(Planted::Named(name)) => deep_scene3d_render::rays::Planted::named(name),
             _ => Default::default(),
@@ -781,6 +800,29 @@ pub fn preskin(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(Strin
                     })
                     .collect();
                 (id, Value::Array(rows))
+            })
+            .collect()
+    })
+}
+
+pub fn strand_roots(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(String, Value)> {
+    app.worker.run(move |state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        let Some(r) = shared.renderer.as_ref() else {
+            return Vec::new();
+        };
+        ids.into_iter()
+            .map(|id| {
+                let roots: Vec<[f64; 3]> = (scene.layers.iter().flat_map(|l| &l.solids))
+                    .filter(|s| s.strands.as_ref().is_some_and(|k| k.item == id))
+                    .filter_map(|s| r.read_strand_roots(&device, s))
+                    .flatten()
+                    .collect();
+                (id, json!({"roots": roots}))
             })
             .collect()
     })

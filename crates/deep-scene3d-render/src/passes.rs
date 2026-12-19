@@ -93,13 +93,14 @@ pub(super) fn resolve_ids(
     }
     pass.uses(&drawn.resolve.0);
     pass.set_bind_group(0, &drawn.resolve.1, &[]);
-    pass.draw(0..3, 0..1);
+    let centred = u32::from(drawn.resolve.2);
+    pass.draw(0..3, centred..centred + 1);
     drop(pass);
     if let Some(alone) = &drawn.alone {
         let mut pass = resolve_pass(encoder, [&alone.ids, &alone.depth], Some(clear_depth), None);
         pass.uses(&drawn.resolve.0);
         pass.set_bind_group(0, &alone.resolve, &[]);
-        pass.draw(0..3, 0..1);
+        pass.draw(0..3, centred..centred + 1);
     }
 }
 

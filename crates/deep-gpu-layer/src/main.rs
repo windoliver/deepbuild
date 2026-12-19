@@ -73,7 +73,6 @@ mod mesh_probe;
 mod op_arrays;
 mod op_transition;
 mod opframe;
-mod others;
 mod over_limit;
 mod paint;
 mod parity;
@@ -1178,6 +1177,7 @@ impl Planted {
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
                         .chain(deep_canvas_scene3d::gltf::PLANTED)
+                        .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
                         .find(|p| *p == name)?,

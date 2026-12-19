@@ -61,6 +61,7 @@ fn solid(d: &mut Solid, s: &Solid) {
         row,
         sway,
         skin,
+        strands,
     } = s;
     d.id.clone_from(id);
     (d.shape, d.model, d.color, d.stroke) = (*shape, *model, *color, *stroke);
@@ -75,6 +76,7 @@ fn solid(d: &mut Solid, s: &Solid) {
     same(&mut d.op, op);
     (d.adjust, d.batch, d.row, d.sway) = (*adjust, *batch, *row, *sway);
     d.skin.clone_from(skin);
+    d.strands.clone_from(strands);
 }
 
 fn line(d: &mut Line, s: &Line) {

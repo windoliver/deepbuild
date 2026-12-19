@@ -11,115 +11,36 @@ use std::sync::OnceLock;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
-use deep_canvas::show::{stamp, Writer, WriterKind};
-use deep_canvas_marks::look::{self, Look};
-use deep_canvas_marks::scene::{Fill, Mark, Record, Rgb};
-use deep_canvas_marks::select;
-use deep_canvas_motion::eval::Validity;
-use deep_canvas_motion::program::Program;
+use deep_canvas_marks::look::Look;
+use deep_canvas_marks::scene::Rgb;
 use deep_logic::shell::run::{plants_of, Screens};
-use deep_marks_raster::Renderer;
+use deep_play::shell::{clean_look, Painter, Picture};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use vello_cpu::kurbo::Affine;
 
 use super::Plant;
 
-/// The canvas's evaluation and raster of a shell's documents.
 pub(super) struct Canvas {
-    renderer: Renderer,
-    look: Look,
-    evidence: PathBuf,
+    painter: Painter<'static, PathBuf>,
     frames: PathBuf,
 }
 
-fn refused(what: String) -> Value {
-    json!({"ok": false, "code": "not_drawn", "what": what})
-}
-
-fn lowered(doc: &Value) -> Value {
+fn input_module() -> &'static Sealed {
     static SEALED: OnceLock<Sealed> = OnceLock::new();
-    let sealed = SEALED.get_or_init(|| {
+    SEALED.get_or_init(|| {
         Registry::new(BuildSet::Full)
             .with(deep_canvas_input::module::module())
             .seal()
             .expect("the input module seals alone")
-    });
-    let mut doc = doc.clone();
-    let items = doc.get_mut("items").and_then(Value::as_object_mut);
-    for item in items.into_iter().flat_map(|m| m.values_mut()) {
-        let kind = item["kind"].as_str().unwrap_or("").to_string();
-        if let (Some(core), Some(draw)) = (sealed.draws_as(&kind), sealed.draw_of(&kind)) {
-            item["params"] = draw(&item["params"]);
-            item["kind"] = json!(core);
-        }
-    }
-    doc
-}
-
-pub(super) fn stamped(doc: &Value) -> Result<Value, Value> {
-    if doc.get("layers").is_some() {
-        return Ok(doc.clone());
-    }
-    let writer = Writer {
-        kind: WriterKind::Agent,
-        id: "shell".into(),
-    };
-    let title = doc
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or("shell screen")
-        .to_string();
-    stamp(doc.clone(), "doc-shell", &writer, &title)
-        .map_err(|issues| json!({"ok": false, "code": "bad_doc", "what": format!("a screen's document can't be stamped: {issues:?}")}))
+    })
 }
 
 impl Canvas {
-    fn new(out: &Path, evidence: PathBuf) -> Canvas {
-        let def = look::shipped("clean").expect("the clean look ships");
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        Canvas::in_look(
-            out,
-            evidence,
-            look::resolve(&def, &bundled).expect("the clean look resolves"),
-        )
-    }
-
     pub(super) fn in_look(out: &Path, evidence: PathBuf, look: Look) -> Canvas {
         Canvas {
-            renderer: Renderer::new(),
-            look,
-            evidence,
+            painter: Painter::new(input_module(), look, evidence),
             frames: out.join("frames"),
         }
-    }
-
-    /// The document evaluated at its start, its scale into `size` and the letterbox's offset in pixels. A screen or
-    /// a level is a payload: it's stamped as the shell's own writer layer first, as the hub stamps a revision, unless
-    /// it already names its layers.
-    fn drawn(
-        &mut self,
-        doc: &Value,
-        size: [f64; 2],
-    ) -> Result<(deep_marks_raster::Drawn, f64, [f64; 2]), Value> {
-        let stamped = stamped(&lowered(doc))?;
-        let map = stamped
-            .as_object()
-            .ok_or_else(|| refused("a screen's document is an object".into()))?;
-        let program = Program::compile(map)
-            .map_err(|r| json!({"ok": false, "code": r.code, "what": format!("a screen's document doesn't compile: {}", r.path), "path": r.path}))?;
-        let mut state = program.state();
-        program.evaluate(0, Validity::Full, &mut state);
-        let shown = deep_canvas_motion::eval::shown_doc(map, &program, &state);
-        let map = shown.as_object().unwrap_or(map);
-        let drawn = self
-            .renderer
-            .prepare(map, 0, &self.look, &Record::default(), &self.evidence)
-            .map_err(|u| json!({"ok": false, "code": u.code, "what": format!("a screen's document doesn't draw: {}", u.path), "path": u.path}))?;
-        let [dw, dh] = drawn.frame.size;
-        let s = (size[0] / dw).min(size[1] / dh);
-        let offset = [(size[0] - dw * s) / 2.0, (size[1] - dh * s) / 2.0];
-        Ok((drawn, s, offset))
     }
 
     fn keep(&self, png: &[u8]) -> Option<String> {
@@ -130,70 +51,14 @@ impl Canvas {
     }
 }
 
-const UNDER_VEIL: f64 = 0.85;
-
-fn veiled(rgba: &mut [u8], ground: Rgb, veil: f64) {
-    let a = veil.clamp(0.0, 1.0);
-    for p in rgba.as_chunks_mut::<4>().0 {
-        for c in 0..3 {
-            p[c] = (f64::from(p[c]) * (1.0 - a) + f64::from(ground[c]) * a).round() as u8;
-        }
-    }
-}
-
 impl Screens for Canvas {
     fn boxes(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, [f64; 4]>, Value> {
-        let (drawn, s, o) = self.drawn(doc, size)?;
-        let texts = select::texts(&drawn.frame, &mut deep_text::Shaper::new());
-        let px = |b: [f64; 4]| [o[0] + b[0] * s, o[1] + b[1] * s, b[2] * s, b[3] * s];
-        Ok(drawn
-            .boxes()
-            .into_iter()
-            .map(|(id, b)| {
-                // A text's box holds every line it draws.
-                let b = match texts.iter().find(|t| t.item == id) {
-                    Some(t) => {
-                        let r = t.rect;
-                        let (x0, y0) = (b[0].min(r[0]), b[1].min(r[1]));
-                        let (x1, y1) = (
-                            (b[0] + b[2]).max(r[0] + r[2]),
-                            (b[1] + b[3]).max(r[1] + r[3]),
-                        );
-                        [x0, y0, x1 - x0, y1 - y0]
-                    }
-                    None => b,
-                };
-                (id, px(b))
-            })
-            .collect())
+        self.painter.boxes(doc, size)
     }
 
     fn frame(&mut self, under: &[Value], doc: &Value, size: [f64; 2], veil: f64) -> Option<String> {
-        let px = [
-            size[0].round().max(1.0) as u16,
-            size[1].round().max(1.0) as u16,
-        ];
-        let mut picture: Option<(Vec<u8>, Rgb)> = None;
-        for d in under.iter().chain([doc]) {
-            let (drawn, s, o) = self.drawn(d, size).ok()?;
-            let k = s / drawn.scale(px);
-            let view = Affine::translate((o[0] / s * k, o[1] / s * k)) * Affine::scale(k);
-            let ground = drawn.frame.ground;
-            let part = drawn.part(Some(view), true, false);
-            picture = Some(match picture {
-                None => (self.renderer.raster(&part, px, Some(ground)), ground),
-                Some((mut base, _)) => {
-                    veiled(&mut base, ground, UNDER_VEIL);
-                    deep_marks_raster::over(&mut base, &self.renderer.raster(&part, px, None));
-                    (base, ground)
-                }
-            });
-        }
-        let (mut rgba, ground) = picture?;
-        if veil > 0.0 {
-            veiled(&mut rgba, ground, veil);
-        }
-        let image = image::RgbaImage::from_raw(u32::from(px[0]), u32::from(px[1]), rgba)?;
+        let Picture { rgba, size: [w, h] } = self.painter.picture(under, doc, size, veil)?;
+        let image = image::RgbaImage::from_raw(u32::from(w), u32::from(h), rgba)?;
         let mut png = Vec::new();
         image
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
@@ -202,9 +67,7 @@ impl Screens for Canvas {
     }
 
     fn texts(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, String>, Value> {
-        let (drawn, _, _) = self.drawn(doc, size)?;
-        let texts = select::texts(&drawn.frame, &mut deep_text::Shaper::new());
-        Ok(texts.into_iter().map(|t| (t.item, t.source)).collect())
+        self.painter.texts(doc, size)
     }
 
     fn colors(
@@ -212,28 +75,7 @@ impl Screens for Canvas {
         doc: &Value,
         size: [f64; 2],
     ) -> Result<(Rgb, BTreeMap<String, Rgb>), Value> {
-        let (drawn, _, _) = self.drawn(doc, size)?;
-        let mut out = BTreeMap::new();
-        for mark in drawn.frame.layers.iter().flat_map(|l| &l.marks) {
-            let (item, color) = match &mark.mark {
-                Mark::Rect {
-                    item,
-                    fill: Fill::Solid(c),
-                    ..
-                } => (item, *c),
-                Mark::Text { item, color, .. } => (item, *color),
-                Mark::Circle { item, color, .. } => (item, *color),
-                Mark::Shape {
-                    item,
-                    fill: Some((Fill::Solid(c), _)),
-                    ..
-                } => (item, *c),
-                _ => continue,
-            };
-            let id = item.split('#').next().unwrap_or_default().to_string();
-            out.entry(id).or_insert(color);
-        }
-        Ok((drawn.frame.ground, out))
+        self.painter.colors(doc, size)
     }
 
     fn recording(&mut self, frames: &[String]) -> Option<String> {
@@ -281,9 +123,10 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
             .filter(|_| sha.len() == 64 && sha.is_ascii())?;
         std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok()
     };
-    let mut canvas = Canvas::new(
+    let mut canvas = Canvas::in_look(
         out,
         evidence.clone().unwrap_or_else(|| out.join("evidence")),
+        clean_look(),
     );
     let name = match plant {
         Some(Plant::ShellPauseRunsClock) => Some("pause-runs-level-clock"),
@@ -294,6 +137,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellSettingInReadRegion) => Some("setting-through-reads"),
         Some(Plant::ShellFocusResetsOnBack) => Some("focus-resets-on-back"),
         Some(Plant::ShellFocusEscapesModal) => Some("focus-escapes-modal"),
+        Some(Plant::ShellControlsByKeyOrder) => Some("controls-by-key-order"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.
