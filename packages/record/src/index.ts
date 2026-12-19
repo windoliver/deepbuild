@@ -29,6 +29,7 @@ export { recordSize } from './storage.js';
 export { boundFor, isAgent, letters, TRUSTED } from './rules.js';
 export { switchOffIn } from './switches-off.js';
 export { RecordError, writerGeneration } from './meta.js';
+export { readSince } from './read-since.js';
 export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
 export type { Backend, ClaimLine, Message, SliceEntry, TestStorage, TranscriptReader, Turn };
 
@@ -181,22 +182,6 @@ export interface RecordStore {
   storage(): Promise<{ ledger_bytes: number; dead_bytes: number; wal_bytes: number }>;
   compact(): ReturnType<RecordStore['storage']>;
   close(): Promise<void>;
-}
-
-/**
- * The events of `kinds` after `cursor`, in log order, and the cursor to read from next: the log's head read before
- * the first page, so the other kinds are scanned once and never decoded, and what lands after the head is read next
- * time. Every fold that follows the log with a cursor reads it this way.
- */
-export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void, of?: readonly { kinds: readonly string[]; sessions: readonly string[] }[]): Promise<number> {
-  const [row] = (await record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | bigint | null }[];
-  const head = Number(row?.head ?? 0);
-  for (;;) {
-    const page = await record.read({ after: cursor, limit: 1000, kinds, ...(of ? { only: { through: head, of } } : {}) });
-    for (const e of page) each(e);
-    if (page.length) cursor = page[page.length - 1]!.log_pos;
-    if (page.length < 1000) return Math.max(cursor, head);
-  }
 }
 
 /** The core's connection, appending for the person (and session) behind `connection`. */

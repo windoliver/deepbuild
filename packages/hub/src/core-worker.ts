@@ -77,6 +77,8 @@ export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): P
 }
 export const asRefusal = (error: unknown) => (error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), '', true));
 
+const FIRST_READS_MS = 10_000;
+
 if (parentPort && workerData?.core) {
   const port = parentPort;
   // A record a newer version wrote is opened read-only, by a stand-in that appends nothing (#41).
@@ -84,7 +86,7 @@ if (parentPort && workerData?.core) {
   const why = unreadable(options);
   const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, key) => port.postMessage({ op: 'frame', sub, event, ...(key ? { key } : {}) }), (sessions, judged, resend, cantRun, pathsLeased, approved) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased, approved }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
   core.started().then(
-    () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
+    () => { shedStartup(); setTimeout(shedStartup, FIRST_READS_MS).unref(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),
   );
   port.on('message', (message: CoreMessage) => {

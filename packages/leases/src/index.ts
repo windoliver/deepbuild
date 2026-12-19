@@ -11,8 +11,9 @@
 import { execFile } from 'node:child_process';
 import { availableParallelism, totalmem } from 'node:os';
 import { validate } from '@deepbuild/contracts';
-import { readSince, ulid, type Connection, type Event, type EventInput, type RecordStore } from '@deepbuild/record';
-import { ulidTime } from '@deepbuild/record/ids';
+import type { Connection, Event, EventInput, RecordStore } from '@deepbuild/record';
+import { ulid, ulidTime } from '@deepbuild/record/ids';
+import { readSince } from '@deepbuild/record/read-since';
 
 /** lease.kind@1: a resource kind, as data a plug-in's manifest (or the core) declares. */
 export interface LeaseKind {

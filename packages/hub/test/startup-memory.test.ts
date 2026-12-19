@@ -70,6 +70,15 @@ it("deep mcp loads what serves its client: no contracts, and Codex's settings fo
   expect(served('codex-mcp-client')).toContain('packages/hub/dist/codex-settings.js');
 }, 60_000);
 
+it('deep mcp starts and lists its tools without loading SQLite or crypto', () => {
+  const home = mkdtempSync(join(dir, 'mcp-list-'));
+  const log = join(home, 'loads.log');
+  const asked = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-code' } } }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }];
+  const ran = spawnSync(process.execPath, ['--import', LOADS, CLI, 'mcp'], { cwd: home, env: { ...process.env, HOME: home, DEEP_TEST_LOADS: log }, input: asked.map((m) => `${JSON.stringify(m)}\n`).join(''), encoding: 'utf8' });
+  expect(ran.stdout, 'deep mcp listed its tools').toContain('"deep_wait"');
+  expect(loaded(log).map((l) => l.url).filter((url) => url === 'node:crypto' || url.includes('/better-sqlite3/'))).toEqual([]);
+}, 60_000);
+
 it("the asks core reads a long log at its open without growing a hub thread's heap", () => {
   const at = (path: string): string => JSON.stringify(pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href);
   const ledger = join(mkdtempSync(join(dir, 'long-log-')), 'ledger.db');
@@ -128,6 +137,44 @@ it("the check for a newer record reads it through SQLite's 2 MB page cache", asy
   // Left at better-sqlite3's default, the check keeps up to 16 MB of a long record's pages at every start.
   expect(capped, 'the check set its cache before it read').toEqual([ledger]);
 });
+
+it("the health reading of the release's packs leaves a hub thread's heap where it was and raises its process's peak by under 16 MB", () => {
+  const packs = JSON.stringify(pathToFileURL(fileURLToPath(new URL('../dist/packs.js', import.meta.url))).href);
+  const worker = `import { parentPort } from 'node:worker_threads';
+const { Packs } = await import(${packs});
+const { shedStartup } = await import(${SETTLE_JSON});
+shedStartup();
+const before = process.memoryUsage().heapTotal;
+const peakBefore = process.resourceUsage().maxRSS;
+const rows = await new Packs(${JSON.stringify(mkdtempSync(join(dir, 'packs-')))}).shipped();
+parentPort.postMessage({ grew: process.memoryUsage().heapTotal - before, peaked: (process.resourceUsage().maxRSS - peakBefore) * 1024, rows: rows.length });`;
+  const script = `import { Worker } from 'node:worker_threads';
+const { YOUNG } = await import(${SETTLE_JSON});
+const read = await new Promise((resolve, reject) => { const core = new Worker(${JSON.stringify(worker)}, { eval: true, type: 'module', resourceLimits: YOUNG }); core.once('message', resolve); core.once('error', reject); });
+console.log(JSON.stringify(read));`;
+  const ran = spawnSync(process.execPath, ['--expose-gc', '--memory-reducer-gc-count=0', '--input-type=module', '-e', script], { encoding: 'utf8' });
+  expect(ran.status, ran.stderr).toBe(0);
+  const { grew, peaked, rows } = JSON.parse(ran.stdout) as { grew: number; peaked: number; rows: number };
+  expect(rows, 'the release ships packs').toBeGreaterThan(0);
+  expect(grew / 2 ** 20, `the heap grew by ${(grew / 2 ** 20).toFixed(1)} MB over ${rows} packs`).toBeLessThan(4);
+  expect(peaked / 2 ** 20, `the process's peak rose by ${(peaked / 2 ** 20).toFixed(1)} MB over ${rows} packs`).toBeLessThan(16);
+}, 60_000);
+
+it("the children's thread loads no module but its own and Node's to run a child", () => {
+  const file = fileURLToPath(new URL('../dist/children-worker.js', import.meta.url));
+  const log = join(dir, 'children-loads.log');
+  const script = `import { Worker } from 'node:worker_threads';
+const worker = new Worker(new URL(${JSON.stringify(pathToFileURL(file).href)}), { execArgv: ['--import=${pathToFileURL(LOADS).href}'] });
+const ran = await new Promise((resolve) => { worker.once('message', resolve); worker.postMessage({ n: 1, file: 'true', args: [], options: {} }); });
+await worker.terminate();
+console.log(JSON.stringify({ error: ran.result.error }));`;
+  const ran = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, DEEP_TEST_LOADS: log } });
+  expect(ran.status, ran.stderr).toBe(0);
+  expect((JSON.parse(ran.stdout) as { error: unknown }).error, 'the thread ran its child').toBeNull();
+  const urls = loaded(log).map((l) => l.url);
+  expect(urls, 'the thread loaded its own module').toContain(pathToFileURL(file).href);
+  expect(urls.filter((url) => !url.startsWith('node:') && url !== pathToFileURL(file).href).map((url) => url.replace(/^.*\/(packages|node_modules)\//, '$1/'))).toEqual([]);
+}, 60_000);
 
 it("the collection a thread makes once started gives the start's garbage back", () => {
   // A heap as a start leaves it: most of what was made is garbage, spread among what stays.

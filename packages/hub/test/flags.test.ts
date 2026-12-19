@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { openRecord } from '@deepbuild/record';
 import { verdictLine } from '@deepbuild/verdicts';
 import { afterEach, expect, it } from 'vitest';
+import { SessionFlags } from '../src/session-flags.js';
 import { decide, repeatOf, sessionStates, type Call, type SessionFacts } from '../src/status.js';
 import { watchWords } from '../src/watch.js';
 import { ulid } from '../src/wire.js';
@@ -86,3 +87,26 @@ it('retries read from the record show from the first, clear at the reply, and an
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('the minute pass over a day of 4,000 ended sessions whose commits were pushed takes under 0.1 s, well inside the 2 s a prompt is held', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deep-flags-'));
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  let ts = Date.now() - 3_600_000;
+  const append = (writer: string, session: string, kind: string, data: Record<string, unknown>) => record.append({ writer, actor: 'you', scope: 'you', session }, { v: 1, id: ulid(++ts), kind, ts, ...(writer === 'hook' ? { seq: `${BigInt(ts) * 1_000_000n}` } : { subject: `session:${session}` }), data: data as never });
+  try {
+    for (let i = 0; i < 4000; i++) {
+      const session = `s${i}`;
+      await append('hook', session, 'session.start', { agent: 'claude-code', worktree: dir, branch: 'churn', thread: session });
+      await append('core', session, 'commit.made', { sha: i.toString(16).padStart(40, '0'), worktree: dir, branch: 'churn' });
+      await append('core', session, 'commits.unpushed', { commits: 0, branch: 'churn', head: null });
+      await append('core', session, 'session.attention', { state: 'finished' });
+    }
+    const flags = new SessionFlags({ services: { record, now: Date.now }, state: () => ({}), mcp: () => ({}), events: {}, schedule: {}, readCodexTrust: async () => undefined, wake: () => undefined } as never);
+    const passed = performance.now();
+    await flags.unpushedAgain();
+    expect(performance.now() - passed).toBeLessThan(100);
+  } finally {
+    await record.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 120_000);

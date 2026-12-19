@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -70,6 +70,23 @@ test('an established task may name the criteria it proves, while its numbers sta
   validateBudgets(config, { tasks: [named] });
   for (const change of [{ margin: 5 }, { limits: {} }, { command: ['other'] }]) {
     assert.throws(() => validateBudgets({ tasks: [{ ...named, ...change }] }, config), /startup/);
+  }
+});
+
+test('a task judged only by its targets holds targets and no limits, and judging it runs its command in no timed round (#2677)', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'deep-benchmark-targets-'));
+  try {
+    const runs = join(directory, 'runs');
+    const alone = { ...budget, command: ['/bin/sh', '-c', `echo run >> ${runs}`], limits: {}, targets: { grewBytes: 1_000_000 }, targetsOnly: true };
+    validateBudgets({ tasks: [alone] }, null);
+    for (const wrong of [{ targetsOnly: 'yes' }, { limits: { peakBytes: 10_000_000 } }, { targets: undefined }]) {
+      assert.throws(() => validateBudgets({ tasks: [{ ...alone, ...wrong }] }, null), /targetsOnly/, JSON.stringify(wrong));
+    }
+    const judged = judgeTask(alone, undefined, directory, directory);
+    assert.equal(existsSync(runs) ? readFileSync(runs, 'utf8').split('\n').filter(Boolean).length : 0, 0, 'its command ran in timed rounds or limit runs');
+    assert.deepEqual([judged.now, judged.limits, judged.regression], [null, {}, null]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
