@@ -983,12 +983,7 @@ pub fn with_view<R>(read: impl FnOnce(&View) -> R) -> Option<R> {
     })
 }
 
-/// Takes the events the notifier reads that the one reader applied since they were last taken.
-pub fn take_unseen() -> Vec<Value> {
-    take(|view| &mut view.unseen)
-}
-
-fn take<T>(of: fn(&mut View) -> &mut Vec<T>) -> Vec<T> {
+pub fn take<T>(of: fn(&mut View) -> &mut Vec<T>) -> Vec<T> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
         Some(Source::Hub(hub)) => std::mem::take(of(&mut hub.view)),
         Some(Source::Local(view, ..)) => std::mem::take(of(view)),
