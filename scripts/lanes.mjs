@@ -569,6 +569,7 @@ function missed(lane, changed, cwd) {
 
 const throttle = fileURLToPath(new URL('./throttle.mjs', import.meta.url));
 const leaseScript = fileURLToPath(new URL('./lease', import.meta.url));
+const vitestScript = fileURLToPath(new URL('./vitest.mjs', import.meta.url));
 /** A lane command's throttle class: the vitest parallel block and node --test are test, anything else build. */
 const throttleClass = ([command, ...args]) => (command === process.execPath
   && ((args[0]?.endsWith('vitest.mjs') && !args.includes('--no-file-parallelism')) || args[0] === '--test') ? 'test' : 'build');
@@ -1067,15 +1068,15 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
       };
       // The preflight's kept results of this very tree (#3296): a job already done is read, never run again.
       let kept = key && lane.name === 'unit' && key.tree === tree ? openKept(key, (row) => readSkips([row], knownFailures(cwd).skips, timed).covered.length > 0) : null, testFiles = [];
-      if (kept) try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
-        console.log(`NOTE ${lane.name}: its files can't be listed, so nothing of it is kept or read: ${error.message}`);
+      try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
+        console.log(`NOTE ${lane.name}: its files can't be listed, so its timed files run beside the rest${kept ? ' and nothing of it is kept or read' : ''}: ${error.message}`);
         kept = null;
       }
       // A command's jobs, the timed files it lists each a job of its own under its own timed grant (#3297).
       const jobs = lane.commands.flatMap((listedCommand, index) => {
         const [command, ...rest] = runOf(listedCommand), shards = rest[0] === 'scripts/affected.mjs', names = testFiles[index] ?? [];
         const whole = { command, rest, shards, names, job: `${lane.name} ${index}`, cls: throttleClass([command, ...rest]) };
-        const own = kept && !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
+        const own = !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
         if (!own.length) return [whole];
         const others = names.filter((file) => !own.includes(file));
         const apart = own.map((file) => ({ ...whole, names: [file], job: `${whole.job} ${file}`, cls: 'timed', rest: vitest ? [rest[0], 'run', '--no-file-parallelism', '--testTimeout=600000', file] : ['--test', file] }));
@@ -1117,7 +1118,9 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             // Through the machine's throttle table, by its class (docs/parallel-proof.md, section 6), and under a cpu.slot
             // of the calling session's through scripts/lease (#1015).
             // The fill holds no grant over the alone block's own run, whose admission and turns are its jobs' (#3297).
-            const began = performance.now(), leased = [leaseScript, ...reported?.command ?? [command, ...args]];
+            const line = reported?.command ?? [command, ...args], argv = join(directory, 'argv.json'), vitest = line[1]?.endsWith('vitest.mjs');
+            if (vitest) writeFileSync(argv, JSON.stringify(line.slice(1)));
+            const began = performance.now(), leased = [leaseScript, ...vitest ? [line[0], vitestScript, argv] : line];
             result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
             output = readFileSync(log, 'utf8').trim();
             results = testsOf([command, ...args], cwd, { report, output, status: result.status });
