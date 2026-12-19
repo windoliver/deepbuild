@@ -122,8 +122,8 @@ function land() {
     gitOut(side.dir, ['commit', '-q', '-m', `Branch ${side.name}: change ${side.shader}`]);
     side.build = leased(side.dir, [process.execPath, 'scripts/player-wasm.mjs'], side.env);
     if (!did(`branch ${side.name}: node scripts/player-wasm.mjs`, side.build)) return out;
-    gitOut(side.dir, ['add', '--all', '--', DIST]);
-    if (!did(`branch ${side.name}: commit the build's files under ${DIST}`, git(side.dir, ['commit', '-q', '-m', `Branch ${side.name}: build the web player`]))) return out;
+    gitOut(side.dir, ['add', '--update', '--', DIST]);
+    if (!did(`branch ${side.name}: commit the build's tracked files under ${DIST}`, git(side.dir, ['commit', '-q', '-m', `Branch ${side.name}: build the web player`]))) return out;
     side.built = gitOut(side.dir, ['rev-parse', 'HEAD']).trim();
   }
   const [a, b] = sides;
