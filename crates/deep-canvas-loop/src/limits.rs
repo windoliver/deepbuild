@@ -278,7 +278,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
                 continue;
             }
             let listed = (sha, doc.get("assets"), &doc["items"][&item]["params"]);
-            match skinning::posed(&read, listed, &item, &IDENTITY, (&*program, t)) {
+            match skinning::posed(&read, listed, &item, &IDENTITY, (&*program, t), None) {
                 Ok(Some(p)) => frames.push((t, clip_s, p.worlds)),
                 _ => {
                     let path = format!("items/{item}");
