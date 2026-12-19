@@ -216,4 +216,15 @@ fn the_trace_holds_a_span_for_each_pass_and_step_whose_times_equal_the_rows() {
         "a span for each of busy's and tick's 30 steps"
     );
     assert_eq!(spans("frame", None).len(), 30);
+    for item in rows.iter().filter(|r| r["kind"] == "logic") {
+        let mine = spans("step", item["id"].as_str());
+        assert_eq!(mine.len(), 30, "one step span of {} a frame", item["id"]);
+        let mean = mine.iter().sum::<f64>() / mine.len() as f64;
+        let row = item["cpu_ms"].as_f64().expect("cpu_ms");
+        assert!(
+            (mean - row).abs() <= 0.01,
+            "{}'s step spans average {mean} ms, its row {row} ms",
+            item["id"]
+        );
+    }
 }
