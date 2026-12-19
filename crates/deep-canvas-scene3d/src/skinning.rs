@@ -49,14 +49,23 @@ pub mod tracks;
 pub struct Around<'a, 'd> {
     pub doc: &'d Map<String, Value>,
     pub items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
+    pub memo: Option<&'a std::cell::RefCell<crate::contributed::Memo>>,
+    pub clock_ms: Option<crate::shore::ClockMs<'a>>,
 }
 
 impl<'a, 'd> Around<'a, 'd> {
     pub fn new(
         doc: &'d Map<String, Value>,
         items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
+        host: crate::contributed::Fills<'a>,
     ) -> Self {
-        Around { doc, items }
+        let (memo, clock_ms) = (host.memo, host.clock_ms);
+        Around {
+            doc,
+            items,
+            memo,
+            clock_ms,
+        }
     }
 }
 
@@ -192,7 +201,7 @@ pub struct Posed {
     pub model: M34,
     pub drawn: Vec<usize>,
     pub moves: bool,
-    pub cpu_us: f64,
+    pub cpu_us: Option<f64>,
     pub pointed: Vec<(crate::gltf::pointers::Pointed, Vec<f64>)>,
     pub materials: Vec<Value>,
     pub notices: Vec<Value>,
@@ -219,7 +228,7 @@ pub fn posed(
     model: &M34,
     (program, t): (&Program, i64),
 ) -> Result<Option<Posed>, String> {
-    let assets = around.doc.get("assets");
+    let (assets, clock_ms) = (around.doc.get("assets"), around.clock_ms);
     let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
     bone_channels::resolved(program, item, &skeleton)?;
     sources_agree(read, program, item, (sha, assets, &skeleton))?;
@@ -231,7 +240,7 @@ pub fn posed(
         None | Some("clips") => crate::gltf::planted("skin_pose_always_bind"),
         Some(_) => return Err("skin/pose".to_string()),
     };
-    let started = std::time::Instant::now();
+    let started = clock_ms.map(|now| now());
     let listed = match bind {
         true => Vec::new(),
         false => plays_of(read, (program, t), item, (sha, around, &skeleton))?,
@@ -279,7 +288,9 @@ pub fn posed(
         .iter()
         .map(|n| Arc::new(skeleton.palette(n.skin, &worlds)))
         .collect();
-    let cpu_us = started.elapsed().as_secs_f64() * 1e6;
+    let cpu_us = clock_ms
+        .zip(started)
+        .map(|(now, start)| (now() - start) * 1e3);
     Ok(Some(Posed {
         item: item.to_string(),
         skeleton,

@@ -1,0 +1,16 @@
+{
+  "id": "net-relay-load-ceiling",
+  "command": [
+    "node",
+    "benchmarks/net-join.mjs",
+    "load",
+    "ceiling"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #5869 first measurement (#5869.d8da8744): matches of eight at 60 frames a second a copy are added four at a time on one release deep-relay until the p99 forward time passes 5 ms or a connection is closed, and the count is the reading. docs/evidence/5869/readings.json records it on the reference Mac. A reading, held to no limit: the script prints it as one JSON line with the relay's build profile, the machine and its load. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#5869.d8da8744",
+    "#5869.49b2f010"
+  ]
+}

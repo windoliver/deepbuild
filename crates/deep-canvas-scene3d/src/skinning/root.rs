@@ -34,7 +34,7 @@ pub fn travel(skeleton: &Skeleton, play: &Play, seconds: f64, root: usize) -> f6
         root_at(skeleton, play, 0.0, root),
         root_at(skeleton, play, seconds, root),
     );
-    (b[0] - a[0]).hypot(b[2] - a[2])
+    deep_canvas::ops::hypot(b[0] - a[0], b[2] - a[2])
 }
 
 pub fn held_in_place(skeleton: &Skeleton, plays: &[(Placed, Play)], locals: &mut [Local]) {

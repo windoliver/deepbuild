@@ -1,18 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 import { stripRust } from './rust-source.mjs';
 
 const MAKES = /\.\s*(create_texture|create_texture_with_data|create_sampler)\s*\(/g;
 const RAW_DEVICE = /&\s*(?:'\w+\s+)?(?:mut\s+)?wgpu::Device\b|:\s*wgpu::Device\b|->\s*wgpu::Device\b/g;
 const COUNTED = 'crates/deep-gpu/src/counted.rs';
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED counted texture: --root takes a folder\n  Fix: node scripts/counted-texture-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, some } = lintRoot('counted texture', 'counted-texture-lint');
 
 const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
@@ -20,9 +15,9 @@ const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
 });
 
 const crates = join(root, 'crates');
-const sources = (existsSync(crates) ? readdirSync(crates) : [])
+const sources = some((existsSync(crates) ? readdirSync(crates) : [])
   .flatMap((crate) => ['src', 'tests'].map((dir) => join(crates, crate, dir)))
-  .filter((dir) => existsSync(dir) && statSync(dir).isDirectory());
+  .filter((dir) => existsSync(dir) && statSync(dir).isDirectory()), 'crates/*/src or crates/*/tests folder');
 
 function bodyAround(code, index) {
   const fns = [...code.slice(0, index).matchAll(/\bfn\s+\w+/g)];

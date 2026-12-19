@@ -24,7 +24,7 @@ use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
-use crate::skinning::Around;
+use crate::skinning::{props, Around};
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
 use crate::{icons::Units, light, look::Look3, memo::Memo, slots::place, trail::frame_interval};
 
@@ -1410,7 +1410,7 @@ fn evaluate_one(
         &mut Vec::new(),
     );
     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
-    items.held = crate::skinning::props::drawn(assets, &Around::new(map, &near), (program, t));
+    items.held = props::drawn(assets, &Around::new(map, &near, outlines), (program, t));
     let items = items;
     let mut volumes = BTreeMap::new();
     let own = map
@@ -1659,9 +1659,9 @@ fn evaluate_one(
                             params,
                         ) =>
                 {
-                    let read = assets.expect("matched above");
+                    let (read, model) = (assets.expect("matched above"), world(&items, id));
                     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
-                    let (model, ctx) = (world(&items, id), Around::new(map, &near));
+                    let ctx = Around::new(map, &near, outlines);
                     let (solids, file_lights, drawn_as, pose) =
                         asset_scene(read, (id, params, item), &ctx, &model, look, (program, t))?;
                     posed.extend(pose);

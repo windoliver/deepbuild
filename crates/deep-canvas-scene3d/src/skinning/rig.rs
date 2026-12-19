@@ -1,6 +1,3 @@
-use std::collections::BTreeMap;
-use std::sync::Mutex;
-
 use deep_canvas::document::packs::{postfix, ExprStep};
 use deep_canvas::ops;
 use serde_json::{json, Map, Value};
@@ -48,12 +45,13 @@ pub enum Pass {
     Rest,
 }
 
-static KEPT: Mutex<BTreeMap<String, (V3, bool)>> = Mutex::new(BTreeMap::new());
+type Kept<'a> = Option<&'a std::cell::RefCell<crate::contributed::Memo>>;
 
-fn kept(id: &str, now: V3, read: bool) -> V3 {
-    let Ok(mut memo) = KEPT.lock() else {
+fn kept(memo: Kept<'_>, id: &str, now: V3, read: bool) -> V3 {
+    let Some(mut memo) = memo.and_then(|m| m.try_borrow_mut().ok()) else {
         return now;
     };
+    let memo = &mut memo.kept;
     let was = memo.get(id).copied();
     match (read, was) {
         (false, Some((v, _))) => {
@@ -498,13 +496,14 @@ fn fabrik(joints: &Joints, target: V3) -> (V3, V3) {
     (b, c)
 }
 
-fn bend_kept(id: &str, joints: &Joints, middle: V3, end: V3) -> V3 {
+fn bend_kept(memo: Kept<'_>, id: &str, joints: &Joints, middle: V3, end: V3) -> V3 {
     let dir = unit(sub(end, joints.root)).unwrap_or([1.0, 0.0, 0.0]);
     let foot = add(joints.root, scaled(dir, dot(sub(middle, joints.root), dir)));
     let side = sub(middle, foot);
-    let Ok(mut memo) = KEPT.lock() else {
+    let Some(mut memo) = memo.and_then(|m| m.try_borrow_mut().ok()) else {
         return middle;
     };
+    let memo = &mut memo.kept;
     let key = format!("{id}#bend");
     match memo.get(&key).copied() {
         Some((was, _)) if dot(was, side) < 0.0 => sub(foot, side),
@@ -545,7 +544,7 @@ pub fn rigged(
                 let n = s.writes[0];
                 let now = place(around, target, &worlds, model)?;
                 let goal = match drops {
-                    true => kept(&s.id, now, w > 0.0),
+                    true => kept(around.memo, &s.id, now, w > 0.0),
                     false => now,
                 };
                 if w <= 0.0 {
@@ -585,7 +584,7 @@ pub fn rigged(
                     (middle, end) = fabrik(&joints, goal);
                 }
                 if planted("reach2_keeps_previous_bend_side") {
-                    middle = bend_kept(&s.id, &joints, middle, end);
+                    middle = bend_kept(around.memo, &s.id, &joints, middle, end);
                 }
                 let chain = [a, b, c]
                     .map(|n| format!("{item}#{}", skeleton.bones[*n].id))
