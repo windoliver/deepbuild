@@ -26,7 +26,7 @@ pub struct State {
     pub toggle: Vec<bool>,
     pub done: Vec<bool>,
     pub custom: Vec<f64>,
-    pub focus_stack: [i32; LAYERS * 2],
+    pub focus_stack: Vec<i32>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -73,6 +73,25 @@ fn code(name: &str) -> i32 {
         .unwrap_or(-1)
 }
 
+/// SHA-256 over the arrays and, while a level is loaded, the level's full-state hash.
+pub fn hash(arrays: &[(&'static str, Value)], level: Option<&str>) -> String {
+    let mut b = Vec::new();
+    for (name, v) in arrays {
+        b.extend(name.as_bytes());
+        b.push(b'=');
+        b.extend(v.to_string().as_bytes());
+        b.push(b'\n');
+    }
+    if let Some(l) = level {
+        b.extend(b"level=");
+        b.extend(l.as_bytes());
+    }
+    sha2::Sha256::digest(&b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
 impl State {
     pub fn new(shell: &Shell) -> State {
         let n = shell.levels.len();
@@ -96,7 +115,7 @@ impl State {
             toggle: vec![false; shell.settings.toggle.len()],
             done: vec![false; n],
             custom: shell.settings.custom.iter().map(|c| c.default).collect(),
-            focus_stack: [-1; LAYERS * 2],
+            focus_stack: vec![-1; LAYERS * 2],
         }
     }
 
@@ -119,7 +138,7 @@ impl State {
 
     fn open(&mut self, to: usize, control: usize) -> Then {
         let d = self.depth();
-        if d == LAYERS {
+        if d * 2 == self.focus_stack.len() {
             return Then::Refused(to);
         }
         self.focus_stack[d * 2] = self.screen;
@@ -140,7 +159,7 @@ impl State {
     fn close_all(&mut self) {
         if self.depth() > 0 {
             self.screen = self.focus_stack[0];
-            self.focus_stack = [-1; LAYERS * 2];
+            self.focus_stack = vec![-1; LAYERS * 2];
         }
     }
 
@@ -162,25 +181,6 @@ impl State {
             ("custom", json!(self.custom)),
             ("focus_stack", json!(self.focus_stack)),
         ]
-    }
-
-    /// SHA-256 over the arrays and, while a level is loaded, the level's full-state hash.
-    pub fn hash(&self, level: Option<&str>) -> String {
-        let mut b = Vec::new();
-        for (name, v) in self.arrays() {
-            b.extend(name.as_bytes());
-            b.push(b'=');
-            b.extend(v.to_string().as_bytes());
-            b.push(b'\n');
-        }
-        if let Some(l) = level {
-            b.extend(b"level=");
-            b.extend(l.as_bytes());
-        }
-        sha2::Sha256::digest(&b)
-            .iter()
-            .map(|x| format!("{x:02x}"))
-            .collect()
     }
 
     fn push(&mut self, s: i32) {
@@ -292,14 +292,14 @@ impl State {
         &mut self,
         shell: &Shell,
         control: &super::Control,
-        index: usize,
+        number: usize,
         value: Option<f64>,
     ) -> Then {
         let Some(does) = &control.does else {
             return Then::Nothing;
         };
         match does {
-            Does::Go(s) if shell.screens[*s].modal => self.open(*s, index),
+            Does::Go(s) if shell.screens[*s].modal => self.open(*s, number),
             Does::Go(s) => {
                 self.close_all();
                 self.go(*s as i32);
@@ -337,7 +337,7 @@ impl State {
                 self.level = -1;
                 self.paused = false;
                 self.opened_by = [-1; DEPTH];
-                self.focus_stack = [-1; LAYERS * 2];
+                self.focus_stack = vec![-1; LAYERS * 2];
                 self.screen = QUIT;
                 if leaving {
                     Then::Leave

@@ -21,7 +21,8 @@ use deep_marks_vello::{brush, image, image_at, pixel_text, sampler, shape, Scope
 use deep_text::{Align, Role, Shaper, Spec};
 use serde_json::json;
 use serde_json::{Map, Value};
-use vello_cpu::kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Shape};
+pub use vello_cpu::kurbo::Affine;
+use vello_cpu::kurbo::{BezPath, Circle, Rect, RoundedRect, Shape};
 use vello_cpu::peniko::{ColorStop, Fill as FillRule, Gradient, ImageSampler};
 use vello_cpu::{
     color::{AlphaColor, Srgb},

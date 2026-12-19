@@ -9,7 +9,7 @@
 //! after a copy says the match `finished` starts the next on the same connections.
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{ErrorKind, IoSlice, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{json, Value};
 
+use crate::host::{socket_of, Ready, Socket};
 use crate::wire::{self, Limits, MatchId};
 use crate::ws::{self, Fault, Got};
 
@@ -42,6 +43,9 @@ pub enum Planted {
     BusyPoll,
     SkipsUnmasking,
     AcceptsOversizedFrames,
+    ForwardsBySeatAlone,
+    ScansEverySocket,
+    KeepsClosedBuffers,
 }
 
 impl Planted {
@@ -60,6 +64,9 @@ impl Planted {
             "busy_poll" => Planted::BusyPoll,
             "skips_unmasking" => Planted::SkipsUnmasking,
             "accepts_oversized_frames" => Planted::AcceptsOversizedFrames,
+            "forwards_by_seat_alone" => Planted::ForwardsBySeatAlone,
+            "scans_every_socket" => Planted::ScansEverySocket,
+            "keeps_closed_buffers" => Planted::KeepsClosedBuffers,
             _ => return None,
         })
     }
@@ -144,63 +151,7 @@ const OUTBOX_BYTES: usize = 1 << 20;
 const MESSAGES_A_TURN: usize = 64;
 const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
 const BUSY_POLL: Duration = Duration::from_millis(2);
-
-#[cfg(unix)]
-type Socket = i32;
-#[cfg(windows)]
-type Socket = usize;
-
-#[repr(C)]
-struct PollFd {
-    fd: Socket,
-    events: i16,
-    revents: i16,
-}
-
-#[cfg(unix)]
-const POLLIN: i16 = 1;
-#[cfg(unix)]
-const POLLOUT: i16 = 4;
-#[cfg(windows)]
-const POLLIN: i16 = 0x300;
-#[cfg(windows)]
-const POLLOUT: i16 = 0x10;
-
-#[cfg(target_os = "linux")]
-type PollCount = std::ffi::c_ulong;
-#[cfg(not(target_os = "linux"))]
-type PollCount = std::ffi::c_uint;
-
-#[cfg(unix)]
-extern "C" {
-    fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
-}
-
-#[cfg(windows)]
-#[link(name = "ws2_32")]
-extern "system" {
-    #[link_name = "WSAPoll"]
-    fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
-}
-
-#[cfg(unix)]
-fn socket_of(socket: &impl std::os::fd::AsRawFd) -> Socket {
-    socket.as_raw_fd()
-}
-
-#[cfg(windows)]
-fn socket_of(socket: &impl std::os::windows::io::AsRawSocket) -> Socket {
-    socket.as_raw_socket() as Socket
-}
-
-fn wait_for(fds: &mut [PollFd], wait: Option<Duration>) {
-    let ms = match wait {
-        None => -1,
-        Some(w) if w.is_zero() => 0,
-        Some(w) => w.as_millis().min(60_000) as i32 + 1,
-    };
-    unsafe { poll(fds.as_mut_ptr(), fds.len() as PollCount, ms) };
-}
+const LISTENER: u64 = u64::MAX;
 
 type Tls = StreamOwned<ServerConnection, TcpStream>;
 
@@ -256,6 +207,7 @@ struct Conn {
     rate: Rate,
     opened: Instant,
     unread: bool,
+    watched_out: bool,
     gone: Option<&'static str>,
 }
 
@@ -389,7 +341,11 @@ impl Conn {
 struct Relay {
     tls: Arc<ServerConfig>,
     state: State,
-    conns: BTreeMap<u64, Conn>,
+    conns: BTreeMap<u64, Box<Conn>>,
+    ready: Ready,
+    touched: Vec<u64>,
+    unread: Vec<u64>,
+    unjoined: BTreeSet<u64>,
     accepted: u64,
     connections: usize,
 }
@@ -441,34 +397,36 @@ impl Relay {
             rate: Rate::default(),
             opened: Instant::now(),
             unread: false,
+            watched_out: false,
             gone: None,
         };
         conn.reader.unmasks = self.state.planted != Some(Planted::SkipsUnmasking);
         conn.shake(&self.state);
-        self.conns.insert(n, conn);
+        if self.ready.watch(conn.fd, n, true, false).is_ok() {
+            self.conns.insert(n, Box::new(conn));
+            self.touched.push(n);
+        }
     }
 
     fn wait(&self, now: Instant, listen_from: Instant) -> Option<Duration> {
         if self.state.planted == Some(Planted::BusyPoll) {
             return Some(BUSY_POLL);
         }
-        if self.conns.values().any(|c| c.unread) {
+        if !self.unread.is_empty() {
             return Some(Duration::ZERO);
         }
-        let unjoined = self.conns.values().filter(|c| !c.joined());
-        let due = unjoined.map(|c| c.opened + JOIN_WITHIN);
+        let first = self.unjoined.first().and_then(|n| self.conns.get(n));
+        let due = first.map(|c| c.opened + JOIN_WITHIN).into_iter();
         let due = due.chain((listen_from > now).then_some(listen_from)).min();
         due.map(|at| at.saturating_duration_since(now))
     }
 
-    fn read(&mut self, n: u64, ready: bool) {
+    fn read(&mut self, n: u64) {
         let Relay { conns, state, .. } = self;
-        let Some(conn) = conns.get_mut(&n) else {
+        let Some(conn) = conns.get_mut(&n).filter(|c| c.gone.is_none()) else {
             return;
         };
-        if conn.gone.is_some() || !(ready || conn.unread) {
-            return;
-        }
+        self.touched.push(n);
         conn.shake(state);
         if conn.wants_out() {
             conn.flush();
@@ -517,33 +475,77 @@ impl Relay {
             if let Some(conn) = self.conns.get_mut(&to) {
                 answered(&message, &mut conn.seat, &mut conn.knocked);
                 conn.send(message);
+                self.touched.push(to);
             }
         }
     }
 
-    fn reap(&mut self, now: Instant) {
-        let due = |c: &Conn| c.gone.is_some() || (!c.joined() && now >= c.opened + JOIN_WITHIN);
-        let gone: Vec<u64> = self
-            .conns
-            .iter()
-            .filter(|(_, c)| due(c))
-            .map(|(n, _)| *n)
-            .collect();
-        for n in gone {
-            let Some(conn) = self.conns.remove(&n) else {
+    fn settle(&mut self, now: Instant) {
+        let late = |n: &&u64| (self.conns.get(n)).is_some_and(|c| now >= c.opened + JOIN_WITHIN);
+        let late = self.unjoined.iter().take_while(late);
+        let mut touched = std::mem::take(&mut self.touched);
+        touched.extend(late);
+        touched.sort_unstable();
+        touched.dedup();
+        for n in touched.drain(..) {
+            let Some(conn) = self.conns.get_mut(&n) else {
                 continue;
             };
-            let reason = conn.gone.unwrap_or(UNJOINED);
-            if let Some(held) = conn.knocked.and_then(|g| self.state.matches.get_mut(&g)) {
-                held.knocking.retain(|_, knocker| *knocker != n);
+            let joined = conn.joined();
+            let writes = conn.wants_out();
+            if conn.gone.is_none() && writes != conn.watched_out {
+                match self.ready.watch(conn.fd, n, true, writes) {
+                    Ok(()) => conn.watched_out = writes,
+                    Err(_) => conn.gone = Some("left"),
+                }
             }
-            if let Some((game, player)) = conn.seat {
-                leave(&mut self.state, game, player, reason);
+            if conn.gone.is_some() || (!joined && now >= conn.opened + JOIN_WITHIN) {
+                self.unjoined.remove(&n);
+                self.close(n);
+                continue;
             }
-            // A copy that left gets the relay's close back once its seat is gone; one closed for its
-            // limits is closed here.
-            conn.end(reason);
+            match joined {
+                true => self.unjoined.remove(&n),
+                false => self.unjoined.insert(n),
+            };
+            if conn.unread {
+                self.unread.push(n);
+            }
         }
+        self.touched = touched;
+    }
+
+    fn close(&mut self, n: u64) {
+        let Some(mut conn) = self.conns.remove(&n) else {
+            return;
+        };
+        if self.state.planted == Some(Planted::KeepsClosedBuffers) {
+            std::mem::forget(std::mem::replace(
+                &mut conn.reader,
+                ws::Reader::new(true, 0, 0),
+            ));
+        }
+        let reason = conn.gone.unwrap_or(UNJOINED);
+        if let Some(held) = conn.knocked.and_then(|g| self.state.matches.get_mut(&g)) {
+            held.knocking.retain(|_, knocker| *knocker != n);
+        }
+        if let Some((game, player)) = conn.seat {
+            leave(&mut self.state, game, player, reason);
+        }
+        // A copy that left gets the relay's close back once its seat is gone; one closed for its
+        // limits is closed here.
+        conn.end(reason);
+    }
+
+    fn rest(&mut self) {
+        self.conns = BTreeMap::new();
+        self.state.matches = BTreeMap::new();
+        self.state.out = Vec::new();
+        self.unjoined = BTreeSet::new();
+        self.touched = Vec::new();
+        self.unread = Vec::new();
+        #[cfg(unix)]
+        crate::memory::give_back();
     }
 }
 
@@ -554,6 +556,9 @@ pub fn serve(
     planted: Option<Planted>,
     settings: Settings,
 ) {
+    let Ok(ready) = Ready::new() else {
+        return;
+    };
     if listener.set_nonblocking(true).is_err() {
         return;
     }
@@ -567,38 +572,58 @@ pub fn serve(
             out: Vec::new(),
         },
         conns: BTreeMap::new(),
+        ready,
+        touched: Vec::new(),
+        unread: Vec::new(),
+        unjoined: BTreeSet::new(),
         accepted: 0,
         connections: settings.connections,
     };
+    let scans = matches!(planted, Some(Planted::BusyPoll | Planted::ScansEverySocket));
     let mut listen_from = Instant::now();
+    let mut listening = false;
+    let mut turn = Vec::new();
+    #[cfg(unix)]
+    crate::memory::serving();
     loop {
         let now = Instant::now();
-        let listening = if now >= listen_from { POLLIN } else { 0 };
-        let mut fds = vec![PollFd {
-            fd: socket_of(&listener),
-            events: listening,
-            revents: 0,
-        }];
-        let held: Vec<u64> = relay.conns.keys().copied().collect();
-        fds.extend(relay.conns.values().map(|c| PollFd {
-            fd: c.fd,
-            events: POLLIN | if c.wants_out() { POLLOUT } else { 0 },
-            revents: 0,
-        }));
-        wait_for(&mut fds, relay.wait(now, listen_from));
-        if fds[0].revents != 0 && !relay.accept(&listener) {
-            listen_from = Instant::now() + ACCEPT_AGAIN_AFTER;
+        if listening != (now >= listen_from) {
+            let watched = relay
+                .ready
+                .watch(socket_of(&listener), LISTENER, !listening, false);
+            if watched.is_err() {
+                return;
+            }
+            listening = !listening;
         }
-        let busy = relay.state.planted == Some(Planted::BusyPoll);
-        for (n, fd) in held.iter().zip(&fds[1..]) {
-            relay.read(*n, busy || fd.revents != 0);
+        let wait = relay.wait(now, listen_from);
+        turn.append(&mut relay.unread);
+        relay.ready.wait(wait, &mut turn);
+        turn.sort_unstable();
+        turn.dedup();
+        if turn.last() == Some(&LISTENER) {
+            turn.pop();
+            if !relay.accept(&listener) {
+                listen_from = Instant::now() + ACCEPT_AGAIN_AFTER;
+            }
+        }
+        if scans {
+            turn = relay.conns.keys().copied().collect();
+        }
+        let held = !relay.conns.is_empty();
+        for n in turn.drain(..) {
+            relay.read(n);
         }
         loop {
             relay.deliver();
-            relay.reap(Instant::now());
+            relay.settle(Instant::now());
             if relay.state.out.is_empty() {
                 break;
             }
+        }
+        if held && relay.conns.is_empty() {
+            turn = Vec::new();
+            relay.rest();
         }
     }
 }
@@ -869,10 +894,17 @@ fn forward(state: &mut State, game: MatchId, from: u8, frame: &Rc<Vec<u8>>, two:
         return;
     };
     held.forwarded = true;
-    for (player, to) in held.seats.iter().enumerate() {
-        if let (Some(to), true) = (to, player != from as usize) {
-            out.push((*to, Message::Binary(frame.clone())));
+    let mut hand = |held: &Held| {
+        for (player, to) in held.seats.iter().enumerate() {
+            if let (Some(to), true) = (to, player != from as usize) {
+                out.push((*to, Message::Binary(frame.clone())));
+            }
         }
+    };
+    hand(held);
+    if *planted == Some(Planted::ForwardsBySeatAlone) {
+        let others = matches.iter().filter(|(id, _)| **id != game);
+        others.for_each(|(_, other)| hand(other));
     }
     if *planted == Some(Planted::ForwardsToOtherMatch) && !*crossed {
         if let Some((_, other)) = matches

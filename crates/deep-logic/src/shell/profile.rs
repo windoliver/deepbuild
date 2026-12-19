@@ -101,14 +101,32 @@ impl Keeper {
         json!({"record": record, "damaged": damaged, "notices": notices})
     }
 
+    pub fn start_from(&mut self, shell: &Shell, state: &mut State, record: Option<&Value>) {
+        if let Some(r) = record {
+            apply(state, &r["arrays"]);
+        }
+        self.last = Some(self.arrays(shell, state).0);
+    }
+
+    pub fn differs(&self, shell: &Shell, state: &State, record: &Value) -> Option<&'static str> {
+        let (_, shape) = self.arrays(shell, state);
+        self.kept().find(|n| record["shape"][n] != shape[n])
+    }
+
     pub fn keep(&mut self, shell: &Shell, state: &State, step: i64) {
-        let Some(dir) = self.dir.clone() else { return };
+        if self.dir.is_none() && self.last.is_none() {
+            return;
+        }
         let (arrays, shape) = self.arrays(shell, state);
         if self.last.as_ref() == Some(&arrays) {
             return;
         }
         self.last = Some(arrays.clone());
         let record = json!({"shape": shape, "arrays": arrays, "step": step});
+        let Some(dir) = self.dir.clone() else {
+            self.written.push(json!({"step": step, "record": record}));
+            return;
+        };
         let out = match std::fs::create_dir_all(&dir)
             .map_err(|e| e.to_string())
             .and_then(|()| crate::profile::write(&dir, &record))

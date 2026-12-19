@@ -1,0 +1,17 @@
+{
+  "id": "net-relay-load-0",
+  "command": [
+    "node",
+    "benchmarks/net-join.mjs",
+    "load",
+    "0"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #5869 first measurement (#5869.cd970f0a, #5869.5af41bee): the merge base has no such task. A release deep-relay with 16 matches of eight playing at 60 frames a second a copy, 77 B a frame, and no other connection: the relay's CPU time a forwarded frame, the median of five rounds of a second, and the p99 of a frame's time from its send to the last of its seven arrivals, with the count of connections closed. A reading, held to no limit: the script prints it as one JSON line with the relay's build profile, the machine and its load. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#5869.cd970f0a",
+    "#5869.5af41bee",
+    "#5869.49b2f010"
+  ]
+}

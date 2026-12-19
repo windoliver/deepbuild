@@ -83,13 +83,6 @@ pub struct PanelScope {
     pub(crate) ui: ui::Viewer,
 }
 
-pub(crate) fn module() -> deep_canvas::registry::Module {
-    #[cfg(feature = "test-actions-reads-logic-array")]
-    return crate::twins::actions_reads_logic_array();
-    #[cfg(not(feature = "test-actions-reads-logic-array"))]
-    deep_canvas_input::module::module()
-}
-
 /// #1498: a panel's text, as its scope reads it.
 pub(crate) struct PanelTexts<'a>(pub(crate) &'a [TextBox]);
 
