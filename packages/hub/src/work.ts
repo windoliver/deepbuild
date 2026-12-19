@@ -74,6 +74,7 @@ const MACHINES: Record<string, () => boolean> = {
 interface Row { issue: number; word: string; waits_on: string | null; why: string }
 const labelNames = (v: unknown): string[] => (Array.isArray(v) ? v.map((l) => (isObj(l) ? String(l.name ?? '') : String(l))).filter(Boolean) : []);
 interface Issue { n: number; open: boolean; title: string; body: string; blockers: number[] | { unread: string } }
+interface HeldChange { name: string; head: string; main: string; verdict: string }
 interface Unblockable { reason: string; unblocks: string[]; claim: string }
 interface Pull { pr: number; issue: number; login: string; open: boolean; merged: boolean; branch: string; head: string }
 interface Attempt { attempt: number; run: string; agent: string; model: string | null; worktree: string; branch: string; reason: string; ended: { cause: string; verdict: string | null; model: string | null } | null }
@@ -347,7 +348,7 @@ export class Work {
   private async judgedSince(repo: string, pr: number, at: number): Promise<boolean> {
     return ((await this.o.raw(`SELECT 1 FROM events WHERE kind = 'landing.made' AND log_pos > ? AND json_extract(data, '$.step') = 'judged' AND json_extract(data, '$.repo') = ? AND json_extract(data, '$.pr') = ? LIMIT 1`, [at, repo, pr])) as unknown[]).length > 0;
   }
-  private async unblock(ask: string, issue: number, change: { name: string; head: string; main: string }, held: Unblockable, level: number): Promise<{ handle: string; question: string }> {
+  private async unblock(ask: string, issue: number, change: HeldChange, held: Unblockable, level: number): Promise<{ handle: string; question: string }> {
     const pin = this.unblockKey(ask, issue, change.head, level);
     const question = `${change.name} for #${issue} is held, and only you can clear it: ${held.unblocks.join(' ')}`.slice(0, 2000);
     const handle = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'check.unblock', {
@@ -355,7 +356,7 @@ export class Work {
       options: [{ id: 'done', label: 'I did it', decision: 'none' }, { id: 'wait', label: 'Leave it waiting', decision: 'none' }],
       recommended: 'done', deadline: this.o.now() + DAY, fallback: 'you', default: 'wait', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'commit', ref: change.head },
       steps: [...held.unblocks.map((u) => u.slice(0, 8192)), `Answer "I did it": ${change.name}'s merge with ${change.main} is judged again`], where: 'this machine',
-      why: `the verdict on ${change.name}'s merge with ${change.main} reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `the verdict on ${change.name}`,
+      why: `${change.verdict} on ${change.name}'s merge with ${change.main} reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `${change.verdict} on ${change.name}`,
     });
     return { handle, question };
   }
@@ -836,7 +837,7 @@ export class Work {
         const held = round.held.find((h) => h.issue === n);
         this.judged.set(pr.pr, { head: pr.head, held: held?.reason ?? null });
         if (held?.unblocks && held.claim) {
-          const again = await this.unblock(run.ask, n, { name: `PR #${pr.pr}`, head: pr.head, main: 'main' }, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, unblock.level + 1);
+          const again = await this.unblock(run.ask, n, { name: `PR #${pr.pr}`, head: pr.head, main: 'main', verdict: "the landing's verdict" }, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, unblock.level + 1);
           row('needs you', `you: ${again.question}`, `${again.handle} asks you again: its change is still held`);
           continue;
         }
@@ -849,7 +850,8 @@ export class Work {
       if (waits && !waits.closed) { row('needs you', `you: ${waits.question}`, `${waits.handle} asks you, so its attempt gave up its slot`); continue; }
       if (space && branch && waits?.answer === 'done' && !this.done.has(`again ${waits.handle}`)) {
         this.done.set(`again ${waits.handle}`, null);
-        const r = await this.finish(space, approval.repo, n, tip);
+        const r = await this.finish(space, approval.repo, n, tip).catch(() => undefined);
+        if (!r) { this.done.delete(`again ${waits.handle}`); row('queued', 'its change judged again', `you answered ${waits.handle} done, and its change wasn't judged again yet`); continue; }
         this.heads.set(branch, { head: tip, held: 'held' in r ? r.held : null, ...('unblock' in r ? { unblock: r.unblock } : {}) });
         if ('commit' in r) { row('PASS', null, `finished at ${r.commit}`); continue; }
         if (r.unblock) {
@@ -1014,7 +1016,7 @@ export class Work {
       if (held?.unblocks && held.claim) {
         if (live) await starts.stop(a.run);
         const was = await this.unblockOf(ask, issue, pr.head);
-        if (!was || was.closed) await this.unblock(ask, issue, { name: `PR #${pr.pr}`, head: pr.head, main: 'main' }, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, was ? was.level + 1 : 0);
+        if (!was || was.closed) await this.unblock(ask, issue, { name: `PR #${pr.pr}`, head: pr.head, main: 'main', verdict: "the landing's verdict" }, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, was ? was.level + 1 : 0);
         return this.end(ask, issue, a, 'gave up its slot', held.reason);
       }
     }
@@ -1111,7 +1113,7 @@ export class Work {
 }
 
 /** What a closed call tells its claim's verdict (#1345): Yes passes it, Send back fails it, and a default, or a close with no answer, leaves it unanswered. */
-const taskChange = (head: string): { name: string; head: string; main: string } => ({ name: "the change", head, main: "the workspace's main" });
+const taskChange = (head: string): HeldChange => ({ name: 'the change', head, main: "the workspace's main", verdict: 'the verdict' });
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');
 
 /** An agent by the name people know it by. */
