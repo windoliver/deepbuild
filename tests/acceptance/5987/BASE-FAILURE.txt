@@ -1,50 +1,326 @@
-NOT RUN. This suite was written blind on a machine that runs no cargo builds and no physics runs outside its
-build line, so it was not run on the base. The implementer runs it once on the base (03dd57e006) on the Linux
-build machine and replaces this file with the run's own output. Type-check and the comment and wait ratchets
-passed on the draft.
+tests/acceptance/5987 at 5a69c51370 (main 03dd57e006 + this suite only), Spark run k5987a, 2026-12-19: node node_modules/vitest/vitest.mjs run --root tests/acceptance/5987 --no-file-parallelism --testTimeout=600000, after npm ci, the workspace build, cargo build --locked --bin deep-physics, -p deep-show --bin deep-show, the 544 assembler and the merge base's deep-physics. Exit 1: 13 of 13 fail at their assertions.
 
-What each test is expected to fail with at the base, read from the base's sources: the base's world reader
-refuses an input whose kind is thrust (out_of_range at inputs/push/kind, "inputs/push/kind must be one of ..."),
-so every world declaring one is refused at check and at bake; its track reader refuses a thrust entry; it knows
-none of this suite's planted names (deep-physics --planted <name> exits 2 with {"ok":false,"code":"bad_input"});
-deep-show refuses the scene whose world declares a thrust; and deep_kinds lists no thrust entry.
 
-ac1-turning-sphere.test.ts
-  FAIL #5987.820d662b a 2 kg sphere turning ... peaks at 2.546 m/s ...
-       the turning sphere is baked: expected ok true (out_of_range at inputs/push/kind)
-  FAIL #5987.820d662b a planted module that pushes along world +Z (thrust_world_axes) ...
-       deep-physics --planted thrust_world_axes exits 0: got 2, {"ok":false,"code":"bad_input"}
+ RUN  v5.0.5 ~/runs/k5987a/repo/tests/acceptance/5987
 
-ac2-off-centre-push-and-torque.test.ts
-  FAIL #5987.bac6bdb1 1 N along its own +Z at (0.5, 0, 0) reads −143.2°/s ...
-       the two spheres is baked: expected ok true (out_of_range at inputs/push/kind)
-  FAIL #5987.bac6bdb1 a planted module that pushes at the centre of mass ... (thrust_at_centre) ...
-       deep-physics --planted thrust_at_centre exits 0: got 2, bad_input
+ ❯ ac4-logic-control-replay-seek.test.ts (3 tests | 3 failed) 2450ms
+   ❯ #5987.19008e05 thrusts fired by a logic item and derived from a control replay and seek by step hash (3)
+     × #5987.19008e05 a logic item firing a thrust worked out from .speed at each of its steps and a control's thrusts give the same step hashes on a replay and after a seek from each checkpoint 464ms
+     × #5987.19008e05 a second thrust on one step replaces the first, written either way round 11ms
+     × #5987.19008e05 a planted checkpoint that leaves out the held thrust (checkpoint_drops_thrust) diverges after the seek and fails, naming the step and the field 6ms
+ ❯ ac5-refusals-kinds-hashes.test.ts (3 tests | 3 failed) 2279ms
+   ❯ #5987.ebdd6854 refusals at check, the deep_kinds entry, and unchanged step hashes for worlds without thrust (3)
+     × #5987.ebdd6854 a thrust on a static, kinematic or character body, or in a 2D world, is refused at check naming the input and the target 17ms
+     × #5987.ebdd6854 deep_kinds lists thrust with its fields and defaults 405ms
+     × #5987.ebdd6854 every world that declares no thrust gives step hashes byte-identical to the merge base's, the behavior kit's worlds among them 11ms
+ ❯ ac3-vehicle-downforce-and-wall.test.ts (3 tests | 3 failed) 341ms
+   ❯ #5987.68f45c4f the behavior kit's vehicle body pressed down and into a wall by a thrust along its own −Y (3)
+     × #5987.68f45c4f under 9,810 N along its own −Y each spring settles 0.1242 m shorter than its rest length, within 2% 13ms
+     × #5987.68f45c4f across a vertical wall, grip 1 and brakes on, 19,620 N into the wall holds it under 1 mm in 5 s and 4,905 N lets it slide down at 4.905 m/s², within 2% 6ms
+     × #5987.68f45c4f a planted module that pushes along world −Y (thrust_world_axes) drops it at 3 g and fails, naming the body 4ms
+ ❯ ac1-turning-sphere.test.ts (2 tests | 2 failed) 359ms
+   ❯ #5987.820d662b a turning sphere under a thrust along its own +Z (2)
+     × #5987.820d662b a 2 kg sphere turning at 90°/s about +Y under 4 N along its own +Z peaks at 2.546 m/s, is back under 1% of it at 4 s and has moved 5.093 m along +X, within 1% 12ms
+     × #5987.820d662b a planted module that pushes along world +Z (thrust_world_axes) ends 16 m along Z at 8 m/s and fails, naming the body and both positions 5ms
+ ❯ ac2-off-centre-push-and-torque.test.ts (2 tests | 2 failed) 356ms
+   ❯ #5987.bac6bdb1 a thrust off the centre of mass turns the body, and a torque in its own frame spins it (2)
+     × #5987.bac6bdb1 1 N along its own +Z at (0.5, 0, 0) reads −143.2°/s about Y at 0.5 s, and 1 N·m about its own +Y alone 286.5°/s, each within 1% 17ms
+     × #5987.bac6bdb1 a planted module that pushes at the centre of mass whatever at says (thrust_at_centre) reads 0°/s and fails, naming the body 6ms
 
-ac3-vehicle-downforce-and-wall.test.ts
-  FAIL #5987.68f45c4f under 9,810 N along its own −Y each spring settles 0.1242 m ...
-       the car pressed down is baked: expected ok true (out_of_range at inputs/press/kind)
-  FAIL #5987.68f45c4f across a vertical wall ... holds it under 1 mm ... slide down at 4.905 m/s² ...
-       the car held is baked: expected ok true (out_of_range at inputs/press/kind)
-  FAIL #5987.68f45c4f a planted module that pushes along world −Y (thrust_world_axes) ...
-       deep-physics --planted thrust_world_axes exits 0: got 2, bad_input
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
 
-ac4-logic-control-replay-seek.test.ts
-  FAIL #5987.19008e05 a logic item firing a thrust worked out from .speed ...
-       the arena with its pilot and its two buttons is presented: the deep_show reply is refused, its world's
-       inputs downforce, boost and coast being of an unknown kind
-  FAIL #5987.19008e05 a second thrust on one step replaces the first ...
-       track 0 answers ok: the bake is refused (out_of_range at inputs/downforce/kind)
-  FAIL #5987.19008e05 a planted checkpoint that leaves out the held thrust (checkpoint_drops_thrust) ...
-       the arena, played straight answers ok: refused at inputs/downforce/kind (the real program's run, before
-       the planted one, which would exit 2 with bad_input)
+ FAIL  ac1-turning-sphere.test.ts > #5987.820d662b a turning sphere under a thrust along its own +Z > #5987.820d662b a 2 kg sphere turning at 90°/s about +Y under 4 N along its own +Z peaks at 2.546 m/s, is back under 1% of it at 4 s and has moved 5.093 m along +X, within 1%
+AssertionError: the turning sphere is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/push/kind","actual":"thrust","t":null,"what":"inputs/push/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
 
-ac5-refusals-kinds-hashes.test.ts
-  FAIL #5987.ebdd6854 a thrust on a static, kinematic or character body, or in a 2D world, is refused ...
-       the same world with the thrust on its dynamic body is taken: got an out_of_range error at inputs/push/kind
-       (and the refusals name push but not the target)
-  FAIL #5987.ebdd6854 deep_kinds lists thrust with its fields and defaults
-       the physics module's row lists no entry for thrust; it lists body@1.static, ..., physics.agree
-  FAIL #5987.ebdd6854 every world that declares no thrust gives step hashes byte-identical to the merge base's ...
-       this build takes a world with a thrust and the merge base refuses it: got [false, true], want [true, true]
-       (at the base HEAD is the merge base, so both builds refuse it)
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ turnOf helpers.ts:89:13
+ ❯ turn ac1-turning-sphere.test.ts:9:47
+ ❯ ac1-turning-sphere.test.ts:14:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  ac1-turning-sphere.test.ts > #5987.820d662b a turning sphere under a thrust along its own +Z > #5987.820d662b a planted module that pushes along world +Z (thrust_world_axes) ends 16 m along Z at 8 m/s and fails, naming the body and both positions
+AssertionError: deep-physics --planted thrust_world_axes (the turning sphere) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:32:10
+ ❯ turn ac1-turning-sphere.test.ts:9:54
+ ❯ ac1-turning-sphere.test.ts:19:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  ac2-off-centre-push-and-torque.test.ts > #5987.bac6bdb1 a thrust off the centre of mass turns the body, and a torque in its own frame spins it > #5987.bac6bdb1 1 N along its own +Z at (0.5, 0, 0) reads −143.2°/s about Y at 0.5 s, and 1 N·m about its own +Y alone 286.5°/s, each within 1%
+AssertionError: the two spheres is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/push/kind","actual":"thrust","t":null,"what":"inputs/push/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ at helpers.ts:128:38
+ ❯ spinsOf helpers.ts:129:17
+ ❯ spins ac2-off-centre-push-and-torque.test.ts:9:47
+ ❯ ac2-off-centre-push-and-torque.test.ts:14:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  ac2-off-centre-push-and-torque.test.ts > #5987.bac6bdb1 a thrust off the centre of mass turns the body, and a torque in its own frame spins it > #5987.bac6bdb1 a planted module that pushes at the centre of mass whatever at says (thrust_at_centre) reads 0°/s and fails, naming the body
+AssertionError: deep-physics --planted thrust_at_centre (the two spheres) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:32:10
+ ❯ spins ac2-off-centre-push-and-torque.test.ts:9:55
+ ❯ ac2-off-centre-push-and-torque.test.ts:18:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  ac3-vehicle-downforce-and-wall.test.ts > #5987.68f45c4f the behavior kit's vehicle body pressed down and into a wall by a thrust along its own −Y > #5987.68f45c4f under 9,810 N along its own −Y each spring settles 0.1242 m shorter than its rest length, within 2%
+AssertionError: the car pressed down is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/press/kind","actual":"thrust","t":null,"what":"inputs/press/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ springsAt helpers.ts:203:19
+ ❯ ac3-vehicle-downforce-and-wall.test.ts:21:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  ac3-vehicle-downforce-and-wall.test.ts > #5987.68f45c4f the behavior kit's vehicle body pressed down and into a wall by a thrust along its own −Y > #5987.68f45c4f across a vertical wall, grip 1 and brakes on, 19,620 N into the wall holds it under 1 mm in 5 s and 4,905 N lets it slide down at 4.905 m/s², within 2%
+AssertionError: the car held is baked: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/press/kind","actual":"thrust","t":null,"what":"inputs/press/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ statesOf ../2009/helpers.ts:174:59
+    172| /** An accepted bake's states of body `id`: index j is the state after…
+    173| export function statesOf(reply: JsonObject, id: string, count: number,…
+    174|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    175|   const series = arr(obj(reply['bodies'], `${what}: bodies`)[id], `${w…
+    176|   expect(series.length, `${what}: bodies.${id} holds ${count} states (…
+ ❯ onTheWall ac3-vehicle-downforce-and-wall.test.ts:14:18
+ ❯ ac3-vehicle-downforce-and-wall.test.ts:26:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  ac3-vehicle-downforce-and-wall.test.ts > #5987.68f45c4f the behavior kit's vehicle body pressed down and into a wall by a thrust along its own −Y > #5987.68f45c4f a planted module that pushes along world −Y (thrust_world_axes) drops it at 3 g and fails, naming the body
+AssertionError: deep-physics --planted thrust_world_axes (the car on the wall) exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics ../1918/helpers.ts:115:119
+    113|   if (run.error && code !== 'EPIPE') throw Error(`${what}: ${run.error…
+    114|   const stdout = run.stdout ?? '';
+    115|   expect(run.status, `${what} exits 0; stdout: ${stdout.slice(0, 1000)…
+       |                                                                                                                       ^
+    116|   const lines = stdout.split('\n').filter((l) => l !== '');
+    117|   expect(lines.length, `${what}: one reply per call`).toBe(calls.lengt…
+ ❯ ask helpers.ts:32:10
+ ❯ onTheWall ac3-vehicle-downforce-and-wall.test.ts:13:24
+ ❯ ac3-vehicle-downforce-and-wall.test.ts:31:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  ac4-logic-control-replay-seek.test.ts > #5987.19008e05 thrusts fired by a logic item and derived from a control replay and seek by step hash > #5987.19008e05 a logic item firing a thrust worked out from .speed at each of its steps and a control's thrusts give the same step hashes on a replay and after a seek from each checkpoint
+AssertionError: the arena with its pilot and its two buttons is presented: [{"check":"document.validate","code":"physics_refused","severity":"error","ids":["arena"],"path":"worlds/arena","actual":[{"code":"out_of_range","path":"inputs/downforce/kind","what":"inputs/downforce/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake"},{"code":"out_of_range","path":"inputs/boost/kind","what":"inputs/boost/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake"},{"code":"out_of_range","path":"inputs/coast/kind","what":"inputs/coast/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake"}],"what":"the physics module refuses this world in its scene","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../1918/helpers.ts:312:91
+    310| /** A `deep_show` reply that presented its document: the message lists…
+    311| export function presented(reply: JsonObject | undefined, what: string)…
+    312|   expect(reply?.['outcome'], `${what} is presented: ${show(reply?.['is…
+       |                                                                                           ^
+    313| }
+    314| /** `eval` of the live session at frame `frame` (flicks, #488) reading…
+ ❯ ac4-logic-control-replay-seek.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  ac4-logic-control-replay-seek.test.ts > #5987.19008e05 thrusts fired by a logic item and derived from a control replay and seek by step hash > #5987.19008e05 a second thrust on one step replaces the first, written either way round
+AssertionError: track 0 answers ok: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/downforce/kind","actual":"thrust","t":null,"what":"inputs/downforce/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/boost/kind","actual":"thrust","t":null,"what":"inputs/boost/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/coast/kind","actual":"thrust","t":null,"what":"inputs/coast/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ hashes helpers.ts:320:63
+    318| const HEX16 = /^[0-9a-f]{16}$/;
+    319| export function hashes(reply: JsonObject | undefined, count: number, w…
+    320|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+    321|   const h = arr(reply!['step_hashes'], `${what}: step_hashes`);
+    322|   expect(h.length, `${what}: step_hashes holds ${count} hashes`).toBe(…
+ ❯ ac4-logic-control-replay-seek.test.ts:71:160
+ ❯ ac4-logic-control-replay-seek.test.ts:71:146
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  ac4-logic-control-replay-seek.test.ts > #5987.19008e05 thrusts fired by a logic item and derived from a control replay and seek by step hash > #5987.19008e05 a planted checkpoint that leaves out the held thrust (checkpoint_drops_thrust) diverges after the seek and fails, naming the step and the field
+AssertionError: the arena, played straight answers ok: {"ok":false,"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/downforce/kind","actual":"thrust","t":null,"what":"inputs/downforce/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/boost/kind","actual":"thrust","t":null,"what":"inputs/boost/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"inputs/coast/kind","actual":"thrust","t":null,"what":"inputs/coast/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake","fix":"Give the field a value of its type inside its range."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ hashes helpers.ts:320:63
+    318| const HEX16 = /^[0-9a-f]{16}$/;
+    319| export function hashes(reply: JsonObject | undefined, count: number, w…
+    320|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+    321|   const h = arr(reply!['step_hashes'], `${what}: step_hashes`);
+    322|   expect(h.length, `${what}: step_hashes holds ${count} hashes`).toBe(…
+ ❯ straightAndSeeks ac4-logic-control-replay-seek.test.ts:21:13
+ ❯ ac4-logic-control-replay-seek.test.ts:77:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  ac5-refusals-kinds-hashes.test.ts > #5987.ebdd6854 refusals at check, the deep_kinds entry, and unchanged step hashes for worlds without thrust > #5987.ebdd6854 a thrust on a static, kinematic or character body, or in a 2D world, is refused at check naming the input and the target
+AssertionError: the same world with the thrust on its dynamic body is taken: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "actual": "thrust",
++     "check": "document.validate",
++     "code": "out_of_range",
++     "fix": "Give the field a value of its type inside its range.",
++     "ids": [],
++     "path": "inputs/push/kind",
++     "severity": "error",
++     "t": null,
++     "what": "inputs/push/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake",
++   },
++ ]
+
+ ❯ ac5-refusals-kinds-hashes.test.ts:24:97
+     22|     ];
+     23|     const replies = ask([checkCall(targetWorld(BALL)), ...cases.map(([…
+     24|     expect(errorsIn(replies[0]), 'the same world with the thrust on it…
+       |                                                                                                 ^
+     25|     const failures = cases.flatMap(([what, , target], i) => namingErro…
+     26|     expect(failures, 'each refusal names the input push and its target…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  ac5-refusals-kinds-hashes.test.ts > #5987.ebdd6854 refusals at check, the deep_kinds entry, and unchanged step hashes for worlds without thrust > #5987.ebdd6854 deep_kinds lists thrust with its fields and defaults
+AssertionError: the physics module lists thrust with force, at and torque: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the physics module's row lists no entry for thrust; it lists body@1.static, body@1.kinematic, body@1.dynamic, body@1.character, body@1.vehicle, nav.reach, shape@1.from, physics.agree",
++ ]
+
+ ❯ ac5-refusals-kinds-hashes.test.ts:35:101
+     33|     expect(row !== undefined, `deep_kinds op: list has the physics mod…
+     34|     const lists = Array.isArray(row!['lists']) ? row!['lists'].filter(…
+     35|     expect(thrustEntryFailures(lists), 'the physics module lists thrus…
+       |                                                                                                     ^
+     36|   }, TIMEOUT);
+     37|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  ac5-refusals-kinds-hashes.test.ts > #5987.ebdd6854 refusals at check, the deep_kinds entry, and unchanged step hashes for worlds without thrust > #5987.ebdd6854 every world that declares no thrust gives step hashes byte-identical to the merge base's, the behavior kit's worlds among them
+AssertionError: this build takes a world with a thrust and the merge base refuses it, so the two builds differ: expected [ false, true ] to deeply equal [ true, true ]
+
+- Expected
++ Received
+
+  [
+-   true,
++   false,
+    true,
+  ]
+
+ ❯ ac5-refusals-kinds-hashes.test.ts:41:172
+     39|     const base = baseBin();
+     40|     const [taken, refused] = [ask([checkCall(turningWorld())], undefin…
+     41|     expect([errorsIn(taken).length === 0, errorsIn(refused).length > 0…
+       |                                                                                                                                                                            ^
+     42|     const fixtures = onBase(base, [{ call: 'behavior_fixtures' }])[0]!;
+     43|     const kit = (Array.isArray(fixtures['fixtures']) ? fixtures['fixtu…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  13 failed (13)
+   Start at  20:57:02
+   Duration  6.43s (tests 96%, transform 2%, import 2%)
+
