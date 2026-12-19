@@ -97,7 +97,7 @@ it('a check of what no file holds runs again on the same tree, and one of the tr
     await until(() => ends.has(run));
     ends.get(run)!('passed');
   }
-  await until(() => gate.verdictOf('claim:A')?.checks.every((c) => !c.running) ?? false);
+  await until(() => gate.verdictOf('claim:A')?.checks.every((c) => c.outcome !== 'pending') ?? false);
   const again = await stop('claim:B');
   expect([...again.fast, ...again.slow]).toEqual(['host-check']);
 }, 30_000);
