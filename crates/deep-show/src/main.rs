@@ -1067,7 +1067,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         .and_then(Value::as_str)
         .filter(|p| {
             deep_canvas_scene3d::PLANTED.contains(p)
-                || deep_canvas_loop::PLANTED.contains(p)
+                || deep_canvas_geo::furniture::Wrong::named(p).is_some() || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
                 || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p) || deep_canvas_motion::motion_readings::PLANTED.contains(p)
