@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -14,6 +14,12 @@ const COMPARED = 10;
 const PER_ANIMATION = ['key_optimization', 'key_compression'];
 const RUNNER = join(root, 'scripts', 'import-oracle', 'runner.gd');
 const ASK = 'import:importer_missing';
+const PIVOT = 1e-4;
+const TRAVEL = 1e-4;
+const SHOWN = '01JB0000000000000000000001';
+const PEER = { pid: 3002, start: 3_000 };
+const PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }];
+const IMPORTED_BODY = { character: 'kinematic' };
 
 const requests = readFileSync(0, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
 const { suite: suitePath, store, commit = null } = requests[0] ?? {};
@@ -107,6 +113,161 @@ function physicsOf(doc) {
   return { bodies, shapes };
 }
 
+function unpacked(glb) {
+  const length = glb.readUInt32LE(12);
+  const json = JSON.parse(glb.subarray(20, 20 + length).toString('utf8'));
+  const bin = 20 + length;
+  if (json.buffers?.[0] && json.buffers[0].uri === undefined && bin + 8 <= glb.length) {
+    json.buffers[0].uri = `data:application/octet-stream;base64,${glb.subarray(bin + 8, bin + 8 + json.buffers[0].byteLength).toString('base64')}`;
+  }
+  return json;
+}
+
+function exported(fixture, planted, folder) {
+  const evidence = join(folder, 'evidence');
+  mkdirSync(evidence, { recursive: true });
+  for (const [sha, path] of Object.entries(fixture.assets ?? {})) {
+    mkdirSync(join(evidence, sha.slice(0, 2)), { recursive: true });
+    copyFileSync(resolve(path), join(evidence, sha.slice(0, 2), sha.slice(2)));
+  }
+  const { profile, gltf = {} } = fixture.export ?? {};
+  const file = join(folder, `${profile}.glb`);
+  const calls = [
+    { call: 'deep show', peer: PEER, doc: SHOWN, document: JSON.parse(readFileSync(resolve(fixture.document), 'utf8')) },
+    { call: 'export', doc: SHOWN, out: join(folder, 'plain.glb'), video: { codec: 'gltf' }, range: { still: { t: 0 } }, gltf: { ...gltf, outputs: { [profile]: { profile, file } } } },
+  ];
+  const scenario = { evidence, sessions: {}, processes: PROCESSES, panels: { main: { rect: [0, 0, 1920, 1080] } }, docs: { [SHOWN]: { panel: 'main' } }, ...(planted ? { planted } : {}), calls };
+  const run = spawnSync(built('deep-show'), ['run'], { cwd: root, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 2 ** 30 });
+  let replies = [];
+  try { replies = JSON.parse((run.stdout ?? '').split('\n')[0]).replies ?? []; } catch { replies = []; }
+  const [shown, wrote] = replies;
+  if (shown?.outcome !== 'presented') return { blocked: `ours_refused: the document isn't presented (${shown?.code ?? 'no reply'})` };
+  if (wrote?.outcome !== 'exported' || !existsSync(file)) return { blocked: `ours_refused: export ${wrote?.code ?? 'no reply'}${wrote?.why ? `: ${wrote.why}` : ''}` };
+  return { glb: file, text: JSON.stringify(unpacked(readFileSync(file))), receipt: wrote.receipt?.outputs?.[profile] ?? null };
+}
+
+const ownExports = new Map();
+function documentSource(fixture, twin, work, index) {
+  if (!ownExports.has(fixture.name)) ownExports.set(fixture.name, exported(fixture, null, join(work, `export-${index}`)));
+  const own = ownExports.get(fixture.name);
+  if (own.blocked) return own;
+  const given = twin?.planted ? exported(fixture, twin.planted, join(work, `export-${index}-${twin.planted}`)) : own;
+  if (given.blocked) return given;
+  const document = resolve(fixture.document);
+  const sidecar = join(dirname(document), `${basename(document, extname(document))}.import.json`);
+  if (!existsSync(sidecar)) return { blocked: 'no_gltf: the sidecar is missing' };
+  return {
+    gltf: own.glb, source: given.text, truth: own.text, settings: JSON.parse(readFileSync(sidecar, 'utf8')),
+    document: JSON.parse(readFileSync(document, 'utf8')), receipt: own.receipt,
+  };
+}
+
+function gltfSource(fixture) {
+  if (!fixture?.gltf) return { blocked: 'no_gltf' };
+  const gltf = resolve(fixture.gltf);
+  const sidecar = join(dirname(gltf), `${basename(gltf, extname(gltf))}.import.json`);
+  if (!existsSync(gltf) || !existsSync(sidecar)) return { blocked: `no_gltf: ${existsSync(gltf) ? 'the sidecar' : 'the glTF'} is missing` };
+  const source = readFileSync(gltf, 'utf8');
+  return { gltf, source, truth: source, settings: JSON.parse(readFileSync(sidecar, 'utf8')) };
+}
+
+const ofItem = (name, id) => name === id || (typeof name === 'string' && name.startsWith(id) && '#_-.'.includes(name[id.length]));
+const nodeOf = (names, candidates, id) => candidates.find((n) => names[n] === id) ?? candidates.find((n) => ofItem(names[n], id));
+const apart = (a, b) => Math.hypot(...[0, 1, 2].map((k) => (a?.[k] ?? Number.NaN) - (b?.[k] ?? Number.NaN)));
+
+function inImporterTerms(shape = {}) {
+  if (shape.kind === 'box') return { kind: 'box', size: (shape.half ?? []).map((h) => 2 * h) };
+  if (shape.kind === 'sphere') return { kind: 'sphere', radius: shape.radius };
+  if (shape.kind === 'capsule') return { kind: 'capsule', radius: shape.radius, height: 2 * (shape.half_height + shape.radius) };
+  if (shape.kind === 'cylinder') return { kind: 'cylinder', radius: shape.radius, height: 2 * shape.half_height };
+  return { kind: shape.kind ?? null };
+}
+
+function sameShape(want, got) {
+  return got.kind === want.kind && ['size', 'radius', 'height'].every((k) => (want[k] === undefined ? true : near([want[k]].flat(), [got[k]].flat())));
+}
+
+function hierarchyOf(file, theirs) {
+  const parents = new Map([...(file ?? []).flatMap((n, i) => (n.children ?? []).map((c) => [c, i])), ...(theirs.nodes ?? []).map((n) => [n.node, n.parent])]);
+  return (at) => {
+    const chain = [];
+    for (let p = parents.get(at); typeof p === 'number'; p = parents.get(p)) chain.push(p);
+    return chain;
+  };
+}
+
+function worldPhysics({ document, world, names, file }, theirs) {
+  const own = document.worlds?.[world];
+  if (!own) return result('physics', 'INVALID', `physics: the document has no world ${world}`);
+  const bodies = Object.entries(own.bodies ?? {});
+  const shapes = bodies.flatMap(([, b]) => b.shapes ?? []);
+  if (bodies.length !== (theirs.bodies ?? []).length) return result('physics', 'FAIL', `physics: the import has ${theirs.bodies?.length ?? 0} bodies where the world ${world} has ${bodies.length}`);
+  if (shapes.length !== (theirs.shapes ?? []).length) return result('physics', 'FAIL', `physics: the import has ${theirs.shapes?.length ?? 0} shapes where the world ${world} has ${shapes.length}`);
+  const above = hierarchyOf(file, theirs);
+  for (const [id, body] of bodies) {
+    const node = nodeOf(names, (theirs.bodies ?? []).map((b) => b.node), id);
+    const type = (theirs.bodies ?? []).find((b) => b.node === node)?.type ?? 'missing';
+    const want = IMPORTED_BODY[body.kind] ?? body.kind;
+    if (type !== want) return result('physics', 'FAIL', `physics: the body ${id} imports as ${type} where the document's is ${want}`);
+    const left = (theirs.shapes ?? []).filter((s) => s.node === node || above(s.node).includes(node));
+    for (const use of body.shapes ?? []) {
+      const shape = inImporterTerms(own.shapes?.[use.shape]);
+      const at = left.findIndex((s) => sameShape(shape, s));
+      if (at < 0) return result('physics', 'FAIL', `physics: the ${shape.kind} of ${id} imports as ${JSON.stringify(left.map(({ kind, size, radius, height }) => ({ kind, size, radius, height })))} where the document's is ${JSON.stringify(shape)}`);
+      left.splice(at, 1);
+    }
+  }
+  return result('physics', 'PASS');
+}
+
+function collision({ document, world, names, file }, theirs) {
+  const own = document.worlds?.[world];
+  if (!own) return result('collision', 'INVALID', `collision: the document has no world ${world}`);
+  const above = hierarchyOf(file, theirs);
+  const origins = new Map((theirs.nodes ?? []).map((n) => [n.node, n.origin]));
+  for (const [id, body] of Object.entries(own.bodies ?? {}).filter(([id]) => document.items?.[id])) {
+    const render = nodeOf(names, theirs.meshes ?? [], id);
+    if (render === undefined) return result('collision', 'FAIL', `collision: ${id} imports no render mesh`);
+    const bound = (theirs.shapes ?? []).filter((s) => s.node === render || above(render).includes(s.node) || above(s.node).includes(render));
+    if (bound.length !== 1) return result('collision', 'FAIL', `collision: ${names[render]} of ${id} has ${bound.length} collision shapes bound to it`);
+    const [shape] = bound;
+    const at = names[shape.node] ?? id;
+    if (shape.material !== null && shape.material !== undefined) return result('collision', 'FAIL', `collision: ${at} of ${id} carries the material ${shape.material}`);
+    const pivot = apart(shape.origin, origins.get(render));
+    if (!(pivot <= PIVOT)) return result('collision', 'FAIL', `collision: ${at} of ${id} sits ${pivot} m from its render mesh's pivot`);
+    const pose = apart(shape.origin, body.pose?.pos ?? [0, 0, 0]);
+    if (!(pose <= PIVOT)) return result('collision', 'FAIL', `collision: ${at} of ${id} sits ${pose} m from its body's pose`);
+  }
+  return result('collision', 'PASS');
+}
+
+function levels({ receipt, names }, theirs) {
+  const listed = Object.entries(receipt?.lods ?? {});
+  if (!listed.length) return result('lods', 'INVALID', 'lods: the receipt lists no levels');
+  for (const [item, triangles] of listed) {
+    const groups = (theirs.lods ?? []).filter((g) => ofItem(names[g.node], item));
+    if (groups.length !== 1) return result('lods', 'FAIL', `lods: ${item} imports as ${groups.length} level groups`);
+    if (JSON.stringify(groups[0].triangles) !== JSON.stringify(triangles)) return result('lods', 'FAIL', `lods: ${item}'s levels import with ${JSON.stringify(groups[0].triangles)} triangles where the receipt has ${JSON.stringify(triangles)}`);
+  }
+  return result('lods', 'PASS');
+}
+
+function rootMotion({ clips }, theirs) {
+  const inPlace = Object.entries(clips ?? {}).filter(([, c]) => c?.root_motion === 'in_place').map(([name]) => name);
+  if (!inPlace.length) return result('root_motion', 'INVALID', 'root_motion: no clip is exported in_place');
+  for (const name of inPlace) {
+    const clip = (theirs.clips ?? []).find((c) => c.name === name);
+    const worlds = Object.entries(clip?.worlds ?? {});
+    if (!clip || !worlds.length || (clip.times ?? []).length < 2) return result('root_motion', 'FAIL', `root_motion: the importer has no keyed joints for ${name}`);
+    for (const [joint, at] of worlds) {
+      const [first, last] = [at[0], at.at(-1)];
+      const travel = Math.hypot(last[12] - first[12], last[14] - first[14]);
+      if (!(travel < TRAVEL)) return result('root_motion', 'FAIL', `root_motion: ${name} joint ${joint} travels ${travel} m in the ground plane`);
+    }
+  }
+  return result('root_motion', 'PASS');
+}
+
 const jointsOf = (skins) => [...new Set((skins ?? []).flatMap((s) => s.joints ?? []))];
 const result = (name, verdict, reason = null) => ({ name, verdict, reason });
 
@@ -191,10 +352,19 @@ function clipRows(mine, theirs, settings, gltf) {
   });
 }
 
-function judge(fixture, doc, settings, theirs, gltf) {
+function judge(fixture, from, given, settings, theirs) {
+  const { gltf } = from;
+  const doc = JSON.parse(from.truth);
   const read = ours([{ call: 'imported', file: gltf }]);
   if (!read?.ok) return { blocked: `ours_refused: ${read?.code ?? 'no reply'}` };
   const mine = { ...read, meshes: (doc.nodes ?? []).filter((n) => n.mesh !== undefined).length, ...physicsOf(doc) };
+  const sourced = { document: from.document, world: fixture.export?.gltf?.collision?.from, clips: fixture.export?.gltf?.clips, receipt: from.receipt, file: given.nodes, names: (given.nodes ?? []).map((n) => n.name) };
+  const fromDocument = from.document ? {
+    physics: () => worldPhysics(sourced, theirs),
+    collision: () => collision(sourced, theirs),
+    lods: () => levels(sourced, theirs),
+    root_motion: () => rootMotion(sourced, theirs),
+  } : {};
   const clips = (fixture.comparisons ?? []).includes('clips') ? clipRows(mine, theirs, settings, gltf) : [];
   const clipped = clips.find((c) => c.verdict === worst(clips.map((r) => r.verdict)));
   const all = {
@@ -203,6 +373,7 @@ function judge(fixture, doc, settings, theirs, gltf) {
     bind: () => bind(mine, theirs),
     clips: () => result('clips', clipped?.verdict ?? 'PASS', clipped?.reason ?? null),
     physics: () => physics(mine, theirs),
+    ...fromDocument,
   };
   return { comparisons: (fixture.comparisons ?? []).map((name) => all[name]?.() ?? result(name, 'INVALID', `unknown_comparison: ${name}`)), clips };
 }
@@ -250,14 +421,10 @@ async function run() {
 
 async function fixtureRun(importer, described, newOption, work, index, r) {
   const fixture = fixtures.get(r.fixture);
-  if (!fixture?.gltf) return answer(r, fixture, 'BLOCKED', 'no_gltf');
-  const gltf = resolve(fixture.gltf);
-  const sidecar = join(dirname(gltf), `${basename(gltf, extname(gltf))}.import.json`);
-  if (!existsSync(gltf) || !existsSync(sidecar)) return answer(r, fixture, 'BLOCKED', `no_gltf: ${existsSync(gltf) ? 'the sidecar' : 'the glTF'} is missing`);
-  const settings = JSON.parse(readFileSync(sidecar, 'utf8'));
-  const source = readFileSync(gltf, 'utf8');
-  const doc = JSON.parse(source);
-  const given = r.twin ? JSON.stringify(Object.entries(r.twin.set ?? {}).reduce((d, [pointer, value]) => setAt(d, pointer, value), structuredClone(doc))) : source;
+  const from = fixture?.document ? documentSource(fixture, r.twin, work, index) : gltfSource(fixture);
+  if (from.blocked) return answer(r, fixture, 'BLOCKED', from.blocked);
+  const { settings, source } = from;
+  const given = r.twin ? JSON.stringify(Object.entries(r.twin.set ?? {}).reduce((d, [pointer, value]) => setAt(d, pointer, value), JSON.parse(source))) : source;
   const variant = r.twin?.name ?? 'own';
   const key = sha256({ importer: described.importer, runner: described.runner, settings, gltf: sha256(given) });
   const cached = storeFile(join('import-cache', `${key}.json`));
@@ -281,7 +448,7 @@ async function fixtureRun(importer, described, newOption, work, index, r) {
   const globalDiffer = Object.keys(settings).filter((k) => !PER_ANIMATION.includes(k)).find((k) => theirs.applied?.[k] !== settings[k]);
   const held = globalDiffer ? `settings_differ: ${globalDiffer}` : newOption ? `new_option: ${newOption}` : null;
   if (held) return answer(r, fixture, 'INCONCLUSIVE', held, oracle);
-  const judged = judge(fixture, doc, settings, theirs, gltf);
+  const judged = judge(fixture, from, JSON.parse(given), settings, theirs);
   if (judged.blocked) return answer(r, fixture, 'BLOCKED', judged.blocked, oracle);
   const verdict = worst(judged.comparisons.map((c) => c.verdict));
   const reason = judged.comparisons.find((c) => c.verdict === verdict)?.reason ?? null;

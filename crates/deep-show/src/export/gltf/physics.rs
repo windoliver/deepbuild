@@ -291,8 +291,7 @@ pub(super) fn write(
         .insert(SHAPE.into(), json!({"shapes": physics.shapes}));
     for body in &physics.bodies {
         let at = body.item.as_ref().and_then(|i| node_of.get(i)).copied();
-        let rendered = at.and_then(|n| json["nodes"][n].get("mesh").cloned());
-        let node = match at {
+        let (node, holder) = match at {
             Some(n) => {
                 let named = json["nodes"][n]["name"]
                     .as_str()
@@ -301,12 +300,10 @@ pub(super) fn write(
                 let mesh = json["nodes"][n]
                     .as_object_mut()
                     .and_then(|o| o.remove("mesh"));
-                if let Some(mesh) = mesh {
-                    let holder =
-                        push_node(json, json!({"name": format!("{named}_mesh"), "mesh": mesh}));
-                    child_of(json, n, holder);
-                }
-                n
+                let holder = mesh.map(|mesh| {
+                    push_node(json, json!({"name": format!("{named}_mesh"), "mesh": mesh}))
+                });
+                (n, holder)
             }
             None => {
                 let n = push_node(
@@ -314,7 +311,7 @@ pub(super) fn write(
                     json!({"name": body.id, "translation": body.pos, "rotation": body.rot}),
                 );
                 scene_roots(json).push(json!(n));
-                n
+                (n, None)
             }
         };
         let mut own = json!({"motion": body.motion});
@@ -337,15 +334,19 @@ pub(super) fn write(
         } else {
             &body.colliders
         };
+        let mut drawn_under = node;
         for (k, c) in children.iter().enumerate() {
             let role = if c.trigger { "trigger" } else { "collider" };
-            let mut collider = json!({"name": format!("{}_{role}{k}", body.id), "translation": c.pos, "rotation": c.rot,
+            let collider = json!({"name": format!("{}_{role}{k}", body.id), "translation": c.pos, "rotation": c.rot,
                        "extensions": {BODY: {role: {"shape": c.shape}}}});
-            if let (true, Some(mesh)) = (material_on_collider, &rendered) {
-                collider["mesh"] = mesh.clone();
-            }
             let child = push_node(json, collider);
             child_of(json, node, child);
+            if material_on_collider && k == 0 {
+                drawn_under = child;
+            }
+        }
+        if let Some(h) = holder {
+            child_of(json, drawn_under, h);
         }
     }
 }
