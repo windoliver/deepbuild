@@ -1,0 +1,19 @@
+{
+"repository":"KhronosGroup/glTF-Validator","commit":"602c54043ba66856b2e68c40fdf2bced975cdb8a",
+"files": [
+{"path":"test/base/data/mesh/morph_attribute_invalid_count.gltf","sha256":"2457ce197f007be286be2da14840bb2a5f680fc95b701843f6d41b86595fc963","size":775},
+{"path":"test/base/data/mesh/morph_attribute_invalid_count.gltf.report.json","sha256":"82d3ca715941feb04c1e7cd4b74910627ba32c130ae2d42777cab0fc612ea75e","size":1193},
+{"path":"test/base/data/mesh/morph_attribute_no_base.gltf","sha256":"a91cdb55335e58f7f7f6d1547b353468bb3fdb87ca41c1bc3a9851ae400aefeb","size":923},
+{"path":"test/base/data/mesh/morph_attribute_no_base.gltf.report.json","sha256":"24f479880c5fa7a2bd961e65fd20c1f930e0a7876d3a752f3ba2ef779610daa6","size":1203},
+{"path":"test/base/data/mesh/morph_bufferview_target_override.gltf","sha256":"3d8d811cd6fd11e88480495c6a983e53d5374ff2cd51c3e65d202f74e5f5a432","size":1180},
+{"path":"test/base/data/mesh/morph_bufferview_target_override.gltf.report.json","sha256":"9a42699b272e42415c8e11fdf87fbc02547ff2e7f71d5efdff9eb68b773bc30f","size":1394},
+{"path":"test/base/data/mesh/morph_position_accessor_no_bounds.gltf","sha256":"f9fc9575c323726ba553f1f35733aacee3eeed0f7df3b13089e30b5ab31c70f1","size":715},
+{"path":"test/base/data/mesh/morph_position_accessor_no_bounds.gltf.report.json","sha256":"71dde25bd5107cec976be744be3f4cd47b1675716eff4c0c9dadfba2a0a31fa6","size":1237},
+{"path":"test/base/data/mesh/morph_unequal_targets_count.gltf","sha256":"80261fa293a008fda9fda5ab81c59a809823cee97eb450de3fca3171db8cee59","size":2571},
+{"path":"test/base/data/mesh/morph_unequal_targets_count.gltf.report.json","sha256":"10173ab4613e8eb72694da2771a8061ae4c92da80290825445283ab1a72db240","size":2202},
+{"path":"test/base/data/mesh/morph_weights_wrong_count.gltf","sha256":"4da2cefad656ae3980dd288b0ce340458dda96cf67fc1e15faf1dd82e02b891e","size":1144},
+{"path":"test/base/data/mesh/morph_weights_wrong_count.gltf.report.json","sha256":"00867d56b8ba84cf89fe803d36b94c290151f9bc946d12eb8be8fe87c1da9c85","size":1585},
+{"path":"test/base/data/mesh/unresolved_morph_positions.gltf","sha256":"4db7067054a69ef8c7cd2d973241357c7139d65ecb3f56ea161c9acffa99f687","size":608},
+{"path":"test/base/data/mesh/unresolved_morph_positions.gltf.report.json","sha256":"ae5c04bafed3883e0c51da7477c1d8346451c977249ad17aa30d721fcd86ad1c","size":1149}
+]
+}
