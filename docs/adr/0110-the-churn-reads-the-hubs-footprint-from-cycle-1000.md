@@ -1,6 +1,6 @@
 # 0110: The churn reads the hub's footprint from cycle 1,000, with the malloc pages macOS leaves out
 
-Status: accepted (#2677, the owner's approval of Dec 19). Criterion 2 holds the hub's footprint growth over the 5,000 cycles of `benchmarks/hub-churn.mjs` under 10 MB (`benchmarks/tasks/0227-hub-churn-month.json`). Two effects outside the hub's code moved that reading by more than its budget; this is how the run reads it instead.
+Status: accepted (#2677, the owner's approvals of Dec 19 for the footprint and Dec 20 for the classes). Criterion 2 holds the hub's footprint growth over the 5,000 cycles of `benchmarks/hub-churn.mjs` under 10 MB (`benchmarks/tasks/0227-hub-churn-month.json`). Two effects outside the hub's code moved that reading by more than its budget; this is how the run reads it instead.
 
 ## What moved the reading
 
@@ -14,3 +14,10 @@ Status: accepted (#2677, the owner's approval of Dec 19). Criterion 2 holds the 
 - **Growth runs from the reading right after the class snapshot at cycle 1,000** (`footprintFrom`), which also drops that snapshot's step. The limit scales to the cycles spanned: 8 MB over 4,000. A store that keeps an entry per cycle still shows as a slope over them.
 - The retained heap's growth is read from warm-up as before.
 - `tests/acceptance/2677/README.md` still says the footprint is read from warm-up less the snapshot's step; the blind suite isn't edited, and the PR names the difference.
+
+## The classes
+
+- **A class has grown when its count at cycle 5,000 is more than 1% and more than 10 objects above its count at cycle 1,000.** `benchmarks/hub-churn.mjs`, `grownClasses`, which the run and its judge both use; the judge reads it from the run's counts at both cycles. Criterion 3 (`classesOver`) asked for 1% alone.
+- **Why.** Of the core thread's 410 classes in the run of Dec 19, 388 held under 100 objects, where one more object is over 1%. V8 makes some objects once, the first time a code path runs: the first hourly archive pass, at about minute 60, runs `copyLines` and makes its async generator's prototype, and the run reaches cycle 1,000 at about minute 51. That one object took `AsyncGenerator` from 2 to 3 for the rest of the hub's life; a 400-cycle run with the archive pass every 12 minutes showed the same object at the same path.
+- A store that keeps one small object per ended session still fails: over 4,000 cycles it adds thousands. `tests/hub-churn-snapshots.test.mjs` holds the rule to an object made once, a class 134 objects up but under 1%, one 10 objects up and one 11 up.
+- `tests/acceptance/2677/README.md` still says more than 1.01 times; the blind suite isn't edited, and the PR names the difference.

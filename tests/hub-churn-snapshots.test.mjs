@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { inspect, openCounts, uncountedMalloc } from '../benchmarks/hub-churn.mjs';
+import { grownClasses, inspect, openCounts, uncountedMalloc } from '../benchmarks/hub-churn.mjs';
 import { readSinceStart } from '../benchmarks/process-reader.mjs';
 
 const HOLDS_HALF_A_MILLION_OBJECTS = 'globalThis.kept = Array.from({ length: 500_000 }, (_, i) => ({ i })); console.log("ready"); setInterval(() => {}, 1000);';
@@ -86,4 +86,14 @@ test("the footprint's growth from cycle 1,000 is held to the limit for the 4,000
   const over = judged({ ...MONTH, footprintGrowthBytes: 8_100_000 }).targets.footprintGrowthBytes;
   assert.equal(over.status, 'FAIL');
   assert.match(over.reason, /4,000 cycles|4000 cycles/);
+});
+
+test('a class has grown when its count at cycle 5,000 is more than 1% and more than 10 objects above its count at cycle 1,000', () => {
+  const first = { AsyncGenerator: 2, Object: 44052, Array: 13486, TimersList: 20, Placed: 20 };
+  const last = { AsyncGenerator: 3, Object: 45926, Array: 13620, TimersList: 30, Placed: 31, PerEndedSession: 4000 };
+  assert.deepEqual(grownClasses(first, last), [
+    { name: 'Object', first: 44052, last: 45926 },
+    { name: 'Placed', first: 20, last: 31 },
+    { name: 'PerEndedSession', first: 0, last: 4000 },
+  ]);
 });

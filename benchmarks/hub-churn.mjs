@@ -337,6 +337,10 @@ function uncountedMallocOf(pid) {
   return uncountedMalloc(read('vmmap', ['-summary']), read('footprint', ['-p']));
 }
 
+export function grownClasses(first, last) {
+  return Object.entries(last).filter(([name, count]) => count > 1.01 * (first[name] ?? 0) && count - (first[name] ?? 0) > 10).map(([name, count]) => ({ name, first: first[name] ?? 0, last: count }));
+}
+
 export async function openCounts(pid, inspector) {
   let least = fromOs(pid);
   for (let i = 0; i < 40; i++) {
@@ -1006,7 +1010,7 @@ async function run({ cli, home, cycles, killed, mix }) {
     const footprintFrom = snapshot?.cycle ?? null;
     const footprintGrowthBytes = [last, snapshot?.after].some((r) => counted(r) === null) ? null : counted(last) - counted(snapshot.after);
     const classesLast = core?.classes ?? null;
-    const classesOver = classesFirst && classesLast && Object.entries(classesLast).filter(([name, count]) => count > 1.01 * (classesFirst[name] ?? 0)).map(([name, count]) => ({ name, first: classesFirst[name] ?? 0, last: count }));
+    const classesOver = classesFirst && classesLast && grownClasses(classesFirst, classesLast);
     const differing = (was, now) => {
       const [a, b] = [JSON.parse(was) ?? {}, JSON.parse(now) ?? {}];
       return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
@@ -1141,9 +1145,10 @@ function judgeMonth(line, targets) {
     return bytes < limit ? { status: 'PASS', reading: bytes, limit }
       : { status: 'FAIL', reading: bytes, limit, reason: `${what} grew ${mb(bytes)} over ${spanned.toLocaleString('en-US')} cycles${from ? ` from cycle ${from.toLocaleString('en-US')}` : ''}, ${mb(Math.round((bytes * 1000) / spanned))} per 1,000; the target is under ${mb(limit)}` };
   };
-  const classes = !Array.isArray(line?.classesOver) ? { status: 'INCONCLUSIVE', reason: "no class counts of the core thread's heap at both cycles" }
-    : !line.classesOver.length ? { status: 'PASS' }
-      : { status: 'FAIL', classes: line.classesOver, reason: `the core thread's heap at cycle ${line.classes.last.cycle} holds ${line.classesOver.length} class${line.classesOver.length === 1 ? '' : 'es'} more than 1% above its count at cycle ${line.classes.first.cycle}: ${line.classesOver.slice(0, HOLDERS).map((c) => `${c.name} ${c.first} to ${c.last}`).join(', ')}` };
+  const over = line?.classes?.first?.counts && line.classes.last?.counts ? grownClasses(line.classes.first.counts, line.classes.last.counts) : null;
+  const classes = !over ? { status: 'INCONCLUSIVE', reason: "no class counts of the core thread's heap at both cycles" }
+    : !over.length ? { status: 'PASS' }
+      : { status: 'FAIL', classes: over, reason: `the core thread's heap at cycle ${line.classes.last.cycle} holds ${over.length} class${over.length === 1 ? '' : 'es'} more than 1% and more than 10 objects above its count at cycle ${line.classes.first.cycle}: ${over.slice(0, HOLDERS).map((c) => `${c.name} ${c.first} to ${c.last}`).join(', ')}` };
   const said = (c) => c.claim ? `${c.claim}'s verdict read ${c.was ?? 'nothing'} when made and ${c.now ?? 'nothing'} after the cycles`
     : c.job ? `${c.job}'s row ${c.fields === null ? 'reads nothing' : `changed in ${c.fields.join(', ')}`} after the cycles`
       : `the request ${c.request}'s retried result read ${c.was} when made and ${c.now ?? 'nothing'} after the cycles${c.why ? ` (${c.why})` : ''}`;
