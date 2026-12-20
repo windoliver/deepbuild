@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: copies deep-hook and deep-evidence from this checkout's target/debug, which a sibling's cargo build rewrites, and starts a hub that runs them", "slow": ["held-on-a-missing-lister.test.ts"] }

@@ -80,9 +80,11 @@ mod origin;
 mod outlines;
 mod pass_set;
 mod passes;
+mod pipeline_log;
 mod planted;
 pub mod print;
 pub mod proxy;
+pub mod rays;
 mod readouts;
 mod records;
 mod set;
@@ -1621,7 +1623,7 @@ impl Renderer {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
-            source: wgpu::ShaderSource::Wgsl(shader(&planted).into()),
+            source: wgpu::ShaderSource::Wgsl(clear::own_triangle(d, shader(&planted)).into()),
         });
         let output = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d output"),
@@ -2220,6 +2222,7 @@ impl Renderer {
             meshes: Kept::new(&MESHES),
             sways: sway::Sways::default(),
             skins: skins::Skins::default(),
+            rays: rays::Rays::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
@@ -2888,6 +2891,18 @@ impl Renderer {
             let local = local_of.get(&i).copied().unwrap_or(0);
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
+        let key = u.count[1];
+        let shadowed = |k: usize| key == k as u32 + 1 || local_of.contains_key(&policy.shaded[k].0);
+        for (slot, k) in self
+            .rays
+            .plan_lights(scene, &policy.shaded, shadowed)
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(a) = u.answers.get_mut(k as usize) {
+                a[3] = slot as f32 + 1.0;
+            }
+        }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
         u.shafts = self.shafts_kept(u.shafts);
         self.shafting = u.shafts[2] > 0.0;
@@ -3534,41 +3549,8 @@ impl Renderer {
         };
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
+        self.prepare_rays(device, scene);
         self.log_new();
-    }
-
-    /// Logs each pipeline compiled since the last call, with what it was made for (#432).
-    fn log_new(&mut self) {
-        while self.logged < self.names.len() {
-            let name = self.names[self.logged];
-            let (mut items, set, target) = self.made_for.remove(name).unwrap_or_else(|| {
-                (
-                    Vec::new(),
-                    name.trim_start_matches("scene3d.").to_string(),
-                    "view".into(),
-                )
-            });
-            let mut seen = BTreeSet::new();
-            items.retain(|i| seen.insert(i.clone()));
-            let samples = self.families.samples.to_le_bytes();
-            let made = created::Created {
-                key: created::key128(&[
-                    name.as_bytes(),
-                    set.as_bytes(),
-                    target.as_bytes(),
-                    &samples,
-                ]),
-                items,
-                feature_set: set,
-                target,
-            };
-            // #3016: a lent view's pipelines are the scene's, listed once in its log.
-            match self.lent {
-                true => self.log.push_lent(made),
-                false => self.log.push(made),
-            }
-            self.logged += 1;
-        }
     }
 
     /// The core targets this frame reads (#431), made at the internal size, and their draws:
@@ -3855,6 +3837,7 @@ impl Renderer {
         // See-through parts reorder as the camera moves, so a frame holding one prepares whole;
         // so does one whose level of detail the view chooses (#425).
         if self.planted.encodes_every_frame
+            || self.rays.on
             || (self.capped, self.cut_clear) != forward_draw::cut_for(scene)
             || self.core.want.velocity
             || self.core.want.emission
@@ -4351,6 +4334,9 @@ impl Renderer {
         }
         self.camera = (camera, cam.eye, cam.near);
         self.forward = cam.forward;
+        let rays = self.rays_wanted(device, scene);
+        self.plan_ray_ao(look.ao, scene);
+        let rays = rays.then_some(self.rays.ao.is_some());
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,
@@ -4371,6 +4357,7 @@ impl Renderer {
                 }
                 p => p,
             },
+            rays,
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
         // surface facing it reflects); with none, the view's own key light, w 0.
@@ -4535,6 +4522,7 @@ impl Renderer {
             self.names.push(backdrop::PASS);
         }
         self.prepare_lights(device, scene, policy, &scores, dropped);
+        self.write_rays(device, scene, &camera, internal);
         if self.shafting && self.shafter.is_none() {
             self.shafter = Some(Box::new(shafts::Pass::new(
                 device,

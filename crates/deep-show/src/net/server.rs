@@ -6,7 +6,7 @@ use deep_canvas::base64;
 use deep_canvas::canon::sha256_hex;
 use deep_net::server::client::Client;
 use deep_net::server::delta::Taken;
-use deep_net::server::{self, masks, Host, Out, Record, Server};
+use deep_net::server::{self, live, masks, Host, Out, Record, Server};
 use deep_net::{Array, Stepper, FLICKS};
 use deep_play::net::Logic;
 use serde_json::{json, Map, Value};
@@ -276,7 +276,7 @@ impl View {
     }
 }
 
-fn owned(arrays: &[Array], watch: &str, player: u8) -> Option<Vec<f64>> {
+pub(super) fn owned(arrays: &[Array], watch: &str, player: u8) -> Option<Vec<f64>> {
     let (item, _) = watch.split_once('.')?;
     let owner = arrays.iter().find(|a| a.path == format!("{item}.owner"))?;
     let i = owner
@@ -294,7 +294,7 @@ fn visible(state: &[u8]) -> String {
 }
 
 impl Hub<'_> {
-    fn server_setup(&mut self, doc: &str) -> Result<(Server, Logic, String), Value> {
+    pub(super) fn server_setup(&mut self, doc: &str) -> Result<(Server, Logic, String), Value> {
         let rev = self.presented_doc(doc);
         let Some(cfg) = rev.as_ref().and_then(Server::of) else {
             return Err(
@@ -513,8 +513,12 @@ impl Hub<'_> {
             return json!({"code": "bad_input", "path": "record",
                           "what": "a record is {steps, track, joins, leaves, end_state_hash}"});
         };
-        match server::replay(&mut sim, &record, cfg.step()) {
-            Ok(h) => json!({"end_state_hash": server::hex(h)}),
+        let mut shown = Vec::new();
+        let each = |k: i64, sim: &mut Logic| {
+            shown.push(json!({"step": k, "hash": live::visible(&cfg, sim)}));
+        };
+        match server::replay_each(&mut sim, &record, cfg.step(), each) {
+            Ok(h) => json!({"end_state_hash": server::hex(h), "visible": shown}),
             Err(e) => e,
         }
     }

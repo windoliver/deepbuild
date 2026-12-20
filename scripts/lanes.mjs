@@ -78,6 +78,7 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
+    'tests/acceptance/1879/floor.test.ts',
     'tests/acceptance/5369-gaps/', 'tests/acceptance/1724-redraft-ac4a/', 'tests/acceptance/1724-redraft-ac4b/', 'tests/acceptance/55-redraft-gate-a/',
     'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
     'tests/acceptance/1425-redraft-4375/', 'tests/acceptance/337-redraft-4375/', 'tests/acceptance/338-redraft-4375/', 'tests/acceptance/2386/', 'tests/acceptance/2086-redraft-2047/', 'tests/acceptance/172-redraft-ac4/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/192/packs-redraft-2892/', 'tests/acceptance/2386-redraft-ac6-hashes/', 'tests/acceptance/1456-redraft-ac2-ac4/', 'tests/acceptance/323-redraft-2171/', 'tests/acceptance/2896/',
@@ -172,7 +173,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1022/', 'tests/acceptance/823/', 'tests/acceptance/14/budgets.test.ts', 'tests/acceptance/42/budgets.test.ts', 'tests/acceptance/62/budgets.test.ts',
     'tests/acceptance/311/redraft-ac12/budgets.test.ts', 'tests/acceptance/28/budgets.test.ts', 'tests/acceptance/319/budgets.test.ts', 'tests/acceptance/315/',
     'tests/acceptance/21/replay.test.ts', 'tests/acceptance/159/budgets.test.ts', 'tests/acceptance/761/budgets.test.ts', 'tests/acceptance/85/budgets.test.ts',
-    'tests/acceptance/669/fast.test.ts', 'tests/acceptance/1156/fast.test.ts', 'tests/acceptance/2698/', 'tests/acceptance/1463/', 'tests/acceptance/25/live/budgets.test.ts',
+    'tests/acceptance/669/fast.test.ts', 'tests/acceptance/1156/fast.test.ts', 'tests/acceptance/1156-redraft-1813/', 'tests/acceptance/2698/', 'tests/acceptance/1463/', 'tests/acceptance/25/live/budgets.test.ts',
     'tests/acceptance/29/budgets.test.ts', 'tests/acceptance/23/match/budgets.test.ts', 'tests/acceptance/120/budgets.test.ts', 'tests/acceptance/120/budgets-idle-redraft.test.ts',
     'tests/acceptance/27/budgets.test.ts', 'tests/acceptance/1868/', 'tests/acceptance/2573/', 'tests/acceptance/194-redraft-ac11/', 'tests/acceptance/1477/',
     'tests/acceptance/2569/', 'tests/acceptance/408-redraft-ac5/', 'tests/acceptance/405-redraft-ac4/', 'tests/acceptance/1405/', 'tests/acceptance/724-redraft-1405/',
@@ -201,6 +202,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1518-redraft-ac1/',
   ],
   'shared: the GPU': [
+    'tests/acceptance/1002/app.test.ts',
     'tests/acceptance/517/molecule/',
     'tests/acceptance/1297-redraft-2047/', 'tests/acceptance/959/', 'tests/acceptance/278/', 'tests/acceptance/2892/', 'tests/acceptance/172-redraft-2892/', 'tests/acceptance/210-redraft-2892/', 'tests/acceptance/2053/',
     'tests/acceptance/149/', 'tests/acceptance/149-redraft-ac5/', 'tests/acceptance/149-redraft-ac10/', 'tests/acceptance/390/', 'tests/acceptance/391/', 'tests/acceptance/392/',

@@ -455,9 +455,8 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "play_bake" => {
             return points::parse_world(c).map(|(doc, world)| Call::PlayBake { doc, world })
         }
-        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
-            return net::parse(name, c)
-        }
+        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay"
+        | "host_clients" | "visibility_leak" => return net::parse(name, c),
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {
@@ -1067,7 +1066,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         .and_then(Value::as_str)
         .filter(|p| {
             deep_canvas_scene3d::PLANTED.contains(p)
-                || deep_canvas_loop::PLANTED.contains(p)
+                || deep_canvas_geo::furniture::Wrong::named(p).is_some() || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
                 || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p) || deep_canvas_motion::motion_readings::PLANTED.contains(p)
@@ -1353,9 +1352,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "checker_fits_surface" => Planted::CheckerFitsSurface,
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
+                "skeleton_draws_bind_pose" => Planted::SkeletonDrawsBindPose,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
                 "render_back_keeps_first_ranks" => Planted::RenderBackKeepsFirstRanks,
-                // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
                 "mixer_holds_gain_per_block" => Planted::MixerHoldsGainPerBlock,

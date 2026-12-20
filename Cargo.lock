@@ -1237,6 +1237,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-geo",
+ "deep-canvas-graph",
  "deep-fonts",
  "deep-text",
  "serde_json",
@@ -1782,6 +1783,23 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-relay",
+ "serde_json",
+]
+
+[[package]]
+name = "deep-net-host"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-seams",
+ "deep-logic",
+ "deep-module-catalog",
+ "deep-net",
+ "deep-play",
+ "deep-relay",
+ "deep-text",
+ "miniz_oxide 0.9.1",
+ "rustls",
  "serde_json",
 ]
 

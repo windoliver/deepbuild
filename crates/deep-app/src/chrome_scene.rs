@@ -30,7 +30,7 @@ pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<image::RgbaIma
         return Err("size is [w, h]".into());
     }
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
     let mut labels = Labels::new();

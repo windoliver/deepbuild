@@ -456,7 +456,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         let unshared = hub.shown(doc).is_none();
         let shown = hub.scopes.get(&panel_id).and_then(|s| s.join.shown.clone());
         let mut alone = || {
-            let net = deep_net::Config::of(&Value::Object(stamped.clone())).is_some();
+            let doc_value = Value::Object(stamped.clone());
+            let net = deep_net::Config::of(&doc_value).is_some()
+                || deep_net::server::Server::of(&doc_value).is_some();
             let track = hub.track_json(doc);
             net.then(|| hub.copy_form(doc, &track, &Value::Null).ok())
                 .flatten()

@@ -553,6 +553,9 @@ impl Lanes {
             if let Some(g) = src.grabs.remove(id) {
                 dst.grabs.insert(id.clone(), g);
             }
+            if let Some(t) = src.thrusts.remove(id) {
+                dst.thrusts.insert(id.clone(), t);
+            }
         }
         let collider = |r: &ShapeRef| {
             let h = placed
@@ -629,10 +632,10 @@ impl Lanes {
         let all: Vec<Vec<Canonical>> = self.lanes.iter().map(Rapier::canonical).collect();
         self.order
             .iter()
-            .filter_map(|id| {
+            .flat_map(|id| {
                 let lane = &all[self.of_body(id)];
-                let at = lane.binary_search_by(|c| by_id(&c.id, id)).ok()?;
-                Some(lane[at].clone())
+                let at = lane.partition_point(|c| by_id(&c.id, id).is_lt());
+                lane[at..].iter().take_while(move |c| c.id == *id).cloned()
             })
             .collect()
     }

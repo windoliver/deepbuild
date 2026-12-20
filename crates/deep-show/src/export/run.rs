@@ -398,6 +398,7 @@ impl Hub<'_> {
                 json!({"outcome": "stopped", "state": "BLOCKED", "gate": "readiness", "frames_drawn": drawn, "issues": [issue]}),
             );
         }
+        self.begin_sent();
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
             return self.export_lottie(job, &doc, ((p, q), frame), frames, &out, &temp);
@@ -698,6 +699,7 @@ impl Hub<'_> {
                 &format!("the GPU device was lost at frame {}", frames.end - 1),
             )
         })?;
+        self.unfailed(frames.end - 1)?;
         self.media.handed = Some(run.handed(&hashes, frames.start));
         // #157: frames.finite, film.blank and film.wrap, from what the GPU read of each frame.
         let guarded = std::time::Instant::now();
@@ -757,6 +759,7 @@ impl Hub<'_> {
                 rate: (p, q),
                 size,
                 hashes: &hashes,
+                back: &run.back,
                 pcm,
                 chapters: &chapters,
                 kept: self
