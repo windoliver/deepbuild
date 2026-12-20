@@ -53,7 +53,7 @@ pub(crate) struct MatOp {
     pub layout: wgpu::BindGroupLayout,
     /// Its texture inputs in binding order, after its uniform and sampler.
     pub textures: Vec<TexIn>,
-    buffer: wgpu::Buffer,
+    pub(crate) buffer: wgpu::Buffer,
     sampler: wgpu::Sampler,
     /// With a light response (#485): the flag its returns raise when one is negative or not
     /// finite, bound after its textures.
@@ -258,7 +258,7 @@ pub fn fragment_bindings(op: &SolidOp) -> Option<FragmentBindings> {
     })
 }
 
-fn check_options(op: &SolidOp) -> check::CheckOptions {
+pub(crate) fn check_options(op: &SolidOp) -> check::CheckOptions {
     check::CheckOptions {
         wide_fetches: op.wide_fetches,
         ..Default::default()
@@ -571,7 +571,7 @@ pub(crate) fn compile(
     let scope = pushed(d);
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d material operator"),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
+        source: wgpu::ShaderSource::Wgsl(crate::clear::own_triangle(d, source).into()),
     });
     let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("scene3d material operator"),

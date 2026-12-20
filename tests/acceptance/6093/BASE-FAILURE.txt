@@ -1,0 +1,18 @@
+NOT RUN at base 2f549b7ecb70b9ffc34301674ad5e6bfee212439: no grant in the wait.
+
+Both preconditions queued under scripts/lease for a build grant and got none in about 24 minutes, on a machine
+reading 50 % of minutes above its cores, and were stopped by PID when this job's 30 minutes ran out:
+
+  scripts/lease cargo build --locked -j 6 --bin deep-gpu    (its own CARGO_TARGET_DIR)   exit 143, never started
+  scripts/lease npm ci --ignore-scripts --no-audit --no-fund                              never started
+
+With no node_modules there is no vitest to run, so no test of this suite ran at the base, and nothing below is a
+reading. What the code says each test meets first at the base, where packs/examples/storybook-castle.json and its
+look do not exist (to be replaced by the real run's output):
+
+  ac1-opens.test.ts      both tests: "packs/examples/storybook-castle.json is in the checkout"
+  ac2-night.test.ts      both tests: the same, before any drawing
+  ac3-spires.test.ts     test 1: the same; test 2 judges the castle example first, then the same
+  ac4-trail.test.ts      test 1: the same; test 2 draws the castle example first, then the same
+  ac5-castle-kept.test.ts  passes at the base: nothing differs from main, and its planted changes are named
+  ac6-taste.test.ts      the same file assertion, before any drawing

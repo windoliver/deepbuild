@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useRpc, useSubscription } from '@getpaseo/plugin/client';
-import { ScrollView, SettingsAction, SettingsRow, SettingsSection } from '@getpaseo/plugin/client/ui';
+import { ScrollView, SettingsAction, SettingsCard, SettingsRow } from '@getpaseo/plugin/client/ui';
 import { ANSWER, ITEMS, type Item, type Taken } from './shared/needs-you.ts';
 
 interface SidebarView { id: string; title: string; description: string; Component: () => unknown }
@@ -22,15 +22,16 @@ function NeedsYou(): unknown {
   if (!items) return <ScrollView><SettingsRow label="Loading" /></ScrollView>;
   if (!items.length) return <ScrollView><SettingsRow label="Nothing needs you" /></ScrollView>;
   return (
-    <ScrollView>
+    <ScrollView contentContainerStyle={{ gap: 16, paddingHorizontal: 12 }}>
       {[...items].reverse().map((item) => (
-        <SettingsSection key={item.thread_key} title={item.summary}>
+        <SettingsCard key={item.thread_key}>
+          <SettingsRow label={item.summary} />
           {item.refused ? <SettingsRow label="Refused" hint={item.refused} /> : null}
           {said[keyOf(item)] ? <SettingsRow label={said[keyOf(item)]!} /> : null}
           {item.answerable === 'answer'
             ? item.options.map((o) => <SettingsAction key={o.id} label={o.label} actionLabel="Choose" onPress={() => choose(item, o.id)} />)
             : <SettingsRow label={item.answerable === 'closed' ? 'Closed' : 'View only'} hint={item.link} />}
-        </SettingsSection>
+        </SettingsCard>
       ))}
     </ScrollView>
   );

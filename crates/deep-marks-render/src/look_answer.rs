@@ -1,4 +1,5 @@
 use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::scene::Palette;
 use serde_json::{json, Value};
 
 use super::roles;
@@ -37,4 +38,19 @@ pub(crate) fn under_more_contrast(mut look: Look) -> Look {
         }
     }
     look
+}
+
+pub(crate) fn any_roles(value: &Value, palette: &mut Palette) {
+    match value {
+        Value::Object(map) => {
+            for (k, v) in map {
+                if let ("role", Value::String(r)) = (k.as_str(), v) {
+                    palette.insert(r.clone(), [0, 0, 0]);
+                }
+                any_roles(v, palette);
+            }
+        }
+        Value::Array(list) => list.iter().for_each(|v| any_roles(v, palette)),
+        _ => {}
+    }
 }

@@ -72,7 +72,11 @@ pub(crate) fn read_buffer(device: &Device, b: &wgpu::Buffer, words: u64) -> Vec<
     });
     let mut enc = d.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(b, 0, &back, 0, size);
-    device.queue.submit([enc.finish()]);
+    device.queue.submit(
+        [enc.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(&device.device)),
+    );
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "opframe::read_buffer");
     let v = back

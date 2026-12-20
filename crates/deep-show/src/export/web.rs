@@ -37,13 +37,16 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::gzip::{gunzip, gzip};
-use super::{temp_of, Guard, Job};
+use super::{autoplay, shells, temp_of, Guard, Job};
 use crate::hub::{Hub, Planted};
 
 const ELEMENT: &str = concat!(
     include_str!("../../../deep-player/web/figure.js"),
     include_str!("../../../deep-player/web/refusals.js"),
     include_str!("../../../deep-player/web/view.js"),
+    include_str!("../../../deep-player/web/gate.js"),
+    include_str!("../../../deep-player/web/bundle.js"),
+    include_str!("../../../deep-player/web/host.js"),
     include_str!("../../../deep-player/web/element.js")
 );
 const ADDS_FILE: &str =
@@ -565,7 +568,7 @@ fn integrity(text: &[u8]) -> String {
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
-    (title, card): (&str, Option<&share::Written>),
+    (title, card, autoplay): (&str, Option<&share::Written>, &str),
     manifest: &Value,
     glue: (&str, &[u8]),
     element: (&str, &[u8]),
@@ -615,7 +618,7 @@ deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object
 [data-deep-goto-list]{{position:absolute;right:0;bottom:100%;z-index:1;min-width:100%;margin:0 0 4px;padding:4px 0;list-style:none;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}\
 [data-deep-goto-list]:empty{{display:none}}[data-deep-goto-list] li{{padding:4px 12px;cursor:pointer;white-space:nowrap}}[data-deep-goto-list] li[aria-selected=true],[data-deep-goto-list] li:hover{{background:#2c2c38}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
-<deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
+<deep-player{autoplay}><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
         element.0,
         integrity(element.1),
@@ -688,6 +691,14 @@ fn element(guard: Option<Guard>) -> String {
         Some(Guard::WebViewSetsControl) => ELEMENT.replace(
             "      const clamps = JSON.parse(player.view_read(text));\n",
             "      const clamps = JSON.parse(player.view_read(text));\n      const first = JSON.parse(player.tree()).filter((n) => n.control).map((n) => n.id).sort()[0];\n      if (first) player.input(first, JSON.stringify(Number(text.split(',').pop())));\n",
+        ),
+        Some(Guard::WebPutsTokenInQuery) => ELEMENT.replace(
+            "  async #load() {\n",
+            "  async #load() {\n    if (!location.search && location.hash.startsWith('#token=')) return location.replace(`?${location.hash.slice(1)}${location.hash}`);\n",
+        ),
+        Some(Guard::WebConnectsAtLoad) => ELEMENT.replace(
+            "    this.#prompt();\n    this.#watch();\n",
+            "    this.#prompt();\n    this.#joinMatch();\n    this.#watch();\n",
         ),
         _ => ELEMENT.to_string(),
     }
@@ -863,6 +874,8 @@ impl Hub<'_> {
             Guard::WebOpusOtherArithmetic,
             Guard::WebDecodesOnFirstPlay,
             Guard::WebMixesInFrameLoop,
+            Guard::WebPutsTokenInQuery,
+            Guard::WebConnectsAtLoad,
         ]
         .into_iter()
         .find(|g| self.planted(Planted::Export(*g)))
@@ -882,23 +895,38 @@ impl Hub<'_> {
 
     /// `video.codec: web`: the web player's bundle of `doc`, written as a folder at `job.out`.
     pub(super) fn export_web(&mut self, job: &Job, doc: &Value) -> Result<Value, Value> {
+        let mut by_hash = doc.clone();
+        let parts = shells::parts(&mut by_hash, &self.scenario.evidence)?;
+        let doc = &by_hash;
+        let documents: Vec<&Value> = std::iter::once(doc)
+            .chain(parts.iter().map(|p| &p.doc))
+            .collect();
         // #2776: each item's web answer, its entry's or that of a field it turns on, read before the
         // set is picked: the player draws a stand-in, not its entry, so a module only stand-in
         // items use (their kinds and params, and `requires.modules` naming it) needn't be in it.
-        let (mut by_answer, stand_ins) = super::paths::web(&self.startup.sealed, doc);
-        let (mut kept, mut stood) = (doc.clone(), Map::new());
-        if let Some(items) = kept.get_mut("items").and_then(Value::as_object_mut) {
-            for id in stand_ins.iter().filter_map(|s| s["item"].as_str()) {
-                if let Some(item) = items.remove(id) {
-                    stood.insert(id.to_string(), item);
-                }
-            }
-        }
-        let stand_modules = modules_used(&json!({"items": stood}), &self.startup.sealed);
+        let (mut by_answer, mut stand_ins) = (Vec::new(), Vec::new());
         // #1490: the smallest set that holds every canvas module the document uses, read from the
         // check's registry; the largest when none does, which the refusal below then names.
-        let mut used = modules_used(&kept, &self.startup.sealed);
-        used.retain(|m, at| !(stand_modules.contains_key(m) && at.starts_with("requires/")));
+        let mut used: BTreeMap<String, String> = BTreeMap::new();
+        for doc in &documents {
+            let (answers, stands) = super::paths::web(&self.startup.sealed, doc);
+            let (mut kept, mut stood) = ((*doc).clone(), Map::new());
+            if let Some(items) = kept.get_mut("items").and_then(Value::as_object_mut) {
+                for id in stands.iter().filter_map(|s| s["item"].as_str()) {
+                    if let Some(item) = items.remove(id) {
+                        stood.insert(id.to_string(), item);
+                    }
+                }
+            }
+            let stand_modules = modules_used(&json!({"items": stood}), &self.startup.sealed);
+            for (m, at) in modules_used(&kept, &self.startup.sealed) {
+                if !(stand_modules.contains_key(&m) && at.starts_with("requires/")) {
+                    used.entry(m).or_insert(at);
+                }
+            }
+            by_answer.extend(answers);
+            stand_ins.extend(stands);
+        }
         let lacks = |set: &Set| -> BTreeMap<String, String> {
             let held = set.modules();
             used.iter()
@@ -919,6 +947,9 @@ impl Hub<'_> {
         };
         let about = set.about();
         let mut refused = refusals(doc, &lacks(set), set.name);
+        for p in &parts {
+            refused.extend(refusals(&p.doc, &BTreeMap::new(), set.name));
+        }
         // #2776: each item whose entry, or a field it turns on, answers the web `refused` is refused
         // with that answer's code, once per item and code; a `stand_in` is listed in the receipt.
         if self.planted(Planted::Export(Guard::WebCarriesRefused)) {
@@ -937,7 +968,8 @@ impl Hub<'_> {
         // memory up to web_max, is refused, naming the field.
         let init_only = self.planted(Planted::WebExportChecksInitOnly);
         let root = &self.scenario.evidence;
-        for (id, item) in doc["items"].as_object().into_iter().flatten() {
+        let items = documents.iter().flat_map(|d| d["items"].as_object());
+        for (id, item) in items.flatten() {
             let Some(pages) = item.pointer("/params/pages") else {
                 continue;
             };
@@ -971,6 +1003,16 @@ impl Hub<'_> {
             refused.extend(super::sources::refusals(&sources, &ca));
         }
         let sound = self.web_sound(job, doc, &mut refused)?;
+        for p in &parts {
+            if self.web_sound(job, &p.doc, &mut refused)?.is_some() {
+                refused.push(json!({"item": p.name, "code": "web.shell_sound",
+                    "why": format!("{} carries sound, which the web player's game shell doesn't play", p.name)}));
+            }
+            if p.doc.get("ports").is_some() {
+                refused.push(json!({"item": p.name, "code": "web.port",
+                    "why": format!("{} opens a port; the web player has no plug-in to send to", p.name)}));
+            }
+        }
         if !refused.is_empty() {
             let names: Vec<&str> = refused.iter().filter_map(|r| r["item"].as_str()).collect();
             return Err(
@@ -978,7 +1020,10 @@ impl Hub<'_> {
                 "why": format!("the web player's bundle can't carry {}", names.join(", "))}),
             );
         }
-        let color_transform = self.web_color_transform(doc)?;
+        let mut color_transforms = Vec::new();
+        for doc in &documents {
+            color_transforms.extend(self.web_color_transform(doc)?);
+        }
         let shared = match self.share_card(job, doc)? {
             None => None,
             Some(card) => {
@@ -1018,6 +1063,8 @@ impl Hub<'_> {
                 "    const opened = JSON.parse(this.#player.join(",
                 &format!("    this.#player.net_plant('{name}');\n    const opened = JSON.parse(this.#player.join("),
             ),
+            Some(name) if shells::PLANTED.contains(&name) => shells::planted_element(ELEMENT, name),
+            Some(name) if autoplay::PLAYERS.contains(&name) => autoplay::planted(ELEMENT, name),
             Some(super::WEB_TRANSFORM_DROPPED) => ELEMENT.replace(
                 ADDS_FILE,
                 &format!("    for (const [sha, bytes] of files) if (bytes[0] === 0x7b) files.set(sha, new TextEncoder().encode(new TextDecoder().decode(bytes).replace('\"color_transform\"', '\"dropped\"')));\n{ADDS_FILE}"),
@@ -1051,8 +1098,20 @@ impl Hub<'_> {
         let mut shown = super::subset::Shown::new();
         shown.document(doc);
         shown.document(&json!(job.track));
-        for (_, path, sha) in crate::extended::hashes(doc, true) {
-            if heard.as_ref().is_some_and(|h| h.dropped.contains(&sha)) {
+        for p in &parts {
+            shown.document(&p.doc);
+            files.put(p.bytes.clone(), Some("json"), Map::new());
+        }
+        if !parts.is_empty() {
+            shown.document(&json!(deep_logic::shell::run::GLYPHS));
+        }
+        let named = std::iter::once(doc)
+            .chain(parts.iter().map(|p| &p.doc))
+            .flat_map(|doc| crate::extended::hashes(doc, true));
+        for (_, path, sha) in named {
+            if parts.iter().any(|p| p.sha == sha)
+                || heard.as_ref().is_some_and(|h| h.dropped.contains(&sha))
+            {
                 continue;
             }
             let bytes = crate::evidence::read(&root, &sha).ok_or_else(|| {
@@ -1062,7 +1121,7 @@ impl Hub<'_> {
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
         }
-        if let Some(bytes) = color_transform {
+        for bytes in color_transforms {
             files.put(bytes, Some("cube"), Map::new());
         }
         // #1042: the readings its bound values show, as the record holds them at the export.
@@ -1080,12 +1139,20 @@ impl Hub<'_> {
         });
         // Each logic item's program as the app rewrote it, checked again against its hash.
         let mut logic = Vec::new();
-        let form = crate::played::with_track(doc, &job.track);
-        if let Some(piece) = self
-            .logic_piece(&form, &job.track)
-            .map_err(|i| json!({"outcome": "refused", "code": i.code, "issues": [i.to_json()]}))?
-        {
-            for item in &piece.items {
+        let whole = (
+            None,
+            crate::played::with_track(doc, &job.track),
+            &job.track[..],
+        );
+        let levels = parts
+            .iter()
+            .filter(|p| p.level.is_some())
+            .map(|p| (p.level, p.doc.clone(), &[][..]));
+        for (level, form, track) in std::iter::once(whole).chain(levels) {
+            let piece = self.logic_piece(&form, track).map_err(
+                |i| json!({"outcome": "refused", "code": i.code, "issues": [i.to_json()]}),
+            )?;
+            for item in piece.iter().flat_map(|p| &p.items) {
                 if deep_canvas_sandbox::rewrite::hash(&item.bytes) != item.hash {
                     return Err(
                         json!({"outcome": "refused", "code": "web.logic_unchecked", "item": item.id,
@@ -1098,17 +1165,23 @@ impl Hub<'_> {
                     json!({"item": item.id, "program": item.program}),
                 );
                 let (_, sha) = files.put(item.bytes.clone(), Some("wasm"), marks);
-                logic.push(json!({"item": item.id, "sha256": sha}));
+                let mut entry = json!({"item": item.id, "sha256": sha});
+                if let Some(level) = level {
+                    entry["level"] = json!(level);
+                }
+                logic.push(entry);
             }
         }
         // Each picture the first frame draws, at the level it draws it, with the row that names it:
         // the player reads the level, never decoding its full source (#1486).
         let mut images = Vec::new();
-        for (source, row, level) in self.web_levels(doc)? {
-            let mut marks = Map::new();
-            marks.insert("level".into(), json!({"of": source}));
-            let (_, sha) = files.put(level, Some("level"), marks);
-            images.push(json!({"source": source, "row": row, "level": sha}));
+        for doc in std::iter::once(doc).chain(parts.iter().map(|p| &p.doc)) {
+            for (source, row, level) in self.web_levels(doc)? {
+                let mut marks = Map::new();
+                marks.insert("level".into(), json!({"of": source}));
+                let (_, sha) = files.put(level, Some("level"), marks);
+                images.push(json!({"source": source, "row": row, "level": sha}));
+            }
         }
         // The bundled faces, each subset to what the piece's text can show (#1042), with its license.
         let mut fonts = Vec::new();
@@ -1125,6 +1198,16 @@ impl Hub<'_> {
         }
         for (_, text) in deep_text::LICENSES {
             files.put(text.as_bytes().to_vec(), Some("txt"), Map::new());
+        }
+        if (documents.iter()).any(|d| deep_canvas_vector::formula::in_document(d)) {
+            let math = &deep_text::MATH;
+            let whole = math.bytes().ok_or_else(
+                || json!({"outcome": "failed", "code": "font_refused", "file": math.file}),
+            )?;
+            let (_, sha) = files.put(whole.to_vec(), Some("otf"), Map::new());
+            fonts.push(json!({"file": math.file, "sha256": sha}));
+            let license = deep_text::MATH_LICENSE.1.as_bytes().to_vec();
+            files.put(license, Some("txt"), Map::new());
         }
         // #2892: each file as the bundle stores it; the index lists each by its stored name with what
         // it inflates to, and the page keys it by the SHA-256 the document names it by.
@@ -1146,7 +1229,12 @@ impl Hub<'_> {
         let files = files.stored(&kept, prebuilt, header_time);
         let player_path = files.path_of(&wasm_sha).unwrap_or_default().to_string();
         let player_sha = sha256_hex(&files.by_path[&player_path].0);
-        let needs = gpu_needs(doc, &|sha| crate::evidence::read(&root, sha));
+        let needs = shells::most_needs(
+            std::iter::once(doc)
+                .chain(parts.iter().map(|p| &p.doc))
+                .map(|doc| gpu_needs(doc, &|sha| crate::evidence::read(&root, sha)))
+                .collect(),
+        );
         let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(640.0).round() as i64);
         let listed: Vec<Value> = files
             .by_path
@@ -1163,7 +1251,8 @@ impl Hub<'_> {
         // The fallback page, whose files the player never fetches.
         let out = PathBuf::from(&job.out);
         let mut page = Files::default();
-        let fallback = self.web_fallback(job, doc, &out, &mut page)?;
+        let first_seen = parts.first().map_or(doc, |title| &title.doc);
+        let fallback = self.web_fallback(job, first_seen, &out, &mut page)?;
         let mut manifest = json!({
             "size": size,
             "player": {"wasm": wasm_sha},
@@ -1198,16 +1287,17 @@ impl Hub<'_> {
             .and_then(Value::as_str)
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
+        let autoplay = autoplay::attribute(doc, self.scenario.module_planted.as_deref());
         let index = index_html(
-            (title, shared.as_ref().map(|s| &s.written)),
+            (title, shared.as_ref().map(|s| &s.written), autoplay),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
             stamp,
-            deep_net::Config::of(doc)
-                .as_ref()
-                .map(|c| c.host.as_str())
-                .filter(|h| !h.is_empty()),
+            (deep_net::Config::of(doc).map(|c| c.host))
+                .or_else(|| deep_net::server::Server::of(doc).map(|s| s.host))
+                .filter(|h| !h.is_empty())
+                .as_deref(),
             &sources,
         );
         // Every file the document, the player and the fallback page name, with what it is.
@@ -1240,6 +1330,8 @@ impl Hub<'_> {
             let of = f["inflated"]["sha256"].as_str().unwrap_or(sha);
             let what = if of == track_sha {
                 "the input track".to_string()
+            } else if let Some(p) = parts.iter().find(|p| p.sha == of) {
+                format!("{}'s document", p.name)
             } else if fallback["files"].as_array().is_some_and(|a| a.contains(f)) {
                 format!("the fallback page's {path}")
             } else {
@@ -1270,6 +1362,10 @@ impl Hub<'_> {
             let font = fonts[0]["sha256"].as_str().unwrap_or_default();
             let path = files.path_of(font).unwrap_or_default().to_string();
             all.remove(&path);
+        }
+        if self.scenario.module_planted.as_deref() == Some(shells::LEAVES_OUT_LEVEL) {
+            let level = parts.last().and_then(|p| files.path_of(&p.sha));
+            all.remove(level.unwrap_or_default());
         }
         let written = all
             .iter()

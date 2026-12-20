@@ -81,9 +81,10 @@ fn fits(w: &World, whole: &Rapier) -> bool {
             && b.character.is_none()
             && b.follow.is_none()
     });
-    let joints = w.joints.values().all(|j| {
-        !j.articulated && j.cone.is_none() && !matches!(j.kind, JointKind::Gear | JointKind::Pulley)
-    });
+    let joints = w
+        .joints
+        .values()
+        .all(|j| !j.articulated && j.cone.is_none() && !j.kind.couples(false));
     w.parallel_islands
         && w.dimensions == 3
         && w.mode == Mode::Dynamic
@@ -552,6 +553,9 @@ impl Lanes {
             if let Some(g) = src.grabs.remove(id) {
                 dst.grabs.insert(id.clone(), g);
             }
+            if let Some(t) = src.thrusts.remove(id) {
+                dst.thrusts.insert(id.clone(), t);
+            }
         }
         let collider = |r: &ShapeRef| {
             let h = placed
@@ -628,10 +632,10 @@ impl Lanes {
         let all: Vec<Vec<Canonical>> = self.lanes.iter().map(Rapier::canonical).collect();
         self.order
             .iter()
-            .filter_map(|id| {
+            .flat_map(|id| {
                 let lane = &all[self.of_body(id)];
-                let at = lane.binary_search_by(|c| by_id(&c.id, id)).ok()?;
-                Some(lane[at].clone())
+                let at = lane.partition_point(|c| by_id(&c.id, id).is_lt());
+                lane[at..].iter().take_while(move |c| c.id == *id).cloned()
             })
             .collect()
     }

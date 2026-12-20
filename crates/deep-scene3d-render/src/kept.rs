@@ -168,6 +168,8 @@ fn same_solid(a: &Solid, b: &Solid) -> bool {
         batch,
         row,
         sway,
+        skin,
+        strands,
     } = a;
     *id == b.id
         && *shape == b.shape
@@ -195,6 +197,8 @@ fn same_solid(a: &Solid, b: &Solid) -> bool {
         && *batch == b.batch
         && *row == b.row
         && *sway == b.sway
+        && *skin == b.skin
+        && *strands == b.strands
 }
 
 fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {
@@ -255,6 +259,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         shadowing,
         sample_turn,
         light_sample,
+        sample,
         print,
         mirror,
         flare,
@@ -280,6 +285,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         sources: _,
         spare: _,
         units: _,
+        posed: _,
     } = a;
     *size == b.size
         && *camera == b.camera
@@ -308,6 +314,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *shadowing == b.shadowing
         && *sample_turn == b.sample_turn
         && *light_sample == b.light_sample
+        && *sample == b.sample
         && *print == b.print
         && *mirror == b.mirror
         && arc(flare, &b.flare)

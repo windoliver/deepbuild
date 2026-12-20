@@ -281,7 +281,7 @@ fn no_match(text: &str) -> String {
 /// The pages an address can name by a shipped name: every shipped page but the list, its first section, the line and
 /// a session's page, which have addresses of their own.
 fn shipped(name: &str) -> Option<Kind> {
-    Kind::ALL.into_iter().find(|kind| {
+    Kind::every().find(|kind| {
         !matches!(
             kind,
             Kind::Sidebar | Kind::Line | Kind::Session | Kind::NeedsYou | Kind::Home

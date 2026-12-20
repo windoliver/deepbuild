@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
-use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
@@ -124,11 +123,8 @@ impl Plants {
 pub fn sealed() -> &'static Sealed {
     static SEALED: OnceLock<Sealed> = OnceLock::new();
     SEALED.get_or_init(|| {
-        // Effects is in the set for its operator items (#429), which the live path draws; input
-        // for the controls a live document plays through (#432).
-        let registry = crate::plugin::shipped_modules()
+        let registry = crate::plugin::catalog("gpu-layer.live")
             .into_iter()
-            .chain([deep_canvas_input::module::module()])
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
         let registry = registry.with(deep_canvas_test_modules::test_gpu());
@@ -393,16 +389,6 @@ impl Admitted {
     }
 }
 
-/// A writer's payload checked as its session's next revision, before it shows: stamped by the
-/// core, checked in the build's sealed set, compiled for its frames and fitted to the window's
-/// GPU memory.
-pub(crate) fn read_payload(path: &PathBuf) -> Result<Value, Vec<Value>> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| vec![issue("out_of_range", "doc", json!(path), &e.to_string())])?;
-    serde_json::from_str(&text)
-        .map_err(|e| vec![issue("out_of_range", "doc", Value::Null, &e.to_string())])
-}
-
 /// The warm-up a writer's revision runs at check (#432): every state its controls reach, each
 /// evaluated at t = 0, at each channel key and at its span's end; refused past the look's 32
 /// reachable feature sets. Under the planted warms_in_use_at_t0 it holds nothing past what the
@@ -427,7 +413,7 @@ fn warm_up(
             continue;
         };
         if let Some(d) = doc.as_object_mut() {
-            d.insert("size".into(), json!(size));
+            deep_canvas_scene3d::views::hosted(d, json!(size));
         }
         if crate::flat::is_flat(&doc) {
             continue;
@@ -500,9 +486,10 @@ pub(crate) fn admit(
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
     // The motion program reads what the check reads and never the size set below, so it
     // compiles beside the check, and is dropped with the document if the check refuses it.
-    let (checked, program) = std::thread::scope(|s| {
+    let (checked, program, simplified) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
-        (check_in(&doc, sealed()), program.join())
+        let simplified = s.spawn(|| crate::flat::simplified(&doc));
+        (sized::checked(&doc), program.join(), simplified.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -531,14 +518,17 @@ pub(crate) fn admit(
         )]
     })?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let unevaluated = |(code, path): (&str, String)| {
         let what = "the document can't be evaluated";
         vec![issue(code, &path, Value::Null, what)]
     };
-    let frames =
+    let mut frames =
         Content::of(&doc, program, look, labels, assets.clone(), planted).map_err(unevaluated)?;
+    if let Content::Flat(flat) = &mut frames {
+        flat.simplified_before(simplified.unwrap_or_default());
+    }
     let moving = camera_moves(&doc);
     // Frame history's upscale renders at the look's scale (#173).
     let base_scale = match look.history.mode {
@@ -552,7 +542,7 @@ pub(crate) fn admit(
     // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
     // are counted at 16 bytes a pixel, as before.
     let held = match &frames {
-        Content::Scene(f) => deep_scene3d_render::held::of(f.scene()),
+        Content::Scene(f) => sized::held(f.scene()),
         Content::Flat(_) => deep_scene3d_render::held::Held {
             per_px: 16.0,
             fixed: 0,
@@ -602,7 +592,7 @@ pub(crate) fn admit(
 }
 
 /// #1729: the call's assets, files by hash, as a document's frames read them.
-fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
+pub(crate) fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
     let files = files.clone();
     Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }
@@ -2571,7 +2561,7 @@ impl Live {
         let session_rows: Vec<Value> = sessions
             .iter()
             .map(|s| {
-                json!({
+                let mut row = json!({
                     "session": s.id, "writer": s.writer,
                     "state": match s.state { State::Live => "live", State::Refused => "refused", State::Closed => "closed" },
                     "class": s.class().map(Class::name), "issues": s.issues,
@@ -2583,7 +2573,11 @@ impl Live {
                         }
                         r
                     }).collect::<Vec<_>>(),
-                })
+                });
+                if let Some(simplified) = s.view.as_ref().and_then(|v| v.simplified()) {
+                    row["simplified"] = simplified;
+                }
+                row
             })
             .collect();
         let mut out = json!({
@@ -2653,6 +2647,9 @@ use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
 mod canonical;
 pub use canonical::*;
 mod args;
+mod payload;
+pub(crate) use payload::{read_payload, shaped};
+mod sized;
 mod stub;
 mod writer;
 use args::parse;

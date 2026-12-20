@@ -5,6 +5,6 @@
   "crates/deep-player/src/net.rs": 76,
   "crates/deep-player/src/page.rs": 129,
   "crates/deep-player/src/play.rs": 129,
-  "crates/deep-player/src/seal.rs": 12,
-  "crates/deep-player/web/element.js": 169
+  "crates/deep-player/src/seal.rs": 7,
+  "crates/deep-player/web/element.js": 163
 }

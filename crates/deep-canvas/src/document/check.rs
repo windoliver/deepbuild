@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::Referrers;
+use super::referrers::{together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -789,9 +789,9 @@ fn recheck_by(
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, those whose params name one, and below them, in
-    // passes over the items until a pass adds none.
-    let mut affected: BTreeSet<String> = changed.clone();
+    // The items to check again: those changed, the items a module's rules read with them, those
+    // whose params name one, and below them, in passes over the items until a pass adds none.
+    let mut affected = together(items, changed, sealed);
     if let Reach::Index(refs) = reach {
         affected.extend(
             changed
@@ -1952,6 +1952,7 @@ mod members;
 use members::{check_layers, check_ports, check_seed, held_tables};
 mod budget;
 use budget::{check_budget, fill_check, lights_check};
+mod sub_address;
 mod transport;
 use transport::check_transport;
 mod dither;
@@ -2056,18 +2057,7 @@ pub(crate) fn resolve(
         return Err(format!("{section}/{id} is not in the document"));
     };
     if let Some(sub) = path.sub() {
-        // A mark set's row key is the one part this build names: `items/<set>#<key>/<column>`.
-        let params = member(target, "params").and_then(Value::as_object);
-        return match (path.section(), path.fields(), params) {
-            (Section::Items, [column], Some(params)) if params.contains_key("columns") => {
-                super::rows::row_column(params, sub, column)
-                    .map_err(|what| format!("`#{sub}` names no row of {section}/{id}: {what}"))
-            }
-            _ => Err(format!(
-                "`#{sub}` names a part of {section}/{id}, and only a mark set's row key, \
-                 followed by one of its columns, names a part in this build"
-            )),
-        };
+        return sub_address::resolve_sub(target, path, sub);
     }
     let fields: Vec<&str> = path.fields().iter().map(String::as_str).collect();
     let unreachable = || {

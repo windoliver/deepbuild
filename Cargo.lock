@@ -1091,11 +1091,9 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-cells",
  "deep-canvas-effects",
- "deep-canvas-input",
  "deep-canvas-marks",
  "deep-canvas-motion",
  "deep-canvas-scene3d",
- "deep-canvas-vector",
  "deep-codecs",
  "deep-effects-render",
  "deep-fonts",
@@ -1103,6 +1101,7 @@ dependencies = [
  "deep-images",
  "deep-local-socket",
  "deep-marks-raster",
+ "deep-module-catalog",
  "deep-panel-runtime",
  "deep-pixels",
  "deep-play",
@@ -1194,6 +1193,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-canvas-geo"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-canvas-graph"
 version = "0.0.0"
 dependencies = [
@@ -1229,6 +1236,8 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
+ "deep-canvas-geo",
+ "deep-canvas-graph",
  "deep-fonts",
  "deep-text",
  "serde_json",
@@ -1301,6 +1310,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
+ "deep-canvas-geo",
  "deep-canvas-marks",
  "deep-canvas-media",
  "deep-canvas-motion",
@@ -1348,6 +1358,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-fonts",
  "deep-math-layout",
+ "deep-text",
  "roxmltree",
  "serde_json",
 ]
@@ -1449,6 +1460,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-game-check"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-loop",
+ "deep-physics-rapier",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
@@ -1476,16 +1496,13 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-effects",
- "deep-canvas-graph",
- "deep-canvas-input",
+ "deep-canvas-geo",
  "deep-canvas-marks",
  "deep-canvas-media",
  "deep-canvas-motion",
  "deep-canvas-physics",
- "deep-canvas-record",
  "deep-canvas-scene3d",
  "deep-canvas-seams",
- "deep-canvas-sheet",
  "deep-canvas-test-modules",
  "deep-canvas-vector",
  "deep-codecs",
@@ -1496,6 +1513,7 @@ dependencies = [
  "deep-groups-render",
  "deep-logic",
  "deep-marks-render",
+ "deep-module-catalog",
  "deep-oracle",
  "deep-physics-rapier",
  "deep-pixels",
@@ -1677,6 +1695,7 @@ version = "0.0.0"
 dependencies = [
  "bytemuck",
  "deep-canvas",
+ "deep-canvas-geo",
  "deep-canvas-graph",
  "deep-canvas-marks",
  "deep-canvas-media",
@@ -1720,6 +1739,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-module-catalog"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-cells",
+ "deep-canvas-effects",
+ "deep-canvas-export",
+ "deep-canvas-geo",
+ "deep-canvas-graph",
+ "deep-canvas-input",
+ "deep-canvas-loop",
+ "deep-canvas-marks",
+ "deep-canvas-media",
+ "deep-canvas-motion",
+ "deep-canvas-physics",
+ "deep-canvas-popup",
+ "deep-canvas-record",
+ "deep-canvas-sandbox",
+ "deep-canvas-scene3d",
+ "deep-canvas-sheet",
+ "deep-canvas-vector",
+ "deep-logic",
+ "deep-net",
+ "deep-physics-rapier",
+]
+
+[[package]]
 name = "deep-motion"
 version = "0.0.0"
 dependencies = [
@@ -1737,6 +1783,23 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-relay",
+ "serde_json",
+]
+
+[[package]]
+name = "deep-net-host"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-seams",
+ "deep-logic",
+ "deep-module-catalog",
+ "deep-net",
+ "deep-play",
+ "deep-relay",
+ "deep-text",
+ "miniz_oxide 0.9.1",
+ "rustls",
  "serde_json",
 ]
 
@@ -1824,28 +1887,20 @@ name = "deep-player"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
- "deep-canvas-cells",
- "deep-canvas-effects",
- "deep-canvas-graph",
  "deep-canvas-input",
- "deep-canvas-loop",
  "deep-canvas-marks",
  "deep-canvas-media",
  "deep-canvas-motion",
  "deep-canvas-physics",
- "deep-canvas-popup",
- "deep-canvas-record",
- "deep-canvas-sandbox",
  "deep-canvas-scene3d",
  "deep-canvas-seams",
- "deep-canvas-sheet",
- "deep-canvas-vector",
  "deep-codecs",
  "deep-effects-render",
  "deep-gpu",
  "deep-images",
  "deep-logic",
  "deep-marks-raster",
+ "deep-module-catalog",
  "deep-net",
  "deep-physics-rapier",
  "deep-play",
@@ -2027,6 +2082,7 @@ dependencies = [
  "deep-canvas-cells",
  "deep-canvas-effects",
  "deep-canvas-export",
+ "deep-canvas-geo",
  "deep-canvas-graph",
  "deep-canvas-input",
  "deep-canvas-loop",
@@ -2056,6 +2112,7 @@ dependencies = [
  "deep-lottie-reader",
  "deep-marks-raster",
  "deep-marks-vello",
+ "deep-module-catalog",
  "deep-net",
  "deep-physics-rapier",
  "deep-pixels",

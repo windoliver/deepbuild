@@ -127,10 +127,11 @@ pub struct Renderer {
     pub(super) mesh_pipeline: lanes::Made,
     /// The opaque material solids' pipelines culling back faces, and front faces (mirrored).
     pub(super) mesh_culled: [lanes::Made; 2],
-    /// The solids' pipeline in a frame with a capped cutaway, its caps at their plane's depth,
+    /// The pipeline of the solids a capped cutaway reaches, its caps at their plane's depth,
     /// compiled the first time one draws; and whether this frame has one (#424).
     pub(super) cut_pipeline: [Option<wgpu::RenderPipeline>; 2],
     pub(super) cut_clear: bool,
+    pub(super) whole: [Option<wgpu::RenderPipeline>; 3],
     /// The GPU cull's kernels and the pipelines that read a row list, compiled the first time a
     /// batch needs them (#484); the groups those pipelines lay out; this frame's stale views.
     pub(super) rows: Option<Rows>,
@@ -180,6 +181,7 @@ pub struct Renderer {
     /// from what the renderer holding the scene's resources lends it: it starts and ends no turn
     /// of their caches, and sets no inset picture of theirs.
     pub lent: bool,
+    pub recorded: PassSet,
     pub(super) seen: Option<Box<deep_canvas_scene3d::scene::Scene>>,
     /// #3016: the shared resources its lights' group binds, bound again when they change; and,
     /// under the planted mirror_takes_view_cull or inset_takes_view_cascades, the camera of the
@@ -253,6 +255,8 @@ pub struct Renderer {
     pub(super) meshes: Kept<Shape, Mesh>,
     /// The swaying meshes' rest vertices, weights and params (#2016).
     pub(super) sways: sway::Sways,
+    pub skins: skins::Skins,
+    pub rays: rays::Rays,
     pub(super) batches: BTreeMap<String, Batch>,
     /// The glyph atlas, held while a frame draws a label, and the layout and sampler it binds by.
     pub(super) atlas: Option<AtlasTexture>,

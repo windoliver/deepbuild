@@ -8,7 +8,7 @@ export const PARAMS = {
     legal: { pick: { type: 'string', enum: ['seeded', 'greedy'], default: 'seeded' }, every: steps },
     explorer: { every: steps },
     descender: { action: { type: 'string', required: true }, every: steps },
-    jumper: { to: regions, every: steps, 'skill.jitter': jitter },
+    jumper: { to: regions, every: steps, 'skill.jitter': jitter, near: n(8, 'm'), wait: n(4, 's'), 'budget.copies': { type: 'integer', default: 400 } },
     walker: { to: regions, every: steps, max_turn: n(30, '°'), 'skill.jitter': jitter },
     roamer: {
       cell_m: { ...n(undefined, 'm'), required: true }, band_m: { ...n(undefined, 'm'), required: true }, kill_y: { ...n(undefined, 'm'), required: true },

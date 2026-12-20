@@ -10,47 +10,47 @@
   "hashes": {
     "422/golden/castle-t0": {
       "recorded": "5268e5c1d1c1813b44e125fdfff5dc933da618a93284fc785e40af8a1367479c",
-      "drawn": "7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71",
+      "drawn": "a7eb675b0fde71dfebe20d1663477622e18a0ddda5ae076b45132977de343b30",
       "moved": true
     },
     "422/golden/castle-t1": {
       "recorded": "88da4bfa3c147d3017be6feabd0d69d6a8f510c50df5bc069bedd1e52765feaf",
-      "drawn": "563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee",
+      "drawn": "ab7e1fc6725909c962597c0639c1820edfa5fc9f024c55fd4869f6debe2b055c",
       "moved": true
     },
     "422/golden/castle-t2": {
       "recorded": "5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a",
-      "drawn": "ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a",
+      "drawn": "a95957a4387c06d94c68908f2f4599baa4c8ae436873db322e9f8821ff2ed400",
       "moved": true
     },
     "422/golden/castle-t3": {
       "recorded": "8ab6c4c982e8582a2584ae8b2849d5d4f0e51843494c887e74793dcdaa20d2f9",
-      "drawn": "5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e",
+      "drawn": "a56c6278ce433d383080016b2d0081505b3b1883bcf9caedf8ebce67b5f8a16c",
       "moved": true
     },
     "422/taste/castle-orbit.apng": {
       "recorded": "1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7",
-      "drawn": "d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00",
+      "drawn": "ca7ed6fa738435b8fcc85acf50478ce6b762f77c2d61d926510fb50b105feeee",
       "moved": true
     },
     "422/taste/castle-t0.png": {
       "recorded": "0450b7d4af9aa25b28f8b398ce40931a5a867d3ba0097b6d2d091cc4615c442f",
-      "drawn": "7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71",
+      "drawn": "a7eb675b0fde71dfebe20d1663477622e18a0ddda5ae076b45132977de343b30",
       "moved": true
     },
     "422/taste/castle-t1.png": {
       "recorded": "319b10fcbb6c55d4ac839454d5f86e72d2f9a323fe7de44b3130f75ebcef52e9",
-      "drawn": "563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee",
+      "drawn": "ab7e1fc6725909c962597c0639c1820edfa5fc9f024c55fd4869f6debe2b055c",
       "moved": true
     },
     "422/taste/castle-t2.png": {
       "recorded": "2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b",
-      "drawn": "ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a",
+      "drawn": "a95957a4387c06d94c68908f2f4599baa4c8ae436873db322e9f8821ff2ed400",
       "moved": true
     },
     "422/taste/castle-t3.png": {
       "recorded": "7b653b2f1a471bf9513639fe80ef4bc1a2601e18a230f24e279da8e0327fd2f6",
-      "drawn": "5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e",
+      "drawn": "a56c6278ce433d383080016b2d0081505b3b1883bcf9caedf8ebce67b5f8a16c",
       "moved": true
     },
     "422/taste/furnace-metal.png": {
@@ -90,12 +90,12 @@
     },
     "425/taste/ladder-climb.png": {
       "recorded": "6fba2461e57a5777cdc4d918127b8d4de1f758b91a7f333703cad83dec828423",
-      "drawn": "f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870",
+      "drawn": "9abd7456ec1d3e014748a3f9802d32413d1ea90db6b261576b7e41a04412e356",
       "moved": true
     },
     "425/taste/mesh-levels.png": {
       "recorded": "685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1",
-      "drawn": "22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38",
+      "drawn": "d5dd7a7f3df2f5fccebbbad5897f1675329efb97ee0efcfe392e1362c5ac03f5",
       "moved": true
     },
     "425/taste/orbit-zoom.apng": {

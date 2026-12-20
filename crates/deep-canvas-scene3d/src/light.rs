@@ -18,7 +18,7 @@ mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{shadowed, Contact, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
@@ -110,6 +110,28 @@ pub struct Lobes {
     pub subsurface_color: Option<Vec3>,
     pub subsurface_radius: Vec3,
     pub subsurface_thin: bool,
+    pub hair: Option<Hair>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hair {
+    pub melanin: f64,
+    pub redness: f64,
+    pub roughness: f64,
+    pub azimuthal_roughness: f64,
+    pub tilt: f64,
+    pub ior: f64,
+}
+
+impl Hair {
+    pub fn absorption(&self) -> Vec3 {
+        let concentration = -ops::log((1.0 - self.melanin).max(1e-4));
+        let eumelanin = concentration * (1.0 - self.redness);
+        let pheomelanin = concentration * self.redness;
+        let eu = [0.419, 0.697, 1.37];
+        let pheo = [0.187, 0.4, 1.05];
+        [0, 1, 2].map(|k| eumelanin * eu[k] + pheomelanin * pheo[k])
+    }
 }
 
 impl Lobes {
@@ -127,6 +149,7 @@ impl Lobes {
             || self.retroreflection > 0.0
             || self.flake_weight > 0.0
             || self.subsurface > 0.0
+            || self.hair.is_some()
     }
 }
 
@@ -866,7 +889,37 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         },
         subsurface_radius: radius,
         subsurface_thin: thin,
+        hair: hair(p.get("hair"))?,
     })
+}
+
+fn hair(h: Option<&Value>) -> Result<Option<Hair>, &'static str> {
+    let h = match h {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Object(h)) => h,
+        Some(_) => return Err("hair"),
+    };
+    let unit = |k: &'static str, d: f64| match h.get(k) {
+        None | Some(Value::Null) => Ok(d),
+        v => num(v).filter(|x| (0.0..=1.0).contains(x)).ok_or(k),
+    };
+    let tilt = match h.get("tilt") {
+        None | Some(Value::Null) => 2.0,
+        v => num(v).filter(|x| x.abs() < 45.0).ok_or("hair/tilt")?,
+    };
+    let ior = match h.get("ior") {
+        None | Some(Value::Null) => 1.55,
+        v => num(v).filter(|x| *x > 1.0 && *x < 4.0).ok_or("hair/ior")?,
+    };
+    Ok(Some(Hair {
+        melanin: unit("melanin", 0.3).map_err(|_| "hair/melanin")?,
+        redness: unit("redness", 0.0).map_err(|_| "hair/redness")?,
+        roughness: unit("roughness", 0.3).map_err(|_| "hair/roughness")?,
+        azimuthal_roughness: unit("azimuthal_roughness", 0.3)
+            .map_err(|_| "hair/azimuthal_roughness")?,
+        tilt: tilt.to_radians(),
+        ior,
+    }))
 }
 
 /// The material operator of the `material@1` item `item` names (#429; Material: `op`): the ID

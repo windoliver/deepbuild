@@ -177,6 +177,8 @@ fn masked(id: &str, mask: &[&str], p: &mut Map<String, Value>, clips: &mut Vec<C
         id: format!("{id}.masked"),
         span: clip.span,
         channels,
+        asset: clip.asset.clone(),
+        sha: clip.sha.clone(),
     };
     p.insert("clip".into(), json!(derived.id));
     p.insert("slots".into(), Value::Object(slots));

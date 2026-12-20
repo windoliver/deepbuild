@@ -203,6 +203,11 @@ pub(crate) fn drawn_look(mut look: Value) -> Value {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn draws_clean(plant: &str) -> bool {
+    planted(plant)
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn draws_first_camera() -> bool {
     planted("draws_at_first_camera")
 }
@@ -641,8 +646,8 @@ mod live {
     ) -> Option<PlatformInput> {
         let at = |pos: &Value| {
             Some(point(
-                px(pos.get(0)?.as_f64()? as f32),
-                px(pos.get(1)?.as_f64()? as f32),
+                px(pos[0].as_f64()? as f32),
+                px(pos[1].as_f64()? as f32),
             ))
         };
         let button = match event["button"].as_str() {

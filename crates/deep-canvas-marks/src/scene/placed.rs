@@ -1,5 +1,8 @@
 use super::*;
 
+mod enlarged;
+use enlarged::{closer, enlarged, zoomed};
+
 pub(super) fn placed(
     ctx: &ItemCtx<'_>,
     id: &String,
@@ -14,7 +17,16 @@ pub(super) fn placed(
     };
     let params = object_or_empty(item.get("params"));
     let place = Place::of(item);
-    let pos = place.offset;
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let seen = match kind {
+        "marks@1" => data::geo::map_of(item, ctx.items).is_none(),
+        "axis@1" | "grid_image@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
+        | "vector_field@1" => true,
+        _ => false,
+    };
+    let camera = seen.then(|| Place::camera_over(item)).flatten();
+    let on_page = |p: [f64; 2]| camera.and_then(|c| c.back(p)).unwrap_or(p);
+    let pos = on_page(place.offset);
     let paint = object_or_empty(params.get("paint"));
     let fill = paint.get("fill").and_then(Value::as_object);
     let stroke = paint.get("stroke").and_then(Value::as_object);
@@ -79,7 +91,6 @@ pub(super) fn placed(
     });
     let kinetic = kinetic || dressing.is_some();
     let r1 = place.moves() && r1_paint(paint) && !kinetic;
-    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let adjust = Adjust::read(item, ctx.palette, id)?;
     let mut after: Vec<Mark> = Vec::new();
     // The rows a transform left below full opacity, each through its own pass.
@@ -129,7 +140,7 @@ pub(super) fn placed(
         // overlay frame and a view overlay, and an inset draws in scene3d's frame (#506).
         "mask@1" | "matte@1" | "group@1" | "camera@1" | "graph@1" | "salience@1" | "sheet@1"
         | "axes3d@1" | "logic@1" | "score.music@1" | "overlay.text@1" | "overlay.controls@1"
-        | "overlay.frame@1" | "overlay.view@1" | "inset@1" => return Ok(None),
+        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" => return Ok(None),
         "star@1" => {
             let p = |k: &str| num(params.get(k));
             let star = Star {
@@ -294,6 +305,21 @@ pub(super) fn placed(
         // #269: a grid image draws its logic grid as one image.
         "grid_image@1" => crate::grid_image::marks(id, params, ctx.palette, pos)?,
         "sources@1" => crate::sources::marks(id, item, ctx.paints.doc, ctx.palette, pos)?,
+        "marks@1"
+            if data::geo::map_of(item, ctx.items).is_some()
+                && data::geo::in_space(ctx.paints.doc) =>
+        {
+            return Ok(None)
+        }
+        "marks@1" if data::geo::furniture::is_furniture(item) => {
+            let frame = data::geo::furniture::frame(item, ctx.size);
+            let wrong = match ctx.planted {
+                Planted::Geo(data::geo::Wrong::Furniture(wrong)) => Some(wrong),
+                _ => None,
+            };
+            let of = (id.as_str(), item, ctx.items);
+            data::geo::furniture::drawing(of, ctx.palette, frame, (ctx.bucket, wrong))?.marks
+        }
         "marks@1" if crate::atlas::is_atlas(params) => {
             let rows = data::rows(
                 id,
@@ -306,16 +332,29 @@ pub(super) fn placed(
             crate::atlas::marks(id, params, &rows, pos, ctx.planted)?
         }
         "marks@1" => {
-            let drawing = data::mark_set(
-                id,
-                item,
-                ctx.items,
+            let grown = data::geo::map_of(item, ctx.items)
+                .filter(|_| place.scale != [1.0, 1.0])
+                .map(|_| place.upright());
+            let mut drawing = data::mapped_set(
+                (id, item, ctx.items),
                 ctx.palette,
-                pos,
+                grown.map_or(pos, |_| [0.0, 0.0]),
                 ctx.row_readings
                     .get(id.as_str())
                     .unwrap_or(&data::BoundRows::new()),
+                data::geo::How {
+                    bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
+                    wrong: match ctx.planted {
+                        Planted::Geo(wrong) => Some(wrong),
+                        _ => None,
+                    },
+                    sheet: None,
+                },
             )?;
+            if let Some(place) = grown {
+                let marks = drawing.marks.into_iter();
+                drawing.marks = marks.map(|mark| enlarged(mark, &place)).collect();
+            }
             fades = drawing.fades;
             drawing.marks
         }
@@ -396,7 +435,9 @@ pub(super) fn placed(
         "text@1" => {
             // #223: under a warp a text moves by its anchor and keeps its glyphs.
             let origin = match &warp {
-                Some((_, w)) => w.1.back(pos).map(|g| w.1.at(w.0.point(g))).unwrap_or(pos),
+                Some((_, w)) => {
+                    (w.1.back(place.offset)).map_or(pos, |g| on_page(w.1.at(w.0.point(g))))
+                }
                 None => pos,
             };
             let drawn = text_marks(ctx, id, params, &path, origin, fill)?;
@@ -469,6 +510,13 @@ pub(super) fn placed(
             _ => return refuse("module_missing", format!("{path}/kind: {kind}")),
         }],
     };
+    let camera = match (seen, kind, &warp) {
+        (false, ..) | (_, "text@1", Some(_)) => camera,
+        _ => place.grown_over(pos, camera),
+    };
+    if camera.is_some_and(|c| c.size() == 0.0) {
+        return Ok(None);
+    }
     let order = item.get("order").and_then(Value::as_str).unwrap_or("");
     let mut scopes = ctx.scopes.get(id).cloned().unwrap_or_default();
     if childless_backdrop(id, item, ctx.items) {
@@ -489,12 +537,18 @@ pub(super) fn placed(
             .zip(spec.shaper_spec())
             .map(|(n, s)| f64::from(n) * f64::from(s.line_height()));
         if let (true, Some(w), Some(h)) = (spec.mask, side("w"), side("h").or(lines)) {
+            let rect = [origin[0] - reach, origin[1], w + reach, h];
             scopes.push(Scope::Clip {
                 item: format!("{id}#box"),
-                rect: [origin[0] - reach, origin[1], w + reach, h],
+                rect: camera.map_or(rect, |c| c.rect(rect)),
                 radius: 0.0,
             });
         }
+    }
+    if let Some(camera) = &camera {
+        marks = (marks.into_iter())
+            .map(|mark| zoomed(mark, camera))
+            .collect();
     }
     if adjust.opacity < 1.0 {
         scopes.push(Scope::Opacity {
@@ -568,6 +622,7 @@ pub(super) fn placed(
             elevation: l.elevation,
         },
     );
+    let grown = (camera.or_else(|| Place::camera_over(item))).map_or(1.0, |c| c.size());
     let mut fx = crate::fx::Fx::read(ctx.palette, paint, &paint_path, light)?;
     // #1653: halos on a text, or on each row of a set of texts.
     let set_of_texts =
@@ -585,8 +640,9 @@ pub(super) fn placed(
         let only = crate::fx::Fx {
             halos,
             ..crate::fx::Fx::default()
-        };
-        let rows = with_fx(id, &fx, drawn_marks);
+        }
+        .enlarged(grown);
+        let rows = with_fx(id, &fx.enlarged(grown), drawn_marks);
         rows.into_iter()
             .flat_map(|d| {
                 let row = d.mark.item().to_string();
@@ -595,7 +651,7 @@ pub(super) fn placed(
             .collect()
     } else {
         fx.halos = halos;
-        with_fx(id, &fx, drawn_marks)
+        with_fx(id, &fx.enlarged(grown), drawn_marks)
     };
     Ok(Some(Placed {
         keys: Vec::new(),

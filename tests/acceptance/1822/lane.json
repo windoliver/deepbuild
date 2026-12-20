@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: the sandbox log stream; ac2 and ac3 each start real hubs that install the asset-tools plug-in and run its job tools through the supervisor in the platform sandbox, and every file runs deep-show from target/",
+  "timed": [],
+  "slow": ["ac2-required-bones.test.ts", "ac3-profile-key.test.ts"]
+}

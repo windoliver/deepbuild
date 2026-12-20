@@ -1,0 +1,171 @@
+use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::registry::{Implementation, Manifest, Module, Raised, Range, Registrar, Semver};
+use serde_json::{json, Value};
+
+use crate::map::Atlas;
+use crate::registry::{described, entries, registry, PROJECTION, SINCE};
+
+pub const NAME: &str = "geo";
+pub const NO_PROJECTION: &str = "geo.no_projection";
+pub const BAD_SHAPES: &str = "geo.bad_shapes";
+
+fn manifest() -> Manifest {
+    let first = Semver {
+        major: 1,
+        minor: 0,
+        patch: 0,
+    };
+    Manifest {
+        name: NAME.into(),
+        version: first,
+        core: Range::parse("*").expect("a range"),
+        depends_on: Default::default(),
+        feature: NAME.into(),
+        license: "Apache-2.0".into(),
+        implements: "geo@1".into(),
+        implementation: Implementation::reference(NAME, first),
+    }
+}
+
+pub fn module() -> Module {
+    Module {
+        manifest: manifest(),
+        register,
+    }
+}
+
+fn param(name: &'static str, ty: ParamType, unit: &'static str, default: Value) -> Param {
+    Param {
+        name,
+        ty,
+        unit,
+        default,
+        min: None,
+        max: None,
+        minor: 0,
+        module: "",
+        operator: "",
+    }
+}
+
+fn projection() -> Entry {
+    let shaped = |name, form, unit| param(name, ParamType::Json(form), unit, Value::Null);
+    Entry {
+        family: "",
+        name: "projection",
+        versions: vec![Version {
+            major: 1,
+            minor: 0,
+            params: vec![
+                shaped("kind", "name (a geo.projection@1 entry)", ""),
+                shaped("center", "[lon, lat]", "deg"),
+                shaped("parallels", "[deg, deg]", "deg"),
+                shaped("scale", "f64 (u a km)", ""),
+                param(
+                    "placement",
+                    ParamType::Json(
+                        "plane | {sphere: {radius}} | {plate: {plate, scale, exaggerate}}",
+                    ),
+                    "",
+                    json!("plane"),
+                ),
+            ],
+        }],
+        migrations: Vec::new(),
+    }
+}
+
+fn refusals(doc: &Value, id: &str, _: &Value) -> Vec<Raised> {
+    let Err((field, why)) = Atlas::read(id, &doc["items"][id]) else {
+        return Vec::new();
+    };
+    vec![Raised {
+        actual: Some(doc["items"][id]["params"][field].clone()),
+        code: NO_PROJECTION,
+        severity: "error",
+        path: format!("items/{id}/params/{field}"),
+        what: format!("{id}: {why}"),
+        fix_ops: None,
+    }]
+}
+
+fn fixture(id: &str, params: Value) -> Value {
+    let column = |v: &[f64]| {
+        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
+    };
+    let placed = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
+    json!({"format": 1, "id": id, "profile": "figure", "title": format!("The geo module's fixture {id}"),
+    "description": "Two cities of a map, placed by their longitude and latitude.", "size": [640, 480],
+    "requires": {"modules": {"geo": "^1", "data": "^1"}},
+    "items": {
+        "map": {"id": "map", "kind": "projection@1", "name": "Map", "order": "a0", "params": params,
+            "at": {"pos": [320, 240, 0]}},
+        "cities": {"id": "cities", "kind": "marks@1", "name": "Cities", "order": "a1", "params": {
+            "mark": "point", "n": 2,
+            "columns": {"lon": column(&[108.940, 112.454]), "lat": column(&[34.341, 34.620])},
+            "encode": {"x": placed, "y": placed}}},
+    }})
+}
+
+fn torn() -> (Value, Vec<u8>) {
+    let bytes = b"regions torn from their arcs".to_vec();
+    let sha = deep_canvas::canon::sha256_hex(&bytes);
+    let params = json!({"kind": "equirectangular", "center": [110, 34], "scale": 0.5});
+    let mut doc = fixture("geo-torn-shapes", params);
+    doc["assets"] = json!({"land": {"sha256": sha, "license": "CC0-1.0"}});
+    doc["description"] = json!("A map whose shapes file isn't one.");
+    doc["items"]["cities"]["params"] = json!({"mark": "regions", "shapes": "land",
+        "borders": [{"by": "key", "paint": {"stroke": {"role": "ink", "width": 1}}}]});
+    (doc, bytes)
+}
+
+fn register(r: &mut Registrar) {
+    r.kind(projection(), &[], "").drawn(Value::clone).described(
+        "where longitude and latitude land: one projection a map's marks, lines and regions read",
+    );
+    r.rule("projection", refusals);
+    r.registry(registry());
+    for (name, value) in entries() {
+        r.entry(PROJECTION, name, value, SINCE);
+        r.entry_described(described(name));
+    }
+    r.code(
+        NO_PROJECTION,
+        "A projection item can't place a point: its entry, center, parallels, scale or placement doesn't hold.",
+        "Name an entry of geo.projection@1, center it inside the entry's domain, and give a cone two parallels that aren't each other's mirror.",
+        false,
+    );
+    r.code(
+        BAD_SHAPES,
+        "A regions set's shapes asset isn't a whole geo.shapes@1 file.",
+        "Import the shapes again, or write the file's sections as geo.shapes@1 lays them out, every ring closing on itself.",
+        false,
+    );
+    r.fixture(
+        "geo-cities",
+        fixture(
+            "geo-cities",
+            json!({"kind": "albers", "center": [110, 34], "parallels": [25, 47], "scale": 0.5}),
+        ),
+        None,
+    )
+    .sidecar(
+        json!({"checks": [{"kind": "document.validate"}], "oracles": ["analytic"], "codes": ["unknown_kind"]}),
+    );
+    r.fixture(
+        "geo-flat-cone",
+        fixture(
+            "geo-flat-cone",
+            json!({"kind": "albers", "center": [110, 34], "parallels": [-30, 30], "scale": 0.5}),
+        ),
+        None,
+    )
+    .planted()
+    .sidecar(json!({"codes": [NO_PROJECTION, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
+    let (torn, bytes) = torn();
+    r.fixture("geo-torn-shapes", torn, None)
+        .planted()
+        .fixture_assets(vec![bytes])
+        .sidecar(json!({"codes": [BAD_SHAPES, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
+}

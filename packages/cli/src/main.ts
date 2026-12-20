@@ -231,7 +231,7 @@ const usage = [
   'deep explain <recorded session folder> [--json]',
   'deep run --result <run.finished event file>',
   'deep run follow <run>   a run\'s output from its start, then as it comes, until it ends',
-  'deep host run <ask> | changes <host> | remove <host> | list | facts <host> [--refresh] | add <host>   run a root plan you said yes to, in this terminal; list a host\'s changes with their undo; undo them, yours as you and root\'s as one root plan; the hosts your SSH config names, and one\'s facts; or install deep-hook and the agents\' hooks on one, so its sessions record here under its name',
+  'deep host run <ask> | changes <host> | remove <host> | list | facts <host> [--refresh] | add <host> | relay <host> <name> [--port <n>] [--cert <file> --key <file>]   run a root plan you said yes to, in this terminal; list a host\'s changes with their undo; undo them, yours as you and root\'s as one root plan; the hosts your SSH config names, and one\'s facts; or install deep-hook and the agents\' hooks on one, so its sessions record here under its name; or ask for the root plan that sets up a match relay on one, at the public name players reach',
   'deep hub run [--safe] | start | status [--root <folder>]   status prints the hub\'s health as JSON, a developer\'s command',
   'deep hub stop [--root <folder>]',
   'deep hub use --root <folder>   this worktree\'s sessions to a dev hub *',

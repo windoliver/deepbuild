@@ -8,7 +8,8 @@
 // and appends, with no await between that decision and the append (design: Budget). Past its expiry a lease is only
 // stale. It ends when its holder has ended (its SessionEnd, or its agent's process gone by ID and start time) and
 // every process the supervisor recorded for its run is proven gone, and the release cites those events.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, totalmem } from 'node:os';
 import { validate } from '@deepbuild/contracts';
 import type { Connection, Event, EventInput, RecordStore } from '@deepbuild/record';
@@ -46,6 +47,7 @@ export interface Caller {
   agent?: { pid: number; start: string };
   /** When the holder asked, in ms since the Unix epoch: its place in the hub's queue, recorded with the grant (#3219). */
   asked?: number;
+  waits?: number;
 }
 /** A refusal: `free` is a pool's units left on the host; BLOCKED `size` is an ask for more units than its pool holds. */
 type Refusal =
@@ -64,7 +66,7 @@ export type Plant =
   | 'ignores-mode' | 'pool-as-exact-key' | 'pool-ignores-n' | 'any-match-form' | 'redeclare-replaces' | 'fixed-kinds'
   | 'releases-at-expiry' | 'ignores-cooldown' | 'ignores-cap' | 'checks-held-mode-only' | 'await-before-append'
   | 'pid-only-liveness' | 'host-blind' | 'pool-across-hosts' | 'fills-every-slot'
-  | 'counts-holders' | 'queues-past-size' | 'one-kind-at-a-time' | 'fold-drops-units';
+  | 'counts-holders' | 'queues-past-size' | 'one-kind-at-a-time' | 'fold-drops-units' | 'lease-grants-one-session-every-replica' | 'replica-lease-grants-one-session-every-replica';
 export interface LeasesOptions {
   /** Grants, stale marks and releases are appended here as `core`; holders' ends and the supervisor's proofs are read from it. */
   record: RecordStore;
@@ -196,9 +198,86 @@ const startOf = (pid: number): Promise<string | null | undefined> => new Promise
   });
 });
 
+const REPLICA_MB = 500;
+
+export function replicaLease(): LeaseKind {
+  const freeMb = freeMbNow();
+  const n = Math.max(1, Math.min(performanceCores() - 2, freeMb !== undefined && Number.isFinite(freeMb) ? Math.floor(freeMb / REPLICA_MB) : Infinity));
+  return { name: 'replica', match: `pool(${n})`, cap: n, cooldown: 0, cost: 0 };
+}
+
+function performanceCores(): number {
+  const given = Number(process.env.DEEP_HUB_TEST_CORES);
+  if (given > 0) return Math.floor(given);
+  if (process.platform !== 'darwin') return Math.min(availableParallelism(), fastestCores() || Infinity);
+  try {
+    const read = Number(execFileSync('sysctl', ['-n', 'hw.perflevel0.physicalcpu'], { encoding: 'utf8' }).trim());
+    return read > 0 ? read : availableParallelism();
+  } catch {
+    return availableParallelism();
+  }
+}
+
+const PERFORMANCE_CAPACITY = 0.85;
+
+function fastestCores(): number {
+  try {
+    const capacities = readdirSync('/sys/devices/system/cpu').filter((d) => /^cpu\d+$/.test(d)).map((d) => Number(readFileSync(`/sys/devices/system/cpu/${d}/cpu_capacity`, 'utf8').trim()));
+    const most = Math.max(...capacities);
+    return capacities.filter((c) => c >= most * PERFORMANCE_CAPACITY).length;
+  } catch {
+    return 0;
+  }
+}
+
+function freeMbNow(): number | undefined {
+  const file = process.env.DEEP_TEST_MEMORY_AVAILABLE_FILE;
+  try {
+    if (file) return Number(readFileSync(file, 'utf8').trim());
+    if (process.platform === 'darwin') return (totalmem() / 2 ** 20) * (Number(execFileSync('sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8' }).trim()) / 100);
+    if (process.platform === 'linux') return Number(/^MemAvailable:\s+(\d+) kB/m.exec(readFileSync('/proc/meminfo', 'utf8'))?.[1]) / 1024;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+const WAITER_MS = 2000;
+const TURN_MS = 50;
+const waiterOf = (caller: Caller, r: Resource): string => `${r.host}\u0000${r.kind}\u0000${caller.holder}\u0000${r.key}`;
+
+const OWNER_IDLE_MS = 1000;
+const owners = new Map<string, { holder: string; pending: number; at: number }>();
+
+async function owned(table: LeaseTable, holder: string, kind: string): Promise<boolean> {
+  const owner = owners.get(kind);
+  if (owner && owner.holder !== holder && (owner.pending > 0 || Date.now() - owner.at < OWNER_IDLE_MS || (await table.leases()).some((v) => v.lease.resource.kind === kind && v.lease.holder === owner.holder))) return false;
+  if (owner?.holder !== holder) owners.set(kind, { holder, pending: 1, at: Date.now() });
+  return true;
+}
+
+export async function leaseInTurn(table: LeaseTable, caller: Caller, resource: Resource, mode: Mode, oneHolder = false, wanted: () => boolean = () => true): Promise<string> {
+  const waits = Date.now();
+  const mine = oneHolder ? owners.get(resource.kind) : undefined;
+  if (oneHolder && (!mine || mine.holder === caller.holder)) owners.set(resource.kind, { holder: caller.holder, pending: (mine?.pending ?? 0) + 1, at: Date.now() });
+  for (;;) {
+    if (!wanted()) throw Error(`no turn on ${resource.kind}: ${caller.holder}'s ask is no longer wanted`);
+    const other = oneHolder && !(await owned(table, caller.holder, resource.kind));
+    const got = other ? undefined : await table.lease(oneHolder ? caller : { ...caller, waits }, resource, mode);
+    if (got?.status === 'granted') {
+      const owner = owners.get(resource.kind);
+      if (oneHolder && owner?.holder === caller.holder) { owner.pending--; owner.at = Date.now(); }
+      return got.lease.id;
+    }
+    if (got && got.status !== 'refused') throw Error(`no turn on ${resource.kind}: ${got.message}`);
+    await new Promise((wake) => setTimeout(wake, TURN_MS));
+  }
+}
+
 class Table implements LeaseTable {
   private readonly kindsByName = new Map<string, Kind>();
   private readonly held = new Map<string, Held>();
+  private readonly waiters = new Map<string, { waits: number; seen: number; units: number; key: string; mode: Mode }>();
   /** When each key's last lease ended, for its kind's cooldown. */
   private readonly endedAt = new Map<string, number>();
   /** Each holder that has ended: the event that says so. */
@@ -350,7 +429,31 @@ class Table implements LeaseTable {
     if (this.plant === 'one-kind-at-a-time') return this.oneAtATime(caller, asks, kinds);
     // The planted wrong program of #3218's AC3: an ask past its pool's size waits for room that never comes.
     while (this.plant === 'queues-past-size' && asks.some((ask, i) => (ask.units ?? 1) > (kinds[i]!.n ?? Infinity))) await new Promise((r) => setTimeout(r, 250).unref());
-    return this.grant(caller, asks, kinds);
+    const owner = (this.plant === 'lease-grants-one-session-every-replica' || this.plant === 'replica-lease-grants-one-session-every-replica') && asks.some((ask) => ask.resource.kind === 'replica')
+      ? [...this.held.values()].find((h) => h.lease.resource.kind === 'replica' && h.lease.holder !== caller.holder) : undefined;
+    if (owner) return { status: 'refused', reason: 'taken', holders: [owner.lease], message: `${owner.lease.holder} holds every replica`, resource: asks[0]!.resource };
+    const now = this.options.now();
+    for (const [i, ask] of asks.entries()) {
+      const key = waiterOf(caller, ask.resource);
+      const had = this.waiters.get(key);
+      const kept = had && now - had.seen <= WAITER_MS ? had.waits : Infinity;
+      if (caller.waits !== undefined && (kinds[i]!.n === undefined || caller.asked === undefined)) this.waiters.set(key, { waits: Math.min(kept, caller.waits), seen: now, units: ask.units ?? 1, key: ask.resource.key, mode: ask.mode });
+    }
+    const r = await this.grant(caller, asks, kinds);
+    for (const ask of asks) if (r.status !== 'refused' || waiterOf(caller, ask.resource) !== waiterOf(caller, r.resource)) this.waiters.delete(waiterOf(caller, ask.resource));
+    return r;
+  }
+  private before(caller: Caller, kind: Kind, resource: Resource): { units: number; key: string; mode: Mode }[] {
+    const own = waiterOf(caller, resource);
+    const place = this.waiters.get(own);
+    const prefix = `${resource.host}\u0000${kind.name}\u0000`;
+    const found: { units: number; key: string; mode: Mode }[] = [];
+    for (const [key, w] of this.waiters) {
+      if (!key.startsWith(prefix) || key === own) continue;
+      if (this.options.now() - w.seen > WAITER_MS) this.waiters.delete(key);
+      else if (!place || w.waits < place.waits) found.push(w);
+    }
+    return found;
   }
 
   /** Decides the needs on what the table holds, asks the free checks, decides again, and holds and appends them all. */
@@ -374,6 +477,7 @@ class Table implements LeaseTable {
     if (this.plant === 'await-before-append') await Promise.resolve();
     // Held before the appends' first await, so every later decision sees them all; appended in one commit of the record.
     const leases = asks.map((ask, i) => this.hold(caller, kinds[i]!, ask));
+    for (const ask of asks) this.waiters.delete(waiterOf(caller, ask.resource));
     try {
       await Promise.all(leases.map((lease) => this.appendGrant(caller, lease)));
     } catch (error) {
@@ -459,6 +563,10 @@ class Table implements LeaseTable {
         const free = Math.max(0, kind.n - used);
         return { status: 'refused', reason: 'pool', holders: pool, free, message: `the pool ${where} is full for ${units}: ${used} of ${kind.n} held, ${free} free, by ${names(pool)}` };
       }
+      const ahead = this.plant === 'lease-grants-one-session-every-replica' || this.plant === 'replica-lease-grants-one-session-every-replica' ? 0 : this.before(caller, kind, resource).reduce((n, w) => n + w.units, 0);
+      if (used + units + ahead > kind.n) {
+        return { status: 'refused', reason: 'pool', holders: pool, free: kind.n - used, message: `the pool ${where} keeps its ${kind.n - used} free for ${ahead} asked before it, which wait their turn` };
+      }
       const slow = pool.filter((l) => l.resource.key === SLOW_SLOT);
       if (kind.name === 'cpu.slot' && resource.key === SLOW_SLOT && sum(slow) + units > slowSlots(kind.n) && this.plant !== 'fills-every-slot') {
         return { status: 'refused', reason: 'pool', holders: slow, free: Math.max(0, kind.n - used), message: `the pool ${where} keeps its last slot for a held stop's fast-lane checks: slow work holds ${sum(slow)} of ${kind.n}, by ${names(slow)}` };
@@ -474,6 +582,9 @@ class Table implements LeaseTable {
       };
       const blocking = this.overlapping(kind, resource).filter((l) => other(l) && conflicts(l.mode));
       if (blocking.length) return { status: 'refused', reason: 'held', holders: blocking, message: `${where} ${resource.key} is held by ${names(blocking)}` };
+      if (kind.match === 'exact' && this.before(caller, kind, resource).some((w) => w.key === resource.key && (w.mode === 'exclusive' || mode === 'exclusive'))) {
+        return { status: 'refused', reason: 'held', holders: [], message: `${where} ${resource.key} is kept for an ask before this one that waits its turn for it` };
+      }
     }
     const all = this.onHost(kind, resource.host, false, taking);
     if (this.plant !== 'ignores-cap' && all.length >= kind.cap) {

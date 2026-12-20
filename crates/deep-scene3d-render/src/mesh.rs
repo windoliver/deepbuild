@@ -329,17 +329,18 @@ impl Mesh {
 
     fn upload(device: &Device, v: &[f32], i: &[u32], usage: wgpu::BufferUsages) -> Mesh {
         let d = &device.device;
+        let rays = crate::rays::input_usage(device);
         Mesh {
             vertices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("scene3d mesh"),
                 contents: bytemuck::cast_slice(v),
                 // A check reads back what a frame drew from (#2016).
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
             }),
             indices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("scene3d mesh indices"),
                 contents: bytemuck::cast_slice(i),
-                usage: wgpu::BufferUsages::INDEX,
+                usage: wgpu::BufferUsages::INDEX | rays,
             }),
             count: i.len() as u32,
             chunk: None,
@@ -349,6 +350,28 @@ impl Mesh {
 }
 
 impl crate::Renderer {
+    pub(crate) fn built_mesh(
+        &mut self,
+        device: &Device,
+        shape: Shape,
+        m: &deep_canvas_scene3d::geom::Mesh,
+    ) {
+        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
+            let mesh = match &m.sway {
+                Some(_) => {
+                    let v = vertices(m);
+                    let mesh = Mesh::swaying(device, &v, &m.indices);
+                    self.sways.add(device, shape, m, &v, &mesh.vertices);
+                    mesh
+                }
+                None => Mesh::of(device, shape, m),
+            };
+            let bytes = mesh.bytes();
+            self.meshes.insert(shape, mesh, bytes);
+            self.counts.meshes_built += 1;
+        }
+    }
+
     pub(crate) fn chunk(
         &mut self,
         device: &Device,
@@ -379,13 +402,14 @@ impl crate::Renderer {
                     mapped_at_creation: false,
                 })
             };
-            let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC;
+            let rays = crate::rays::input_usage(device);
+            let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | rays;
             Mesh {
                 vertices: buffer("scene3d mesh chunk", sizes[0], vertex),
                 indices: buffer(
                     "scene3d mesh chunk indices",
                     sizes[1],
-                    wgpu::BufferUsages::INDEX,
+                    wgpu::BufferUsages::INDEX | rays,
                 ),
                 count: 0,
                 chunk: None,

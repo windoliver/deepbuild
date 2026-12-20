@@ -734,3 +734,59 @@ fn the_corner_stack_below_an_edge_moves_with_lines_below_it_and_not_an_anchored_
         }
     }
 }
+
+fn one_skinned_triangle() -> Vec<u8> {
+    let positions: Vec<u8> = [0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    let joints = vec![0u8; 12];
+    let weights: Vec<u8> = (0..3)
+        .flat_map(|_| [1f32, 0.0, 0.0, 0.0])
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    let bin = [positions, joints, weights].concat();
+    let file = json!({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": bin.len(), "uri": format!("data:application/octet-stream;base64,{}", deep_canvas::base64::encode(&bin))}],
+        "bufferViews": [{"buffer": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                        {"buffer": 0, "byteOffset": 48, "byteLength": 48}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                       "min": [0, 0, 0], "max": [1, 1, 0]},
+                      {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                      {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}}]}],
+        "skins": [{"joints": [1]}],
+        "nodes": [{"mesh": 0, "skin": 0}, {"name": "bone"}],
+        "scenes": [{"nodes": [0, 1]}],
+        "scene": 0,
+    });
+    file.to_string().into_bytes()
+}
+
+#[test]
+fn a_skinned_asset_reads_its_posing_time_from_the_clock_it_is_handed_and_none_without_one() {
+    let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
+    let file = one_skinned_triangle();
+    let read = |_: &str| Some(file.clone());
+    let doc = json!({"size": [400, 300], "camera": "cam", "items": {
+        "rig": {"kind": "mesh.asset@1", "params": {"sha256": "5".repeat(64), "node": {"scene": 0}}},
+        "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+            "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+    let ticks = std::cell::Cell::new(0.0);
+    let clock = || {
+        ticks.set(ticks.get() + 0.25);
+        ticks.get()
+    };
+    let timed = Outlines {
+        clock_ms: Some(&clock),
+        ..Outlines::default()
+    };
+    let scene = evaluate_sourced(&doc, 0, &look, &mut Labels::new(), &read, timed).unwrap();
+    let read_us: Vec<Option<f64>> = scene.posed.iter().map(|p| p.cpu_us).collect();
+    assert_eq!(read_us, [Some(250.0)]);
+    let bare = Outlines::default();
+    let scene = evaluate_sourced(&doc, 0, &look, &mut Labels::new(), &read, bare).unwrap();
+    let read_us: Vec<Option<f64>> = scene.posed.iter().map(|p| p.cpu_us).collect();
+    assert_eq!(read_us, [None]);
+}

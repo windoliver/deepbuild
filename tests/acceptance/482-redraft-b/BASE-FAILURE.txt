@@ -1,0 +1,30 @@
+INCONCLUSIVE: no test grant in 60 min
+
+Base: 2500bfa8d8 ("Merge pull request #6030 …"), this folder added on top and nothing else changed.
+
+The command, from the checkout's root:
+
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/482-redraft-b --no-file-parallelism
+
+Its whole output:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Exit 3. Neither test ran, so neither has a base outcome:
+
+- AC3 #482.c6e35a10 at the effects-off rung the subsurface parts draw byte for byte as wrap translucency in the
+  subsurface's color, and the hair card draws an anisotropic highlight in place of its fiber lobe: not run.
+- AC3 #482.c6e35a10 at the effects-off rung each subsurface item and each hair item is reported once by item across a
+  call's 3 frames and never with effects on; the planted fallback_reported_every_frame fails naming every item: not run.
+
+What did run before the wait: `scripts/lease cargo build --locked --bin deep-gpu` (CARGO_INCREMENTAL=0,
+CARGO_PROFILE_DEV_DEBUG=0) got its build grant and finished in 16m 26s, exit 0, so the file's own build finds the
+binary fresh; `node node_modules/typescript/bin/tsc -p tests/acceptance/482-redraft-b/tsconfig.json` printed nothing,
+exit 0.
+
+The failures expected on the base, from its code (README: What the base already does): the first test's subsurface
+frame differs from the wrap frame, since `rung: "effects_off"` turns only volumes off and the subsurface pass still
+spreads; the hair card's highlight runs about as far along x as along y, since `material@1` ignores `hair` and draws an
+isotropic GGX lobe; and the card draws the same at both rungs. The second test finds no `subsurface_fallback` or
+`hair_fallback` notice, failing on `face`, `ear`, `fringe` and `lock` reported 0 times, not once.

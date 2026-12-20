@@ -192,14 +192,6 @@
     },
     "crates/deep-app/Cargo.toml": {
       "dependencies": {
-        "deep-canvas-input": {
-          "spec": "* path=../deep-canvas-input",
-          "why": "Issue #687: the input module the 3D view seals, so a lesson's press controls load."
-        },
-        "deep-canvas-vector": {
-          "spec": "* path=../deep-canvas-vector",
-          "why": "Issue #687: the vector module the 3D view seals, so a document whose 2D items hold vector@1 loads."
-        },
         "deep-marks-raster": {
           "spec": "* path=../deep-marks-raster",
           "why": "Issue #687: rasters a 3D document's 2D items, its cards and control bar, over the GPU-layer view."
@@ -307,6 +299,10 @@
         "deep-threads": {
           "spec": "* path=../deep-threads",
           "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
+        },
+        "deep-module-catalog": {
+          "spec": "* path=../deep-module-catalog",
+          "why": "Issue #1895: the one module catalog this host seals its sets from."
         }
       },
       "dev-dependencies": {
@@ -1214,6 +1210,14 @@
     },
     "crates/deep-canvas-marks/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the data marks place lon/lat columns, trace lines and fill regions through the geo module's projections, lines and simplified shapes."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #1369: map furniture places its graticule labels and the labels of guides that share a view through labels@1."
+        },
         "unicase": {
           "spec": "^2.10",
           "why": "Issue #900: fold@1's Unicode default case folding, after NFKC; already in the workspace tree through mime_guess."
@@ -1254,6 +1258,10 @@
     },
     "crates/deep-marks-render/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the renderer's build set; its driver reads a call's shape assets and answers a projection's forward and inverse."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #392: the `check` subcommand runs the document check, with the honest-numbers and status-color rules."
@@ -1478,6 +1486,10 @@
         }
       },
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the build set; deep-show hands it the shape assets in the evidence store and reads a place under the pointer through its projections."
+        },
         "deep-canvas-cells": {
           "spec": "* path=../deep-canvas-cells",
           "why": "Issue #402: the cells canvas module in the r2 build set and up, and the terminal emulator its panel host feeds a program's output through."
@@ -1729,6 +1741,10 @@
         "meshopt": {
           "spec": "^0.7",
           "why": "Issue #434: the glTF export's meshopt outputs, encoded and decoded back by meshoptimizer's own codec for EXT_meshopt_compression; already in the lockfile through deep-gpu-layer."
+        },
+        "deep-module-catalog": {
+          "spec": "* path=../deep-module-catalog",
+          "why": "Issue #1895: the one module catalog this host seals its sets from."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1908,6 +1924,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: the geo canvas module joins the GPU layer's build set, and the live view asks which zoom bucket a map's regions are simplified for."
+        },
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
           "why": "Issue #377: the GPU layer the binary drives."
@@ -1927,18 +1947,6 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #377: the shipped canvas modules the plug-in's documents are checked in."
-        },
-        "deep-canvas-graph": {
-          "spec": "* path=../deep-canvas-graph",
-          "why": "Issue #137: the graph canvas module, in the shipped set a host, the live view and the plug-in's documents are checked in, as deep_show's full build holds it."
-        },
-        "deep-canvas-record": {
-          "spec": "* path=../deep-canvas-record",
-          "why": "Issue #137: the record canvas module, in the shipped set a host, the live view and the plug-in's documents are checked in, as deep_show's full build holds it."
-        },
-        "deep-canvas-sheet": {
-          "spec": "* path=../deep-canvas-sheet",
-          "why": "Issue #137: the sheet canvas module, in the shipped set a host, the live view and the plug-in's documents are checked in, as deep_show's full build holds it."
         },
         "deep-canvas-test-modules": {
           "spec": "* path=../deep-canvas-test-modules",
@@ -2000,10 +2008,6 @@
           "spec": "* path=../deep-canvas-drawn",
           "why": "Issue #149: the drawn pass reads the look's spec, media and geometry."
         },
-        "deep-canvas-input": {
-          "spec": "* path=../deep-canvas-input",
-          "why": "Issue #432: the input module's control@1 kinds, the controls a live document plays through."
-        },
         "deep-canvas-vector": {
           "spec": "* path=../deep-canvas-vector",
           "why": "Issue #443: vector's outline source, so view3d extrudes a vector item as deep-show's full build does."
@@ -2051,6 +2055,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-module-catalog": {
+          "spec": "* path=../deep-module-catalog",
+          "why": "Issue #1895: the one module catalog this host seals its sets from."
         }
       },
       "target.'cfg(all(target_arch = \"aarch64\", not(windows)))'.dependencies": {
@@ -2110,6 +2118,10 @@
     },
     "crates/deep-canvas-scene3d/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #898: a map set is laid out flat by the geo module's projections, then placed on the plane, the sphere or a terrain plate."
+        },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #418: the finish's tone map, exposure and grade, read and shared with 2D marks."
@@ -2826,6 +2838,10 @@
           "spec": "* path=../deep-math-layout",
           "why": "Issue #4378: a vector item's live formula typeset in the canvas from its parts' LaTeX at its channel- and driver-bound values, as placed glyphs and rules, with no job."
         },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #5813: the math face read from the font folder and checked by its SHA-256 (ADR 0069), not compiled into every binary and player."
+        },
         "roxmltree": {
           "spec": "^0.20",
           "why": "Issue #398: the SVG's XML read once, refusing a DTD; no float math (lint/canvas/crates.json). Issue #4980: 0.20, the one version in the lockfile."
@@ -3366,6 +3382,22 @@
         }
       }
     },
+    "crates/deep-game-check/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #936: geometry.shading's own UV, hidden-face and island readings, built to wasm for the asset.game check."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #936: physics.agree on a prop's static shape, linked whole so its own WebAssembly calls ship in game.wasm."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #936: the check's calls in and the readings out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
     "crates/deep-shading-job/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -3475,6 +3507,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #204: reads a note's request, its preset among it, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-canvas-geo/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #898: the registry the geo module seals into, the closed functions a projection entry is written in, and the ops module its angles go through."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #898: a projection item's params, a shape asset's header and columns, and the kinds' fixtures are JSON."
         }
       }
     },
@@ -3734,26 +3778,6 @@
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
         },
-        "deep-canvas-graph": {
-          "spec": "* path=../deep-canvas-graph",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
-        "deep-canvas-record": {
-          "spec": "* path=../deep-canvas-record",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
-        "deep-canvas-sheet": {
-          "spec": "* path=../deep-canvas-sheet",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
-        "deep-canvas-cells": {
-          "spec": "* path=../deep-canvas-cells",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
-        "deep-canvas-vector": {
-          "spec": "* path=../deep-canvas-vector",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
@@ -3770,24 +3794,8 @@
           "spec": "* path=../deep-canvas-media",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
         },
-        "deep-canvas-effects": {
-          "spec": "* path=../deep-canvas-effects",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
-        "deep-canvas-loop": {
-          "spec": "* path=../deep-canvas-loop",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
         "deep-canvas-physics": {
           "spec": "* path=../deep-canvas-physics",
-          "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
-        },
-        "deep-canvas-popup": {
-          "spec": "* path=../deep-canvas-popup",
-          "why": "Issue #687: a canvas module the web player seals and carries, so it plays a pop-up spread as the app does."
-        },
-        "deep-canvas-sandbox": {
-          "spec": "* path=../deep-canvas-sandbox",
           "why": "Issue #172: a canvas module the web player seals and carries, so it plays what the app does."
         },
         "deep-physics-rapier": {
@@ -3845,6 +3853,10 @@
         "deep-codecs": {
           "spec": "* path=../deep-codecs",
           "why": "Issue #1040: KTX2 maps transcoded at load, on the page's one thread, by the decode worker's own code; optional, for the web player's build."
+        },
+        "deep-module-catalog": {
+          "spec": "* path=../deep-module-catalog",
+          "why": "Issue #1895: the one module catalog this host seals its sets from."
         }
       },
       "target.'cfg(target_arch = \"wasm32\")'.dependencies": {
@@ -4801,6 +4813,142 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #4393: the scheduler's Pool trait this host pool fills."
+        }
+      }
+    },
+    "crates/deep-net-host/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #6010: the canvas core the host seals its modules with and reads the bundle document through."
+        },
+        "deep-canvas-seams": {
+          "spec": "* path=../deep-canvas-seams",
+          "why": "Issue #6010: the seam backends the host seals beside its modules, as the web player does."
+        },
+        "deep-module-catalog": {
+          "spec": "* path=../deep-module-catalog",
+          "why": "Issue #6010: the player.full set the host seals from the module catalog, as the web player does, so its runtime digest is the player's."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #6010: the logic piece the host rewrites from the bundle and steps."
+        },
+        "deep-play": {
+          "spec": "* path=../deep-play",
+          "why": "Issue #6010: the played form and the logic stepper the host shares with the app and the web player."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #6010: net.server@1's host, its masks, delta frames and record, which the host binary drives on its own clock."
+        },
+        "deep-relay": {
+          "spec": "* path=../deep-relay",
+          "why": "Issue #6010: the relay's own RFC 6455 framer (#4374), which the host speaks over https."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #6010: the text module the host seals as the web player does."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #6010: inflating a bundle's gzip files to check each against the SHA-256 the manifest records; already in the lockfile."
+        },
+        "rustls": {
+          "spec": "^0.23",
+          "why": "Issue #6010: TLS for the host's https listener, with ring as its one provider; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #6010: the host's stdout lines, its clients' messages and the bundle manifest."
+        }
+      }
+    },
+    "crates/deep-module-catalog/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1895: the module catalog hands hosts the core's Module values."
+        },
+        "deep-canvas-cells": {
+          "spec": "* path=../deep-canvas-cells",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-export": {
+          "spec": "* path=../deep-canvas-export",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../deep-canvas-graph",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-popup": {
+          "spec": "* path=../deep-canvas-popup",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-record": {
+          "spec": "* path=../deep-canvas-record",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-sheet": {
+          "spec": "* path=../deep-canvas-sheet",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-logic": {
+          "spec": "* path=../deep-logic",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-net": {
+          "spec": "* path=../deep-net",
+          "why": "Issue #1895: the module catalog builds this shipped canvas module for each set that holds it, behind its feature, so a host links only its sets' modules."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #1895: the physics module the catalog builds runs on the pinned Rapier backend, as every host sealed it."
         }
       }
     }

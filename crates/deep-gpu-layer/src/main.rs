@@ -73,7 +73,6 @@ mod mesh_probe;
 mod op_arrays;
 mod op_transition;
 mod opframe;
-mod others;
 mod over_limit;
 mod paint;
 mod parity;
@@ -1178,6 +1177,7 @@ impl Planted {
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
                         .chain(deep_canvas_scene3d::gltf::PLANTED)
+                        .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
                         .find(|p| *p == name)?,
@@ -1342,6 +1342,14 @@ fn main() {
                 None => bad_input(),
             },
             #[cfg(feature = "test-seam")]
+            "--ray-verdicts" => match args.next().map(std::fs::read_to_string) {
+                Some(Ok(text)) => match deep_gpu::seam::Verdicts::parse(&text) {
+                    Ok(v) => startup.verdicts = v,
+                    Err(_) => bad_input(),
+                },
+                _ => bad_input(),
+            },
+            #[cfg(feature = "test-seam")]
             "--adapters" => match args.next().as_deref().and_then(seam::test_adapters) {
                 Some(a) => startup.adapters = Some(a),
                 None => bad_input(),
@@ -1362,6 +1370,13 @@ fn main() {
     };
     startup.picks_first = planted == Some(Planted::PicksFirstAdapter);
     startup.withholds_in_code = planted == Some(Planted::WithholdsInCode);
+    startup.class_by = match planted {
+        Some(Planted::Named(session3::AUTO_BY_NAME)) => deep_gpu::seam::ClassBy::Name,
+        Some(Planted::Named(session3::AUTO_UNNAMED_AS_HARDWARE)) => {
+            deep_gpu::seam::ClassBy::UnnamedAsHardware
+        }
+        _ => deep_gpu::seam::ClassBy::Table,
+    };
     if validation {
         // Metal reads these as the device opens, so they're set before it does (README: The
         // validation lane).

@@ -6,12 +6,14 @@
 
 #[cfg(test)]
 use deep_fonts as _;
+pub mod animation;
 mod chunked;
 pub mod contrast;
 pub mod count;
 pub mod exposure;
 mod fixtures;
 pub mod framing;
+pub mod limits;
 pub mod noise;
 mod occluded;
 mod paths;
@@ -21,6 +23,7 @@ pub mod review_kit;
 pub mod scale;
 mod scene;
 pub mod uv;
+mod walk_fixtures;
 
 use deep_canvas::registry::{
     Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Report, Semver,
@@ -36,7 +39,7 @@ pub const KIND: &str = "geometry.shading";
 /// The wrong programs #453's and #1935's criteria plant in geometry.shading, and #1938's in
 /// render.contrast, each reachable only through a proof surface's `planted`, which the hub puts in
 /// the check's input.
-pub const PLANTED: [&str; 16] = [
+pub const PLANTED: [&str; 17] = [
     "no_weld",
     "one_winding_sum",
     "degenerate_exact_zero",
@@ -55,6 +58,7 @@ pub const PLANTED: [&str; 16] = [
     paths::PLANTED_HALF_DIAGONAL,
     paths::PLANTED_SAMPLED,
     paths::PLANTED_SWEEP_SAMPLES,
+    limits::PLANTED_KEYS_ONLY,
 ];
 
 /// The most IDs a result lists per field.
@@ -139,6 +143,34 @@ fn register(r: &mut Registrar) {
     )
     .check_report(scale::report);
     r.check(
+        animation::LOOP,
+        "any",
+        &[animation::LOOP, "loop.unreadable"],
+        |l, i| issues(animation::loop_report(l, i)),
+    )
+    .check_report(animation::loop_report);
+    r.check(
+        animation::CONTACTS,
+        "any",
+        &[animation::CONTACTS, "loop.unreadable"],
+        |l, i| issues(animation::contacts_report(l, i)),
+    )
+    .check_report(animation::contacts_report);
+    r.check(
+        animation::AGREE,
+        "any",
+        &[animation::AGREE, "loop.unreadable"],
+        |l, i| issues(animation::agree_report(l, i)),
+    )
+    .check_report(animation::agree_report);
+    r.check(
+        limits::KIND,
+        "any",
+        &[limits::KIND, "loop.unreadable"],
+        |l, i| issues(limits::report(l, i)),
+    )
+    .check_report(limits::report);
+    r.check(
         framing::KIND,
         "any",
         &[framing::CODE, "loop.unreadable"],
@@ -185,6 +217,30 @@ fn register(r: &mut Registrar) {
         "An item of a sized kind whose evaluated height is outside its size's range in m, past tolerance: a 20 m door where doors are 1.9 to 2.4 m.",
         "Set its height to the nearest end of the range.",
         true,
+    );
+    r.code(
+        animation::LOOP,
+        "A clip whose last pose is not its first: a bone turned past pose degrees between them, or the root moved past root m.",
+        "Key the clip's last pose as its first, or play it once instead of looping.",
+        false,
+    );
+    r.code(
+        animation::CONTACTS,
+        "A foot that slides: a bone below height m above the ground while it moves faster than speed m/s.",
+        "Match the item's travel to the clip's stride, or key the foot still while it is down.",
+        false,
+    );
+    r.code(
+        animation::AGREE,
+        "A drawn plant and the clip facts' footstep markers that disagree: a marker with no plant of its bone within a frame of its time, or a plant with no marker.",
+        "Run the clip_facts job again on the clip as the placement plays it, mirror included, and name its facts.",
+        false,
+    );
+    r.code(
+        limits::KIND,
+        "A bone of a mapped humanoid turned past its profile's swing or twist range relative to its rest pose at a frame of the clip.",
+        "Key the bone back inside its range at that time, or map the rig onto the profile whose range fits it.",
+        false,
     );
     r.code(
         exposure::CODE,

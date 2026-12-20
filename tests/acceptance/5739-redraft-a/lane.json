@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: live-player.test.ts counts the exported player's changed pictures a second and its playhead's pace against wall time in headless Chrome with WebGPU, so another suite beside it would take the cores and GPU it times", "timed": ["live-player.test.ts"] }

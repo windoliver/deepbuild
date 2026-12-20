@@ -5,7 +5,7 @@
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use super::fixtures::{dynamic, fixture, material, world};
+use super::fixtures::{dynamic, fixture, material, world, G};
 use super::{body_of, dist, path, reading, Fixture, Measure, Reading, Tolerance, Trace};
 
 const PI: f64 = std::f64::consts::PI;
@@ -110,9 +110,59 @@ fn pair() -> Fixture {
     f
 }
 
+const LIFT: f64 = 0.003;
+const SPUN: f64 = 2880.0;
+
+fn spun(m: f64, linear: [f64; 3], spin: [f64; 3], flight: Value) -> Value {
+    let mut extra = json!({"mass": m, "velocity": {"linear": linear, "angular": spin}});
+    for (k, v) in flight.as_object().into_iter().flatten() {
+        extra[k] = v.clone();
+    }
+    let lift = json!({"spin_lift": {"coefficient": LIFT}});
+    world(json!({
+        "contact_materials": {"m": material(0.0, 0.0)},
+        "shapes": {"ball": {"kind": "sphere", "radius": 0.11}},
+        "bodies": {"ball": dynamic("ball", "m", [0.0; 3], extra)},
+        "forces": {"lift": {"kind": lift, "applies_to": ["ball"]}},
+    }))
+}
+
+fn curl() -> Fixture {
+    let (m, v, w) = (0.43, 25.0, SPUN * PI / 180.0);
+    let r = m * v / (LIFT * w);
+    let measure = Measure::Curl {
+        body: "ball",
+        speed: (v, 0.001),
+        side: [0.0, 0.0, -1.0],
+        downrange: (20.0, r - ops::sqrt(r * r - 400.0)),
+    };
+    let world = spun(
+        m,
+        [v, 0.0, 0.0],
+        [0.0, SPUN, 0.0],
+        json!({"gravity_scale": 0}),
+    );
+    let mut f = fixture("curl", world, 600, measure, r, Tolerance::Relative(0.01));
+    f.caps = vec!["spin_lift"];
+    f
+}
+
+fn float() -> Fixture {
+    let (m, w) = (0.43, SPUN * PI / 180.0);
+    let v = G * m / (LIFT * w);
+    let measure = Measure::Float {
+        body: "ball",
+        along: (2.0 * v, 0.005),
+    };
+    let world = spun(m, [v, 0.0, 0.0], [0.0, 0.0, SPUN], json!({}));
+    let mut f = fixture("float", world, 240, measure, 0.0, Tolerance::M(0.01));
+    f.caps = vec!["spin_lift"];
+    f
+}
+
 /// The three force-law fixtures, in report order.
 pub fn all() -> Vec<Fixture> {
-    vec![orbit(), gyration(), pair()]
+    vec![orbit(), gyration(), pair(), curl(), float()]
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -217,4 +267,110 @@ pub(super) fn apart_of(t: &Trace, a: &str, b: &str, step: usize) -> Reading {
     let (p, q) = (path(t, a), path(t, b));
     let apart = p.get(step).zip(q.get(step)).map(|(x, y)| dist(*x, *y));
     reading(apart, json!({"bodies": [a, b]}))
+}
+
+fn ahead_of(t: &Trace, body: &str) -> Option<([f64; 3], [f64; 3])> {
+    let v = t.states.first().and_then(|s| body_of(s, body))?.linear;
+    let start = *path(t, body).first()?;
+    Some((start, v.map(|x| x / dist(v, [0.0; 3]))))
+}
+
+fn toward(d: [f64; 3]) -> String {
+    let i = (0..3).fold(0, |i, k| if d[k].abs() > d[i].abs() { k } else { i });
+    format!(
+        "{}{}",
+        if d[i] < 0.0 { "−" } else { "+" },
+        ["x", "y", "z"][i]
+    )
+}
+
+fn circle_through(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let (ab, ac) = (
+        [0, 1, 2].map(|i| b[i] - a[i]),
+        [0, 1, 2].map(|i| c[i] - a[i]),
+    );
+    let n = [
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+    ];
+    dist(b, a) * dist(c, a) * dist(c, b) / (2.0 * dist(n, [0.0; 3]))
+}
+
+pub(super) fn curl_of(
+    t: &Trace,
+    body: &str,
+    (speed, band): (f64, f64),
+    side: [f64; 3],
+    (downrange, offset): (f64, f64),
+    share: f64,
+) -> Reading {
+    let p = path(t, body);
+    let Some((start, ahead)) = ahead_of(t, body) else {
+        return reading(None, json!({"body": body}));
+    };
+    let from = |k: usize| [0, 1, 2].map(|i| p[k][i] - start[i]);
+    let speeds = t.states.iter().enumerate();
+    let speeds = speeds.filter_map(|(k, s)| Some((k, dist(body_of(s, body)?.linear, [0.0; 3]))));
+    let Some((k, worst)) = farthest(speeds, speed) else {
+        return reading(None, json!({"body": body}));
+    };
+    let last = p.len() - 1;
+    let end = from(last);
+    let off = [0, 1, 2].map(|i| end[i] - dot(end, ahead) * ahead[i]);
+    let axis = (0..3).fold(0, |i, k| if side[k].abs() > side[i].abs() { k } else { i });
+    let at = (1..p.len()).find(|&k| dot(from(k), ahead) >= downrange);
+    let aside = at.map(|k| {
+        let (x0, x1) = (dot(from(k - 1), ahead), dot(from(k), ahead));
+        let (s0, s1) = (from(k - 1)[axis], from(k)[axis]);
+        s0 + (downrange - x0) / (x1 - x0) * (s1 - s0)
+    });
+    let (went, due) = (toward(off), toward(side));
+    let extra = json!({"body": body, "speed": worst, "side": aside, "toward": went});
+    let radius = circle_through(p[0], p[last / 2], p[last]);
+    let mut out = reading(Some(radius), extra);
+    let mut broke = Vec::new();
+    if (worst - speed).abs() > band * speed {
+        broke.push(format!("at step {k} body {body}'s speed is {worst:.4} m/s, where {speed} m/s within {}% is due at every step", band * 100.0));
+    }
+    let due_at = offset * side[axis];
+    match aside {
+        None => broke.push(format!("body {body} never reaches {downrange} m downrange")),
+        Some(x) if x * side[axis] < 0.0 => broke.push(format!("body {body} curls toward the {went} side, {:.4} m to it {downrange} m downrange, where its spin curls it toward the {due} side", x.abs())),
+        Some(x) if (x - due_at).abs() > share * offset => broke.push(format!("body {body} is {:.4} m to the {due} side {downrange} m downrange, where {offset:.3} m within {}% is due", x.abs(), share * 100.0)),
+        Some(_) => {}
+    }
+    if !broke.is_empty() {
+        out.broke = Some(broke.join("; "));
+    }
+    out
+}
+
+pub(super) fn float_of(t: &Trace, body: &str, (along, share): (f64, f64), room: f64) -> Reading {
+    let p = path(t, body);
+    let Some((start, ahead)) = ahead_of(t, body) else {
+        return reading(None, json!({"body": body}));
+    };
+    let height = |k: usize| p[k][1] - start[1];
+    let Some((_, worst)) = farthest((1..p.len()).map(|k| (k, height(k))), 0.0) else {
+        return reading(None, json!({"body": body}));
+    };
+    let out_at = (1..p.len()).find(|&k| height(k).abs() > room);
+    let last = p.len() - 1;
+    let went = dot([0, 1, 2].map(|i| p[last][i] - start[i]), ahead);
+    let mut out = reading(
+        Some(worst),
+        json!({"body": body, "step": out_at, "along": went}),
+    );
+    let mut broke = Vec::new();
+    if let Some(k) = out_at {
+        broke.push(format!("at step {k} body {body}'s height is {:.4} m from its launch height, past the {room} m due at every step, and {worst:.4} m at its farthest", height(k)));
+    }
+    if (went - along).abs() > share * along {
+        broke.push(format!("body {body} is {went:.3} m along after step {last}, where {along:.3} m within {}% is due", share * 100.0));
+    }
+    if !broke.is_empty() {
+        out.broke = Some(broke.join("; "));
+    }
+    out
 }

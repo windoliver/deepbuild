@@ -16,9 +16,10 @@ pub mod lens;
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-pub const PLANTED: [&str; 2] = [
+pub const PLANTED: [&str; 3] = [
     "normal_hidden_face_through_bias",
     "emission_hidden_face_through_bias",
+    "hair_lobe_over_base",
 ];
 
 pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
@@ -26,6 +27,7 @@ pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
     for (on, name) in [
         (planted.normal_through_bias, "NORMAL_THROUGH_BIAS"),
         (planted.emission_through_bias, "EMISSION_THROUGH_BIAS"),
+        (planted.hair_over_base, "HAIR_OVER_BASE"),
     ] {
         if on {
             let off = format!("const {name}: bool = false;");

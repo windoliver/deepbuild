@@ -1,11 +1,13 @@
 import type { HubEvents } from './hub-capabilities.js';
 import type { SessionStatePort } from './hub-ports.js';
 
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
 
 import { join } from 'node:path';
 
-import { type ExtensionHost } from '@deepbuild/extension-host';
+import { packageDigest, packsNamed, type ExtensionHost } from '@deepbuild/extension-host';
+import type { RecordStore } from '@deepbuild/record';
 
 import { AskTasks } from './ask-tasks.js';
 
@@ -23,14 +25,17 @@ readonly tasks: AskTasks;
 readonly extensions: ExtensionHost | undefined;
 readonly now: () => number;
 readonly stacks: Stacks;
+readonly record: RecordStore;
  };
- events: Pick<HubEvents, "connection">;
+ events: Pick<HubEvents, "connection" | "appendCore">;
 
 state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "startOf">;
 }
 
 export class WorkspaceActions {
  constructor(private readonly options: WorkspaceActionsOptions) {}
+
+  private readonly refused = new Set<string>();
 
   /**
    * A claim's check, run from its approved bytes: read from the evidence store, checked against their digest, and
@@ -77,7 +82,26 @@ export class WorkspaceActions {
     try {
       if ((await this.options.services.extensions!.enterProject(cwd)).trusted) this.options.state().entered.set(session, cwd);
     } catch (error) {
-      process.stderr.write(`deep hub: the packs of ${cwd} didn't load: ${error instanceof Error ? error.message : String(error)}\n`);
+      const why = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`deep hub: the packs of ${cwd} didn't load: ${why}\n`);
+      await this.packsRefused(cwd, why).catch((e: unknown) => process.stderr.write(`deep hub: couldn't record that the packs of ${cwd} didn't load: ${e instanceof Error ? e.message : String(e)}\n`));
+    }
+  }
+
+  private async packsRefused(cwd: string, why: string): Promise<void> {
+    const folder = realpathSync(cwd);
+    let named: string[] = [];
+    try { named = packsNamed(folder); } catch { named = []; }
+    const bytes = named.map((pack) => { try { return packageDigest(join(folder, pack)); } catch { return `${pack}: unreadable`; } });
+    const digest = createHash('sha256').update(JSON.stringify([folder, why, ...bytes])).digest('hex');
+    if (this.refused.has(digest)) return;
+    this.refused.add(digest);
+    try {
+      const known = await this.options.services.record.raw(`SELECT 1 FROM events WHERE kind = 'pack.refused' AND json_extract(data, '$.digest') = ? LIMIT 1`, [digest]);
+      if (!known.length) await this.options.events.appendCore('pack.refused', { folder, digest, why });
+    } catch (error) {
+      this.refused.delete(digest);
+      throw error;
     }
   }
 

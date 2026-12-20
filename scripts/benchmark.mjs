@@ -220,8 +220,9 @@ const IDLE_FLOOR_MS = 100;
 export const idleMark = () => ({ at: performance.now(), ticks: coreTicks() });
 
 export function idleSince(mark) {
+  for (let left; (left = IDLE_FLOOR_MS - (performance.now() - mark.at)) > 0;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, left);
   const ticks = coreTicks();
-  if (performance.now() - mark.at < IDLE_FLOOR_MS || !mark.ticks || !ticks || ticks.length !== mark.ticks.length) return null;
+  if (!mark.ticks || !ticks || ticks.length !== mark.ticks.length) return null;
   const busy = ticks.reduce((sum, now, k) => sum + (now.all > mark.ticks[k].all ? (now.busy - mark.ticks[k].busy) / (now.all - mark.ticks[k].all) : 0), 0);
   return Math.max(0, Math.round(1000 * (ticks.length - busy)));
 }
@@ -253,7 +254,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
       ? { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs, detached: true }
       : { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, detached: true });
     const elapsedMs = performance.now() - started;
-    const idle = idleSince(mark);
+    const idle = elapsedMs < IDLE_FLOOR_MS ? null : idleSince(mark);
     const loadEnd = loadavg()[0];
     if (result.error) {
       const stopped = watch && result.pid > 0 ? watch.stop(result.pid) : null;

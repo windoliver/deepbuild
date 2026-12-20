@@ -294,6 +294,11 @@ pub(crate) fn channel_of(
         }
         Some(_) => return refuse("bad_doc", format!("{path}/range")),
     };
+    let add = match c.get("blend").and_then(Value::as_str) {
+        None | Some("add") => true,
+        Some("replace") => false,
+        Some(_) => return refuse("bad_doc", format!("{path}/blend")),
+    };
     if c.get("mode").and_then(Value::as_str) == Some("follow") {
         if in_clip || ty != ValueType::F32 {
             return refuse("bad_doc", format!("{path}/mode"));
@@ -312,6 +317,7 @@ pub(crate) fn channel_of(
             glide: None,
             path: None,
             named: None,
+            add,
         });
     }
     let mut keys = Vec::new();
@@ -560,6 +566,7 @@ pub(crate) fn channel_of(
         follow: None,
         range,
         named,
+        add,
         glide: glides.then(|| {
             glide.sort_by_key(|k| k.t);
             let keys = glide
@@ -807,12 +814,27 @@ pub fn read_with(
                 &mut labels,
             )?);
         }
+        let asset = match c.get("from_asset") {
+            None => None,
+            Some(f) => match (
+                f.get("asset").and_then(Value::as_str),
+                f.get("animation").and_then(Value::as_str),
+            ) {
+                (Some(a), Some(n)) => Some((a.to_string(), n.to_string())),
+                _ => return refuse("bad_doc", format!("{path}/from_asset")),
+            },
+        };
+        let sha = asset.as_ref().and_then(|(a, _)| {
+            let sha = doc.get("assets")?.get(a)?.get("sha256")?.as_str()?;
+            Some(sha.to_string())
+        });
         let last = list
             .iter()
             .filter_map(|c| c.curve.keys.last().map(|k| k.t))
             .max()
             .unwrap_or(0);
         let span = match c.get("span") {
+            None if asset.is_some() => UNREAD_ASSET_SPAN,
             None => last,
             Some(Value::String(s)) if s == "auto" => last,
             v => time_of(v, &ctx, &format!("{path}/span"))?,
@@ -824,6 +846,8 @@ pub fn read_with(
             id: id.clone(),
             span,
             channels: list,
+            asset,
+            sha,
         });
     }
     let mut raw = Vec::new();
@@ -842,6 +866,9 @@ pub fn read_with(
     let parents = parents_of(doc)?;
     let mut drivers = Vec::new();
     for (id, d) in section(doc, "drivers")? {
+        if reads_bones(d) {
+            continue;
+        }
         drivers.push(driver_of(id, d)?);
     }
     let remaps = remaps_of(doc, &transport, &ctx, &mut placements, &clips)?;
@@ -859,7 +886,12 @@ pub fn read_with(
     control_defaults.extend(crate::view::defaults(doc));
     let mut limits = Vec::new();
     let mut constraints = Vec::new();
+    let held = held_on_bones(doc);
     for (id, c) in section(doc, "constraints")? {
+        let owner = c.get("owner").and_then(Value::as_str).unwrap_or_default();
+        if owner.contains('#') || held.contains(&owner) {
+            continue;
+        }
         // #225: a kind the core gives another module is that module's to solve.
         let other = c
             .get("kind")
@@ -906,4 +938,24 @@ pub fn read_with(
             .collect(),
         notices: ctx.notices.take(),
     })
+}
+
+fn reads_bones(d: &Map<String, Value>) -> bool {
+    let vars = d.get("vars").and_then(Value::as_object);
+    vars.into_iter()
+        .flatten()
+        .any(|(_, v)| v.as_str().is_some_and(|v| v.contains('#')))
+}
+
+fn held_on_bones(doc: &Map<String, Value>) -> Vec<&str> {
+    let all = doc.get("constraints").and_then(Value::as_object);
+    let on_bone = |c: &&Value| {
+        c.get("kind").and_then(Value::as_str) == Some("child_of")
+            && c.get("parent")
+                .and_then(Value::as_str)
+                .is_some_and(|p| p.contains('#'))
+    };
+    (all.into_iter().flatten().map(|(_, c)| c).filter(on_bone))
+        .filter_map(|c| c.get("owner").and_then(Value::as_str))
+        .collect()
 }

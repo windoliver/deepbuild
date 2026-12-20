@@ -55,6 +55,10 @@ pub(crate) struct Args {
     pub(crate) store: Option<PathBuf>,
     pub(crate) imports: bool,
     pub(crate) receipt: bool,
+    pub(crate) snapshots: Option<(PathBuf, String)>,
+    pub(crate) instances: bool,
+    pub(crate) finite: bool,
+    pub(crate) errors: bool,
     pub(crate) docs: BTreeMap<String, PathBuf>,
     pub(crate) labels: bool,
     pub(crate) clicks: Vec<(u64, [f64; 2])>,
@@ -70,6 +74,8 @@ pub(crate) struct Args {
     pub(crate) evaluate: Vec<String>,
     pub(crate) project: Vec<[f64; 3]>,
     pub(crate) sway: Vec<String>,
+    pub(crate) preskin: Vec<String>,
+    pub(crate) strands: Vec<String>,
     pub(crate) axes: bool,
     pub(crate) world: Vec<String>,
     pub(crate) hidden: BTreeSet<String>,
@@ -255,16 +261,10 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
         std::sync::OnceLock::new();
     SEALED
         .get_or_init(|| {
-            let registry = crate::plugin::shipped_modules()
-                .into_iter()
-                .chain([
-                    deep_canvas_scene3d::building::module(),
-                    deep_canvas_vector::module::module(),
-                ])
-                .fold(
-                    deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
-                    deep_canvas::registry::Registry::with,
-                );
+            let registry = crate::plugin::catalog("gpu-layer.pack").into_iter().fold(
+                deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
+                deep_canvas::registry::Registry::with,
+            );
             crate::plugin::lent(registry)
         })
         .as_ref()
@@ -277,6 +277,26 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     crate::effects::authored::expand(call, planted, &mut doc)?;
+    crate::live::shaped(&mut doc).map_err(|(code, path)| refused(code, path))?;
+    let snapshots = match call["snapshots"].as_str() {
+        Some(dir) => Some((
+            PathBuf::from(dir),
+            deep_canvas::canon::revision_hash(&doc, &deep_canvas::canon::NoShape)
+                .map_err(|e| bad(&format!("doc: {e}")))?,
+        )),
+        None => None,
+    };
+    match call["rays"].as_str() {
+        Some("off") => {
+            let policy =
+                (doc.as_object_mut()).map(|d| d.entry("light_policy").or_insert_with(|| json!({})));
+            if let Some(p) = policy.and_then(Value::as_object_mut) {
+                p.insert("rays".into(), json!("off"));
+            }
+        }
+        Some("auto") | None => {}
+        Some(_) => return Err(bad("rays is auto or off")),
+    }
     let theme = status::theme_of(call)?;
     let look_def = match &call["look"] {
         Value::String(id) => {
@@ -307,7 +327,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         .ok_or_else(|| bad("size is [w, h]"))?
         .map(|s| s * pixel_scale);
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
         if pixel_scale > 1 {
             d.insert("pixel_scale".into(), json!(pixel_scale));
         }
@@ -376,6 +396,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "depth"
                 | "reflection"
                 | "foam"
+                | "ao"
                 | "normal"
                 | "reflection_hit"
                 | "coc"
@@ -388,7 +409,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, ao, normal, reflection_hit, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     let export = match call["class"].as_str() {
@@ -490,6 +511,20 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             None => return Err(bad("sway lists item IDs")),
         }
     }
+    let mut preskin = Vec::new();
+    for id in call["preskin"].as_array().into_iter().flatten() {
+        match id.as_str() {
+            Some(id) => preskin.push(id.to_string()),
+            None => return Err(bad("preskin lists item IDs")),
+        }
+    }
+    let mut strands = Vec::new();
+    for id in call["strands"].as_array().into_iter().flatten() {
+        match id.as_str() {
+            Some(id) => strands.push(id.to_string()),
+            None => return Err(bad("strands lists item IDs")),
+        }
+    }
     let world = call["world"].as_array().into_iter().flatten();
     let world: Option<Vec<String>> = world.map(|v| v.as_str().map(str::to_string)).collect();
     let after_status = match planted {
@@ -508,6 +543,8 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         evaluate,
         project,
         sway,
+        preskin,
+        strands,
         docs,
         doc,
         call: call.clone(),
@@ -591,6 +628,10 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         store: call["store"].as_str().map(PathBuf::from),
         imports: call["imports"].as_bool().unwrap_or(false),
         receipt: call["receipt"].as_bool().unwrap_or(false),
+        snapshots,
+        instances: call["instances"].as_bool().unwrap_or(false),
+        finite: call["finite"].as_bool().unwrap_or(false),
+        errors: call["errors"].as_bool().unwrap_or(false),
         labels: call["labels"].as_bool().unwrap_or(false),
         clicks,
         hit_margin: call
@@ -1042,6 +1083,10 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
     let determinism = args.history.determinism.clone();
     let fps = args.fps;
+    let errors = args.errors;
+    if errors {
+        crate::session3::raised(app);
+    }
     let prepared = Prepared {
         args,
         started,
@@ -1059,6 +1104,9 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     };
     let played = view3d::play(app, out, prepared, sub).map_err(Value::from)?;
     let mut reply = played.reply();
+    if errors {
+        reply["device_errors"] = json!(crate::session3::raised(app));
+    }
     if let Some(at_times) = &determinism {
         let planted = app.planted == Some(Planted::DeterminismHashesLiveView);
         reply["determinism"] = determinism_of(
@@ -1073,7 +1121,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     Ok(reply)
 }
 
-const MAIN_ONLY: [&str; 14] = [
+const MAIN_ONLY: [&str; 16] = [
     "window",
     "clicks",
     "capture",
@@ -1087,6 +1135,8 @@ const MAIN_ONLY: [&str; 14] = [
     "light_cut",
     "evaluate",
     "sway",
+    "preskin",
+    "strands",
     "strokes",
 ];
 

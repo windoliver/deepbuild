@@ -4,10 +4,10 @@
 
 use serde_json::{json, Map, Value};
 
-use super::{join, ForceKind, Reader, Refusal, World};
+use super::{join, BodyKind, ForceKind, Reader, Refusal, Shape, World};
 
 /// The laws by name, as a force's kind writes them and a backend's caps claim them.
-pub const LAWS: [&str; 3] = ["inverse_square", "magnetic", "lennard_jones"];
+pub const LAWS: [&str; 4] = ["inverse_square", "magnetic", "lennard_jones", "spin_lift"];
 
 /// The most bodies a `lennard_jones` force takes: 32,640 pairs a step.
 pub const MOST_PAIR_BODIES: usize = 256;
@@ -23,13 +23,19 @@ pub enum Law {
     },
     /// The body holds `charge`, C, and its velocity turns about `field`, T, in the sense of
     /// q (v × B).
-    Magnetic { field: [f64; 3], charge: f64 },
+    Magnetic {
+        field: [f64; 3],
+        charge: f64,
+    },
     /// F(r) = 24ε ÷ r × (2(σ/r)¹² − (σ/r)⁶) along the line between each pair of bodies closer
     /// than `cutoff`, repulsive when positive.
     LennardJones {
         epsilon: f64,
         sigma: f64,
         cutoff: f64,
+    },
+    SpinLift {
+        coefficient: f64,
     },
 }
 
@@ -39,6 +45,7 @@ impl Law {
             Law::InverseSquare { .. } => LAWS[0],
             Law::Magnetic { .. } => LAWS[1],
             Law::LennardJones { .. } => LAWS[2],
+            Law::SpinLift { .. } => LAWS[3],
         }
     }
 }
@@ -83,6 +90,18 @@ impl Reader {
                     charge: self.num(m, "charge", p, 0.0, -all, all),
                 }
             }
+            "spin_lift" => {
+                let m = &self.obj(fields, p, &["coefficient"]);
+                if !m.contains_key("coefficient") {
+                    let what =
+                        format!("{p} needs coefficient, kg: the push is coefficient × (ω × v)");
+                    let at = join(p, "coefficient");
+                    self.refuse("physics.missing_field", at, &Value::Null, what);
+                }
+                Law::SpinLift {
+                    coefficient: self.num(m, "coefficient", p, 0.0, 0.0, all),
+                }
+            }
             _ => {
                 let m = &self.obj(fields, p, &["epsilon", "sigma", "cutoff"]);
                 if !m.contains_key("sigma") {
@@ -120,7 +139,10 @@ pub fn held(w: &World) -> Vec<Refusal> {
             continue;
         };
         let (name, n) = (law.name(), f.applies_to.len());
-        if !matches!(law, Law::Magnetic { .. }) && w.substeps != 1 {
+        if let Law::SpinLift { .. } = law {
+            out.extend(unspun(w, id, &f.applies_to));
+        }
+        if !matches!(law, Law::Magnetic { .. } | Law::SpinLift { .. }) && w.substeps != 1 {
             out.push(Refusal {
                 code: "out_of_range",
                 path: "substeps".into(),
@@ -136,6 +158,34 @@ pub fn held(w: &World) -> Vec<Refusal> {
                 what: format!("force {id} is a lennard_jones law over {n} bodies, more than the {MOST_PAIR_BODIES} it takes (32,640 pairs a step)"),
             });
         }
+    }
+    out
+}
+
+fn unspun(w: &World, id: &str, applies_to: &[String]) -> Vec<Refusal> {
+    let mut out = Vec::new();
+    for (i, name) in applies_to.iter().enumerate() {
+        let Some(b) = w.bodies.get(name) else {
+            continue;
+        };
+        let mut solid = b.shapes.iter().filter(|u| !u.sensor);
+        let odd = solid.find(|u| !matches!(w.shapes.get(&u.shape), Some(Shape::Sphere { .. })));
+        let why = match odd {
+            _ if b.vehicle.is_some() => {
+                "is a vehicle body, whose controller owns its motion".into()
+            }
+            _ if b.kind == BodyKind::Character => {
+                "is a character body, whose controller owns its motion".into()
+            }
+            Some(u) => format!("holds {}, which isn't a sphere", u.shape),
+            None => continue,
+        };
+        out.push(Refusal {
+            code: "out_of_range",
+            path: format!("forces/{id}/applies_to/{i}"),
+            actual: json!(name),
+            what: format!("force {id} is a spin_lift law, which turns a sphere's velocity about its own spin, and body {name} {why}"),
+        });
     }
     out
 }

@@ -1,0 +1,103 @@
+
+ RUN  v5.0.5 ~/mac-runs/mac5943-base.noindex/tests/acceptance/5943
+
+ × notice.test.ts > #5943.79305862 with the app open, a session starting in a trusted project whose pack replaces an installed package you haven't approved shows one notice naming the pack, what it replaces and the deep install command 78393ms
+   → 30000 ms or more after the session's start the window's notices are [] (before it: []); wanted one naming acme/team-notes, acme/notes and "deep install /private/tmp/dh26-tSZ9E8/team-project/pack". The hub's log ends: {"v":1,"ready":true,"pid":61773,"socket":"/private/tmp/dh26-tSZ9E8/h/.deepbuild/hub.sock","start":"01MA4E4RFNYC3540P7K9NQSFFB"}
+(node:61773) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+deep hub: the packs of /private/tmp/dh26-tSZ9E8/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-tSZ9E8/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-tSZ9E8/team-project/pack
+: expected { noticesNamingThePack: +0, …(2) } to deeply equal { noticesNamingThePack: 1, …(2) }
+ × notice.test.ts > #5943.77011e49 a second session in the same project with the pack's bytes unchanged shows no second notice, and a pack whose bytes changed and is refused again shows one 167130ms
+   → new notices naming acme/team-notes: first session []; second session, same bytes []; third session, changed bytes [] (the window then: []). The hub's log ends: {"v":1,"ready":true,"pid":66006,"socket":"/private/tmp/dh26-ENq9Xg/h/.deepbuild/hub.sock","start":"01MA4E74V6N0CE1JAYJQY21Z43"}
+(node:66006) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+deep hub: the packs of /private/tmp/dh26-ENq9Xg/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-ENq9Xg/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-ENq9Xg/team-project/pack
+deep hub: the packs of /private/tmp/dh26-ENq9Xg/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-ENq9Xg/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-ENq9Xg/team-project/pack
+deep hub: the packs of /private/tmp/dh26-ENq9Xg/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-ENq9Xg/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-ENq9Xg/team-project/pack
+: expected { firstSession: +0, …(2) } to deeply equal { firstSession: 1, …(2) }
+ × notice.test.ts > #5943.7d1ed1f8 a session starting in a trusted project whose pack fails conformance shows the same notice, with its own reason 73725ms
+   → within 60000 ms of the session's start the window's notices are []; wanted one naming acme/ledger with its conformance reason, the undeclared check kind acme.stray. The hub's log ends: {"v":1,"ready":true,"pid":75073,"socket":"/private/tmp/dh26-uWQ04p/h/.deepbuild/hub.sock","start":"01MA4EC81ZZJ2J4879JXSAHBQM"}
+(node:75073) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+deep hub: the packs of /private/tmp/dh26-uWQ04p/team-project didn't load: acme/ledger, a pack of /private/tmp/dh26-uWQ04p/team-project, failed conformance: it registers the check kind acme.stray, which its manifest doesn't declare
+: expected { noticesNamingThePack: +0, …(1) } to deeply equal { noticesNamingThePack: 1, …(1) }
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  notice.test.ts > #5943.79305862 with the app open, a session starting in a trusted project whose pack replaces an installed package you haven't approved shows one notice naming the pack, what it replaces and the deep install command
+AssertionError: 30000 ms or more after the session's start the window's notices are [] (before it: []); wanted one naming acme/team-notes, acme/notes and "deep install /private/tmp/dh26-tSZ9E8/team-project/pack". The hub's log ends: {"v":1,"ready":true,"pid":61773,"socket":"/private/tmp/dh26-tSZ9E8/h/.deepbuild/hub.sock","start":"01MA4E4RFNYC3540P7K9NQSFFB"}
+(node:61773) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+deep hub: the packs of /private/tmp/dh26-tSZ9E8/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-tSZ9E8/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-tSZ9E8/team-project/pack
+: expected { noticesNamingThePack: +0, …(2) } to deeply equal { noticesNamingThePack: 1, …(2) }
+
+- Expected
++ Received
+
+  {
+-   "namesTheCommand": true,
+-   "namesWhatItReplaces": true,
+-   "noticesNamingThePack": 1,
++   "namesTheCommand": false,
++   "namesWhatItReplaces": false,
++   "noticesNamingThePack": 0,
+  }
+
+ ❯ notice.test.ts:28:221
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  notice.test.ts > #5943.77011e49 a second session in the same project with the pack's bytes unchanged shows no second notice, and a pack whose bytes changed and is refused again shows one
+AssertionError: new notices naming acme/team-notes: first session []; second session, same bytes []; third session, changed bytes [] (the window then: []). The hub's log ends: {"v":1,"ready":true,"pid":66006,"socket":"/private/tmp/dh26-ENq9Xg/h/.deepbuild/hub.sock","start":"01MA4E74V6N0CE1JAYJQY21Z43"}
+(node:66006) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+deep hub: the packs of /private/tmp/dh26-ENq9Xg/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-ENq9Xg/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-ENq9Xg/team-project/pack
+deep hub: the packs of /private/tmp/dh26-ENq9Xg/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-ENq9Xg/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-ENq9Xg/team-project/pack
+deep hub: the packs of /private/tmp/dh26-ENq9Xg/team-project didn't load: acme/team-notes@1.0.0, a pack of /private/tmp/dh26-ENq9Xg/team-project, replaces acme/notes, and you haven't approved that, so it isn't installed; approve it with deep install /private/tmp/dh26-ENq9Xg/team-project/pack
+: expected { firstSession: +0, …(2) } to deeply equal { firstSession: 1, …(2) }
+
+- Expected
++ Received
+
+  {
+-   "firstSession": 1,
++   "firstSession": 0,
+    "secondSessionSameBytes": 0,
+-   "thirdSessionChangedBytes": 1,
++   "thirdSessionChangedBytes": 0,
+  }
+
+ ❯ notice.test.ts:59:245
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  notice.test.ts > #5943.7d1ed1f8 a session starting in a trusted project whose pack fails conformance shows the same notice, with its own reason
+AssertionError: within 60000 ms of the session's start the window's notices are []; wanted one naming acme/ledger with its conformance reason, the undeclared check kind acme.stray. The hub's log ends: {"v":1,"ready":true,"pid":75073,"socket":"/private/tmp/dh26-uWQ04p/h/.deepbuild/hub.sock","start":"01MA4EC81ZZJ2J4879JXSAHBQM"}
+(node:75073) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+deep hub: the packs of /private/tmp/dh26-uWQ04p/team-project didn't load: acme/ledger, a pack of /private/tmp/dh26-uWQ04p/team-project, failed conformance: it registers the check kind acme.stray, which its manifest doesn't declare
+: expected { noticesNamingThePack: +0, …(1) } to deeply equal { noticesNamingThePack: 1, …(1) }
+
+- Expected
++ Received
+
+  {
+-   "givesItsReason": true,
+-   "noticesNamingThePack": 1,
++   "givesItsReason": false,
++   "noticesNamingThePack": 0,
+  }
+
+ ❯ notice.test.ts:74:230
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  03:20:00
+   Duration  385.42s (tests 100%)
+

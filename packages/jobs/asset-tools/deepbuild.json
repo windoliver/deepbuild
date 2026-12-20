@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:ab8eeaa80c8c5b136e07e0d0ec0c3a33cb5d399519a5c3afbabbb5b6b938bccf",
+  "digest": "d1:e369fd39e5a3cef0e435a2d300ffd7851421d28c2ea5769bad2ff42a82a46a03",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -9,6 +9,7 @@
     "bone_map.required",
     "boolean.shading",
     "boolean.result",
+    "remesh.textures",
     "remesh.shading",
     "remesh.quad_ratio",
     "remesh.error",

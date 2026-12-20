@@ -69,11 +69,13 @@ const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ?
 
 /** A side's tree of `commit`, at the same path every window, so the builds kept beside it stay valid. */
 function treeOf(side, commit) {
-  const directory = join(folder, side, 'copy');
+  const directory = join(folder, side, 'copy'), archive = `${directory}.tar`;
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
+  git('archive', '-o', archive, commit);
   // -m stamps the files now: Cargo goes by mtime, and an older commit would otherwise look fresh.
-  execFileSync('tar', ['-mxf', '-', '-C', directory], { input: execFileSync('git', ['archive', commit], { cwd: root, maxBuffer: 1 << 28 }) });
+  execFileSync('tar', ['-mxf', archive, '-C', directory]);
+  rmSync(archive);
   return directory;
 }
 /** A side's tree made ready to run tasks in, its builds kept beside it. */

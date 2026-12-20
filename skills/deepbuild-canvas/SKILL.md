@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 5f004bb2bb426046cad1ffb3cfe093b83424d698291ff327b0a753a4b9d1c1f4; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2)
+## Kinds (module set 5f004bb2bb426046cad1ffb3cfe093b83424d698291ff327b0a753a4b9d1c1f4)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -141,6 +141,10 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - gpu.compute@1: A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.
 - paint.layer@1: A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.
 
+### geo
+
+- projection@1: where longitude and latitude land: one projection a map's marks, lines and regions read
+
 ### graph
 
 - graph@1: nodes and edges laid out in ranks, with positions kept in layout memory between edits
@@ -153,6 +157,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 
 ### logic
 
+- shell@1: a game's screens and levels, each a document, joined into one game with focus, pause, an unlock order and carried state
 - logic@1: a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate
 - world.cells@1: streams a large world in cells around a logic item's anchor, loading and unloading by radius
 

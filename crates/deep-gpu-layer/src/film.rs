@@ -318,6 +318,9 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         .as_object()
         .cloned()
         .ok_or_else(|| bad("doc is an object"))?;
+    let held = crate::effects::authored::assets_of(call);
+    let read = |sha: &str| std::fs::read(held.get(sha)?).ok();
+    deep_canvas_marks::data::geo::inlined(&mut doc, &read).map_err(|r| refused(r.code, r.path))?;
     let size = crate::view3d_args::pair(&doc["size"])
         .filter(|s| s[0] > 0 && s[1] > 0)
         .ok_or_else(|| bad("doc: size is [w, h]"))?;
@@ -950,6 +953,7 @@ fn indices_of(app: &App, out: &str, taps: &crate::print2d::Taps) -> Result<Strin
         .worker
         .run(move |state| {
             let d = state.gpu.device();
+            deep_gpu::readback::submit_to_host(&d.device, &d.queue);
             crate::indexed::read_indices(&d.device, &buffer, size)
         })
         .map_err(|e| refused("no_read_back", e))?;

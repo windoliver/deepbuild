@@ -210,6 +210,43 @@ fn side_names(
             names.push((label, at));
         }
     }
+    if let Some(h) = side.get("hazards") {
+        let null = &Value::Null;
+        let boxes = resolve(
+            piece,
+            "hazards.boxes",
+            h.get("boxes").unwrap_or(null),
+            Want::Each(Ty::Quat),
+        )?;
+        let live = resolve(
+            piece,
+            "hazards.live",
+            h.get("live").unwrap_or(null),
+            Want::Each(Ty::Bool),
+        )?;
+        let count = |a: &At| {
+            let w = piece.items[a.item]
+                .writes
+                .iter()
+                .find(|w| w.name == a.array);
+            w.map_or(0, |w| w.count)
+        };
+        let path = |a: &At| format!("{}.{}", piece.items[a.item].id, a.array);
+        if count(&boxes) != count(&live) {
+            return Err(missing(
+                "hazards.live",
+                format!(
+                    "{} holds {} hazards, and hazards.boxes {} holds {}",
+                    path(&live),
+                    count(&live),
+                    path(&boxes),
+                    count(&boxes)
+                ),
+            ));
+        }
+        names.push(("hazards.boxes".into(), boxes));
+        names.push(("hazards.live".into(), live));
+    }
     Ok(names)
 }
 
@@ -449,8 +486,12 @@ impl Iface {
     }
 
     pub(crate) fn unit(&self, world: &World, label: &str, row: usize) -> Option<Value> {
+        self.named(world, label)?.get(row).cloned()
+    }
+
+    pub(crate) fn named(&self, world: &World, label: &str) -> Option<Vec<Value>> {
         let at = &self.names.iter().find(|(l, _)| l == label)?.1;
-        world.array(at.item, &at.array)?.get(row).cloned()
+        world.array(at.item, &at.array)
     }
 
     /// The rows the piece lists now, `legal.count` of them, each naming a declared action; a row

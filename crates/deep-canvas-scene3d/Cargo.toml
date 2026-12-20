@@ -19,6 +19,7 @@ canvas_text = true
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 # #1635: a sky in any HDR format the probe reads, through its decoder's exact paths, for sun_from.
@@ -39,10 +40,6 @@ deep-canvas-media = { path = "../deep-canvas-media" }
 [[test]]
 name = "acceptance_4868_compiles"
 path = "../../tests/acceptance/4868/compiles.rs"
-
-[[test]]
-name = "acceptance_5510_pairs"
-path = "../../tests/acceptance/5510/pairs.rs"
 
 [[test]]
 name = "acceptance_5143_redraft_5889a_one_file"

@@ -4,7 +4,7 @@
 
 A package is a folder: `deepbuild.json`, its manifest in the one package envelope (an `owner/name` ID, a version, the digest of its files and, when signed, its publisher's key and signature), and its code: `index.ts` for TypeScript, or an executable `main` that speaks JSON-RPC 2.0 on stdio in any language. Every package outside DeepBuild's signed release runs sandboxed, out of process, whoever wrote it. Each method below is marked with the release it arrives in; a preview method can still change before a shipped piece of its release calls it.
 
-The installer refuses a package whose digest isn't its files', whose signature doesn't verify, or whose key isn't the one trusted for it; one that replaces a piece of the trusted ring (`app-shell`, `canvas-core`, `supervisor`, `installer`) or the done gate; one that conflicts with an installed package (`conflicts`); one that registers a check kind an installed package holds without declaring it `replaces` it; and one that runs on a contract version (`kernel`) the core doesn't publish.
+The installer refuses a package whose digest isn't its files', whose signature doesn't verify, or whose key isn't the one trusted for it; one that replaces a piece of the trusted ring (`app-shell`, `canvas-core`, `supervisor`, `installer`) or the done gate; one that conflicts with an installed package (`conflicts`); one that registers a check kind an installed package holds without declaring it `replaces` it; one an agent built, or a project's pack, that replaces what an installed package holds or DeepBuild ships without your approval of its exact digest and list; and one that runs on a contract version (`kernel`) the core doesn't publish.
 
 ## Two worked examples
 
@@ -554,6 +554,16 @@ For a check runner: a piece played headless in a replica on its virtual clock, a
 |---|---|---|
 | `doc` | string | yes |
 | `run` | object | yes |
+
+### `deep.canvas.replicas`
+
+Arrives in R6 · preview · `d1:4d64e0639c289c2a52ac110580bf55428a6cf02c9f8cb584de03f4a68d9f3dc3`
+
+For a check runner: how many of its runs it may play at once, as many as it asks up to what the machine's replica lease grants from its performance cores and free memory, and why. Checks running at once share that bound, and each play waits its turn for a replica, first asked first played, so no check holds every replica while another waits.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `want` | integer | yes |
 
 ### `deep.source.ask`
 

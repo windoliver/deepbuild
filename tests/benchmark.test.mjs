@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compare, judgeLimit, judgeMachine, judgeTask, measure, measureOnce, parseCpuMs, parsePeakRss, summarize, validateBudgets } from '../scripts/benchmark.mjs';
-import { judgeWork } from '../scripts/benchmark.mjs';
+import { idleMark, idleSince, judgeWork } from '../scripts/benchmark.mjs';
 
 const budget = { id: 'startup', command: ['binary'], margin: 0.5, limits: { peakBytes: 10_000_000 }, initialReason: 'First measured executable in issue #12.' };
 const config = { tasks: [budget] };
@@ -339,4 +339,12 @@ test('sides that report unlike work are not compared, a rise included (#3537)', 
   const unlike = judgeTask(task(counting(30_000, 45)), base, process.cwd(), process.cwd());
   assert.equal(unlike.work?.status, 'INCONCLUSIVE', JSON.stringify(unlike.work));
   assert.deepEqual([unlike.regression, unlike.instructions, unlike.outcome?.status], [null, null, 'INCONCLUSIVE']);
+});
+
+test('a timing shorter than 100 ms has its idle cores read over a window waited out to 100 ms from its mark (#1121)', () => {
+  const mark = idleMark();
+  const idle = idleSince(mark);
+  const moved = cpus().map(({ times }, k) => times.user + times.nice + times.sys + times.irq + times.idle - mark.ticks[k].all);
+  assert.ok(Number.isInteger(idle) && idle >= 0 && idle <= cpus().length * 1000, `the idle cores read at once are ${idle}, not thousandths of a core within the machine's ${cpus().length} cores`);
+  assert.ok(Math.max(...moved) >= 50, `no core's counted time moved more than ${Math.max(...moved)} ms from the mark to the reading, under half the 100 ms window they resolve`);
 });

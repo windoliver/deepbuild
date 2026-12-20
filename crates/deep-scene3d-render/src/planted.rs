@@ -16,6 +16,7 @@ pub struct Planted {
     /// #506: keep the preceding view's backdrop or mirror (see [`crate::Renderer::keep_first`]).
     pub keeps_backdrop: bool,
     pub keeps_mirror: bool,
+    pub skips_cascades_prepare: bool,
     /// #2516: the main loop, uniform directions, or endpoints alone instead of visibility.
     pub ao: ao::Planted,
     pub clears_whole_target: bool,
@@ -26,6 +27,8 @@ pub struct Planted {
     pub emission_thresholds_color: bool,
     pub normal_through_bias: bool,
     pub emission_through_bias: bool,
+    pub hair_over_base: bool,
+    pub spread_64: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
     pub instanced_skips_velocity: bool,
     /// #2657: `ensure_casters` makes nothing once either caster kind's pipeline exists.
@@ -193,6 +196,8 @@ pub struct Planted {
     /// out.
     pub shaded_count_skips_depth_test: bool,
     pub cutout_spread: u32,
+    pub skins: crate::skins::Planted,
+    pub rays: crate::rays::Planted,
     pub cascade_2_bias_doubled: bool,
     pub tone_map_changed: bool,
 }

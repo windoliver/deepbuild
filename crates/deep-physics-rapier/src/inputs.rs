@@ -315,6 +315,7 @@ impl Rapier {
                     rb.set_enabled(true);
                     rb.wake_up(true);
                 }
+                "thrust" => self.hold_thrust(&i.target, h, crate::thrust::Thrust::of(d)),
                 // #251: a vehicle body holds each until its next.
                 "drive" if d.get("stall").is_some() && d.get("free_speed").is_some() => {
                     let (stall, free) = (num(d, "stall"), num(d, "free_speed"));

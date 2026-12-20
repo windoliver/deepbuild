@@ -58,6 +58,9 @@ pub const REFLECTION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const FOAM: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 /// #968: the `normal` target's format: the water's shaded normal, world space, f16 RGBA.
 pub const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+// wide-target: the reflection walk's world hit point in metres and its hit flag, read back by the
+// `reflection_hit` target (#1385): a half float carries 11 significant bits, so past 2,048 m a
+// coordinate steps by 2 m and lands outside the 1 m height cell the walk hit.
 pub const HIT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 /// The water's wrong program, reachable only through `deep-gpu --planted`.

@@ -59,6 +59,7 @@ mod occurrences;
 mod pairs;
 pub mod planted;
 mod stall;
+mod thrust;
 pub use recorder::{Recorder, RingPlant, Saved};
 mod recorder;
 mod resolved;
@@ -166,6 +167,7 @@ pub struct Rapier {
     /// #522: each held grab, by body; and the planted restore's: the next step applies no
     /// warm-start impulse.
     grabs: BTreeMap<String, inputs::Grab>,
+    thrusts: BTreeMap<String, thrust::Thrust>,
     cold: bool,
     /// #524: its soft bodies' particles by name, the most particles its capacity holds, and the
     /// steps between its checkpoints.
@@ -561,8 +563,8 @@ impl Rapier {
                     }
                 }
             }
-            // #523: couplings Rapier lacks, which only the kinematic solve runs (kinematic.rs).
-            JointKind::Gear | JointKind::Pulley => return,
+            // #523: built by the kinematic solve, or as a coupling of two links.
+            JointKind::Gear | JointKind::Rack | JointKind::Pulley => return,
             JointKind::Rope => {
                 let max = j.limits.map_or(length, |[_, hi]| hi as f32);
                 RopeJointBuilder::new(max)
@@ -635,6 +637,7 @@ impl Rapier {
             self.breaks.bytes(),
             self.character_bytes(),
             self.strength_bytes(),
+            self.thrust_bytes(),
             self.grab_bytes(),
         ]
         .concat()
@@ -965,6 +968,7 @@ impl Backend for Rapier {
         for (id, j) in &w.joints {
             self.joint(&handles, id, (j, j.articulated && links), &mut out);
         }
+        self.couple(w);
         self.vehicles.build(w, &handles);
         self.kinematic(w);
         self.walked.clear();
@@ -1024,6 +1028,7 @@ impl Backend for Rapier {
         let watched = self.speeds_before_inputs(self.readings(), before_inputs);
         self.aim(targets, &turns);
         self.push(targets);
+        self.thrust();
         self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
         let mut belts = belt::hook(
@@ -1177,16 +1182,17 @@ impl Backend for Rapier {
         }
         self.bodies
             .iter()
-            .map(|(id, h)| {
+            .flat_map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let (p, q, v, w) = (rb.translation(), rb.rotation(), rb.linvel(), rb.angvel());
-                Canonical {
+                let body = Canonical {
                     id: id.clone(),
                     values: vec![
                         p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z,
                     ],
                     names: &FIELDS,
-                }
+                };
+                std::iter::once(body).chain(self.thrust_canonical(id, *h))
             })
             .chain(self.character_canonical())
             .chain(self.vehicles.canonical())

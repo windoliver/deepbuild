@@ -32,6 +32,7 @@ import { refusal, Refused } from './wire.js';
 import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
 import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
+import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -100,6 +101,7 @@ interface WorkOptions {
   plant: Plant | undefined;
   /** The workspaces a run's folder may be (#1347), and a workspace task's change judged on its merge with main. */
   spaces(): Pick<WorkspaceService, 'idAt' | 'tasksOf' | 'finished'>;
+  mustRun(claim: string, check: string): Promise<boolean | undefined>;
   /** Each pass's turn for the briefs (#1342). */
   due?(): Promise<boolean>;
   judgeTask(r: { folder: string; item: WorkItem; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[] } | undefined>;
@@ -133,7 +135,8 @@ export class Work {
   /** The answers handed to claims, and the reverts and closes made for calls, each once: with why one couldn't be. */
   private readonly done = new Map<string, string | null>();
   private you: string | undefined;
-  constructor(private readonly o: WorkOptions) {}
+  private readonly checks: CheckQueue;
+  constructor(private readonly o: WorkOptions) { this.checks = new CheckQueue(o); }
 
   /** After the starts are reconciled with what still runs: nothing new starts before that. */
   open(): void {
@@ -178,6 +181,7 @@ export class Work {
    */
   async show(params: Obj): Promise<{ runs: ({ ask: string; repo: string; paused: boolean; issues: Row[] } & Obj)[] }> {
     const out = [];
+    const queue = await this.checks.reading();
     for (const r of await this.runs(params.repo)) {
       let rows = await this.rows(r.ask);
       // The planted wrong program takes each issue's word from the newest comment on it that says one.
@@ -189,16 +193,17 @@ export class Work {
           return word ? { ...row, word } : row;
         }));
       }
-      const [approval] = (await this.o.raw(`SELECT json_extract(data, '$.rule') AS rule FROM events WHERE kind = 'start.approval' AND subject = ? LIMIT 1`, [r.ask])) as { rule: string | null }[];
+      const [approval] = (await this.o.raw(`SELECT json_extract(data, '$.rule') AS rule, json_extract(data, '$.check_wait_ms') AS bound FROM events WHERE kind = 'start.approval' AND subject = ? LIMIT 1`, [r.ask])) as { rule: string | null; bound: number | null }[];
       const rule = approval?.rule ? (JSON.parse(approval.rule) as Rule) : undefined;
-      if (!rule) { out.push({ ask: r.ask, repo: r.repo, paused: r.paused, issues: rows }); continue; }
+      const read = { queue: { ...queue, bound_ms: approval?.bound ?? CHECK_WAIT_MS }, attempts: await attemptTimes(this.o.raw, r.ask, this.o.now()) };
+      if (!rule) { out.push({ ask: r.ask, repo: r.repo, paused: r.paused, issues: rows, ...read }); continue; }
       const left = await this.outOf(r.ask);
       const breaker = await this.runBreakerOf(r.ask);
       const notices = ((await this.o.raw(`SELECT data FROM events WHERE kind = 'work.notice' AND subject = ? ORDER BY log_pos`, [r.ask])) as { data: string }[]).map((n) => { const d = JSON.parse(n.data) as Obj; delete d.ask; return d; });
       out.push({
         ask: r.ask, repo: r.repo, paused: r.paused || breaker.raised !== null,
         ...(breaker.raised ? { breaker: breaker.raised === 'open' ? `${breaker.handle} asks you whether it goes on` : `you kept it paused (${breaker.handle})` } : {}),
-        rule: rule.words, issues: rows.filter((row) => !left.has(row.issue)), left_out: [...left].map(([issue, why]) => ({ issue, why })), notices,
+        rule: rule.words, issues: rows.filter((row) => !left.has(row.issue)), left_out: [...left].map(([issue, why]) => ({ issue, why })), notices, ...read,
       });
     }
     return { runs: out };
@@ -326,6 +331,33 @@ export class Work {
     return { level, raised: current ? (current.answer === null ? 'open' : 'left') : null, handle: current?.handle ?? null };
   }
   private breakerKey(ask: string, issue: number, level: number): string { return key({ kind: 'work.breaker', ask, issue, level }); }
+  private async unblockOf(ask: string, issue: number, head: string): Promise<{ level: number; handle: string; question: string; closed: boolean; answer: string | null; at: number | null } | undefined> {
+    const keys = Array.from({ length: 16 }, (_, level) => this.unblockKey(ask, issue, head, level));
+    const rows = (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key, json_extract(c.data, '$.question') AS question,
+      (SELECT y.kind FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN ('ask.answered', 'ask.defaulted', 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable', 'decision.applied') ORDER BY y.log_pos LIMIT 1) AS closed,
+      (SELECT json_extract(y.data, '$.answer') FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN ('ask.answered', 'ask.defaulted') ORDER BY y.log_pos LIMIT 1) AS answer,
+      (SELECT y.log_pos FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN ('ask.answered', 'ask.defaulted') ORDER BY y.log_pos LIMIT 1) AS at
+      FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; question: string; closed: string | null; answer: string | null; at: number | null }[];
+    const level = Math.max(-1, ...rows.map((r) => keys.indexOf(r.key)));
+    const r = rows.find((x) => x.key === keys[level]);
+    return r && { level, handle: r.handle, question: r.question, closed: r.closed !== null, answer: r.answer, at: r.at };
+  }
+  private unblockKey(ask: string, issue: number, head: string, level: number): string { return key({ kind: 'work.unblock', ask, issue, head, level }); }
+  private async judgedSince(repo: string, pr: number, at: number): Promise<boolean> {
+    return ((await this.o.raw(`SELECT 1 FROM events WHERE kind = 'landing.made' AND log_pos > ? AND json_extract(data, '$.step') = 'judged' AND json_extract(data, '$.repo') = ? AND json_extract(data, '$.pr') = ? LIMIT 1`, [at, repo, pr])) as unknown[]).length > 0;
+  }
+  private async unblock(ask: string, issue: number, pr: Pull, held: { reason: string; unblocks: string[]; claim: string }, level: number): Promise<{ handle: string; question: string }> {
+    const pin = this.unblockKey(ask, issue, pr.head, level);
+    const question = `PR #${pr.pr} for #${issue} is held, and only you can clear it: ${held.unblocks.join(' ')}`.slice(0, 2000);
+    const handle = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'check.unblock', {
+      kind: 'unblock', may_answer: 'verified_channel', question,
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }, { id: 'wait', label: 'Leave it waiting', decision: 'none' }],
+      recommended: 'done', deadline: this.o.now() + DAY, fallback: 'you', default: 'wait', provisional: false, owner: 'you', key: pin, pinned_to: { kind: 'commit', ref: pr.head },
+      steps: [...held.unblocks.map((u) => u.slice(0, 8192)), `Answer "I did it": PR #${pr.pr}'s merge with main is judged again`], where: 'this machine',
+      why: `the landing's verdict on PR #${pr.pr}'s merge with main reads ${held.reason}`.slice(0, 8192), unblocks: [held.claim], proves: `the landing's verdict on PR #${pr.pr}`,
+    });
+    return { handle, question };
+  }
 
   // ---- The forge.
 
@@ -784,6 +816,22 @@ export class Work {
         row('working', `PR #${pr.pr} to land`, `you answered ${onHeld.map((x) => x.handle).join(', ')} yes, so its change lands`);
         continue;
       }
+      const unblock = pr ? await this.unblockOf(run.ask, n, pr.head) : undefined;
+      if (pr && unblock && !unblock.closed) { row('needs you', `you: ${unblock.question}`, `${unblock.handle} asks you, so its attempt gave up its slot`); continue; }
+      if (pr && unblock?.answer === 'done' && unblock.at !== null && !(await this.judgedSince(repo, pr.pr, unblock.at))) {
+        await this.o.landing().again(approval.repo, pr.pr);
+        const round = await this.o.landing().work(approval.repo, set, on ? this.raiser(repo) : undefined).catch(() => undefined);
+        if (!round) { row('queued', `PR #${pr.pr} judged again`, `you answered ${unblock.handle} done, and its change wasn't judged again yet`); continue; }
+        const held = round.held.find((h) => h.issue === n);
+        this.judged.set(pr.pr, { head: pr.head, held: held?.reason ?? null });
+        if (held?.unblocks && held.claim) {
+          const again = await this.unblock(run.ask, n, pr, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, unblock.level + 1);
+          row('needs you', `you: ${again.question}`, `${again.handle} asks you again: its change is still held`);
+          continue;
+        }
+        if (round.landed.some((l) => l.issue === n)) { row('working', `PR #${pr.pr} to land`, `you answered ${unblock.handle} done, and its change landed`); continue; }
+      }
+      if (pr && unblock && unblock.answer !== 'done' && unblock.answer !== 'agent') { row('queued', 'you', `you left it waiting (${unblock.handle}): ${unblock.question}`); continue; }
       if (asked) { row('needs you', 'you', `its attempt waits on your answer to ${asked.handle}, so it gave up its slot`); continue; }
       if (breaker.raised === 'open') { row('needs you', 'you', `${replaced} attempts were replaced: ${breaker.handle} asks you`); continue; }
       if (breaker.raised === 'left') { row('queued', 'you', `${replaced} attempts were replaced, and you left it waiting (${breaker.handle})`); continue; }
@@ -819,13 +867,14 @@ export class Work {
     const stopped = run.paused ? "the run's pause" : tripped ?? (approval.until !== null && this.o.now() >= approval.until ? `the run's end at ${new Date(approval.until).toISOString()}` : undefined);
     let free = stopped ? 0 : Math.max(0, approval.at_once - live);
     const before = new Map((await this.rows(run.ask)).map((r) => [r.issue, r]));
+    const queued = ready.length && free > 0 ? await this.checksHeld(approval) : undefined;
     for (const n of ready) {
       if (this.closed) return;
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? 'a free slot' }); continue; }
       // At its plan share a run starts nothing until the next window, and asks nothing (#1335).
       const list = attempts.get(n) ?? [];
       const held = starts.planHeld(approval, approval.agents[list.length % approval.agents.length]!);
-      if (held) { rows.set(n, { ...rows.get(n)!, waits_on: held }); continue; }
+      if (held ?? queued) { rows.set(n, { ...rows.get(n)!, waits_on: held ?? queued! }); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
       const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
@@ -845,6 +894,13 @@ export class Work {
       await this.recordOut(run.ask, out);
       await this.weekly(run.ask, repo);
     }
+  }
+
+  private async checksHeld(approval: Approval): Promise<string | undefined> {
+    if (this.o.plant === 'starts-past-check-queue') return undefined;
+    const bound = approval.check_wait_ms ?? CHECK_WAIT_MS;
+    const oldest = await this.checks.oldest();
+    return oldest && oldest.waited_ms > bound ? `the check queue: ${oldest.claim} has waited for its checks since ${new Date(oldest.since).toISOString()}, past the ${minutes(bound)} ${approval.ask} allows` : undefined;
   }
 
   // ---- Attempts.
@@ -926,6 +982,12 @@ export class Work {
       // A change held for its calls waits on you (#1345): its attempt gives up its slot until you answer.
       if (held?.calls?.length) {
         if (live) await starts.stop(a.run);
+        return this.end(ask, issue, a, 'gave up its slot', held.reason);
+      }
+      if (held?.unblocks && held.claim) {
+        if (live) await starts.stop(a.run);
+        const was = await this.unblockOf(ask, issue, pr.head);
+        if (!was || was.closed) await this.unblock(ask, issue, pr, { reason: held.reason, unblocks: held.unblocks, claim: held.claim }, was ? was.level + 1 : 0);
         return this.end(ask, issue, a, 'gave up its slot', held.reason);
       }
     }
@@ -1045,8 +1107,8 @@ function unserved(body: string): string | undefined {
 /**
  * A scope's words as #1330's bounds: the issues it names by number (`#12`, `#12-#15`), the agents in the order it names
  * them (Claude Code, Codex), how many at once (`two at a time`, `3 at once`), its plan share (`50% of each plan
- * window`) and its end (`until <ISO time>`). Bounds it doesn't say take defaults: Claude Code alone, one at a time, the
- * whole plan window, no end. Words that name a rule instead of numbers (#1335: labels, a milestone, an epic, the
+ * window`), check wait (`10 min`) and end (`until <ISO time>`). Unsaid, they are Claude Code alone, one at a time, the
+ * whole plan window, 5 min, no end. Words that name a rule instead of numbers (#1335: labels, a milestone, an epic, the
  * author's role) make a standing run, with no set and no end. A string says what's missing or refused.
  */
 function scopeOf(words: string, now: number): Obj | string {
@@ -1063,12 +1125,13 @@ function scopeOf(words: string, now: number): Obj | string {
   const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const once = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+at\s+(?:a\s+time|once)\b/i.exec(words);
   const share = /\b(\d{1,3})\s*%/.exec(words);
+  const wait = /\b(\d{1,4})\s*min(?:ute)?s?\b/i.exec(words);
   const until = /\buntil\s+(\S+)/i.exec(words);
   const end = until ? Date.parse(until[1]!) : null;
   if (until && (end === null || Number.isNaN(end) || end <= now)) return `"${until[1]}" is no time still to come: give the end as an ISO time.`;
   return {
     issues: [...issues].sort((a, b) => a - b), ...(rule ? { rule } : {}), agents: agents.length ? agents : ['claude-code'],
     at_once: once ? (NUM[once[1]!.toLowerCase()] ?? Number(once[1])) : 1, plan_share: share ? Math.min(100, Number(share[1])) : 100,
-    ...(end !== null ? { until: end } : {}),
+    ...(wait ? { check_wait_ms: Number(wait[1]) * 60_000 } : {}), ...(end !== null ? { until: end } : {}),
   };
 }
