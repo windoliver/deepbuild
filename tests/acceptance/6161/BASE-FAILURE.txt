@@ -26,3 +26,13 @@ ac1-install.test.ts: BLOCKED, not yet failed at its assertion. Its hub did not s
      ❯ startHub ../1922/helpers.ts:180:36
      ❯ openWorld ../1922/helpers.ts:351:15
      ❯ ac1-install.test.ts:6:13
+
+AC1's base run, recorded by the implementing session once a deep-hook was built: the same base files (the blind job's worktree at 0960f695a9, its import package as the base holds it), with this branch's target/debug/deep-hook copied in (crates/deep-hook, deep-contracts, deep-local-socket and Cargo.lock are the same at a98f272d5d and at the branch), on Homebrew's node v26.14.0, zlib 1.2.12, under one test grant at 2026-12-20T18:02:45Z.
+
+Run: NO_COLOR=1 node scripts/throttle.mjs test --wait 240 -- (in that worktree) node node_modules/vitest/vitest.mjs run --root tests/acceptance/6161 --no-file-parallelism ac1-install
+Result: Test Files 1 failed (1), Tests 1 failed (1), at its assertion, for the expected reason: the install exits 1, refused at qualification.
+
+- ac1-install.test.ts > AC1 #6161.4a4000d6 deep install packages/jobs/import in a test hub on this Mac's Node qualifies every tool and the import kind lists each of them
+    AssertionError: deep install packages/jobs/import on node v26.14.0 with zlib 1.2.12: … deepbuild/import@1.0.0, digest d1:e13cf76704fb3205a5a80d5587db94be7ad491e96d4aaabed4bbe9ee08bb2608, unsigned … REFUSED: deepbuild/import's tool tilemap-import@1.1.0 fails import's qualification at the fixture stagger-odd.tmx: its fragment differs from the fixture's at /items/ground/params/atlas/asset: it wrote "0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728", where the fixture expects "694a8434eb8d804d2551bc6a8f74b019b8abad921bdb61e3e1661e9ee58a4bd4"; and at the fixture tall-iso.tmx: its fragment differs from the fixture's at /items/walls/params/atlas/asset: it wrote "e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09", where the fixture expects "fd757f65eb0ec9987ed8d154a0395439aaff3f18bf020e5f03caa8a8f2c6b461"; and at the fixture flame.tmx: its fragment differs from the fixture's at /items/hearth/params/atlas/asset: it wrote "430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871", where the fixture expects "4ececad73f88e44c282107f4c141bb29dbfb305e78f540ee48f2b2b1341af67f", and it doesn't join import, so deepbuild/import@1.0.0 isn't installed: expected 1 to be +0 // Object.is equality
+    - Expected 0
+    + Received 1
