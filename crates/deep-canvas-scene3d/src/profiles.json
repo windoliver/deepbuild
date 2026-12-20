@@ -270,6 +270,8 @@
   "collision": "extras",
   "sockets": "empty_nodes",
   "clips": "sampled",
+  "sequences": "morph_targets",
+  "sequence_cap": 32766,
   "import": {
    "import_pack_images": true,
    "merge_vertices": false,
@@ -381,6 +383,20 @@
     "page": "__init__.py ImportGLTF2, glTF-Blender-IO main",
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/__init__.py",
     "quote": "bl_idname = 'import_scene.gltf'",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sequences",
+    "page": "glTF 2.0 (Animations), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "A glTF animation changes the transforms of objects or pose bones, or the values of shape keys.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sequence_cap",
+    "page": "DNA_object_types.h, Blender 5.3 source (paraphrase: an object holds its current shape key in a short counted from 1 for the basis, so at most 32767 keys are addressed, 32766 targets beside the basis)",
+    "url": "https://projects.blender.org/blender/blender/src/branch/blender-v5.3-release/source/blender/makesdna/DNA_object_types.h",
+    "quote": "short shapenr = 0;",
     "read": "2026-12-20"
    }
   ],
@@ -825,6 +841,8 @@
   "name": "obj",
   "format": "obj",
   "reader": "Wavefront OBJ and MTL",
+  "up": "+Y",
+  "units": "m",
   "check": {
    "tool": "mesh-import",
    "free": true,
@@ -838,12 +856,29 @@
     "url": "https://paulbourke.net/dataformats/obj/",
     "quote": "If vertices are ordered counterclockwise around the face",
     "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Blender 5.3.0 source, source/blender/editors/io/io_obj.cc (the OBJ import operator)",
+    "url": "https://raw.githubusercontent.com/blender/blender/v5.3.0/source/blender/editors/io/io_obj.cc",
+    "quote": "\"up_axis\", io_transform_axis, IO_AXIS_Y, \"Up Axis\"",
+    "read": "2026-12-20"
    }
   ],
   "unknowns": [
-   "up: no source states an axis; the receipt assumes +Y",
    "front: no source states a front; the receipt assumes +Z",
-   "units: no source states a unit; the receipt assumes m",
    "PNG/JPEG for map_Kd: the MTL spec says 'an image file' without naming formats"
   ]
  },
@@ -851,6 +886,8 @@
   "name": "ply",
   "format": "ply",
   "reader": "PLY polygon file format",
+  "up": "+Y",
+  "units": "m",
   "check": {
    "tool": "mesh-import",
    "free": true,
@@ -864,12 +901,22 @@
     "url": "https://paulbourke.net/dataformats/ply/",
     "quote": "substituting the word \"binary_little_endian\" or \"binary_big_endian\" for the word \"ascii\"",
     "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
    }
   ],
   "unknowns": [
-   "up: no source states an axis; the receipt assumes +Y",
-   "front: no source states a front; the receipt assumes +Z",
-   "units: no source states a unit; the receipt assumes m"
+   "front: no source states a front; the receipt assumes +Z"
   ]
  }
 ]

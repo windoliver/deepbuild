@@ -228,9 +228,19 @@ fn column_major(m: &Rows) -> Vec<f64> {
 }
 
 pub(super) fn sampled(worlds: &[Rows], alternates_sign: bool) -> Vec<Trs> {
+    let decomposed: Vec<Trs> = worlds.iter().map(|w| trs::decompose(w).0).collect();
+    let shown: Vec<usize> = (0..decomposed.len())
+        .filter(|k| decomposed[*k].s != [0.0; 3])
+        .collect();
     let mut out: Vec<Trs> = Vec::with_capacity(worlds.len());
-    for w in worlds {
-        let (mut t, _) = trs::decompose(w);
+    for (k, d) in decomposed.iter().enumerate() {
+        let mut t = *d;
+        if let Some(near) = (t.s == [0.0; 3])
+            .then(|| shown.iter().min_by_key(|j| j.abs_diff(k)))
+            .flatten()
+        {
+            t.r = decomposed[*near].r;
+        }
         if let Some(prev) = out.last() {
             if trs::dot4(prev.r, t.r) < 0.0 {
                 t.r = t.r.map(|x| -x);
@@ -390,7 +400,8 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         for ch in &p.channels {
             let input = b.floats(1, ch.input.clone(), true);
             let output = b.floats(ch.width, ch.output.clone(), false);
-            samplers.push(json!({"input": input, "output": output, "interpolation": ch.interpolation}));
+            samplers
+                .push(json!({"input": input, "output": output, "interpolation": ch.interpolation}));
             channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ch.node, "path": ch.path}}));
         }
         if !channels.is_empty() {

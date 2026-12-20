@@ -39,10 +39,11 @@ pub(super) struct Job {
     tool: String,
     params: Value,
     inputs: BTreeMap<String, String>,
+    done: Option<BTreeMap<String, String>>,
 }
 
 pub(super) struct Textures {
-    size: u64,
+    size: Option<u64>,
     maps: Vec<String>,
     uv: u64,
 }
@@ -54,11 +55,14 @@ pub(super) struct Ask {
 }
 
 fn textures_of(t: &Value) -> Result<Textures, String> {
-    let size = t
-        .get("size")
-        .and_then(Value::as_u64)
-        .filter(|s| *s > 0)
-        .ok_or("gltf.textures.size is the maps' size in pixels")?;
+    let size = match t.get("size") {
+        None => None,
+        Some(s) => Some(
+            s.as_u64()
+                .filter(|s| *s > 0)
+                .ok_or("gltf.textures.size is the maps' size in pixels")?,
+        ),
+    };
     let maps: Vec<String> = t
         .get("maps")
         .and_then(Value::as_array)
@@ -83,22 +87,33 @@ fn job_of(id: &str, j: &Value) -> Result<Job, String> {
             .map(str::to_string)
             .ok_or_else(|| format!("gltf.jobs.{id}.{k} is a word"))
     };
-    let inputs = j
-        .get("inputs")
-        .and_then(Value::as_object)
-        .ok_or_else(|| format!("gltf.jobs.{id}.inputs names each input's source"))?
-        .iter()
-        .map(|(n, v)| Some((n.clone(), v.as_str()?.to_string())))
-        .collect::<Option<_>>()
-        .ok_or_else(|| {
-            format!("gltf.jobs.{id}.inputs: each is <job ID>.<output>, an asset or document")
-        })?;
+    let named = |k: &str| {
+        j.get(k).map(|v| {
+            v.as_object()
+                .into_iter()
+                .flatten()
+                .map(|(n, v)| Some((n.clone(), v.as_str()?.to_string())))
+                .collect::<Option<BTreeMap<String, String>>>()
+                .ok_or_else(|| format!("gltf.jobs.{id}.{k} maps each name to a word"))
+        })
+    };
+    let done = named("outputs").transpose()?;
+    let inputs = match named("inputs").transpose()? {
+        Some(i) => i,
+        None if done.is_some() => BTreeMap::new(),
+        None => {
+            return Err(format!(
+                "gltf.jobs.{id} names its inputs to run, or its outputs by SHA-256"
+            ))
+        }
+    };
     Ok(Job {
         id: id.to_string(),
         kind: word("kind")?,
         tool: word("tool")?,
         params: j.get("params").cloned().unwrap_or_else(|| json!({})),
         inputs,
+        done,
     })
 }
 
@@ -127,7 +142,7 @@ pub(super) fn ask(o: &Map<String, Value>) -> Result<Option<Ask>, String> {
     };
     let jobs = jobs
         .as_object()
-        .ok_or("gltf.jobs is {ID: {kind, tool, params, inputs}}")?
+        .ok_or("gltf.jobs is {ID: {kind, tool, params, inputs or outputs}}")?
         .iter()
         .map(|(id, j)| job_of(id, j))
         .collect::<Result<Vec<Job>, String>>()?;
@@ -272,25 +287,13 @@ fn ran(job: &Job, made: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, V
 pub(super) struct Chain {
     made: BTreeMap<String, Vec<u8>>,
     items: Vec<String>,
+    lod0: Option<Vec<u8>>,
     material: String,
     pub receipt: Map<String, Value>,
 }
 
 fn job_failed(job: &Job, why: String) -> Value {
     json!({"outcome": "failed", "code": "asset.job", "job": job.id, "kind": job.kind, "tool": job.tool, "why": why})
-}
-
-fn root_asset<'a>(ask: &'a Ask, mut from: &'a str) -> &'a str {
-    while let Some(job) = from
-        .split_once('.')
-        .and_then(|(id, _)| ask.jobs.iter().find(|j| j.id == id))
-    {
-        match job.inputs.get("mesh") {
-            Some(m) => from = m,
-            None => break,
-        }
-    }
-    from
 }
 
 pub(super) fn run(
@@ -305,7 +308,7 @@ pub(super) fn run(
         "document".into(),
         serde_json::to_vec(doc).map_err(|e| refuse(e.to_string()))?,
     );
-    for job in &ask.jobs {
+    for job in ask.jobs.iter().filter(|j| j.done.is_none()) {
         for (name, from) in &job.inputs {
             if made.contains_key(from) {
                 continue;
@@ -336,7 +339,7 @@ pub(super) fn run(
     while !left.is_empty() {
         let Some(at) = left
             .iter()
-            .position(|j| j.inputs.values().all(|f| made.contains_key(f)))
+            .position(|j| j.done.is_some() || j.inputs.values().all(|f| made.contains_key(f)))
         else {
             let job = left[0];
             let missing = job.inputs.values().find(|f| !made.contains_key(*f));
@@ -349,7 +352,20 @@ pub(super) fn run(
             ));
         };
         let job = left.remove(at);
-        let outputs = ran(job, &made).map_err(|why| job_failed(job, why))?;
+        let outputs = match &job.done {
+            Some(done) => done
+                .iter()
+                .map(|(name, sha)| {
+                    read(sha).map(|b| (name.clone(), b)).ok_or_else(|| {
+                        job_failed(
+                            job,
+                            format!("its output {name} ({sha}) isn't in the evidence store"),
+                        )
+                    })
+                })
+                .collect::<Result<BTreeMap<_, _>, Value>>()?,
+            None => ran(job, &made).map_err(|why| job_failed(job, why))?,
+        };
         let mut kept = Map::new();
         for (name, bytes) in outputs {
             let sha = crate::evidence::put(evidence, &bytes)
@@ -362,18 +378,33 @@ pub(super) fn run(
             json!({"kind": job.kind, "tool": job.tool, "outputs": kept}),
         );
     }
-    let mesh = of_kind(ask, "simplify")
-        .or_else(|| of_kind(ask, "bake"))
-        .and_then(|j| j.inputs.get("mesh"));
-    let asset = mesh.map(|m| root_asset(ask, m));
-    let sha = asset.and_then(|a| doc.pointer(&format!("/assets/{a}/sha256")));
+    let meshes: BTreeMap<String, &Vec<u8>> = ask
+        .jobs
+        .iter()
+        .filter_map(|j| j.inputs.get("mesh"))
+        .chain(made.keys().filter(|k| k.ends_with(".mesh")))
+        .filter_map(|k| made.get(k))
+        .map(|b| (super::sha(b), b))
+        .collect();
     let items: Vec<String> = doc["items"]
         .as_object()
         .into_iter()
         .flatten()
-        .filter(|(_, item)| sha.is_some() && item.pointer("/params/sha256") == sha)
+        .filter(|(_, item)| {
+            item.pointer("/params/sha256")
+                .and_then(Value::as_str)
+                .is_some_and(|s| meshes.contains_key(s))
+        })
         .map(|(id, _)| id.clone())
         .collect();
+    let lod0 = of_kind(ask, "simplify")
+        .or_else(|| of_kind(ask, "bake"))
+        .and_then(|j| made.get(j.inputs.get("mesh")?))
+        .or_else(|| {
+            let sha = doc["items"][items.first()?]["params"]["sha256"].as_str()?;
+            meshes.get(sha).copied()
+        })
+        .cloned();
     let material = items
         .first()
         .map(|i| {
@@ -386,6 +417,7 @@ pub(super) fn run(
     Ok(Chain {
         made,
         items,
+        lod0,
         material,
         receipt,
     })
@@ -579,10 +611,9 @@ impl Chain {
                     engine.name
                 )
             })?;
-            if png_size(png) != Some([t.size, t.size]) {
+            if let Some(size) = t.size.filter(|s| png_size(png) != Some([*s, *s])) {
                 return Err(format!(
-                    "the {map} map isn't a {0}x{0} PNG, as gltf.textures.size says",
-                    t.size
+                    "the {map} map isn't a {size}x{size} PNG, as gltf.textures.size says"
                 ));
             }
             g.views.push(View {
@@ -663,16 +694,16 @@ impl Chain {
                 "gltf.lods.from jobs reads a simplify job's levels, and gltf.jobs has none".into(),
             );
         }
-        let lod0 = simplify
-            .or_else(|| of_kind(ask, "bake"))
-            .and_then(|j| self.made.get(j.inputs.get("mesh")?))
+        let lod0 = self
+            .lod0
+            .as_deref()
             .ok_or("the chain names no mesh to dress: a simplify or bake job reads one")?;
         let levels = match (
             simplify.and_then(|j| self.output(j, "lods")),
             engine.word("lods"),
         ) {
             (_, Some("lod0_only")) | (None, _) => 0,
-            (Some(_), _) => ask.levels.len().saturating_sub(1),
+            (Some(_), _) => ask.levels.len(),
         };
         let count = |g: &Gltf| {
             g.json
@@ -706,11 +737,12 @@ impl Chain {
             }
             if let Some((k, (t, cap))) = counts
                 .iter()
+                .skip(1)
                 .zip(&ask.levels)
                 .enumerate()
                 .find(|(_, (t, cap))| **t as u64 > **cap)
             {
-                return Err(format!("level {k} of the chain holds {t} triangles, past gltf.lods.levels[{k}].triangles {cap}"));
+                return Err(format!("level {} of the chain holds {t} triangles, past gltf.lods.levels[{k}].triangles {cap}", k + 1));
             }
             if levels > 0 {
                 profile::levels_beside(&mut g, n, &name, &meshes);
@@ -839,6 +871,7 @@ mod tests {
         let chain = Chain {
             made,
             items: Vec::new(),
+            lod0: None,
             material: "wood".into(),
             receipt: Map::new(),
         };

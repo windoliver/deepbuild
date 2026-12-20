@@ -7,7 +7,6 @@ use super::write::Gltf;
 
 pub(super) const REGISTRY: &str = "profile.engine@1";
 const INSTANCING: &str = "EXT_mesh_gpu_instancing";
-const ASSUMED: [(&str, &str); 3] = [("up", "+Y"), ("front", "+Z"), ("units", "m")];
 
 pub(super) struct Engine {
     pub name: String,
@@ -52,26 +51,6 @@ impl Engine {
             _ => None,
         }
     }
-
-    pub fn axes(&self) -> Value {
-        let mut out = Map::new();
-        let mut assumed = Map::new();
-        for (k, fallback) in ASSUMED {
-            match self.word(k) {
-                Some(w) => {
-                    out.insert(k.into(), json!(w));
-                }
-                None => {
-                    out.insert(k.into(), json!("not stated"));
-                    assumed.insert(k.into(), json!(fallback));
-                }
-            }
-        }
-        if !assumed.is_empty() {
-            out.insert("assumed".into(), Value::Object(assumed));
-        }
-        Value::Object(out)
-    }
 }
 
 pub(super) fn engine(sealed: &deep_canvas::registry::Sealed, name: &str) -> Option<Engine> {
@@ -95,16 +74,27 @@ fn floats(g: &Gltf, accessor: usize) -> Vec<f64> {
 }
 
 fn flatten_instances(g: &mut Gltf) -> Vec<String> {
-    let count = g.json.get("nodes").and_then(Value::as_array).map_or(0, Vec::len);
+    let count = g
+        .json
+        .get("nodes")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
     let mut flattened = Vec::new();
     for n in 0..count {
         let attrs = g.json["nodes"][n]["extensions"][INSTANCING]["attributes"].clone();
         if attrs.is_null() {
             continue;
         }
-        let read = |k: &str| attrs[k].as_u64().map(|a| floats(g, a as usize)).unwrap_or_default();
+        let read = |k: &str| {
+            attrs[k]
+                .as_u64()
+                .map(|a| floats(g, a as usize))
+                .unwrap_or_default()
+        };
         let (t, r, s) = (read("TRANSLATION"), read("ROTATION"), read("SCALE"));
-        let node = g.json["nodes"][n].as_object_mut().expect("a node is an object");
+        let node = g.json["nodes"][n]
+            .as_object_mut()
+            .expect("a node is an object");
         let mesh = node.remove("mesh");
         if let Some(e) = node.get_mut("extensions").and_then(Value::as_object_mut) {
             e.remove(INSTANCING);
@@ -112,7 +102,11 @@ fn flatten_instances(g: &mut Gltf) -> Vec<String> {
                 node.remove("extensions");
             }
         }
-        let name = node.get("name").and_then(Value::as_str).unwrap_or("instance").to_string();
+        let name = node
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("instance")
+            .to_string();
         let copies = t.len() / 3;
         let mut kids = Vec::new();
         for k in 0..copies {
@@ -128,7 +122,9 @@ fn flatten_instances(g: &mut Gltf) -> Vec<String> {
             nodes.push(child);
             kids.push(json!(nodes.len() - 1));
         }
-        let node = g.json["nodes"][n].as_object_mut().expect("a node is an object");
+        let node = g.json["nodes"][n]
+            .as_object_mut()
+            .expect("a node is an object");
         node.entry("children")
             .or_insert_with(|| json!([]))
             .as_array_mut()
@@ -206,7 +202,13 @@ pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
         gltf.json["nodes"][*n]["name"] = json!(name);
     }
     if engine.word("clips") == Some("loop_suffix") {
-        for a in gltf.json.get_mut("animations").and_then(Value::as_array_mut).into_iter().flatten() {
+        for a in gltf
+            .json
+            .get_mut("animations")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
             let name = a["name"].as_str().unwrap_or_default().to_string();
             if asks.looping.contains(&name) {
                 a["name"] = json!(format!("{name}-loop"));
@@ -324,14 +326,6 @@ pub(super) fn push_indices(g: &mut Gltf, indices: Vec<u32>, mesh: usize) -> usiz
     accessor
 }
 
-fn parent_of(json: &Map<String, Value>, node: usize) -> Option<usize> {
-    json.get("nodes")?.as_array()?.iter().position(|n| {
-        n["children"]
-            .as_array()
-            .is_some_and(|c| c.iter().any(|k| k.as_u64() == Some(node as u64)))
-    })
-}
-
 pub(super) fn band_ratios(doc: &Value, item: &str) -> Vec<f64> {
     let mut bands: Vec<(f64, f64)> = doc
         .pointer(&format!("/items/{item}/lod/bands"))
@@ -339,13 +333,21 @@ pub(super) fn band_ratios(doc: &Value, item: &str) -> Vec<f64> {
         .into_iter()
         .flatten()
         .filter(|b| b["show"] == "proxy")
-        .filter_map(|b| Some((b["below_px"].as_f64()?, b.pointer("/params/ratio")?.as_f64()?)))
+        .filter_map(|b| {
+            Some((
+                b["below_px"].as_f64()?,
+                b.pointer("/params/ratio")?.as_f64()?,
+            ))
+        })
         .collect();
     bands.sort_by(|a, b| b.0.total_cmp(&a.0));
     bands.into_iter().map(|(_, r)| r).collect()
 }
 
-pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f64>)>) -> Map<String, Value> {
+pub(super) fn lod_objects(
+    g: &mut Gltf,
+    wanted: &BTreeMap<String, (usize, Vec<f64>)>,
+) -> Map<String, Value> {
     let mut rows = Map::new();
     for (item, (n, ratios)) in wanted {
         let n = *n;
@@ -354,7 +356,10 @@ pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f6
             continue;
         };
         let name = node["name"].as_str().unwrap_or(item).to_string();
-        let prims = g.json["meshes"][mesh]["primitives"].as_array().cloned().unwrap_or_default();
+        let prims = g.json["meshes"][mesh]["primitives"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         let full: usize = prims
             .iter()
             .filter_map(|p| p["indices"].as_u64())
@@ -367,7 +372,9 @@ pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f6
             let mut out = g.json["meshes"][mesh].clone();
             let mut triangles = 0;
             for (i, p) in prims.iter().enumerate() {
-                let (Some(ia), Some(pa)) = (p["indices"].as_u64(), p["attributes"]["POSITION"].as_u64()) else {
+                let (Some(ia), Some(pa)) =
+                    (p["indices"].as_u64(), p["attributes"]["POSITION"].as_u64())
+                else {
                     continue;
                 };
                 let indices = indices_of(g, ia as usize);
@@ -377,7 +384,10 @@ pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f6
                 out["primitives"][i]["indices"] = json!(push_indices(g, fewer, at));
             }
             out["name"] = json!(format!("{name}_LOD{}", k + 1));
-            g.json["meshes"].as_array_mut().expect("meshes is an array").push(out);
+            g.json["meshes"]
+                .as_array_mut()
+                .expect("meshes is an array")
+                .push(out);
             meshes.push(at);
             counts.push(triangles);
         }
@@ -388,28 +398,24 @@ pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f6
 }
 
 pub(super) fn levels_beside(g: &mut Gltf, n: usize, name: &str, meshes: &[usize]) {
-    let node = g.json["nodes"][n].clone();
-    let parent = parent_of(&g.json, n);
-    for (k, mesh) in meshes.iter().enumerate() {
-        let mut sibling = node.clone();
-        if let Some(o) = sibling.as_object_mut() {
-            o.remove("children");
-            o.remove("extensions");
-        }
-        sibling["name"] = json!(format!("{name}_LOD{}", k + 1));
-        sibling["mesh"] = json!(mesh);
-        let nodes = g.json["nodes"].as_array_mut().expect("nodes is an array");
-        nodes.push(sibling);
-        let at = nodes.len() - 1;
-        match parent {
-            Some(p) => g.json["nodes"][p]["children"]
-                .as_array_mut()
-                .expect("children is an array")
-                .push(json!(at)),
-            None => physics::scene_roots(&mut g.json).push(json!(at)),
-        }
+    let node = g.json["nodes"][n]
+        .as_object_mut()
+        .expect("a node is an object");
+    let drawn: Map<String, Value> = ["mesh", "skin", "weights"]
+        .into_iter()
+        .filter_map(|k| Some((k.to_string(), node.remove(k)?)))
+        .collect();
+    let Some(first) = drawn.get("mesh").cloned() else {
+        return;
+    };
+    let levels = std::iter::once(first).chain(meshes.iter().map(|m| json!(m)));
+    for (k, mesh) in levels.enumerate() {
+        let mut level = drawn.clone();
+        level.insert("name".into(), json!(format!("{name}_LOD{k}")));
+        level.insert("mesh".into(), mesh);
+        let at = physics::push_node(&mut g.json, Value::Object(level));
+        physics::child_of(&mut g.json, n, at);
     }
-    g.json["nodes"][n]["name"] = json!(format!("{name}_LOD0"));
 }
 
 fn capped(g: &mut Gltf, cap: usize) {
@@ -520,6 +526,36 @@ mod tests {
         assert!(
             (1..=10).contains(&triangles),
             "the capped mesh holds {triangles} triangles"
+        );
+    }
+
+    #[test]
+    fn levels_of_detail_hang_under_the_item_node_and_each_draws_a_mesh() {
+        let mut g = grid(6);
+        g.json["nodes"][0]["name"] = json!("chest");
+        let wanted = BTreeMap::from([("chest".to_string(), (0, vec![0.5, 0.25]))]);
+        lod_objects(&mut g, &wanted);
+        let nodes = g.json["nodes"].as_array().cloned().unwrap_or_default();
+        let under: Vec<(String, bool)> = nodes[0]["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let n = &nodes[c.as_u64()? as usize];
+                Some((n["name"].as_str()?.to_string(), n["mesh"].is_u64()))
+            })
+            .collect();
+        assert_eq!(
+            (nodes[0]["name"].as_str(), nodes[0].get("mesh"), under),
+            (
+                Some("chest"),
+                None,
+                vec![
+                    ("chest_LOD0".to_string(), true),
+                    ("chest_LOD1".to_string(), true),
+                    ("chest_LOD2".to_string(), true)
+                ]
+            )
         );
     }
 }

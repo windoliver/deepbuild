@@ -47,7 +47,10 @@ fn qmul(a: Q, b: Q) -> Q {
 }
 
 fn turned(q: Q, p: [f64; 3]) -> [f64; 3] {
-    let r = qmul(qmul(q, [p[0], p[1], p[2], 0.0]), [-q[0], -q[1], -q[2], q[3]]);
+    let r = qmul(
+        qmul(q, [p[0], p[1], p[2], 0.0]),
+        [-q[0], -q[1], -q[2], q[3]],
+    );
     [r[0], r[1], r[2]]
 }
 
@@ -91,15 +94,13 @@ pub(super) fn shape_json(shape: &Shape, rule: Rule) -> Option<Value> {
         Shape::Capsule {
             half_height,
             radius,
-        } => Some(
-            json!({"type": "capsule", "capsule": round(*radius, 2.0 * half_height, true)}),
-        ),
+        } => Some(json!({"type": "capsule", "capsule": round(*radius, 2.0 * half_height, true)})),
         Shape::Cylinder {
             half_height,
             radius,
-        } => Some(
-            json!({"type": "cylinder", "cylinder": round(*radius, 2.0 * half_height, false)}),
-        ),
+        } => {
+            Some(json!({"type": "cylinder", "cylinder": round(*radius, 2.0 * half_height, false)}))
+        }
         _ => None,
     }
 }
@@ -227,7 +228,7 @@ pub(super) fn read(form: &Value, from: &str, rule: Rule) -> Physics {
     out
 }
 
-fn push_node(json: &mut Map<String, Value>, node: Value) -> usize {
+pub(super) fn push_node(json: &mut Map<String, Value>, node: Value) -> usize {
     let nodes = json
         .entry("nodes")
         .or_insert_with(|| json!([]))
@@ -237,7 +238,7 @@ fn push_node(json: &mut Map<String, Value>, node: Value) -> usize {
     nodes.len() - 1
 }
 
-fn child_of(json: &mut Map<String, Value>, parent: usize, child: usize) {
+pub(super) fn child_of(json: &mut Map<String, Value>, parent: usize, child: usize) {
     if let Some(p) = json["nodes"].get_mut(parent) {
         let kids = p
             .as_object_mut()
@@ -290,16 +291,19 @@ pub(super) fn write(
         .insert(SHAPE.into(), json!({"shapes": physics.shapes}));
     for body in &physics.bodies {
         let at = body.item.as_ref().and_then(|i| node_of.get(i)).copied();
-        let rendered = at.and_then(|n| json["nodes"][n].get("mesh").cloned());
-        let node = match at {
+        let (node, holder) = match at {
             Some(n) => {
-                let named = json["nodes"][n]["name"].as_str().unwrap_or(&body.id).to_string();
-                let mesh = json["nodes"][n].as_object_mut().and_then(|o| o.remove("mesh"));
-                if let Some(mesh) = mesh {
-                    let holder = push_node(json, json!({"name": format!("{named}_mesh"), "mesh": mesh}));
-                    child_of(json, n, holder);
-                }
-                n
+                let named = json["nodes"][n]["name"]
+                    .as_str()
+                    .unwrap_or(&body.id)
+                    .to_string();
+                let mesh = json["nodes"][n]
+                    .as_object_mut()
+                    .and_then(|o| o.remove("mesh"));
+                let holder = mesh.map(|mesh| {
+                    push_node(json, json!({"name": format!("{named}_mesh"), "mesh": mesh}))
+                });
+                (n, holder)
             }
             None => {
                 let n = push_node(
@@ -307,12 +311,14 @@ pub(super) fn write(
                     json!({"name": body.id, "translation": body.pos, "rotation": body.rot}),
                 );
                 scene_roots(json).push(json!(n));
-                n
+                (n, None)
             }
         };
         let mut own = json!({"motion": body.motion});
         let alone = match body.colliders.as_slice() {
-            [c] if !material_on_collider && c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0] => Some(c),
+            [c] if !material_on_collider && c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0] => {
+                Some(c)
+            }
             _ => None,
         };
         if let Some(c) = alone {
@@ -323,16 +329,24 @@ pub(super) fn write(
             .expect("a node is an object")
             .entry("extensions")
             .or_insert_with(|| json!({}))[BODY] = own;
-        let children: &[Collider] = if alone.is_some() { &[] } else { &body.colliders };
+        let children: &[Collider] = if alone.is_some() {
+            &[]
+        } else {
+            &body.colliders
+        };
+        let mut drawn_under = node;
         for (k, c) in children.iter().enumerate() {
             let role = if c.trigger { "trigger" } else { "collider" };
-            let mut collider = json!({"name": format!("{}_{role}{k}", body.id), "translation": c.pos, "rotation": c.rot,
+            let collider = json!({"name": format!("{}_{role}{k}", body.id), "translation": c.pos, "rotation": c.rot,
                        "extensions": {BODY: {role: {"shape": c.shape}}}});
-            if let (true, Some(mesh)) = (material_on_collider, &rendered) {
-                collider["mesh"] = mesh.clone();
-            }
             let child = push_node(json, collider);
             child_of(json, node, child);
+            if material_on_collider && k == 0 {
+                drawn_under = child;
+            }
+        }
+        if let Some(h) = holder {
+            child_of(json, drawn_under, h);
         }
     }
 }
@@ -354,13 +368,11 @@ pub(super) fn extras(
                 n
             }
         };
+        json["nodes"][node]["extras"]["collision"] = json!({"body": body.motion["type"]});
+        let alone = body.colliders.len() == 1;
         for (k, c) in body.colliders.iter().enumerate() {
-            let mut held = json!({"body": body.motion["type"], "shape": physics.shapes[c.shape]});
-            if c.trigger {
-                held["trigger"] = json!(true);
-            }
-            let at = match (k, c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0]) {
-                (0, true) => node,
+            let at = match alone && c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0] {
+                true => node,
                 _ => {
                     let child = push_node(
                         json,
@@ -370,7 +382,10 @@ pub(super) fn extras(
                     child
                 }
             };
-            json["nodes"][at]["extras"]["collision"] = held;
+            json["nodes"][at]["extras"]["collision"]["shape"] = physics.shapes[c.shape].clone();
+            if c.trigger {
+                json["nodes"][at]["extras"]["collision"]["trigger"] = json!(true);
+            }
         }
     }
 }
@@ -378,6 +393,48 @@ pub(super) fn extras(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_body_of_two_colliders_held_in_extras_is_one_body_with_two_shapes() {
+        let at = |x: f64| Collider {
+            shape: 0,
+            pos: [x, 0.0, 0.0],
+            rot: [0.0, 0.0, 0.0, 1.0],
+            trigger: false,
+        };
+        let physics = Physics {
+            shapes: vec![json!({"type": "box", "box": {"size": [1.0, 1.0, 1.0]}})],
+            bodies: vec![BodyOut {
+                id: "crate_body".into(),
+                item: Some("crate".into()),
+                motion: json!({"type": "dynamic"}),
+                pos: [0.0; 3],
+                rot: [0.0, 0.0, 0.0, 1.0],
+                colliders: vec![at(0.0), at(1.0)],
+            }],
+            unwritten: Vec::new(),
+        };
+        let mut json = json!({"scenes": [{"nodes": [0]}], "nodes": [{"name": "crate"}]})
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        extras(
+            &mut json,
+            &physics,
+            &BTreeMap::from([("crate".to_string(), 0)]),
+        );
+        let held: Vec<Value> = json["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| n["extras"]["collision"].clone())
+            .collect();
+        let count = |k: &str| held.iter().filter(|h| h.get(k).is_some()).count();
+        assert_eq!(
+            (count("body"), count("shape"), held[0]["body"].as_str()),
+            (1, 2, Some("dynamic"))
+        );
+    }
 
     #[test]
     fn a_capsule_takes_its_full_height_and_radius_only_where_the_rule_says() {
@@ -394,7 +451,10 @@ mod tests {
             full_height: true,
         };
         let c = |r| shape_json(&capsule, r).expect("a capsule writes")["capsule"].clone();
-        assert_eq!(c(spec), json!({"radiusBottom": 0.3, "radiusTop": 0.3, "height": 1.2}));
+        assert_eq!(
+            c(spec),
+            json!({"radiusBottom": 0.3, "radiusTop": 0.3, "height": 1.2})
+        );
         let f = c(full);
         assert_eq!(f["radius"], json!(0.3));
         assert!((f["height"].as_f64().unwrap_or(0.0) - 1.8).abs() < 1e-12);
@@ -405,7 +465,13 @@ mod tests {
         let y = shape_json(&cylinder, full).expect("a cylinder writes");
         assert_eq!(y["cylinder"]["height"], json!(1.2));
         assert_eq!(y["cylinder"]["radius"], json!(0.3));
-        let b = shape_json(&Shape::Box { half: [0.5, 1.0, 0.25] }, spec).expect("a box writes");
+        let b = shape_json(
+            &Shape::Box {
+                half: [0.5, 1.0, 0.25],
+            },
+            spec,
+        )
+        .expect("a box writes");
         assert_eq!(b["box"]["size"], json!([1.0, 2.0, 0.5]));
     }
 }
