@@ -26,7 +26,7 @@ const STEPS = 200;
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'deep-spike-5870-'));
 const at = (name) => join(dir, name);
-const rounded = (x) => (x === null || x === undefined ? null : Math.round(x * 100) / 100);
+const rounded = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 100) / 100);
 
 function certificate() {
   writeFileSync(at('ca.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = deep spike 5870 throwaway authority\n[ca]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n');
@@ -69,38 +69,48 @@ function driver(bin, port) {
   return { child, ask };
 }
 
+// A process holds at most 8,192 threads on macOS, and the driver plays a copy a thread.
+const COPIES_A_DRIVER = 4_096;
 let relay;
-let load;
+const loads = [];
 try {
   certificate();
   const relayBin = flag('--relay') ?? join(root, 'target', 'release', 'deep-relay');
   const loadBin = flag('--load') ?? join(root, 'target', 'release', 'deep-relay-load');
   relay = await startRelay(relayBin, ['--connections', String(copies + 64), '--frame-bytes', String(1 << 20), ...(kind === 'merged' ? ['--merge'] : [])]);
   const machine = `${spawnSync('sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).stdout?.trim() || process.platform}, ${cpus()[0].model}`;
-  const memory = () => startReading(relay.child.pid).stop().processes[0];
-  load = driver(loadBin, relay.port);
+  const memory = () => startReading(relay.child.pid).stop().processes?.[0];
   const before = memory();
   const t0 = Date.now();
-  await load.ask(`lockseat ${copies}`);
+  for (let left = copies; left > 0; left -= COPIES_A_DRIVER) {
+    const load = driver(loadBin, relay.port);
+    loads.push(load);
+    await load.ask(`lockseat ${copies} ${Math.min(left, COPIES_A_DRIVER)}`);
+  }
   const seatedMs = Date.now() - t0;
   const span = startReading(relay.child.pid);
-  const played = await load.ask(`lockstep ${STEPS} ${ENTRY_BYTES}`);
+  const start = Date.now() + 3_000;
+  const plays = await Promise.all(loads.map((load) => load.ask(`lockstep ${STEPS} ${ENTRY_BYTES} ${start}`)));
   const { cpuMs } = span.stop().total;
   const after = memory();
-  const c0 = played.copy0 ?? {};
+  const c0 = plays[0].copy0 ?? {};
+  const sum = (name) => plays.reduce((n, play) => n + (play[name] ?? 0), 0);
   process.stdout.write(`${JSON.stringify({
     issue: '#5870 spike', pass: kind, copies, hz: 20, steps: STEPS, entry_bytes: ENTRY_BYTES,
-    copy_bytes_per_s: rounded(c0.bytes_per_s), copy_bytes_per_s_median: rounded(played.bytes_per_s_median),
+    copy_bytes_per_s: rounded(c0.bytes_per_s), copy_bytes_per_step: c0.steps_run ? rounded(c0.bytes / c0.steps_run) : null,
+    copy_bytes_per_s_median: rounded(plays[0].bytes_per_s_median),
     copy_frames: c0.frames, copy_steps_run: c0.steps_run, copy_steps_per_s: rounded(c0.steps_per_s), seconds: rounded(c0.seconds),
     step_ms_p50: rounded(c0.confirm_ms_p50), step_ms_p99: rounded(c0.confirm_ms_p99),
     relay_cpu_ms: rounded(cpuMs), relay_cpu_share: cpuMs === null || !c0.seconds ? null : rounded(cpuMs / (c0.seconds * 1000)),
+    relay_cpu_ms_per_step: cpuMs === null || !c0.steps_run ? null : rounded(cpuMs / c0.steps_run),
     relay_footprint_mib: rounded(after?.footprintBytes / 2 ** 20), relay_peak_mib: rounded(after?.peakFootprintBytes / 2 ** 20),
     relay_idle_mib: rounded(before?.footprintBytes / 2 ** 20), seated_ms: seatedMs,
-    least_steps_run: played.least_steps_run, threads: played.threads, faults: played.faults, fault: played.fault ?? null,
+    least_steps_run: Math.min(...plays.map((play) => play.least_steps_run ?? 0)), drivers: loads.length, threads: sum('threads'),
+    faults: sum('faults'), fault: plays.find((play) => play.fault)?.fault ?? null,
     profile: relay.profile, machine, load: rounded(loadavg()[0]),
   })}\n`);
 } finally {
-  load?.child.kill('SIGTERM');
+  for (const load of loads) load.child.kill('SIGTERM');
   relay?.child.kill('SIGTERM');
   rmSync(dir, { recursive: true, force: true });
 }

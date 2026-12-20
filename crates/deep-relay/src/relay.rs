@@ -935,7 +935,7 @@ fn control(
 }
 
 /// A frame goes to the sender's match's other copies alone; on relay@1, only if it names its seat.
-fn forward(state: &mut State, game: MatchId, from: SeatNo, frame: &Rc<Vec<SeatNo>>, two: bool) {
+fn forward(state: &mut State, game: MatchId, from: SeatNo, frame: &Rc<Vec<u8>>, two: bool) {
     let seat_checked = state.planted != Some(Planted::SkipsSeatCheck);
     let seat = u16::from_le_bytes([
         frame.get(16).copied().unwrap_or(0),

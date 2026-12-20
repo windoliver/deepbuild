@@ -266,23 +266,34 @@ impl Load {
             }
             "play" => Ok(self.play(count as u32)),
             "close" => Ok(self.close()),
-            "lockseat" => self.lockseat(count),
+            "lockseat" => {
+                let n = counts(line)?;
+                self.lockseat(n[0], *n.get(1).unwrap_or(&n[0]))
+            }
             "lockstep" => {
-                let (steps, entry) = count_pair(line)?;
-                Ok(self.lockstep(steps, entry))
+                let n = counts(line)?;
+                match n[..] {
+                    [steps, entry, start_ms] => {
+                        Ok(self.lockstep(steps as u32, entry, start_ms as u64))
+                    }
+                    _ => Err(format!("no steps, entry bytes and start in {line}")),
+                }
             }
             _ => Err(format!("no load command {line}")),
         }
     }
 }
 
-/// #5870 spike: `lockstep <steps> <entry bytes>` takes two counts.
-fn count_pair(line: &str) -> Result<(u32, usize), String> {
-    let mut words = line.split(' ').skip(1).map(str::parse::<usize>);
-    match (words.next(), words.next()) {
-        (Some(Ok(steps)), Some(Ok(entry))) => Ok((steps as u32, entry)),
-        _ => Err(format!("no steps and entry bytes in {line}")),
+/// #5870 spike: the counts after a command's name.
+fn counts(line: &str) -> Result<Vec<usize>, String> {
+    let words = line.split(' ').skip(1).map(str::parse::<usize>);
+    let counts: Vec<usize> = words
+        .collect::<Result<_, _>>()
+        .map_err(|_| format!("no counts in {line}"))?;
+    if counts.is_empty() {
+        return Err(format!("no counts in {line}"));
     }
+    Ok(counts)
 }
 
 /// #5870 spike: lockstep at 20 match steps a second, one match of every seat.
@@ -290,7 +301,7 @@ const LOCK_HZ: u32 = 20;
 /// A pass ends here, whatever step its copies reached.
 const LOCK_CAP: Duration = Duration::from_secs(120);
 /// The spike's driver threads' stacks: 8,192 of them at the default 8 MiB would reserve 64 GiB.
-const LOCK_STACK: usize = 256 << 10;
+const LOCK_STACK: usize = 1 << 20;
 
 /// One copy in a lockstep match: what it holds of each step, and what it received.
 struct Lock {
@@ -458,12 +469,14 @@ impl Lock {
 }
 
 impl Load {
-    fn lockseat(&mut self, players: usize) -> Result<Value, String> {
+    /// Seats `mine` copies in the one match of `players`: several drivers fill one match, since a
+    /// process holds at most 8,192 threads.
+    fn lockseat(&mut self, players: usize, mine: usize) -> Result<Value, String> {
         let game = self.game();
         let (relay, ca) = (&self.relay, &self.ca);
-        let each = players.div_ceil(JOINING_AT_ONCE).max(1);
+        let each = mine.div_ceil(JOINING_AT_ONCE).max(1);
         let locked = std::thread::scope(|s| {
-            let joins: Vec<_> = (0..players)
+            let joins: Vec<_> = (0..mine)
                 .collect::<Vec<_>>()
                 .chunks(each)
                 .map(|some| {
@@ -475,7 +488,7 @@ impl Load {
                     })
                 })
                 .collect();
-            let mut locked = Vec::with_capacity(players);
+            let mut locked = Vec::with_capacity(mine);
             for join in joins {
                 locked.extend(
                     join.join()
@@ -488,9 +501,11 @@ impl Load {
         Ok(json!({"locked": self.locked.len()}))
     }
 
-    fn lockstep(&mut self, steps: u32, entry: usize) -> Value {
-        // Let the start reach every copy before the first step.
-        let from = Instant::now() + Duration::from_secs(2);
+    /// Every driver of the match starts at the same wall-clock time, `start_ms` since 1970.
+    fn lockstep(&mut self, steps: u32, entry: usize, start_ms: u64) -> Value {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now_ms = now.map(|d| d.as_millis() as u64).unwrap_or(start_ms);
+        let from = Instant::now() + Duration::from_millis(start_ms.saturating_sub(now_ms));
         let runs: Vec<LockRun> = std::thread::scope(|s| {
             let plays: Vec<_> = self
                 .locked
@@ -505,7 +520,7 @@ impl Load {
         });
         let started = runs.len();
         let faults: Vec<&String> = runs.iter().filter_map(|r| r.fault.as_ref()).collect();
-        let first = runs.iter().find(|r| r.player == 0);
+        let first = runs.iter().min_by_key(|r| r.player);
         let per_s = |r: &LockRun| r.bytes as f64 / r.seconds.max(1e-9);
         let mut bytes_per_s: Vec<f64> = runs.iter().map(per_s).collect();
         bytes_per_s.sort_by(f64::total_cmp);
