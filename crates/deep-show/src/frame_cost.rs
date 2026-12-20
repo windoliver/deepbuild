@@ -85,7 +85,7 @@ struct Board {
 }
 
 enum Posed {
-    Scene(crate::scene3d::Frame3d),
+    Scene(Box<crate::scene3d::Frame3d>),
     Board(Map<String, Value>),
 }
 
@@ -323,7 +323,7 @@ impl Hub<'_> {
             .evaluate3d(&posed, at, size)
             .map_err(|u| format!("the frame at {at} wasn't evaluated: {} {}", u.code, u.path))?;
         cpu.insert(("module", "scene3d".into()), ms_since(began));
-        Ok(Posed::Scene(frame))
+        Ok(Posed::Scene(Box::new(frame)))
     }
 
     fn gpu_passes(
