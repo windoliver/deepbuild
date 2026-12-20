@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:e13cf76704fb3205a5a80d5587db94be7ad491e96d4aaabed4bbe9ee08bb2608",
+  "digest": "d1:95fae6efa62612d6dd7a388f49a7d8dd5e04baba4de98b2dac5817a339ede6da",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -72,7 +72,7 @@
     },
     {
       "kind": "import",
-      "tool": "geo-import@1.0.0"
+      "tool": "geo-import@1.1.0"
     },
     {
       "kind": "import",
