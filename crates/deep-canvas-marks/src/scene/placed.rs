@@ -311,6 +311,13 @@ pub(super) fn placed(
         {
             return Ok(None)
         }
+        "marks@1" if data::geo::grid::is_grid(item) => {
+            let wrong = match ctx.planted {
+                Planted::Geo(wrong) => Some(wrong),
+                _ => None,
+            };
+            data::geo::grid::marks((id.as_str(), item, ctx.items), ctx.palette, pos, wrong)?
+        }
         "marks@1" if data::geo::furniture::is_furniture(item) => {
             let frame = data::geo::furniture::frame(item, ctx.size);
             let wrong = match ctx.planted {

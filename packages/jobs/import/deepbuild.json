@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:e13cf76704fb3205a5a80d5587db94be7ad491e96d4aaabed4bbe9ee08bb2608",
+  "digest": "d1:cfbb2f55eb0838aebfeaaf255e2c7acd47f04873b2015222d4297a85d6bc1f91",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -77,6 +77,10 @@
     {
       "kind": "import",
       "tool": "geotiff-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geogrid-import@1.0.0"
     }
   ],
   "requires": {

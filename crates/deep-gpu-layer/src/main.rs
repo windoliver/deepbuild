@@ -1162,6 +1162,7 @@ impl Planted {
                         .chain(deep_scene3d_render::air::PLANTED)
                         .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::inset::LIT_DRAPE])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
                         .chain(deep_scene3d_render::data_volume::PLANTED)
@@ -1363,6 +1364,16 @@ fn main() {
                 _ => bad_input(),
             },
             _ => bad_input(),
+        }
+    }
+    if planted.is_none() {
+        let grid_plant = std::env::var("DEEP_1371_PLANT").ok();
+        if let Some(p) = grid_plant
+            .as_deref()
+            .filter(|n| *n == deep_canvas_scene3d::inset::LIT_DRAPE)
+        {
+            planted = Planted::parse(p);
+            planted_name = grid_plant;
         }
     }
     let Ok(vello) = marks2d::Gate::read(&spike, planted == Some(Planted::IgnoresSpike)) else {

@@ -41,6 +41,7 @@ struct Timing {
 
 /// The core's honest-numbers check kind (canvas primitives: Honest numbers, the check).
 const HONEST: &str = "honest_numbers";
+const HIDDEN_CLAMP: &str = "hidden_clamp";
 
 /// The core's determinism check kind (Check input).
 const DETERMINISM: &str = "document.determinism";
@@ -1327,6 +1328,20 @@ impl<'a> Hub<'a> {
         let mut doc = doc.clone();
         if let Err(r) = self.inline_tables(&mut doc) {
             return Err(json!({"code": r.code, "kind": HONEST, "ids": [], "path": r.path}));
+        }
+        if std::env::var("DEEP_1371_PLANT").as_deref() == Ok(HIDDEN_CLAMP) {
+            for item in doc["items"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|i| i.values_mut())
+            {
+                if let Some(clamp) = item
+                    .pointer_mut("/params/height/clamp")
+                    .and_then(Value::as_object_mut)
+                {
+                    clamp.remove("disclose");
+                }
+            }
         }
         let empty = serde_json::Map::new();
         let (mut numbers, issues) =

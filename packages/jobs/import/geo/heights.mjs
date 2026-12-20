@@ -90,7 +90,7 @@ const cells = (size, spacing) => {
 const TRANSFORMS = { 7: 'mercator', 8: 'lambert_conic', 11: 'albers', 17: 'equirectangular', 21: 'orthographic' };
 const UNITS = { 9001: 1, 9002: 0.3048, 9003: 1200 / 3937 };
 
-function projectionOfFile(keys) {
+export function projectionOfFile(keys) {
   const kind = TRANSFORMS[keys.get(3075)];
   if (!kind) return null;
   const first = (...ids) => ids.map((id) => keys.get(id)).find((v) => v !== undefined)?.[0];
