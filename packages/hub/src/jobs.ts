@@ -41,10 +41,6 @@ import { tableRecord } from './table-record.js';
 type Obj = Record<string, unknown>;
 type Host = Pick<ExtensionHost, 'jobs' | 'jobParams' | 'runJobTool' | 'jobHostReport' | 'jobSecretMissing' | 'runCheck'>;
 type HeldKind = ReturnType<ExtensionHost['jobs']>[number];
-/**
- * A kind's data by name, {sha256, value}: its own files, and each other kind's it names as the installed package of that
- * kind serves it (#6092); or why one isn't served.
- */
 export function servedData(held: HeldKind, kinds: readonly HeldKind[]): Record<string, { sha256: string; value: JsonValue }> | string {
   const data: Record<string, { sha256: string; value: JsonValue }> = {};
   for (const [name, d] of Object.entries(held.descriptor.data ?? {})) {

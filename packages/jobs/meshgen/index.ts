@@ -92,7 +92,7 @@ const GLB = { media: 'model/gltf-binary' };
 const PNG = { media: 'image/png' };
 const JSON_FILE = { media: 'application/json' };
 
-const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string | string[] }>; output_checks: string[]; checks_when?: Record<string, string>; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean }> = {
+const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string | string[] }>; output_checks: string[]; checks_when?: Record<string, string>; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean; data?: Record<string, { kind: string; name: string }> }> = {
   mesh: {
     params: object({ prompt: PROMPT, targets: TARGETS, candidates: { type: 'integer', minimum: 1, maximum: 1, default: 1 } }, ['prompt']),
     inputs: { image: { ...PNG, many: true } },
