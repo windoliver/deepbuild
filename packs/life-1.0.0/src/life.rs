@@ -2,7 +2,9 @@
 
 #[link(wasm_import_module = "lib:behave.claim")]
 extern "C" {
+    #[inline(always)]
     fn claim_init(s: u32, slots: u32, agents: u32) -> i32;
+    #[inline(always)]
     fn claim_step(s: u32, asks: u32, nasks: u32, alive: u32, out: u32) -> i32;
 }
 
@@ -104,6 +106,7 @@ struct Graph {
     v2: bool,
 }
 
+#[inline(always)]
 fn decimal(x: f32) -> f64 {
     let mut scale = 1.0;
     let mut k = 0;
@@ -118,6 +121,7 @@ fn decimal(x: f32) -> f64 {
     x as f64
 }
 
+#[inline(always)]
 fn graph(at: u32) -> Option<Graph> {
     if l32(at) != MAGIC_GRAPH || l32(at + 8) != 0 {
         return None;
@@ -139,6 +143,7 @@ fn graph(at: u32) -> Option<Graph> {
     })
 }
 
+#[inline(always)]
 fn centre(g: &Graph, i: u32) -> [f64; 3] {
     let at = g.nodes + g.node_size * i;
     [
@@ -194,6 +199,7 @@ fn align8(x: u32) -> u32 {
     (x + 7) & !7
 }
 
+#[inline(always)]
 fn layout(s: u32, t: u32, g: Graph, u: u32, rate: u32) -> St {
     let n = l32(t + 40);
     let temps = l32(t + 44);
@@ -270,6 +276,7 @@ fn layout(s: u32, t: u32, g: Graph, u: u32, rate: u32) -> St {
     }
 }
 
+#[inline(always)]
 fn state(s: u32) -> St {
     let t = l32(s + 32);
     let g = graph(l32(s + 36)).unwrap_or(Graph {
@@ -286,24 +293,31 @@ fn state(s: u32) -> St {
 }
 
 impl St {
+    #[inline(always)]
     fn unit(&self, u: u32) -> u32 {
         self.s + S_HEAD + S_UNIT * u
     }
+    #[inline(always)]
     fn need_row(&self, n: u32) -> u32 {
         self.t + T_HEAD + T_NEED * n
     }
+    #[inline(always)]
     fn temper(&self, m: u32) -> u32 {
         self.t + T_HEAD + T_NEED * self.n + T_TEMPER * m
     }
+    #[inline(always)]
     fn offer(&self, o: u32) -> u32 {
         self.t + T_HEAD + T_NEED * self.n + T_TEMPER * self.temps + T_OFFER * o
     }
+    #[inline(always)]
     fn block(&self, b: u32) -> u32 {
         self.t + T_HEAD + T_NEED * self.n + T_TEMPER * self.temps + T_OFFER * self.o + T_BLOCK * b
     }
+    #[inline(always)]
     fn hours(&self, k: i32) -> f64 {
         k as f64 / self.rate * 24.0 / self.length
     }
+    #[inline(always)]
     fn need_hours(&self, k: i32) -> f64 {
         if cfg!(life_drifts_by_steps) {
             k as f64 / 60.0 * 24.0 / self.length
@@ -311,10 +325,12 @@ impl St {
             self.hours(k)
         }
     }
+    #[inline(always)]
     fn hour(&self, k: i32) -> f64 {
         let x = self.start + self.hours(k);
         x - (x / 24.0).floor() * 24.0
     }
+    #[inline(always)]
     fn weight(&self, m: u32, n: u32) -> f64 {
         if cfg!(life_drops_weights) {
             1.0
@@ -322,6 +338,7 @@ impl St {
             lf(self.temper(m) + 8 * n)
         }
     }
+    #[inline(always)]
     fn offer_of_slot(&self, slot: u32) -> i32 {
         let mut o = 0;
         while o < self.o {
@@ -333,6 +350,7 @@ impl St {
         }
         NONE
     }
+    #[inline(always)]
     fn course(&self, held: i32, n: u32) -> f64 {
         let mut gain = 0.0;
         if held >= 0 {
@@ -347,9 +365,11 @@ impl St {
         }
         gain - lf(self.need_row(n))
     }
+    #[inline(always)]
     fn pair(&self, a: u32, b: u32) -> u32 {
         a * self.u + b
     }
+    #[inline(always)]
     fn affinity_at(&self, a: u32, b: u32, k: i32) -> f64 {
         let p = self.pair(a, b);
         let base = lf(self.aff_base + 8 * p);
@@ -368,6 +388,7 @@ impl St {
     }
 }
 
+#[inline(always)]
 fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb_352d);
@@ -376,6 +397,7 @@ fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x
 }
+#[inline(always)]
 fn mix(h: u32, v: u32) -> u32 {
     hash32(
         h ^ v
@@ -384,10 +406,12 @@ fn mix(h: u32, v: u32) -> u32 {
             .wrapping_add(h >> 2),
     )
 }
+#[inline(always)]
 fn slope(seed: u32, cell: i64) -> f64 {
     let h = mix(hash32(seed ^ 0x51ed_270b), cell as u32);
     2.0 * ((h >> 8) as f64 / (1u32 << 24) as f64) - 1.0
 }
+#[inline(always)]
 fn noise(x: f64, seed: u32) -> f64 {
     let c = x.floor();
     let f = x - c;
@@ -399,6 +423,7 @@ fn noise(x: f64, seed: u32) -> f64 {
     acc
 }
 
+#[inline(always)]
 fn push(heap: u32, size: u32, key: f64, node: u32) {
     let mut k = size;
     while k > 0 {
@@ -414,6 +439,7 @@ fn push(heap: u32, size: u32, key: f64, node: u32) {
     s32(heap + 16 * k + 8, node);
 }
 
+#[inline(always)]
 fn pop(heap: u32, size: u32) -> (f64, u32) {
     let top = (lf(heap), l32(heap + 8));
     let last = heap + 16 * (size - 1);
@@ -442,6 +468,7 @@ fn pop(heap: u32, size: u32) -> (f64, u32) {
     top
 }
 
+#[inline(always)]
 fn search(st: &St, u: u32) -> u32 {
     let g = &st.g;
     let row = st.costs + 8 * st.o * u;
@@ -508,6 +535,7 @@ fn search(st: &St, u: u32) -> u32 {
     pops
 }
 
+#[inline(always)]
 fn table_ok(t: u32) -> bool {
     if l32(t) != MAGIC_TABLE || l32(t + 4) != 1 {
         return false;
@@ -671,6 +699,7 @@ pub unsafe extern "C" fn life_init(s: u32, t: u32, g: u32, units: u32, rate: u32
     0
 }
 
+#[inline(always)]
 fn holds(from: f64, to: f64, h: f64) -> bool {
     if from <= to {
         from <= h && h < to
@@ -679,11 +708,13 @@ fn holds(from: f64, to: f64, h: f64) -> bool {
     }
 }
 
+#[inline(always)]
 fn allowed(st: &St, m: u32, o: u32) -> bool {
     let at = st.limited + 132 * m;
     l32(at) == 0 || l32(at + 4 + 4 * (o >> 5)) & (1 << (o & 31)) != 0
 }
 
+#[inline(always)]
 fn free(st: &St, u: u32, o: u32) -> bool {
     let first = l32(st.slot0 + 4 * o);
     let mut j = 0;
@@ -697,6 +728,7 @@ fn free(st: &St, u: u32, o: u32) -> bool {
     false
 }
 
+#[inline(always)]
 fn score(st: &St, u: u32, o: u32, low: bool, mood: f64) -> f64 {
     let me = st.unit(u);
     let m = l32(me + F_TEMPER);
@@ -729,11 +761,13 @@ fn score(st: &St, u: u32, o: u32, low: bool, mood: f64) -> f64 {
     sum
 }
 
+#[inline(always)]
 fn candidate(st: &St, u: u32, o: u32) -> bool {
     let m = l32(st.unit(u) + F_TEMPER);
     lf(st.costs + 8 * (st.o * u + o)) < f64::INFINITY && allowed(st, m, o) && free(st, u, o)
 }
 
+#[inline(always)]
 fn decide(st: &St, u: u32) -> i32 {
     let me = st.unit(u);
     let held = li(me + F_CHOICE);
