@@ -54,7 +54,8 @@ BLOCKED, never passes, when the runner or its `gltf-sample@5.3.0` is missing. `a
 program (`packages/jobs/asset-tools/mesh/run-fracture.mjs`). Nothing is fetched. `lane.json` runs the suite alone:
 `ac9-budgets` is timed.
 
-At the base every test fails and none passes (`BASE-FAILURE.txt`).
+The base run got no test grant in 30 minutes and was stopped, so it is not run; `BASE-FAILURE.txt` says what the
+base is expected to answer, read from its code.
 
 ## Surfaces invented here
 
