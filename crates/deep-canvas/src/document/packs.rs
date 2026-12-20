@@ -1679,6 +1679,9 @@ impl<'a> Resolved<'a> {
 
     /// The recipe a kind `family.name@major` names, with its pack, if it is a pack kind.
     pub fn recipe(&self, kind: &str) -> Option<(&'a Pack, &'a Recipe)> {
+        if !kind.contains(['@', '.']) {
+            return self.word(kind);
+        }
         let (full, major) = kind.rsplit_once('@')?;
         let major: u64 = major.parse().ok()?;
         let (family, _) = full.split_once('.')?;
@@ -1689,6 +1692,15 @@ impl<'a> Resolved<'a> {
         }
         let recipe = pack.recipes.get(full)?;
         (recipe.major == major).then_some((pack, recipe))
+    }
+
+    fn word(&self, word: &str) -> Option<(&'a Pack, &'a Recipe)> {
+        let mut found = self.by_name.values().filter_map(|pack| {
+            let target = pack.aliases.get(word)?.get("target")?.as_str()?;
+            self.recipe(target).filter(|(p, _)| std::ptr::eq(*p, *pack))
+        });
+        let first = found.next()?;
+        found.next().is_none().then_some(first)
     }
 
     /// The pack kind `<pack>.<name>@<major>` names, if its pack declares one (#202).

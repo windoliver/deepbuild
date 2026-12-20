@@ -1009,6 +1009,9 @@ impl Hub<'_> {
         if field == "bounds" {
             return self.bounds(boxes.get_or_init(|| self.boxes(s)), id);
         }
+        if field == "corners" {
+            return self.corners(s, id);
+        }
         if field == "routes" {
             let (params, keys) = item_value(&self.sched, s, id, "params")?;
             return Some((
@@ -1080,6 +1083,17 @@ impl Hub<'_> {
         let [x, y, w, h] = *boxes.get(id)?;
         let value = json!([[x, y, 0.0], [x + w, y + h, 0.0]]);
         let key = Hasher::of(self.sched.hash(), "deep_query.bounds")
+            .text(id)
+            .text(&value.to_string())
+            .finish();
+        Some((value, key))
+    }
+
+    fn corners(&self, s: &DocSession, id: &str) -> Option<(Value, Key)> {
+        let (doc, items) = evaluated_items(&self.sched, s)?;
+        let corners = deep_canvas_marks::scene::item_corners(doc, &items).ok()?;
+        let value = json!(corners.get(id)?);
+        let key = Hasher::of(self.sched.hash(), "deep_query.corners")
             .text(id)
             .text(&value.to_string())
             .finish();
@@ -1308,7 +1322,7 @@ fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
             continue;
         }
         let (_, field) = item_path(path)?;
-        if field == "bounds" {
+        if field == "bounds" || field == "corners" {
             arrays.extend(["marks2d.at", "core.world"]);
         } else if field.starts_with("modifiers/") {
             arrays.push("scene3d.stack");
@@ -1347,9 +1361,17 @@ pub(crate) fn item_boxes(
     l: &deep_canvas::schedule::Scheduler<'_>,
     s: &DocSession,
 ) -> BTreeMap<String, [f64; 4]> {
-    let Some(doc) = s.document().and_then(Value::as_object) else {
+    let Some((doc, items)) = evaluated_items(l, s) else {
         return BTreeMap::new();
     };
+    deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
+}
+
+fn evaluated_items<'s>(
+    l: &deep_canvas::schedule::Scheduler<'_>,
+    s: &'s DocSession,
+) -> Option<(&'s Map<String, Value>, Map<String, Value>)> {
+    let doc = s.document().and_then(Value::as_object)?;
     let mut items = Map::new();
     for id in doc
         .get("items")
@@ -1373,5 +1395,5 @@ pub(crate) fn item_boxes(
             deep_canvas_marks::modules::item_json(&fields, world.as_ref()),
         );
     }
-    deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
+    Some((doc, items))
 }
