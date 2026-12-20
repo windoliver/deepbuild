@@ -189,6 +189,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             presses_once: plant == Some(Plant::WalkerPressesOnce),
             jitter_by_step: plant == Some(Plant::WalkerJitterByStep),
             boards_closed: plant == Some(Plant::WalkerBoardsClosedRide),
+            boards_from_afar: plant == Some(Plant::WalkerBoardsFromAfar),
         },
         walker_in_piece: plant == Some(Plant::WalkerInPiece),
         roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
@@ -257,8 +258,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     let call = &shaped_sticks(call, piece, plant)?;
     let document = call.get("document").filter(|d| !d.is_null());
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
-    let mut physics = match (document, vehicle) {
-        (Some(d), Some(_)) => super::vehicle::Physics::of(d, &call["play"]).map_err(refusal)?,
+    let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
+    let mut physics = match (document, vehicle.or(ride)) {
+        (Some(d), Some(_)) => {
+            super::vehicle::Physics::of(d, &call["play"], plant == Some(Plant::RideGateSkipsSeat))
+                .map_err(refusal)?
+        }
         _ => None,
     };
     let mut piece = piece.clone();
@@ -283,6 +288,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             (Some(d), Some(_)) => super::vehicle::path(d, call.get("bot")).map_err(refusal)?,
             _ => None,
         },
+        rides: match (document, ride) {
+            (Some(d), Some(_)) => {
+                super::vehicle::rides(d, &call["play"], call.get("bot")).map_err(refusal)?
+            }
+            _ => Default::default(),
+        },
         worlds: match (physics.as_mut(), beside.as_mut()) {
             (Some(p), _) => Some(p as &mut dyn deep_logic::driver::Worlds),
             (None, Some(b)) => Some(b as &mut dyn deep_logic::driver::Worlds),
@@ -291,6 +302,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let mut reply =
         play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
+    if let Some(p) = &physics {
+        reply["tracks"] = p.tracks();
+    }
     let piece = &piece;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));

@@ -13,7 +13,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 16] = [
+const KINDS: [(&str, &[(&str, Field)]); 18] = [
     (
         "grab",
         &[
@@ -90,7 +90,11 @@ const KINDS: [(&str, &[(&str, Field)]); 16] = [
             ("torque", Field::Fired([0.0; 3])),
         ],
     ),
+    ("board", &[("body", Field::Body)]),
+    ("leave", &[]),
 ];
+
+pub const CHARACTER_INPUTS: [&str; 2] = ["board", "leave"];
 
 /// #251: the kinds only a vehicle body takes; a character body takes `place` too (#182).
 pub const VEHICLE_INPUTS: [&str; 4] = ["drive", "steer", "brake", "place"];
@@ -116,6 +120,7 @@ enum Field {
     Address,
     Ray,
     Line,
+    Body,
 }
 
 /// Where a derived input comes from (Input track entries: `on`).
@@ -196,6 +201,16 @@ pub fn addressed(
             }));
         }
     }
+    if let Some(body) = data.get("body").and_then(Value::as_str) {
+        if !bodies.contains_key(body) {
+            return Err(Box::new(Refusal {
+                code: "ref_unresolved",
+                path: join(path, "body"),
+                actual: json!(body),
+                what: format!("{body} names no body of this world"),
+            }));
+        }
+    }
     Ok(())
 }
 
@@ -270,6 +285,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
         Field::Address => v.as_str().and_then(anchor_of).is_some(),
         Field::Ray => v.get("origin").is_some_and(three) && v.get("dir").is_some_and(three),
         Field::Line => v.as_f64().is_some_and(|x| x > 0.0 && x.is_finite()),
+        Field::Body => v.as_str().is_some_and(|b| !b.is_empty()),
     };
     if ok {
         Ok(v.clone())
@@ -287,6 +303,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
             Field::Address => "a body's anchor, written ID#anchor".into(),
             Field::Ray => "a ray {origin, dir}, three numbers each".into(),
             Field::Line => "a number above 0".into(),
+            Field::Body => "a body's ID".into(),
         };
         Err(bad(path.into(), v, format!("{path} must be {want}")))
     }
@@ -333,7 +350,7 @@ fn own(kind: &str) -> Map<String, Value> {
         // A poke's fields have no default: it takes the point or address, the impulse or push
         // and the radius it is written with.
         .filter(|_| kind != "poke")
-        .filter(|(_, f)| !matches!(f, Field::Line))
+        .filter(|(_, f)| !matches!(f, Field::Line | Field::Body))
         // #182: a launch's vertical, a jump's height and a place's pose have no default (a jump
         // without a height takes its body's own), nor a move's velocity beside a grab's `to`.
         .filter(|(n, _)| {
@@ -349,9 +366,12 @@ fn own(kind: &str) -> Map<String, Value> {
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
-                Field::From | Field::Pose | Field::Address | Field::Ray | Field::Line => {
-                    Value::Null
-                }
+                Field::From
+                | Field::Pose
+                | Field::Address
+                | Field::Ray
+                | Field::Line
+                | Field::Body => Value::Null,
             };
             ((*n).to_string(), v)
         })
@@ -526,6 +546,12 @@ impl Reader {
                             ),
                             _ => format!("{kind} moves a vehicle body, and {n} isn't one"),
                         };
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n)
+                        if CHARACTER_INPUTS.contains(&kind) && bodies[n].character.is_none() =>
+                    {
+                        let what = format!("{kind} moves a character body, and {n} isn't one");
                         self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
                     }
                     Some(n)

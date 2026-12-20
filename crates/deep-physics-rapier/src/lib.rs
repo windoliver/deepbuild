@@ -33,6 +33,7 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 mod active_edges;
 mod articulated;
 mod belt;
+mod board;
 pub mod bound;
 pub mod breakable;
 pub mod cast;
@@ -1086,6 +1087,7 @@ impl Backend for Rapier {
             belts: &belts,
         };
         let torn = self.soft.step(&mut self.world, &hooks, &mut self.solved);
+        self.seat();
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
         if self.twin == Twin::SlipFromEndState {

@@ -10,7 +10,7 @@
 //! now are. Two stop at each other, each keeping its own offset, and neither moves the other.
 
 use deep_canvas_physics::backend::{
-    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, PLATFORM_FIELDS,
+    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, PLATFORM_FIELDS, SEATED_FIELDS,
 };
 use deep_canvas_physics::doc::{BodyKind, Character, OnLeave, World};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
@@ -57,19 +57,53 @@ fn bodiless(c: &Collider, at: Pose) -> Collider {
 /// One character body as this backend moves it.
 #[derive(Clone, Debug)]
 pub(crate) struct Walker {
-    body: RigidBodyHandle,
-    collider: ColliderHandle,
-    conf: Character,
+    pub(crate) body: RigidBodyHandle,
+    pub(crate) collider: ColliderHandle,
+    pub(crate) conf: Character,
     gravity_scale: f32,
     /// Its capsule's pose on its body, standing.
-    tall: Pose,
+    pub(crate) tall: Pose,
     pub(crate) state: CharacterState,
     /// The held `crouch {on}`.
     crouch: bool,
     /// This step's jump or launch, and whether a place moved it.
-    set: Option<f32>,
+    pub(crate) set: Option<f32>,
     placed: bool,
     late: Option<(Pose, Vector)>,
+    pub(crate) boarding: Option<String>,
+    pub(crate) leaving: bool,
+    pub(crate) drift: Vector,
+}
+
+impl Walker {
+    pub(crate) fn sit(&mut self, body: &str) -> Vec<Raw> {
+        let me = ShapeRef {
+            body: self.state.id.clone(),
+            index: 0,
+        };
+        let ended = std::mem::take(&mut self.state.touching)
+            .into_iter()
+            .map(|t| row("contact_end", &me, &t, Payload::None))
+            .collect();
+        self.state.seated = Some(body.into());
+        self.state.wants = [0.0; 3];
+        self.state.grounded = false;
+        self.state.sliding = false;
+        self.state.vertical = 0.0;
+        self.state.stands_on = None;
+        self.state.carried = [0.0; 3];
+        self.set = None;
+        self.drift = Vector::ZERO;
+        ended
+    }
+
+    pub(crate) fn stand(&mut self) {
+        self.state.seated = None;
+        self.state.wants = [0.0; 3];
+        self.state.vertical = 0.0;
+        self.set = None;
+        self.placed = true;
+    }
 }
 
 fn vec_of(v: &Value, key: &str) -> Option<[f64; 3]> {
@@ -134,6 +168,9 @@ impl Rapier {
                 set: None,
                 placed: false,
                 late: None,
+                boarding: None,
+                leaving: false,
+                drift: Vector::ZERO,
             };
             walkers.push((b.priority, id.clone(), walker));
         }
@@ -191,11 +228,14 @@ impl Rapier {
         let twin = self.twin;
         let wk = &mut self.walkers[i];
         match kind {
-            "move" => {
+            "move" if wk.state.seated.is_none() || twin == Twin::SeatedMoves => {
                 let v = v3(vec_of(d, "velocity").unwrap_or_default());
                 wk.state.wants = f3(v - up * v.dot(up));
             }
-            "jump" if wk.state.grounded => {
+            "jump"
+                if wk.state.grounded
+                    || (twin == Twin::SeatedMoves && wk.state.seated.is_some()) =>
+            {
                 let h = d
                     .get("height")
                     .and_then(Value::as_f64)
@@ -239,6 +279,8 @@ impl Rapier {
                 wk.placed = true;
             }
             "crouch" => wk.crouch = d.get("on").and_then(Value::as_bool).unwrap_or(true),
+            "board" => wk.boarding = d.get("body").and_then(Value::as_str).map(String::from),
+            "leave" => wk.leaving = true,
             _ => {}
         }
         true
@@ -273,7 +315,7 @@ impl Rapier {
     }
 
     /// The query pipeline walker `i` moves through: everything but its own capsule and sensors.
-    fn walls(&self, i: usize) -> QueryPipeline<'_> {
+    pub(crate) fn walls(&self, i: usize) -> QueryPipeline<'_> {
         let wk = &self.walkers[i];
         let filter = QueryFilter::default()
             .exclude_rigid_body(wk.body)
@@ -338,7 +380,7 @@ impl Rapier {
 
     /// Walker `i`'s `shape` at `at` cast along the unit `dir` up to `max` m, keeping `gap` m from
     /// what it meets: how far it goes and the outward normal of what it meets.
-    fn cast(
+    pub(crate) fn cast(
         &self,
         i: usize,
         shape: &dyn Shape,
@@ -524,7 +566,7 @@ impl Rapier {
         }
     }
 
-    fn about_up(&self, q: Rotation) -> Rotation {
+    pub(crate) fn about_up(&self, q: Rotation) -> Rotation {
         let along = self.up * Vector::new(q.x, q.y, q.z).dot(self.up);
         let twist = Rotation::from_xyzw(along.x, along.y, along.z, q.w);
         if twist.length_squared() > 0.0 {
@@ -633,10 +675,14 @@ impl Rapier {
     /// #2243: one moved later in the order meets the ones moved before it where they now are.
     pub(crate) fn walk(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
         let dt = self.world.integration_parameters.dt;
+        self.boards();
         if self.walkers.len() > 1 {
             self.stage();
         }
         for i in 0..self.walkers.len() {
+            if self.walkers[i].state.seated.is_some() {
+                continue;
+            }
             let mut carrier = self.carrier(i, t, turns);
             if self.twin == Twin::CarryLate {
                 carrier = std::mem::replace(&mut self.walkers[i].late, carrier);
@@ -878,7 +924,12 @@ impl Rapier {
                     ],
                     names: &PLATFORM_FIELDS,
                 });
-                std::iter::once(own).chain(platform)
+                let seated = s.seated.as_deref().map(|b| Canonical {
+                    id: format!("{}#seated", s.id),
+                    values: vec![place(b) as f32],
+                    names: &SEATED_FIELDS,
+                });
+                std::iter::once(own).chain(platform).chain(seated)
             })
             .collect()
     }
@@ -914,6 +965,9 @@ impl Rapier {
                 }
                 if s.carried != [0.0; 3] {
                     v["carried"] = json!(s.carried.map(f32::to_bits));
+                }
+                if let (Some(on), false) = (&s.seated, self.twin == Twin::CheckpointWithoutSeated) {
+                    v["seated"] = json!(on);
                 }
                 v
             })
@@ -953,6 +1007,7 @@ impl Rapier {
             }
             s.vertical = bits(&v["vertical"]);
             s.stands_on = v["stands_on"].as_str().map(String::from);
+            s.seated = v["seated"].as_str().map(String::from);
             s.carried = [0.0; 3];
             for (k, x) in v["carried"]
                 .as_array()
@@ -980,6 +1035,9 @@ impl Rapier {
             wk.crouch = v["crouch"] == true;
             wk.set = None;
             wk.placed = false;
+            wk.boarding = None;
+            wk.leaving = false;
+            wk.drift = Vector::ZERO;
         }
         rest
     }

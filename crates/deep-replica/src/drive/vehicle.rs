@@ -6,6 +6,7 @@ use deep_canvas_physics::doc::{number_fields, resolved, World};
 use deep_canvas_physics::reading::yaw;
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
+use deep_logic::walker::Rides;
 use deep_logic::world::Given;
 use deep_physics_rapier::Rapier;
 use serde_json::{json, Value};
@@ -25,6 +26,7 @@ pub struct Physics {
     h: i64,
     next: i64,
     pending: BTreeMap<i64, Vec<Input>>,
+    fired: Vec<Value>,
 }
 
 fn world_of<'a>(document: &'a Value, body: &str) -> Result<(&'a String, &'a Value), Value> {
@@ -122,19 +124,113 @@ fn checked(w: &Value) -> Result<World, Value> {
         .map_err(|r| refused(format!("the vehicle form's world is refused: {r:?}")))
 }
 
-fn vehicle_reads(id: &str, document: &Value) -> Vec<(String, String)> {
+fn world_reads(id: &str, document: &Value) -> Vec<(String, String)> {
     let mut one = json!({"worlds": {}});
     one["worlds"][id] = document["worlds"][id].clone();
     deep_logic::play::world_reads(&one)
         .into_iter()
         .filter_map(|name| {
             let mut parts = name.splitn(3, '.').skip(1);
-            let (from, read) = (parts.next()?, parts.next()?);
-            deep_logic::play::VEHICLE_READS
-                .contains(&read)
-                .then(|| (from.to_string(), read.to_string()))
+            Some((parts.next()?.to_string(), parts.next()?.to_string()))
         })
         .collect()
+}
+
+fn ride_missing(body: &str, what: String) -> Value {
+    json!({"ok": false, "code": "play.missing", "name": body, "what": format!("{body}: {what}")})
+}
+
+fn board_of(world: &World) -> deep_canvas_physics::doc::Board {
+    world
+        .bodies
+        .values()
+        .find_map(|b| b.character.as_ref())
+        .map(|c| c.board.clone())
+        .unwrap_or_default()
+}
+
+fn ride_world<'a>(
+    document: &'a Value,
+    ride: &Value,
+    seatless: bool,
+) -> Result<(&'a String, &'a Value), Value> {
+    let vehicles: Vec<&str> = ride
+        .get("vehicles")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let first = vehicles.first().copied().unwrap_or_default();
+    let (id, w) = world_of(document, first).map_err(|_| {
+        ride_missing(
+            first,
+            "it is a body of none of the document's worlds".into(),
+        )
+    })?;
+    let world = checked(w)?;
+    let seat = board_of(&world).seat;
+    for v in vehicles {
+        let Some(body) = world.bodies.get(v) else {
+            return Err(ride_missing(v, format!("it is no body of the world {id}")));
+        };
+        if !seatless && !body.anchors.contains_key(&seat) {
+            return Err(ride_missing(
+                v,
+                format!("the ride names {v}, which has no {seat} anchor a character body boards"),
+            ));
+        }
+    }
+    Ok((id, w))
+}
+
+pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Rides, Value> {
+    let Some(ride) = play.pointer("/space/ride") else {
+        return Ok(Rides::default());
+    };
+    let (_, w) = ride_world(document, ride, true)?;
+    let world = checked(w)?;
+    let board = board_of(&world);
+    let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let legs = bot
+        .and_then(|b| b.pointer("/walker/to"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l.get("drive"));
+    let mut courses = Vec::new();
+    for drive in legs {
+        let body = drive
+            .get("body")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let sampled = line_of(document, "walker", drive)?;
+        let vehicle = world
+            .bodies
+            .get(body)
+            .and_then(|b| b.vehicle.as_ref())
+            .ok_or_else(|| {
+                refused(format!(
+                    "the walker bot drives {body}, which is no vehicle body of the ride's world"
+                ))
+            })?;
+        courses.push(Course {
+            line: sampled.points,
+            closed: sampled.closed,
+            wheelbase: vehicle.wheelbase(),
+            grip: vehicle
+                .wheels
+                .values()
+                .map(|w| w.grip)
+                .fold(f64::INFINITY, f64::min),
+            g,
+        });
+    }
+    Ok(Rides {
+        courses,
+        reach: board.reach,
+        leave_below: board.leave_below,
+    })
 }
 
 impl Physics {
@@ -161,21 +257,25 @@ impl Physics {
         }
     }
 
-    pub fn of(document: &Value, play: &Value) -> Result<Option<Physics>, Value> {
-        let Some(form) = play.get("vehicle") else {
-            return Ok(None);
+    pub fn of(document: &Value, play: &Value, seatless: bool) -> Result<Option<Physics>, Value> {
+        let (id, w) = match (play.get("vehicle"), play.pointer("/space/ride")) {
+            (Some(form), _) => {
+                let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
+                let (id, w) = world_of(document, body)?;
+                if checked(w)?
+                    .bodies
+                    .get(body)
+                    .and_then(|b| b.vehicle.as_ref())
+                    .is_none()
+                {
+                    return Err(not_vehicle(form, w));
+                }
+                (id, w)
+            }
+            (None, Some(ride)) => ride_world(document, ride, seatless)?,
+            (None, None) => return Ok(None),
         };
-        let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
-        let (id, w) = world_of(document, body)?;
         let world = checked(w)?;
-        if world
-            .bodies
-            .get(body)
-            .and_then(|b| b.vehicle.as_ref())
-            .is_none()
-        {
-            return Err(not_vehicle(form, w));
-        }
         let mut rapier = Rapier::default();
         rapier.build(&world).map_err(|r| {
             refused(format!(
@@ -184,22 +284,34 @@ impl Physics {
         })?;
         Ok(Some(Physics {
             id: id.clone(),
-            reads: vehicle_reads(id, document),
+            reads: world_reads(id, document),
             h: (FLICKS / world.step_rate).round() as i64,
             world,
             rapier,
             next: 0,
             pending: BTreeMap::new(),
+            fired: Vec::new(),
         }))
+    }
+
+    pub fn tracks(&self) -> Value {
+        json!({ self.id.as_str(): self.fired })
     }
 
     fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
         let bodies = self.rapier.read().bodies;
+        let walkers = self.rapier.characters();
         let reads = self.reads.iter().filter_map(|(from, read)| {
             let b = bodies.iter().find(|b| &b.id == from)?;
+            let walker = || walkers.iter().find(|c| &c.id == from);
+            let flag = |on: bool| Given::Number(f64::from(u8::from(on)));
             let given = match read.as_str() {
                 "pos" => Given::Vector(b.pos.to_vec()),
                 "yaw" => Given::Number(yaw(b.rot)),
+                "grounded" => flag(walker()?.grounded),
+                "sliding" => flag(walker()?.sliding),
+                "crouched" => flag(walker()?.crouched),
+                "seated" => flag(walker()?.seated.is_some()),
                 _ => Given::Number(b.linear.iter().map(|v| v * v).sum::<f64>().sqrt()),
             };
             Some((format!("{}.{from}.{read}", self.id), t, given))
@@ -219,6 +331,8 @@ impl Worlds for Physics {
             let data = resolved(input, &f["data"], &format!("inputs/{name}/data"))
                 .map_err(|r| refused(format!("{name}: {r:?}")))?;
             for target in &input.targets {
+                self.fired
+                    .push(json!({"step": at, "kind": input.kind, "target": target, "data": data}));
                 self.pending.entry(at).or_default().push(Input {
                     kind: input.kind.clone(),
                     target: target.clone(),

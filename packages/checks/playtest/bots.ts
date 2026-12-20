@@ -30,6 +30,7 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
+  if ((['grid', 'space', 'vehicle', 'craft'] as const).filter((k) => play?.[k]).length > 1) return undefined;
   const gated = play?.vehicle ? 'vehicle' : play?.craft ? 'craft' : undefined;
   const onGated = gated && NOT_GATED.find((k) => k in bot);
   if (onGated) return `the ${onGated} bot plays another form of the play interface, and this one declares the ${gated} form`;
@@ -51,8 +52,13 @@ export function refusal(bot: Bot, play: PlayIface | undefined): string | undefin
     const off = bot.fighter.to.find((r) => !play.space!.regions?.[r]);
     if (off) return `the fighter bot goes to the region ${off}, which the space form doesn't declare`;
   }
-  const nowhere = 'walker' in bot && play?.space && bot.walker.to.find((r) => !play.space!.regions?.[r]);
+  const legs = 'walker' in bot && play?.space ? bot.walker.to : [];
+  const nowhere = legs.map((l) => (typeof l === 'string' ? l : l.drive.until)).find((r) => !play!.space!.regions?.[r]);
   if (nowhere) return `the walker bot goes to the region ${nowhere}, which the space form doesn't declare`;
+  const drives = legs.flatMap((l) => (typeof l === 'string' ? [] : [l.drive.body]));
+  if (drives.length && !play!.space!.ride) return `the walker bot drives ${drives[0]}, and the space form declares no ride`;
+  const unridden = drives.find((b) => !play!.space!.ride!.vehicles.includes(b));
+  if (unridden) return `the walker bot drives ${unridden}, which isn't one of the ride's vehicles`;
   const kind = kindOf(bot);
   const declared = new Set(Object.keys(play?.actions ?? {}));
   if ((FIRST_PARTY.some((k) => k in bot) || 'model' in bot) && !play) return `the ${kind} plays a play interface, and the input gives none`;
