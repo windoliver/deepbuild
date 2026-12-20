@@ -8,7 +8,7 @@ Recorded on the reference Mac (Mac18,1, Apple M6, AC power) by `record.test.ts`,
 
 - **AC1: 298,194 of 1,024,000 px differ, by up to 231 codes, against at least 200.**
   - 20,455 px differ by more than 32 codes, all within x 445–791, y 294–718, the trail's arcs over the castle front.
-  - The rest change by a few codes: 146,144 px by 1–2 codes and 82,048 by 3–8.
+  - The rest change by a few codes: 146,144 px by 1–2 codes and 81,904 by 3–8.
 - **Both documents were presented with no notices.** The hub's reply names no `unknown_kind`.
 - **There is no frame-to-frame noise to subtract.** Each window capture equals the render-back at the same size byte for byte, and a frame draws the same bytes each time (ADR 0105).
 
