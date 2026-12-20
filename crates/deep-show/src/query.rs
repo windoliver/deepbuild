@@ -1091,7 +1091,8 @@ impl Hub<'_> {
     }
 
     fn corners(&self, s: &DocSession, id: &str) -> Option<(Value, Key)> {
-        let (doc, items) = evaluated_items(&self.sched, s)?;
+        let doc = s.document().and_then(Value::as_object)?;
+        let items = evaluated_items(&self.sched, s, doc);
         let corners = deep_canvas_marks::scene::item_corners(doc, &items).ok()?;
         let value = json!(corners.get(id)?);
         let key = Hasher::of(self.sched.hash(), "deep_query.corners")
@@ -1362,17 +1363,18 @@ pub(crate) fn item_boxes(
     l: &deep_canvas::schedule::Scheduler<'_>,
     s: &DocSession,
 ) -> BTreeMap<String, [f64; 4]> {
-    let Some((doc, items)) = evaluated_items(l, s) else {
+    let Some(doc) = s.document().and_then(Value::as_object) else {
         return BTreeMap::new();
     };
+    let items = evaluated_items(l, s, doc);
     deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
 }
 
-fn evaluated_items<'s>(
+fn evaluated_items(
     l: &deep_canvas::schedule::Scheduler<'_>,
-    s: &'s DocSession,
-) -> Option<(&'s Map<String, Value>, Map<String, Value>)> {
-    let doc = s.document().and_then(Value::as_object)?;
+    s: &DocSession,
+    doc: &Map<String, Value>,
+) -> Map<String, Value> {
     let mut items = Map::new();
     for id in doc
         .get("items")
@@ -1396,5 +1398,5 @@ fn evaluated_items<'s>(
             deep_canvas_marks::modules::item_json(&fields, world.as_ref()),
         );
     }
-    Some((doc, items))
+    items
 }
