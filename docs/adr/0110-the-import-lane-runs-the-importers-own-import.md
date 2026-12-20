@@ -22,3 +22,31 @@ Decisions in `scripts/import-lane.mjs`, `scripts/import-oracle/runner.gd` and `c
   the collision shape, which is where a collision node's own drawn geometry lands; a node that holds a body or collider
   loses its own mesh. A level group is the meshes named `<name>_LOD<k>` under one parent, in `k` order. A collision
   shape's parent, missing from the reply's nodes, is taken from the file.
+- **A fixture's profile picks its importer (#436).** `godot`, or no profile, is the lane's own importer and runner
+  script. Any other free profile goes to the private runner (`DEEP_PRIVATE_RUNNER`, else `~/.deepbuild/private-runner`),
+  started from its `serve.mjs` once a run and stopped by its PID: `GET /report` lists its tools, and the file goes to
+  `POST /<name of the profile row's check.tool>` with the row's `import` options. A missing runner, or a runner without
+  that tool, is a BLOCKED row and one ask naming it; a profile whose check waits for a decision is BLOCKED with no ask,
+  since the decision is asked where the claim is judged. The importer's reply is the row's `oracle.evidence`.
+- **Settings come from the sidecar, else from the profile (#436).** The lane's own importer takes the sidecar beside the
+  file when there is one, else the profile's `import`; the private runner's tool always takes the profile's `import`.
+  Each option sent must come back as applied, and per-animation options are compared only when sent. A clip compared
+  with no bake rate is compared at the importer's own key times.
+- **File comparisons judge the import against the file (#436).** `lods` wants each group of `<name>_LOD<k>` mesh nodes
+  in the file to import as one level group with the file's triangles, and fails a level node that draws no mesh;
+  `materials` wants the materials the import made to be the ones the file's meshes draw with; `log` fails any line
+  holding `Error`, `ERROR` or `Traceback`; `loop` wants each clip whose name ends in `-loop`, `_loop`, `-cycle` or
+  `_cycle` to import looping, found under its name or with that suffix stripped. A file holding nothing a comparison
+  judges makes it INVALID, never a PASS.
+- **Placement is read in the reply's frame (#436).** Both replies give each node's world matrix and each mesh node's
+  bounds in a frame whose up is +Y: the runner script's is the importer's own, the private runner's is glTF's. The
+  importer's forward axis in that frame is the profile's `front` turned by the least rotation taking its `up` to +Y,
+  and a fixture's `expect`, in the document's frame and metres, is placed by the turn about +Y taking +Z to that axis
+  and scaled by the profile's `units`. `units` measures the item's height over its mesh bounds, `front` the angle of its
+  `expect.front` under its world matrix from that axis, `pivot` its origin from `expect.pivot_m`, and `sockets` each
+  socket node's form, position and turn about up; each comparison carries what it `measured`.
+- **The import log is plain text (#436).** The runner script strips terminal escapes and control characters other than
+  newline and tab from the editor import's output, since the reply is one JSON line and the importer leaves them raw.
+- **Names are matched as the importer cleans them (#436).** The importer turns `/` and `:` in a bone name, and every
+  character a scene node can't hold in a node name, into `_`, so the runner also maps each file name through those
+  same two cleanings; an exported item's bones, named `<item>#<path>`, map to their glTF indices again.
