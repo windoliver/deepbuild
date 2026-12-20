@@ -17,6 +17,7 @@ const G: f64 = 9.81;
 const BANK_TIME: f64 = 0.25;
 
 type V3 = [f64; 3];
+type Stick = (String, u32);
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Plants {
@@ -238,7 +239,7 @@ pub struct Pilot {
     held: [bool; 2],
     decel: f64,
     last_speed: Option<f64>,
-    sticks: BTreeMap<(String, u32), [i32; 2]>,
+    sticks: BTreeMap<Stick, [i32; 2]>,
     plants: Plants,
 }
 
@@ -499,7 +500,7 @@ impl Pilot {
         let rows = iface.listed(world);
         let listed = |a: usize| rows.iter().any(|r| r[0] as usize == a);
         let mut out = Vec::new();
-        let mut on: BTreeMap<(String, u32), (usize, Vec<(Turn, i32)>)> = BTreeMap::new();
+        let mut on: BTreeMap<Stick, (usize, Vec<(Turn, i32)>)> = BTreeMap::new();
         for (turn, axis, value) in self.turns(p, rot, speed, s) {
             let action = &iface.actions[axis.action];
             let key = (
