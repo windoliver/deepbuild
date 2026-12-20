@@ -35,6 +35,8 @@ pub enum Planted {
     ContactSkipsBlur,
     ContactCountsReceiver,
     ScalesByTarget([u32; 2]),
+    WithoutNormalOffset,
+    CountsBehindSilhouette,
 }
 
 fn shader(planted: Planted) -> String {
@@ -50,6 +52,12 @@ fn shader(planted: Planted) -> String {
             "let r2 = vec2<f32>(0.7548776662, 0.5698402910);\n    return fract(fract(vec2<f32>(0.5) + f32(h) * r2) + f32(i) * r2);",
         ),
         Planted::ContactCountsReceiver => swap("dot(q - p, n) > lift && ", ""),
+        Planted::WithoutNormalOffset => swap("let start = p + n * bias;", "let start = p;")
+            .replacen("if dot(q - p, n) <= bias {", "if dot(q - p, n) <= 0.0 {", 1),
+        Planted::CountsBehindSilhouette => swap(
+            "if sample.w <= 0.0 || sample.w <= sample.z {",
+            "if sample.w <= 0.0 && sample.z > 0.0 {\n            return true;\n        }\n        if sample.w <= 0.0 || sample.w <= sample.z {",
+        ),
         Planted::NoSampleIndex => swap("let k = ao.steps.y * ao.opts.x + i;", "let k = i;"),
         Planted::Uniform => swap("let cos_t = sqrt(1.0 - b);", "let cos_t = 1.0 - b;"),
         Planted::Main | Planted::FullRadius => {
@@ -113,6 +121,7 @@ pub struct Passes {
     /// The mesh shader's group 2: the blurred visibility and the uniform.
     pub shade_layout: wgpu::BindGroupLayout,
     pub shade_and_records_layout: wgpu::BindGroupLayout,
+    pub(crate) binds_rays: bool,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     /// What the uniform last uploaded (#1903).
@@ -203,6 +212,7 @@ impl Passes {
                 wgpu::BufferBindingType::Uniform,
             )
         };
+        let binds_rays = crate::rays::supported(device);
         let shade = [
             tex(0, float),
             uniform(1),
@@ -211,14 +221,15 @@ impl Passes {
             tex(6, float),
             tex(7, float),
         ];
+        let shade = &shade[..if binds_rays { 6 } else { 3 }];
         let shade_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d ao shade"),
-            entries: &shade,
+            entries: shade,
         });
         let shade_and_records_layout =
             d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("scene3d ao shade and records"),
-                entries: &[&shade[..], &crate::cull::record_entries()].concat(),
+                entries: &[shade, &crate::cull::record_entries()].concat(),
             });
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(OCCLUSION),
@@ -281,6 +292,7 @@ impl Passes {
         .counted_view(&Default::default());
         let off = shade_group(
             d,
+            binds_rays,
             "scene3d ao off",
             &shade_layout,
             [
@@ -295,6 +307,7 @@ impl Passes {
         Passes {
             shade_layout,
             shade_and_records_layout,
+            binds_rays,
             layout,
             uniform: buffer,
             written: Written::default(),
@@ -411,12 +424,18 @@ impl Passes {
                 entry(0, wgpu::BindingResource::TextureView(seen)),
                 entry(1, self.uniform.as_entire_binding()),
                 entry(2, wgpu::BindingResource::TextureView(depth)),
-                entry(RAY_SHADOWS, wgpu::BindingResource::TextureView(shadows)),
-                entry(6, wgpu::BindingResource::TextureView(reflect)),
-                entry(7, wgpu::BindingResource::TextureView(indirect)),
                 elements,
                 cycle,
-            ],
+            ]
+            .into_iter()
+            .chain(
+                SHADE_BINDINGS[3..]
+                    .iter()
+                    .zip([shadows, reflect, indirect])
+                    .take(if self.binds_rays { 3 } else { 0 })
+                    .map(|(&b, view)| entry(b, wgpu::BindingResource::TextureView(view))),
+            )
+            .collect::<Vec<_>>(),
         })
     }
 
@@ -631,6 +650,7 @@ impl Passes {
         let shade_of = |seen: &wgpu::TextureView, shadows: &wgpu::TextureView| {
             shade_group(
                 d,
+                self.binds_rays,
                 "scene3d ao shade",
                 &self.shade_layout,
                 [
@@ -827,6 +847,7 @@ impl crate::Renderer {
 
 fn shade_group(
     d: &deep_gpu::counted::Wgpu,
+    binds_rays: bool,
     label: &str,
     layout: &wgpu::BindGroupLayout,
     resources: [wgpu::BindingResource<'_>; 6],
@@ -834,6 +855,7 @@ fn shade_group(
     let entries = resources
         .into_iter()
         .zip(SHADE_BINDINGS)
+        .take(if binds_rays { 6 } else { 3 })
         .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
         .collect::<Vec<_>>();
     d.create_bind_group(&wgpu::BindGroupDescriptor {

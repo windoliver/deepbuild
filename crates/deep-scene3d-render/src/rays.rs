@@ -18,7 +18,7 @@ pub(crate) mod probes;
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-pub const PLANTED: [&str; 14] = [
+pub const PLANTED: [&str; 15] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -27,6 +27,7 @@ pub const PLANTED: [&str; 14] = [
     "shadow_rays_to_centre",
     "ao_rays_unbounded",
     "seed_from_frames_drawn",
+    "ao_rays_without_offset",
     "hit_shader_drops_film",
     "reflection_fresnel_untinted",
     "reflections_past_max_roughness",
@@ -73,6 +74,7 @@ pub struct Planted {
     pub to_centre: bool,
     pub unbounded_ao: bool,
     pub seed_from_frames: bool,
+    pub ao_from_surface: bool,
     pub drops_film: bool,
     pub untinted: bool,
     pub past_max_roughness: bool,
@@ -92,12 +94,13 @@ impl Planted {
             to_centre: name == PLANTED[5],
             unbounded_ao: name == PLANTED[6],
             seed_from_frames: name == PLANTED[7],
-            drops_film: name == PLANTED[8],
-            untinted: name == PLANTED[9],
-            past_max_roughness: name == PLANTED[10],
-            key_omits_lights: name == PLANTED[11],
-            filters_render_back: name == PLANTED[12],
-            history_in_render_back: name == PLANTED[13],
+            ao_from_surface: name == PLANTED[8],
+            drops_film: name == PLANTED[9],
+            untinted: name == PLANTED[10],
+            past_max_roughness: name == PLANTED[11],
+            key_omits_lights: name == PLANTED[12],
+            filters_render_back: name == PLANTED[13],
+            history_in_render_back: name == PLANTED[14],
         }
     }
 }
@@ -128,6 +131,7 @@ impl Receipt {
     }
 }
 
+deep_gpu::paired! { ray_light: "rays.wgsl", RayLight;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct RayLight {
@@ -137,7 +141,9 @@ struct RayLight {
     up: [f32; 4],
     info: [u32; 4],
 }
+}
 
+deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniform {
@@ -150,7 +156,9 @@ struct Uniform {
     cut_info: [u32; 4],
     lights: [RayLight; SLOTS],
 }
+}
 
+deep_gpu::paired! { hit: "rays.wgsl", Hit;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Hit {
@@ -159,8 +167,11 @@ struct Hit {
     first_index: u32,
     first_vertex: u32,
     transmit: [f32; 4],
-    inv: [[f32; 4]; 3],
+    inv0: [f32; 4],
+    inv1: [f32; 4],
+    inv2: [f32; 4],
     info: [u32; 4],
+}
 }
 
 #[derive(Clone, Debug)]
@@ -461,8 +472,12 @@ fn discarded(row: Hit, s: Surface, world: vec3<f32>, toward: vec3<f32>) -> bool 
     )
 }
 
-fn shader(discarding: &[(usize, String)]) -> String {
-    format!("{SHADER}{}", dispatch(discarding))
+pub(crate) fn shader(discarding: &[(usize, String)], ao_from_surface: bool) -> String {
+    let source = format!("{SHADER}{}", dispatch(discarding));
+    if ao_from_surface {
+        return source.replacen("ambient_seen(origin, n, h)", "ambient_seen(p, n, h)", 1);
+    }
+    source
 }
 
 fn caster_mask(bit: u32) -> Option<u32> {
@@ -725,6 +740,7 @@ impl Renderer {
                 (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
             }
             let m = &s.model;
+            let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));
             instances.push(Instance {
                 shape: s.shape,
                 transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
@@ -735,7 +751,9 @@ impl Renderer {
                     first_index: 0,
                     first_vertex: 0,
                     transmit: transmit(s),
-                    inv: inv.map(|r| r.map(|x| x as f32)),
+                    inv0,
+                    inv1,
+                    inv2,
                     info: [
                         s.op.as_ref().map_or(0.0f32, |o| o.t as f32).to_bits(),
                         s.op.as_ref().map_or(0, |o| {
@@ -910,7 +928,9 @@ impl Renderer {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(shader(&discarding).into()),
+            source: wgpu::ShaderSource::Wgsl(
+                shader(&discarding, self.planted.rays.ao_from_surface).into(),
+            ),
         });
         let pipeline = pipeline(
             d,

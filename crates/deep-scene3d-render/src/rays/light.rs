@@ -178,7 +178,7 @@ pub(crate) fn targets(d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> [wgpu::Tex
 }
 
 fn source(main: &str) -> String {
-    let rays = emit::rename(&super::shader(&[]), &RENAMED);
+    let rays = emit::rename(&super::shader(&[], false), &RENAMED);
     let rays = (0..7).fold(rays, |text, b| {
         text.replace(
             &format!("@group(0) @binding({b})"),
@@ -306,7 +306,7 @@ impl Renderer {
             });
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(PASS),
-                source: wgpu::ShaderSource::Wgsl(source(&crate::shader(&self.planted)).into()),
+                source: wgpu::ShaderSource::Wgsl(source(&crate::shader(&self.planted, true)).into()),
             });
             let pipeline = pipeline(
                 d,

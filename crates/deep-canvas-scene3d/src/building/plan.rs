@@ -157,7 +157,20 @@ pub fn calibrated(calibrate: &Value) -> Result<f64, String> {
 }
 
 pub fn open(params: &Value, bytes: &[u8], planted: Option<&str>) -> Result<Sheet, String> {
-    let raster = sheet::read(bytes).ok_or("image")?;
+    let raster = if bytes.starts_with(b"%PDF-") {
+        let page = match params.get("page") {
+            None => 1,
+            Some(p) => p.as_u64().filter(|p| *p >= 1).ok_or("page")? as usize,
+        };
+        let dpi = params
+            .get("dpi")
+            .and_then(Value::as_f64)
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .ok_or("dpi")?;
+        super::pdf::render(bytes, page, dpi)?
+    } else {
+        sheet::read(bytes).ok_or("image")?
+    };
     let calibrate = params.get("calibrate").ok_or("calibrate")?;
     let read = calibrated(calibrate)?;
     let m_per_px = if planted == Some(SCALE_OFF) {
@@ -964,7 +977,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
                 "plan.sheet_unreadable",
                 format!("items/{sheet_id}/params/{field}"),
                 vec![sheet_id.into()],
-                "give the sheet a non-interlaced PNG and a calibration from a printed dimension or a scale bar",
+                "give the sheet a non-interlaced PNG, or a PDF page in range drawn as vector paths with a dpi, and a calibration from a printed dimension or a scale bar",
             ));
             return out;
         }

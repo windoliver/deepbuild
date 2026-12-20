@@ -1214,9 +1214,9 @@
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the data marks place lon/lat columns, trace lines and fill regions through the geo module's projections, lines and simplified shapes."
         },
-        "deep-canvas-graph": {
-          "spec": "* path=../deep-canvas-graph",
-          "why": "Issue #1369: map furniture places its graticule labels and the labels of guides that share a view through labels@1."
+        "deep-canvas-labels": {
+          "spec": "* path=../deep-canvas-labels",
+          "why": "Issue #1369: map furniture places its graticule labels and the labels of guides that share a view through labels@1; #1902: from the labels crate, so marks links no module crate its manifest can't name."
         },
         "unicase": {
           "spec": "^2.10",
@@ -1392,9 +1392,21 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #388: the graph canvas module's manifest, register call and operator view on the scheduler."
         },
+        "deep-canvas-labels": {
+          "spec": "* path=../deep-canvas-labels",
+          "why": "Issue #1902: label placement (#399, labels@1), shared with marks2d's furniture, re-exported as labels."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #394: the graphs, layouts and layout memory it reads and writes as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-canvas-labels/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1902: the core's pinned math (ops) for zoom buckets and labels along a line."
         }
       }
     },

@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use crate::session3::lock;
 use deep_scene3d_render::rays::PLANTED as RAYS_PLANTED;
 
-const TRACE_OMITS_LIGHTS: &str = RAYS_PLANTED[11];
+const TRACE_OMITS_LIGHTS: &str = RAYS_PLANTED[12];
 use crate::{refused, App, Planted};
 
 type Surface = ([f64; 3], [f64; 3], u32);

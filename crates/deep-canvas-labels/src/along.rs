@@ -1,6 +1,6 @@
 use deep_canvas::ops;
 
-use super::Bitmap;
+use crate::Bitmap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
