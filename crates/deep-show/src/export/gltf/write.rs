@@ -228,9 +228,19 @@ fn column_major(m: &Rows) -> Vec<f64> {
 }
 
 pub(super) fn sampled(worlds: &[Rows], alternates_sign: bool) -> Vec<Trs> {
+    let decomposed: Vec<Trs> = worlds.iter().map(|w| trs::decompose(w).0).collect();
+    let shown: Vec<usize> = (0..decomposed.len())
+        .filter(|k| decomposed[*k].s != [0.0; 3])
+        .collect();
     let mut out: Vec<Trs> = Vec::with_capacity(worlds.len());
-    for w in worlds {
-        let (mut t, _) = trs::decompose(w);
+    for (k, d) in decomposed.iter().enumerate() {
+        let mut t = *d;
+        if let Some(near) = (t.s == [0.0; 3])
+            .then(|| shown.iter().min_by_key(|j| j.abs_diff(k)))
+            .flatten()
+        {
+            t.r = decomposed[*near].r;
+        }
         if let Some(prev) = out.last() {
             if trs::dot4(prev.r, t.r) < 0.0 {
                 t.r = t.r.map(|x| -x);
