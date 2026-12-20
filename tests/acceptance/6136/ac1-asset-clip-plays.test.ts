@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 import {
-  appShowing, cleanUpAfterTheFile, deepShow, hubShowing, input, playheadAt, presentationOf, screenScale, seconds, stopHub, underTheGpuLease, useApp,
+  appShowing, cleanUpAfterTheFile, deepShow, hubShowing, input, onMacos, playheadAt, presentationOf, screenScale, seconds, stopHub, underTheGpuLease, useApp,
   type Hub, type JsonObject, type JsonValue, type Presentation, type Report, type Size,
 } from '../3517/helpers.ts';
 import { humanoidGlb } from '../1822/rig.ts';
@@ -108,10 +108,11 @@ function playJudged(report: Report, layer: string, play: number): PlayJudged {
 const told = (judged: PlayJudged[]): string => judged.map((j) => `play ${j.play + 1} (window frames ${j.fromMs} to ${j.toMs} ms of the run): ${j.verdict}; ${j.windowFrames} window frames showed ${j.presented} view frames evaluated at ${j.times.join(', ')}`).join('; ');
 
 async function playsJudgedInTheWindow(ctx: TestContext, planted?: string): Promise<PlayJudged[]> {
+  onMacos(ctx);
+  const s = await (staged ??= figureShownThenRateSetAndPlayedFromZero());
   if (screenIsLocked()) ctx.skip('BLOCKED: the screen is locked, so the app window draws nothing');
   const bin = app();
   await screenScale(ctx, bin);
-  const s = await (staged ??= figureShownThenRateSetAndPlayedFromZero());
   const report = await appShowing(ctx, bin, { hub: s.hub, window: WINDOW, runMs: RUN_MS, revisions: [s.shown], replies: s.replies, ...(planted ? { planted } : {}) });
   const judged = PLAYS_AT_MS.map((_, play) => playJudged(report, s.shown.layer, play));
   const who = planted ?? 'the-app';
