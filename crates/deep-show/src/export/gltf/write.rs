@@ -390,7 +390,8 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         for ch in &p.channels {
             let input = b.floats(1, ch.input.clone(), true);
             let output = b.floats(ch.width, ch.output.clone(), false);
-            samplers.push(json!({"input": input, "output": output, "interpolation": ch.interpolation}));
+            samplers
+                .push(json!({"input": input, "output": output, "interpolation": ch.interpolation}));
             channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ch.node, "path": ch.path}}));
         }
         if !channels.is_empty() {

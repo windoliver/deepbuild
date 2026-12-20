@@ -11,7 +11,8 @@ use std::collections::BTreeSet;
 use deep_canvas_scene3d::gltf::decoded;
 use serde_json::{json, Value};
 
-pub(super) use tools::check;
+pub(super) use layer::prim_name;
+pub(super) use tools::{check, read_back};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Format {
@@ -32,31 +33,12 @@ pub(super) struct Stage {
     pub rate: Option<[u64; 2]>,
 }
 
-pub(super) const PLANTED: [&str; 4] = [
-    "usdz_texture_unaligned",
-    "usd_rate_24",
-    "usd_meters_per_unit_default",
-    "usd_flattens_instancer",
-];
-
 #[derive(Default)]
 pub(super) struct Plants {
     pub unaligned_texture: bool,
     pub declares_24_a_second: bool,
     pub meters_per_unit_default: bool,
     pub instancer_as_meshes: bool,
-}
-
-impl Plants {
-    pub(super) fn named(planted: Option<&str>) -> Plants {
-        let is = |k: usize| planted == Some(PLANTED[k]);
-        Plants {
-            unaligned_texture: is(0),
-            declares_24_a_second: is(1),
-            meters_per_unit_default: is(2),
-            instancer_as_meshes: is(3),
-        }
-    }
 }
 
 pub(super) struct Written {

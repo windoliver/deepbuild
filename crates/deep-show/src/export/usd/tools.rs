@@ -81,6 +81,22 @@ pub(in crate::export) fn check(file: &Path, arkit: bool) -> Result<Vec<Value>, V
     ))
 }
 
+pub(in crate::export) fn read_back(file: &Path) -> Result<String, Value> {
+    pinned(CAT_PATH)?;
+    let out = Command::new(CAT_PATH)
+        .arg(file)
+        .output()
+        .map_err(|e| unwritable(format!("{CAT_PATH} didn't start: {e}")))?;
+    match out.status.success() {
+        true => Ok(String::from_utf8_lossy(&out.stdout).to_string()),
+        false => Err(unwritable(format!(
+            "{CAT_PATH} can't read back {}: {}",
+            file.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))),
+    }
+}
+
 pub(super) fn errors(stdout: &str, stderr: &str, exited_ok: bool) -> Vec<Value> {
     let mut found = Vec::new();
     let mut verdict = None;

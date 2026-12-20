@@ -97,7 +97,7 @@ pub(super) fn quoted(s: &str) -> String {
     out
 }
 
-pub(super) fn prim_name(raw: &str, taken: &mut BTreeSet<String>) -> String {
+pub(in crate::export) fn prim_name(raw: &str, taken: &mut BTreeSet<String>) -> String {
     let mut base: String = raw
         .chars()
         .map(|c| match c.is_ascii_alphanumeric() {

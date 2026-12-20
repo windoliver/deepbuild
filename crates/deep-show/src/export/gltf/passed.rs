@@ -37,7 +37,12 @@ pub(super) struct Placed {
 fn parents(doc: &Value) -> BTreeMap<usize, usize> {
     let mut out = BTreeMap::new();
     for (p, n) in doc["nodes"].as_array().into_iter().flatten().enumerate() {
-        for c in n["children"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+        for c in n["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+        {
             out.insert(c as usize, p);
         }
     }
@@ -74,7 +79,11 @@ fn placed_by(pre: &Rows, path: &str, values: &mut [f64], cubic: bool) {
         "translation" => {
             for (r, v) in values.chunks_mut(3).enumerate() {
                 let p = [v[0], v[1], v[2]];
-                let out = if !cubic || r % 3 == 1 { trs::point(pre, p) } else { linear(p) };
+                let out = if !cubic || r % 3 == 1 {
+                    trs::point(pre, p)
+                } else {
+                    linear(p)
+                };
                 v.copy_from_slice(&out);
             }
         }
@@ -105,7 +114,10 @@ pub(super) fn clip(plan: &Plan, doc: &Value, ask: &Ask) -> Result<Passed, String
             )
         })?;
     let bytes = plan.assets.get(sha).ok_or_else(|| {
-        format!("gltf.clips.{}: no item in the file draws asset {}", ask.name, ask.asset)
+        format!(
+            "gltf.clips.{}: no item in the file draws asset {}",
+            ask.name, ask.asset
+        )
     })?;
     let file = decoded::open(bytes).map_err(|e| e.to_string())?;
     let anim = file
@@ -151,10 +163,15 @@ pub(super) fn clip(plan: &Plan, doc: &Value, ask: &Ask) -> Result<Passed, String
                 continue;
             };
             let sampler = &anim["samplers"][s as usize];
-            let interpolation = sampler["interpolation"].as_str().unwrap_or("LINEAR").to_string();
+            let interpolation = sampler["interpolation"]
+                .as_str()
+                .unwrap_or("LINEAR")
+                .to_string();
             let cubic = interpolation == "CUBICSPLINE";
             let accessor = |k: &str| -> Result<decoded::Attribute, String> {
-                let i = sampler[k].as_u64().ok_or_else(|| format!("animation {} sampler {s}'s {k}", ask.animation))?;
+                let i = sampler[k]
+                    .as_u64()
+                    .ok_or_else(|| format!("animation {} sampler {s}'s {k}", ask.animation))?;
                 file.accessor(i as usize).map_err(|e| e.to_string())
             };
             let input = accessor("input")?.values;

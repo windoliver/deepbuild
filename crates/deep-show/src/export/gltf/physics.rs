@@ -47,7 +47,10 @@ fn qmul(a: Q, b: Q) -> Q {
 }
 
 fn turned(q: Q, p: [f64; 3]) -> [f64; 3] {
-    let r = qmul(qmul(q, [p[0], p[1], p[2], 0.0]), [-q[0], -q[1], -q[2], q[3]]);
+    let r = qmul(
+        qmul(q, [p[0], p[1], p[2], 0.0]),
+        [-q[0], -q[1], -q[2], q[3]],
+    );
     [r[0], r[1], r[2]]
 }
 
@@ -91,15 +94,13 @@ pub(super) fn shape_json(shape: &Shape, rule: Rule) -> Option<Value> {
         Shape::Capsule {
             half_height,
             radius,
-        } => Some(
-            json!({"type": "capsule", "capsule": round(*radius, 2.0 * half_height, true)}),
-        ),
+        } => Some(json!({"type": "capsule", "capsule": round(*radius, 2.0 * half_height, true)})),
         Shape::Cylinder {
             half_height,
             radius,
-        } => Some(
-            json!({"type": "cylinder", "cylinder": round(*radius, 2.0 * half_height, false)}),
-        ),
+        } => {
+            Some(json!({"type": "cylinder", "cylinder": round(*radius, 2.0 * half_height, false)}))
+        }
         _ => None,
     }
 }
@@ -293,10 +294,16 @@ pub(super) fn write(
         let rendered = at.and_then(|n| json["nodes"][n].get("mesh").cloned());
         let node = match at {
             Some(n) => {
-                let named = json["nodes"][n]["name"].as_str().unwrap_or(&body.id).to_string();
-                let mesh = json["nodes"][n].as_object_mut().and_then(|o| o.remove("mesh"));
+                let named = json["nodes"][n]["name"]
+                    .as_str()
+                    .unwrap_or(&body.id)
+                    .to_string();
+                let mesh = json["nodes"][n]
+                    .as_object_mut()
+                    .and_then(|o| o.remove("mesh"));
                 if let Some(mesh) = mesh {
-                    let holder = push_node(json, json!({"name": format!("{named}_mesh"), "mesh": mesh}));
+                    let holder =
+                        push_node(json, json!({"name": format!("{named}_mesh"), "mesh": mesh}));
                     child_of(json, n, holder);
                 }
                 n
@@ -312,7 +319,9 @@ pub(super) fn write(
         };
         let mut own = json!({"motion": body.motion});
         let alone = match body.colliders.as_slice() {
-            [c] if !material_on_collider && c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0] => Some(c),
+            [c] if !material_on_collider && c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0] => {
+                Some(c)
+            }
             _ => None,
         };
         if let Some(c) = alone {
@@ -323,7 +332,11 @@ pub(super) fn write(
             .expect("a node is an object")
             .entry("extensions")
             .or_insert_with(|| json!({}))[BODY] = own;
-        let children: &[Collider] = if alone.is_some() { &[] } else { &body.colliders };
+        let children: &[Collider] = if alone.is_some() {
+            &[]
+        } else {
+            &body.colliders
+        };
         for (k, c) in children.iter().enumerate() {
             let role = if c.trigger { "trigger" } else { "collider" };
             let mut collider = json!({"name": format!("{}_{role}{k}", body.id), "translation": c.pos, "rotation": c.rot,
@@ -356,7 +369,10 @@ mod tests {
             full_height: true,
         };
         let c = |r| shape_json(&capsule, r).expect("a capsule writes")["capsule"].clone();
-        assert_eq!(c(spec), json!({"radiusBottom": 0.3, "radiusTop": 0.3, "height": 1.2}));
+        assert_eq!(
+            c(spec),
+            json!({"radiusBottom": 0.3, "radiusTop": 0.3, "height": 1.2})
+        );
         let f = c(full);
         assert_eq!(f["radius"], json!(0.3));
         assert!((f["height"].as_f64().unwrap_or(0.0) - 1.8).abs() < 1e-12);
@@ -367,7 +383,13 @@ mod tests {
         let y = shape_json(&cylinder, full).expect("a cylinder writes");
         assert_eq!(y["cylinder"]["height"], json!(1.2));
         assert_eq!(y["cylinder"]["radius"], json!(0.3));
-        let b = shape_json(&Shape::Box { half: [0.5, 1.0, 0.25] }, spec).expect("a box writes");
+        let b = shape_json(
+            &Shape::Box {
+                half: [0.5, 1.0, 0.25],
+            },
+            spec,
+        )
+        .expect("a box writes");
         assert_eq!(b["box"]["size"], json!([1.0, 2.0, 0.5]));
     }
 }

@@ -7,6 +7,7 @@ mod plan;
 mod profile;
 mod roundtrip;
 mod squeeze;
+mod staged;
 mod trs;
 mod validate;
 mod write;
@@ -26,7 +27,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 13] = [
+pub(crate) const PLANTS: [&str; 18] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -40,14 +41,25 @@ pub(crate) const PLANTS: [&str; 13] = [
     "matrix_on_animated",
     "omi_radius_bottom_top_only",
     "material_on_collision_node",
+    "draco_one_step_past",
+    "usdz_texture_unaligned",
+    "usd_rate_24",
+    "usd_meters_per_unit_default",
+    "usd_flattens_instancer",
 ];
 
 struct Output {
     name: String,
     file: PathBuf,
-    meshopt: bool,
+    compress: Option<&'static str>,
+    textures: Option<&'static str>,
+    format: Option<String>,
     profile: Option<String>,
 }
+
+const DRACO_BITS: u32 = 14;
+const DRACO_TOOL: &str = "draco3d@1.5.9";
+const KTX_TOOL: &str = "ktx@4.4.2";
 
 struct Asked {
     clips: Vec<ClipAsk>,
@@ -118,7 +130,9 @@ fn asked(v: &Value) -> Result<Asked, Value> {
             c.get("from")
                 .and_then(Value::as_str)
                 .map(str::to_string)
-                .ok_or_else(|| refused("gltf.collision names its world: {from: <world ID>}".into()))?,
+                .ok_or_else(|| {
+                    refused("gltf.collision names its world: {from: <world ID>}".into())
+                })?,
         ),
     };
     let mut clips = Vec::new();
@@ -191,24 +205,40 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         let Some(file) = out.get("file").and_then(Value::as_str) else {
             return Err(refused(format!("gltf.outputs.{name} names its file")));
         };
-        let profile = out.get("profile").and_then(Value::as_str).map(str::to_string);
-        let meshopt = match out
-            .get("compress")
+        let profile = out
+            .get("profile")
             .and_then(Value::as_str)
-            .unwrap_or("none")
-        {
-            "none" => false,
-            "meshopt" => true,
-            other => {
+            .map(str::to_string);
+        let compress = match out.get("compress").and_then(Value::as_str) {
+            None => None,
+            Some("none") => Some("none"),
+            Some("meshopt") => Some("meshopt"),
+            Some("draco") => Some("draco"),
+            Some(other) => {
                 return Err(refused(format!(
-                    "gltf.outputs.{name}.compress {other}: none or meshopt"
+                    "gltf.outputs.{name}.compress {other}: none, meshopt or draco"
+                )))
+            }
+        };
+        let textures = match out.get("textures").and_then(Value::as_str) {
+            None => None,
+            Some("png") => Some("png"),
+            Some("ktx2") => Some("ktx2"),
+            Some(other) => {
+                return Err(refused(format!(
+                    "gltf.outputs.{name}.textures {other}: png or ktx2"
                 )))
             }
         };
         outputs.push(Output {
             name: name.clone(),
             file: PathBuf::from(file),
-            meshopt,
+            compress,
+            textures,
+            format: out
+                .get("format")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             profile,
         });
     }
@@ -564,17 +594,29 @@ impl Hub<'_> {
                 .collect(),
             false => BTreeMap::new(),
         };
-        let looping: Vec<String> = (asked.clips.iter().filter(|c| c.looping).map(|c| c.name.clone()))
-            .chain(asked.passed.iter().filter(|c| c.looping).map(|c| c.name.clone()))
-            .collect();
+        let looping: Vec<String> = (asked
+            .clips
+            .iter()
+            .filter(|c| c.looping)
+            .map(|c| c.name.clone()))
+        .chain(
+            asked
+                .passed
+                .iter()
+                .filter(|c| c.looping)
+                .map(|c| c.name.clone()),
+        )
+        .collect();
         for o in &asked.outputs {
             let engine = match &o.profile {
-                Some(name) => Some(profile::engine(&self.startup.sealed, name).ok_or_else(|| {
-                    refused(format!(
-                        "gltf.outputs.{}.profile {name} isn't a profile this build ships",
-                        o.name
-                    ))
-                })?),
+                Some(name) => {
+                    Some(profile::engine(&self.startup.sealed, name).ok_or_else(|| {
+                        refused(format!(
+                            "gltf.outputs.{}.profile {name} isn't a profile this build ships",
+                            o.name
+                        ))
+                    })?)
+                }
                 None => None,
             };
             let applied = engine.as_ref().map(|e| {
@@ -601,7 +643,7 @@ impl Hub<'_> {
                     .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
                 None => bytes.clone(),
             };
-            if let (Some(e), Some(a)) = (&engine, &applied) {
+            if let (Some(e), Some(_)) = (&engine, &applied) {
                 let checked = o.file.with_file_name(format!(
                     ".{}.validate-{}.glb",
                     name_of(&o.file),
@@ -618,38 +660,142 @@ impl Hub<'_> {
                 let report = report?;
                 let errors = validate::count(&report, "numErrors");
                 if errors != 0 {
-                    let ours = decoded::open(&plain_bytes).map(|f| f.doc).unwrap_or(Value::Null);
+                    let ours = decoded::open(&plain_bytes)
+                        .map(|f| f.doc)
+                        .unwrap_or(Value::Null);
                     return Err(failed(
                         "asset.validate",
                         validate::errors(&report, &ids_at(&plan, &ours)),
-                        Some(json!({"tool": validate::TOOL, "output": o.name, "profile": e.name, "errors": errors})),
-                    ));
-                }
-                let kept = profile::extensions(&a.gltf.json);
-                if let Some(ext) = kept.iter().find(|x| e.refuses().contains(x)) {
-                    return Err(failed(
-                        "asset.validate",
-                        vec![json!({"output": o.name, "profile": e.name, "what": format!("the file uses {ext}, which the {} profile refuses", e.name)})],
-                        None,
+                        Some(
+                            json!({"tool": validate::TOOL, "output": o.name, "profile": e.name, "errors": errors}),
+                        ),
                     ));
                 }
             }
-            let (data, steps) = match o.meshopt {
-                true => squeeze::compress(source, self.gltf_planted("meshopt_one_step_off"))
-                    .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
-                false => (plain_bytes.clone(), BTreeMap::new()),
+            let format = o
+                .format
+                .clone()
+                .or_else(|| {
+                    let f = engine.as_ref().map(|e| e.row["format"].clone())?;
+                    f.as_str()
+                        .or_else(|| f.get(0)?.as_str())
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| "glb".into());
+            if let (true, Some(e)) = (staged::is_stage(&format), &engine) {
+                let ask = staged::Ask {
+                    format: &format,
+                    engine: e,
+                    rate: asked.clips.first().map(|c| [c.num, c.den]),
+                    clip: asked.clips.first().map(|c| c.name.as_str()),
+                    plants: super::usd::Plants {
+                        unaligned_texture: self.gltf_planted("usdz_texture_unaligned"),
+                        declares_24_a_second: self.gltf_planted("usd_rate_24"),
+                        meters_per_unit_default: self.gltf_planted("usd_meters_per_unit_default"),
+                        instancer_as_meshes: self.gltf_planted("usd_flattens_instancer"),
+                    },
+                };
+                let s = staged::write(&plain_bytes, &o.file, &o.name, &ask)?;
+                let mut row = s.row;
+                row["profile"] = json!(e.name);
+                row["reader"] = e.row["reader"].clone();
+                row["check"] = e.row["check"].clone();
+                if let Some(a) = &applied {
+                    if let Some(w) = row["warnings"].as_array_mut() {
+                        w.extend(a.warnings.iter().cloned());
+                    }
+                }
+                outputs.insert(o.name.clone(), row);
+                written.extend(s.files);
+                continue;
+            }
+            let compress = o
+                .compress
+                .or_else(
+                    || match engine.as_ref().and_then(|e| e.word("geometry.compress")) {
+                        Some("meshopt") => Some("meshopt"),
+                        Some("draco") => Some("draco"),
+                        _ => None,
+                    },
+                )
+                .unwrap_or("none");
+            let textures = o
+                .textures
+                .or_else(
+                    || match engine.as_ref().and_then(|e| e.word("textures.format")) {
+                        Some("ktx2") => Some("ktx2"),
+                        _ => None,
+                    },
+                )
+                .unwrap_or("png");
+            let unwritable = |why: String| json!({"code": "export_unwritable", "why": why});
+            let bits = match self.gltf_planted("draco_one_step_past") {
+                true => DRACO_BITS - 1,
+                false => DRACO_BITS,
             };
-            if o.meshopt {
-                found
-                    .issues
-                    .extend(quantization(&plain_bytes, &data, &steps, &plan, &o.name));
+            let (data, steps, tool) = match compress {
+                "meshopt" => {
+                    let (data, steps) =
+                        squeeze::compress(source, self.gltf_planted("meshopt_one_step_off"))
+                            .map_err(unwritable)?;
+                    found
+                        .issues
+                        .extend(quantization(&plain_bytes, &data, &steps, &plan, &o.name));
+                    (data, steps, squeeze::TOOL)
+                }
+                "draco" => {
+                    let data = encode::draco(&plain_bytes, bits).map_err(unwritable)?;
+                    found.issues.extend(drawn_by(
+                        encode::draco_holds(&plain_bytes, &data, DRACO_BITS, &o.name),
+                        &plan,
+                    ));
+                    (data, BTreeMap::new(), DRACO_TOOL)
+                }
+                _ => (plain_bytes.clone(), BTreeMap::new(), "none"),
+            };
+            let data = match textures {
+                "ktx2" => {
+                    let data = encode::ktx2(&data, "etc1s", "uastc").map_err(unwritable)?;
+                    let held = encode::ktx2_holds(&data, &o.name);
+                    if !held.is_empty() {
+                        return Err(failed(
+                            "asset.validate",
+                            held,
+                            Some(json!({"tool": KTX_TOOL, "output": o.name})),
+                        ));
+                    }
+                    data
+                }
+                _ => data,
+            };
+            if let Some(e) = &engine {
+                let used = decoded::open(&data)
+                    .map(|f| f.doc["extensionsUsed"].clone())
+                    .unwrap_or(Value::Null);
+                if let Some(ext) = used
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .find(|x| e.refuses().iter().any(|r| r == x))
+                {
+                    return Err(failed(
+                        "asset.validate",
+                        vec![
+                            json!({"output": o.name, "profile": e.name, "what": format!("the file uses {ext}, which the {} profile refuses", e.name)}),
+                        ],
+                        None,
+                    ));
+                }
             }
             let steps: Map<String, Value> = steps
                 .iter()
                 .map(|(m, s)| (m.to_string(), json!(s)))
                 .collect();
-            let tool = if o.meshopt { squeeze::TOOL } else { "none" };
-            let mut row = json!({"file": sha(&data), "compress": if o.meshopt { "meshopt" } else { "none" }, "tool": tool, "steps": steps});
+            let mut row = json!({"file": sha(&data), "compress": compress, "tool": tool, "steps": steps, "textures": textures});
+            if textures == "ktx2" {
+                row["texture_tool"] = json!(KTX_TOOL);
+            }
             match (&engine, &applied) {
                 (Some(e), Some(a)) => {
                     row["profile"] = json!(e.name);
@@ -662,7 +808,9 @@ impl Hub<'_> {
                     }
                     row["check"] = e.row["check"].clone();
                     if let Some(axes) = e.axes().as_object() {
-                        row.as_object_mut().expect("a row is an object").extend(axes.clone());
+                        row.as_object_mut()
+                            .expect("a row is an object")
+                            .extend(axes.clone());
                     }
                     row["warnings"] = json!(a.warnings);
                 }
@@ -756,6 +904,28 @@ fn turned(mut d: decoded::Decoded) -> decoded::Decoded {
         corners.rotate_left(lowest);
     }
     d
+}
+
+fn drawn_by(issues: Vec<Value>, plan: &Plan) -> Vec<Value> {
+    issues
+        .into_iter()
+        .map(|mut i| {
+            let mesh = i.get("mesh").and_then(Value::as_u64).map(|m| m as usize);
+            let ids: BTreeSet<&str> = plan
+                .nodes
+                .iter()
+                .filter(|n| mesh.is_some() && n.mesh == mesh)
+                .map(|n| n.item.as_str())
+                .collect();
+            if let Some(o) = i.as_object_mut() {
+                o.insert("check".into(), json!("asset.roundtrip"));
+                o.insert("code".into(), json!("roundtrip.quantization"));
+                o.insert("severity".into(), json!("error"));
+                o.insert("ids".into(), json!(ids));
+            }
+            i
+        })
+        .collect()
 }
 
 fn quantization(
