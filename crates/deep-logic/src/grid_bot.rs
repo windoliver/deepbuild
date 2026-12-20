@@ -285,6 +285,23 @@ fn space_names(space: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value>
     Ok(names)
 }
 
+fn craft_names(craft: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value> {
+    let null = &Value::Null;
+    let mut names = Vec::new();
+    for (k, ty) in [("pos", Ty::Vec3), ("rot", Ty::Quat), ("speed", Ty::F64)] {
+        let label = format!("units.{k}");
+        let v = craft.pointer(&format!("/units/{k}")).unwrap_or(null);
+        names.push((label.clone(), resolve(piece, &label, v, Want::Each(ty))?));
+    }
+    if let Some(v) = craft.pointer("/units/alive") {
+        names.push((
+            "units.alive".into(),
+            resolve(piece, "units.alive", v, Want::Number)?,
+        ));
+    }
+    Ok(names)
+}
+
 impl Iface {
     /// The interface `play` resolved against `piece`, or `play.missing` naming the first declared
     /// name the piece publishes no array of the right type for.
@@ -314,7 +331,7 @@ impl Iface {
         if let Some(side) = play.get("side") {
             names.extend(side_names(side, piece, side_pos_takes_vec3)?);
         }
-        let forms: Vec<&str> = ["grid", "space", "vehicle"]
+        let forms: Vec<&str> = ["grid", "space", "vehicle", "craft"]
             .into_iter()
             .filter(|k| play.get(*k).is_some())
             .collect();
@@ -338,6 +355,9 @@ impl Iface {
                     resolve(piece, "units.speed", v, Want::Each(Ty::F64))?,
                 ));
             }
+        }
+        if let Some(craft) = play.get("craft") {
+            names.extend(craft_names(craft, piece)?);
         }
         let legal = |k: &str| play.pointer(&format!("/legal/{k}"));
         let rows = play
