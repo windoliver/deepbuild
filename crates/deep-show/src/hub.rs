@@ -16,9 +16,7 @@ use std::path::PathBuf;
 use std::sync::{atomic::AtomicU32, Arc};
 use std::time::Instant;
 
-use deep_canvas::document::{
-    canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
-};
+use deep_canvas::document::{canonical_in, check_costed, Expansion, Issue, Notice, Packs};
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
 use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
@@ -1662,7 +1660,7 @@ impl<'a> Hub<'a> {
                 let started = Instant::now();
                 let result = match planted_costs(self.scenario, &self.startup.sealed.costs) {
                     Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
-                    None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
+                    None => crate::packs::sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
                 let timing = show.include.iter().any(|i| matches!(i, Include::Timing));

@@ -397,8 +397,9 @@ impl Hub<'_> {
         deep_play::worlds::inline(&self.startup.sealed, form, track, &host)
     }
 
-    pub(crate) fn with_mesh_arrays(&self, mut form: Value, track: &[Value]) -> Value {
-        if !deep_canvas_scene3d::logic_mesh::forms(&form).is_empty() {
+    pub(crate) fn with_logic_arrays(&self, mut form: Value, track: &[Value]) -> Value {
+        let meshes = !deep_canvas_scene3d::logic_mesh::forms(&form).is_empty();
+        if meshes || deep_canvas_motion::blend2::reads_arrays(&form) {
             let _ = self.inline_occurrences(&mut form, track);
         }
         form

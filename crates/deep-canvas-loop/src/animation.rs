@@ -126,17 +126,20 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
             return out;
         }
     };
-    let ids = match placements(lowered, input, &item, CONTACTS) {
+    if input.get("planted").and_then(Value::as_str) == Some(skinning::T_BASED_LOCAL_TIME) {
+        deep_canvas_scene3d::gltf::plant(skinning::T_BASED_LOCAL_TIME);
+    }
+    let rule = tracks::Rule::of(input, lowered);
+    let read = read(input);
+    let spanned = skinning::with_spans(lowered, &read);
+    let doc = spanned.as_ref().unwrap_or(lowered);
+    let ids = match placements(doc, input, &item, CONTACTS) {
         Ok(ids) => ids,
         Err(b) => {
             out.blocked.push(b);
             return out;
         }
     };
-    let rule = tracks::Rule::of(input, lowered);
-    let read = read(input);
-    let spanned = skinning::with_spans(lowered, &read);
-    let doc = spanned.as_ref().unwrap_or(lowered);
     let step = tracks::step_seconds(doc);
     for id in ids {
         let (times, points) = match drawn(doc, input, &item, &id, &rule, CONTACTS) {

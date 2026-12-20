@@ -162,6 +162,14 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 }
 
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
+    let expanded = (doc.as_object())
+        .and_then(|m| {
+            deep_canvas_motion::blend2::expanded_with(m, weighting())
+                .ok()
+                .flatten()
+        })
+        .map(Value::Object);
+    let doc = expanded.as_ref().unwrap_or(doc);
     let map = doc.as_object()?;
     let clips = map.get("clips")?.as_object()?;
     let speed_of = |sha: &str, animation: &str| {
@@ -180,7 +188,7 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
         })
         .collect();
     if unread.is_empty() && rates.is_empty() {
-        return None;
+        return expanded.clone();
     }
     let mut out = doc.clone();
     for (id, span) in unread {
@@ -387,6 +395,7 @@ pub fn plays_of(
         let Some(clip) = clips.iter().position(|c| c.name == p.animation) else {
             continue;
         };
+        let span = clips[clip].seconds;
         let placed = placed::placed(around.doc, &p.placement)?;
         let only = placed.only.as_deref();
         let mask = masks::compiled(skeleton, only, &placed.except, placed.with_descendants)
@@ -401,7 +410,7 @@ pub fn plays_of(
             true => Some(Arc::new(mirror::pairs(skeleton)?)),
             false => None,
         };
-        let play = Play {
+        let mut play = Play {
             clip,
             seconds: p.local as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64,
             weight: p.weight,
@@ -409,10 +418,65 @@ pub fn plays_of(
             from,
             mask: mask.map(Arc::new),
             mirror,
+            lap: None,
+            mix: p.mix,
         };
+        if let Some(phase) = p.phase {
+            let flicks = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
+            let own = program.timeline(program.position(t).0) as f64 / flicks / span;
+            let own_clock = p.mix && crate::gltf::planted("blend2_own_phases");
+            let phase = match own_clock || crate::gltf::planted(T_BASED_LOCAL_TIME) {
+                true => own,
+                false => phase,
+            };
+            phased(
+                skeleton,
+                &mut play,
+                phase,
+                placed.root == placed::Root::Keep,
+            );
+        }
         out.push((p, placed, play));
     }
+    let unread = |(p, _, play): &(AssetPlay, placed::Placed, Play)| {
+        !(p.weight.is_finite() && play.seconds.is_finite())
+    };
+    if out.iter().any(unread) {
+        return Ok(Vec::new());
+    }
     Ok(out)
+}
+
+pub const T_BASED_LOCAL_TIME: &str = "t_based_local_time";
+
+fn weighting() -> deep_canvas_motion::blend2::Weighting {
+    use deep_canvas_motion::blend2::Weighting;
+    match () {
+        _ if crate::gltf::planted("blend2_inverse_distance") => Weighting::InverseDistance,
+        _ if crate::gltf::planted("blend2_extrapolates") => Weighting::Extrapolates,
+        _ => Weighting::Barycentric,
+    }
+}
+
+fn phased(skeleton: &Skeleton, play: &mut Play, phase: f64, keep: bool) {
+    let clips = play
+        .from
+        .as_ref()
+        .map_or(&skeleton.clips, |b| &b.skeleton.clips);
+    let span = clips.get(play.clip).map_or(0.0, |c| c.seconds);
+    play.seconds = phase.rem_euclid(1.0) * span;
+    if !phase.is_finite() {
+        play.seconds = f64::NAN;
+    }
+    let Some(root) = root::root_bone(skeleton).filter(|_| keep && phase.is_finite()) else {
+        return;
+    };
+    let (a, b) = (
+        root::root_at(skeleton, play, 0.0, root),
+        root::root_at(skeleton, play, span, root),
+    );
+    let laps = phase.div_euclid(1.0);
+    play.lap = Some((root, [(b[0] - a[0]) * laps, 0.0, (b[2] - a[2]) * laps]));
 }
 
 fn column_major(m: &M34) -> Value {

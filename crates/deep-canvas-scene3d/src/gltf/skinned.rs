@@ -148,6 +148,8 @@ pub struct Play {
     pub from: Option<std::sync::Arc<Borrowed>>,
     pub mask: Option<std::sync::Arc<Vec<bool>>>,
     pub mirror: Option<std::sync::Arc<Vec<usize>>>,
+    pub lap: Option<(usize, [f64; 3])>,
+    pub mix: bool,
 }
 
 #[derive(Debug)]
@@ -809,54 +811,39 @@ impl Skeleton {
     }
 
     pub fn played(&self, mut locals: Vec<Local>, plays: &[Play]) -> Vec<Local> {
+        let mixes = plays.iter().filter(|p| p.mix).count() > 1;
+        let mut mixed = false;
         for play in plays {
-            let (clips, nodes) = match &play.from {
-                Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
-                None => (&self.clips, None),
-            };
-            let Some(clip) = clips.get(play.clip) else {
+            if mixes && play.mix {
+                if !mixed {
+                    self.mixed(&mut locals, plays);
+                    mixed = true;
+                }
                 continue;
-            };
-            let target = |n: usize| match nodes {
-                Some(map) => map.get(n).copied().flatten(),
-                None => Some(self.target(n)),
-            };
+            }
             if probe::planted("unkeyed_joints_identity") {
-                let keyed: Vec<usize> = clip
-                    .channels
-                    .iter()
-                    .filter_map(|c| target(c.node))
-                    .collect();
+                let (clips, nodes) = match &play.from {
+                    Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
+                    None => (&self.clips, None),
+                };
+                let target = |n: usize| match nodes {
+                    Some(map) => map.get(n).copied().flatten(),
+                    None => Some(self.target(n)),
+                };
+                let channels = clips.get(play.clip).map_or(&[][..], |c| &c.channels[..]);
+                let keyed: Vec<usize> = channels.iter().filter_map(|c| target(c.node)).collect();
                 for (n, bone) in self.bones.iter().enumerate() {
                     if bone.joint && !keyed.contains(&n) {
                         locals[n] = Local::Trs(REST_TRS);
                     }
                 }
             }
-            for c in &clip.channels {
-                let Some(node) = target(c.node) else {
-                    continue;
-                };
-                let node = play.mirror.as_ref().map_or(node, |m| m[node]);
-                let masked = play.mask.as_ref().is_some_and(|m| !m[node]);
-                if masked && !(play.add && probe::planted("add_ignores_only")) {
-                    continue;
-                }
+            let w = play.weight;
+            for (node, path, v, first) in self.sampled(play) {
                 let Some(Local::Trs(trs)) = locals.get_mut(node) else {
                     continue;
                 };
-                let sampler = &clip.samplers[c.sampler];
-                let rotation = c.path == Path::Rotation;
-                let Some(v) = sampler.sample(play.seconds, rotation) else {
-                    continue;
-                };
-                let first = sampler.first().unwrap_or_else(|| v.clone());
-                let (v, first) = match play.mirror.is_some() {
-                    true => (reflected(c.path, v), reflected(c.path, first)),
-                    false => (v, first),
-                };
-                let w = play.weight;
-                match (c.path, play.add) {
+                match (path, play.add) {
                     (Path::Translation, false) => {
                         trs.t = [0, 1, 2].map(|k| trs.t[k] + (v[k] - trs.t[k]) * w)
                     }
@@ -892,6 +879,88 @@ impl Skeleton {
             }
         }
         locals
+    }
+
+    fn sampled(&self, play: &Play) -> Vec<(usize, Path, Vec<f64>, Vec<f64>)> {
+        let (clips, nodes) = match &play.from {
+            Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
+            None => (&self.clips, None),
+        };
+        let Some(clip) = clips.get(play.clip) else {
+            return Vec::new();
+        };
+        let target = |n: usize| match nodes {
+            Some(map) => map.get(n).copied().flatten(),
+            None => Some(self.target(n)),
+        };
+        let mut out = Vec::with_capacity(clip.channels.len());
+        for c in &clip.channels {
+            let Some(node) = target(c.node) else {
+                continue;
+            };
+            let node = play.mirror.as_ref().map_or(node, |m| m[node]);
+            let masked = play.mask.as_ref().is_some_and(|m| !m[node]);
+            if masked && !(play.add && probe::planted("add_ignores_only")) {
+                continue;
+            }
+            let sampler = &clip.samplers[c.sampler];
+            let rotation = c.path == Path::Rotation;
+            let Some(v) = sampler.sample(play.seconds, rotation) else {
+                continue;
+            };
+            let first = sampler.first().unwrap_or_else(|| v.clone());
+            let (mut v, first) = match play.mirror.is_some() {
+                true => (reflected(c.path, v), reflected(c.path, first)),
+                false => (v, first),
+            };
+            if let Some((_, lap)) = play
+                .lap
+                .filter(|(r, _)| *r == node && c.path == Path::Translation)
+            {
+                v.iter_mut().zip(lap).for_each(|(x, d)| *x += d);
+            }
+            out.push((node, c.path, v, first));
+        }
+        out
+    }
+
+    fn mixed(&self, locals: &mut [Local], plays: &[Play]) {
+        let n = locals.len();
+        let (mut t, mut s) = (vec![[0.0; 3]; n], vec![[0.0; 3]; n]);
+        let (mut r, mut wr) = (vec![[0.0; 4]; n], vec![0.0; n]);
+        for play in plays.iter().filter(|p| p.mix) {
+            let w = play.weight;
+            for (node, path, v, _) in self.sampled(play) {
+                let Some(Local::Trs(base)) = locals.get(node) else {
+                    continue;
+                };
+                match path {
+                    Path::Translation => (0..3).for_each(|k| t[node][k] += (v[k] - base.t[k]) * w),
+                    Path::Scale => (0..3).for_each(|k| s[node][k] += (v[k] - base.s[k]) * w),
+                    Path::Rotation => {
+                        let q = normalized([v[0], v[1], v[2], v[3]]);
+                        let b = normalized(base.r);
+                        let sign = match (0..4).map(|k| q[k] * b[k]).sum::<f64>() < 0.0 {
+                            true => -1.0,
+                            false => 1.0,
+                        };
+                        (0..4).for_each(|k| r[node][k] += sign * q[k] * w);
+                        wr[node] += w;
+                    }
+                }
+            }
+        }
+        for (node, local) in locals.iter_mut().enumerate() {
+            let Local::Trs(trs) = local else {
+                continue;
+            };
+            trs.t = [0, 1, 2].map(|k| trs.t[k] + t[node][k]);
+            trs.s = [0, 1, 2].map(|k| trs.s[k] + s[node][k]);
+            if wr[node] > 0.0 {
+                let (b, rest) = (normalized(trs.r), (1.0 - wr[node]).max(0.0));
+                trs.r = normalized([0, 1, 2, 3].map(|k| b[k] * rest + r[node][k]));
+            }
+        }
     }
 
     pub fn pointed(&self, plays: &[Play]) -> Vec<(Pointed, Vec<f64>)> {
