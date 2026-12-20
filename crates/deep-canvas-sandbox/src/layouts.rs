@@ -13,7 +13,12 @@
 use deep_canvas::streams::{self, MAX_POINTS, MAX_STREAMS, MAX_TEXT, MAX_VARS};
 use serde_json::{json, Value};
 
+mod life_table;
 mod shapes2;
+use life_table::{
+    life_table, life_table_field, life_table_fixture, life_table_twins, LIFE_TABLE_DOC,
+    LIFE_TABLE_MAX,
+};
 pub use shapes2::{shapes2_bytes, BuiltShape};
 use shapes2::{shapes2_field, shapes2_fixture, shapes2_twins, static_shapes2, SHAPES2_DOC};
 
@@ -179,6 +184,15 @@ pub fn first_party() -> Vec<Layout> {
             twins: bt_tree_twins,
             fixtures: || vec![bt_tree_bytes(&bt_tree_fixture())],
             field: bt_tree_field,
+        },
+        Layout {
+            name: "life.table@1",
+            max_bytes: LIFE_TABLE_MAX,
+            doc: LIFE_TABLE_DOC,
+            program: |_| life_table(),
+            twins: life_table_twins,
+            fixtures: || vec![life_table_fixture()],
+            field: life_table_field,
         },
         Layout {
             name: streams::LAYOUT,

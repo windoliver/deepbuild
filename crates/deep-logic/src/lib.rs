@@ -12,6 +12,7 @@
 
 pub mod bake;
 mod behave;
+mod life;
 pub mod bindings;
 pub mod budget;
 pub mod carry;

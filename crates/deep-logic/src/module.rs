@@ -69,7 +69,7 @@ const SHELL_PARAMS: [(&str, &str); 6] = [
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 36] = [
+const PARAMS: [(&str, &str); 37] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -149,6 +149,10 @@ const PARAMS: [(&str, &str); 36] = [
     (
         "behave",
         "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
+    ),
+    (
+        "life",
+        "{table: index, graph: index, units: index, state?: u32}",
     ),
     (
         "lanes",
@@ -358,6 +362,9 @@ fn register(r: &mut Registrar) {
     for (kind, description) in [
         ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
         ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+        ("life.reach", "judge's life.reach: before any step, by its own search over the graph's walk links, every unit's home in an item's life must reach an offer of every need; one fail for each unit and need, naming the need's lowest-indexed offer."),
+        ("life.bound", "judge's life.bound {runs, seed, below, for}: plays the piece runs times, each with the piece seed hash(seed, run), reading every unit's needs from the item's life.state@1 after each step; fails each run, unit and need at the first step whose value has stayed under below for `for` game hours."),
+        ("life.apart", "judge's life.apart {runs, seed}: plays the runs as life.bound does and fails each unit whose share of steps holding each offer isn't strictly nearer its own temperament's mean, the unit left out, than every other's."),
         ("tiles.agree", "judge's tiles.agree: at each checkpoint after step 0, the terrain recipe tiles.terrain@1 expanded over the item's terrain array as that step left it; a cell whose tile or flip differs fails, naming the checkpoint, the step, the cell and both tiles."),
     ] {
         r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");

@@ -83,6 +83,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "circuit",
             "tiles",
             "behave",
+            "life",
             "source",
             "live",
         ]

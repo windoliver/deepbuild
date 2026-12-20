@@ -9,7 +9,8 @@ use serde_json::{json, Map, Value};
 use crate::piece::Item;
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, process, separation, tiles, track, world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, life, process, separation, tiles, track, world,
+    Logic,
 };
 
 /// A first-party interface's default for a rule's param, as its pack gives it.
@@ -107,6 +108,7 @@ impl Logic {
                 rules,
                 &mut out,
             )?;
+            life::judge(&piece, piece_v, &entries, self.planted, steps, rules, &mut out)?;
         }
         // The interface's pack gives each rule's params their defaults.
         let max_wait = default_of("lanes@1", "lanes.stuck", "max_wait").unwrap_or(60.0);

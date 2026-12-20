@@ -1,0 +1,469 @@
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use serde_json::{json, Map, Value};
+
+use crate::behave::run_seed;
+use crate::piece::{Item, Piece};
+use crate::track::Entry;
+use crate::world::{track_of, Record, World};
+use crate::{bad, Planted};
+
+const S_HEAD: usize = 64;
+const S_UNIT: usize = 256;
+const F_TEMPER: usize = 0;
+const F_CHOICE: usize = 8;
+const F_NEEDS: usize = 32;
+
+pub(crate) struct Life {
+    table: Vec<u8>,
+    graph: Vec<u8>,
+    units: Vec<u8>,
+    state: Option<usize>,
+}
+
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    b.get(at..at + 4)
+        .map_or(0, |x| u32::from_le_bytes(x.try_into().unwrap()))
+}
+
+fn i32_at(b: &[u8], at: usize) -> i32 {
+    u32_at(b, at) as i32
+}
+
+fn f64_at(b: &[u8], at: usize) -> f64 {
+    b.get(at..at + 8)
+        .map_or(f64::NAN, |x| f64::from_le_bytes(x.try_into().unwrap()))
+}
+
+pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Life>, Value> {
+    let Some(d) = piece.pointer(&format!("/items/{}/params/life", item.id)) else {
+        return Ok(None);
+    };
+    let asset = |what: &str| {
+        d.get(what)
+            .and_then(Value::as_u64)
+            .and_then(|i| item.assets.get(i as usize))
+            .map(|(_, b)| b.clone())
+            .ok_or_else(|| bad(&format!("life.{what} is an index of the item's assets")))
+    };
+    let state = match d.get("state") {
+        None => None,
+        Some(v) => Some(
+            v.as_u64()
+                .ok_or_else(|| bad("life.state is an address"))? as usize,
+        ),
+    };
+    Ok(Some(Life {
+        table: asset("table")?,
+        graph: asset("graph")?,
+        units: asset("units")?,
+        state,
+    }))
+}
+
+struct Table {
+    length: f64,
+    needs: usize,
+    temperaments: usize,
+    offers: Vec<(u32, Vec<u32>)>,
+}
+
+fn table(b: &[u8]) -> Result<Table, Value> {
+    if u32_at(b, 0) != u32::from_le_bytes(*b"LIFT") || u32_at(b, 4) != 1 {
+        return Err(bad("life.table names life.table@1 bytes"));
+    }
+    let (needs, temperaments, offers) = (
+        u32_at(b, 40) as usize,
+        u32_at(b, 44) as usize,
+        u32_at(b, 48) as usize,
+    );
+    let at = 64 + 24 * needs + 144 * temperaments;
+    let offers = (0..offers)
+        .map(|o| {
+            let r = at + 80 * o;
+            let count = u32_at(b, r + 8).min(4) as usize;
+            (
+                u32_at(b, r),
+                (0..count).map(|j| u32_at(b, r + 16 + 16 * j)).collect(),
+            )
+        })
+        .collect();
+    Ok(Table {
+        length: f64_at(b, 8),
+        needs,
+        temperaments,
+        offers,
+    })
+}
+
+fn walk_links(g: &[u8]) -> Result<(usize, Vec<Vec<usize>>), Value> {
+    if u32_at(g, 0) != u32::from_le_bytes(*b"NAVG") {
+        return Err(bad("life.graph names nav.graph@1 or @2 bytes"));
+    }
+    let v2 = u32_at(g, 4) >= 2;
+    let tags = if v2 { 4 + 32 * u32_at(g, 72) as usize } else { 0 };
+    let (n, m) = (u32_at(g, 64) as usize, u32_at(g, 68) as usize);
+    let links = 72 + tags + n * if v2 { 16 } else { 12 };
+    let size = if v2 { 24 } else { 16 };
+    let mut next = vec![Vec::new(); n];
+    for l in 0..m {
+        let r = links + size * l;
+        let kind = if v2 { g.get(r + 16).copied().unwrap_or(1) } else { 0 };
+        let (a, b) = (u32_at(g, r) as usize, u32_at(g, r + 4) as usize);
+        if kind == 0 && a < n && b < n {
+            next[a].push(b);
+        }
+    }
+    Ok((n, next))
+}
+
+fn reached(n: usize, next: &[Vec<usize>], home: usize) -> Vec<bool> {
+    let mut seen = vec![false; n];
+    if home >= n {
+        return seen;
+    }
+    seen[home] = true;
+    let mut queue = VecDeque::from([home]);
+    while let Some(a) = queue.pop_front() {
+        for &b in &next[a] {
+            if !seen[b] {
+                seen[b] = true;
+                queue.push_back(b);
+            }
+        }
+    }
+    seen
+}
+
+pub(crate) fn reach(l: &Life) -> Result<Value, Value> {
+    let t = table(&l.table)?;
+    let (n, next) = walk_links(&l.graph)?;
+    let units = u32_at(&l.units, 0) as usize;
+    let mut fails = Vec::new();
+    for u in 0..units {
+        let home = u32_at(&l.units, 8 + 144 * u + 4) as usize;
+        let seen = reached(n, &next, home);
+        for need in 0..t.needs as u32 {
+            let serving: Vec<usize> = (0..t.offers.len())
+                .filter(|&o| t.offers[o].1.contains(&need))
+                .collect();
+            let reachable = serving.iter().any(|&o| {
+                let node = t.offers[o].0 as usize;
+                node < n && seen[node]
+            });
+            if !reachable {
+                let offer = serving.first().map_or(-1, |&o| o as i64);
+                fails.push(json!({"unit": u, "need": need, "offer": offer}));
+            }
+        }
+    }
+    Ok(json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails}))
+}
+
+struct Runs {
+    runs: u64,
+    seed: u64,
+}
+
+fn runs_of(piece: &Piece, params: &Value, rule: &str) -> Result<Runs, Value> {
+    let runs = params.get("runs").and_then(Value::as_u64).unwrap_or(20);
+    let seed = match params.get("seed") {
+        None => piece.seed as u64,
+        Some(Value::String(s)) => s
+            .parse()
+            .map_err(|_| bad(&format!("{rule}.seed is a u64")))?,
+        Some(v) => v
+            .as_u64()
+            .ok_or_else(|| bad(&format!("{rule}.seed is a u64")))?,
+    };
+    Ok(Runs { runs, seed })
+}
+
+struct Seen {
+    units: usize,
+    needs: usize,
+    rate: f64,
+    temperament: Vec<u32>,
+    needs_at: Vec<f64>,
+    choice: Vec<i32>,
+}
+
+fn seen(memory: &[u8], state: usize) -> Seen {
+    let units = (u32_at(memory, state + 8) as usize).min(256);
+    let needs = (u32_at(memory, state + 12) as usize).min(16);
+    let unit = |u: usize| state + S_HEAD + S_UNIT * u;
+    Seen {
+        units,
+        needs,
+        rate: u32_at(memory, state + 20) as f64,
+        temperament: (0..units).map(|u| u32_at(memory, unit(u) + F_TEMPER)).collect(),
+        needs_at: (0..units)
+            .flat_map(|u| (0..needs).map(move |n| (u, n)))
+            .map(|(u, n)| f64_at(memory, unit(u) + F_NEEDS + 8 * n))
+            .collect(),
+        choice: (0..units).map(|u| i32_at(memory, unit(u) + F_CHOICE)).collect(),
+    }
+}
+
+fn play(
+    piece: &Rc<Piece>,
+    entries: &[Entry],
+    planted: Planted,
+    steps: i64,
+    seed: i64,
+    item: usize,
+    state: usize,
+    each: &mut dyn FnMut(i64, &Seen),
+) -> Result<(), Value> {
+    let mut p = (**piece).clone();
+    p.seed = seed;
+    let mut rec = Record::default();
+    let mut world = World::new(Rc::new(p), track_of(entries), true, planted, &mut rec, None)?;
+    world.run(steps, &mut rec, &mut |world, k| {
+        if k > 0 {
+            each(k - 1, &seen(world.lives[item].memory(), state));
+        }
+    });
+    if steps > 0 {
+        each(steps - 1, &seen(world.lives[item].memory(), state));
+    }
+    Ok(())
+}
+
+struct Bound {
+    below: f64,
+    hours: f64,
+    length: f64,
+    from: Vec<Option<i64>>,
+    done: Vec<bool>,
+    fails: Vec<Value>,
+}
+
+impl Bound {
+    fn new(params: &Value, length: f64) -> Bound {
+        Bound {
+            below: params.get("below").and_then(Value::as_f64).unwrap_or(20.0),
+            hours: params.get("for").and_then(Value::as_f64).unwrap_or(1.0),
+            length,
+            from: Vec::new(),
+            done: Vec::new(),
+            fails: Vec::new(),
+        }
+    }
+
+    fn start(&mut self) {
+        self.from.clear();
+        self.done.clear();
+    }
+
+    fn see(&mut self, run: u64, k: i64, s: &Seen) {
+        if self.from.len() != s.needs_at.len() {
+            self.from = vec![None; s.needs_at.len()];
+            self.done = vec![false; s.needs_at.len()];
+        }
+        let span = (self.hours * s.rate * self.length / 24.0).round() as i64;
+        for (i, v) in s.needs_at.iter().enumerate() {
+            if *v < self.below {
+                let start = *self.from[i].get_or_insert(k);
+                if !self.done[i] && k - start == span {
+                    self.done[i] = true;
+                    self.fails.push(json!({"run": run, "unit": i / s.needs, "need": i % s.needs, "step": k}));
+                }
+            } else {
+                self.from[i] = None;
+            }
+        }
+    }
+
+    fn result(self, runs: u64) -> Value {
+        json!({"verdict": if self.fails.is_empty() { "PASS" } else { "FAIL" }, "fails": self.fails, "runs": runs})
+    }
+}
+
+struct Apart {
+    offers: usize,
+    temperaments: u32,
+    held: Vec<f64>,
+    temperament: Vec<u32>,
+    total: f64,
+}
+
+impl Apart {
+    fn new(t: &Table) -> Apart {
+        Apart {
+            offers: t.offers.len(),
+            temperaments: t.temperaments as u32,
+            held: Vec::new(),
+            temperament: Vec::new(),
+            total: 0.0,
+        }
+    }
+
+    fn see(&mut self, s: &Seen) {
+        if self.held.len() != s.units * self.offers {
+            self.held = vec![0.0; s.units * self.offers];
+            self.temperament = s.temperament.clone();
+        }
+        for (u, c) in s.choice.iter().enumerate() {
+            if let Some(o) = usize::try_from(*c).ok().filter(|o| *o < self.offers) {
+                self.held[u * self.offers + o] += 1.0;
+            }
+        }
+        self.total += 1.0;
+    }
+
+    fn distance(&self, u: usize, m: u32) -> Option<f64> {
+        let others: Vec<usize> = (0..self.temperament.len())
+            .filter(|&v| v != u && self.temperament[v] == m)
+            .collect();
+        if others.is_empty() {
+            return None;
+        }
+        let share = |v: usize, o: usize| self.held[v * self.offers + o] / self.total.max(1.0);
+        Some(
+            (0..self.offers)
+                .map(|o| {
+                    let mean = others.iter().map(|&v| share(v, o)).sum::<f64>() / others.len() as f64;
+                    (share(u, o) - mean).powi(2)
+                })
+                .sum::<f64>()
+                .sqrt(),
+        )
+    }
+
+    fn result(self, runs: u64) -> Value {
+        let units = self.temperament.len();
+        let mut fails = Vec::new();
+        for u in 0..units {
+            let own = self.temperament[u];
+            let own_d = self.distance(u, own);
+            let nearest = (0..self.temperaments)
+                .filter(|m| *m != own)
+                .filter_map(|m| self.distance(u, m).map(|d| (d, m)))
+                .fold(None, |best: Option<(f64, u32)>, (d, m)| match best {
+                    Some((b, _)) if b <= d => best,
+                    _ => Some((d, m)),
+                });
+            match (own_d, nearest) {
+                (Some(o), Some((d, _))) if o < d => {}
+                (Some(_), None) => {}
+                (_, Some((_, m))) => fails.push(json!({"unit": u, "temperaments": [own, m]})),
+                (None, None) => fails.push(json!({"unit": u, "temperaments": [own, own]})),
+            }
+        }
+        json!({"verdict": if fails.is_empty() { "PASS" } else { "FAIL" }, "fails": fails,
+            "runs": runs, "units": units, "nearest_own": units - fails.len()})
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn seeded(
+    piece: &Rc<Piece>,
+    entries: &[Entry],
+    planted: Planted,
+    steps: i64,
+    rules: &Value,
+    item: usize,
+    l: &Life,
+    state: usize,
+    out: &mut Map<String, Value>,
+) -> Result<(), Value> {
+    let t = table(&l.table)?;
+    let bound = rules.get("life.bound");
+    let apart = rules.get("life.apart");
+    let b_runs = bound.map(|p| runs_of(piece, p, "life.bound")).transpose()?;
+    let a_runs = apart.map(|p| runs_of(piece, p, "life.apart")).transpose()?;
+    let shared = matches!((&b_runs, &a_runs), (Some(b), Some(a)) if b.runs == a.runs && b.seed == a.seed);
+    let mut b = bound.map(|p| Bound::new(p, t.length));
+    let mut a = apart.map(|_| Apart::new(&t));
+    let mut plays: Vec<(Runs, bool, bool)> = Vec::new();
+    if shared {
+        plays.push((b_runs.unwrap(), true, true));
+    } else {
+        if let Some(r) = b_runs {
+            plays.push((r, true, false));
+        }
+        if let Some(r) = a_runs {
+            plays.push((r, false, true));
+        }
+    }
+    let (mut b_count, mut a_count) = (0, 0);
+    for (r, to_b, to_a) in plays {
+        if to_b {
+            b_count = r.runs;
+        }
+        if to_a {
+            a_count = r.runs;
+        }
+        for run in 0..r.runs {
+            if let (true, Some(b)) = (to_b, b.as_mut()) {
+                b.start();
+            }
+            play(piece, entries, planted, steps, run_seed(r.seed, run), item, state, &mut |k, s| {
+                if let (true, Some(b)) = (to_b, b.as_mut()) {
+                    b.see(run, k, s);
+                }
+                if let (true, Some(a)) = (to_a, a.as_mut()) {
+                    a.see(s);
+                }
+            })?;
+        }
+    }
+    if let Some(b) = b {
+        out.insert("life.bound".into(), b.result(b_count));
+    }
+    if let Some(a) = a {
+        out.insert("life.apart".into(), a.result(a_count));
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn judge(
+    piece: &Rc<Piece>,
+    piece_v: &Value,
+    entries: &[Entry],
+    planted: Planted,
+    steps: i64,
+    rules: &Value,
+    out: &mut Map<String, Value>,
+) -> Result<(), Value> {
+    let asked: Vec<&str> = ["life.reach", "life.bound", "life.apart"]
+        .into_iter()
+        .filter(|r| rules.get(*r).is_some())
+        .collect();
+    if asked.is_empty() {
+        return Ok(());
+    }
+    for (i, item) in piece.items.iter().enumerate() {
+        let Some(l) = declared(piece_v, item)? else {
+            continue;
+        };
+        let mut got = Map::new();
+        if rules.get("life.reach").is_some() {
+            got.insert("life.reach".into(), reach(&l)?);
+        }
+        if asked.iter().any(|r| *r != "life.reach") {
+            match l.state {
+                Some(s) => seeded(piece, entries, planted, steps, rules, i, &l, s, &mut got)?,
+                None => {
+                    for rule in asked.iter().filter(|r| **r != "life.reach") {
+                        got.insert(rule.to_string(), json!({"verdict": "BLOCKED", "fails": [],
+                            "why": format!("{rule} reads the item's life.state@1: life.state names its address")}));
+                    }
+                }
+            }
+        }
+        let e = out
+            .entry(item.id.clone())
+            .or_insert_with(|| json!({"rules": {}}));
+        if !e.get("rules").is_some_and(Value::is_object) {
+            e["rules"] = json!({});
+        }
+        for (k, v) in got {
+            e["rules"][k] = v;
+        }
+    }
+    Ok(())
+}
