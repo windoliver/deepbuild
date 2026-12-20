@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with the test seam through scripts/lease and draw with rays on the Metal GPU, and upstream-occlusion.test.ts renders its reference with the upstream renderer on every CPU core", "slow": ["upstream-occlusion.test.ts"] }

@@ -19,9 +19,47 @@ pub struct Contact {
     pub samples: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rays {
+    pub auto: bool,
+    pub shadows: bool,
+    pub reflections: bool,
+    pub ao: bool,
+    pub gi: bool,
+    pub max_roughness: f64,
+    pub ao_length: f64,
+    pub bounces: u8,
+    pub per_sample: [u8; 4],
+    pub class_allows: bool,
+}
+
+impl Default for Rays {
+    fn default() -> Rays {
+        Rays {
+            auto: true,
+            shadows: true,
+            reflections: true,
+            ao: true,
+            gi: true,
+            max_roughness: 0.6,
+            ao_length: 1.0,
+            bounces: 1,
+            per_sample: [1; 4],
+            class_allows: true,
+        }
+    }
+}
+
+impl Rays {
+    pub fn asked(&self) -> bool {
+        self.auto && self.class_allows && (self.shadows || self.ao)
+    }
+}
+
 /// The light policy's shadow fields (Light policy: soft shadows, local shadows).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadowing {
+    pub rays: Rays,
     pub soft: Option<Soft>,
     pub contact: Option<Contact>,
     pub spots: usize,
@@ -46,6 +84,7 @@ impl Default for Shadowing {
     /// A document that names no `light_policy`: the key sun's tent alone, as before it had one.
     fn default() -> Shadowing {
         Shadowing {
+            rays: Rays::default(),
             soft: None,
             contact: None,
             spots: 0,

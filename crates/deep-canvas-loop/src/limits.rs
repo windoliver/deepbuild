@@ -2,7 +2,7 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
 use deep_canvas::registry::{Raised, Report};
 use deep_canvas_scene3d::gltf::skinned::{rotation_of, Skeleton, IDENTITY, M34};
-use deep_canvas_scene3d::scene::program_any;
+use deep_canvas_scene3d::scene::{placed_at, program_any};
 use deep_canvas_scene3d::skinning::{self, tracks};
 use serde_json::{json, Value};
 
@@ -232,7 +232,8 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
     let spanned = skinning::with_spans(lowered, &read);
     let doc = spanned.as_ref().unwrap_or(lowered);
     let program = program_any(doc, None).ok();
-    let (Some(map), Some(sk), Some(sha), Some(program)) = (map, skeleton, sha, program) else {
+    let found = (map, skeleton, sha, program, doc.as_object());
+    let (Some(map), Some(sk), Some(sha), Some(program), Some(fields)) = found else {
         out.blocked.push(blocked(
             "not_found",
             KIND,
@@ -277,8 +278,11 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
             {
                 continue;
             }
-            let listed = (sha, doc.get("assets"), &doc["items"][&item]["params"]);
-            match skinning::posed(&read, listed, &item, &IDENTITY, (&*program, t), None) {
+            let placed = placed_at(doc, t).unwrap_or_default();
+            let near = |o: &str| placed.iter().find(|p| p.0 == o).map(|(_, v, m)| (*m, v));
+            let around = skinning::Around::new(fields, &near, Default::default());
+            let listed = (sha, &around, &doc["items"][&item]["params"]);
+            match skinning::posed(&read, listed, &item, &IDENTITY, (&*program, t)) {
                 Ok(Some(p)) => frames.push((t, clip_s, p.worlds)),
                 _ => {
                     let path = format!("items/{item}");
