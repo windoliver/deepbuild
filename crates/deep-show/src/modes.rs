@@ -27,7 +27,7 @@ pub const MODES: [(&str, &str); 21] = [
     ("lights_per_cluster", "scene3d"),
     ("lod_per_item", "scene3d"),
     ("receivers_casters", "scene3d"),
-    ("skeleton", "skin"),
+    ("skeleton", "scene3d"),
     ("lights_cameras", "scene3d"),
     ("bounds", "core"),
     ("physics_shapes", "physics"),
@@ -41,10 +41,6 @@ pub const MODES: [(&str, &str); 21] = [
     ("pick_hierarchy", "scene3d"),
     (atlas_cells::MODE, "data"),
 ];
-
-/// The modes that need data no module in this build evaluates yet: skeleton with skinned
-/// playback (#130).
-const UNDRAWN: [&str; 1] = ["skeleton"];
 
 /// The UV checker's cells per uv0 unit.
 const PER_UNIT: f64 = 8.0;
@@ -276,7 +272,7 @@ impl Hub<'_> {
                         .modules
                         .iter()
                         .any(|m| m.name == "scene3d"));
-        if UNDRAWN.contains(&mode) || !built {
+        if !built {
             return missing(module);
         }
         // With a document the call is a deep_show that also draws the mode (#411); without one
@@ -401,6 +397,7 @@ impl Hub<'_> {
             }
             "normals" => normals(&scene, planted(Planted::NormalsFromFaces)),
             "tangents" => tangents(&scene),
+            "skeleton" => skeleton(&scene, planted(Planted::SkeletonDrawsBindPose)),
             "motion_paths" => motion_paths(doc, args)?,
             "pick_hierarchy" => pick_hierarchy(doc, show.t, args.depth.unwrap_or(usize::MAX))?,
             "probes" => self.probes(&scene),
@@ -832,6 +829,25 @@ fn uv_checker(scene: &Scene, fit: bool) -> Read {
             json!({"id": s.id, "what": "checker", "cells": cells, "per_unit": PER_UNIT as i64,
                              "uv_min": lo, "uv_max": hi}),
         );
+    }
+    out
+}
+
+fn skeleton(scene: &Scene, bind: bool) -> Read {
+    let mut out = Read::default();
+    for p in &scene.posed {
+        let (sk, worlds) = (&p.skeleton, p.worlds_at(bind));
+        let at = |n: usize| [0, 1, 2].map(|r| worlds[n][r][3]);
+        for (n, bone) in sk.bones.iter().enumerate().filter(|(_, b)| b.joint) {
+            let id = format!("{}#{}", p.item, bone.id);
+            out.rows
+                .push(json!({"id": id, "what": "joint", "pos": at(n)}));
+            let mut up = sk.parent[n];
+            while let Some(q) = up.filter(|q| !sk.bones[*q].joint) {
+                up = sk.parent[q];
+            }
+            out.lines.extend(up.map(|q| (at(q), at(n))));
+        }
     }
     out
 }

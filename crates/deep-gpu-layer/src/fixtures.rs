@@ -94,6 +94,81 @@ const FLAT: &str = "const Z: f32 = 0.5;
 @fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(51.0, 102.0, 153.0, 255.0) / 255.0; }
 ";
 const FLAT_BYTES: [u8; 4] = [51, 102, 153, 255];
+const RAY_HIT: &str = "const Z: f32 = 0.5;
+@group(0) @binding(0) var scene_as: acceleration_structure;
+@fragment fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    var rq: ray_query;
+    let from = vec3<f32>(p.xy / 8.0 - 1.0, 1.0);
+    rayQueryInitialize(&rq, scene_as, RayDesc(0u, 0xffu, 0.0, 10.0, from, vec3<f32>(0.0, 0.0, -1.0)));
+    while rayQueryProceed(&rq) {}
+    if rayQueryGetCommittedIntersection(&rq).kind == RAY_QUERY_INTERSECTION_NONE {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(51.0, 102.0, 153.0, 255.0) / 255.0;
+}
+";
+
+fn one_triangle(device: &Device) -> wgpu::Tlas {
+    let dev = &device.device;
+    let corners: [f32; 9] = [-4.0, -4.0, 0.0, 4.0, -4.0, 0.0, 0.0, 4.0, 0.0];
+    let vertices = dev.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("ray_hit vertices"),
+        size: 36,
+        usage: wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    device
+        .queue
+        .write_buffer(&vertices, 0, bytemuck::cast_slice(&corners));
+    let size = wgpu::BlasTriangleGeometrySizeDescriptor {
+        vertex_format: wgpu::VertexFormat::Float32x3,
+        vertex_count: 3,
+        index_format: None,
+        index_count: None,
+        flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE,
+    };
+    let blas = dev.create_blas(
+        &wgpu::CreateBlasDescriptor {
+            label: Some("ray_hit blas"),
+            flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
+            update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+        },
+        wgpu::BlasGeometrySizeDescriptors::Triangles {
+            descriptors: vec![size.clone()],
+        },
+    );
+    let mut tlas = dev.create_tlas(&wgpu::CreateTlasDescriptor {
+        label: Some("ray_hit tlas"),
+        max_instances: 1,
+        flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
+        update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+    });
+    tlas[0] = Some(wgpu::TlasInstance::new(
+        &blas,
+        [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        0,
+        0xff,
+    ));
+    let mut encoder = dev.create_command_encoder(&Default::default());
+    encoder.build_acceleration_structures(
+        [&wgpu::BlasBuildEntry {
+            blas: &blas,
+            geometry: wgpu::BlasGeometries::TriangleGeometries(vec![wgpu::BlasTriangleGeometry {
+                size: &size,
+                vertex_buffer: &vertices,
+                first_vertex: 0,
+                vertex_stride: 12,
+                index_buffer: None,
+                first_index: None,
+                transform_buffer: None,
+                transform_buffer_offset: None,
+            }]),
+        }],
+        [&tlas],
+    );
+    device.queue.submit([encoder.finish()]);
+    tlas
+}
 
 /// One full-screen draw into a fresh target, waited for and read back.
 struct Draw<'a> {
@@ -107,13 +182,19 @@ struct Draw<'a> {
     buffers: &'a [(&'static str, bool, Vec<u8>)],
     unclipped_depth: bool,
     timestamps: Option<&'a wgpu::QuerySet>,
+    tlas: Option<&'a wgpu::Tlas>,
 }
 
 /// Draws `d`; in the validation lane its module is built without the translator's own bounds
 /// checks, so an access out of bounds reaches Metal's shader validation instead of being clamped.
 fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
     let dev = &device.device;
-    let source = format!("{VERTEX}{}", d.source);
+    let enable = if d.tlas.is_some() {
+        "enable wgpu_ray_query;\n"
+    } else {
+        ""
+    };
+    let source = format!("{enable}{VERTEX}{}", d.source);
     let desc = wgpu::ShaderModuleDescriptor {
         label: Some(d.pipeline),
         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -168,8 +249,8 @@ fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
             b
         })
         .collect();
-    let bind = (!buffers.is_empty()).then(|| {
-        let entries: Vec<wgpu::BindGroupEntry> = buffers
+    let bind = (!buffers.is_empty() || d.tlas.is_some()).then(|| {
+        let mut entries: Vec<wgpu::BindGroupEntry> = buffers
             .iter()
             .enumerate()
             .map(|(i, b)| wgpu::BindGroupEntry {
@@ -177,6 +258,12 @@ fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
                 resource: b.as_entire_binding(),
             })
             .collect();
+        if let Some(tlas) = d.tlas {
+            entries.push(wgpu::BindGroupEntry {
+                binding: buffers.len() as u32,
+                resource: tlas.as_binding(),
+            });
+        }
         dev.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(d.pipeline),
             layout: &pipeline.get_bind_group_layout(0),
@@ -309,6 +396,7 @@ pub fn run(
         buffers: &[],
         unclipped_depth: false,
         timestamps: None,
+        tlas: None,
     };
     let ran = |took, pipeline, pass, bytes: Vec<u8>, golden| Ran {
         took,
@@ -352,6 +440,18 @@ pub fn run(
             let bytes = draw(device, lane, d);
             let golden = all(&bytes, FLAT_BYTES);
             Ok(ran(took, "depth_clip", "depth_clip pass", bytes, golden))
+        }
+        "ray_hit" => {
+            let (granted, took) = path(device, "ray_query");
+            let tlas = granted.then(|| one_triangle(device));
+            let mut d = flat("ray_hit", "ray_hit pass");
+            if let Some(tlas) = &tlas {
+                d.source = RAY_HIT.into();
+                d.tlas = Some(tlas);
+            }
+            let bytes = draw(device, lane, d);
+            let golden = all(&bytes, FLAT_BYTES);
+            Ok(ran(took, "ray_hit", "ray_hit pass", bytes, golden))
         }
         "storage_read" if known(name) => Ok(storage_read(
             device,
@@ -441,6 +541,7 @@ pub fn storage_read(device: &Device, lane: bool, past: bool) -> Ran {
             buffers: &buffers,
             unclipped_depth: false,
             timestamps: None,
+            tlas: None,
         },
     );
     let wrong = bytes
@@ -492,6 +593,7 @@ fn float_target(device: &Device, lane: bool, nan: bool) -> Ran {
             buffers: &buffers,
             unclipped_depth: false,
             timestamps: None,
+            tlas: None,
         },
     );
     let values: Vec<f32> = bytes

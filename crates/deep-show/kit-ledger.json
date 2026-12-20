@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "5f004bb2bb426046cad1ffb3cfe093b83424d698291ff327b0a753a4b9d1c1f4",
+    "digest": "737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -189,7 +189,7 @@
   },
   "loop": {
     "version": "1.0.0",
-    "digest": "75c8ca50ec6b417bee6a5f8aa289bb29211680e38a913058d26f5e789f024c02",
+    "digest": "2d6aaeebd662d5fcab585948ed5c1f60a7a1f36fe310292a954120a57c592dfa",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -275,7 +275,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "97d7621b6cdc0b413eaa19959f7b63229c1a6f0fc413b22cf35a6e2344dfef9c",
+    "digest": "78a39c42d72aab28aa8fc56649abe7cc0e0f83108b5857e4dcd71148940a4d69",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

@@ -1,0 +1,21 @@
+Base run: NOT RUN. The suite was not run on the base, so its failure there is not shown.
+
+Base commit: 2f549b7ecb70b9ffc34301674ad5e6bfee212439
+
+Command, run once (2026-12-18):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/527/constraints --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Its whole output:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No grant came, so no test ran and nothing was run bare.
+
+What the base is expected to give, read from its surfaces and not seen in a run:
+- AC11 and AC12: the base has no `items/<prop>/world` reading, and its constraints take no `item#bone` parent or `space`. Each case either reads no world matrix for `cup` or comes back refused. Either way the failure names `cup`.
+- AC1, AC5, AC9 and AC10: the base's look_at and reach2 take no bone owner, no `pole`, no `camera` target and no keyed influence. The documents come back refused, or the bones keep their rest pose. AC5's cross-fade frames carry no `sides`, and AC10 raises no `reach2_degenerate`.
+- AC8: the base has no driver on a bone channel, and no `cycle` refusal for one, so neither refusal comes back as `cycle`.
