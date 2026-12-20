@@ -1070,15 +1070,15 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
       };
       // The preflight's kept results of this very tree (#3296): a job already done is read, never run again.
       let kept = key && lane.name === 'unit' && key.tree === tree ? openKept(key, (row) => readSkips([row], knownFailures(cwd).skips, timed).covered.length > 0) : null, testFiles = [];
-      if (lane.name === 'unit') try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
-        console.log(`NOTE ${lane.name}: its files can't be listed, so its timed files run beside the rest${kept ? ' and nothing of it is kept or read' : ''}: ${error.message}`);
+      if (kept) try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
+        console.log(`NOTE ${lane.name}: its files can't be listed, so nothing of it is kept or read: ${error.message}`);
         kept = null;
       }
-      // A unit command's jobs, the timed files it lists each a job of its own under its own timed grant (#3297); another lane's commands run as written.
+      // A command's jobs, the timed files it lists each a job of its own under its own timed grant (#3297).
       const jobs = lane.commands.flatMap((listedCommand, index) => {
         const [command, ...rest] = runOf(listedCommand), shards = rest[0] === 'scripts/affected.mjs', names = testFiles[index] ?? [];
         const whole = { command, rest, shards, names, job: `${lane.name} ${index}`, cls: throttleClass([command, ...rest]) };
-        const own = !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
+        const own = kept && !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
         if (!own.length) return [whole];
         const others = names.filter((file) => !own.includes(file));
         const apart = own.map((file) => ({ ...whole, names: [file], job: `${whole.job} ${file}`, cls: 'timed', rest: vitest ? [rest[0], 'run', '--no-file-parallelism', '--testTimeout=600000', file] : ['--test', file] }));
