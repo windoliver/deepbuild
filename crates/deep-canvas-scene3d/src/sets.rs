@@ -320,7 +320,11 @@ pub fn compile(
 /// The document's light policy (`light_policy`): its soft shadows, contact shadows and local
 /// shadows, each refused at its field.
 pub fn policy(doc: &Map<String, Value>) -> Result<Shadowing, Refused> {
-    let mut out = match doc.get("light_policy") {
+    let maps = doc.get("light_policy").filter(|p| {
+        (p.as_object())
+            .is_none_or(|o| o.is_empty() || o.keys().any(|k| !RAY_FIELDS.contains(&k.as_str())))
+    });
+    let mut out = match maps {
         None => Shadowing {
             spots: shaft_spots(doc),
             ..Shadowing::default()
@@ -328,6 +332,81 @@ pub fn policy(doc: &Map<String, Value>) -> Result<Shadowing, Refused> {
         Some(p) => named(doc, p)?,
     };
     out.tiles = tiles(doc)?;
+    out.rays = rays(doc, doc.get("light_policy"))?;
+    Ok(out)
+}
+
+const RAY_FIELDS: [&str; 6] = ["rays", "effects", "reflections", "ao", "gi", "per_sample"];
+
+fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Rays, Refused> {
+    let mut out = crate::light::Rays {
+        class_allows: !matches!(
+            class(doc),
+            Some(Class::CoreView | Class::DataView | Class::Figure)
+        ),
+        ..Default::default()
+    };
+    let Some(p) = p else {
+        return Ok(out);
+    };
+    let bad = |k: &str| Refused {
+        code: "out_of_range",
+        path: format!("light_policy/{k}"),
+    };
+    out.auto = match p.get("rays") {
+        None => true,
+        Some(v) => match v.as_str() {
+            Some("auto") => true,
+            Some("off") => false,
+            _ => return Err(bad("rays")),
+        },
+    };
+    if let Some(e) = p.get("effects") {
+        let list = e.as_array().ok_or(bad("effects"))?;
+        let has = |name: &str| list.iter().any(|v| v.as_str() == Some(name));
+        if list
+            .iter()
+            .any(|v| !matches!(v.as_str(), Some("shadows" | "reflections" | "ao" | "gi")))
+        {
+            return Err(bad("effects"));
+        }
+        (out.shadows, out.reflections, out.ao, out.gi) =
+            (has("shadows"), has("reflections"), has("ao"), has("gi"));
+    }
+    if let Some(r) = p.get("reflections").filter(|r| r.is_object()) {
+        out.max_roughness = match r.get("max_roughness") {
+            None => out.max_roughness,
+            Some(v) => num(Some(v))
+                .filter(|x| (0.0..=1.0).contains(x))
+                .ok_or(bad("reflections/max_roughness"))?,
+        };
+    }
+    if let Some(a) = p.get("ao").filter(|a| a.is_object()) {
+        out.ao_length = match a.get("length") {
+            None => out.ao_length,
+            Some(v) => num(Some(v)).filter(|x| *x > 0.0).ok_or(bad("ao/length"))?,
+        };
+    }
+    if let Some(g) = p.get("gi").filter(|g| g.is_object()) {
+        out.bounces = match g.get("bounces") {
+            None => 1,
+            Some(v) => match v.as_u64() {
+                Some(n @ (1 | 2)) => n as u8,
+                _ => return Err(bad("gi/bounces")),
+            },
+        };
+    }
+    if let Some(s) = p.get("per_sample") {
+        let s = s.as_object().ok_or(bad("per_sample"))?;
+        for (k, name) in ["shadow", "reflection", "ao", "gi"].iter().enumerate() {
+            if let Some(v) = s.get(*name) {
+                out.per_sample[k] =
+                    v.as_u64()
+                        .filter(|n| (1..=255).contains(n))
+                        .ok_or(bad(&format!("per_sample/{name}")))? as u8;
+            }
+        }
+    }
     Ok(out)
 }
 

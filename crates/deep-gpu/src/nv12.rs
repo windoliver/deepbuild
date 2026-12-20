@@ -152,7 +152,11 @@ impl Planes {
             })
         });
         encoder.copy_buffer_to_buffer(&self.out, 0, back, 0, back.size());
-        let sent = self.queue.submit([encoder.finish()]);
+        let sent = self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(crate::readback::to_host(&self.device)),
+        );
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let before = self.pending.replace((slot, sent));
         before.map(|frame| self.read(frame)).transpose()
@@ -385,7 +389,11 @@ mod tests {
                 },
                 texture.size(),
             );
-            let sent = dev.queue.submit([encoder.finish()]);
+            let sent = dev.queue.submit(
+                [encoder.finish()]
+                    .into_iter()
+                    .chain(crate::readback::to_host(&dev.device)),
+            );
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
             let padded = read_back(&dev.device, &back, sent).unwrap();
             padded

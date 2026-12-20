@@ -266,12 +266,7 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
-                What::FrameCost => crate::frame_cost::reply(
-                    rev,
-                    q.frame.clone().unwrap_or_default(),
-                    &deep_gpu::machine::this_machine(),
-                    self.scenario.planted == Some(Planted::FrameCostAnyMachine),
-                ),
+                What::FrameCost => self.frame_cost(rev, &doc, q.frame.clone().unwrap_or_default()),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
@@ -579,7 +574,8 @@ impl Hub<'_> {
     /// instance's derived items in its place, less the items of a kind this build doesn't know.
     pub(crate) fn drawing_form(&self, document: &Value) -> (Value, Vec<Expansion>) {
         let result = check_packed(document, &self.startup.sealed, &self.packs);
-        let skipped = crate::verdict::unknown_items(&result.notices);
+        let kept = crate::probe::notices_less_drawn(document, &result.notices);
+        let skipped = crate::verdict::unknown_items(&kept);
         let mut form =
             crate::verdict::without(&crate::packs::drawn(document, &result.expansions), &skipped);
         // #192: each provider's output by its hash, never the provider.

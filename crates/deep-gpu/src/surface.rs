@@ -233,7 +233,11 @@ impl Handoff for ZeroCopy {
         let buffer = read_back_buffer(&self.device, self.size);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         encode_copy_out(&mut encoder, &self.texture, &buffer, self.size);
-        self.queue.submit([encoder.finish()]);
+        self.queue.submit(
+            [encoder.finish()]
+                .into_iter()
+                .chain(crate::readback::to_host(&self.device)),
+        );
         mapped_rows(&self.device, &buffer, self.size).unwrap_or_default()
     }
 }
@@ -277,6 +281,7 @@ impl Handoff for Copy {
     }
 
     fn finish(&self, device: &Device) -> Result<(), String> {
+        crate::readback::submit_to_host(&device.device, &device.queue);
         let rows = mapped_rows(&device.device, &self.readback, self.size)?;
         *self.bytes.lock().unwrap_or_else(|e| e.into_inner()) = rows;
         Ok(())

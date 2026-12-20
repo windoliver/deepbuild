@@ -1212,7 +1212,11 @@ pub fn bounds_read_back(
         pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
     }
     encoder.copy_buffer_to_buffer(&found, 0, &read, 0, bytes);
-    queue.submit([encoder.finish()]);
+    queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(device)),
+    );
     let words: Vec<u32> =
         crate::print2d::map_rows(device, &read, bytes as usize, bytes as usize, 1)?
             .as_chunks::<4>()
@@ -1388,7 +1392,11 @@ pub fn mix_read_back(
         },
         extent,
     );
-    queue.submit([encoder.finish()]);
+    queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(device)),
+    );
     let bytes = crate::print2d::map_rows(
         device,
         &buffer,

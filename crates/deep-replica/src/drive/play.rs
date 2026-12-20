@@ -175,6 +175,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             counts_rise: plant == Some(Plant::JumperCountsRise),
             assumes_run_speed: plant == Some(Plant::JumperAssumesRunSpeed),
             jitter_by_step: plant == Some(Plant::JumperJitterByStep),
+            ignores_hazards: plant == Some(Plant::JumperIgnoresHazards),
+            starts_now: plant == Some(Plant::JumperStartsNow),
+            keeps_copy: plant == Some(Plant::JumperKeepsCopy),
+            ignores_budget: plant == Some(Plant::JumperIgnoresBudget),
+            copies_unhazarded: plant == Some(Plant::JumperCopiesUnhazarded),
         },
         jumper_in_piece: plant == Some(Plant::JumperInPiece),
         walker: deep_logic::walker::Plants {

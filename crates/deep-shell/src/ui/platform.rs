@@ -263,6 +263,7 @@ fn read_back(
         texture.size(),
     );
     super::gpu_ledger::submit(queue, Submission::ReadBack, encoder.finish(), |_| {});
+    deep_gpu::readback::submit_to_host(device, queue);
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     deep_gpu::wait::poll(device, "deep-shell window read-back").ok()?;

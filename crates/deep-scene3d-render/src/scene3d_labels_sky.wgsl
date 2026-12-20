@@ -66,6 +66,8 @@ fn point_fs(in: PointOut) -> Targets {
 @group(2) @binding(0) var atlas: texture_2d_array<f32>;
 @group(2) @binding(1) var atlas_sampler: sampler;
 
+const FILTER_STEPS: f32 = 256.0;
+
 struct TextOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -77,6 +79,8 @@ struct TextOut {
     @location(5) world: vec3<f32>,
     @location(6) @interpolate(flat) fog: u32,
     @location(7) @interpolate(flat) mask: u32,
+    @location(8) within: vec2<f32>,
+    @location(9) @interpolate(flat) glyph: vec4<f32>,
 };
 
 // A glyph whose color the label pass draws after the upscale (#1174): here it writes only the
@@ -100,6 +104,8 @@ fn text_vs(
     var out: TextOut;
     let k = corner(vi);
     out.uv = mix(uv.xy, uv.zw, k);
+    out.within = k;
+    out.glyph = uv;
     out.color = color;
     out.pick = pick;
     out.page = (flags >> 3u) & 31u;
@@ -137,7 +143,9 @@ fn text_vs(
 
 @fragment
 fn text_fs(in: TextOut) -> Targets {
-    let a = textureSample(atlas, atlas_sampler, in.uv, in.page).r;
+    let steps = vec2<f32>(textureDimensions(atlas).xy) * FILTER_STEPS;
+    let within = round(in.within * (in.glyph.zw - in.glyph.xy) * steps) / steps;
+    let a = textureSample(atlas, atlas_sampler, in.glyph.xy + within, in.page).r;
     if a <= 0.002 {
         discard;
     }

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 pub const LAYOUT: &str = "geo.shapes@1";
@@ -98,6 +98,12 @@ fn cells(bytes: &[u8], ty: u32, text: &[u8]) -> Result<Cells, String> {
         0 => Cells::Numbers(doubles(bytes)),
         1 => Cells::Numbers(w.iter().map(|b| f64::from(f32::from_bits(*b))).collect()),
         2 => Cells::Numbers(w.iter().map(|b| f64::from(*b as i32)).collect()),
+        4 => Cells::Numbers(
+            (bytes.as_chunks::<8>().0.iter())
+                .map(|c| i64::from_le_bytes(*c) as f64)
+                .collect(),
+        ),
+        5 => Cells::Numbers(bytes.iter().map(|b| f64::from(u8::from(*b != 0))).collect()),
         3 => Cells::Texts(
             (w.as_chunks::<2>().0.iter())
                 .map(|c| span(text, c[0] as usize, c[1] as usize))
@@ -134,7 +140,11 @@ impl Shapes {
         let heads = r.words("columns", columns.saturating_mul(4))?;
         let mut values = Vec::with_capacity(columns);
         for c in heads.as_chunks::<4>().0 {
-            let wide = if matches!(c[2], 0 | 3) { 8 } else { 4 };
+            let wide = match c[2] {
+                0 | 3 | 4 => 8,
+                5 => 1,
+                _ => 4,
+            };
             r.at = c[3] as usize;
             values.push(r.section("column values", rows.saturating_mul(wide))?);
         }
@@ -151,14 +161,18 @@ impl Shapes {
             columns,
             sides: vec![Vec::new(); arcs],
         };
-        let mut taken = BTreeSet::new();
+        let mut taken: BTreeMap<String, Vec<[f64; 2]>> = BTreeMap::new();
         for g in 0..regions {
             let (from, to) = (region_key[g] as usize, region_key[g + 1] as usize);
             let key = span(text, from, to.saturating_sub(from))?;
-            if !taken.insert(key.clone()) {
-                return Err(format!("two regions have the key `{key}`"));
-            }
             let rows = region_row[g]..region_row[g + 1];
+            let spans = taken.entry(key.clone()).or_default();
+            let till = |p: &[f64; 2]| if p[1].is_nan() { f64::INFINITY } else { p[1] };
+            let meet = |a: &[f64; 2], b: &[f64; 2]| a[0] < till(b) && b[0] < till(a);
+            if (out.periods[rows.clone()].iter()).any(|p| spans.iter().any(|s| meet(p, s))) {
+                return Err(format!("two regions have the key `{key}` in one period"));
+            }
+            spans.extend(&out.periods[rows.clone()]);
             if !out.periods[rows.clone()]
                 .windows(2)
                 .all(|w| w[0][0] < w[1][0])

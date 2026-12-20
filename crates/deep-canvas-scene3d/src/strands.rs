@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::ops;
 use serde_json::{json, Value};
 
 use crate::geom::{add, cross, dot, scale, sub, unit, V3};
@@ -221,7 +222,7 @@ fn bind(lines: &crate::gltf::lines::Lines, scalp: &crate::gltf::lines::Triangles
             let d = sub(*p, root);
             out.local.push([dot(d, e1), dot(d, e2), dot(d, n)]);
             if j > 0 {
-                length += dot(sub(*p, strand[j - 1]), sub(*p, strand[j - 1])).sqrt();
+                length += ops::sqrt(dot(sub(*p, strand[j - 1]), sub(*p, strand[j - 1])));
             }
         }
         out.reach = out.reach.max(length);
@@ -299,7 +300,7 @@ impl<'a> Grid<'a> {
             }
         }
         let extent = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max).max(1e-9);
-        let cell = extent / ((tris as f64).cbrt().clamp(1.0, 64.0));
+        let cell = extent / (ops::cbrt(tris as f64).clamp(1.0, 64.0));
         let mut g = Grid {
             positions,
             indices,

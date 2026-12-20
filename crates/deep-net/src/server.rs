@@ -24,9 +24,12 @@ pub const VISIBILITY_LEAK: &str = "net.visibility_leak";
 pub const TRUSTS_CLIENT_POSITIONS: &str = "server_trusts_client_positions";
 pub const BROADCASTS_FULL_STATE: &str = "server_broadcasts_full_state";
 pub const REPLAYS_ACKED_INPUTS: &str = "client_replays_acked_inputs";
+pub const ORDERS_BY_ARRIVAL: &str = "host_orders_by_arrival";
+pub const STRIPS_AFTER_SERIALIZING: &str = "host_strips_after_serializing";
 
 pub mod client;
 pub mod delta;
+pub mod live;
 pub mod masks;
 use delta::{Header, State};
 use masks::{Masks, Scope};
@@ -331,12 +334,16 @@ pub struct Host<S: Stepper> {
     pending: BTreeMap<u8, Vec<(String, Value)>>,
     stamped: BTreeMap<u8, BTreeMap<i64, Vec<(String, Value)>>>,
     applied_input: BTreeMap<u8, i64>,
+    arrived: BTreeMap<(u8, i64), u64>,
+    arrivals: u64,
     pub next: i64,
     track: Vec<Value>,
     joins: Vec<(u8, i64)>,
     leaves: Vec<(u8, i64)>,
     pub trusts_positions: bool,
     pub broadcasts_full_state: bool,
+    pub orders_by_arrival: bool,
+    pub strips_after_serializing: bool,
     pub trap: Option<Value>,
 }
 
@@ -352,12 +359,16 @@ impl<S: Stepper> Host<S> {
             pending: BTreeMap::new(),
             stamped: BTreeMap::new(),
             applied_input: BTreeMap::new(),
+            arrived: BTreeMap::new(),
+            arrivals: 0,
             next: 0,
             track: Vec::new(),
             joins: Vec::new(),
             leaves: Vec::new(),
             trusts_positions: false,
             broadcasts_full_state: false,
+            orders_by_arrival: false,
+            strips_after_serializing: false,
             trap: None,
         }
     }
@@ -507,8 +518,10 @@ impl<S: Stepper> Host<S> {
         let ahead = self.next + self.cfg.step_rate;
         let held = self.stamped.entry(player).or_default();
         for (step, list) in stamped {
-            if done.is_none_or(|d| step > d) && step <= ahead {
-                held.entry(step).or_insert(list);
+            if done.is_none_or(|d| step > d) && step <= ahead && !held.contains_key(&step) {
+                held.insert(step, list);
+                self.arrivals += 1;
+                self.arrived.insert((player, step), self.arrivals);
             }
         }
         None
@@ -582,8 +595,23 @@ impl<S: Stepper> Host<S> {
         }
         let lists = Seats::of(&self.joins, &self.leaves);
         let entries = lists.step(k, |p| pending.get(&p).cloned().unwrap_or_default());
+        let mut arrivals: Vec<(u64, u8)> = entries
+            .iter()
+            .filter(|e| self.orders_by_arrival && e.2 != SEAT)
+            .map(|e| (self.arrived.get(&(e.0, k)).copied().unwrap_or(0), e.0))
+            .collect();
+        arrivals.sort_unstable();
+        arrivals.dedup();
+        let rank = |player: u8| {
+            arrivals
+                .iter()
+                .position(|(_, p)| *p == player)
+                .map_or(0, |r| r as i64 + 1)
+        };
+        self.arrived.retain(|(_, s), _| *s > k);
         for (player, seq, control, value) in entries {
-            let entry = stamped(k * len, player, seq, &control, &value);
+            let at = k * len + if control == SEAT { 0 } else { rank(player) };
+            let entry = stamped(at, player, seq, &control, &value);
             let entered = self.sim.enter(&entry);
             if entered.is_ok() && control != SEAT {
                 self.track.push(entry);
@@ -627,12 +655,16 @@ impl<S: Stepper> Host<S> {
                     Rc::new(State::of_body(&body).unwrap_or_default())
                 }
             };
+            let serialized = match self.strips_after_serializing {
+                true => full.clone(),
+                false => state.clone(),
+            };
             let base = seat
                 .ack
                 .and_then(|a| seat.sent.iter().find(|(s, _)| *s == a).cloned());
             let (base_step, payload) = match &base {
-                Some((b, then)) => (*b, state.delta(then)),
-                None => (delta::NONE, state.body()),
+                Some((b, then)) => (*b, serialized.delta(then)),
+                None => (delta::NONE, serialized.body()),
             };
             let header = Header {
                 step: k,
@@ -781,6 +813,15 @@ fn stamped(t: i64, player: u8, seq: usize, control: &str, value: &Value) -> Valu
 }
 
 pub fn replay<S: Stepper>(sim: &mut S, record: &Record, step_len: i64) -> Result<u64, Value> {
+    replay_each(sim, record, step_len, |_, _| {})
+}
+
+pub fn replay_each<S: Stepper>(
+    sim: &mut S,
+    record: &Record,
+    step_len: i64,
+    mut each: impl FnMut(i64, &mut S),
+) -> Result<u64, Value> {
     let mut inputs: BTreeMap<(i64, u8), Vec<(String, Value)>> = BTreeMap::new();
     for e in &record.track {
         let (Some(t), Some(p), Some(c)) = (
@@ -804,6 +845,7 @@ pub fn replay<S: Stepper>(sim: &mut S, record: &Record, step_len: i64) -> Result
         }
         sim.run(k, (k + 1) * step_len)
             .map_err(|trap| json!({"step": k, "trap": trap}))?;
+        each(k, sim);
     }
     Ok(sim.hash())
 }

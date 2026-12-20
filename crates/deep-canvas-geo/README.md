@@ -12,8 +12,9 @@ The geo canvas module, `geo@1` (#898; design: Data: maps): maps on the canvas. I
 - `src/line.rs`: great circles and rhumb lines, split at their sag and cut at the projection's edges.
 - `src/shapes.rs`: the bytes of `geo.shapes@1`, and the shapes the process holds decoded.
 - `src/layer.rs`: a projected asset simplified for one zoom bucket, the arcs a border rule strokes, and the innermost region at a point.
+- `src/furniture.rs`: the map guides (#1369): a scale bar, a ground bar, a north arrow, a graticule and a locator, each placed from the projection and a view a host supplies.
 - `src/module.rs`: the manifest, the kind, the codes and the kit fixtures.
-- The acceptance tests are in `tests/acceptance/898`.
+- The acceptance tests are in `tests/acceptance/898` and `tests/acceptance/1369`.
 
 ## What it may import
 

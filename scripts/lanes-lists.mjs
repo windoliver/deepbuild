@@ -1154,6 +1154,8 @@ Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/fast.test.ts');
+alone.push('tests/acceptance/1156-redraft-1813/');
+timed.push('tests/acceptance/1156-redraft-1813/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
 byHand.push('tests/proof/1355/');
 byHand.push('tests/proof/4468/');
@@ -1309,6 +1311,9 @@ byHand.push('tests/acceptance/1015-redraft-4644a/budgets.test.ts');
 redrafted['tests/acceptance/1015/budgets.test.ts'] = 'tests/acceptance/1015-redraft-4609/';
 byHand.push('tests/acceptance/1015/budgets.test.ts');
 redrafted['tests/acceptance/4291/ac6-budgets.test.ts'] = 'tests/acceptance/4291-redraft2-merge-base/';
+redrafted['tests/acceptance/1477/built.test.ts'] = 'tests/acceptance/1477-redraft-1121/';
+redrafted['tests/acceptance/1477/redraft/record.test.ts'] = 'tests/acceptance/1477-redraft-1121/';
+byHand.push('tests/acceptance/1477/built.test.ts', 'tests/acceptance/1477/redraft/record.test.ts');
 redrafted['tests/acceptance/4375/removed.test.mjs'] = 'tests/acceptance/4375-redraft-lock/';
 byHand.push('tests/acceptance/4375/removed.test.mjs');
 for (const [old, folder] of [
@@ -1485,3 +1490,5 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
+alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
+timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');

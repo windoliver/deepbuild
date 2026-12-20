@@ -23,12 +23,13 @@ function manifestBytes(path: string): Uint8Array {
   return canonicalize(rest);
 }
 
-export function packageDigest(folder: string): string {
+export function packageDigest(folder: string, leave: ReadonlySet<string> = new Set()): string {
   const lines: string[] = [];
   const walk = (dir: string, prefix: string): void => {
     for (const name of readdirSync(dir).sort()) {
       const path = join(dir, name);
       const relative = `${prefix}${name}`;
+      if (leave.has(relative)) continue;
       const stat = lstatSync(path);
       if (stat.isSymbolicLink()) throw Error(`${relative} is a symbolic link; a package holds files only`);
       if (stat.isDirectory()) walk(path, `${relative}/`);
