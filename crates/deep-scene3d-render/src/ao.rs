@@ -119,6 +119,7 @@ pub struct Passes {
     /// The mesh shader's group 2: the blurred visibility and the uniform.
     pub shade_layout: wgpu::BindGroupLayout,
     pub shade_and_records_layout: wgpu::BindGroupLayout,
+    pub(crate) binds_rays: bool,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     /// What the uniform last uploaded (#1903).
@@ -207,20 +208,22 @@ impl Passes {
                 wgpu::BufferBindingType::Uniform,
             )
         };
+        let binds_rays = crate::rays::supported(device);
         let shade = [
             tex(0, float),
             uniform(1),
             tex(2, wgpu::TextureSampleType::Depth),
             tex(RAY_SHADOWS, float),
         ];
+        let shade = &shade[..if binds_rays { 4 } else { 3 }];
         let shade_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d ao shade"),
-            entries: &shade,
+            entries: shade,
         });
         let shade_and_records_layout =
             d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("scene3d ao shade and records"),
-                entries: &[&shade[..], &crate::cull::record_entries()].concat(),
+                entries: &[shade, &crate::cull::record_entries()].concat(),
             });
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(OCCLUSION),
@@ -274,6 +277,7 @@ impl Passes {
         .counted_view(&Default::default());
         let off = shade_group(
             d,
+            binds_rays,
             "scene3d ao off",
             &shade_layout,
             [
@@ -286,6 +290,7 @@ impl Passes {
         Passes {
             shade_layout,
             shade_and_records_layout,
+            binds_rays,
             layout,
             uniform: buffer,
             written: Written::default(),
@@ -373,10 +378,15 @@ impl Passes {
                 entry(0, wgpu::BindingResource::TextureView(seen)),
                 entry(1, self.uniform.as_entire_binding()),
                 entry(2, wgpu::BindingResource::TextureView(depth)),
-                entry(RAY_SHADOWS, wgpu::BindingResource::TextureView(shadows)),
                 elements,
                 cycle,
-            ],
+            ]
+            .into_iter()
+            .chain(
+                self.binds_rays
+                    .then(|| entry(RAY_SHADOWS, wgpu::BindingResource::TextureView(shadows))),
+            )
+            .collect::<Vec<_>>(),
         })
     }
 
@@ -584,6 +594,7 @@ impl Passes {
         let shade_of = |seen: &wgpu::TextureView, shadows: &wgpu::TextureView| {
             shade_group(
                 d,
+                self.binds_rays,
                 "scene3d ao shade",
                 &self.shade_layout,
                 [
@@ -774,6 +785,7 @@ impl crate::Renderer {
 
 fn shade_group(
     d: &deep_gpu::counted::Wgpu,
+    binds_rays: bool,
     label: &str,
     layout: &wgpu::BindGroupLayout,
     resources: [wgpu::BindingResource<'_>; 4],
@@ -781,6 +793,7 @@ fn shade_group(
     let entries = resources
         .into_iter()
         .zip([0, 1, 2, RAY_SHADOWS])
+        .take(if binds_rays { 4 } else { 3 })
         .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
         .collect::<Vec<_>>();
     d.create_bind_group(&wgpu::BindGroupDescriptor {

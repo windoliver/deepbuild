@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 38] = [
+pub(crate) const PLANTED: [&str; 39] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -61,6 +61,7 @@ pub(crate) const PLANTED: [&str; 38] = [
     AUTO_BY_NAME,
     AUTO_UNNAMED_AS_HARDWARE,
     SNAPSHOT_KEY_OMITS_LIGHT,
+    deep_scene3d_render::skins::UPLOADS_EVERY_ITEM,
     deep_scene3d_render::rays::PLANTED[8],
 ];
 
@@ -327,6 +328,7 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
             skin_roots: p == Some(Planted::Named(PLANTED[18])),
             previous_pose: previous_pose(p),
             drawn_16: p == Some(Planted::Named(PLANTED[21])),
+            uploads_every_item: p == Some(Planted::Named(PLANTED[37])),
         },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
