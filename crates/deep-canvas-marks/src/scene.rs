@@ -4404,8 +4404,8 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 
 mod anchors;
 mod boxes;
-pub use boxes::{item_boxes, item_corners};
 use anchors::anchor_lengths;
+pub use boxes::{item_boxes, item_corners};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;
