@@ -228,7 +228,7 @@ pub(super) fn read(form: &Value, from: &str, rule: Rule) -> Physics {
     out
 }
 
-fn push_node(json: &mut Map<String, Value>, node: Value) -> usize {
+pub(super) fn push_node(json: &mut Map<String, Value>, node: Value) -> usize {
     let nodes = json
         .entry("nodes")
         .or_insert_with(|| json!([]))
@@ -238,7 +238,7 @@ fn push_node(json: &mut Map<String, Value>, node: Value) -> usize {
     nodes.len() - 1
 }
 
-fn child_of(json: &mut Map<String, Value>, parent: usize, child: usize) {
+pub(super) fn child_of(json: &mut Map<String, Value>, parent: usize, child: usize) {
     if let Some(p) = json["nodes"].get_mut(parent) {
         let kids = p
             .as_object_mut()

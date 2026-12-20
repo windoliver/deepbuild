@@ -19,7 +19,7 @@ fn issue(code: &str, ids: &[&str], what: String, extra: Value) -> Value {
     v
 }
 
-fn worlds(doc: &Value) -> Vec<Rows> {
+pub(super) fn worlds(doc: &Value) -> Vec<Rows> {
     let nodes = doc
         .get("nodes")
         .and_then(Value::as_array)

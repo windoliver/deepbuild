@@ -7,7 +7,6 @@ use super::write::Gltf;
 
 pub(super) const REGISTRY: &str = "profile.engine@1";
 const INSTANCING: &str = "EXT_mesh_gpu_instancing";
-const ASSUMED: [(&str, &str); 3] = [("up", "+Y"), ("front", "+Z"), ("units", "m")];
 
 pub(super) struct Engine {
     pub name: String,
@@ -44,26 +43,6 @@ impl Engine {
             radius: self.flag("omi.radius"),
             full_height: self.word("omi.capsule_height") == Some("full"),
         })
-    }
-
-    pub fn axes(&self) -> Value {
-        let mut out = Map::new();
-        let mut assumed = Map::new();
-        for (k, fallback) in ASSUMED {
-            match self.word(k) {
-                Some(w) => {
-                    out.insert(k.into(), json!(w));
-                }
-                None => {
-                    out.insert(k.into(), json!("not stated"));
-                    assumed.insert(k.into(), json!(fallback));
-                }
-            }
-        }
-        if !assumed.is_empty() {
-            out.insert("assumed".into(), Value::Object(assumed));
-        }
-        Value::Object(out)
     }
 }
 

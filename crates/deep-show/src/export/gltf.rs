@@ -1,9 +1,11 @@
 mod attrs;
 mod debris;
+mod deliverable;
 mod encode;
 mod material;
 mod passed;
 mod physics;
+mod placement;
 mod plan;
 mod profile;
 mod roundtrip;
@@ -29,7 +31,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 20] = [
+pub(crate) const PLANTS: [&str; 23] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -50,6 +52,9 @@ pub(crate) const PLANTS: [&str; 20] = [
     "usd_flattens_instancer",
     "sequence_drops_odd_frames",
     "print_in_metres",
+    "skips_unit_conversion",
+    "pivot_at_bounds_centre",
+    "receipt_drops_unit",
 ];
 
 struct Output {
@@ -522,6 +527,7 @@ impl Hub<'_> {
         let drawn = !asked.clips.is_empty();
         let (fed, shown) = debris::baked(doc, &reader, t, drawn, self.physics_planted())?;
         let doc = &fed;
+        let placing = placement::asked(&job.gltf).map_err(refused)?;
         let scene = self.scene_with_assets(doc, t)?;
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
@@ -671,6 +677,16 @@ impl Hub<'_> {
                 .map(|c| c.name.clone()),
         )
         .collect();
+        let reading = placement::Reading {
+            base: &file,
+            doc: &whole,
+            node_of: &node_of,
+            placement: &placing,
+        };
+        let wrong = placement::Wrong {
+            bounds_centre: self.gltf_planted("pivot_at_bounds_centre"),
+            skips_units: self.gltf_planted("skips_unit_conversion"),
+        };
         for o in &asked.outputs {
             let engine = match &o.profile {
                 Some(name) => {
@@ -683,7 +699,7 @@ impl Hub<'_> {
                 }
                 None => None,
             };
-            let applied = engine.as_ref().map(|e| {
+            let mut applied = engine.as_ref().map(|e| {
                 let physics = asked.collision.as_deref().and_then(|world| {
                     e.omi().map(|mut rule| {
                         if self.gltf_planted("omi_radius_bottom_top_only") {
@@ -701,6 +717,10 @@ impl Hub<'_> {
                 };
                 profile::apply(&gltf, e, &asks)
             });
+            let placed = engine
+                .as_ref()
+                .zip(applied.as_mut())
+                .map(|(e, a)| placement::place(a, &reading, e, &wrong));
             let source = applied.as_ref().map_or(&gltf, |a| &a.gltf);
             let plain_bytes = match &applied {
                 Some(a) => write::plain(&a.gltf)
@@ -893,6 +913,16 @@ impl Hub<'_> {
                         None,
                     ));
                 }
+                if let Some(p) = &placed {
+                    found.issues.extend(placement::read_back(
+                        &plain_bytes,
+                        &reading,
+                        p,
+                        e,
+                        &o.name,
+                        &name_of(&o.file),
+                    ));
+                }
             }
             let steps: Map<String, Value> = steps
                 .iter()
@@ -902,6 +932,9 @@ impl Hub<'_> {
             if textures == "ktx2" {
                 row["texture_tool"] = json!(KTX_TOOL);
             }
+            row.as_object_mut()
+                .expect("a row is an object")
+                .extend(placement::gltf_axes());
             match (&engine, &applied) {
                 (Some(e), Some(a)) => {
                     row["profile"] = json!(e.name);
@@ -913,18 +946,10 @@ impl Hub<'_> {
                         row["lods"] = Value::Object(a.lods.clone());
                     }
                     row["check"] = e.row["check"].clone();
-                    if let Some(axes) = e.axes().as_object() {
-                        row.as_object_mut()
-                            .expect("a row is an object")
-                            .extend(axes.clone());
-                    }
                     row["warnings"] = json!(a.warnings);
                 }
                 _ => {
                     row["format"] = json!("glb");
-                    row["up"] = json!("+Y");
-                    row["front"] = json!("+Z");
-                    row["units"] = json!("m");
                 }
             }
             outputs.insert(o.name.clone(), row);
@@ -933,6 +958,30 @@ impl Hub<'_> {
         if !found.issues.is_empty() {
             return Err(failed("asset.roundtrip", found.issues, Some(validator)));
         }
+        if self.gltf_planted("receipt_drops_unit") {
+            for o in asked
+                .outputs
+                .iter()
+                .filter(|o| o.file.extension().is_some_and(|x| x == "stl"))
+            {
+                if let Some(row) = outputs.get_mut(&o.name).and_then(Value::as_object_mut) {
+                    row.remove("unit");
+                }
+            }
+        }
+        let files: BTreeMap<String, String> = asked
+            .outputs
+            .iter()
+            .map(|o| (o.name.clone(), name_of(&o.file)))
+            .collect();
+        let unstated = placement::axes_missing(&outputs, &files);
+        if !unstated.is_empty() {
+            return Err(failed("asset.receipt", unstated, None));
+        }
+        let mut seen = BTreeSet::new();
+        written.reverse();
+        written.retain(|(p, _)| seen.insert(p.clone()));
+        written.reverse();
         for parent in written.iter().filter_map(|(p, _)| p.parent()) {
             std::fs::create_dir_all(parent).map_err(|_| json!({"code": "export_unwritable"}))?;
         }

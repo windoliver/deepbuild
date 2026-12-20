@@ -932,10 +932,13 @@ impl<'a> Hub<'a> {
             // Checked with the pack store, so a deliverable that names an installed pack resolves
             // it, as its show did (#200).
             let checked = check_packed(cur.doc, sealed, &self.packs);
+            let lists_gltf = kind == "export" && r.check["target"] == "gltf";
             if !self.planted(Planted::ChecksSkipUnknownKind) {
                 let reads_particles =
                     kind == deep_canvas_effects::audit::KIND && crate::probe::draws_3d(cur.doc);
-                unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                if !lists_gltf {
+                    unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                }
                 blocked.extend(missing_rows(&checked.notices));
             }
             // A document that requires a canvas module the build lacks is BLOCKED, never a
@@ -1204,6 +1207,14 @@ impl<'a> Hub<'a> {
                         &checked.lowered,
                         &input,
                     ));
+                    if lists_gltf {
+                        let unheld = self.gltf_deliverable(doc, cur.doc, &input);
+                        raised.extend(
+                            unheld
+                                .into_iter()
+                                .map(|(id, r)| raised_json(self, &kind, &m.name, &id, r)),
+                        );
+                    }
                 }
             }
             if honest {
