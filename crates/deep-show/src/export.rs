@@ -22,6 +22,7 @@ mod guards;
 mod gzip;
 mod lottie;
 mod mattes;
+mod mesh_files;
 mod page;
 mod paths;
 mod pdf;
