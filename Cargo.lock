@@ -1497,6 +1497,7 @@ dependencies = [
  "deep-canvas-drawn",
  "deep-canvas-effects",
  "deep-canvas-geo",
+ "deep-canvas-loop",
  "deep-canvas-marks",
  "deep-canvas-media",
  "deep-canvas-motion",

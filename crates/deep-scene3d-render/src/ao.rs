@@ -72,6 +72,7 @@ const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Occlusion in r; the key light's contact shadow in g (#446).
 pub(crate) const VISIBILITY: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const RAY_SHADOWS: u32 = 5;
+const SHADE_BINDINGS: [u32; 6] = [0, 1, 2, RAY_SHADOWS, 6, 7];
 
 deep_gpu::paired! { ao_uniform: "ao.wgsl", Ao; "ao_shade.wgsl", Ao;
 #[repr(C)]
@@ -105,6 +106,7 @@ struct Targets {
     shade: wgpu::BindGroup,
     shade_raw: wgpu::BindGroup,
     shadows: Option<wgpu::TextureView>,
+    traced: Option<[wgpu::TextureView; 2]>,
 }
 
 pub struct Passes {
@@ -117,6 +119,7 @@ pub struct Passes {
     written: Written,
     white: wgpu::TextureView,
     white_rays: wgpu::TextureView,
+    dark: wgpu::TextureView,
     off_depth: wgpu::TextureView,
     off: wgpu::BindGroup,
     pipes: Option<Pipes>,
@@ -127,6 +130,7 @@ pub struct Passes {
     reads_blur: bool,
     blurred_once: bool,
     rays: bool,
+    lit: bool,
     /// Changes whenever the bind group the solids draw with changes, so their batches encode
     /// again.
     pub generation: u64,
@@ -204,6 +208,8 @@ impl Passes {
             uniform(1),
             tex(2, wgpu::TextureSampleType::Depth),
             tex(RAY_SHADOWS, float),
+            tex(6, float),
+            tex(7, float),
         ];
         let shade_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d ao shade"),
@@ -256,6 +262,15 @@ impl Passes {
             [1, 1],
         );
         let white_rays = white_rays.counted_view(&Default::default());
+        let dark = texture2d(
+            d,
+            "scene3d ray light dark",
+            [1, 1],
+            crate::rays::light::FORMAT,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        crate::write_texture(&device.queue, &dark, 0, &[0; 8], 8, [1, 1]);
+        let dark = dark.counted_view(&Default::default());
         let empty_depth = texture2d(
             d,
             "scene3d ao off depth",
@@ -273,6 +288,8 @@ impl Passes {
                 buffer.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&empty_depth),
                 wgpu::BindingResource::TextureView(&white_rays),
+                wgpu::BindingResource::TextureView(&dark),
+                wgpu::BindingResource::TextureView(&dark),
             ],
         );
         Passes {
@@ -283,6 +300,7 @@ impl Passes {
             written: Written::default(),
             white,
             white_rays,
+            dark,
             off_depth: empty_depth,
             off,
             pipes: None,
@@ -292,6 +310,7 @@ impl Passes {
             reads_blur: false,
             blurred_once: false,
             rays: false,
+            lit: false,
             generation: 0,
         }
     }
@@ -300,18 +319,45 @@ impl Passes {
         self.on.is_some()
     }
 
-    fn shading(&self) -> (&wgpu::BindGroup, [&wgpu::TextureView; 3]) {
+    fn shading(&self) -> (&wgpu::BindGroup, [&wgpu::TextureView; 5]) {
         match (&self.on, &self.targets) {
             (Some(_), Some(t)) => {
                 let shadows = t.shadows.as_ref().unwrap_or(&self.white_rays);
+                let [reflect, indirect] = t.traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
                 if self.reads_blur {
-                    (&t.shade, [&t.blurred, &t.depth, shadows])
+                    (&t.shade, [&t.blurred, &t.depth, shadows, reflect, indirect])
                 } else {
-                    (&t.shade_raw, [&t.raw, &t.depth, shadows])
+                    (&t.shade_raw, [&t.raw, &t.depth, shadows, reflect, indirect])
                 }
             }
-            _ => (&self.off, [&self.white, &self.off_depth, &self.white_rays]),
+            _ => (
+                &self.off,
+                [&self.white, &self.off_depth, &self.white_rays, &self.dark, &self.dark],
+            ),
         }
+    }
+
+    pub(crate) fn prepass_views(&self) -> Option<[&wgpu::TextureView; 4]> {
+        let t = self.targets.as_ref().filter(|_| self.on.is_some() && self.lit)?;
+        let [reflect, indirect] = t.traced.as_ref()?;
+        Some([&t.depth, &t.normal, reflect, indirect])
+    }
+
+    pub(crate) fn lit_views(&self) -> Option<(crate::rays::light::Shade<'_>, [&wgpu::TextureView; 2])> {
+        let t = self.targets.as_ref().filter(|_| self.on.is_some() && self.lit)?;
+        let (_, [seen, depth, shadows, ..]) = self.shading();
+        let [reflect, indirect] = t.traced.as_ref()?;
+        Some((
+            [
+                wgpu::BindingResource::TextureView(seen),
+                self.uniform.as_entire_binding(),
+                wgpu::BindingResource::TextureView(depth),
+                wgpu::BindingResource::TextureView(shadows),
+                wgpu::BindingResource::TextureView(&self.dark),
+                wgpu::BindingResource::TextureView(&self.dark),
+            ],
+            [reflect, indirect],
+        ))
     }
 
     pub(crate) fn read_seen(&self, device: &Device) -> Option<Vec<u8>> {
@@ -356,7 +402,7 @@ impl Passes {
         d: &deep_gpu::counted::Wgpu,
         [elements, cycle]: [wgpu::BindGroupEntry<'_>; 2],
     ) -> wgpu::BindGroup {
-        let (_, [seen, depth, shadows]) = self.shading();
+        let (_, [seen, depth, shadows, reflect, indirect]) = self.shading();
         let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d ao shade and records"),
@@ -366,6 +412,8 @@ impl Passes {
                 entry(1, self.uniform.as_entire_binding()),
                 entry(2, wgpu::BindingResource::TextureView(depth)),
                 entry(RAY_SHADOWS, wgpu::BindingResource::TextureView(shadows)),
+                entry(6, wgpu::BindingResource::TextureView(reflect)),
+                entry(7, wgpu::BindingResource::TextureView(indirect)),
                 elements,
                 cycle,
             ],
@@ -388,9 +436,11 @@ impl Passes {
         contact: Option<(Contact, [f64; 3])>,
         light_sample: u32,
         planted: Planted,
-        rays: Option<bool>,
+        rays: Option<(bool, u32)>,
     ) -> u32 {
         let was = self.on.map(|(_, s)| s);
+        let lit = rays.map_or(0, |(_, l)| l);
+        let rays = rays.map(|(ao, _)| ao);
         let mut compiled = 0;
         let contact = contact.filter(|_| rays.is_none());
         // A contact shadow marches the prepass's depth at full size; without ao it reads the
@@ -486,10 +536,12 @@ impl Passes {
         if self
             .targets
             .as_ref()
-            .is_none_or(|t| t.size != ao_size || t.shadows.is_some() != rays.is_some())
+            .is_none_or(|t| {
+                t.size != ao_size || t.shadows.is_some() != rays.is_some() || t.traced.is_some() != (lit != 0)
+            })
         {
             self.targets = Some(deep_gpu::alloc::outside(|| {
-                self.targets_at(d, ao_size, rays.is_some())
+                self.targets_at(d, ao_size, rays.is_some(), lit != 0)
             }));
             self.generation += 1;
         } else if was.is_none() || reads != self.reads_blur {
@@ -497,6 +549,7 @@ impl Passes {
         }
         self.on = Some((ao, ao_size));
         self.rays = rays.is_some();
+        self.lit = lit != 0;
         self.draws_blur = draws;
         self.reads_blur = reads;
         self.blurred_once |= draws;
@@ -528,7 +581,7 @@ impl Passes {
             contact: contact.map_or([0.0; 4], |(c, l)| {
                 [l[0] as f32, l[1] as f32, l[2] as f32, c.length as f32]
             }),
-            steps: [contact.map_or(0, |(c, _)| c.samples), light_sample, 0, 0],
+            steps: [contact.map_or(0, |(c, _)| c.samples), light_sample, lit >> 1, 0],
         };
         deep_gpu::alloc::outside(|| {
             device
@@ -538,7 +591,7 @@ impl Passes {
         compiled
     }
 
-    fn targets_at(&self, d: &deep_gpu::counted::Wgpu, size: [u32; 2], rays: bool) -> Targets {
+    fn targets_at(&self, d: &deep_gpu::counted::Wgpu, size: [u32; 2], rays: bool, lit: bool) -> Targets {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let view = |label, format| {
             texture2d(d, label, size, format, usage).counted_view(&Default::default())
@@ -573,6 +626,8 @@ impl Passes {
         let occlusion_bind = group(OCCLUSION, &self.white);
         let blur_bind = group(BLUR, &raw);
         let shadows = rays.then(|| crate::rays::shadows_target(d, size));
+        let traced = lit.then(|| crate::rays::light::targets(d, size));
+        let [reflect, indirect] = traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
         let shade_of = |seen: &wgpu::TextureView, shadows: &wgpu::TextureView| {
             shade_group(
                 d,
@@ -583,6 +638,8 @@ impl Passes {
                     self.uniform.as_entire_binding(),
                     wgpu::BindingResource::TextureView(&depth),
                     wgpu::BindingResource::TextureView(shadows),
+                    wgpu::BindingResource::TextureView(reflect),
+                    wgpu::BindingResource::TextureView(indirect),
                 ],
             )
         };
@@ -600,6 +657,7 @@ impl Passes {
             shade,
             shade_raw,
             shadows,
+            traced,
         }
     }
 
@@ -733,6 +791,9 @@ impl Frame {
                     rays.record(encoder, &self.raw, shadows, self.ssao, timestamp_writes);
                 },
             );
+            if let Some((lit, lights)) = rays.lit_pass() {
+                lit.record_all(profiler, encoder, &self.frame, lights);
+            }
         }
     }
 }
@@ -759,8 +820,8 @@ impl crate::Renderer {
                 ))
             })
             .collect();
-        self.ao
-            .frame(&self.frame_bind, solids, self.rays.frame.clone())
+        let rays = (self.rays.frame.clone()).map(|f| f.lit_by(&self.lights_bind));
+        self.ao.frame(&self.frame_bind, solids, rays)
     }
 }
 
@@ -768,11 +829,11 @@ fn shade_group(
     d: &deep_gpu::counted::Wgpu,
     label: &str,
     layout: &wgpu::BindGroupLayout,
-    resources: [wgpu::BindingResource<'_>; 4],
+    resources: [wgpu::BindingResource<'_>; 6],
 ) -> wgpu::BindGroup {
     let entries = resources
         .into_iter()
-        .zip([0, 1, 2, RAY_SHADOWS])
+        .zip(SHADE_BINDINGS)
         .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
         .collect::<Vec<_>>();
     d.create_bind_group(&wgpu::BindGroupDescriptor {

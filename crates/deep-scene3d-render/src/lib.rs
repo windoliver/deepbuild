@@ -4336,7 +4336,7 @@ impl Renderer {
         self.forward = cam.forward;
         let rays = self.rays_wanted(device, scene);
         self.plan_ray_ao(look.ao, scene);
-        let rays = rays.then_some(self.rays.ao.is_some());
+        let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits()));
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,

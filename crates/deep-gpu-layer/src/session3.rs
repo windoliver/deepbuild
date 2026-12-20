@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 37] = [
+pub(crate) const PLANTED: [&str; 43] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -61,6 +61,12 @@ pub(crate) const PLANTED: [&str; 37] = [
     AUTO_BY_NAME,
     AUTO_UNNAMED_AS_HARDWARE,
     SNAPSHOT_KEY_OMITS_LIGHT,
+    deep_scene3d_render::rays::PLANTED[8],
+    deep_scene3d_render::rays::PLANTED[9],
+    deep_scene3d_render::rays::PLANTED[10],
+    deep_scene3d_render::rays::PLANTED[11],
+    deep_scene3d_render::rays::PLANTED[12],
+    deep_scene3d_render::rays::PLANTED[13],
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
@@ -1015,6 +1021,39 @@ pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<
                 .ok_or("no probe points read back".into())
         })
         .map_err(|e| refused("render_failed", e))
+}
+
+pub fn rays_allowed(app: &App) -> bool {
+    app.backend != Backend::Noop
+        && app.worker.run(move |state| {
+            (state.scene3d.as_ref()).filter(|s| deep_scene3d_render::rays::allowed(s.view.device())).map(|_| ())
+        })
+        .is_some()
+}
+
+pub fn traced_probes(app: &App) -> Vec<String> {
+    if app.backend == Backend::Noop {
+        return Vec::new();
+    }
+    app.worker.run(move |state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let shared = lock(&s.shared);
+        (shared.renderer.as_ref()).map_or_else(Vec::new, |r| r.traced_probes())
+    })
+}
+
+pub fn gi_points(app: &App, at: Vec<([f64; 3], [f64; 2])>, size: [u32; 2]) -> Option<Vec<[f64; 3]>> {
+    if app.backend == Backend::Noop {
+        return None;
+    }
+    app.worker.run(move |state| {
+        let s = state.scene3d.as_mut()?;
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref()?.gi_points(&device, &at, size)
+    })
 }
 
 pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {

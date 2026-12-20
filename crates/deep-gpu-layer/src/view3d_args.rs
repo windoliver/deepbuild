@@ -58,6 +58,7 @@ pub(crate) struct Args {
     pub(crate) snapshots: Option<(PathBuf, String)>,
     pub(crate) instances: bool,
     pub(crate) finite: bool,
+    pub(crate) noise: Option<std::rc::Rc<std::cell::RefCell<Vec<deep_canvas::registry::Frame>>>>,
     pub(crate) errors: bool,
     pub(crate) docs: BTreeMap<String, PathBuf>,
     pub(crate) labels: bool,
@@ -631,6 +632,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         snapshots,
         instances: call["instances"].as_bool().unwrap_or(false),
         finite: call["finite"].as_bool().unwrap_or(false),
+        noise: call["render_noise"].as_bool().unwrap_or(false).then(Default::default),
         errors: call["errors"].as_bool().unwrap_or(false),
         labels: call["labels"].as_bool().unwrap_or(false),
         clicks,
@@ -1084,6 +1086,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     let determinism = args.history.determinism.clone();
     let fps = args.fps;
     let errors = args.errors;
+    let noise = args.noise.clone();
     if errors {
         crate::session3::raised(app);
     }
@@ -1104,6 +1107,10 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     };
     let played = view3d::play(app, out, prepared, sub).map_err(Value::from)?;
     let mut reply = played.reply();
+    if let Some(frames) = noise {
+        let report = deep_canvas_loop::noise::report(&Value::Null, &Value::Null, &frames.borrow());
+        reply["render_noise"] = json!(report.results);
+    }
     if errors {
         reply["device_errors"] = json!(crate::session3::raised(app));
     }

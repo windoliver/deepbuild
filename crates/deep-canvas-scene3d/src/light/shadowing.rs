@@ -29,6 +29,7 @@ pub struct Rays {
     pub max_roughness: f64,
     pub ao_length: f64,
     pub bounces: u8,
+    pub history: bool,
     pub per_sample: [u8; 4],
     pub class_allows: bool,
 }
@@ -44,6 +45,7 @@ impl Default for Rays {
             max_roughness: 0.6,
             ao_length: 1.0,
             bounces: 1,
+            history: false,
             per_sample: [1; 4],
             class_allows: true,
         }
@@ -52,7 +54,7 @@ impl Default for Rays {
 
 impl Rays {
     pub fn asked(&self) -> bool {
-        self.auto && self.class_allows && (self.shadows || self.ao)
+        self.auto && self.class_allows && (self.shadows || self.ao || self.reflections || self.gi)
     }
 }
 
