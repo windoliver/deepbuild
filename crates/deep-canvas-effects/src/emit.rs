@@ -1206,7 +1206,13 @@ fn prologue(w: &mut W<'_>) {
             From::Seed => "frame.seed.x".to_string(),
             // A light response's port, from what the light loop hands it (#485).
             From::Port => format!("a.{n}"),
-            From::Bind(ref of) => format!("g.bind_{of}"),
+            From::Bind(ref of) => match (of.as_str(), i.range, i.bind_range()) {
+                ("normal", None, _) | (_, _, None) => format!("g.bind_{of}"),
+                (_, _, Some([lo, hi])) => format!(
+                    "clamp(g.bind_{of}, vec3<f32>({:?}), vec3<f32>({:?}))",
+                    lo as f32, hi as f32
+                ),
+            },
             From::Bone { .. } => format!("op_bone({}u)", bind_index(w.c, n)),
             From::Attribute { lanes, .. } if i.bind_read() => format!(
                 "op_attribute({}u){}",

@@ -43,7 +43,7 @@ pub(crate) struct Steps {
     group1: wgpu::BindGroup,
     frame: wgpu::Buffer,
     bones: wgpu::Buffer,
-    bone_count: usize,
+    bone_ranges: Vec<[f64; 2]>,
     flags: wgpu::Buffer,
     pub bound: wgpu::Buffer,
     pub reports: bool,
@@ -91,6 +91,11 @@ fn group(
     })
 }
 
+fn held(x: f64, [lo, hi]: [f64; 2]) -> f32 {
+    let x = if x.is_finite() { x } else { 0.0 };
+    x.max(lo).min(hi) as f32
+}
+
 fn attributes(c: &check::Checked, s: &Solid, vertices: usize) -> Vec<[f32; 4]> {
     let mesh = s.mesh.as_deref();
     let mut out = Vec::new();
@@ -108,10 +113,11 @@ fn attributes(c: &check::Checked, s: &Solid, vertices: usize) -> Vec<[f32; 4]> {
             held.cloned().unwrap_or_default()
         };
         let columns: Vec<Vec<f64>> = (0..usize::from(*lanes).min(4)).map(lane).collect();
+        let range = input.bind_range().unwrap_or([0.0; 2]);
         out.extend((0..vertices).map(|v| {
             let mut row = [0.0f32; 4];
             for (k, c) in columns.iter().enumerate() {
-                row[k] = c.get(v).copied().unwrap_or(0.0) as f32;
+                row[k] = held(c.get(v).copied().unwrap_or(0.0), range);
             }
             row
         }));
@@ -229,9 +235,10 @@ impl Steps {
             contents: bytemuck::cast_slice(&attributes(&checked, s, vertices as usize)),
             usage: wgpu::BufferUsages::STORAGE,
         });
-        let bone_count = (checked.op.inputs.values())
+        let bone_ranges: Vec<[f64; 2]> = (checked.op.inputs.values())
             .filter(|i| matches!(i.from, From::Bone { .. }))
-            .count();
+            .filter_map(graph::Input::bind_range)
+            .collect();
         let frame = made(
             "scene3d preskin vertex steps frame",
             16,
@@ -239,7 +246,7 @@ impl Steps {
         );
         let bones = made(
             "scene3d preskin vertex steps bones",
-            bone_count.max(1) as u64 * 64,
+            bone_ranges.len().max(1) as u64 * 64,
             wgpu::BufferUsages::STORAGE | copied,
         );
         let flags = made(
@@ -282,7 +289,7 @@ impl Steps {
             group1,
             frame,
             bones,
-            bone_count,
+            bone_ranges,
             flags,
             bound,
             reports: moves || turns,
@@ -297,11 +304,11 @@ impl Steps {
             )
         });
         let matrices: Vec<f32> = (s.skin.iter().flat_map(|k| k.bones.iter()))
-            .take(self.bone_count)
-            .flat_map(|m| {
+            .zip(&self.bone_ranges)
+            .flat_map(|(m, &range)| {
                 (0..4).flat_map(move |j| {
                     let w = if j == 3 { 1.0 } else { 0.0 };
-                    [m[0][j] as f32, m[1][j] as f32, m[2][j] as f32, w]
+                    [m[0][j], m[1][j], m[2][j], w].map(|x| held(x, range))
                 })
             })
             .collect();

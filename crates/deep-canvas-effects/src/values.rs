@@ -648,6 +648,9 @@ fn literal(v: &Value, sc: Option<Sc>) -> Fact {
 
 fn seed(input: &graph::Input, options: CheckOptions) -> Fact {
     let n = lanes_of(&input.ty);
+    if let Some([lo, hi]) = input.bind_range() {
+        return Fact::of(vec![Lane::range(lo, hi); n.max(1)]);
+    }
     if let Some([lo, hi]) = input.range {
         let l = match sc_of(&input.ty) {
             Some(sc) if sc != Sc::F32 => int_lane(sc, Iv::new(lo, hi)),

@@ -245,6 +245,15 @@ impl Input {
             _ => false,
         }
     }
+
+    pub fn bind_range(&self) -> Option<[f64; 2]> {
+        match (&self.from, self.range) {
+            _ if !self.bind_read() => None,
+            (_, Some(r)) => Some(r),
+            (From::Bind(of), None) if of == "normal" => Some([-1.0, 1.0]),
+            _ => Some([-BIND_EXTENT, BIND_EXTENT]),
+        }
+    }
 }
 
 /// An argument: a step's output (`step` or `step.port`), an input or accumulator by name, or a
@@ -586,6 +595,7 @@ pub const VERTEX_OFFSET: &str = "vertex_offset";
 pub const VERTEX_NORMAL: &str = "vertex_normal";
 pub const BIND_READS: [&str; 2] = ["position", "normal"];
 pub const BONE_READS: [&str; 2] = ["rest_relative", "palette"];
+pub const BIND_EXTENT: f64 = 1.0e6;
 
 fn refs(s: &Step, out: &mut Vec<String>) {
     let mut args: Vec<&Arg> = s.args.values().collect();

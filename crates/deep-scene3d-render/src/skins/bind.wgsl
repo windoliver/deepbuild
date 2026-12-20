@@ -24,7 +24,7 @@ fn op_bind_steps(k: u32, bp: ptr<function, vec3<f32>>, bn: ptr<function, vec3<f3
     op_frame = OpFrame(mat4x4<f32>(), mat4x4<f32>(), vec4<f32>(0.0), vec4<f32>(1.0), vec4<f32>(bitcast<f32>(op_bind.x), 0.0, 0.0, 0.0), vec4<u32>(op_bind.y, 0u, 0u, 0u));
     let o = k * FLOATS;
     let p = *bp;
-    let n = *bn;
+    let n = select(*bn, normalize(*bn), dot(*bn, *bn) > 0.0);
     let g = MatGeom(vec4<f32>(p, 1.0), n, n, n, vec2<f32>(bind_pose[o + 7u], bind_pose[o + 8u]), p, vec4<f32>(*bt, bind_pose[o + TANGENT + 3u]), 0.0, 0.5, p, n);
     let b = k * 6u;
     op_bound[b] = p.x;
