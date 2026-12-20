@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac02 and ac10 build deep-canvas-render with cargo through scripts/lease into this checkout's target/ and run it, and ac09-budget.test.ts takes one timed reading", "timed": ["ac09-budget.test.ts"] }

@@ -949,6 +949,22 @@
       "redraft": "tests/acceptance/3293-redraft-a/"
     },
     {
+      "id": "tests/acceptance/6001/merge-base.test.ts › #6001.b7067404 levels with no hazards play exactly as at the merge base › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this first-draft test requires that the jumper write entries on #1069's take-off course, but the jumper's graph holds no link across that course's 7.0 m gap (#1069 ac4), so it writes none there, at the merge base as well, and the row fails on the change at that precondition (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). Redraft B fails on the base at its copies row, passes 2 of 2 on the change, and its twin waits-a-step-each-jump fails its tracks row. Redraft A disagreed on the reply's copies field, so the owner decided. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6001-redraft-a/tracks.test.ts › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper plays as the merge base's does, through the playtest extension (packages/checks/playtest) and the replica (crates/deep-replica) › #6001.b7067404 on #1069's gap, wide and take-off courses, 20 runs each and the gap course again at jitter 15, the jumper plays no copy: every run's play reports copies 0",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this redraft invented the play reply's copies as a number and requires 0 on every run, while the change reports copies as the list of links the jumper played copies for, the form #6001.02ec13d2's test and redraft B read, so it reads copies [] and fails on the change (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). The two redrafts disagree on a field the issue leaves open, so the owner decided. This file's tracks row stays. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within the issue's tolerance, listing each measured value beside its answer, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
       "note": "",
       "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
@@ -975,6 +991,30 @@
       "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but #2308's five small_* to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #1931's inverse_square_orbit and lennard_jones_rest at 1 substep, #1786's rope_sag at 16, spring_to_point at 1 and balloon_volume at zero gravity, #4233's and #4232's small_stack_beside_* at 480 Hz, and #4355's, #4356's and #4292's zero-gravity worlds; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
       "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
       "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 the walk at the default from_clip speed and the stop with the default start: continue keep the item's arc length within 1 mm of the clips' summed root travel at 500 sampled times and bring it to rest within 1 cm of the curve's end",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks its own fixture's summed root travel to within 5e-10 m (toBeCloseTo(6, 9)), but it reads that travel from the glTF file's float32 keys, which sum to 5.9999999985 m, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts compute the travel from the file's float32 keys at the criterion's 1 mm and 1 cm.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 animation.contacts at 5 cm/s passes the walk and the stop across the handoff, while the same stop at a constant speed of 1.4 m/s fails it naming the planted foot foot_r",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks that its own reference at a constant 1.4 m/s first slides foot_r after the handoff, and its reference slides foot_l first, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts read the planted foot from their own fixtures.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/skeleton/ac6-skeleton-arm.test.ts › AC6 #527.d62eae45 › AC6 #527.d62eae45 in skeleton mode at 1 s the two-bone arm's wrist joint reads (0.30, 0.25, 0) m within 1e-6 and is drawn there, and the planted skeleton_draws_bind_pose reads (0.55, 0, 0) m and fails naming the joint",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC6, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test's clip ends at 1 s, so its placement spans [0 s, 1 s) and plays nothing at the 1 s it reads, where the design's half-open span (proven by #527's AC14) leaves the bind pose (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts hold the elbow at 90° to 2 s.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
     }
   ]
 }

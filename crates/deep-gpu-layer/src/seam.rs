@@ -18,6 +18,7 @@ pub fn adapter(gpu: &Gpu, reply: &mut Value) {
     let o = reply.as_object_mut().expect("an object");
     o.insert("seam".into(), BACKEND.json());
     o.insert("adapter".into(), c.adapter.json());
+    o.insert("ray_class".into(), json!(c.adapter.ray_class));
     o.insert("tier".into(), json!(TIER));
     o.insert("table".into(), TABLE.iter().map(seam::Row::json).collect());
     o.insert("reported".into(), json!(c.reported));
@@ -170,6 +171,7 @@ pub fn test_adapters(path: &str) -> Option<Vec<(seam::Identity, Vec<&'static str
                 kind: a["type"].as_str()?.into(),
                 memory: a["memory"].as_u64()?,
                 test: true,
+                ray_class: a["ray_class"].as_str().map(String::from),
             };
             Some((id, features))
         })

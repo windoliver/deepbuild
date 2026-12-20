@@ -18,7 +18,7 @@
     },
     {
       "panel": "deepbuild/document",
-      "entry": "crates/deep-app/src/views.rs Shipped, Kind::Document",
+      "entry": "crates/deep-app/src/pages/document.rs page",
       "roles": [
         "ink_primary"
       ],
@@ -40,7 +40,7 @@
     },
     {
       "panel": "deepbuild/index",
-      "entry": "crates/deep-app/src/views.rs Shipped, Kind::Index",
+      "entry": "crates/deep-app/src/pages/index.rs page",
       "roles": [
         "ink_primary"
       ],
@@ -65,7 +65,7 @@
     },
     {
       "panel": "deepbuild/numbers",
-      "entry": "crates/deep-app/src/views.rs Shipped, Kind::Numbers",
+      "entry": "crates/deep-app/src/pages/numbers.rs page",
       "roles": [
         "ink_primary"
       ],

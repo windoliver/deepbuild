@@ -78,12 +78,12 @@ impl Connection {
         self.tls.sock.local_addr().ok().map(|a| a.ip())
     }
 
-    pub(crate) fn open_with(
+    fn connect(
         relay: &str,
         ca: &[u8],
         mut roots: RootCertStore,
         protocol: Option<&str>,
-    ) -> Result<(Connection, Value), String> {
+    ) -> Result<Connection, String> {
         let host = host(relay);
         let fail = |what: String| format!("the relay {host} {what}");
         for cert in CertificateDer::pem_slice_iter(ca) {
@@ -148,12 +148,25 @@ impl Connection {
         let answer = std::str::from_utf8(&response[..end]).map_err(|e| refused(e.to_string()))?;
         ws::upgraded(answer, &key, asked).map_err(refused)?;
         let reader = ws::Reader::new(false, FRAME_BYTES, MESSAGE_BYTES).holding(&response[end..]);
-        let mut conn = Connection {
+        Ok(Connection {
             tls,
             reader,
             random,
             host,
-        };
+        })
+    }
+
+    pub fn open_to_host(host: &str, ca: &[u8]) -> Result<Connection, String> {
+        Connection::connect(host, ca, platform_authorities(), None)
+    }
+
+    pub(crate) fn open_with(
+        relay: &str,
+        ca: &[u8],
+        roots: RootCertStore,
+        protocol: Option<&str>,
+    ) -> Result<(Connection, Value), String> {
+        let mut conn = Connection::connect(relay, ca, roots, protocol)?;
         match conn.next(OPEN)? {
             Some(Event::Control(hello)) if hello.get("hello").is_some() => {
                 Ok((conn, hello["hello"].clone()))

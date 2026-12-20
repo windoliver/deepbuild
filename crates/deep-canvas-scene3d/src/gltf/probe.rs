@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 29] = [
+pub const PLANTED: [&str; 44] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -43,6 +43,21 @@ pub const PLANTED: [&str; 29] = [
     "bone_map_ignored",
     "tangent_sign_flipped",
     "pointer_light_applied",
+    "reach2_keeps_previous_bend_side",
+    "reach2_iterates_to_tolerance",
+    "look_at_camera_reads_document_camera",
+    "bones_scheduled_per_item",
+    "influence_zero_drops_reads",
+    "reach2_raw_cross_product",
+    "constraints_sorted_by_kind",
+    "prop_scales_after_rotating",
+    "copy_target_in_bone_space",
+    "add_ignores_only",
+    "limit_before_add",
+    "span_includes_end",
+    "mask_bits_by_joint_index",
+    "mirror_without_reflected_rotations",
+    "mirror_writes_second_clip",
 ];
 
 // fixed: the one planted program a run names, set once at its start

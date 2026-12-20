@@ -98,6 +98,7 @@ pub(super) fn srgb_encode(c: f64) -> u8 {
 pub(super) struct Part {
     pub(super) bytes: Option<Vec<u8>>,
     pub(super) linear: Option<Vec<u8>>,
+    pub(super) ao: Option<Vec<u8>>,
 }
 
 impl Part {
@@ -105,6 +106,7 @@ impl Part {
         Part {
             bytes: d.bytes.clone(),
             linear: d.targets.as_ref().map(|(l, _)| l.clone()),
+            ao: d.ao.clone(),
         }
     }
 }
@@ -116,10 +118,26 @@ pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
             if let (Some((l, _)), Some(dl)) = (drawn.targets.as_mut(), &d.linear) {
                 l.clone_from(dl);
             }
+            drawn.ao.clone_from(&d.ao);
         }
         return;
     }
     let total: f64 = parts.iter().map(|(w, _)| w).sum();
+    if let Some(ao) = drawn.ao.as_mut() {
+        let mut acc = vec![0f64; ao.len() / 4];
+        for (w, s) in parts {
+            for (a, b) in acc
+                .iter_mut()
+                .zip(s.ao.iter().flat_map(|l| l.as_chunks::<4>().0))
+            {
+                *a += w * f64::from(f32::from_le_bytes(*b));
+            }
+        }
+        *ao = acc
+            .iter()
+            .flat_map(|v| ((v / total) as f32).to_le_bytes())
+            .collect();
+    }
     if let Some((linear, _)) = drawn.targets.as_mut() {
         let mut acc = vec![0f64; linear.len() / 4];
         for (w, s) in parts {

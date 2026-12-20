@@ -18,12 +18,13 @@ pub(super) fn placed(
     let params = object_or_empty(item.get("params"));
     let place = Place::of(item);
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-    let camera = match kind {
-        "marks@1" if data::geo::map_of(item, ctx.items).is_some() => None,
-        "axis@1" | "grid_image@1" | "marks@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
-        | "vector_field@1" => Place::camera_over(item),
-        _ => None,
+    let seen = match kind {
+        "marks@1" => data::geo::map_of(item, ctx.items).is_none(),
+        "axis@1" | "grid_image@1" | "scale@1" | "series@1" | "sources@1" | "text@1"
+        | "vector_field@1" => true,
+        _ => false,
     };
+    let camera = seen.then(|| Place::camera_over(item)).flatten();
     let on_page = |p: [f64; 2]| camera.and_then(|c| c.back(p)).unwrap_or(p);
     let pos = on_page(place.offset);
     let paint = object_or_empty(params.get("paint"));
@@ -312,6 +313,15 @@ pub(super) fn placed(
         {
             return Ok(None)
         }
+        "marks@1" if data::geo::furniture::is_furniture(item) => {
+            let frame = data::geo::furniture::frame(item, ctx.size);
+            let wrong = match ctx.planted {
+                Planted::Geo(data::geo::Wrong::Furniture(wrong)) => Some(wrong),
+                _ => None,
+            };
+            let of = (id.as_str(), item, ctx.items);
+            data::geo::furniture::drawing(of, ctx.palette, frame, (ctx.bucket, wrong))?.marks
+        }
         "marks@1" if crate::atlas::is_atlas(params) => {
             let rows = data::rows(
                 id,
@@ -502,6 +512,13 @@ pub(super) fn placed(
             _ => return refuse("module_missing", format!("{path}/kind: {kind}")),
         }],
     };
+    let camera = match (seen, kind, &warp) {
+        (false, ..) | (_, "text@1", Some(_)) => camera,
+        _ => place.grown_over(pos, camera),
+    };
+    if camera.is_some_and(|c| c.size() == 0.0) {
+        return Ok(None);
+    }
     let order = item.get("order").and_then(Value::as_str).unwrap_or("");
     let mut scopes = ctx.scopes.get(id).cloned().unwrap_or_default();
     if childless_backdrop(id, item, ctx.items) {
@@ -607,7 +624,7 @@ pub(super) fn placed(
             elevation: l.elevation,
         },
     );
-    let grown = Place::camera_over(item).map_or(1.0, |c| c.size());
+    let grown = (camera.or_else(|| Place::camera_over(item))).map_or(1.0, |c| c.size());
     let mut fx = crate::fx::Fx::read(ctx.palette, paint, &paint_path, light)?;
     // #1653: halos on a text, or on each row of a set of texts.
     let set_of_texts =

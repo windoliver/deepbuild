@@ -264,6 +264,8 @@ pub fn loop_reading(sk: &Skeleton, clip: usize) -> LoopReading {
         weight: 1.0,
         add: false,
         from: None,
+        mask: None,
+        mirror: None,
     };
     let first = sk.locals(&[play(0.0)]);
     let last = sk.locals(&[play(sk.clips[clip].seconds)]);
