@@ -571,7 +571,10 @@ fn evaluated(
         ..Fills::of(self::held()?, None)
     };
     let mut state = held.program.state();
-    held.program.evaluate(t, Validity::Full, &mut state);
+    let validity = Validity::Full;
+    #[cfg(feature = "canvas-fixture")]
+    let validity = crate::canvas_fixture::validity(validity);
+    held.program.evaluate(t, validity, &mut state);
     let posed = deep_canvas_motion::shots::posed_at(&held.doc, t, &held.program, &state);
     #[cfg(feature = "canvas-fixture")]
     let posed = posed.filter(|_| !crate::canvas_fixture::draws_first_camera());
