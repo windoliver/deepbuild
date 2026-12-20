@@ -322,16 +322,16 @@ function commandsOf(pids) {
  * The least of each count over ten seconds. A reload's old process or a tick's helper comes and goes, so one reading can
  * hold one more than the hub keeps; what it left behind stays in every reading.
  */
-async function openCounts(pid, inspector) {
+export async function openCounts(pid, inspector) {
   let least = fromOs(pid);
   for (let i = 0; i < 40; i++) {
     await sleep(250);
     const next = fromOs(pid);
     least = { sockets: Math.min(least.sockets, next.sockets), children: Math.min(least.children, next.children) };
   }
-  // An answer handed to a turn waits ten seconds to be shown (#906), so its timer may end a moment after them.
+  // A beat the last append woke holds its next run's timer for up to two beats, 30 s for the github pass's.
   let timers = await inspector.timers();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 25; i++) {
     await sleep(1000);
     timers = Math.min(timers, await inspector.timers());
   }

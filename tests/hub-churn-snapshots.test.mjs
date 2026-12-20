@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import test from 'node:test';
-import { inspect } from '../benchmarks/hub-churn.mjs';
+import { inspect, openCounts } from '../benchmarks/hub-churn.mjs';
 import { readSinceStart } from '../benchmarks/process-reader.mjs';
 
 const HOLDS_HALF_A_MILLION_OBJECTS = 'globalThis.kept = Array.from({ length: 500_000 }, (_, i) => ({ i })); console.log("ready"); setInterval(() => {}, 1000);';
@@ -28,6 +28,23 @@ test('a heap snapshot the churn takes of a thread leaves its footprint within 10
       const after = readSinceStart(child.pid).total.footprintBytes;
       assert.ok(before > 0, `the footprint read ${before}`);
       assert.ok(after - before < 10_000_000, `a snapshot left the footprint ${((after - before) / 1e6).toFixed(1)} MB above its ${(before / 1e6).toFixed(1)} MB`);
+    } finally {
+      inspector.close();
+    }
+  } finally {
+    child.kill();
+  }
+});
+
+const ONE_LASTING_TIMER_AND_ONE_ENDING_IN_25_S = 'setInterval(() => {}, 1000); setTimeout(() => {}, 25_000).unref(); console.log("ready");';
+
+test('a timer that ends within half a minute of a reading is not counted as left behind', async () => {
+  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', '-e', ONE_LASTING_TIMER_AND_ONE_ENDING_IN_25_S], { env: { PATH: process.env.PATH } });
+  try {
+    const inspector = await inspect(await inspectorOnceReady(child));
+    try {
+      const { timers } = await openCounts(child.pid, inspector);
+      assert.equal(timers, 1);
     } finally {
       inspector.close();
     }
