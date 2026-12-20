@@ -112,7 +112,7 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
-            Module::new(&["rays.wgsl"], crate::rays::shader(&[])),
+            Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],
                 concat!(

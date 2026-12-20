@@ -14,7 +14,7 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -23,6 +23,7 @@ pub const PLANTED: [&str; 8] = [
     "shadow_rays_to_centre",
     "ao_rays_unbounded",
     "seed_from_frames_drawn",
+    "ao_rays_without_offset",
 ];
 const SHADER: &str = include_str!("rays.wgsl");
 const CASTS: u32 = 1;
@@ -63,6 +64,7 @@ pub struct Planted {
     pub to_centre: bool,
     pub unbounded_ao: bool,
     pub seed_from_frames: bool,
+    pub ao_from_surface: bool,
 }
 
 impl Planted {
@@ -76,6 +78,7 @@ impl Planted {
             to_centre: name == PLANTED[5],
             unbounded_ao: name == PLANTED[6],
             seed_from_frames: name == PLANTED[7],
+            ao_from_surface: name == PLANTED[8],
         }
     }
 }
@@ -445,8 +448,12 @@ fn discarded(row: Hit, s: Surface, world: vec3<f32>, toward: vec3<f32>) -> bool 
     )
 }
 
-pub(crate) fn shader(discarding: &[(usize, String)]) -> String {
-    format!("{SHADER}{}", dispatch(discarding))
+pub(crate) fn shader(discarding: &[(usize, String)], ao_from_surface: bool) -> String {
+    let source = format!("{SHADER}{}", dispatch(discarding));
+    if ao_from_surface {
+        return source.replacen("ambient_seen(origin, n, h)", "ambient_seen(p, n, h)", 1);
+    }
+    source
 }
 
 fn caster_mask(bit: u32) -> Option<u32> {
@@ -887,7 +894,9 @@ impl Renderer {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(shader(&discarding).into()),
+            source: wgpu::ShaderSource::Wgsl(
+                shader(&discarding, self.planted.rays.ao_from_surface).into(),
+            ),
         });
         let pipeline = pipeline(
             d,

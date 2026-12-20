@@ -35,6 +35,8 @@ pub enum Planted {
     ContactSkipsBlur,
     ContactCountsReceiver,
     ScalesByTarget([u32; 2]),
+    WithoutNormalOffset,
+    CountsBehindSilhouette,
 }
 
 fn shader(planted: Planted) -> String {
@@ -50,6 +52,12 @@ fn shader(planted: Planted) -> String {
             "let r2 = vec2<f32>(0.7548776662, 0.5698402910);\n    return fract(fract(vec2<f32>(0.5) + f32(h) * r2) + f32(i) * r2);",
         ),
         Planted::ContactCountsReceiver => swap("dot(q - p, n) > lift && ", ""),
+        Planted::WithoutNormalOffset => swap("let start = p + n * bias;", "let start = p;")
+            .replacen("if dot(q - p, n) <= bias {", "if dot(q - p, n) <= 0.0 {", 1),
+        Planted::CountsBehindSilhouette => swap(
+            "if sample.w <= 0.0 || sample.w <= sample.z {",
+            "if sample.w <= 0.0 && sample.z > 0.0 {\n            return true;\n        }\n        if sample.w <= 0.0 || sample.w <= sample.z {",
+        ),
         Planted::NoSampleIndex => swap("let k = ao.steps.y * ao.opts.x + i;", "let k = i;"),
         Planted::Uniform => swap("let cos_t = sqrt(1.0 - b);", "let cos_t = 1.0 - b;"),
         Planted::Main | Planted::FullRadius => {

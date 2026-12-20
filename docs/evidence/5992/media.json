@@ -1,0 +1,26 @@
+[
+  {
+    "name": "ac2-ac6-course.png",
+    "bytes": 424819,
+    "sha256": "479a91ce9db84e5c2c76e9a248a7a362e717ee7adfe4bc849cd4b2dc2ce1e8ac",
+    "commit": "73959f66c0c3e53738d0acd5073f7e17aae6ccb8"
+  },
+  {
+    "name": "ac3-frame.png",
+    "bytes": 183297,
+    "sha256": "e8d89e7aacdcd142a2d1d6e654d42dc6c79727de368ff614ff8cda9aa5664471",
+    "commit": "73959f66c0c3e53738d0acd5073f7e17aae6ccb8"
+  },
+  {
+    "name": "ac4-speeds.png",
+    "bytes": 286865,
+    "sha256": "dc31adee2cd8c7ab0e6c7e3a026335c2dac9afee46432c4070ea73e90e23daa6",
+    "commit": "73959f66c0c3e53738d0acd5073f7e17aae6ccb8"
+  },
+  {
+    "name": "ac5-bank.png",
+    "bytes": 213604,
+    "sha256": "c77fdb2b863be251ff14dc242d82f0a9448e94d3d636657f5ee20e773f3cc3d7",
+    "commit": "73959f66c0c3e53738d0acd5073f7e17aae6ccb8"
+  }
+]
