@@ -1,0 +1,35 @@
+Not run at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951.
+
+deep-gpu built at the base through scripts/lease into the target folder the three #286 blind parts share (exit 0, 4 min 39 s). Every run after that needed a test grant from the throttle, and none came:
+
+- A scratch probe that draws the eyelid rig with a plain material and no operator, to see the base read its pre-skin back. One try ended at its own 10-minute timeout, still waiting. A second try waited the throttle's full 30 minutes.
+- The suite itself, `node scripts/throttle.mjs test --wait 25 -- npx vitest run --root tests/acceptance/286/eyelid --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism`, waited 25 minutes.
+
+That spent the hour for testing. No grant means not run, so neither the probe nor the suite ran, under the throttle or bare.
+
+What the throttle printed for the suite:
+
+INCONCLUSIVE no grant: no test grant came within 25 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit=3
+
+What did run, with no grant:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- `npx vitest list --root tests/acceptance/286/eyelid`: 7 tests in 3 files. ac1-eyelid.test.ts has 4 (the criterion and its three twins), ac3-forearm-disc.test.ts has 2 (the criterion and its twin), and ac9-taste.test.ts has 1.
+- The Khronos glTF Validator 2.0.0-dev.3.10, the release tests/acceptance/125/probe-redraft-b pins, on both fixtures: 0 errors, 0 warnings and 0 infos each. The only messages are BUFFER_VIEW_TARGET_MISSING hints (7 on the eyelid, 5 on the forearm), which every glb from tests/acceptance/1988/glb.ts's writer carries.
+- The fixtures' f64 values, read by a scratch probe that imports rigs.ts:
+  - The eyelid has 1,059 vertices and 2,080 triangles, of which the lid is vertices 738 to 1,058 (321).
+  - Vertex 738, the top, lies at (0.03, 0.061, 0.06), 11 mm above the ball's centre.
+  - At closures 0, 0.5 and 1 the reference puts every lid vertex at radius 1.1 within 2.9e-7 in the posed ball's normalized space (the f32 rounding of the stored positions). At closure 1 it puts the top at (0, 0, 1.1).
+  - The unscaled-space rotation, worked in f64, takes the top to (0, 0, 1.0), radius 1.000000: on the ball, as lid_unscaled_space must.
+  - Every posed vertex lies within 0.067 m of the origin, so an f32 read-back can hold 1e-5 in normalized space.
+  - The forearm has 733 vertices and 1,270 triangles. 689 are its front face. 319 are judged, 37 of them inside the disc.
+  - The disc's centre vertex, 392, lies at (0.45, 0, 0.025) at elbow 0°, (0.4061, 0.1061, 0.025) at 45° and (0.3, 0.15, 0.025) at 90°. So a disc drawn from the posed position stays at (0.45, 0, 0.025), off the vertices it should cover.
+
+Expected at the base once a grant comes; this was read from the base's code, not seen in a run:
+
+- AC1's and AC3's first tests and AC9: `view3d` refuses the document at check, so framesOf fails with "was drawn, not refused". The operators' inputs `{from: {bind: ...}}` and `{from: {bone: ...}}` aren't in the base's closed list of input sources (crates/deep-canvas-effects/src/graph.rs: "an input's from is not one of the closed list"). `vertex_space` and the `vertex_normal` output are new too. AC9 fails before any picture is kept.
+- The four twin tests: deep-gpu ends with bad_input at `--planted <name>`, since the base's planted list knows none of lid_unscaled_space, lid_object_space_after_skin, lid_normals_unturned and disc_posed_position. runGpu fails with "exited 0".
+
+Not checked: AC3's light levels and its paint thresholds were never seen on the base renderer, because the probe that would have drawn the forearm with plain yellow and blue materials never got a grant.
