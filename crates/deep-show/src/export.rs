@@ -42,6 +42,7 @@ pub(crate) mod tools;
 pub(crate) mod ship;
 mod sources;
 mod subset;
+mod usd;
 mod web;
 mod web_gpu;
 mod web_sound;
