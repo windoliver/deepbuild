@@ -25,8 +25,9 @@ const i = (v: number): string => `(i32.const ${v})`;
 const c = (v: number): string => `(f64.const ${Number.isInteger(v) ? v.toFixed(1) : String(v)})`;
 const RAD = Math.PI / 180;
 const DT = 1 / 60;
+type OwnSlots = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 const [TH, BR, SL, SR, PX, PY, PZ, QX, QY, QZ, QW, V, CH, SH, PITCH, BANK, S, SEG] =
-  [0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128].map((o) => OWN_AT + o) as number[];
+  [0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128].map((o) => OWN_AT + o) as OwnSlots;
 const ld = (at: number): string => `(f64.load ${i(at)})`;
 const st = (at: number, e: string): string => `(f64.store ${i(at)} ${e})`;
 const mul = (...xs: string[]): string => xs.reduce((a, b) => `(f64.mul ${a} ${b})`);
