@@ -13,6 +13,7 @@ cleanUpAfterTheFile();
 
 const WORK = join(tmpdir(), 'deep-6113-evidence');
 const CASTLE = join(REPO, 'packs/examples/storybook-castle.json');
+const LOOK = join(REPO, 'packs/examples/storybook-castle.look.json');
 const DOCUMENT: Size = [1280, 800];
 const WINDOW: Size = [640, 400];
 const AT_S = 6;
@@ -32,7 +33,7 @@ function castleWithoutItsTrail(): string {
 
 async function windowAtSixSeconds(ctx: TestContext, name: string, file: string, scale: number): Promise<JsonObject> {
   const size = slotSize(DOCUMENT, [0, 0, WINDOW[0], WINDOW[1]], scale);
-  const hub = await hubShowing([{ doc: DOC, panel: 'p0', rect: [0, 0, WINDOW[0], WINDOW[1]] }]);
+  const hub = await hubShowing([{ doc: DOC, panel: 'p0', rect: [0, 0, WINDOW[0], WINDOW[1]] }], [readFileSync(LOOK)]);
   const reply = await deepShow(hub, DOC, file, { t: `${AT_S}s`, size });
   const back = renderBackOf(hub, reply, size, `${name}: render-back`);
   const backFile = join(WORK, `${name}-render-back.png`);
