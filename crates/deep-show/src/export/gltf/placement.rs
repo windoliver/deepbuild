@@ -12,7 +12,7 @@ use super::roundtrip::worlds;
 use super::trs::{self, Rows};
 use super::write::Gltf;
 
-pub(super) const NOT_STATED: &str = "not stated";
+const NOT_STATED: &str = "not stated";
 const SOCKET_PREFIX: &str = "SOCKET_";
 const INSTANCING: &str = "EXT_mesh_gpu_instancing";
 const FLOAT: u64 = 5126;
