@@ -1,0 +1,19 @@
+Base 2f549b7ecb70b9ffc34301674ad5e6bfee212439: NOT RUN. No test grant came within the 60-minute wait, so the suite never started and nothing was built.
+
+Command, run once:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/527/skeleton \
+  --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+What it printed (exit 3):
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Expected at the base, read from the source and not observed: crates/deep-show/src/modes.rs lists skeleton on the
+closed list with the canvas module skin and holds it in UNDRAWN, so every skeleton call answers
+{"outcome": "refused", "code": "module_missing", "module": "skin", "mode": "skeleton", "snapshots": [], "drawn": []}.
+Each test would fail at its first skeleton reply, in #427's drew(): "skeleton ... is presented". The planted
+skeleton_draws_bind_pose is no planted name the base knows, so a scenario carrying it is refused there.
+node node_modules/typescript/bin/tsc -p tests/acceptance/527/skeleton/tsconfig.json passes.

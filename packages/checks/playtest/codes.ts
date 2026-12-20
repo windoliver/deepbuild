@@ -21,7 +21,7 @@ export const CODES = {
     fix: 'Fix the item\'s step at the step named, with the entries that step read.',
   },
   'playtest.over_budget': {
-    meaning: 'A step\'s logic fuel, the piece\'s own, passed the step ceiling for its budget class.',
+    meaning: 'A step\'s logic fuel, the piece\'s own, passed the step ceiling for its budget class, or the jumper played more throwaway copies for a link than its budget.',
     fix: 'Do less work a step, or spread it over steps, so the busiest step stays within its ceiling.',
   },
   'playtest.replay': {
