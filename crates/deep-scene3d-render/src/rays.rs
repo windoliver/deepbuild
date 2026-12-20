@@ -106,6 +106,7 @@ impl Receipt {
     }
 }
 
+deep_gpu::paired! { ray_light: "rays.wgsl", RayLight;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct RayLight {
@@ -115,7 +116,9 @@ struct RayLight {
     up: [f32; 4],
     info: [u32; 4],
 }
+}
 
+deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniform {
@@ -128,7 +131,9 @@ struct Uniform {
     cut_info: [u32; 4],
     lights: [RayLight; SLOTS],
 }
+}
 
+deep_gpu::paired! { hit: "rays.wgsl", Hit;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Hit {
@@ -137,8 +142,11 @@ struct Hit {
     first_index: u32,
     first_vertex: u32,
     transmit: [f32; 4],
-    inv: [[f32; 4]; 3],
+    inv0: [f32; 4],
+    inv1: [f32; 4],
+    inv2: [f32; 4],
     info: [u32; 4],
+}
 }
 
 #[derive(Clone, Debug)]
@@ -437,7 +445,7 @@ fn discarded(row: Hit, s: Surface, world: vec3<f32>, toward: vec3<f32>) -> bool 
     )
 }
 
-fn shader(discarding: &[(usize, String)]) -> String {
+pub(crate) fn shader(discarding: &[(usize, String)]) -> String {
     format!("{SHADER}{}", dispatch(discarding))
 }
 
@@ -692,6 +700,7 @@ impl Renderer {
                 packing.insert(s.shape);
             }
             let m = &s.model;
+            let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));
             instances.push(Instance {
                 shape: s.shape,
                 transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
@@ -702,7 +711,9 @@ impl Renderer {
                     first_index: 0,
                     first_vertex: 0,
                     transmit: transmit(s),
-                    inv: inv.map(|r| r.map(|x| x as f32)),
+                    inv0,
+                    inv1,
+                    inv2,
                     info: [
                         s.op.as_ref().map_or(0.0f32, |o| o.t as f32).to_bits(),
                         s.op.as_ref().map_or(0, |o| {

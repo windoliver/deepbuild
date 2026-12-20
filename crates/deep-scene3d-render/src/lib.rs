@@ -87,6 +87,7 @@ pub mod proxy;
 pub mod rays;
 mod readouts;
 mod records;
+mod scene_source;
 mod set;
 mod shader_layout;
 pub mod shadow;
@@ -107,6 +108,7 @@ mod watering;
 use atlas::AtlasTexture;
 use band_masks::mask_dump_source;
 use mask_code::mask_code;
+use scene_source::scene_source;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -170,35 +172,6 @@ pub const MSAA: u32 = 4;
 const IDS_MS: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Uint;
 /// The planted forward-Z twin's far plane.
 pub const FORWARD_FAR: f64 = 10_000.0;
-const SHADER: &str = concat!(
-    include_str!("scene3d.wgsl"),
-    include_str!("thin_film.wgsl"),
-    include_str!("hair.wgsl"),
-    include_str!("side_passes.wgsl"),
-    include_str!("lines.wgsl"),
-    include_str!("local_lit.wgsl"),
-    include_str!("sun_plane.wgsl"),
-    include_str!("colored.wgsl"),
-    include_str!("cycle.wgsl"),
-    include_str!("area.wgsl"),
-    include_str!("light_fn.wgsl"),
-    include_str!("scene3d_labels_sky.wgsl"),
-    include_str!("tiles.wgsl"),
-    include_str!("fog.wgsl"),
-    include_str!("grid.wgsl"),
-    include_str!("shafts.wgsl"),
-    include_str!("volumes.wgsl"),
-    include_str!("data_volume.wgsl"),
-    include_str!("oklab.wgsl"),
-    include_str!("reflect_probes.wgsl"),
-    include_str!("ao_shade.wgsl"),
-    include_str!("ambient.wgsl"),
-    include_str!("tint.wgsl"),
-    include_str!("cover.wgsl"),
-    include_str!("caps.wgsl"),
-    include_str!("inset_lit.wgsl"),
-    include_str!("inset.wgsl")
-);
 const MASK_DUMP: &str = include_str!("mask_dump.wgsl");
 /// The line that plants #425's per-band mask keys.
 const MASKS_SHARED: &str = "const MASKS_INDEPENDENT: bool = false;";
@@ -206,8 +179,8 @@ const MASKS_SHARED: &str = "const MASKS_INDEPENDENT: bool = false;";
 const IDS_BY_ROW: &str = "const IDS_BY_PLACE: bool = false;";
 
 /// The scene shader, with #425's planted masks when asked.
-fn shader(planted: &Planted) -> String {
-    let mut source = targets::planted_source(SHADER, planted);
+fn shader(planted: &Planted, rays: bool) -> String {
+    let mut source = targets::planted_source(&scene_source(rays), planted);
     if planted.band_masks_independent {
         source = source.replace(MASKS_SHARED, "const MASKS_INDEPENDENT: bool = true;");
     }
@@ -1623,7 +1596,9 @@ impl Renderer {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d"),
-            source: wgpu::ShaderSource::Wgsl(clear::own_triangle(d, shader(&planted)).into()),
+            source: wgpu::ShaderSource::Wgsl(
+                clear::own_triangle(d, shader(&planted, rays::supported(device))).into(),
+            ),
         });
         let output = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d output"),
@@ -3043,7 +3018,7 @@ impl Renderer {
             };
             let made = op::compile(
                 &device.device,
-                SHADER,
+                &scene_source(self.ao.binds_rays),
                 layouts,
                 &self.planted,
                 options,
@@ -7027,7 +7002,7 @@ impl Renderer {
             _ => self.internal(),
         };
         let d = &device.device;
-        let source = mask_dump_source(&shader(&self.planted))?;
+        let source = mask_dump_source(&shader(&self.planted, self.ao.binds_rays))?;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d mask dump"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
