@@ -1,4 +1,5 @@
 mod attrs;
+mod debris;
 mod encode;
 mod material;
 mod passed;
@@ -6,6 +7,7 @@ mod physics;
 mod plan;
 mod profile;
 mod roundtrip;
+mod sequence;
 mod squeeze;
 mod staged;
 mod trs;
@@ -27,7 +29,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 18] = [
+pub(crate) const PLANTS: [&str; 19] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -46,6 +48,7 @@ pub(crate) const PLANTS: [&str; 18] = [
     "usd_rate_24",
     "usd_meters_per_unit_default",
     "usd_flattens_instancer",
+    "sequence_drops_odd_frames",
 ];
 
 struct Output {
@@ -480,6 +483,10 @@ impl Hub<'_> {
             );
         }
         let asked = asked(&job.gltf)?;
+        let reader = |sha: &str| crate::evidence::read(&self.scenario.evidence, sha);
+        let drawn = !asked.clips.is_empty();
+        let (fed, shown) = debris::baked(doc, &reader, t, drawn, self.physics_planted())?;
+        let doc = &fed;
         let scene = self.scene_with_assets(doc, t)?;
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
@@ -508,11 +515,22 @@ impl Hub<'_> {
         };
         let mut plan =
             plan::build(&inputs).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
+        let sequences = match asked.clips.is_empty() {
+            true => Vec::new(),
+            false => sequence::morphed(
+                &mut plan,
+                doc,
+                &read,
+                self.gltf_planted("sequence_drops_odd_frames"),
+            )
+            .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
+        };
         let mut spans = Map::new();
         for ask in &asked.clips {
-            let (clip, warnings) = self.sampled_clip(doc, &plan, ask)?;
+            let (mut clip, warnings) = self.sampled_clip(doc, &plan, ask)?;
+            debris::hide(&plan, &mut clip, &shown);
             plan.warnings.extend(warnings);
-            if clip.channels.is_empty() {
+            if clip.channels.is_empty() && sequences.is_empty() {
                 plan.warnings.push(json!({"item": ask.name, "what": format!("clip {} not written: nothing moves in its span", ask.name)}));
                 continue;
             }
@@ -529,7 +547,14 @@ impl Hub<'_> {
             alternates_sign: self.gltf_planted("alternates_sign"),
             matrix_on_animated: self.gltf_planted("matrix_on_animated"),
         };
-        let (gltf, counts) = write::gltf(&plan, &writing);
+        let (mut gltf, counts) = write::gltf(&plan, &writing);
+        for clip in &plan.clips {
+            sequence::animate(
+                &mut gltf,
+                &clip.ask.name,
+                &sequence::keyed(&sequences, &clip.ask),
+            );
+        }
         let bytes =
             write::plain(&gltf).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
         let file = decoded::open(&bytes)
@@ -575,6 +600,10 @@ impl Hub<'_> {
         roundtrip::extras(&file, &reading, &mut found);
         roundtrip::unlisted(&file, &reading, &mut found);
         roundtrip::clips(&file, &reading, &mut found);
+        let asks: Vec<ClipAsk> = plan.clips.iter().map(|c| c.ask.clone()).collect();
+        found
+            .issues
+            .extend(sequence::replayed(&file, &sequences, &asks));
         let mut written: Vec<(PathBuf, Vec<u8>)> = vec![(out.clone(), bytes.clone())];
         let mut outputs = Map::new();
         let node_of: BTreeMap<String, usize> = plan
@@ -670,6 +699,10 @@ impl Hub<'_> {
                             json!({"tool": validate::TOOL, "output": o.name, "profile": e.name, "errors": errors}),
                         ),
                     ));
+                }
+                let over = sequence::over_cap(&sequences, &e.name, &e.row);
+                if !over.is_empty() {
+                    return Err(failed("asset.validate", over, None));
                 }
             }
             let format = o

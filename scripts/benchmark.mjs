@@ -596,7 +596,7 @@ export function validateBudgets(current, base, approved = []) {
     if (!Number.isFinite(task.margin) || task.margin < 0) throw Error(`${task.id}: invalid margin`);
     if (typeof task.initialReason !== 'string' || !task.initialReason.trim()) throw Error(`${task.id}: first measurement requires a reason`);
     if ('region' in task && (task.id === 'preflight' || typeof task.region !== 'string' || !/^\w+$/.test(task.region))) throw Error(`${task.id}: invalid region`);
-    const allowed = (key) => (task.id === 'preflight' ? ['elapsedMs', 'peakBytes'].includes(key) : metrics.includes(key) || isCount(key));
+    const allowed = (key) => (task.id === 'preflight' ? ['elapsedMs', 'peakBytes'].includes(key) : metrics.includes(key) || key === 'elapsedMs' || isCount(key));
     if (!task.limits || Object.entries(task.limits).some(([key, value]) => !allowed(key) || !Number.isFinite(value) || value <= 0)) throw Error(`${task.id}: invalid limits`);
   }
   if (!ids.size) throw Error('No budget task was measured');

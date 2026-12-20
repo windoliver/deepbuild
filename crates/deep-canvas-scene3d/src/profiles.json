@@ -270,6 +270,8 @@
   "collision": "extras",
   "sockets": "empty_nodes",
   "clips": "sampled",
+  "sequences": "morph_targets",
+  "sequence_cap": 32766,
   "import": {
    "import_pack_images": true,
    "merge_vertices": false,
@@ -381,6 +383,20 @@
     "page": "__init__.py ImportGLTF2, glTF-Blender-IO main",
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/__init__.py",
     "quote": "bl_idname = 'import_scene.gltf'",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sequences",
+    "page": "glTF 2.0 (Animations), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "A glTF animation changes the transforms of objects or pose bones, or the values of shape keys.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sequence_cap",
+    "page": "DNA_object_types.h, Blender 5.3 source (paraphrase: an object holds its current shape key in a short counted from 1 for the basis, so at most 32767 keys are addressed, 32766 targets beside the basis)",
+    "url": "https://projects.blender.org/blender/blender/src/branch/blender-v5.3-release/source/blender/makesdna/DNA_object_types.h",
+    "quote": "short shapenr = 0;",
     "read": "2026-12-20"
    }
   ],
