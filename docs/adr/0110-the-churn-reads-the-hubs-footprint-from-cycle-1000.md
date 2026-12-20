@@ -1,0 +1,16 @@
+# 0110: The churn reads the hub's footprint from cycle 1,000, with the malloc pages macOS leaves out
+
+Status: accepted (#2677, the owner's approval of Dec 19). Criterion 2 holds the hub's footprint growth over the 5,000 cycles of `benchmarks/hub-churn.mjs` under 10 MB (`benchmarks/tasks/0227-hub-churn-month.json`). Two effects outside the hub's code moved that reading by more than its budget; this is how the run reads it instead.
+
+## What moved the reading
+
+- **The kernel's page tables fill once.** V8 maps each 256 KB heap page at a random address in 64 TiB. The kernel keeps a 16 KiB table for each 64 GiB the process has ever touched and frees none, so 1,024 tables at most. The core thread, whose young generation is 2 MB (`packages/hub/src/settle.ts`, `YOUNG`), collects in full about every 7 s, and freed pages come back at new addresses, about 1.4 a second. In a run of hours nearly every window gets touched: page tables went from 14 to about 24 MB, most of it before cycle 600. `--no-compact` halved the fresh mappings; a longer page pool, no page promotion and a 1 MB young generation didn't stop them, and V8 has no flag that confines its addresses.
+- **macOS counts some live malloc pages only once memory runs short.** With `MallocSpaceEfficient=1` ([0096](0096-the-hub-runs-with-space-efficient-malloc.md)) libmalloc writes live allocations to pages it marked reusable; the kernel leaves those out of `phys_footprint` until a pressure scan finds them written. At a start on the 30-day record the malloc zone held 13.0 MiB live and footprint counted 5.0 MiB of it. When another program pressed the Mac's memory, the reading stepped by 12 to 16 MB with the dirty total unchanged. No libmalloc switch tried (`MallocMaxMagazines`, `MallocRecircRetainedRegions`, `MallocAggressiveMadvise`, `MallocDeferredReclaim`, `MallocSmallFreelist`) nor `--single-threaded-gc` kept the saving without the gap; without the switch a start reads 95 to 99 MiB.
+- The run of Dec 19 read 20.2 MB over 5,000 cycles, then stayed within 0.2 MB of its cycle-600 reading to the end.
+
+## The reading
+
+- **Each reading adds the malloc pages macOS leaves out.** `benchmarks/hub-churn.mjs`, `uncountedMalloc`: the dirty and swapped malloc pages `vmmap -summary` reads, less those `footprint -p` counts, never below 0, as `uncountedMallocBytes` beside `footprintBytes`. A pressure scan moves pages from one to the other, so their sum holds still.
+- **Growth runs from the reading right after the class snapshot at cycle 1,000** (`footprintFrom`), which also drops that snapshot's step. The limit scales to the cycles spanned: 8 MB over 4,000. A store that keeps an entry per cycle still shows as a slope over them.
+- The retained heap's growth is read from warm-up as before.
+- `tests/acceptance/2677/README.md` still says the footprint is read from warm-up less the snapshot's step; the blind suite isn't edited, and the PR names the difference.

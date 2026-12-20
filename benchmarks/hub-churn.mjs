@@ -322,6 +322,21 @@ function commandsOf(pids) {
  * The least of each count over ten seconds. A reload's old process or a tick's helper comes and goes, so one reading can
  * hold one more than the hub keeps; what it left behind stays in every reading.
  */
+const UNIT = { '': 1, B: 1, K: 1024, KB: 1024, M: 1024 ** 2, MB: 1024 ** 2, G: 1024 ** 3, GB: 1024 ** 3 };
+const sized = (text) => { const [, n, unit] = /^([\d.]+)\s*([KMG]?B?)$/.exec(text); return Number(n) * UNIT[unit]; };
+export function uncountedMalloc(vmmapSummary, footprintReport) {
+  let read = 0;
+  for (const [, dirty, swapped] of vmmapSummary.matchAll(/^Malloc[^\n]*?\s+[\d.]+[KMG]?\s+[\d.]+[KMG]?\s+([\d.]+[KMG]?)\s+([\d.]+[KMG]?)\s/gm)) read += sized(dirty) + sized(swapped);
+  let counted = 0;
+  for (const [, dirty] of footprintReport.matchAll(/^\s*([\d.]+ [KMG]?B)\s+[\d.]+ [KMG]?B\s+[\d.]+ [KMG]?B\s+\d+\s+Malloc/gm)) counted += sized(dirty.replace(' ', ''));
+  return Math.max(0, Math.round(read - counted));
+}
+function uncountedMallocOf(pid) {
+  if (process.platform !== 'darwin') return 0;
+  const read = (tool, args) => execFileSync(tool, [...args, String(pid)], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  return uncountedMalloc(read('vmmap', ['-summary']), read('footprint', ['-p']));
+}
+
 export async function openCounts(pid, inspector) {
   let least = fromOs(pid);
   for (let i = 0; i < 40; i++) {
@@ -745,6 +760,7 @@ async function run({ cli, home, cycles, killed, mix }) {
       return {
         footprintBytes: least(reads.map(own)),
         totalFootprintBytes: least(reads.map((read) => read.total.footprintBytes)),
+        uncountedMallocBytes: uncountedMallocOf(hub.pid),
         processes: processes.map(({ pid, footprintBytes }) => ({ pid, command: commands.get(pid) ?? null, footprintBytes })),
       };
     };
@@ -986,7 +1002,9 @@ async function run({ cli, home, cycles, killed, mix }) {
       stores, open: { afterWarmup, afterLast }, killed,
     };
     if (!mix) return line;
-    const footprintGrowthBytes = [first, last, snapshot?.before, snapshot?.after].some((r) => r?.footprintBytes === null) ? null : last.footprintBytes - first.footprintBytes - snapshotStep('footprintBytes');
+    const counted = (r) => (r?.footprintBytes == null ? null : r.footprintBytes + r.uncountedMallocBytes);
+    const footprintFrom = snapshot?.cycle ?? null;
+    const footprintGrowthBytes = [last, snapshot?.after].some((r) => counted(r) === null) ? null : counted(last) - counted(snapshot.after);
     const classesLast = core?.classes ?? null;
     const classesOver = classesFirst && classesLast && Object.entries(classesLast).filter(([name, count]) => count > 1.01 * (classesFirst[name] ?? 0)).map(([name, count]) => ({ name, first: classesFirst[name] ?? 0, last: count }));
     const differing = (was, now) => {
@@ -1052,7 +1070,7 @@ async function run({ cli, home, cycles, killed, mix }) {
     }
     return {
       ...line, tenthKilled: true,
-      footprintGrowthBytes, footprintGrowthPer1000Bytes: footprintGrowthBytes === null ? null : Math.round((footprintGrowthBytes * 1000) / cycles),
+      footprintFrom, footprintGrowthBytes, footprintGrowthPer1000Bytes: footprintGrowthBytes === null ? null : Math.round((footprintGrowthBytes * 1000) / (cycles - footprintFrom)),
       snapshot: snapshot && { cycle: snapshot.cycle, footprintBytes: [snapshot.before.footprintBytes, snapshot.after.footprintBytes], rssBytes: [snapshot.before.rssBytes, snapshot.after.rssBytes] },
       classes: { first: { cycle: classesAt, counts: classesFirst }, last: { cycle: cycles, counts: classesLast } }, classesOver,
       readBack: { claims: made.verdicts.size, jobs: made.jobs.size, requests: made.actions.length, requestsEvery: SAMPLE_EVERY }, changed,
@@ -1115,13 +1133,13 @@ function runBase(side, cycles) {
 }
 
 function judgeMonth(line, targets) {
-  const over = (bytes) => (bytes * line.cycles) / targets.cycles;
-  const growth = (name, what) => {
+  const growth = (name, what, from = 0) => {
     const bytes = line?.[name];
     if (!Number.isFinite(bytes)) return { status: 'INCONCLUSIVE', reason: `no reading of ${name}` };
-    const limit = over(targets[name]);
+    const spanned = line.cycles - from;
+    const limit = (targets[name] * spanned) / targets.cycles;
     return bytes < limit ? { status: 'PASS', reading: bytes, limit }
-      : { status: 'FAIL', reading: bytes, limit, reason: `${what} grew ${mb(bytes)} over ${line.cycles} cycles, ${mb(Math.round((bytes * 1000) / line.cycles))} per 1,000; the target is under ${mb(limit)}` };
+      : { status: 'FAIL', reading: bytes, limit, reason: `${what} grew ${mb(bytes)} over ${spanned.toLocaleString('en-US')} cycles${from ? ` from cycle ${from.toLocaleString('en-US')}` : ''}, ${mb(Math.round((bytes * 1000) / spanned))} per 1,000; the target is under ${mb(limit)}` };
   };
   const classes = !Array.isArray(line?.classesOver) ? { status: 'INCONCLUSIVE', reason: "no class counts of the core thread's heap at both cycles" }
     : !line.classesOver.length ? { status: 'PASS' }
@@ -1134,7 +1152,7 @@ function judgeMonth(line, targets) {
     : !read.claims || !read.jobs || !read.requests ? { status: 'INCONCLUSIVE', reason: `the read-back read ${read.claims} claims, ${read.jobs} jobs and ${read.requests} requests` }
       : !line.changed.length ? { status: 'PASS', read }
         : { status: 'FAIL', changed: line.changed, reason: `${line.changed.length} of what was made reads otherwise: ${line.changed.slice(0, HOLDERS).map(said).join('; ')}` };
-  const judged = { heapGrowthBytes: growth('heapGrowthBytes', "the hub's retained heap"), footprintGrowthBytes: growth('footprintGrowthBytes', "the hub's footprint"), classesOver: classes, changed };
+  const judged = { heapGrowthBytes: growth('heapGrowthBytes', "the hub's retained heap"), footprintGrowthBytes: Number.isFinite(line?.footprintFrom) ? growth('footprintGrowthBytes', "the hub's footprint, with the malloc pages macOS leaves out,", line.footprintFrom) : { status: 'INCONCLUSIVE', reason: 'no reading after the class snapshot to read the footprint from' }, classesOver: classes, changed };
   const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => Object.values(judged).some((v) => v.status === s)) ?? 'PASS';
   return { status, targets: judged, reason: Object.entries(judged).filter(([, v]) => v.status !== 'PASS').map(([k, v]) => `${k}: ${v.reason}`).join('; ') };
 }
