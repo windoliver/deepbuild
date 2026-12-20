@@ -74,7 +74,9 @@ AC17's first test and both AC18 tests each start a real hub in a temp home under
 `../../1986/helpers.ts`, which stops every process it started by its PID and removes the folder. `lane.json` runs the
 folder alone. Nothing leaves the machine and no model is called.
 
-At the base all 7 tests fail and none passes (`BASE-FAILURE.txt`).
+The base run got no test grant in about 40 minutes and was stopped, so no test has run at the base yet; `BASE-FAILURE.txt`
+says what each of the 7 tests is expected to fail on there. The helpers' readers, hashes and Draco comparison have
+not been run either.
 
 ## Surfaces invented here
 
