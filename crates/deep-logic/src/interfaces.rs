@@ -257,6 +257,13 @@ pub(crate) struct UnderTest<'a> {
     pub needs: &'a [(String, String)],
 }
 
+fn planted_needs<'a>(pack: &'a Pack, sha: &str) -> &'a [(String, String)] {
+    pack.libs
+        .values()
+        .find(|e| e.asset == sha)
+        .map_or(&[], |e| &e.needs)
+}
+
 impl<'a> UnderTest<'a> {
     fn of(lib: &'a Lib) -> UnderTest<'a> {
         UnderTest {
@@ -366,8 +373,9 @@ impl crate::Logic {
         &mut self,
         piece_v: &Value,
         iface: &Interface,
-        agent: bool,
+        pack: &Pack,
     ) -> Result<Value, Vec<Value>> {
+        let agent = pack.agent;
         let refuse = |what: String| {
             vec![json!({"rule": "interface", "interface": iface.name, "what": what})]
         };
@@ -392,7 +400,7 @@ impl crate::Logic {
                 agent,
                 exports: iface.export_names(),
                 fixtures: &[],
-                needs: &[],
+                needs: planted_needs(pack, sha),
             };
             let outer = self.planted_under_test.replace(sha.clone());
             let ran = self.interface_fixtures(piece_v, iface, &under);
@@ -425,8 +433,9 @@ impl crate::Logic {
         &mut self,
         piece_v: &Value,
         iface: &Interface,
-        agent: bool,
+        pack: &Pack,
     ) -> Result<Value, Vec<Value>> {
+        let agent = pack.agent;
         let mut ran = Vec::new();
         for t in &iface.twins {
             let refuse = |what: String, raised: Value| {
@@ -451,7 +460,7 @@ impl crate::Logic {
                 agent,
                 exports: iface.export_names(),
                 fixtures: &[],
-                needs: &[],
+                needs: planted_needs(pack, &t.planted),
             };
             let (fixture, mut line) = Self::fixture_call(piece_v, iface, &under, &t.example)?;
             line["call"] = json!("judge");

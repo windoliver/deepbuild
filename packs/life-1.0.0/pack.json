@@ -99,16 +99,16 @@
         "2ac151b7fe9b6e5e4cc72208fcc8311d0e2eab83569d92af4ccb888003c566ca"
       ],
       "planted": [
-        "22d31cccbc80ef636c8ec8d466f28ba829181f7777d3f099545a6155653437ee",
-        "50e78e636cb13966133be7f6415e25e36f0ad8e0d7e50910f357afe917ba7a6b",
-        "d683cea1c5e5ae6a5662e59844508b836534cf6f8060c94f091d9d591fd9bdfc",
-        "e9a797b3761fafee7cbbb81939da358e2e92f99b1241322fa58497124e5459dd"
+        "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+        "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+        "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+        "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95"
       ],
       "plants": {
-        "life_drifts_by_steps": "22d31cccbc80ef636c8ec8d466f28ba829181f7777d3f099545a6155653437ee",
-        "life_drops_weights": "50e78e636cb13966133be7f6415e25e36f0ad8e0d7e50910f357afe917ba7a6b",
-        "life_no_clamp": "d683cea1c5e5ae6a5662e59844508b836534cf6f8060c94f091d9d591fd9bdfc",
-        "life_hash_order": "e9a797b3761fafee7cbbb81939da358e2e92f99b1241322fa58497124e5459dd"
+        "life_drifts_by_steps": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+        "life_drops_weights": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+        "life_no_clamp": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+        "life_hash_order": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95"
       },
       "digest": "d21e0bbdf9233acaa1ef0ea3f438960fcd4553107afef1f853f5b8693189d221"
     }
@@ -126,7 +126,7 @@
   },
   "libs": {
     "life.ref@1.0.0": {
-      "asset": "b8e280c98843ecdf25f821e8b551b13ad60a3a9255b940ff407d58d31fff8516",
+      "asset": "7d448e7600d9ee53513ff7970b950b8eb1b468bc204deae77840253ae36f1ff6",
       "exports": [
         "life_init",
         "life_step",
@@ -137,7 +137,7 @@
         "hour"
       ],
       "fixtures": [
-        "bbd72f9a5828226871b281ceda3ee32d4f802c44e59ee55d40ddfdd1c2c3f376"
+        "dcf5f225b988c422fa9fa2340d818b85670349b18f2bcf073eeadd35082d68f5"
       ],
       "needs": [
         {
@@ -150,7 +150,7 @@
       ]
     },
     "life_drifts_by_steps@1.0.0": {
-      "asset": "22d31cccbc80ef636c8ec8d466f28ba829181f7777d3f099545a6155653437ee",
+      "asset": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
       "exports": [
         "life_init",
         "life_step",
@@ -161,7 +161,7 @@
         "hour"
       ],
       "fixtures": [
-        "5d2b3137ae753957f0a7aafd1c852de3760e107e996c6a9c83341137fbc4bbab"
+        "4bd8605c828ddf9db7ac58476296fa3104107c4802a4df4bc5a97fe4e9a299cf"
       ],
       "needs": [
         {
@@ -171,7 +171,7 @@
       ]
     },
     "life_drops_weights@1.0.0": {
-      "asset": "50e78e636cb13966133be7f6415e25e36f0ad8e0d7e50910f357afe917ba7a6b",
+      "asset": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
       "exports": [
         "life_init",
         "life_step",
@@ -182,7 +182,7 @@
         "hour"
       ],
       "fixtures": [
-        "d0e7792aece652a7d120d60023eb338013952b07bad016611aa776fc751153a9"
+        "21ba4af3ce8391495408ea277cedfaaab6b338afa5f8c862d170b80d45f696ca"
       ],
       "needs": [
         {
@@ -192,7 +192,7 @@
       ]
     },
     "life_no_clamp@1.0.0": {
-      "asset": "d683cea1c5e5ae6a5662e59844508b836534cf6f8060c94f091d9d591fd9bdfc",
+      "asset": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
       "exports": [
         "life_init",
         "life_step",
@@ -203,7 +203,7 @@
         "hour"
       ],
       "fixtures": [
-        "fd952c783747c94385e5316b87d5abdd55853c3ec9f3cf9534a7fff86621db9f"
+        "42ef5304fb81792d946c7f987a15bebb8f5531edd7ad43a968478f6269deac4d"
       ],
       "needs": [
         {
@@ -213,7 +213,7 @@
       ]
     },
     "life_hash_order@1.0.0": {
-      "asset": "e9a797b3761fafee7cbbb81939da358e2e92f99b1241322fa58497124e5459dd",
+      "asset": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95",
       "exports": [
         "life_init",
         "life_step",
@@ -224,7 +224,7 @@
         "hour"
       ],
       "fixtures": [
-        "6198a7ec46a722d6d12d701b3168e2eb93ca375bbf979bdbf90f1f79c3435d26"
+        "5dfc3513e17a62cacd34ef449cd8595e1021ec0b1228f4425d8f023b9370a648"
       ],
       "needs": [
         {
@@ -237,28 +237,28 @@
   "assets": [
     {
       "path": "objects/life_ref.wasm",
-      "sha256": "b8e280c98843ecdf25f821e8b551b13ad60a3a9255b940ff407d58d31fff8516",
-      "size": 12567
+      "sha256": "7d448e7600d9ee53513ff7970b950b8eb1b468bc204deae77840253ae36f1ff6",
+      "size": 12618
     },
     {
       "path": "objects/life_drifts_by_steps.wasm",
-      "sha256": "22d31cccbc80ef636c8ec8d466f28ba829181f7777d3f099545a6155653437ee",
-      "size": 12603
+      "sha256": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+      "size": 12654
     },
     {
       "path": "objects/life_drops_weights.wasm",
-      "sha256": "50e78e636cb13966133be7f6415e25e36f0ad8e0d7e50910f357afe917ba7a6b",
-      "size": 12519
+      "sha256": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+      "size": 12570
     },
     {
       "path": "objects/life_no_clamp.wasm",
-      "sha256": "d683cea1c5e5ae6a5662e59844508b836534cf6f8060c94f091d9d591fd9bdfc",
-      "size": 12505
+      "sha256": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+      "size": 12558
     },
     {
       "path": "objects/life_hash_order.wasm",
-      "sha256": "e9a797b3761fafee7cbbb81939da358e2e92f99b1241322fa58497124e5459dd",
-      "size": 12763
+      "sha256": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95",
+      "size": 12814
     },
     {
       "path": "data/weights.table",
@@ -352,7 +352,7 @@
     },
     {
       "path": "fixtures/life_ref_own.json",
-      "sha256": "bbd72f9a5828226871b281ceda3ee32d4f802c44e59ee55d40ddfdd1c2c3f376",
+      "sha256": "dcf5f225b988c422fa9fa2340d818b85670349b18f2bcf073eeadd35082d68f5",
       "size": 1906
     },
     {
@@ -362,7 +362,7 @@
     },
     {
       "path": "fixtures/life_drifts_by_steps_own.json",
-      "sha256": "5d2b3137ae753957f0a7aafd1c852de3760e107e996c6a9c83341137fbc4bbab",
+      "sha256": "4bd8605c828ddf9db7ac58476296fa3104107c4802a4df4bc5a97fe4e9a299cf",
       "size": 1930
     },
     {
@@ -372,7 +372,7 @@
     },
     {
       "path": "fixtures/life_drops_weights_own.json",
-      "sha256": "d0e7792aece652a7d120d60023eb338013952b07bad016611aa776fc751153a9",
+      "sha256": "21ba4af3ce8391495408ea277cedfaaab6b338afa5f8c862d170b80d45f696ca",
       "size": 1926
     },
     {
@@ -382,7 +382,7 @@
     },
     {
       "path": "fixtures/life_no_clamp_own.json",
-      "sha256": "fd952c783747c94385e5316b87d5abdd55853c3ec9f3cf9534a7fff86621db9f",
+      "sha256": "42ef5304fb81792d946c7f987a15bebb8f5531edd7ad43a968478f6269deac4d",
       "size": 1916
     },
     {
@@ -392,7 +392,7 @@
     },
     {
       "path": "fixtures/life_hash_order_own.json",
-      "sha256": "6198a7ec46a722d6d12d701b3168e2eb93ca375bbf979bdbf90f1f79c3435d26",
+      "sha256": "5dfc3513e17a62cacd34ef449cd8595e1021ec0b1228f4425d8f023b9370a648",
       "size": 1920
     },
     {

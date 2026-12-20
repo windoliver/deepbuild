@@ -375,12 +375,12 @@ impl Logic {
         let mut interfaces = Vec::new();
         for iface in pack.interfaces.values() {
             let judged = self
-                .judge_interface(&piece_v, iface, pack.agent)
+                .judge_interface(&piece_v, iface, &pack)
                 .map_err(refused)?;
             let mut entry = json!({"name": iface.name, "label": iface.label, "digest": iface.digest, "judged": judged});
             // #1255: its kind kit, each planted twin raising the rule it names.
             if !iface.twins.is_empty() {
-                entry["kit"] = self.kit(&piece_v, iface, pack.agent).map_err(refused)?;
+                entry["kit"] = self.kit(&piece_v, iface, &pack).map_err(refused)?;
             }
             interfaces.push(entry);
         }
