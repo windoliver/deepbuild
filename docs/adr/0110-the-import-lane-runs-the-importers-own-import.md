@@ -8,3 +8,17 @@ Decisions in `scripts/import-lane.mjs`, `scripts/import-oracle/runner.gd` and `c
 - **Nodes are matched by name.** The fixtures' node names are unique, and the importer keeps them, so the runner maps each imported node or bone to its glTF index by name. Bone attachments and collision shapes it makes are not nodes of the file and are left out.
 - **Our side is the CPU.** `deep-show`'s `imported` call reads the same file with our skeleton code and answers parents, skins, bind worlds and worlds at the asked times, with no GPU. Physics on our side is the file's own OMI extensions, read by the lane.
 - **A body node keeps no mesh.** The importer drops the mesh of a node that also carries an OMI body, so `parity/io/import-settings.json` puts the crate's mesh on a child node.
+- **A document fixture is exported, then imported (#436).** A fixture naming `document` and `export: {profile, gltf}` is
+  exported by `deep-show run` through one output of that profile, its `assets` put in the run's evidence store; the GLB
+  is unpacked to one glTF file with its buffer inline, so the importer, a `set` twin's patch and the cache key see the
+  same text as for a glTF fixture. A twin's `planted` exports again with that planted program; the unplanted export
+  stays our side, and its receipt the levels' truth.
+- **Document comparisons judge the import against the document (#436).** `physics` matches each body of the export's
+  collision world, by the item of the same ID, with the imported body's type and its shapes in the importer's terms;
+  `collision` wants one shape on, above or below the item's render mesh, no material, at the mesh's pivot and the body's
+  pose within 1e-4 m; `lods` wants one level group an item, with the receipt's triangles; `root_motion` wants every
+  joint of an `in_place` clip to end within 1e-4 m of its first key in the ground plane.
+- **What the runner reads for those (#436).** A collision shape's material is that of a mesh the importer hangs under
+  the collision shape, which is where a collision node's own drawn geometry lands; a node that holds a body or collider
+  loses its own mesh. A level group is the meshes named `<name>_LOD<k>` under one parent, in `k` order. A collision
+  shape's parent, missing from the reply's nodes, is taken from the file.

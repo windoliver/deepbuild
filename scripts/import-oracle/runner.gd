@@ -1,6 +1,6 @@
 extends SceneTree
 
-const RUNNER_VERSION := "1"
+const RUNNER_VERSION := "2"
 const PLAYER := "PATH:AnimationPlayer"
 const PARAMS := {
 	"bake_fps": "animation/fps",
@@ -159,6 +159,10 @@ func matrix(t: Transform3D) -> Array:
 	return [b.x.x, b.x.y, b.x.z, 0.0, b.y.x, b.y.y, b.y.z, 0.0, b.z.x, b.z.y, b.z.z, 0.0, t.origin.x, t.origin.y, t.origin.z, 1.0]
 
 
+func vector(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]
+
+
 func world_of(root: Node, node: Node) -> Transform3D:
 	var t := Transform3D.IDENTITY
 	var at := node
@@ -203,6 +207,46 @@ func body_type(node: Node):
 	return null
 
 
+func material_on(shape: CollisionShape3D):
+	for child in shape.get_children():
+		if child is MeshInstance3D and child.mesh != null:
+			for surface in child.mesh.get_surface_count():
+				var material = child.get_active_material(surface)
+				if material != null:
+					return material.resource_name
+	return null
+
+
+func triangles_of(mesh: Mesh) -> int:
+	var count := 0
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		count += (indices.size() if indices != null else arrays[Mesh.ARRAY_VERTEX].size()) / 3
+	return count
+
+
+func level_groups(everything: Array, index: Dictionary) -> Array:
+	var level := RegEx.create_from_string("^(.+)_LOD(\\d+)$")
+	var groups := {}
+	for node in everything:
+		var found := level.search(String(node.name))
+		if node is MeshInstance3D and node.mesh != null and found != null:
+			var key := "%d/%s" % [node.get_parent().get_instance_id(), found.get_string(1)]
+			if not groups.has(key):
+				groups[key] = {}
+			groups[key][int(found.get_string(2))] = node
+	var out := []
+	for key in groups:
+		var levels: Array = groups[key].keys()
+		levels.sort()
+		var triangles := []
+		for k in levels:
+			triangles.append(triangles_of(groups[key][k].mesh))
+		out.append({"node": index.get(String(groups[key][levels[0]].name)), "triangles": triangles})
+	return out
+
+
 func shape_of(shape: Shape3D) -> Dictionary:
 	if shape is BoxShape3D:
 		return {"kind": "box", "size": [shape.size.x, shape.size.y, shape.size.z]}
@@ -230,7 +274,7 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 	for node in everything:
 		var own = index.get(String(node.name))
 		if own != null and not node is CollisionShape3D and not node is BoneAttachment3D:
-			nodes.append({"node": own, "name": String(node.name), "parent": mapped_above(root, node, index)})
+			nodes.append({"node": own, "name": String(node.name), "parent": mapped_above(root, node, index), "origin": vector(world_of(root, node).origin)})
 		if node is MeshInstance3D and own != null:
 			meshes.append(own)
 		if node is CollisionObject3D and own != null:
@@ -239,6 +283,8 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 			var at = own if own != null else mapped_above(root, node, index)
 			var row := shape_of(node.shape)
 			row["node"] = at
+			row["origin"] = vector(world_of(root, node).origin)
+			row["material"] = material_on(node)
 			shapes.append(row)
 		if node is Skeleton3D:
 			skeletons.append(node)
@@ -250,8 +296,9 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 			var bone_index = index.get(skel.get_bone_name(bone))
 			var parent = skel.get_bone_parent(bone)
 			var above = index.get(skel.get_bone_name(parent)) if parent >= 0 else mapped_above(root, skel, index)
-			nodes.append({"node": bone_index, "name": skel.get_bone_name(bone), "parent": above})
-			bind[str(bone_index)] = matrix(base * skel.get_bone_global_rest(bone))
+			var rest: Transform3D = base * skel.get_bone_global_rest(bone)
+			nodes.append({"node": bone_index, "name": skel.get_bone_name(bone), "parent": above, "origin": vector(rest.origin)})
+			bind[str(bone_index)] = matrix(rest)
 		for node in everything:
 			if node is MeshInstance3D and node.skin != null and skel.is_ancestor_of(node) and not seen_skins.has(node.skin):
 				seen_skins.append(node.skin)
@@ -269,7 +316,7 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 			clips.append(clip_of(root, animated, player.get_animation(clip), String(clip), skeletons, index))
 	nodes.sort_custom(func(a, b): return a["node"] < b["node"])
 	meshes.sort()
-	return {"nodes": nodes, "meshes": meshes, "skins": skins, "bind": bind, "clips": clips, "bodies": bodies, "shapes": shapes, "players": players}
+	return {"nodes": nodes, "meshes": meshes, "skins": skins, "bind": bind, "clips": clips, "bodies": bodies, "shapes": shapes, "lods": level_groups(everything, index), "players": players}
 
 
 func clip_of(root: Node, animated: Node, anim: Animation, name: String, skeletons: Array, index: Dictionary) -> Dictionary:
@@ -306,4 +353,4 @@ func clip_of(root: Node, animated: Node, anim: Animation, name: String, skeleton
 			var base := world_of(root, skel)
 			for bone in skel.get_bone_count():
 				worlds[str(index.get(skel.get_bone_name(bone)))].append(matrix(base * global_pose(skel, bone)))
-	return {"name": name, "length": anim.length, "times": times, "worlds": worlds}
+	return {"name": name, "length": anim.length, "loop": anim.loop_mode != Animation.LOOP_NONE, "times": times, "worlds": worlds}
