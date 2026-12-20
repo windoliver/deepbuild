@@ -4,7 +4,7 @@ use deep_canvas_geo::furniture::{
 use deep_canvas_geo::map::SCALE;
 use deep_canvas_geo::projection::Projection;
 use deep_canvas_geo::Atlas;
-use deep_canvas_graph::labels::{self, along::Plant, Anchor, Avoid, Fold, Label, Placement, Spot};
+use deep_canvas_labels::{self as labels, along::Plant, Anchor, Avoid, Fold, Label, Placement, Spot};
 use serde_json::{Map, Value};
 
 use crate::data::{role, Drawing};
