@@ -22,7 +22,7 @@ const composer = join(WORK, 'compose');
 const built = spawnSync('swiftc', ['-O', '-o', composer, join(HERE, '../3807/compose.swift')], { encoding: 'utf8' });
 if (built.status !== 0) throw new Error(built.stderr);
 function compose(spec, name) {
-  const file = join(WORK, `${name}.json`);
+  const file = join(WORK, `compose-${name}.json`);
   writeFileSync(file, JSON.stringify(spec));
   const ran = spawnSync(composer, [file], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (ran.status !== 0) throw new Error(`compose ${name}: ${ran.stderr}`);
@@ -73,7 +73,7 @@ const sheet = {
     out: join(OUT, 'walks-1822-stills.png'),
     items: [
       text('animation.limits on a mapped humanoid: the walk (left) and the same walk with lower_arm_l bent past the elbow (right)', GAP, 12, 19, { bold: true }),
-      text(`render-back at 1280×720: above, the two walks; below, the bent walk's left elbow from above · elbow range [0, ${ELBOW_MAX}] from the humanoid profile · the bent clip's keys at ${keys.join(', ')} s`, GAP, 40, 14, { mono: true, color: MUTED }),
+      text(`render-back at 1280×720: above, the two walks from their left; below, the bent walk's left arm from its side · elbow range [0, ${ELBOW_MAX}] from the humanoid profile · the bent clip's keys at ${keys.join(', ')} s`, GAP, 40, 14, { mono: true, color: MUTED }),
       ...record.stills.flatMap((s, i) => {
         const x = GAP + i * (stillW + GAP);
         const key = record.keys.some((k) => Math.abs(k - s.t) < 1e-6);
@@ -114,7 +114,7 @@ compose({
   width: VW + CW + 3 * GAP, height: TOP + VH + 48, ground: [0.97, 0.97, 0.96],
   frames: back.map((f, k) => ({
     out: join(OUT, 'frames', `b-${String(k).padStart(4, '0')}.png`),
-    items: frameItems(f.file, f.close, 'The walk and the same walk bent past the elbow (left); the bent walk\'s left elbow from above (right); drawn by render-back', `render-back at every ${fmt(back[1].t - back[0].t, 2)} s of document time, played at 1/${SLOW} speed, ${LOOPS} times · the strip is animation.limits on this document`, f.t, f.deg),
+    items: frameItems(f.file, f.close, 'The walk and the same walk bent past the elbow (left); the bent walk\'s left arm from its side (right); drawn by render-back', `render-back at every ${fmt(back[1].t - back[0].t, 2)} s of document time, played at 1/${SLOW} speed, ${LOOPS} times · the strip is animation.limits on this document`, f.t, f.deg),
   })),
 }, 'back');
 const list = join(WORK, 'loops.txt');
@@ -128,11 +128,13 @@ if (existsSync(windowed)) {
   const w = JSON.parse(readFileSync(windowed, 'utf8'));
   const shown = w.frames.filter((f) => f.t !== null);
   const angleAt = (t) => record.angles.reduce((best, a) => (Math.abs(a.t - t) < Math.abs(best.t - t) ? a : best)).deg;
+  const nearest = (t) => back.reduce((best, b) => (Math.abs(b.t - t) < Math.abs(best.t - t) ? b : best)).close;
+  const docT = (t) => (t / FLICKS) % back[back.length - 1].t;
   compose({
-    width: VW + 2 * GAP, height: TOP + VH + 48, ground: [0.97, 0.97, 0.96],
+    width: VW + CW + 3 * GAP, height: TOP + VH + 48, ground: [0.97, 0.97, 0.96],
     frames: shown.map((f, k) => ({
       out: join(OUT, 'frames', `w-${String(k).padStart(4, '0')}.png`),
-      items: frameItems(f.file, null, "deep-app's canvas panel in its real window, playing the document at a quarter of its rate, three times", `${(f.atMs / 1000).toFixed(2)} s into the run · the strip is animation.limits on this document`, f.t / FLICKS, angleAt(f.t / FLICKS)),
+      items: frameItems(f.file, nearest(docT(f.t)), "Left: deep-app's canvas panel in its real window, looping at a quarter of its rate. Right: render-back's side view of the bent arm at the nearest 0.02 s", `${(f.atMs / 1000).toFixed(2)} s into the run · a no-op time driver keeps the panel's clock awake · the strip is animation.limits on the walks`, docT(f.t), angleAt(docT(f.t))),
     })),
   }, 'window');
   const wf = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '12', '-i', join(OUT, 'frames', 'w-%04d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(OUT, 'walks-1822-window.mp4')], { encoding: 'utf8' });

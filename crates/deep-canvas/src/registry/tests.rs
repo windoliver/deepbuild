@@ -1292,6 +1292,7 @@ fn a_loop_check_kind_names_the_loop_module_in_a_build_without_it() {
         "render.noise",
         "geometry.shading",
         "animation.contacts",
+        "anim.agree",
         "animation.loop",
         "animation.limits",
         "render.review",

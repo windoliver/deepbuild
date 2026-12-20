@@ -20,7 +20,11 @@ pub(crate) fn read_back(
     });
     let mut encoder = d.create_command_encoder(&Default::default());
     copy(&mut encoder, &staging);
-    device.queue.submit([encoder.finish()]);
+    device.queue.submit(
+        [encoder.finish()]
+            .into_iter()
+            .chain(deep_gpu::readback::to_host(d)),
+    );
     let (tx, rx) = mpsc::channel();
     staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);
@@ -138,6 +142,10 @@ impl crate::Renderer {
     pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
         let r = self.reflection.as_ref()?;
         read_half(device, &r.0, r.2)
+    }
+
+    pub fn read_ao(&self, device: &Device) -> Option<Vec<u8>> {
+        self.ao.read_seen(device)
     }
 
     pub fn read_foam(&self, device: &Device) -> Option<Vec<u8>> {

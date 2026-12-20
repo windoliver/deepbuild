@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:5dccb37f3ca9b615251fa75bc042f0c002e8cdc3ac479c6a5ea68b151459e6f0",
+  "digest": "d1:e13cf76704fb3205a5a80d5587db94be7ad491e96d4aaabed4bbe9ee08bb2608",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -13,7 +13,10 @@
     "import.palette",
     "import.toolpath",
     "import.scene",
-    "import.molecule"
+    "import.molecule",
+    "geo.topology",
+    "geo.within",
+    "geo.labels"
   ],
   "jobs": [
     "import"
@@ -66,6 +69,14 @@
     {
       "kind": "import",
       "tool": "gcode-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geo-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geotiff-import@1.0.0"
     }
   ],
   "requires": {

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo, by tests/acceptance/418/helpers.ts's useGpuBin, and draws castles at 1280 × 800 on the Metal device" }

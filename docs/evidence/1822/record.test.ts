@@ -10,7 +10,7 @@ import {
 import { claimId, docId, reqId, rowOf, run as runShow, scenarioOf, verdict } from '../../../tests/acceptance/1938/helpers.ts';
 import { boneMapByTool, evidenceWith, readProfile, sha256 } from '../../../tests/acceptance/1822/helpers.ts';
 import { FOREARM, forearmDeg, humanoidGlb, keyTimes } from '../../../tests/acceptance/1822/rig.ts';
-import { boxVerts, buildGlb, channelsOf, merge, readGlb, type NodeSpec, type Track, type V3 } from '../../../tests/acceptance/526/evaluation/rig.ts';
+import { applyPoint, boxVerts, buildGlb, channelsOf, merge, quat, readGlb, worldsAt, type NodeSpec, type Q, type Track, type V3 } from '../../../tests/acceptance/526/evaluation/rig.ts';
 
 const app = useApp();
 cleanUpAfterTheFile();
@@ -20,19 +20,55 @@ const MAIN_SHOW = process.env['DEEP_1822_MAIN_SHOW'] ?? '';
 const LIMITS = 'animation.limits';
 const DOC = '01JB1822E00000000000000001';
 const CLOSE_DOC = '01JB1822E00000000000000002';
-const WIDE = { projection: 'perspective', position: [0.95, 4.4, 4.2], target: [0.95, 0.85, 0], fov: 45, near: 0.05, far: 100 };
-const CLOSE = { projection: 'perspective', position: [2.36, 3.05, 0.12], target: [2.36, 1.5, 0], fov: 40, near: 0.05, far: 100 };
+const WIDE = { projection: 'perspective', position: [4.3, 1.45, 1.1], target: [0, 0.92, -0.05], fov: 50, near: 0.05, far: 100 };
+const CLOSE = { projection: 'perspective', position: [2.35, 1.45, -0.35], target: [0.05, 1.33, -0.75], fov: 44, near: 0.05, far: 100 };
 const SIZE: Size = [960, 540];
-const RUN_MS = 19_500;
+const RUN_MS = 16_500;
 const FPS = 12;
-const PLAYS_AT_MS = [1_000, 7_000, 13_000];
+const PLAYS_AT_MS = [1_000];
 const RATE = 0.25;
 const STILLS = ['0.40s', '0.50s', '0.60s'];
-const THICK = 0.035;
+const HANG_DEG = 84;
+const ARM_SWING_DEG = [15, 0, -15, 0, 15];
+const TORSO: Record<string, [number, number, number, number]> = {
+  hips: [0.125, 0.88, 1.1, 0.095], spine: [0.105, 1.09, 1.27, 0.085], chest: [0.12, 1.26, 1.41, 0.095],
+  upper_chest: [0.125, 1.4, 1.535, 0.1], neck: [0.04, 1.52, 1.63, 0.04], head: [0.085, 1.61, 1.85, 0.1],
+};
+const LIMBS: Record<string, [string, number]> = {
+  shoulder: ['upper_arm', 0.045], upper_arm: ['lower_arm', 0.048], lower_arm: ['hand', 0.04], upper_leg: ['lower_leg', 0.068], lower_leg: ['foot', 0.052],
+};
 const LICENSE = { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/legalcode', shareable: true, credit: 'Made by #1822 evidence' };
 const LAYER = { id: 'alpha-main', writer: 'agent:thread-alpha' };
 
 interface GltfNode { name: string; translation?: V3; children?: number[]; mesh?: number }
+
+const qmul = (a: Q, b: Q): Q => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+];
+
+function shapeOf(name: string, at: (bone: string) => V3): [V3, V3] {
+  const torso = TORSO[name];
+  if (torso) {
+    const [w, lo, hi, d] = torso;
+    return [[-w, lo, -d], [w, hi, d]];
+  }
+  const cut = name.lastIndexOf('_');
+  const [part, side] = [name.slice(0, cut), name.slice(cut + 1)];
+  const p = at(name);
+  const limb = LIMBS[part];
+  if (limb) {
+    const [toward, r] = limb;
+    const q = at(`${toward}_${side}`);
+    return [[0, 1, 2].map((k) => Math.min(p[k]!, q[k]!) - r) as V3, [0, 1, 2].map((k) => Math.max(p[k]!, q[k]!) + r) as V3];
+  }
+  const x = p[0];
+  if (part === 'hand') return [[Math.min(x, x + 0.1 * Math.sign(x)), p[1] - 0.02, -0.045], [Math.max(x, x + 0.1 * Math.sign(x)), p[1] + 0.02, 0.045]];
+  if (part === 'foot') return [[x - 0.045, 0, -0.06], [x + 0.045, p[1] + 0.03, 0.13]];
+  return [[x - 0.042, 0, 0.13], [x + 0.042, 0.04, 0.2]];
+}
 
 function mannequin(source: Buffer): Buffer {
   const g = readGlb(source);
@@ -48,42 +84,56 @@ function mannequin(source: Buffer): Buffer {
     return [up[0] + t[0], up[1] + t[1], up[2] + t[2]];
   };
   const index = new Map(nodes.map((n, i) => [n.name, i]));
+  const at = (name: string): V3 => rest(index.get(name)!);
   const specs: NodeSpec[] = nodes.flatMap((n, i) => (bone(i) ? [{ name: n.name, ...(parent.has(i) ? { parent: nodes[parent.get(i)!]!.name } : {}), t: n.translation ?? [0, 0, 0] }] : []));
   const joints = ((g.json.skins as { joints: number[] }[])[0]!.joints).map((i) => nodes[i]!.name);
   const parts = joints.map((name) => {
-    const i = index.get(name)!;
-    const ends = [rest(i), ...(nodes[i]!.children ?? []).filter(bone).map(rest)];
-    const pad = ends.length === 1 ? THICK * 1.6 : THICK;
-    const lo = [0, 1, 2].map((k) => Math.min(...ends.map((e) => e[k]!)) - pad) as V3;
-    const hi = [0, 1, 2].map((k) => Math.max(...ends.map((e) => e[k]!)) + pad) as V3;
+    const [lo, hi] = shapeOf(name, at);
     return boxVerts(lo, hi, () => [[name, 1]]);
   });
-  const clip = (name: string): Track[] => channelsOf(g, name).map((c) => ({
-    node: nodes[c.node]!.name, path: c.path as Track['path'], times: c.times, values: c.values, interpolation: c.interpolation as NonNullable<Track['interpolation']>,
-  }));
+  const walk = channelsOf(g, 'walk');
+  const times = walk.find((c) => c.node === index.get('upper_arm_l'))!.times;
+  const hung = (side: 'l' | 'r'): Track => ({
+    node: `upper_arm_${side}`, path: 'rotation', times,
+    values: ARM_SWING_DEG.map((d) => qmul(quat([1, 0, 0], side === 'l' ? d : -d), quat([0, 0, 1], side === 'l' ? -HANG_DEG : HANG_DEG))),
+  });
+  const lowest = (t: number): number => {
+    const worlds = worldsAt(g, walk, t);
+    return Math.min(...['l', 'r'].flatMap((s) => [applyPoint(worlds.get(index.get(`foot_${s}`)!)!, [0, -at(`foot_${s}`)[1], 0])[1], applyPoint(worlds.get(index.get(`toes_${s}`)!)!, [0, -at(`toes_${s}`)[1], 0])[1]]));
+  };
+  const hips = at('hips');
+  const dipping: Track = { node: 'hips', path: 'translation', times, values: times.map((t) => [hips[0], hips[1] - lowest(t), hips[2]]) };
+  const clip = (name: string): Track[] => [
+    ...channelsOf(g, name).filter((c) => !['upper_arm_l', 'upper_arm_r'].includes(nodes[c.node]!.name)).map((c) => ({
+      node: nodes[c.node]!.name, path: c.path as Track['path'], times: c.times, values: c.values, interpolation: c.interpolation as NonNullable<Track['interpolation']>,
+    })),
+    hung('l'), hung('r'), dipping,
+  ];
   return buildGlb({ nodes: specs, joints, ...merge(...parts), animations: { walk: clip('walk'), walk_bent: clip('walk_bent') } });
 }
 
-function walks(sha: string, layered: boolean, camera: JsonObject = WIDE): JsonObject {
+function walks(sha: string, layered: boolean, camera: JsonObject = WIDE, awake = false): JsonObject {
   const items: JsonObject = {
     cam: { kind: 'camera@1', params: camera },
     sky: { kind: 'sky@1', params: { top: [0.3, 0.5, 0.85, 1], low: [0.75, 0.82, 0.9, 1], ambient_top: [0.55, 0.62, 0.75], ambient_low: [0.3, 0.32, 0.25] } },
-    sun: { kind: 'light.sun@1', params: { illuminance: 3, shadow: true }, at: { rot: [-50, -25, 0] } },
+    sun: { kind: 'light.sun@1', params: { illuminance: 3, shadow: true }, at: { rot: [-45, 40, 0] } },
     stage: { kind: 'material@1', params: { base_color: [0.62, 0.6, 0.56, 1], roughness: 1 } },
-    floor: { kind: 'mark.box@1', params: { size: [6, 0.02, 4] }, at: { pos: [0.95, -0.01, 0] }, material: 'stage' },
-    walker: { kind: 'mesh.asset@1', params: { sha256: sha, node: { scene: 0 } }, at: { pos: [0, 0, 0] } },
-    bent: { kind: 'mesh.asset@1', params: { sha256: sha, node: { scene: 0 } }, at: { pos: [1.9, 0, 0] } },
+    clay: { kind: 'material@1', params: { base_color: [0.74, 0.55, 0.4, 1], roughness: 0.8 } },
+    floor: { kind: 'mark.box@1', params: { size: [3, 0.02, 3.6] }, at: { pos: [0, -0.01, 0] }, material: 'stage' },
+    walker: { kind: 'mesh.asset@1', params: { sha256: sha, node: { scene: 0 } }, at: { pos: [0, 0, 0.75] }, material: 'clay' },
+    bent: { kind: 'mesh.asset@1', params: { sha256: sha, node: { scene: 0 } }, at: { pos: [0, 0, -0.75] }, material: 'clay' },
   };
   let n = 0;
   const ordered = Object.fromEntries(Object.entries(items).map(([id, item]) => [id, { id, name: id, order: `a${String(n++).padStart(3, '0')}`, ...(layered ? { layer: LAYER.id } : {}), ...(item as JsonObject) }]));
   return {
     format: 1, profile: 'scene', title: 'A walk and the same walk with its left forearm bent past the elbow',
     description: 'Two mapped humanoids: the walk, and the walk whose left forearm bends 10 degrees past the profile\'s elbow range at 0.5 s, between keys at 0.4 and 0.6 s: #1822 evidence.',
-    size: [640, 360], camera: 'cam', transport: { span: '1.2s', frame_rate: [30, 1] }, requires: { modules: { scene3d: '^1' } },
+    size: [640, 360], camera: 'cam', transport: { span: '1.2s', frame_rate: [30, 1], ...(awake ? { loop: 'wrap' } : {}) }, requires: { modules: { scene3d: '^1' } },
     ...(layered ? { layers: { [LAYER.id]: { writer: LAYER.writer, title: 'Main', order: 'a0' } } } : {}),
     assets: { rig: { sha256: sha, kind: 'mesh', license: LICENSE } },
     clips: { walk: { from_asset: { asset: 'rig', animation: 'walk' } }, walk_bent: { from_asset: { asset: 'rig', animation: 'walk_bent' } } },
     placements: { 'walker-walk': { clip: 'walk', slots: { item: 'walker' }, start: '0s', order: 'a0' }, 'bent-walk_bent': { clip: 'walk_bent', slots: { item: 'bent' }, start: '0s', order: 'a1' } },
+    ...(awake ? { drivers: { awake: { target: 'items/floor/at/pos/1', expr: '-0.01 + 0 * t', vars: { t: 'time' } } } } : {}),
     items: ordered,
   };
 }
@@ -179,7 +229,9 @@ it('records the app window playing the same document at a quarter of its rate, t
   mkdirSync(join(WORK, 'frames'), { recursive: true });
   const built = spawnSync('swiftc', ['-O', '-o', WINDOWS_TOOL, join(REPO, 'docs/evidence/3807/window.swift')], { encoding: 'utf8' });
   if (built.status !== 0) throw new Error(`window.swift didn't build: ${built.stderr.slice(0, 400)}`);
-  const { glb, file } = await prepared();
+  const { glb } = await prepared();
+  const file = join(WORK, 'walks-awake.json');
+  writeFileSync(file, `${JSON.stringify(walks(sha256(glb), false, WIDE, true), null, 1)}\n`);
   await underTheGpuLease(ctx, async () => {
     const scale = await screenScale(ctx, app());
     const hub = await hubShowing([{ doc: DOC, panel: 'p0', rect: [0, 0, SIZE[0], SIZE[1]] }], [glb]);

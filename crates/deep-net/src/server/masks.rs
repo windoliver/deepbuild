@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
+use super::delta::{Decoder, State};
 use super::{Server, VISIBILITY_LEAK};
 use crate::copy::Array;
 
@@ -165,4 +166,40 @@ pub fn leaks(eye: &Eye, frame: &[u8]) -> Vec<Value> {
                 .map(move |i| leak(json!(path), json!(i)))
         })
         .collect()
+}
+
+pub fn captured(cfg: &Server, player: u8, frames: &[Vec<u8>]) -> Vec<Value> {
+    let mut decoder = Decoder::new(cfg.delta_window);
+    let mut found = Vec::new();
+    for frame in frames {
+        decoder.take(frame);
+        let arrays = decoder.state().map(arrays_of).unwrap_or_default();
+        let masks = Masks::new(cfg, arrays);
+        found.extend(leaks(&masks.eye(player), frame));
+    }
+    found
+}
+
+fn arrays_of(state: &State) -> Vec<Array> {
+    let mut out: Vec<Array> = Vec::new();
+    for (path, i, values) in state.elements() {
+        let at = match out.iter().position(|a| a.path == path) {
+            Some(at) => at,
+            None => {
+                out.push(Array {
+                    path,
+                    width: values.len(),
+                    values: Vec::new(),
+                });
+                out.len() - 1
+            }
+        };
+        let a = &mut out[at];
+        let end = (i + 1) * a.width;
+        if a.values.len() < end {
+            a.values.resize(end, 0.0);
+        }
+        a.values[i * a.width..end].copy_from_slice(&values);
+    }
+    out
 }
