@@ -1,9 +1,11 @@
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::{json, Value};
 
+use std::rc::Rc;
+
 use crate::grid_bot::{missing, Iface};
 use crate::piece::{h64, Piece};
-use crate::world::World;
+use crate::world::{Record, World};
 
 const G: f64 = 9.81;
 const FULL: i32 = 64;
@@ -16,6 +18,18 @@ pub struct Plants {
     pub counts_rise: bool,
     pub assumes_run_speed: bool,
     pub jitter_by_step: bool,
+    pub ignores_hazards: bool,
+    pub starts_now: bool,
+    pub keeps_copy: bool,
+    pub ignores_budget: bool,
+    pub copies_unhazarded: bool,
+}
+
+pub type Emit<'a> = dyn Fn(&mut World, i64, &[(usize, Option<[i32; 2]>)]) -> Result<(), Value> + 'a;
+
+pub struct Copier<'a> {
+    pub step: i64,
+    pub emit: &'a Emit<'a>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -26,7 +40,7 @@ pub struct Box2 {
     y1: f64,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Level {
     tops: Vec<Box2>,
     solids: Vec<Box2>,
@@ -477,9 +491,16 @@ pub fn jump_graph(call: &Value, plants: Plants) -> Value {
     Graph::of(level, Form::of(side, rate), plants).json()
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
+struct Tried {
+    link: usize,
+    step: i64,
+    copies: u32,
+}
+
+#[derive(Clone, Debug)]
 pub struct Jumper {
-    graph: Graph,
+    graph: Rc<Graph>,
     to: Vec<Box2>,
     every: i64,
     jitter: u64,
@@ -497,6 +518,30 @@ pub struct Jumper {
     count: i64,
     plants: Plants,
     pub work: u64,
+    hazards: bool,
+    near: f64,
+    wait: i64,
+    budget: u32,
+    hold: Option<(i64, i32)>,
+    cleared: Option<usize>,
+    tried: Vec<Tried>,
+    copy: bool,
+    pub kept: Option<Kept>,
+}
+
+#[derive(Clone, Default)]
+pub struct Kept(Rc<std::cell::RefCell<Option<World>>>);
+
+impl Kept {
+    pub fn take(&self) -> Option<World> {
+        self.0.borrow_mut().take()
+    }
+}
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Kept")
+    }
 }
 
 impl Jumper {
@@ -549,6 +594,17 @@ impl Jumper {
                 "a jumper bot's every is 1 or more steps, and its jitter 0 or more".into(),
             ));
         }
+        let near = params.get("near").and_then(Value::as_f64).unwrap_or(8.0);
+        let wait = params.get("wait").and_then(Value::as_f64).unwrap_or(4.0);
+        let budget = params
+            .pointer("/budget/copies")
+            .and_then(Value::as_u64)
+            .unwrap_or(400);
+        if near < 0.0 || wait < 0.0 || budget > u64::from(u32::MAX) {
+            return Err(refuse(
+                "a jumper bot's near and wait are 0 or more, and its budget's copies a u32".into(),
+            ));
+        }
         let item = iface
             .publisher("units.pos")
             .ok_or_else(|| refuse("the side form names no units.pos".into()))?;
@@ -560,7 +616,7 @@ impl Jumper {
             .ok_or_else(|| refuse("the side form's level isn't side.level@1 bytes".into()))?;
         let rate = 705_600_000.0 / piece.items[item].step as f64;
         Ok(Some(Jumper {
-            graph: Graph::of(level, Form::of(side, rate), plants),
+            graph: Rc::new(Graph::of(level, Form::of(side, rate), plants)),
             to,
             every,
             jitter: jitter as u64,
@@ -581,6 +637,15 @@ impl Jumper {
             count: 0,
             plants,
             work: 0,
+            hazards: side.get("hazards").is_some(),
+            near,
+            wait: (wait * rate).round() as i64,
+            budget: budget as u32,
+            hold: None,
+            cleared: None,
+            tried: Vec::new(),
+            copy: false,
+            kept: plants.keeps_copy.then(Default::default),
         }))
     }
 
@@ -605,7 +670,152 @@ impl Jumper {
         far(link.from).min(far(link.to)) > STRAY
     }
 
-    pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<[i32; 2]>)> {
+    pub fn copies(&self) -> Value {
+        let links = &self.graph.links;
+        let each = self.tried.iter().map(|t| {
+            json!({"from": links[t.link].from, "to": links[t.link].to, "step": t.step, "copies": t.copies})
+        });
+        Value::Array(each.collect())
+    }
+
+    fn stands(&self, world: &World, iface: &Iface) -> Option<usize> {
+        let v = iface.unit(world, "units.pos", self.me)?;
+        let (x, y) = (v.get(0)?.as_f64()?, v.get(1)?.as_f64()?);
+        let body = Body {
+            x,
+            y,
+            ..Body::default()
+        };
+        self.graph.sim().standing_on(&body)
+    }
+
+    fn near(&self, world: &World, iface: &Iface, l: usize) -> bool {
+        if self.plants.copies_unhazarded {
+            return true;
+        }
+        let link = self.graph.links[l];
+        let boxes = iface.named(world, "hazards.boxes").unwrap_or_default();
+        let spans = [link.from, link.to].map(|s| self.graph.level.tops[s]);
+        boxes.iter().any(|b| {
+            let n = |i: usize| b.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN);
+            spans.iter().any(|t| {
+                let dx = (n(0) - t.x1).max(t.x0 - n(2)).max(0.0);
+                let dy = (n(1) - t.y1).max(t.y1 - n(3)).max(0.0);
+                dx.hypot(dy) <= self.near
+            })
+        })
+    }
+
+    fn time(
+        &mut self,
+        snap: &Jumper,
+        k: i64,
+        world: &mut World,
+        iface: &Iface,
+        copier: &Copier,
+        l: usize,
+    ) {
+        let link = self.graph.links[l];
+        let at = match self.tried.iter().position(|t| t.link == l) {
+            Some(at) => at,
+            None => {
+                self.tried.push(Tried {
+                    link: l,
+                    step: k,
+                    copies: 0,
+                });
+                self.tried.len() - 1
+            }
+        };
+        let me = self.me;
+        let health = |w: &World| {
+            (
+                iface.unit(w, "units.alive", me),
+                iface.unit(w, "units.hp", me),
+            )
+        };
+        let before = health(world);
+        let future: Vec<crate::world::Entry> = world
+            .track
+            .values()
+            .flatten()
+            .filter(|e| e.t > k * copier.step)
+            .cloned()
+            .collect();
+        let horizon = (5.0 * self.graph.form.rate) as i64;
+        let last = if self.plants.starts_now { 0 } else { self.wait };
+        let start = |w: i64| {
+            let mut bot = snap.clone();
+            (bot.copy, bot.hold, bot.cleared, bot.kept) = (true, Some((k + w, 0)), Some(l), None);
+            bot
+        };
+        let (mut found, mut hurt_holding) = (None, false);
+        for w in 0..=last {
+            if self.tried[at].copies >= self.budget && !self.plants.ignores_budget {
+                break;
+            }
+            self.tried[at].copies += 1;
+            let Ok(mut copy) = world.fork(&future) else {
+                break;
+            };
+            let (mut bot, mut rec, mut arrived) = (start(w), Record::default(), false);
+            for j in k..k + w + horizon {
+                let acts = bot.act(j, &mut copy, iface, copier);
+                if (copier.emit)(&mut copy, j, &acts).is_err() {
+                    break;
+                }
+                copy.run_through((j + 1) * copier.step, &mut rec);
+                if health(&copy) != before {
+                    hurt_holding |= j < k + w;
+                    break;
+                }
+                if self.stands(&copy, iface) == Some(link.to) {
+                    arrived = true;
+                    break;
+                }
+            }
+            if arrived || self.plants.starts_now {
+                found = Some(w);
+                break;
+            }
+        }
+        if let (Some(kept), Some(_)) = (&self.kept, found.filter(|w| *w > 0)) {
+            if let Ok(mut copy) = world.fork(&future) {
+                let mut bot = start(0);
+                let acts = bot.act(k, &mut copy, iface, copier);
+                if (copier.emit)(&mut copy, k, &acts).is_ok() {
+                    copy.run_through((k + 1) * copier.step, &mut Record::default());
+                    *kept.0.borrow_mut() = Some(copy);
+                }
+            }
+        }
+        self.hold = match found {
+            Some(w) => {
+                self.cleared = Some(l);
+                (w > 0).then_some((k + w, 0))
+            }
+            None => {
+                let back = if link.kind == Kind::Ladder || !hurt_holding {
+                    0
+                } else {
+                    -(link.dir as i32) * FULL
+                };
+                Some((k + self.every, back))
+            }
+        };
+    }
+
+    pub fn act(
+        &mut self,
+        k: i64,
+        world: &mut World,
+        iface: &Iface,
+        copier: &Copier,
+    ) -> Vec<(usize, Option<[i32; 2]>)> {
+        let timing = !self.copy
+            && !self.plants.ignores_hazards
+            && (self.hazards || self.plants.copies_unhazarded);
+        let snap = timing.then(|| self.clone());
         let Some([x, y]) = iface
             .unit(world, "units.pos", self.me)
             .and_then(|v| Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?]))
@@ -653,6 +863,7 @@ impl Jumper {
             {
                 self.route.remove(0);
                 self.pressed = false;
+                self.cleared = None;
             }
             let replan = match self.route.first() {
                 None => !self.graph.reaches(s, &region),
@@ -664,6 +875,27 @@ impl Jumper {
                 self.work += work;
                 self.pressed = false;
                 self.press_at = None;
+                self.cleared = None;
+            }
+        }
+        if let Some((until, stick)) = self.hold {
+            if k < until {
+                self.send(&mut out, [stick, 0]);
+                return out;
+            }
+            self.hold = None;
+        }
+        let head = self.route.first().copied();
+        if let (Some(snap), Some(l), Some(s)) = (snap, head, standing) {
+            if self.cleared != Some(l)
+                && s == self.graph.links[l].from
+                && self.near(world, iface, l)
+            {
+                self.time(&snap, k, world, iface, copier, l);
+                if let Some((_, stick)) = self.hold.filter(|(until, _)| k < *until) {
+                    self.send(&mut out, [stick, 0]);
+                    return out;
+                }
             }
         }
         let link = self.route.first().map(|&l| self.graph.links[l]);

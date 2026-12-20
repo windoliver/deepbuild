@@ -90,6 +90,7 @@ pub struct Memo {
     pub(crate) cycled: Option<(i64, i64, i64)>,
     pub(crate) sequences: Vec<crate::cycle::Kept>,
     pub(crate) slots: crate::slots::Kept,
+    pub(crate) kept: BTreeMap<String, (V3, bool)>,
 }
 
 impl Memo {

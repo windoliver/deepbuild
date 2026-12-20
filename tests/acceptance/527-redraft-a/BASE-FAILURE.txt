@@ -1,0 +1,31 @@
+Base run of tests/acceptance/527-redraft-a at 2f549b7ecb, 2026-12-18, one try: NOT RUN.
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/527-redraft-a --testTimeout=600000 --no-file-parallelism
+
+The throttle answered, after waiting its full hour, and exited 3 without starting Vitest:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+No test ran, so no test failed or passed on the base, and nothing here is proven against it. The suite was not run
+bare. What was run without a grant: the TypeScript check of the folder (no errors) and a node probe of the fixtures
+alone, with no binary, which read:
+
+- the walk's cycle travels 1.2000000477 m (f32), the stop 1.1950000525 m, the 500th sample's summed travel 5.9950002 m;
+- moved by the summed root travel at 30 fps, foot_l is under 3 cm on 92 frames and foot_r on 102, neither faster than
+  5 cm/s on any of them; at the handoff (4 s) foot_r stands at (-0.1, 0.024, 4.8) m, planted;
+- held to a constant 1.4 m/s through the stop, with the stop's rate taken as 1.4 divided by 1.2, by the moving average
+  or by the whole clip's average, foot_r slides first, 1 or 2 frames after the handoff;
+- the arm's wrist at 1 s is (0.3000000086, 0.2499999914, 0) m and at 0 s (0.55, 0, 0) m.
+
+Why each test is expected to fail on the base, from the base's code (not observed):
+
+- AC4 arc length, rest and contacts: the base has no `root` on a placement, so the item does not move along `path`;
+  the root's world z reads the clip's own travel within each cycle (0.6 m at 1.5 s, where 1.8 m is due), or the
+  document is refused for the unknown field.
+- AC4 the stop at 1.4 m/s: with `root` unread, `speed` changes nothing, so animation.contacts finds no slide of
+  foot_r and the row is not FAIL (or the document is refused and the row is BLOCKED).
+- AC6 skeleton mode: crates/deep-show/src/modes.rs lists skeleton on the closed list, owned by `skin`, in UNDRAWN; the
+  call answers {"outcome": "refused", "code": "module_missing", "module": "skin"}, so no snapshot and no joint rows.
+- AC6 the planted bind pose: `skeleton_draws_bind_pose` is not a planted name at the base; deep-show run refuses the
+  scenario, or the mode answers module_missing as above.

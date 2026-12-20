@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/jumper.rs": [
+    {
+      "find": ["                self.press_at = Some(k + self.delay(k));"],
+      "wrong": ["                self.press_at = Some(k + 1 + self.delay(k));"]
+    }
+  ]
+}
