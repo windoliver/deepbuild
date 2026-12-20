@@ -342,7 +342,7 @@ impl Hub<'_> {
                 let armed = b.spans.arm();
                 let look = (&b.look.0, &b.look.1);
                 let drawn =
-                    frames2.rgba(&device, &b.doc, items, look, None, at, size.map(u32::from));
+                    frames2.draw(&device, &b.doc, items, look, None, at, size.map(u32::from));
                 drop(armed);
                 drawn.map_err(|(code, path)| {
                     format!("the frame at {at} wasn't drawn: {code} {path}")
