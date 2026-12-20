@@ -385,7 +385,13 @@ impl Logic {
             interfaces.push(entry);
         }
         let mut libraries = Vec::new();
-        let reach = links::packs(&piece_v).ok_or_else(|| bad("pack"))?;
+        let reach: Vec<Pack> = std::iter::once(pack.clone())
+            .chain(crate::first_party::parsed().iter().map(|p| {
+                let mut p = p.clone();
+                p.libs.retain(|label, _| !pack.libs.contains_key(label));
+                p
+            }))
+            .collect();
         for (label, e) in &pack.libs {
             let lib = links::resolve(
                 &[(label.clone(), e.asset.clone())],

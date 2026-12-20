@@ -2,9 +2,7 @@
 
 #[link(wasm_import_module = "lib:behave.claim")]
 extern "C" {
-    #[inline(always)]
     fn claim_init(s: u32, slots: u32, agents: u32) -> i32;
-    #[inline(always)]
     fn claim_step(s: u32, asks: u32, nasks: u32, alive: u32, out: u32) -> i32;
 }
 
@@ -80,6 +78,7 @@ const S_UNIT: u32 = 256;
 const MAX_UNITS: u32 = 256;
 const MAX_NEEDS: u32 = 16;
 const STATE_CAP: u32 = 8 << 20;
+const MAX_SLOTS: u32 = 4_096;
 
 const F_TEMPER: u32 = 0;
 const F_HOME: u32 = 4;
@@ -606,7 +605,7 @@ pub unsafe extern "C" fn life_init(s: u32, t: u32, g: u32, units: u32, rate: u32
         return -3;
     }
     let st = layout(s, t, gr, u, rate);
-    if st.end - s > STATE_CAP {
+    if st.end - s > STATE_CAP || st.slots > MAX_SLOTS {
         return -1;
     }
     let mut i = 0;
@@ -1036,11 +1035,10 @@ pub unsafe extern "C" fn need(s: u32, unit: u32, n: u32) -> f64 {
 #[no_mangle]
 pub unsafe extern "C" fn affinity_add(s: u32, a: u32, b: u32, by: f64) -> i32 {
     let st = state(s);
-    if a == b || a >= st.u || b >= st.u {
+    if a == b || a >= st.u || b >= st.u || !by.is_finite() {
         return -1;
     }
-    let last = li(s + 24);
-    let k0 = if last < 0 { 0 } else { last };
+    let k0 = li(s + 24) + 1;
     let v = lf(st.aff + 8 * st.pair(a, b)) + by;
     let v = if cfg!(life_no_clamp) {
         v

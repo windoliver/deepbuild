@@ -1,4 +1,5 @@
-use std::collections::VecDeque;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::rc::Rc;
 
 use serde_json::{json, Map, Value};
@@ -14,6 +15,7 @@ const S_UNIT: usize = 256;
 const F_TEMPER: usize = 0;
 const F_CHOICE: usize = 8;
 const F_NEEDS: usize = 32;
+const POPS_A_CALL: usize = 6_000;
 
 pub(crate) struct Life {
     table: Vec<u8>,
@@ -94,7 +96,7 @@ fn table(b: &[u8]) -> Result<Table, Value> {
     })
 }
 
-fn walk_links(g: &[u8]) -> Result<(usize, Vec<Vec<usize>>), Value> {
+fn walk_links(g: &[u8]) -> Result<(usize, Vec<Vec<(usize, f32)>>), Value> {
     if u32_at(g, 0) != u32::from_le_bytes(*b"NAVG") {
         return Err(bad("life.graph names nav.graph@1 or @2 bytes"));
     }
@@ -117,34 +119,51 @@ fn walk_links(g: &[u8]) -> Result<(usize, Vec<Vec<usize>>), Value> {
         };
         let (a, b) = (u32_at(g, r) as usize, u32_at(g, r + 4) as usize);
         if kind == 0 && a < n && b < n {
-            next[a].push(b);
+            next[a].push((b, f32::from_le_bytes(u32_at(g, r + 8).to_le_bytes())));
         }
     }
     Ok((n, next))
 }
 
-fn reached(n: usize, next: &[Vec<usize>], home: usize) -> Vec<bool> {
-    let mut seen = vec![false; n];
+fn reached(n: usize, next: &[Vec<(usize, f32)>], home: usize) -> Vec<bool> {
+    let mut done = vec![false; n];
     if home >= n {
-        return seen;
+        return done;
     }
-    seen[home] = true;
-    let mut queue = VecDeque::from([home]);
-    while let Some(a) = queue.pop_front() {
-        for &b in &next[a] {
-            if !seen[b] {
-                seen[b] = true;
-                queue.push_back(b);
+    let mut dist = vec![f64::INFINITY; n];
+    dist[home] = 0.0;
+    let mut heap = BinaryHeap::from([Reverse((0u64, home))]);
+    let mut pops = 0;
+    while let Some(Reverse((key, a))) = heap.pop() {
+        if pops == POPS_A_CALL {
+            break;
+        }
+        if done[a] {
+            continue;
+        }
+        done[a] = true;
+        pops += 1;
+        let here = f64::from_bits(key);
+        for &(b, cost) in &next[a] {
+            let c = here + cost as f64;
+            if !done[b] && c < dist[b] {
+                dist[b] = c;
+                heap.push(Reverse((c.to_bits(), b)));
             }
         }
     }
-    seen
+    done
 }
 
 pub(crate) fn reach(l: &Life) -> Result<Value, Value> {
     let t = table(&l.table)?;
     let (n, next) = walk_links(&l.graph)?;
     let units = u32_at(&l.units, 0) as usize;
+    if units == 0 {
+        return Ok(
+            json!({"verdict": "BLOCKED", "fails": [], "why": "life.reach reads the units block, and it holds no unit"}),
+        );
+    }
     let mut fails = Vec::new();
     for u in 0..units {
         let home = u32_at(&l.units, 8 + 144 * u + 4) as usize;
@@ -186,6 +205,7 @@ fn runs_of(piece: &Piece, params: &Value, rule: &str) -> Result<Runs, Value> {
 }
 
 struct Seen {
+    valid: bool,
     units: usize,
     needs: usize,
     rate: f64,
@@ -199,6 +219,7 @@ fn seen(memory: &[u8], state: usize) -> Seen {
     let needs = (u32_at(memory, state + 12) as usize).min(16);
     let unit = |u: usize| state + S_HEAD + S_UNIT * u;
     Seen {
+        valid: u32_at(memory, state) == u32::from_le_bytes(*b"LIFS") && units > 0,
         units,
         needs,
         rate: u32_at(memory, state + 20) as f64,
@@ -234,9 +255,6 @@ fn play(
             each(k - 1, &seen(world.lives[item].memory(), state));
         }
     });
-    if steps > 0 {
-        each(steps - 1, &seen(world.lives[item].memory(), state));
-    }
     Ok(())
 }
 
@@ -402,6 +420,8 @@ fn seeded(
         }
     }
     let (mut b_count, mut a_count) = (0, 0);
+    let mut read = 0u64;
+    let mut unread = false;
     for (r, to_b, to_a) in plays {
         if to_b {
             b_count = r.runs;
@@ -422,6 +442,8 @@ fn seeded(
                 item,
                 state,
                 &mut |k, s| {
+                    read += 1;
+                    unread |= !s.valid;
                     if let (true, Some(b)) = (to_b, b.as_mut()) {
                         b.see(run, k, s);
                     }
@@ -432,11 +454,23 @@ fn seeded(
             )?;
         }
     }
+    let blocked = |rule: &str, runs: u64| json!({"verdict": "BLOCKED", "fails": [], "runs": runs, "why": format!("{rule} read no life.state@1 with units at life.state after a step of a run: {} steps, {runs} runs", steps.max(0))});
+    let unread = unread || read == 0;
     if let Some(b) = b {
-        out.insert("life.bound".into(), b.result(b_count));
+        let v = if unread || b_count == 0 {
+            blocked("life.bound", b_count)
+        } else {
+            b.result(b_count)
+        };
+        out.insert("life.bound".into(), v);
     }
     if let Some(a) = a {
-        out.insert("life.apart".into(), a.result(a_count));
+        let v = if unread || a_count == 0 {
+            blocked("life.apart", a_count)
+        } else {
+            a.result(a_count)
+        };
+        out.insert("life.apart".into(), v);
     }
     Ok(())
 }
