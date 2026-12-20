@@ -571,6 +571,7 @@ function missed(lane, changed, cwd) {
 
 const throttle = fileURLToPath(new URL('./throttle.mjs', import.meta.url));
 const leaseScript = fileURLToPath(new URL('./lease', import.meta.url));
+const vitestScript = fileURLToPath(new URL('./vitest.mjs', import.meta.url));
 /** A lane command's throttle class: the vitest parallel block and node --test are test, anything else build. */
 const throttleClass = ([command, ...args]) => (command === process.execPath
   && ((args[0]?.endsWith('vitest.mjs') && !args.includes('--no-file-parallelism')) || args[0] === '--test') ? 'test' : 'build');
@@ -1119,7 +1120,9 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             // Through the machine's throttle table, by its class (docs/parallel-proof.md, section 6), and under a cpu.slot
             // of the calling session's through scripts/lease (#1015).
             // The fill holds no grant over the alone block's own run, whose admission and turns are its jobs' (#3297).
-            const began = performance.now(), leased = [leaseScript, ...reported?.command ?? [command, ...args]];
+            const line = reported?.command ?? [command, ...args], argv = join(directory, 'argv.json'), vitest = line[1]?.endsWith('vitest.mjs');
+            if (vitest) writeFileSync(argv, JSON.stringify(line.slice(1)));
+            const began = performance.now(), leased = [leaseScript, ...vitest ? [line[0], vitestScript, argv] : line];
             result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
             output = readFileSync(log, 'utf8').trim();
             results = testsOf([command, ...args], cwd, { report, output, status: result.status });
