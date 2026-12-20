@@ -717,10 +717,20 @@ impl Hub<'_> {
                 };
                 profile::apply(&gltf, e, &asks)
             });
+            let format = o
+                .format
+                .clone()
+                .or_else(|| {
+                    let f = engine.as_ref().map(|e| e.row["format"].clone())?;
+                    f.as_str()
+                        .or_else(|| f.get(0)?.as_str())
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| "glb".into());
             let placed = engine
                 .as_ref()
                 .zip(applied.as_mut())
-                .map(|(e, a)| placement::place(a, &reading, e, &wrong));
+                .map(|(e, a)| placement::place(a, &reading, e, &wrong, format == "glb"));
             let source = applied.as_ref().map_or(&gltf, |a| &a.gltf);
             let plain_bytes = match &applied {
                 Some(a) => write::plain(&a.gltf)
@@ -760,16 +770,6 @@ impl Hub<'_> {
                     return Err(failed("asset.validate", over, None));
                 }
             }
-            let format = o
-                .format
-                .clone()
-                .or_else(|| {
-                    let f = engine.as_ref().map(|e| e.row["format"].clone())?;
-                    f.as_str()
-                        .or_else(|| f.get(0)?.as_str())
-                        .map(str::to_string)
-                })
-                .unwrap_or_else(|| "glb".into());
             if let (true, Some(e)) = (staged::is_stage(&format), &engine) {
                 let ask = staged::Ask {
                     format: &format,

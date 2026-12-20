@@ -505,7 +505,13 @@ fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn place(a: &mut Applied, r: &Reading, e: &Engine, wrong: &Wrong) -> Placed {
+pub(super) fn place(
+    a: &mut Applied,
+    r: &Reading,
+    e: &Engine,
+    wrong: &Wrong,
+    in_unit: bool,
+) -> Placed {
     let was = worlds(&r.base.doc);
     let mut placed = Placed {
         pivoted: BTreeSet::new(),
@@ -578,7 +584,7 @@ pub(super) fn place(a: &mut Applied, r: &Reading, e: &Engine, wrong: &Wrong) -> 
     }
     let unit = unit_of(e);
     let f = per_metre(unit);
-    if f != 1.0 && !wrong.skips_units {
+    if f != 1.0 && in_unit && !wrong.skips_units {
         let roots = std::mem::take(scene_roots(&mut a.gltf.json));
         let root = push_node(
             &mut a.gltf.json,
