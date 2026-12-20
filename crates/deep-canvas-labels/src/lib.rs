@@ -1,11 +1,3 @@
-//! Labels `label@1`, `labels@1` (canvas primitives: Labels): placed on the CPU by priority, then
-//! ID, each against an occupancy bitmap of `cell`-px cells in rows of 32-bit words that holds the
-//! marks, routes, frame titles and status marks to avoid and every label placed before it, with its
-//! padding. A label tries the spot it had in the bucket before it in the chain from the
-//! document's base zoom, then its anchors in order; one that fits nowhere folds and joins its
-//! frame's count. Buckets are √2 apart, so a bucket's placement depends only on the bucket, never
-//! on how the view got there, and nothing here reads a clock.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -13,7 +5,6 @@ pub mod along;
 
 pub use along::{Along, Reason};
 
-/// The anchors a node label may take, in the order they are tried.
 pub const NODE_ANCHORS: [Anchor; 9] = [
     Anchor::N,
     Anchor::E,
@@ -58,7 +49,6 @@ impl Anchor {
         NODE_ANCHORS.into_iter().find(|a| a.name() == s)
     }
 
-    /// The label's top-left for a target box and a label size, `offset` px off the box.
     fn place(self, target: [f64; 4], w: f64, h: f64, offset: f64) -> (f64, f64) {
         let [x, y, tw, th] = target;
         let (cx, cy) = (x + tw / 2.0 - w / 2.0, y + th / 2.0 - h / 2.0);
@@ -104,7 +94,6 @@ impl Fold {
     }
 }
 
-/// One label: its target's box in document u, its size in px, and how it places.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Label {
     pub id: String,
@@ -117,13 +106,10 @@ pub struct Label {
     pub offset: f64,
     pub padding: f64,
     pub fold: Fold,
-    /// The zoom range it shows in, `[min, max]`.
     pub zoom: [f64; 2],
     pub along: Option<Along>,
 }
 
-/// What placement avoids, in document u: marks, routes (as their segments' boxes), frame titles and
-/// status marks; status marks are never covered, even by a label's padding.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Avoid {
     pub boxes: Vec<[f64; 4]>,
@@ -133,15 +119,11 @@ pub struct Avoid {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
     pub cell: f64,
-    /// The document's base zoom, where every chain starts.
     pub base: f64,
-    /// The frame labels stay inside, `[x, y, w, h]` in document u.
     pub frame: [f64; 4],
     pub plant: along::Plant,
 }
 
-/// A label's outcome in one bucket: placed at a spot (top-left, screen px from the frame's
-/// origin), or folded.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Spot {
     At {
@@ -156,22 +138,18 @@ pub enum Spot {
     Folded(Fold, Option<Reason>),
 }
 
-/// A label's top-left at `anchor` of a target box, `offset` px off it.
 pub fn anchored(anchor: Anchor, target: [f64; 4], w: f64, h: f64, offset: f64) -> (f64, f64) {
     anchor.place(target, w, h, offset)
 }
 
-/// The bucket of a zoom: buckets are √2 apart, bucket 0 holding the base zoom.
 pub fn bucket(zoom: f64, base: f64) -> i32 {
     (deep_canvas::ops::log2(zoom / base) * 2.0 + 1e-9).floor() as i32
 }
 
-/// A bucket's zoom, the one it is placed at.
 pub fn bucket_zoom(bucket: i32, base: f64) -> f64 {
     base * deep_canvas::ops::pow(2.0, f64::from(bucket) / 2.0)
 }
 
-/// The occupancy bitmap: rows of 32-bit words, one bit per cell.
 struct Bitmap {
     words: usize,
     rows: usize,
@@ -192,7 +170,6 @@ impl Bitmap {
         }
     }
 
-    /// The cells a box covers, clipped to the bitmap; a box with no area covers none.
     fn span(&self, r: [f64; 4]) -> Option<(usize, usize, usize, usize)> {
         let [x, y, w, h] = r;
         if w <= 0.0 || h <= 0.0 {
@@ -240,7 +217,6 @@ impl Bitmap {
     }
 }
 
-/// The order labels place in: needs-you first, then higher priority, then ID.
 fn ordered(labels: &[Label]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..labels.len()).collect();
     order.sort_by(|&p, &q| {
@@ -253,7 +229,6 @@ fn ordered(labels: &[Label]) -> Vec<usize> {
     order
 }
 
-/// One bucket's placement, given the bucket before it in the chain (none at the base).
 fn place_at(
     labels: &[Label],
     avoid: &Avoid,
@@ -337,8 +312,6 @@ fn place_at(
     out
 }
 
-/// A bucket's placement, by the chain from the base bucket to it, each step trying the spots of
-/// the step before. The same bucket gives the same placement however the view reached it.
 pub fn place(
     labels: &[Label],
     avoid: &Avoid,
@@ -493,11 +466,8 @@ impl BucketCache {
     }
 }
 
-/// How far into a bucket labels start fading toward the next one: the last eighth of its span.
 pub const FADE_MARGIN: f64 = 0.125;
 
-/// A label's opacity at a zoom: 1 inside its bucket, easing toward the next bucket's state over
-/// the bucket's last [`FADE_MARGIN`] of log-zoom. It reads the zoom only, never the time.
 pub fn opacity(here: &Spot, next: &Spot, zoom: f64, base: f64) -> f64 {
     let visible = |s: &Spot| f64::from(u8::from(matches!(s, Spot::At { .. } | Spot::Along { .. })));
     let pos = deep_canvas::ops::log2(zoom / base) * 2.0;

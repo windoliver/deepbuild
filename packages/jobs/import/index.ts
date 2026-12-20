@@ -37,7 +37,7 @@ const PALETTE_TOOL = 'palette-import@1.0.0';
 const SPRITES_TOOL = 'sprites-import@1.1.0';
 const MIDI_TOOL = 'midi-import@1.0.0';
 const GCODE_TOOL = 'gcode-import@1.0.0';
-const GEO_TOOL = 'geo-import@1.0.0';
+const GEO_TOOL = 'geo-import@1.1.0';
 const GEOTIFF_TOOL = 'geotiff-import@1.0.0';
 
 const TABLE_FIELDS = {
@@ -203,10 +203,13 @@ const toolpath = (name: string) => ({
   name, params: { from: 'gcode' }, inputs: { file: read(`${name}.gcode`) },
   expect: { table: read(`${name}.table.csv`), fragment: read(`${name}.fragment.json`), report: read(`${name}.report.json`) },
 });
-const regions = (file: string, from: string) => ({
-  name: `geo/${file}`, params: { from, files: [{ file: sha(`geo/${file}`), from: 2000, to: 2010 }], key: 'code' }, inputs: { file: base64(`geo/${file}`) },
-  expect: { shapes: base64('geo/three.shapes'), table: read('geo/three.table.csv'), report: read('geo/three.report.json') },
-});
+const regions = (file: string, from: string) => {
+  const stem = file.replace(/\.\w+$/, '');
+  return {
+    name: `geo/${file}`, params: { from, files: [{ file: sha(`geo/${file}`), from: 2000, to: 2010 }], key: 'code' }, inputs: { file: base64(`geo/${file}`) },
+    expect: { shapes: base64(`geo/${stem}.shapes`), table: read(`geo/${stem}.table.csv`), report: read(`geo/${stem}.report.json`) },
+  };
+};
 const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
@@ -231,7 +234,7 @@ const FIXTURES = [
   { name: 'four sprite', params: { from: 'palette', sprite: sha('palette/four.png') }, inputs: { file: base64('palette/four.png') }, expect: { palette: read('palette/four.palette.json'), report: read('palette/four.report.json') } },
   sprites('sheet', 'sheet.json', {}, 'sheet.png'), sprites('walker', 'walker.aseprite', {}), sprites('walker-each', 'walker.aseprite', { layers: 'each' }),
   { name: 'walk tags and slices', params: { from: 'sprites' }, inputs: { file: base64('2377/walk.aseprite') }, expect: Object.fromEntries([['clips', 'json'], ['plays', 'json'], ['slices', 'csv'], ['anchors', 'json']].map(([o, ext]) => [o, read(`2377/walk.${o}.${ext}`)])) }, midi('song'), midi('midbar'),
-  toolpath('squares'), toolpath('arc'), regions('three.geojson', 'geojson'), regions('three.topojson', 'topojson'),
+  toolpath('squares'), toolpath('arc'), regions('three.geojson', 'geojson'), regions('three.topojson', 'topojson'), regions('roads.geojson', 'geojson'), regions('roads.topojson', 'topojson'),
   { name: 'geo/cone.tif', params: { from: 'geotiff', file: sha('geo/cone.tif'), projection: 'map', plate: { size: [200, 200], spacing: 10 } }, inputs: { file: base64('geo/cone.tif'), document: [base64('geo/cone.document.json')] }, expect: { heightmap: base64('geo/cone.heightmap.png'), report: read('geo/cone.report.json') } },
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];

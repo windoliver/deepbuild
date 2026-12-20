@@ -193,6 +193,100 @@ A game draws its rolls, such as a hit, a drop or a die, from streams keyed by th
 {"reads": ["roll"], "writes": {"die": {"type": "i32"}}}
 ```
 
+## Pose a character from its own logic
+
+A piece whose characters react to play, with feet planted on the ground, gear that swings from a hit and an arm that follows the aim, writes their pose as numbers, and the canvas skins it. The logic item writes a quat array, one rotation per bone relative to the bone's rest, and a skinned `mesh.asset` reads it with `pose: {array, bones, from, blend}` (Asset: skinned playback: poses from logic). The program draws nothing. One array can hold every character: give it a count of characters × bones and set each item's `from` to its first element. Write every element a pose reads as a unit quat: an element never written is a zero quat, and a zero, a non-finite or a quat whose length strays past 1 ± 0.001 puts its bone at rest and raises `column.out_of_range`. Declare the array `interpolate: linear` and a 20 Hz walk draws smoothly at 60 frames a second, one step late.
+
+Logic never reads the evaluated bones. Anything the piece needs from the pose, such as a muzzle, a socket, a hit shape or where a foot lands, comes from its own forward kinematics of the numbers it wrote, with the rig's rest lengths as its constants. Footsteps are occurrences: emit one at the step a foot strikes, and a sound or a puff reads the list.
+
+`pose_walk` walks in place at 20 Hz. Its rig's legs hang from hips at (±0.1, 0.9, 0) m, a thigh and a shin of 0.45 m each, and its right arm reaches 0.75 m along +z from a shoulder at (−0.2, 1.4, 0) m to the muzzle, in the character's own space. Each thigh swings 25° forward and back over 20 steps, a shin bends up to 40° while its leg swings forward, and the arm sweeps 40° each way about +y over 80 steps. It writes `pose` (thigh_l, shin_l, thigh_r, shin_r, upper_arm_r, forearm_r) and `muzzle`, and emits `footstep` with the foot (0 left, 1 right) and where it lands at each heel strike.
+
+```wat pose_walk
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (global (export "emits_at") i32 (i32.const 2048))
+  ;; Writes: pose, six quats as x, y, z, w, at 1,024; muzzle, a vec3, at 1,216. Emits: footstep's
+  ;; count at 2,048, then one row of a and b (u32), foot (i32) and at (vec3), 36 bytes.
+  (func (export "init") (param i64))
+  (func $sin (param $x f64) (result f64) (local $x2 f64)
+    (local.set $x2 (f64.mul (local.get $x) (local.get $x)))
+    (f64.mul (local.get $x)
+      (f64.sub (f64.const 1)
+        (f64.mul (local.get $x2) (f64.sub (f64.const 0.16666666666666666)
+          (f64.mul (local.get $x2) (f64.sub (f64.const 0.008333333333333333)
+            (f64.mul (local.get $x2) (f64.const 0.0001984126984126984)))))))))
+  (func $cos (param $x f64) (result f64) (local $x2 f64)
+    (local.set $x2 (f64.mul (local.get $x) (local.get $x)))
+    (f64.sub (f64.const 1)
+      (f64.mul (local.get $x2) (f64.sub (f64.const 0.5)
+        (f64.mul (local.get $x2) (f64.sub (f64.const 0.041666666666666664)
+          (f64.mul (local.get $x2) (f64.const 0.001388888888888889))))))))
+  ;; A unit quat at $at turning $a radians about x ($axis 0) or y ($axis 1).
+  (func $turn (param $at i32) (param $axis i32) (param $a f64)
+    (f64.store (local.get $at) (f64.const 0))
+    (f64.store offset=8 (local.get $at) (f64.const 0))
+    (f64.store offset=16 (local.get $at) (f64.const 0))
+    (f64.store (i32.add (local.get $at) (i32.shl (local.get $axis) (i32.const 3)))
+      (call $sin (f64.mul (local.get $a) (f64.const 0.5))))
+    (f64.store offset=24 (local.get $at) (call $cos (f64.mul (local.get $a) (f64.const 0.5)))))
+  ;; A swing from -1 to 1 and back over 2 × $n steps, 1 at step $n of it.
+  (func $swing (param $p i32) (param $n i32) (result f64) (local $h i32)
+    (local.set $h (i32.shr_u (local.get $n) (i32.const 1)))
+    (f64.div
+      (f64.convert_i32_s (select
+        (i32.sub (local.get $p) (local.get $h))
+        (i32.sub (i32.add (local.get $n) (local.get $h)) (local.get $p))
+        (i32.lt_s (local.get $p) (local.get $n))))
+      (f64.convert_i32_s (local.get $h))))
+  ;; A leg at phase $p of 20: its thigh pitches forward 25 degrees at 1; its shin bends up to 40
+  ;; degrees while the leg swings forward, steps 0 to 9.
+  (func $leg (param $at i32) (param $p i32) (local $s f64)
+    (local.set $s (call $swing (local.get $p) (i32.const 10)))
+    (call $turn (local.get $at) (i32.const 0) (f64.mul (local.get $s) (f64.const -0.4363323129985824)))
+    (call $turn (i32.add (local.get $at) (i32.const 32)) (i32.const 0)
+      (select
+        (f64.mul (f64.sub (f64.const 1) (f64.abs (local.get $s))) (f64.const 0.6981317007977318))
+        (f64.const 0)
+        (i32.lt_s (local.get $p) (i32.const 10)))))
+  (func (export "step") (param $k i64) (local $p i32) (local $aim f64)
+    (local.set $p (i32.wrap_i64 (i64.rem_u (local.get $k) (i64.const 20))))
+    (call $leg (i32.const 1024) (local.get $p))
+    (call $leg (i32.const 1088) (i32.rem_u (i32.add (local.get $p) (i32.const 10)) (i32.const 20)))
+    (local.set $aim (f64.mul (f64.const 0.6981317007977318)
+      (call $swing (i32.wrap_i64 (i64.rem_u (local.get $k) (i64.const 80))) (i32.const 40))))
+    (call $turn (i32.const 1152) (i32.const 1) (local.get $aim))
+    (call $turn (i32.const 1184) (i32.const 1) (f64.const 0))
+    ;; The muzzle by the piece's own forward kinematics: the shoulder, then 0.75 m along the arm.
+    (f64.store (i32.const 1216) (f64.add (f64.const -0.2) (f64.mul (f64.const 0.75) (call $sin (local.get $aim)))))
+    (f64.store (i32.const 1224) (f64.const 1.4))
+    (f64.store (i32.const 1232) (f64.mul (f64.const 0.75) (call $cos (local.get $aim))))
+    ;; A heel strikes when its thigh is furthest forward: the left at phase 10, the right at 0. Its
+    ;; foot lands 0.9 m along the straight leg from its hip, pitched 25 degrees forward.
+    (if (i32.eqz (i32.rem_u (local.get $p) (i32.const 10)))
+      (then
+        (i32.store (i32.const 2048) (i32.const 1))
+        (i64.store (i32.const 2052) (i64.const 0))
+        (i32.store (i32.const 2060) (i32.eqz (local.get $p)))
+        (f64.store (i32.const 2064) (select (f64.const -0.1) (f64.const 0.1) (i32.eqz (local.get $p))))
+        (f64.store (i32.const 2072) (f64.sub (f64.const 0.9) (f64.mul (f64.const 0.9) (call $cos (f64.const 0.4363323129985824)))))
+        (f64.store (i32.const 2080) (f64.mul (f64.const 0.9) (call $sin (f64.const 0.4363323129985824)))))))
+)
+```
+
+```json pose_walk
+{"step_rate": 20, "writes": {"pose": {"type": "quat", "count": 6, "interpolate": "linear"}, "muzzle": {"type": "vec3", "unit": "m"}}, "emits": {"footstep": {"fields": {"foot": "i32", "at": "vec3"}, "max_per_step": 1}}}
+```
+
+The character reads the pose by its bones, in the order the program writes them:
+
+```json pose_walk_character
+{"kind": "mesh.asset@1", "params": {"sha256": "<the rig's glTF>", "node": {"scene": 0}, "pose": {"array": "walker.pose", "bones": ["thigh_l", "shin_l", "thigh_r", "shin_r", "upper_arm_r", "forearm_r"]}}}
+```
+
+Eight characters of a crowd read one array of 8 × 6 quats, each item with its own `from`: 0, 6, 12 and on to 42. A step that changes one character's slice uploads that character's palette alone.
+
 ## A real-time arena game
 
 An arena game adds four things to the work above: moves a character body doesn't make, an effect too large for one step, a match window that fits the frame, and rolls that don't move with the step. Each has an example in the gallery, with its program's source; deep_kinds finds it by the words in its title.
