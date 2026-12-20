@@ -777,16 +777,21 @@ impl Played {
     }
 }
 
+/// Whether a logic item of `doc` declares `field` (`carry` or `carry_in`).
+#[cfg(feature = "game2d")]
+pub(crate) fn declares(doc: &Value, field: &str) -> bool {
+    let items = doc.get("items").and_then(Value::as_object);
+    items.into_iter().flatten().any(|(_, i)| {
+        i["kind"] == deep_logic::module::INTERFACE
+            && i.pointer(&format!("/params/{field}")).is_some()
+    })
+}
+
 /// The piece's carry records (Logic: carry records), in the sets that carry logic.
 #[cfg(feature = "game2d")]
 impl Played {
-    /// Whether a logic item of the piece declares `field` (`carry` or `carry_in`).
     pub fn declares(&self, field: &str) -> bool {
-        let items = self.doc.get("items").and_then(Value::as_object);
-        items.into_iter().flatten().any(|(_, i)| {
-            i["kind"] == deep_logic::module::INTERFACE
-                && i.pointer(&format!("/params/{field}")).is_some()
-        })
+        declares(&self.doc, field)
     }
 
     /// The records the steps the shown time has reached since the last call wrote, in step
