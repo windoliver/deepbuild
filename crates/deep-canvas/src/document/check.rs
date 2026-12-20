@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
-use super::packs::{self, Expansion, Pack, Packs, Resolved};
+use super::packs::{self, Expansion, Packs, Resolved};
 use super::referrers::{together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
@@ -21,7 +21,7 @@ use crate::grammar::{
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{self, core_name, Fault, ItemRules, Range, Sealed, Semver};
+use crate::registry::{self, core_name, ItemRules, Range, Sealed, Semver};
 use crate::schedule::Pool;
 
 /// The closed list of item roles.
@@ -1322,29 +1322,7 @@ impl<'a> KindFacts<'a> {
     ) -> Self {
         let instance = resolved.recipe(text).is_some();
         let name = parse_kind(text).filter(|_| !instance).map(|(name, _)| name);
-        let foreign = || {
-            if matches!(
-                sealed.close_fault,
-                Some(Fault::NoCloseNames | Fault::CloseBySpelling | Fault::CensusSkipped)
-            ) {
-                return false;
-            }
-            let named = |pack: &Pack| resolved.by_name.values().any(|p| std::ptr::eq(*p, pack));
-            let rows: Vec<(&Pack, &str)> = packs
-                .all()
-                .flat_map(|p| p.census.iter().map(move |r| (p, r)))
-                .filter(|(_, r)| r.word == text && r.of.is_none())
-                .map(|(p, r)| (p, r.state.as_str()))
-                .collect();
-            !rows.iter().any(|(_, s)| *s == "refused")
-                && rows
-                    .iter()
-                    .any(|(p, s)| *s == "mapped" || (*s == "open" && named(p)))
-        };
-        let lookup = match lookup(kinds, text) {
-            Lookup::Malformed if instance || foreign() => Lookup::UnknownKind,
-            found => found,
-        };
+        let lookup = super::word_kinds::lookup(kinds, text, instance, (sealed, resolved, packs));
         KindFacts {
             instance,
             missing: name.as_deref().and_then(|n| sealed.missing_for_kind(n)),
@@ -1356,11 +1334,7 @@ impl<'a> KindFacts<'a> {
             },
             close: match lookup {
                 Lookup::UnknownKind if !instance => {
-                    let mut census = super::close::census(text, packs, sealed.close_fault);
-                    census.retain(|c| {
-                        c.get("maps").is_none()
-                            || !resolved.by_name.values().any(|p| c["name"] == p.id.text())
-                    });
+                    let census = super::word_kinds::unnamed(text, packs, sealed, resolved);
                     super::close::kind_names(text, kinds, &census, sealed.close_fault)
                 }
                 _ => Vec::new(),

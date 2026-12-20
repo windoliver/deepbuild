@@ -36,6 +36,7 @@ mod shape;
 mod touched;
 mod transform;
 pub mod variants;
+mod word_kinds;
 
 use serde_json::{json, Map, Value};
 

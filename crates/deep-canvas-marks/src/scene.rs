@@ -3639,69 +3639,6 @@ pub fn as_written(doc: &Map<String, Value>, items: &mut Map<String, Value>) {
     }
 }
 
-/// Each item's evaluated box in document units, `[x, y, w, h]` (#1162): `items` as evaluated at
-/// t, each at its world transform with its relation's place applied, its frames laid out (#375),
-/// for every item whose kind has a box of its own (`relations::own_box`).
-pub fn item_boxes(
-    doc: &Map<String, Value>,
-    items: &Map<String, Value>,
-) -> Result<BTreeMap<String, [f64; 4]>, Refused> {
-    let mut items = items.clone();
-    as_written(doc, &mut items);
-    let items = laid_out(doc, &items)?;
-    let mut out = BTreeMap::new();
-    for (id, item) in items.iter() {
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or_default();
-        let Some(local) = crate::relations::own_box(kind, object_or_empty(item.get("params")))
-        else {
-            continue;
-        };
-        let place = crate::relations::place_of(item, Some(local));
-        let mut placed = crate::relations::placed(local, place);
-        if let Some(corners) = picture_corners(kind, item, local) {
-            let (xs, ys) = (corners.map(|c| c[0]), corners.map(|c| c[1]));
-            let lo = [xs, ys].map(|v| v.into_iter().fold(f64::INFINITY, f64::min));
-            let hi = [xs, ys].map(|v| v.into_iter().fold(f64::NEG_INFINITY, f64::max));
-            placed = [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]];
-        }
-        out.insert(id.clone(), placed);
-    }
-    Ok(out)
-}
-
-pub fn item_corners(
-    doc: &Map<String, Value>,
-    items: &Map<String, Value>,
-) -> Result<BTreeMap<String, [[f64; 2]; 4]>, Refused> {
-    let mut items = items.clone();
-    as_written(doc, &mut items);
-    let items = laid_out(doc, &items)?;
-    Ok(items
-        .iter()
-        .filter_map(|(id, item)| {
-            let kind = item.get("kind").and_then(Value::as_str)?;
-            let local = crate::relations::own_box(kind, object_or_empty(item.get("params")))?;
-            Some((id.clone(), picture_corners(kind, item, local)?))
-        })
-        .collect())
-}
-
-fn picture_corners(kind: &str, item: &Value, [x, y, w, h]: [f64; 4]) -> Option<[[f64; 2]; 4]> {
-    (kind == "image@1").then_some(())?;
-    let (scale, o) = crate::relations::place_of(item, Some([x, y, w, h]));
-    let turn = item
-        .pointer("/at/rot/2")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let (s, c) = crate::turn::sin_cos(turn);
-    Some(
-        [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(|[px, py]| {
-            let d = [scale[0] * px, scale[1] * py];
-            [o[0] + c * d[0] - s * d[1], o[1] + s * d[0] + c * d[1]]
-        }),
-    )
-}
-
 /// Each item's box as its frames' auto layout solves it (#375), for an item it lays out; none when
 /// no frame lays out (#399: a frame's drawn box where a graph node placed it).
 pub fn laid_out_boxes(
@@ -4466,6 +4403,8 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 }
 
 mod anchors;
+mod boxes;
+pub use boxes::{item_boxes, item_corners};
 use anchors::anchor_lengths;
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
