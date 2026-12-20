@@ -6218,24 +6218,24 @@ For: you and reviewers watching a film in the app's panel or in the web player
 
 - `clip | recipe`
 - `slots: {slot → ID}`
-- `start: time`, or `after: placement ID` with `offset: flick = 0` (negative overlaps)
+- `start: time`, or `after: placement ID` with `offset: flick = 0` (negative overlaps), or `phase: <logic>.<name>` (an f64 in cycles, with no `start`, `after` or `rate` beside it)
 - `in: flick = 0`; `span: flick | auto`, or `end: time` (the span is `end` less the start; `end` beside `span` is refused with `bad_doc`)
 - `rate: rational = 1` (constant)
 - `repeat: {count, mode: wrap | ping_pong} = 1`
 - `hold_at: flick | none`
 - `quantize: frame_rate | none`
 - `extend: {before, after: none | hold} = none`
-- `blend: replace | add | multiply | mix = replace`; `influence: channel = 1` (mix: Placement: order-free mix; masks: Placement: only)
+- `blend: replace | add | multiply | mix = replace`; `influence: channel | <logic>.<name> = 1` (mix: Placement: order-free mix; masks: Placement: only)
 - `add_from: first | bind | t: time = first` (with add: the clip's reference pose)
 - `fade_in, fade_out: flick = 0`
 - `stagger: {lag: ratio | flick, order: index | reverse | seeded, reverse_on_close: bool}`
 - `start_on: input rule` (optional)
 
-**Semantics:** Active on [start, start + span), with local time = in + (t − start) × rate in exact flicks, floored, then mapped by a time remap that targets it, before repeat, hold and quantize apply. Nesting composes outer to inner, so the look's quantize steps the document's time first and a channel's quantize modifier steps last; mix placements combine first in canonical order by placement ID, then the other blends follow writer layer then order; at a wrap flick local time is 0, right-continuous like keys, except after the final repeat, where hold or extend applies, and ping_pong turns on the end value; and `after` starts at the other placement's end plus the offset. A stagger starts target i at i × lag × d, for a total of d × ((n − 1) × lag + 1). An add placement contributes each channel's change from the clip's reference pose (`add_from`: its first key, the bind pose, or its pose at a time): v + w (v_clip − v_ref) for numbers and vectors, and q · slerp(identity, q_ref⁻¹ · q_clip, w) for rotations, in the bone's parent space, with w its influence. So a nod or a breath authored from an idle rides on a walk, and a clip that sits at its reference changes nothing, bit for bit.
+**Semantics:** Active on [start, start + span), with local time = in + (t − start) × rate in exact flicks, floored, then mapped by a time remap that targets it, before repeat, hold and quantize apply. Nesting composes outer to inner, so the look's quantize steps the document's time first and a channel's quantize modifier steps last; mix placements combine first in canonical order by placement ID, then the other blends follow writer layer then order; at a wrap flick local time is 0, right-continuous like keys, except after the final repeat, where hold or extend applies, and ping_pong turns on the end value; and `after` starts at the other placement's end plus the offset. A stagger starts target i at i × lag × d, for a total of d × ((n − 1) × lag + 1). An add placement contributes each channel's change from the clip's reference pose (`add_from`: its first key, the bind pose, or its pose at a time): v + w (v_clip − v_ref) for numbers and vectors, and q · slerp(identity, q_ref⁻¹ · q_clip, w) for rotations, in the bone's parent space, with w its influence. So a nod or a breath authored from an idle rides on a walk, and a clip that sits at its reference changes nothing, bit for bit. A `phase` placement plays at the fraction of the phase times its span at every t, and a logic `influence` weighs it; both are read through the core's column view, one step late under `interpolate: linear`, so clips that read one phase stay in step whatever their lengths. A non-finite phase or influence draws the item's bind pose and raises `column.out_of_range`, naming the item, the array and the step. The recipe `blend2 {by: [x, y], clips: [{clip, at: [x, y]}]}` expands at check into one mix placement per clip, all reading one phase, and a driver per influence: barycentric weights on a triangulation of the sample points, the point clamped to the hull, with no evaluator added; deep_show lists the expansion.
 
 **Cost:** O(log P + A) to find active placements (a cursor during playback) plus their channels; an inactive placement costs nothing
 
-**It can never:** Animate its rate (use a time remap); hide a cut a check needs; be reordered silently; name anything by position
+**It can never:** Animate its rate (use a time remap, or a `phase` from logic); hide a cut a check needs; be reordered silently; name anything by position
 
 **Lands:** R1 start, span, series and stagger for the line; R6 the rest
 
