@@ -1,9 +1,3 @@
-//! life.lib@1's reference library, life.ref (#6005), and its planted libraries, each a cfg:
-//! `life_drifts_by_steps`, `life_drops_weights`, `life_no_clamp` and `life_hash_order`. No
-//! clock: game time comes from the step and the rate alone, every value lives in the caller's
-//! memory from `s`, and slots are held through behave.claim, which this library needs.
-//! The layouts (life.table@1, the units block and life.state@1) are in the pack's LAYOUT.md.
-//! Built by scripts/life-pack.mjs.
 #![allow(clippy::missing_safety_doc, clippy::too_many_arguments)]
 
 #[link(wasm_import_module = "lib:behave.claim")]
@@ -63,9 +57,9 @@ fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     }
 }
 
-const MAGIC_TABLE: u32 = 0x5446_494c; // "LIFT"
-const MAGIC_STATE: u32 = 0x5346_494c; // "LIFS"
-const MAGIC_GRAPH: u32 = 0x4756_414e; // "NAVG"
+const MAGIC_TABLE: u32 = 0x5446_494c;
+const MAGIC_STATE: u32 = 0x5346_494c;
+const MAGIC_GRAPH: u32 = 0x4756_414e;
 const ALL: u32 = 0xffff_ffff;
 const NONE: i32 = -1;
 const RELEASE: i32 = -2;
@@ -85,7 +79,6 @@ const MAX_UNITS: u32 = 256;
 const MAX_NEEDS: u32 = 16;
 const STATE_CAP: u32 = 8 << 20;
 
-// A unit's fields in life.state@1.
 const F_TEMPER: u32 = 0;
 const F_HOME: u32 = 4;
 const F_CHOICE: u32 = 8;
@@ -93,11 +86,9 @@ const F_STAMP: u32 = 12;
 const F_MOOD: u32 = 16;
 const F_TOOK: u32 = 24;
 const F_NEEDS: u32 = 32;
-// The library's 96 bytes of each unit.
 const F_K0: u32 = 160;
 const F_READY: u32 = 164;
 
-/// The most nodes one least-cost search settles, and the most a step spends on new searches.
 const POPS_A_CALL: u32 = 6_000;
 const POPS_A_STEP: u32 = 12_000;
 
@@ -150,10 +141,13 @@ fn graph(at: u32) -> Option<Graph> {
 
 fn centre(g: &Graph, i: u32) -> [f64; 3] {
     let at = g.nodes + g.node_size * i;
-    [(li(at + 4) as f64 + 0.5) * g.cell, lf32(at) as f64, (li(at + 8) as f64 + 0.5) * g.cell]
+    [
+        (li(at + 4) as f64 + 0.5) * g.cell,
+        lf32(at) as f64,
+        (li(at + 8) as f64 + 0.5) * g.cell,
+    ]
 }
 
-/// Where every part of the state sits, from the counts.
 #[derive(Clone, Copy)]
 struct St {
     s: u32,
@@ -278,7 +272,16 @@ fn layout(s: u32, t: u32, g: Graph, u: u32, rate: u32) -> St {
 
 fn state(s: u32) -> St {
     let t = l32(s + 32);
-    let g = graph(l32(s + 36)).unwrap_or(Graph { cell: 1.0, n: 0, m: 0, nodes: 0, links: 0, node_size: 12, link_size: 16, v2: false });
+    let g = graph(l32(s + 36)).unwrap_or(Graph {
+        cell: 1.0,
+        n: 0,
+        m: 0,
+        nodes: 0,
+        links: 0,
+        node_size: 12,
+        link_size: 16,
+        v2: false,
+    });
     layout(s, t, g, l32(s + 8), l32(s + 20))
 }
 
@@ -298,11 +301,9 @@ impl St {
     fn block(&self, b: u32) -> u32 {
         self.t + T_HEAD + T_NEED * self.n + T_TEMPER * self.temps + T_OFFER * self.o + T_BLOCK * b
     }
-    /// Game hours from step 0 to step k: k ÷ rate × 24 ÷ day.length, left to right.
     fn hours(&self, k: i32) -> f64 {
         k as f64 / self.rate * 24.0 / self.length
     }
-    /// The hours a need drifts by.
     fn need_hours(&self, k: i32) -> f64 {
         if cfg!(life_drifts_by_steps) {
             k as f64 / 60.0 * 24.0 / self.length
@@ -332,7 +333,6 @@ impl St {
         }
         NONE
     }
-    /// The rate the need moves by, a game hour, while the unit holds `held`.
     fn course(&self, held: i32, n: u32) -> f64 {
         let mut gain = 0.0;
         if held >= 0 {
@@ -368,8 +368,6 @@ impl St {
     }
 }
 
-// The closed function list's noise in one dimension (deep-canvas expr::noise): the fixed hash,
-// a slope a lattice point, the quintic fade.
 fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb_352d);
@@ -379,7 +377,12 @@ fn hash32(mut x: u32) -> u32 {
     x
 }
 fn mix(h: u32, v: u32) -> u32 {
-    hash32(h ^ v.wrapping_add(0x9e37_79b9).wrapping_add(h << 6).wrapping_add(h >> 2))
+    hash32(
+        h ^ v
+            .wrapping_add(0x9e37_79b9)
+            .wrapping_add(h << 6)
+            .wrapping_add(h >> 2),
+    )
 }
 fn slope(seed: u32, cell: i64) -> f64 {
     let h = mix(hash32(seed ^ 0x51ed_270b), cell as u32);
@@ -439,9 +442,6 @@ fn pop(heap: u32, size: u32) -> (f64, u32) {
     top
 }
 
-/// The unit's least path cost to each offer from its home, by a search over the graph's walk
-/// links that settles at most POPS_A_CALL nodes; an offer it doesn't settle is unreachable.
-/// Returns the nodes settled.
 fn search(st: &St, u: u32) -> u32 {
     let g = &st.g;
     let row = st.costs + 8 * st.o * u;
@@ -497,7 +497,11 @@ fn search(st: &St, u: u32) -> u32 {
     let mut o = 0;
     while o < st.o {
         let node = l32(st.offer(o));
-        let c = if node < g.n && l8(st.done + node) != 0 { lf(st.dist + 8 * node) } else { f64::INFINITY };
+        let c = if node < g.n && l8(st.done + node) != 0 {
+            lf(st.dist + 8 * node)
+        } else {
+            f64::INFINITY
+        };
         sf(row + 8 * o, c);
         o += 1;
     }
@@ -511,7 +515,12 @@ fn table_ok(t: u32) -> bool {
     let (n, temps, o, blocks) = (l32(t + 40), l32(t + 44), l32(t + 48), l32(t + 52));
     let length = lf(t + 8);
     let period_ok = |m: u32| lf(t + T_HEAD + T_NEED * n + T_TEMPER * m + 136) > 0.0;
-    if !(1..=MAX_NEEDS).contains(&n) || !(1..=16).contains(&temps) || !(1..=1024).contains(&o) || blocks > 32 || length.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+    if !(1..=MAX_NEEDS).contains(&n)
+        || !(1..=16).contains(&temps)
+        || !(1..=1024).contains(&o)
+        || blocks > 32
+        || length.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
+    {
         return false;
     }
     let mut m = 0;
@@ -618,7 +627,6 @@ pub unsafe extern "C" fn life_init(s: u32, t: u32, g: u32, units: u32, rate: u32
         i += 1;
     }
     if cfg!(life_hash_order) {
-        // A hash map's order: units sorted by the fixed hash of their ID.
         let mut a = 1;
         while a < u {
             let x = l32(st.order + 4 * a);
@@ -663,7 +671,6 @@ pub unsafe extern "C" fn life_init(s: u32, t: u32, g: u32, units: u32, rate: u32
     0
 }
 
-/// Whether block b holds at hour h: from ≤ h < to, or across midnight when from > to.
 fn holds(from: f64, to: f64, h: f64) -> bool {
     if from <= to {
         from <= h && h < to
@@ -690,8 +697,6 @@ fn free(st: &St, u: u32, o: u32) -> bool {
     false
 }
 
-/// The offer's score for unit u, needs read from the state, `low` whether any need is at or under
-/// its low (then only those count, and an offer serving none of them scores 0).
 fn score(st: &St, u: u32, o: u32, low: bool, mood: f64) -> f64 {
     let me = st.unit(u);
     let m = l32(me + F_TEMPER);
@@ -729,7 +734,6 @@ fn candidate(st: &St, u: u32, o: u32) -> bool {
     lf(st.costs + 8 * (st.o * u + o)) < f64::INFINITY && allowed(st, m, o) && free(st, u, o)
 }
 
-/// What unit u holds after its visit at step k: the offer it keeps or turns to, −1 for none.
 fn decide(st: &St, u: u32) -> i32 {
     let me = st.unit(u);
     let held = li(me + F_CHOICE);
@@ -743,7 +747,11 @@ fn decide(st: &St, u: u32) -> i32 {
         n += 1;
     }
     if l32(me + F_READY) == 0 {
-        return if held >= 0 && candidate(st, u, held as u32) { held } else { NONE };
+        return if held >= 0 && candidate(st, u, held as u32) {
+            held
+        } else {
+            NONE
+        };
     }
     let mut best = NONE;
     let mut top = 0.0;
@@ -792,7 +800,6 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
     let hours = st.hours(k);
     let need_hours = st.need_hours(k);
     let hour = st.hour(k);
-    // Needs, by the course each unit held since it last changed.
     let mut u = 0;
     while u < st.u {
         let me = st.unit(u);
@@ -810,7 +817,6 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
         sf(me + F_MOOD, amp * wave);
         u += 1;
     }
-    // Affinities decay toward 0.
     let mut a = 0;
     while a < st.u {
         let mut b = a + 1;
@@ -822,7 +828,6 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
         }
         a += 1;
     }
-    // Each temperament's offers under the blocks that hold now.
     let mut m = 0;
     while m < st.temps {
         let at = st.limited + 132 * m;
@@ -836,7 +841,10 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
                 let mut j = 0;
                 while j < l32(blk + 4) {
                     let o = l32(blk + 24 + 4 * j);
-                    s32(at + 4 + 4 * (o >> 5), l32(at + 4 + 4 * (o >> 5)) | (1 << (o & 31)));
+                    s32(
+                        at + 4 + 4 * (o >> 5),
+                        l32(at + 4 + 4 * (o >> 5)) | (1 << (o & 31)),
+                    );
                     j += 1;
                 }
             }
@@ -844,12 +852,18 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
         }
         m += 1;
     }
-    // Each unit's place (its held offer's node, else its home) and the units near each offer.
     u = 0;
     while u < st.u {
         let me = st.unit(u);
         let held = li(me + F_CHOICE);
-        s32(st.places + 4 * u, if held >= 0 { l32(st.offer(held as u32)) } else { l32(me + F_HOME) });
+        s32(
+            st.places + 4 * u,
+            if held >= 0 {
+                l32(st.offer(held as u32))
+            } else {
+                l32(me + F_HOME)
+            },
+        );
         u += 1;
     }
     let mut o = 0;
@@ -869,7 +883,6 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
         s32(st.near_n + 4 * o, count);
         o += 1;
     }
-    // New searches, a step's worth.
     let mut pops = 0;
     u = 0;
     while u < st.u && pops < POPS_A_STEP {
@@ -880,7 +893,6 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
         }
         u += 1;
     }
-    // Visits: each unit once, in ID order, choosing against the slots the units before it left.
     let mut j = 0;
     while j < st.slots {
         si(st.taken + 4 * j, li(st.holders + 4 * j));
@@ -941,12 +953,15 @@ pub unsafe extern "C" fn life_step(s: u32, k: i32) -> i32 {
         i += 1;
     }
     claim_step(st.claim, st.asks, asks, st.alive, st.out);
-    // What each unit holds now; a need changes course at the step its holding changes.
     u = 0;
     while u < st.u {
         let me = st.unit(u);
         let slot = li(st.out + 4 * u);
-        let now = if slot >= 0 { st.offer_of_slot(slot as u32) } else { NONE };
+        let now = if slot >= 0 {
+            st.offer_of_slot(slot as u32)
+        } else {
+            NONE
+        };
         if now != li(me + F_CHOICE) {
             let mut n = 0;
             while n < st.n {
@@ -993,7 +1008,11 @@ pub unsafe extern "C" fn affinity_add(s: u32, a: u32, b: u32, by: f64) -> i32 {
     let last = li(s + 24);
     let k0 = if last < 0 { 0 } else { last };
     let v = lf(st.aff + 8 * st.pair(a, b)) + by;
-    let v = if cfg!(life_no_clamp) { v } else { clamp(v, -100.0, 100.0) };
+    let v = if cfg!(life_no_clamp) {
+        v
+    } else {
+        clamp(v, -100.0, 100.0)
+    };
     for p in [st.pair(a, b), st.pair(b, a)] {
         sf(st.aff + 8 * p, v);
         sf(st.aff_base + 8 * p, v);

@@ -49,10 +49,7 @@ pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Life>, Value
     };
     let state = match d.get("state") {
         None => None,
-        Some(v) => Some(
-            v.as_u64()
-                .ok_or_else(|| bad("life.state is an address"))? as usize,
-        ),
+        Some(v) => Some(v.as_u64().ok_or_else(|| bad("life.state is an address"))? as usize),
     };
     Ok(Some(Life {
         table: asset("table")?,
@@ -102,14 +99,22 @@ fn walk_links(g: &[u8]) -> Result<(usize, Vec<Vec<usize>>), Value> {
         return Err(bad("life.graph names nav.graph@1 or @2 bytes"));
     }
     let v2 = u32_at(g, 4) >= 2;
-    let tags = if v2 { 4 + 32 * u32_at(g, 72) as usize } else { 0 };
+    let tags = if v2 {
+        4 + 32 * u32_at(g, 72) as usize
+    } else {
+        0
+    };
     let (n, m) = (u32_at(g, 64) as usize, u32_at(g, 68) as usize);
     let links = 72 + tags + n * if v2 { 16 } else { 12 };
     let size = if v2 { 24 } else { 16 };
     let mut next = vec![Vec::new(); n];
     for l in 0..m {
         let r = links + size * l;
-        let kind = if v2 { g.get(r + 16).copied().unwrap_or(1) } else { 0 };
+        let kind = if v2 {
+            g.get(r + 16).copied().unwrap_or(1)
+        } else {
+            0
+        };
         let (a, b) = (u32_at(g, r) as usize, u32_at(g, r + 4) as usize);
         if kind == 0 && a < n && b < n {
             next[a].push(b);
@@ -197,12 +202,16 @@ fn seen(memory: &[u8], state: usize) -> Seen {
         units,
         needs,
         rate: u32_at(memory, state + 20) as f64,
-        temperament: (0..units).map(|u| u32_at(memory, unit(u) + F_TEMPER)).collect(),
+        temperament: (0..units)
+            .map(|u| u32_at(memory, unit(u) + F_TEMPER))
+            .collect(),
         needs_at: (0..units)
             .flat_map(|u| (0..needs).map(move |n| (u, n)))
             .map(|(u, n)| f64_at(memory, unit(u) + F_NEEDS + 8 * n))
             .collect(),
-        choice: (0..units).map(|u| i32_at(memory, unit(u) + F_CHOICE)).collect(),
+        choice: (0..units)
+            .map(|u| i32_at(memory, unit(u) + F_CHOICE))
+            .collect(),
     }
 }
 
@@ -268,7 +277,9 @@ impl Bound {
                 let start = *self.from[i].get_or_insert(k);
                 if !self.done[i] && k - start == span {
                     self.done[i] = true;
-                    self.fails.push(json!({"run": run, "unit": i / s.needs, "need": i % s.needs, "step": k}));
+                    self.fails.push(
+                        json!({"run": run, "unit": i / s.needs, "need": i % s.needs, "step": k}),
+                    );
                 }
             } else {
                 self.from[i] = None;
@@ -324,7 +335,8 @@ impl Apart {
         Some(
             (0..self.offers)
                 .map(|o| {
-                    let mean = others.iter().map(|&v| share(v, o)).sum::<f64>() / others.len() as f64;
+                    let mean =
+                        others.iter().map(|&v| share(v, o)).sum::<f64>() / others.len() as f64;
                     (share(u, o) - mean).powi(2)
                 })
                 .sum::<f64>()
@@ -374,7 +386,8 @@ fn seeded(
     let apart = rules.get("life.apart");
     let b_runs = bound.map(|p| runs_of(piece, p, "life.bound")).transpose()?;
     let a_runs = apart.map(|p| runs_of(piece, p, "life.apart")).transpose()?;
-    let shared = matches!((&b_runs, &a_runs), (Some(b), Some(a)) if b.runs == a.runs && b.seed == a.seed);
+    let shared =
+        matches!((&b_runs, &a_runs), (Some(b), Some(a)) if b.runs == a.runs && b.seed == a.seed);
     let mut b = bound.map(|p| Bound::new(p, t.length));
     let mut a = apart.map(|_| Apart::new(&t));
     let mut plays: Vec<(Runs, bool, bool)> = Vec::new();
@@ -400,14 +413,23 @@ fn seeded(
             if let (true, Some(b)) = (to_b, b.as_mut()) {
                 b.start();
             }
-            play(piece, entries, planted, steps, run_seed(r.seed, run), item, state, &mut |k, s| {
-                if let (true, Some(b)) = (to_b, b.as_mut()) {
-                    b.see(run, k, s);
-                }
-                if let (true, Some(a)) = (to_a, a.as_mut()) {
-                    a.see(s);
-                }
-            })?;
+            play(
+                piece,
+                entries,
+                planted,
+                steps,
+                run_seed(r.seed, run),
+                item,
+                state,
+                &mut |k, s| {
+                    if let (true, Some(b)) = (to_b, b.as_mut()) {
+                        b.see(run, k, s);
+                    }
+                    if let (true, Some(a)) = (to_a, a.as_mut()) {
+                        a.see(s);
+                    }
+                },
+            )?;
         }
     }
     if let Some(b) = b {

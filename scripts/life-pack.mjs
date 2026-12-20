@@ -79,7 +79,6 @@ function assemble(name, text, form) {
   });
 }
 
-// ---- Bytes: a corridor graph, life.table@1 and the units block (LAYOUT.md).
 function corridor(n) {
   const links = [];
   for (let x = 0; x < n; x++) { if (x > 0) links.push([x, x - 1]); if (x + 1 < n) links.push([x, x + 1]); }
@@ -125,8 +124,6 @@ function unitsBytes(us) {
 const calm = (weights) => ({ weights, amplitude: 0, period: 6 });
 const day = (t) => ({ length: 1440, start: 8, decay: 4, reach: 2, schedule: [], ...t });
 
-// ---- The driver: life_init on assets 0 to 2 (table, graph, units), then each step the affinity
-// events due, life_step, and each unit's choice, stamp and needs and the listed pairs' affinity.
 const PAGES = 256, WRITES_AT = 65_536, DATA_AT = 1 << 20, ASSETS_AT = 4 << 20, STATE_AT = 8 << 20, FUEL = 10_000_000;
 const i32 = (x) => `(i32.const ${x | 0})`;
 const dataText = (b) => Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
@@ -200,10 +197,8 @@ const item = (prog, writes, shas, rate, links) => ({
 });
 const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 
-// Game hours at step k: k ÷ rate × 24 ÷ day.length; a need is v0 + (gain − drift) × hours.
 const hours = (k, rate) => k / rate * 24 / 1440;
 
-// hunger: a corridor of 11 cells, the unit at x 5, a toy at x 6, far food at x 10, near food at x 2.
 const G11 = corridor(11);
 const hungerTable = day({
   needs: [{ drift: 25, low: 40, met: 90 }, { drift: 0, low: 10, met: 100 }], temperaments: [calm([1, 1])],
@@ -222,7 +217,6 @@ function hungerFixture(name, module, rate, links) {
   });
 }
 
-// weights: two units at rest 50 and play 50, weights (2, 1) and (1, 2); a bed at x 3, a toy at x 7.
 const weightsTable = day({
   needs: [{ drift: 5, low: 10, met: 100 }, { drift: 5, low: 10, met: 100 }], temperaments: [calm([2, 1]), calm([1, 2])],
   offers: [{ node: 3, slots: 2, needs: [{ need: 0, gain: 10 }] }, { node: 7, slots: 2, needs: [{ need: 1, gain: 10 }] }],
@@ -235,7 +229,6 @@ const weightsFixture = fixture('weights', {
   answer: 'Both needs at 50, so urgency is the weight × 0.5; bed and toy are each 2 m away with a gain of 10. Unit 0 (rest 2, play 1) scores the bed 2 × 0.5 × 10 ÷ 1.2 against the toy\'s 1 × 0.5 × 10 ÷ 1.2 and takes the bed (offer 0); unit 1 the reverse takes the toy (offer 1). Weights of 1 tie both, and the lower index sends both to the bed.',
 });
 
-// affinity: five +8 between units 0 and 1 and twenty between 1 and 2 at step 0, decay 4 a game hour.
 const pairTable = day({ needs: [{ drift: 0, low: 10, met: 100 }], temperaments: [calm([1])], offers: [{ node: 1, slots: 3, needs: [{ need: 0, gain: 1 }] }] });
 const pairLevel = levelOf('pairs', pairTable, corridor(3), [0, 1, 2].map((x) => ({ temperament: 0, home: x, start: [100] })), 60);
 const adds = (a, b, n) => Array.from({ length: n }, () => ({ step: 0, a, b, by: 8 }));
@@ -246,7 +239,6 @@ const affinityFixture = fixture('affinity', {
   answer: 'Five interactions of +8 make 40; twenty make 160, held to 100. Each decays toward 0 by 4 a game hour: a game hour is 60 s, 3,600 steps at 60 Hz, so 38 and 98 at step 1,800 and 36 and 96 at step 3,600. A pair is one number, (1, 0) reading what (0, 1) does.',
 });
 
-// order: eight units, each stamped with the units visited before it.
 const orderLevel = levelOf('order', pairTable, corridor(3), Array.from({ length: 8 }, () => ({ temperament: 0, home: 0, start: [100] })), 60);
 const orderRun = driver('order', `lib:${IFACE}`, orderLevel);
 const ids = (from) => Array.from({ length: 8 }, (_, u) => from + u);
@@ -262,7 +254,6 @@ const linkOf = (name, asset) => [{ name: `${name}@1.0.0`, asset }];
 own['life.ref'] = hungerFixture('life_ref_own', 'lib:life.ref', 60, linkOf('life.ref', refAsset));
 for (const p of PLANTS) own[p] = hungerFixture(`${p}_own`, `lib:${p}`, 60, linkOf(p, plantAsset[p]));
 
-// ---- life.table@1: the validator and its twins.
 const validator = put('objects/life_table.wasm', scratch((dir) => {
   writeFileSync(join(dir, 'life_table.wat'), readFileSync(join(OUT, 'src', 'life_table.wat')));
   const run = spawnSync(assembler, [dir, join(dir, 'life_table.wat')], { encoding: 'utf8' });

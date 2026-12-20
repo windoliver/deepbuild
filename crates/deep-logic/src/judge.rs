@@ -108,7 +108,15 @@ impl Logic {
                 rules,
                 &mut out,
             )?;
-            life::judge(&piece, piece_v, &entries, self.planted, steps, rules, &mut out)?;
+            life::judge(
+                &piece,
+                piece_v,
+                &entries,
+                self.planted,
+                steps,
+                rules,
+                &mut out,
+            )?;
         }
         // The interface's pack gives each rule's params their defaults.
         let max_wait = default_of("lanes@1", "lanes.stuck", "max_wait").unwrap_or(60.0);

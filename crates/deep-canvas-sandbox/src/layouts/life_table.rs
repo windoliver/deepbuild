@@ -58,7 +58,11 @@ pub(super) fn life_table_twins() -> Vec<Vec<u8>> {
     let seventeen: Vec<Need> = (0..17).map(|_| Need(1.0, 10.0, 90.0)).collect();
     vec![
         life_table_bytes(&seventeen, &[1.0], &[Offer(0, 1, vec![(0, 1.0)])]),
-        life_table_bytes(&[Need(1.0, 10.0, 90.0)], &[1.0], &[Offer(0, 1, vec![(1, 1.0)])]),
+        life_table_bytes(
+            &[Need(1.0, 10.0, 90.0)],
+            &[1.0],
+            &[Offer(0, 1, vec![(1, 1.0)])],
+        ),
     ]
 }
 
