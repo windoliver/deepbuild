@@ -1,0 +1,20 @@
+[
+  {
+    "name": "app-imported-after.png",
+    "bytes": 1072888,
+    "sha256": "e41912597f6d680b192aa9111f42d331af61fc85a0506fbbdfc0c9000adfb67b",
+    "commit": "4f229ebde9a179f6512e0761c4cef7f613a7a541"
+  },
+  {
+    "name": "atlases-compared.png",
+    "bytes": 326951,
+    "sha256": "a9097ed076979f13491d38f625c455a98469365ab5011b51a6b223c5fd2460e8",
+    "commit": "4f229ebde9a179f6512e0761c4cef7f613a7a541"
+  },
+  {
+    "name": "install-before-after.png",
+    "bytes": 209237,
+    "sha256": "9dba3055ad6702423ce432ac7021bcf7c6cf5e855ae3b8ec0247b78cd93587ef",
+    "commit": "4f229ebde9a179f6512e0761c4cef7f613a7a541"
+  }
+]
