@@ -16,6 +16,7 @@ pub(super) enum Role {
     Other,
 }
 
+#[derive(Clone)]
 pub(super) struct View {
     pub bytes: Vec<u8>,
     pub role: Role,
@@ -25,6 +26,7 @@ pub(super) struct View {
     pub accessor: usize,
 }
 
+#[derive(Clone)]
 pub(super) struct Gltf {
     pub json: Map<String, Value>,
     pub views: Vec<View>,

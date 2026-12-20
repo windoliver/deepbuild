@@ -1,6 +1,8 @@
 mod attrs;
 mod material;
+mod physics;
 mod plan;
+mod profile;
 mod roundtrip;
 mod squeeze;
 mod trs;
@@ -22,7 +24,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 11] = [
+pub(crate) const PLANTS: [&str; 13] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -34,18 +36,33 @@ pub(crate) const PLANTS: [&str; 11] = [
     "samples_at_30",
     "closing_key_on_loop",
     "matrix_on_animated",
+    "omi_radius_bottom_top_only",
+    "material_on_collision_node",
 ];
 
 struct Output {
     name: String,
     file: PathBuf,
     meshopt: bool,
+    profile: Option<String>,
 }
 
 struct Asked {
     clips: Vec<ClipAsk>,
     outputs: Vec<Output>,
+    collision: Option<String>,
 }
+
+const FIELDS: [&str; 8] = [
+    "clips",
+    "outputs",
+    "keep",
+    "pivot",
+    "lods",
+    "collision",
+    "sockets",
+    "skin",
+];
 
 fn refused(why: String) -> Value {
     json!({"code": "bad_gltf", "why": why})
@@ -58,12 +75,10 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         Value::Object(o) => o,
         _ => return Err(refused("gltf is an object".into())),
     };
-    if let Some(k) = o
-        .keys()
-        .find(|k| !["clips", "outputs", "keep"].contains(&k.as_str()))
-    {
+    if let Some(k) = o.keys().find(|k| !FIELDS.contains(&k.as_str())) {
         return Err(refused(format!(
-            "gltf.{k} isn't a field this export writes: clips, outputs and keep"
+            "gltf.{k} isn't a field this export writes: {}",
+            FIELDS.join(", ")
         )));
     }
     if let Some(keep) = o.get("keep") {
@@ -71,6 +86,15 @@ fn asked(v: &Value) -> Result<Asked, Value> {
             return Err(refused("gltf.keep is {ids: extras}".into()));
         }
     }
+    let collision = match o.get("collision") {
+        None => None,
+        Some(c) => Some(
+            c.get("from")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .ok_or_else(|| refused("gltf.collision names its world: {from: <world ID>}".into()))?,
+        ),
+    };
     let mut clips = Vec::new();
     for (name, c) in o
         .get("clips")
@@ -115,6 +139,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         let Some(file) = out.get("file").and_then(Value::as_str) else {
             return Err(refused(format!("gltf.outputs.{name} names its file")));
         };
+        let profile = out.get("profile").and_then(Value::as_str).map(str::to_string);
         let meshopt = match out
             .get("compress")
             .and_then(Value::as_str)
@@ -132,9 +157,14 @@ fn asked(v: &Value) -> Result<Asked, Value> {
             name: name.clone(),
             file: PathBuf::from(file),
             meshopt,
+            profile,
         });
     }
-    Ok(Asked { clips, outputs })
+    Ok(Asked {
+        clips,
+        outputs,
+        collision,
+    })
 }
 
 fn flicks(seconds: f64) -> i64 {
@@ -457,23 +487,111 @@ impl Hub<'_> {
         roundtrip::clips(&file, &reading, &mut found);
         let mut written: Vec<(PathBuf, Vec<u8>)> = vec![(out.clone(), bytes.clone())];
         let mut outputs = Map::new();
+        let node_of: BTreeMap<String, usize> = plan
+            .nodes
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, n)| (n.item.clone(), i))
+            .collect();
         for o in &asked.outputs {
-            let (data, steps) = match o.meshopt {
-                true => squeeze::compress(&gltf, self.gltf_planted("meshopt_one_step_off"))
+            let engine = match &o.profile {
+                Some(name) => Some(profile::engine(&self.startup.sealed, name).ok_or_else(|| {
+                    refused(format!(
+                        "gltf.outputs.{}.profile {name} isn't a profile this build ships",
+                        o.name
+                    ))
+                })?),
+                None => None,
+            };
+            let applied = engine.as_ref().map(|e| {
+                let physics = asked.collision.as_deref().and_then(|world| {
+                    e.omi().map(|mut rule| {
+                        if self.gltf_planted("omi_radius_bottom_top_only") {
+                            rule.radius = false;
+                        }
+                        physics::read(&whole, world, rule)
+                    })
+                });
+                let planted = self.gltf_planted("material_on_collision_node");
+                profile::apply(&gltf, e, physics.as_ref(), &node_of, planted)
+            });
+            let source = applied.as_ref().map_or(&gltf, |a| &a.gltf);
+            let plain_bytes = match &applied {
+                Some(a) => write::plain(&a.gltf)
                     .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
-                false => (bytes.clone(), BTreeMap::new()),
+                None => bytes.clone(),
+            };
+            if let (Some(e), Some(a)) = (&engine, &applied) {
+                let checked = o.file.with_file_name(format!(
+                    ".{}.validate-{}.glb",
+                    name_of(&o.file),
+                    std::process::id()
+                ));
+                if let Some(parent) = checked.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|_| json!({"code": "export_unwritable"}))?;
+                }
+                std::fs::write(&checked, &plain_bytes)
+                    .map_err(|_| json!({"code": "export_unwritable"}))?;
+                let report = validate::run(&checked);
+                let _ = std::fs::remove_file(&checked);
+                let report = report?;
+                let errors = validate::count(&report, "numErrors");
+                if errors != 0 {
+                    let ours = decoded::open(&plain_bytes).map(|f| f.doc).unwrap_or(Value::Null);
+                    return Err(failed(
+                        "asset.validate",
+                        validate::errors(&report, &ids_at(&plan, &ours)),
+                        Some(json!({"tool": validate::TOOL, "output": o.name, "profile": e.name, "errors": errors})),
+                    ));
+                }
+                let kept = profile::extensions(&a.gltf.json);
+                if let Some(ext) = kept.iter().find(|x| e.refuses().contains(x)) {
+                    return Err(failed(
+                        "asset.validate",
+                        vec![json!({"output": o.name, "profile": e.name, "what": format!("the file uses {ext}, which the {} profile refuses", e.name)})],
+                        None,
+                    ));
+                }
+            }
+            let (data, steps) = match o.meshopt {
+                true => squeeze::compress(source, self.gltf_planted("meshopt_one_step_off"))
+                    .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
+                false => (plain_bytes.clone(), BTreeMap::new()),
             };
             if o.meshopt {
                 found
                     .issues
-                    .extend(quantization(&bytes, &data, &steps, &plan, &o.name));
+                    .extend(quantization(&plain_bytes, &data, &steps, &plan, &o.name));
             }
             let steps: Map<String, Value> = steps
                 .iter()
                 .map(|(m, s)| (m.to_string(), json!(s)))
                 .collect();
             let tool = if o.meshopt { squeeze::TOOL } else { "none" };
-            outputs.insert(o.name.clone(), json!({"file": sha(&data), "compress": if o.meshopt { "meshopt" } else { "none" }, "tool": tool, "steps": steps}));
+            let mut row = json!({"file": sha(&data), "compress": if o.meshopt { "meshopt" } else { "none" }, "tool": tool, "steps": steps});
+            match (&engine, &applied) {
+                (Some(e), Some(a)) => {
+                    row["profile"] = json!(e.name);
+                    row["format"] = json!("glb");
+                    row["reader"] = e.row["reader"].clone();
+                    row["extensions"] = json!(profile::extensions(&a.gltf.json));
+                    row["flattened"] = json!(a.flattened);
+                    row["check"] = e.row["check"].clone();
+                    if let Some(axes) = e.axes().as_object() {
+                        row.as_object_mut().expect("a row is an object").extend(axes.clone());
+                    }
+                    row["warnings"] = json!(a.warnings);
+                }
+                _ => {
+                    row["format"] = json!("glb");
+                    row["up"] = json!("+Y");
+                    row["front"] = json!("+Z");
+                    row["units"] = json!("m");
+                }
+            }
+            outputs.insert(o.name.clone(), row);
             written.push((o.file.clone(), data));
         }
         if !found.issues.is_empty() {
