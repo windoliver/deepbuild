@@ -949,6 +949,22 @@
       "redraft": "tests/acceptance/3293-redraft-a/"
     },
     {
+      "id": "tests/acceptance/6001/merge-base.test.ts › #6001.b7067404 levels with no hazards play exactly as at the merge base › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this first-draft test requires that the jumper write entries on #1069's take-off course, but the jumper's graph holds no link across that course's 7.0 m gap (#1069 ac4), so it writes none there, at the merge base as well, and the row fails on the change at that precondition (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). Redraft B fails on the base at its copies row, passes 2 of 2 on the change, and its twin waits-a-step-each-jump fails its tracks row. Redraft A disagreed on the reply's copies field, so the owner decided. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6001-redraft-a/tracks.test.ts › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper plays as the merge base's does, through the playtest extension (packages/checks/playtest) and the replica (crates/deep-replica) › #6001.b7067404 on #1069's gap, wide and take-off courses, 20 runs each and the gap course again at jitter 15, the jumper plays no copy: every run's play reports copies 0",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this redraft invented the play reply's copies as a number and requires 0 on every run, while the change reports copies as the list of links the jumper played copies for, the form #6001.02ec13d2's test and redraft B read, so it reads copies [] and fails on the change (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). The two redrafts disagree on a field the issue leaves open, so the owner decided. This file's tracks row stays. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within the issue's tolerance, listing each measured value beside its answer, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
       "note": "",
       "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
@@ -999,6 +1015,20 @@
       "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/527-redraft-a/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.22e792bd A workspace work run whose task's merge reads BLOCKED because `deep-js-list` isn't built shows, in `deep work show` and the task's newest `work.state`, the words `cargo build -p deep-js-list`",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.278c26ea That run starts one attempt on the task, not three, and raises at most one ask about it, which names the same command",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
     }
   ]
 }

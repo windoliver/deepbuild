@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/build.ts": [
+    {
+      "find": [
+        "    const receipt: Receipt = { engine: { version: ENGINE.version, sha256: pin.sha256 }, ...input, inputs: await inputsIn(project), steps: [], package: null };"
+      ],
+      "wrong": [
+        "    const receipt: Receipt = { ...input, engine: { version: ENGINE.version, sha256: pin.sha256 }, inputs: await inputsIn(project), steps: [], package: null };"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:08e1e1a08e6b02069a3fc961d2ee66eddee1ce54ab8514d69b39003497535f0a\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:c3e730307769bb2777f529f2a9717e55a56e2e035e3334bd04006d644259eadc\","
+      ]
+    }
+  ]
+}
