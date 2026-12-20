@@ -980,6 +980,7 @@ pub(super) fn asset_scene(
         })
         .collect();
     let kept_ids = params.get("import_ids").and_then(Value::as_array);
+    let mut reach: f64 = 0.0;
     for (k, node) in imported.nodes.iter().enumerate() {
         let node_id = kept_ids
             .and_then(|ids| ids.get(node.index)?.as_str())
@@ -1010,14 +1011,35 @@ pub(super) fn asset_scene(
         };
         for (p, prim) in node.primitives.iter().enumerate() {
             let mut mesh = prim.mesh.clone();
-            let skin = posed.as_ref().zip(skinned_node).and_then(|(ps, k)| {
-                let held = &ps.skeleton.skinned[k];
-                let at = held
-                    .primitives
-                    .iter()
+            let drawn = prim.material_under(variant);
+            let chosen = chosen_op(items, (id, item), node_id, (around.doc, program, t))?;
+            let op = chosen.or_else(|| drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()));
+            let bind = op
+                .as_ref()
+                .filter(|o| crate::skinning::bind::in_bind_space(o));
+            let held = posed.as_ref().zip(skinned_node).and_then(|(ps, k)| {
+                let at = (ps.skeleton.skinned[k].primitives.iter())
                     .position(|sp| sp.index == prim.index)?;
-                Some(ps.solid_skin(k, at))
+                Some((ps, k, at))
             });
+            if let Some(o) = bind {
+                crate::skinning::bind::admitted(o, id, held.is_some(), &prim.mesh)?;
+            }
+            let skin = match held {
+                Some((ps, k, at)) => {
+                    let (bones, grow) = match bind {
+                        Some(o) => {
+                            let skin = ps.skeleton.skinned[k].skin;
+                            let bones = crate::skinning::bind::bones(o, ps, skin)?;
+                            (bones, crate::skinning::bind::reach(o))
+                        }
+                        None => (Vec::new(), 0.0),
+                    };
+                    reach = reach.max(grow);
+                    Some(ps.solid_skin((k, at), (bones, grow)))
+                }
+                None => None,
+            };
             if let Some(s) = &skinned {
                 let own = before..before + mesh.positions.len();
                 before = own.end;
@@ -1035,7 +1057,6 @@ pub(super) fn asset_scene(
                 Some(_) => id.to_string(),
                 None => format!("{id}#{node_id}"),
             };
-            let drawn = prim.material_under(variant);
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
             let keyed = posed.as_ref().and_then(|ps| ps.materials.get(drawn?));
             let mut fields = drawn
@@ -1105,7 +1126,7 @@ pub(super) fn asset_scene(
                 sort_bias: 0.0,
                 alpha,
                 maps,
-                op: drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()),
+                op,
                 cut: false,
                 per_pixel: false,
                 adjust: None,
@@ -1131,6 +1152,9 @@ pub(super) fn asset_scene(
                 })),
             }
         }
+    }
+    if let Some(ps) = posed.as_mut() {
+        ps.reach = reach;
     }
     if let (Some(asked), Some(bound)) = (asked, bound) {
         let Some(scalp) = scalp else {
@@ -1163,6 +1187,23 @@ pub(super) fn asset_scene(
         out.push(solid);
     }
     Ok((out, lights, drawn_as, posed.map(Arc::new)))
+}
+
+fn chosen_op(
+    items: &Items<'_>,
+    (id, item): (&str, &Value),
+    part: &str,
+    (doc, program, t): (&Map<String, Value>, &Program, i64),
+) -> Result<Option<SolidOp>, Refused> {
+    let named = item.get("materials").and_then(|m| m.get(part));
+    let Some(name) = named
+        .or_else(|| item.get("material"))
+        .filter(|m| !m.is_null())
+    else {
+        return Ok(None);
+    };
+    let holder = serde_json::json!({ "material": name });
+    op_of(items, doc, program, t, id, &holder)
 }
 
 fn chosen_material(
@@ -1244,6 +1285,21 @@ pub(super) fn tones(map: &Map<String, Value>) -> Result<(), Refused> {
 /// The material operator a solid's material names, on the solid's own clock (#429): inside a
 /// time-remapped recipe instance, child time.
 pub(super) fn solid_op(
+    items: &Items<'_>,
+    map: &Map<String, Value>,
+    program: &Program,
+    t: i64,
+    id: &str,
+    item: &Value,
+) -> Result<Option<SolidOp>, Refused> {
+    let op = op_of(items, map, program, t, id, item)?;
+    if let Some(o) = &op {
+        crate::skinning::bind::admitted(o, id, false, &crate::geom::Mesh::default())?;
+    }
+    Ok(op)
+}
+
+fn op_of(
     items: &Items<'_>,
     map: &Map<String, Value>,
     program: &Program,

@@ -416,7 +416,7 @@ fn dispatch(discarding: &[(usize, String)]) -> String {
     for (slot, _) in discarding {
         let p = format!("r{slot}_");
         cases.push_str(&format!(
-            "        case {slot}u: {{\n            {p}op_frame = {p}OpFrame(m, m, vec4<f32>(0.0), vec4<f32>(1.0), time, seed);\n            return {p}discards({p}MatGeom(vec4<f32>(0.0), s.object_n, wn, wn, s.uv, world, vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.5));\n        }}\n"
+            "        case {slot}u: {{\n            {p}op_frame = {p}OpFrame(m, m, vec4<f32>(0.0), vec4<f32>(1.0), time, seed);\n            return {p}discards({p}MatGeom(vec4<f32>(0.0), s.object_n, wn, wn, s.uv, world, vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.5, world, s.object_n));\n        }}\n"
         ));
     }
     let bodies: String = discarding.iter().map(|(_, t)| t.as_str()).collect();

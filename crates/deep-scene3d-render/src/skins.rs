@@ -5,16 +5,23 @@ use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::stamps::Stamps;
 
+pub mod bind;
 pub mod strands;
 
 const SOURCE: &str = include_str!("skins.wgsl");
 const WORKGROUP: u32 = 64;
 pub const PASS: &str = "preskin";
 pub const PALETTE_ROW_BYTES: u64 = 48;
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 9] = [
     "preskin_per_pass",
     "preskin_previous_palette",
     "preskin_tangent_xyz_only",
+    "vertex_steps_per_pass",
+    "normal_invalid_written",
+    "lid_unscaled_space",
+    "lid_object_space_after_skin",
+    "lid_normals_unturned",
+    "disc_posed_position",
 ];
 
 deep_gpu::paired! { params: "skins.wgsl", Params;
@@ -33,6 +40,12 @@ pub struct Planted {
     pub skin_roots: bool,
     pub previous_pose: bool,
     pub drawn_16: bool,
+    pub steps_per_pass: bool,
+    pub invalid_written: bool,
+    pub unscaled: bool,
+    pub after_skin: bool,
+    pub unturned: bool,
+    pub posed_bind: bool,
 }
 
 struct Skinner {
@@ -47,8 +60,11 @@ struct Skinner {
     bones: u64,
     bind: wgpu::BindGroup,
     vertices: u32,
-    held: Option<(Vec<[[f32; 4]; 3]>, Vec<(u32, f32)>)>,
+    held: Option<Held>,
+    steps: Option<bind::Steps>,
 }
+
+type Held = (Vec<[[f32; 4]; 3]>, Vec<(u32, f32)>, Option<bind::State>);
 
 const DELTA: usize = 9;
 
@@ -75,6 +91,14 @@ pub struct Row {
     pub vertices: u32,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct StepsRow {
+    pub pass: String,
+    pub item: String,
+    pub op: String,
+    pub vertices: u32,
+}
+
 #[derive(Default)]
 pub struct Skins {
     pipeline: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
@@ -87,6 +111,9 @@ pub struct Skins {
     pub gpu_ms: f64,
     pub grooms: strands::Grooms,
     pub stamps: [Option<Stamp>; 2],
+    pub steps_rows: Vec<StepsRow>,
+    pub raised: Vec<bind::Raised>,
+    pub refused: Vec<(String, String)>,
 }
 
 pub type Stamp = (wgpu::QuerySet, u32);
@@ -106,8 +133,15 @@ impl Skins {
         self.grooms.remove(shape);
     }
 
-    pub fn holds(&self, shape: &Shape) -> bool {
-        self.skinners.contains_key(shape)
+    pub fn holds(&self, s: &Solid) -> bool {
+        let key = bind::wanted(s).map_or(0, crate::op::key);
+        (self.skinners.get(&s.shape))
+            .is_some_and(|k| k.steps.as_ref().map_or(0, |st| st.key) == key)
+    }
+
+    pub(crate) fn bound(&self, shape: &Shape) -> Option<wgpu::Buffer> {
+        let steps = self.skinners.get(shape)?.steps.as_ref()?;
+        Some(steps.bound.clone())
     }
 
     pub fn add(&mut self, device: &Device, s: &Solid, v: &[f32], drawn: &wgpu::Buffer) {
@@ -198,6 +232,14 @@ impl Skins {
                 resource: b.as_entire_binding(),
             }),
         });
+        let steps = bind::wanted(s).and_then(|o| {
+            let stock = [
+                &params, &bind_pose, &joints, &weights, &palette, drawn, &deltas, &active,
+            ];
+            bind::Steps::new(device, (s, o, self.planted), stock, vertices as u32)
+                .map_err(|e| self.refused.push((o.id.clone(), e)))
+                .ok()
+        });
         self.skinners.insert(
             s.shape,
             Skinner {
@@ -213,12 +255,15 @@ impl Skins {
                 bind,
                 vertices: vertices as u32,
                 held: None,
+                steps,
             },
         );
     }
 
     pub fn preskin(&mut self, device: &Device, scene: &Scene) {
         self.rows.clear();
+        self.steps_rows.clear();
+        self.raised.clear();
         self.palette_bytes = 0;
         self.gpu_ms = 0.0;
         let given = self.stamps[0].take();
@@ -245,11 +290,12 @@ impl Skins {
                 .filter(|(_, w)| **w != 0.0)
                 .map(|(i, w)| (i as u32, *w as f32))
                 .collect();
-            let next = (uploaded, active);
+            let state = skinner.steps.as_ref().map(|st| st.state(s));
+            let next = (uploaded, active, state);
             if skinner.held.as_ref() == Some(&next) {
                 continue;
             }
-            let (uploaded, active) = next;
+            let (uploaded, active, state) = next;
             let bytes: &[u8] = bytemuck::cast_slice(&uploaded);
             let p = Params {
                 counts: [
@@ -282,8 +328,17 @@ impl Skins {
                 item: skinner.item.clone(),
                 vertices: skinner.vertices,
             });
-            skinning.push((skinner.bind.clone(), skinner.vertices));
-            skinner.held = Some((uploaded, active));
+            if let (Some(st), Some(state)) = (&mut skinner.steps, &state) {
+                st.upload(&device.queue, state, skinner.vertices);
+                self.steps_rows.push(StepsRow {
+                    pass: PASS.to_string(),
+                    item: skinner.item.clone(),
+                    op: st.op.clone(),
+                    vertices: skinner.vertices,
+                });
+            }
+            skinning.push((s.shape, skinner.vertices));
+            skinner.held = Some((uploaded, active, state));
         }
         if skinning.is_empty() {
             strands::empty_pass(device, PASS, &given);
@@ -315,14 +370,31 @@ impl Skins {
                         })
                     }),
                 });
-                pass.uses(pipeline);
-                for (bind, vertices) in skinning {
-                    pass.set_bind_group(0, &bind, &[]);
+                let (stock, stepped): (Vec<_>, Vec<_>) = (skinning.iter())
+                    .map(|(shape, vertices)| (&self.skinners[shape], *vertices))
+                    .partition(|(k, _)| k.steps.is_none());
+                if !stock.is_empty() {
+                    pass.uses(pipeline);
+                }
+                for (k, vertices) in stock {
+                    pass.set_bind_group(0, &k.bind, &[]);
                     pass.dispatch_workgroups(vertices.div_ceil(WORKGROUP).max(1), 1, 1);
+                }
+                for (k, vertices) in stepped {
+                    k.steps
+                        .as_ref()
+                        .expect("partitioned")
+                        .dispatch(&mut pass, vertices);
                 }
             }
             device.queue.submit([encoder.finish()]);
         });
+        for (shape, _) in &skinning {
+            let k = &self.skinners[shape];
+            if let Some(raised) = k.steps.as_ref().and_then(|st| st.raised(device, &k.item)) {
+                self.raised.push(raised);
+            }
+        }
         if let (Some(stamps), Some(ns)) = (stamps, period) {
             let spans = stamps.spans(&device.device, &device.queue, 1, PASS);
             if let Some(Some([begin, end])) = spans.as_ref().and_then(|s| s.first().copied()) {
@@ -339,8 +411,7 @@ impl crate::Renderer {
         s: &Solid,
         m: &deep_canvas_scene3d::geom::Mesh,
     ) {
-        if self.meshes.touch(&s.shape)
-            && (self.skins.holds(&s.shape) || self.skins.grooms.holds(&s.shape))
+        if self.meshes.touch(&s.shape) && (self.skins.holds(s) || self.skins.grooms.holds(&s.shape))
         {
             return;
         }
@@ -354,6 +425,7 @@ impl crate::Renderer {
         }
         let v = crate::mesh::vertices(m);
         let mesh = crate::mesh::Mesh::swaying(device, &v, &m.indices);
+        self.skins.planted = self.planted.skins;
         self.skins.add(device, s, &v, &mesh.vertices);
         let bytes = mesh.bytes();
         self.meshes.insert(s.shape, mesh, bytes);
@@ -378,6 +450,16 @@ impl crate::Renderer {
         }
 
         self.counts.skinning.clone_from(&self.skins.rows);
+        self.counts.vertex_steps.clone_from(&self.skins.steps_rows);
+        (self.counts.operators_refused).extend(self.skins.refused.drain(..));
+        for r in &self.skins.raised {
+            if r.clamped {
+                self.counts.offset_clamped.push((r.op.clone(), r.t));
+            }
+            if let Some(vertex) = r.vertex {
+                (self.counts.normal_invalid).push((r.op.clone(), r.item.clone(), vertex, r.t));
+            }
+        }
         (self.counts.skinning).extend(self.skins.grooms.rows.iter().cloned());
         self.counts.skinning_gpu_ms = self.skins.gpu_ms;
         self.counts.palette_bytes = self.skins.palette_bytes;
@@ -387,7 +469,8 @@ impl crate::Renderer {
         self.counts
             .skinning
             .extend(self.rays.refits.iter().cloned());
-        if !self.planted.skins.per_pass {
+        let skins = self.planted.skins;
+        if !skins.per_pass && !skins.steps_per_pass {
             return;
         }
         let mut passes = vec!["color".to_string()];
@@ -400,15 +483,28 @@ impl crate::Renderer {
                 passes.push(format!("local.{}.{offset}", self.locals.label(slot)));
             }
         }
-        let rows = std::mem::take(&mut self.counts.skinning);
-        self.counts.skinning = (rows.iter())
-            .flat_map(|r| {
-                passes.iter().map(|pass| Row {
-                    pass: pass.clone(),
-                    ..r.clone()
+        if skins.per_pass {
+            let rows = std::mem::take(&mut self.counts.skinning);
+            self.counts.skinning = (rows.iter())
+                .flat_map(|r| {
+                    passes.iter().map(|pass| Row {
+                        pass: pass.clone(),
+                        ..r.clone()
+                    })
                 })
-            })
-            .collect();
+                .collect();
+        }
+        if skins.steps_per_pass {
+            let rows = std::mem::take(&mut self.counts.vertex_steps);
+            self.counts.vertex_steps = (rows.iter())
+                .flat_map(|r| {
+                    passes.iter().map(|pass| StepsRow {
+                        pass: pass.clone(),
+                        ..r.clone()
+                    })
+                })
+                .collect();
+        }
     }
 
     pub fn stamp_compute(&mut self, stamps: [Option<Stamp>; 2]) {

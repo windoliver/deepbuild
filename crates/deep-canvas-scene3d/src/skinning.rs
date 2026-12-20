@@ -17,6 +17,8 @@ pub struct SolidSkin {
     pub palette: Arc<Vec<[[f64; 4]; 3]>>,
     pub weights: Arc<Vec<f64>>,
     pub bounds: [deep_canvas::camera::Vec3; 2],
+    pub bones: Arc<Vec<M34>>,
+    pub reach: f64,
 }
 
 impl PartialEq for SolidSkin {
@@ -28,6 +30,8 @@ impl PartialEq for SolidSkin {
             && self.palette == o.palette
             && self.weights == o.weights
             && self.bounds == o.bounds
+            && self.bones == o.bones
+            && self.reach == o.reach
     }
 }
 
@@ -37,6 +41,7 @@ impl SolidSkin {
     }
 }
 
+pub mod bind;
 pub mod bone_channels;
 pub mod borrowed;
 pub mod faces;
@@ -213,6 +218,7 @@ pub struct Posed {
     pub held: Vec<(String, M34)>,
     pub at: Option<[f64; 3]>,
     pub clips: Vec<Value>,
+    pub reach: f64,
 }
 
 impl PartialEq for Posed {
@@ -325,6 +331,7 @@ pub fn posed(
         held,
         at: moved.map(|m| m.at),
         clips,
+        reach: 0.0,
     }))
 }
 
@@ -465,15 +472,23 @@ impl Posed {
     pub fn bounds(&self) -> Option<[[f64; 3]; 2]> {
         let weights = self.weight_lists();
         self.skeleton
-            .bounds((&self.worlds, &weights), &self.model, None)
+            .bounds((&self.worlds, &weights), &self.model, (None, self.reach))
     }
 
-    pub fn solid_skin(&self, k: usize, primitive: usize) -> Arc<SolidSkin> {
+    pub fn solid_skin(
+        &self,
+        (k, primitive): (usize, usize),
+        (bones, reach): (Vec<M34>, f64),
+    ) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
         let weights = self.weight_lists();
         let bounds = self
             .skeleton
-            .bounds((&self.worlds, &weights), &skinned::IDENTITY, Some(skin))
+            .bounds(
+                (&self.worlds, &weights),
+                &skinned::IDENTITY,
+                (Some(skin), reach),
+            )
             .unwrap_or([[0.0; 3]; 2]);
         Arc::new(SolidSkin {
             item: self.item.clone(),
@@ -483,6 +498,8 @@ impl Posed {
             palette: self.palettes[k].clone(),
             weights: self.weights[k].clone(),
             bounds,
+            bones: Arc::new(bones),
+            reach,
         })
     }
 

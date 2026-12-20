@@ -213,6 +213,11 @@ pub enum From {
         domain: String,
         lanes: u8,
     },
+    Bind(String),
+    Bone {
+        of: String,
+        what: String,
+    },
     /// A light response's input, which the core's light loop hands it (#485): `n`, `l`,
     /// `radiance` and the rest.
     Port,
@@ -230,6 +235,16 @@ pub struct Input {
     pub from: From,
     pub range: Option<[f64; 2]>,
     pub default: Option<Value>,
+}
+
+impl Input {
+    pub fn bind_read(&self) -> bool {
+        match self.from {
+            From::Bind(_) | From::Bone { .. } => true,
+            From::Attribute { .. } => !matches!(self.ty, Ty::Storage(..)),
+            _ => false,
+        }
+    }
 }
 
 /// An argument: a step's output (`step` or `step.port`), an input or accumulator by name, or a
@@ -485,6 +500,7 @@ pub struct Operator {
     /// none, leaves the core's own shading.
     pub responses: BTreeMap<String, Operator>,
     pub offset_max: Option<f64>,
+    pub bind_space: bool,
 }
 
 /// The fields an operator may carry; anything else is refused, and a field that carries code is
@@ -516,6 +532,7 @@ const FIELDS: &[&str] = &[
     "light",
     "ambient",
     "offset_max",
+    "vertex_space",
 ];
 /// Fields that hold a program's text in other engines' formats.
 const CODE_FIELDS: &[&str] = &[
@@ -566,6 +583,9 @@ pub const STATUS_ROLES: &[&str] = &[
 /// The texture input a `backdrop@1` step reads (#431): the copy of the opaque scene that
 /// transmission samples, the core's target `backdrop`.
 pub const VERTEX_OFFSET: &str = "vertex_offset";
+pub const VERTEX_NORMAL: &str = "vertex_normal";
+pub const BIND_READS: [&str; 2] = ["position", "normal"];
+pub const BONE_READS: [&str; 2] = ["rest_relative", "palette"];
 
 fn refs(s: &Step, out: &mut Vec<String>) {
     let mut args: Vec<&Arg> = s.args.values().collect();
@@ -946,6 +966,23 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
                     item: c.get("item").and_then(Value::as_str).unwrap_or("").into(),
                     name: c.get("name").and_then(Value::as_str).unwrap_or("").into(),
                 }
+            } else if let Some(b) = f.get("bind").and_then(Value::as_str) {
+                if !BIND_READS.contains(&b) {
+                    bad(issues, "a bind input reads position or normal");
+                    return None;
+                }
+                From::Bind(b.into())
+            } else if let Some(b) = f.get("bone") {
+                let field = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                let (of, what) = (field("of"), field("what"));
+                if !of.contains('#') || !BONE_READS.contains(&what.as_str()) {
+                    bad(
+                        issues,
+                        "a bone input is {of: <item>#<bone>, what: rest_relative | palette}",
+                    );
+                    return None;
+                }
+                From::Bone { of, what }
             } else if let Some(a) = f.get("attribute") {
                 From::Attribute {
                     name: a.get("name").and_then(Value::as_str).unwrap_or("").into(),
@@ -989,6 +1026,12 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
                     return None;
                 }
             }
+        }
+        (From::Bind(_), None | Some(Ty::V(Sc::F32, 3)), _) => Ty::V(Sc::F32, 3),
+        (From::Bone { .. }, None | Some(Ty::Mat(4)), _) => Ty::Mat(4),
+        (From::Bind(_) | From::Bone { .. }, Some(_), _) => {
+            bad(issues, "a bind input is a vec3 and a bone input a mat4x4");
+            return None;
         }
         (_, Some(t), _) => t,
         (From::Time | From::Phase(_), None, _) => Ty::F32,

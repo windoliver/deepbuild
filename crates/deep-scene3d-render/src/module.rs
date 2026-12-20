@@ -121,6 +121,8 @@ pub struct Counts {
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
     pub offset_clamped: Vec<(String, f64)>,
+    pub normal_invalid: Vec<(String, String, u32, f64)>,
+    pub vertex_steps: Vec<crate::skins::StepsRow>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     pub key_shadow_draws: u32,

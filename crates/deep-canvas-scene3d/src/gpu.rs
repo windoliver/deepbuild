@@ -66,7 +66,7 @@ pub fn output_type(name: &str) -> Option<&'static str> {
         .or_else(|| MOVED_AND_FILTERED.contains(&name).then_some("vec3<f32>"))
 }
 
-pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "filter"];
+pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "vertex_normal", "filter"];
 
 /// The part's own values a light response reads beside the light's (#485: "the operator's own
 /// outputs"): each as the part's operator left it, or its material's where it wrote none.
@@ -293,7 +293,13 @@ pub fn register(r: &mut Registrar) {
         );
     }
     // #485: the light loop's responses, each the radiance it reads, and the vertex offset.
-    for name in ["light", "ambient", "vertex_offset", "filter"] {
+    for name in [
+        "light",
+        "ambient",
+        "vertex_offset",
+        "vertex_normal",
+        "filter",
+    ] {
         r.entry(
             "gpu.output@1",
             &format!("material.{name}"),
