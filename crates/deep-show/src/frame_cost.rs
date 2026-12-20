@@ -1,7 +1,12 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use deep_canvas_marks::scene::{self, Palette, Type};
+use deep_canvas_motion::eval;
+use deep_canvas_motion::program::Program;
 use deep_gpu::others;
+use deep_gpu::spans::Spans;
+use deep_groups_render::frame2::Frames2;
 use serde_json::{json, Map, Value};
 use sha2::Digest;
 
@@ -13,6 +18,7 @@ use crate::kit::lease::{GpuLease, Mode};
 
 const WINDOW: u64 = 120;
 const PAGE_BYTES: usize = 3_000;
+const BOARD_PASS: &str = "marks2d.frame";
 
 pub fn request(c: &Map<String, Value>) -> Option<Value> {
     let of = match c.get("of")? {
@@ -69,6 +75,18 @@ struct Window {
     cpu: Vec<f64>,
     gpu: Vec<f64>,
     spans: Vec<Value>,
+}
+
+struct Board {
+    program: Program,
+    spans: Spans,
+    look: (Palette, Type),
+    doc: Map<String, Value>,
+}
+
+enum Posed {
+    Scene(crate::scene3d::Frame3d),
+    Board(Map<String, Value>),
 }
 
 impl Hub<'_> {
@@ -212,9 +230,12 @@ impl Hub<'_> {
         }
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
-        let posed = crate::film::posed(doc, t).unwrap_or_else(|| doc.clone());
-        self.evaluate3d(&posed, t, size)
-            .map_err(|u| format!("the frame at {t} wasn't evaluated: {} {}", u.code, u.path))?;
+        let board = match deep_canvas_scene3d::scene::has_3d(doc) {
+            true => None,
+            false => Some(self.board(doc)?),
+        };
+        let first = self.posed(doc, board.as_ref(), t, size, &mut BTreeMap::new())?;
+        self.gpu_passes(first, board.as_ref(), t, size)?;
         let mut w = Window::default();
         let window_began = Instant::now();
         for k in 0..window as i64 {
@@ -225,14 +246,7 @@ impl Hub<'_> {
             if let Some((piece, world, _)) = &mut logic {
                 stepped(piece, world, at, &mut cpu, &mut w.fuel, &mut steps)?;
             }
-            let began = Instant::now();
-            let posed = crate::film::posed(doc, at).unwrap_or_else(|| doc.clone());
-            cpu.insert(("module", "motion".into()), ms_since(began));
-            let began = Instant::now();
-            let frame = self.evaluate3d(&posed, at, size).map_err(|u| {
-                format!("the frame at {at} wasn't evaluated: {} {}", u.code, u.path)
-            })?;
-            cpu.insert(("module", "scene3d".into()), ms_since(began));
+            let posed = self.posed(doc, board.as_ref(), at, size, &mut cpu)?;
             let cpu_ms = ms_since(frame_began);
             w.cpu.push(cpu_ms);
             let ts = frame_began.duration_since(window_began).as_secs_f64() * 1e6;
@@ -246,11 +260,7 @@ impl Hub<'_> {
             for (row, ms) in cpu {
                 w.cpu_rows.entry(row).or_default().push(ms);
             }
-            let gpu = self.gpu3().ok_or("no GPU to draw the frame on")?;
-            let ms = gpu
-                .timed_passes(&frame)
-                .filter(|ms| !ms.is_empty())
-                .ok_or("the GPU gave no pass timings")?;
+            let ms = self.gpu_passes(posed, board.as_ref(), at, size)?;
             w.gpu.push(ms.values().sum());
             let mut pass_at = ts + cpu_ms * 1e3;
             for (pass, v) in &ms {
@@ -262,6 +272,90 @@ impl Hub<'_> {
             }
         }
         Ok(w)
+    }
+
+    fn board(&mut self, doc: &Value) -> Result<Board, String> {
+        let map = doc.as_object().cloned().unwrap_or_default();
+        let program = Program::compile(&map)
+            .map_err(|r| format!("the board's motion didn't compile: {} {}", r.code, r.path))?;
+        let device = self
+            .gpu3()
+            .ok_or("no GPU to draw the frame on")?
+            .device()
+            .clone();
+        Ok(Board {
+            program,
+            spans: Spans::new(&device),
+            look: (self.look.light.clone(), self.look.light_type.clone()),
+            doc: map,
+        })
+    }
+
+    fn posed(
+        &mut self,
+        doc: &Value,
+        board: Option<&Board>,
+        at: i64,
+        size: [u16; 2],
+        cpu: &mut BTreeMap<(&'static str, String), f64>,
+    ) -> Result<Posed, String> {
+        let began = Instant::now();
+        if let Some(b) = board {
+            let mut state = b.program.state();
+            b.program.evaluate(at, eval::Validity::Full, &mut state);
+            let items = eval::items(&b.doc, &b.program, &state);
+            cpu.insert(("module", "motion".into()), ms_since(began));
+            let began = Instant::now();
+            let record = scene::Record {
+                pinned: at,
+                ..Default::default()
+            };
+            let look = (&b.look.0, &b.look.1);
+            scene::frame_planted(&b.doc, &items, look, &record, 1.0, scene::Planted::None)
+                .map_err(|r| format!("the frame at {at} wasn't laid out: {} {}", r.code, r.path))?;
+            cpu.insert(("module", "marks2d".into()), ms_since(began));
+            return Ok(Posed::Board(items));
+        }
+        let posed = crate::film::posed(doc, at).unwrap_or_else(|| doc.clone());
+        cpu.insert(("module", "motion".into()), ms_since(began));
+        let began = Instant::now();
+        let frame = self
+            .evaluate3d(&posed, at, size)
+            .map_err(|u| format!("the frame at {at} wasn't evaluated: {} {}", u.code, u.path))?;
+        cpu.insert(("module", "scene3d".into()), ms_since(began));
+        Ok(Posed::Scene(frame))
+    }
+
+    fn gpu_passes(
+        &mut self,
+        posed: Posed,
+        board: Option<&Board>,
+        at: i64,
+        size: [u16; 2],
+    ) -> Result<BTreeMap<String, f64>, String> {
+        let gpu = self.gpu3().ok_or("no GPU to draw the frame on")?;
+        let ms = match (posed, board) {
+            (Posed::Scene(frame), _) => gpu.timed_passes(&frame),
+            (Posed::Board(items), Some(b)) => {
+                let device = gpu.device().clone();
+                let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
+                let armed = b.spans.arm();
+                let look = (&b.look.0, &b.look.1);
+                let drawn =
+                    frames2.rgba(&device, &b.doc, items, look, None, at, size.map(u32::from));
+                drop(armed);
+                drawn.map_err(|(code, path)| {
+                    format!("the frame at {at} wasn't drawn: {code} {path}")
+                })?;
+                b.spans
+                    .covered_ms()
+                    .filter(|ms| *ms > 0.0)
+                    .map(|ms| BTreeMap::from([(BOARD_PASS.to_string(), ms)]))
+            }
+            (Posed::Board(_), None) => None,
+        };
+        ms.filter(|ms| !ms.is_empty())
+            .ok_or_else(|| "the GPU gave no pass timings".into())
     }
 
     fn pass_estimate(&mut self, doc: &Value) -> deep_canvas::cost::Estimate {

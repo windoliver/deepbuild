@@ -253,6 +253,7 @@ impl Frames2 {
         self.groups
             .finish(d, &mut encoder, &done, &view, FORMAT, false);
         device.queue.submit([encoder.finish()]);
+        deep_gpu::spans::done_with(&view);
         Ok(crate::read::read_bytes(device, &target))
     }
 }
