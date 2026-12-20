@@ -113,6 +113,7 @@ pub(super) struct NodeOut {
     pub children: Vec<usize>,
     pub skin: Option<usize>,
     pub attrs: Vec<(String, usize, Vec<f64>)>,
+    pub source: Option<usize>,
 }
 
 pub(super) struct SkinOut {
@@ -143,6 +144,7 @@ pub(super) struct MatOut {
 pub(super) struct Channel {
     pub node: usize,
     pub worlds: Vec<Rows>,
+    pub paths: [bool; 3],
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +155,7 @@ pub(super) struct ClipAsk {
     pub num: u64,
     pub den: u64,
     pub looping: bool,
+    pub joints: Option<String>,
 }
 
 impl ClipAsk {
@@ -180,6 +183,9 @@ pub(super) struct ClipOut {
     pub times: Vec<f64>,
     pub channels: Vec<Channel>,
     pub grid: Vec<f64>,
+    pub truth: Vec<(usize, Vec<Rows>)>,
+    pub delivered: Vec<super::joints::Delivered>,
+    pub baked: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -516,6 +522,7 @@ impl Plan {
             children: Vec::new(),
             skin: None,
             attrs: Vec::new(),
+            source: None,
         });
         self.nodes.last_mut().expect("pushed")
     }
@@ -783,7 +790,11 @@ fn asset_material(json: &Value, item: &str, warnings: &mut Vec<Value>) -> Value 
     out
 }
 
-fn typed_of(file: &decoded::File, accessor: usize, position: bool) -> Result<Typed, String> {
+pub(super) fn typed_of(
+    file: &decoded::File,
+    accessor: usize,
+    position: bool,
+) -> Result<Typed, String> {
     let a = file.accessor(accessor).map_err(|e| e.to_string())?;
     let json = file.doc.pointer(&format!("/accessors/{accessor}"));
     let component = json
@@ -1148,6 +1159,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         (inp.read)(&sha).ok_or_else(|| format!("items/{item}/params/sha256: asset_missing"))?;
     let file = decoded::open(&bytes).map_err(|e| e.to_string())?;
     let ids = deep_canvas_scene3d::gltf::import_ids(&file.doc).map_err(|e| e.to_string())?;
+    let named = super::joints::node_ids(&file.doc, &ids);
     let nodes = file
         .doc
         .get("nodes")
@@ -1306,6 +1318,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         let n = plan.node(&name, item, &kind, world);
         n.mesh = Some(mesh);
         n.prims = out;
+        n.source = Some(index);
         keep_extras(n, node_json);
         written.insert(index, plan.nodes.len() - 1);
     }
@@ -1317,7 +1330,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
             }
             let name = format!(
                 "{item}#{}",
-                ids.get(*i).cloned().unwrap_or_else(|| i.to_string())
+                named.get(*i).cloned().unwrap_or_else(|| i.to_string())
             );
             let under = parent
                 .and_then(|p| written.get(&p).copied())
@@ -1336,6 +1349,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
                 }
             };
             let index = plan.nodes.len() - 1;
+            plan.nodes[index].source = Some(*i);
             keep_extras(&mut plan.nodes[index], &nodes[*i]);
             if let Some(p) = under {
                 plan.nodes[p].children.push(index);
