@@ -451,7 +451,9 @@ impl crate::Renderer {
 
         self.counts.skinning.clone_from(&self.skins.rows);
         self.counts.vertex_steps.clone_from(&self.skins.steps_rows);
-        (self.counts.operators_refused).extend(self.skins.refused.drain(..));
+        self.counts
+            .operators_refused
+            .append(&mut self.skins.refused);
         for r in &self.skins.raised {
             if r.clamped {
                 self.counts.offset_clamped.push((r.op.clone(), r.t));
