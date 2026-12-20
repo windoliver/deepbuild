@@ -424,7 +424,7 @@ pub fn plays_of(
         if let Some(phase) = p.phase {
             let flicks = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
             let own = program.timeline(program.position(t).0) as f64 / flicks / span;
-            let own_clock = p.mix && crate::gltf::planted("blend2_own_phases");
+            let own_clock = p.mix && crate::gltf::planted(BLEND2_OWN_PHASES);
             let phase = match own_clock || crate::gltf::planted(T_BASED_LOCAL_TIME) {
                 true => own,
                 false => phase,
@@ -448,6 +448,10 @@ pub fn plays_of(
 }
 
 pub const T_BASED_LOCAL_TIME: &str = "t_based_local_time";
+
+pub const BLEND2_OWN_PHASES: &str = "blend2_own_phases";
+
+pub const CONTACTS_PLANTED: [&str; 2] = [T_BASED_LOCAL_TIME, BLEND2_OWN_PHASES];
 
 fn weighting() -> deep_canvas_motion::blend2::Weighting {
     use deep_canvas_motion::blend2::Weighting;

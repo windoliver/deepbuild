@@ -126,8 +126,9 @@ pub fn contacts_report(lowered: &Value, input: &Value) -> Report {
             return out;
         }
     };
-    if input.get("planted").and_then(Value::as_str) == Some(skinning::T_BASED_LOCAL_TIME) {
-        deep_canvas_scene3d::gltf::plant(skinning::T_BASED_LOCAL_TIME);
+    let planted = input.get("planted").and_then(Value::as_str);
+    if let Some(p) = planted.filter(|p| skinning::CONTACTS_PLANTED.contains(p)) {
+        deep_canvas_scene3d::gltf::plant(p);
     }
     let rule = tracks::Rule::of(input, lowered);
     let read = read(input);

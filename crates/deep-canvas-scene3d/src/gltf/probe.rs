@@ -60,7 +60,7 @@ pub const PLANTED: [&str; 47] = [
     "mirror_writes_second_clip",
     "blend2_inverse_distance",
     "blend2_extrapolates",
-    "blend2_own_phases",
+    crate::skinning::BLEND2_OWN_PHASES,
 ];
 
 // fixed: the one planted program a run names, set once at its start
