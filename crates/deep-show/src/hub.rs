@@ -1671,9 +1671,7 @@ impl<'a> Hub<'a> {
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
-                let kept = crate::verdict::notices_less_drawn(&doc, &result.notices);
-                notices = self.with_script(&doc, self.notices_reply(&show.doc, &kept));
-                skipped = crate::verdict::unknown_items(&kept);
+                (notices, skipped) = self.drawn_notices(&doc, &show.doc, &result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);
