@@ -518,6 +518,7 @@ fn stored_entry<'a>(zip: &'a [u8], name: &str) -> Option<&'a [u8]> {
 }
 
 fn attribute(tag: &str, key: &str) -> Option<f64> {
+    let tag = format!(" {tag}");
     let from = tag.find(&format!(" {key}=\""))? + key.len() + 3;
     tag[from..from + tag[from..].find('"')?].parse().ok()
 }

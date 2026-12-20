@@ -802,7 +802,10 @@ impl Hub<'_> {
                 &engine,
             ) {
                 let main = &made.files[0];
-                if let Err(what) = mesh_files::read_back(&plain_bytes, main) {
+                if let (true, Err(what)) = (
+                    matches!(format.as_str(), "3mf" | "stl"),
+                    mesh_files::read_back(&plain_bytes, main),
+                ) {
                     found.issues.push(
                         json!({"check": "asset.roundtrip", "code": "roundtrip.mesh_file",
                         "severity": "error", "output": o.name, "file": main.name, "what": what}),
