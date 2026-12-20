@@ -607,9 +607,10 @@ class SqliteRecord implements RecordStore {
       this.byId.set(key, run);
       try {
         const appended = await run;
-        // An archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
-        if (input.kind === 'transcript.archived' && typeof (input.data as { evidence?: unknown } | undefined)?.evidence === 'string') {
-          const sha = (input.data as { evidence: string }).evidence;
+        // A running session's archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
+        const copy = input.data as { evidence?: unknown; source?: { ended?: unknown } } | undefined;
+        if (input.kind === 'transcript.archived' && typeof copy?.evidence === 'string' && copy.source?.ended !== true) {
+          const sha = copy.evidence;
           // A multi-part copy is read on demand. Eagerly parsing every preceding part on each append defeats the
           // incremental archive and can exceed V8's string limit before the session's event has even returned.
           if (!(await this.options.evidence?.get(sha))?.parts) await placingTranscript(this.options.evidence, this.placing, sha);
