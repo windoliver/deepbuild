@@ -5,6 +5,7 @@ use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::doc::{number_fields, resolved, World};
 use deep_canvas_physics::reading::yaw;
 use deep_logic::driver::{Course, Worlds};
+use deep_logic::pilot::Path;
 use deep_logic::world::Given;
 use deep_physics_rapier::Rapier;
 use serde_json::{json, Value};
@@ -50,20 +51,7 @@ pub fn course(
         return Ok(None);
     };
     let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
-    let line = driver
-        .get("line")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let item = document.pointer(&format!("/items/{line}"));
-    let kind = item.and_then(|i| i.get("kind")).and_then(Value::as_str);
-    if kind != Some("curve@1") {
-        return Err(refused(format!(
-            "the driver bot's line {line} is {}, not a curve@1",
-            kind.map_or("no item of the document".to_string(), |k| format!("a {k}"))
-        )));
-    }
-    let sampled = deep_canvas_scene3d::curve::sample(&item.expect("a curve")["params"])
-        .map_err(|why| refused(format!("the driver bot's line {line}: {why}")))?;
+    let sampled = line_of(document, "driver", driver)?;
     let (_, w) = world_of(document, body)?;
     let world = checked(w)?;
     let vehicle = world
@@ -83,6 +71,38 @@ pub fn course(
         wheelbase: vehicle.wheelbase(),
         grip,
         g,
+    }))
+}
+
+fn line_of(
+    document: &Value,
+    kind_of_bot: &str,
+    params: &Value,
+) -> Result<deep_canvas_scene3d::curve::Sampled, Value> {
+    let line = params
+        .get("line")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let item = document.pointer(&format!("/items/{line}"));
+    let kind = item.and_then(|i| i.get("kind")).and_then(Value::as_str);
+    if kind != Some("curve@1") {
+        return Err(refused(format!(
+            "the {kind_of_bot} bot's line {line} is {}, not a curve@1",
+            kind.map_or("no item of the document".to_string(), |k| format!("a {k}"))
+        )));
+    }
+    deep_canvas_scene3d::curve::sample(&item.expect("a curve")["params"])
+        .map_err(|why| refused(format!("the {kind_of_bot} bot's line {line}: {why}")))
+}
+
+pub fn path(document: &Value, bot: Option<&Value>) -> Result<Option<Path>, Value> {
+    let Some(pilot) = bot.and_then(|b| b.get("pilot")) else {
+        return Ok(None);
+    };
+    let sampled = line_of(document, "pilot", pilot)?;
+    Ok(Some(Path {
+        points: sampled.points,
+        closed: sampled.closed,
     }))
 }
 

@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 use crate::builders::{self, outline, prism, Ctx, Fault};
 use crate::geom::{area2, Mesh, V2, V3};
 
+mod pdf;
 pub mod plan;
 pub mod rules;
 mod sheet;
