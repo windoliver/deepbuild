@@ -1,14 +1,15 @@
 import { Refused, signedArea } from './rings.mjs';
 
-const wraps = (ring) => ring.some((p, i) => i > 0 && Math.abs(p[0] - ring[i - 1][0]) > 180);
+const wraps = (ring) => ring.some((p, i) => i > 0 && Math.abs(p[0] - ring[i - 1][0]) > 180 && Math.abs(p[0] - ring[i - 1][0]) < 360);
 
 function unwrapped(ring) {
-  const out = [[ring[0][0], ring[0][1]]];
+  const out = [[ring[0][0], ring[0][1], ring[0][0]]];
+  let turn = 0;
   for (let i = 1; i < ring.length; i++) {
-    let d = ring[i][0] - ring[i - 1][0];
-    if (d > 180) d -= 360;
-    else if (d < -180) d += 360;
-    out.push([out[i - 1][0] + d, ring[i][1]]);
+    const d = ring[i][0] - ring[i - 1][0];
+    if (d > 180) turn--;
+    else if (d < -180) turn++;
+    out.push([ring[i][0] + 360 * turn, ring[i][1], ring[i][0]]);
   }
   return out;
 }
@@ -108,13 +109,14 @@ export function splitAtAntimeridian(rings, name, counts) {
   const polygon = [flat[0], ...flat.slice(1).map((h) => {
     const [a, b] = spanOf(h);
     const shift = 360 * Math.round((mid - (a + b) / 2) / 360);
-    return h.map(([x, y]) => [x + shift, y]);
+    return h.map(([x, y, given]) => [x + shift, y, given]);
   })];
   let pieces = [polygon];
   for (let c = 180 + 360 * Math.ceil((lo - 180) / 360); c < hi; c += 360) if (c > lo) pieces = pieces.flatMap((p) => cut(p, c));
   return pieces.map((p) => {
     const [a, b] = spanOf(p[0]);
     const shift = -360 * Math.floor(((a + b) / 2 + 180) / 360);
-    return p.map((ring) => [...ring.map(([x, y]) => [x + shift, y]), [ring[0][0] + shift, ring[0][1]]]);
+    const held = ([x, y, given]) => [given !== undefined && Math.abs(given - (x + shift)) < 1e-9 ? given : x + shift, y];
+    return p.map((ring) => [...ring.map(held), held(ring[0])]);
   });
 }

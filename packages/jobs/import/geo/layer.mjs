@@ -128,9 +128,12 @@ function polygonsOf(f, vertices, counts) {
     const first = k;
     rings.forEach((raw) => heldRing(f, k++, raw));
     const pieces = splitAtAntimeridian(rings, (j) => `${named(f)}: ring ${first + j}`, counts);
-    return pieces.map((piece) => piece.map((raw, j) => ringOf(f, first + j, raw, vertices, j > 0, counts)));
+    const whole = pieces.length === 1 && pieces[0] === rings;
+    return pieces.map((piece, n) => piece.map((raw, j) => ringOf(f, whole ? first + j : `${first}, piece ${n + 1} ring ${j}`, raw, vertices, j > 0, counts)));
   });
 }
+
+const onePoint = (a, b) => a[1] === b[1] && (a[0] === b[0] || Math.abs(a[1]) === 90 || (Math.abs(a[0]) === 180 && a[0] === -b[0]));
 
 function linesOf(f) {
   const parts = f.type === 'LineString' ? [f.coordinates] : f.coordinates;
@@ -139,7 +142,7 @@ function linesOf(f) {
     if (!Array.isArray(raw)) throw new Refused('geo.line', `${named(f)}: line ${k} is no list of positions`);
     raw.forEach((p, i) => heldPosition(f, `line ${k}`, i, p));
     if (raw.length < 2) throw new Refused('geo.line_short', `${named(f)}: line ${k} has ${raw.length} position${raw.length === 1 ? '' : 's'}, fewer than two`);
-    const i = raw.findIndex((p, j) => j > 0 && p[0] === raw[j - 1][0] && p[1] === raw[j - 1][1]);
+    const i = raw.findIndex((p, j) => j > 0 && onePoint(p, raw[j - 1]));
     if (i > 0) throw new Refused('geo.line_zero_segment', `${named(f)}: line ${k}'s segment from position ${i - 1} to ${i} has no length, both at ${shown(raw[i].slice(0, 2))}`);
     return raw;
   });
@@ -264,6 +267,7 @@ function linesIn(lineFeatures, periods, vertices, order) {
     const p = periods[x.period];
     e.rows.push({ period: x.period, from: p.from, to: p.to, f: x.f });
   }
+  for (const list of byKey.values()) for (const e of list) e.rows.sort((a, b) => a.from - b.from);
   return [...byKey.keys()].sort(order).flatMap((k) => byKey.get(k).sort((a, b) => a.rows[0].from - b.rows[0].from));
 }
 

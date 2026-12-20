@@ -131,3 +131,47 @@ it('a split region reads back as two polygons whose rings close on the asset\'s 
   const rings = out.regions[0]!.polygons.map((p) => ringPoints(out.arcs, p[0]!));
   expect(rings.map((r) => [Math.min(...r.map((q) => q[0])), Math.max(...r.map((q) => q[0]))]).sort((a, b) => a[0]! - b[0]!)).toEqual([[-180, -179], [179, 180]]);
 });
+
+describe('geo import regressions', () => {
+  const layerOf = (features: { type: string; coordinates: unknown; key: string }[], periods = [[2000, 2010]]) => buildLayer({
+    periods: periods.map(([from, to]) => ({ from: from!, to: to!, features: features.map((f, index) => ({ index, file: 'file 1', type: f.type, coordinates: f.coordinates, properties: { key: f.key } })) })),
+    key: 'key', snap: 1e-7, groupBy: [],
+  });
+
+  it('rings whose only long edges run along ±180° or a pole import as #899 imported them, unsplit', () => {
+    const antarctica: P[] = [[-180, -90], [-180, -84], [-90, -75], [0, -70], [90, -72], [180, -84], [180, -90], [-180, -90]];
+    const world: P[] = [[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]];
+    const cap: P[] = [[-180, 66], [180, 66], [180, 90], [-180, 90], [-180, 66]];
+    for (const ring of [antarctica, world, cap]) {
+      expect(splitAtAntimeridian([ring], named, counts())).toEqual([[ring]]);
+      expect(layerOf([{ type: 'Polygon', coordinates: [ring], key: 'k' }]).entries[0]!.refs.length).toBe(1);
+    }
+  });
+
+  it('a split ring keeps every given vertex\'s exact f64 (200 cases, seed 1362)', () => {
+    const off = fc.double({ min: 0.01, max: 0.99, noNaN: true });
+    fc.assert(fc.property(off, off, off, (a, b, c) => {
+      const ring: P[] = [[179 + a, -1 - b], [-180 + c, -1], [-180 + c, 1 + a], [179 + a, 1]];
+      const given = new Set(ring.map((p) => p.join()));
+      const pieces = splitAtAntimeridian([closed(ring)], named, counts());
+      const kept = pieces.flat(2).filter((p) => Math.abs(p[0]) !== 180).map((p) => p.join());
+      for (const p of kept) expect(given.has(p)).toBe(true);
+    }), { seed: 1362, numRuns: 200 });
+  });
+
+  it('a line segment from 180° to −180° at one latitude, or along a pole, is refused as zero length, naming the feature', () => {
+    for (const coordinates of [[[170, 5], [180, 5], [-180, 5]], [[0, 80], [0, 90], [40, 90]]]) {
+      expect(() => layerOf([{ type: 'LineString', coordinates, key: 'Hop' }])).toThrow(/`Hop`.*has no length/);
+    }
+  });
+
+  it('a line\'s rows run in order of from, whatever order its files are given in', () => {
+    const layer = layerOf([{ type: 'LineString', coordinates: [[0, 0], [1, 1]], key: 'R' }], [[2010, 2020], [2000, 2010]]);
+    expect(layer.lines[0]!.rows.map((r) => r.from)).toEqual([2000, 2010]);
+  });
+
+  it('a self-crossing piece of a split ring is named by the ring it was cut from and its piece', () => {
+    const bow: P[] = [[170, -1], [-170, -1], [-170, 1], [170, 1], [175, -3], [170, -1]];
+    expect(() => layerOf([{ type: 'Polygon', coordinates: [bow], key: 'Bow' }])).toThrow(/`Bow`.*ring 0, piece \d ring 0 crosses itself/);
+  });
+});
