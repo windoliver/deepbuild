@@ -36,5 +36,5 @@ export async function boolean(params, base, withs) {
     parts: keep.map((k) => ({ name: k.name, triangles: mesh.triVerts.length / 3 === 0 ? 0 : Array.from({ length: mesh.numTri }, (_, t) => t).filter(k.faces).length })),
     volume: result.volume(), genus: result.genus(),
   };
-  return { mesh: glbOf(nodes, 'manifold-boolean@3.5.5'), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
+  return { mesh: glbOf(nodes, 'manifold-boolean@3.6.0'), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
 }

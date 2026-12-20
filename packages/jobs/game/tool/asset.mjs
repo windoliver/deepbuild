@@ -60,7 +60,7 @@ function plan(params, inputs, { given, plant }) {
     const uv0 = glb?.json.meshes?.some((m) => m.primitives.some((p) => p.attributes.TEXCOORD_0 !== undefined)) ? ['uv0'] : [];
     if (plant !== 'game-skips-remesh' && count > budget.triangles[0]) {
       baked = textured;
-      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: textured ? [] : uv0 }, [named('mesh', mesh)], 'mesh');
+      mesh = job('remesh', 'deep-remesh@1.1.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: textured ? [] : uv0 }, [named('mesh', mesh)], 'mesh');
       if (!given.lod0) uncut = undefined;
     }
     source = mesh;
@@ -68,7 +68,7 @@ function plan(params, inputs, { given, plant }) {
   }
   const area = surface?.length ? areaOf(triangles(readGlb(surface, 'the mesh'))) : 1;
   let lod0 = job('unwrap', 'xatlas@1.0.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
-  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
+  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.1.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
   if (!given.lod0) out.push(named('lod0', lod0));
   const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
   const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
@@ -183,7 +183,7 @@ function assemble(params, inputs, plant) {
   const translation = [0, grounded ? -lowest(points, 1) : 0, 0];
   const root = fromTrs(translation, rotation);
   const name = String(lod0.json.nodes[items[0].node].name ?? 'asset');
-  const out = { json: { asset: { version: '2.0', generator: 'asset-game@1.0.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: `${name}_LOD0`, rotation, translation, children: [] }] }, bin: Buffer.alloc(0) };
+  const out = { json: { asset: { version: '2.0', generator: 'asset-game@1.1.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: `${name}_LOD0`, rotation, translation, children: [] }] }, bin: Buffer.alloc(0) };
   const at0 = appended(out, lod0);
   const roots0 = lod0.json.scenes?.[lod0.json.scene ?? 0]?.nodes ?? [];
   out.json.nodes[0].children = roots0.map((i) => i + at0.nodes);

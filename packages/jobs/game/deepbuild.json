@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/game",
   "version": "1.0.0",
-  "digest": "d1:852f8127bcf4035c7ef7088fdea33e9571805419b31c2cb0806630226d78597a",
+  "digest": "d1:737d1d40c653d4053ef638cf172750eb866182b3db1cc81b99c8333826e4ebed",
   "checks": [
     "asset.game",
     "atlas.texels"
@@ -13,11 +13,11 @@
   "job_tools": [
     {
       "kind": "asset.game",
-      "tool": "asset-game@1.0.0"
+      "tool": "asset-game@1.1.0"
     },
     {
       "kind": "atlas",
-      "tool": "game-atlas@1.0.0"
+      "tool": "game-atlas@1.1.0"
     }
   ],
   "requires": {
