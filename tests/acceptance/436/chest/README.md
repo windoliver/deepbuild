@@ -64,10 +64,14 @@ does. The lane uses the free headless importer at `~/.deepbuild/import-oracle/im
 manifest names; the stub runner (`fixtures/stub-runner.mjs`) is stopped by the PID it logs. `lane.json` runs the folder
 alone. No network past the validator fetch, no model and no paid tool.
 
-## The base run
+## The base run: not run
 
-At `874ba19346` with only this folder added, every test fails and none passes; `BASE-FAILURE.txt` holds what the base
-printed.
+The run above, at `874ba19346` with only this folder added, waited 38 minutes for a test grant without getting one and
+was stopped by its PID so the job could report; it never started vitest and was not run without a grant, so there is no
+`BASE-FAILURE.txt`. The first run that gets a grant records it. Probed, not run: at the base, `deep-show run` answers
+`{call: deep_kinds, op: list, registry: profile.engine@1}` with `registries: []`. Every test's first step after the
+manifest is `profileRows`, so each of the nine should fail there, at `deep_kinds lists the registry profile.engine@1; it
+lists none`, before any export, import or lane run.
 
 ## Surfaces invented here
 
