@@ -179,16 +179,31 @@ pub(super) struct Applied {
     pub gltf: Gltf,
     pub warnings: Vec<Value>,
     pub flattened: Vec<String>,
+    pub lods: Map<String, Value>,
 }
 
-pub(super) fn apply(
-    base: &Gltf,
-    engine: &Engine,
-    physics: Option<&Physics>,
-    node_of: &BTreeMap<String, usize>,
-    material_on_collider: bool,
-) -> Applied {
+pub(super) struct Asks<'a> {
+    pub physics: Option<&'a Physics>,
+    pub node_of: &'a BTreeMap<String, usize>,
+    pub material_on_collider: bool,
+    pub lods: &'a BTreeMap<String, (usize, Vec<f64>)>,
+    pub looping: &'a [String],
+}
+
+pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
     let mut gltf = base.clone();
+    if engine.word("clips") == Some("loop_suffix") {
+        for a in gltf.json["animations"].as_array_mut().into_iter().flatten() {
+            let name = a["name"].as_str().unwrap_or_default().to_string();
+            if asks.looping.contains(&name) {
+                a["name"] = json!(format!("{name}-loop"));
+            }
+        }
+    }
+    let lods = match engine.word("lods") {
+        Some("lod0_only") => Map::new(),
+        _ => lod_objects(&mut gltf, asks.lods),
+    };
     let mut warnings = Vec::new();
     let refused = engine.refuses();
     let mut flattened = Vec::new();
@@ -207,14 +222,15 @@ pub(super) fn apply(
         unlist(&mut gltf.json, &ext);
         warnings.push(json!({"item": engine.name, "what": format!("{ext} left out of the {} file: its importer refuses it", engine.name)}));
     }
-    if let (Some(p), Some(_)) = (physics, engine.omi()) {
-        physics::write(&mut gltf.json, p, node_of, material_on_collider);
+    if let (Some(p), Some(_)) = (asks.physics, engine.omi()) {
+        physics::write(&mut gltf.json, p, asks.node_of, asks.material_on_collider);
         warnings.extend(p.unwritten.iter().cloned());
     }
     Applied {
         gltf,
         warnings,
         flattened,
+        lods,
     }
 }
 
@@ -272,18 +288,28 @@ fn parent_of(json: &Map<String, Value>, node: usize) -> Option<usize> {
     })
 }
 
-pub(super) fn lod_objects(g: &mut Gltf, levels: &[usize], skinned: bool) -> Vec<Value> {
-    let count = g.json.get("nodes").and_then(Value::as_array).map_or(0, Vec::len);
-    let mut rows = Vec::new();
-    for n in 0..count {
+pub(super) fn band_ratios(doc: &Value, item: &str) -> Vec<f64> {
+    let mut bands: Vec<(f64, f64)> = doc
+        .pointer(&format!("/items/{item}/lod/bands"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|b| b["show"] == "proxy")
+        .filter_map(|b| Some((b["below_px"].as_f64()?, b.pointer("/params/ratio")?.as_f64()?)))
+        .collect();
+    bands.sort_by(|a, b| b.0.total_cmp(&a.0));
+    bands.into_iter().map(|(_, r)| r).collect()
+}
+
+pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f64>)>) -> Map<String, Value> {
+    let mut rows = Map::new();
+    for (item, (n, ratios)) in wanted {
+        let n = *n;
         let node = g.json["nodes"][n].clone();
         let Some(mesh) = node["mesh"].as_u64().map(|m| m as usize) else {
             continue;
         };
-        if node.get("skin").is_some() && !skinned {
-            continue;
-        }
-        let name = node["name"].as_str().unwrap_or("mesh").to_string();
+        let name = node["name"].as_str().unwrap_or(item).to_string();
         let prims = g.json["meshes"][mesh]["primitives"].as_array().cloned().unwrap_or_default();
         let full: usize = prims
             .iter()
@@ -292,7 +318,7 @@ pub(super) fn lod_objects(g: &mut Gltf, levels: &[usize], skinned: bool) -> Vec<
             .sum();
         let mut counts = vec![full];
         let mut siblings = Vec::new();
-        for (k, target) in levels.iter().enumerate().skip(1) {
+        for (k, ratio) in ratios.iter().enumerate() {
             let at = g.json["meshes"].as_array().map_or(0, Vec::len);
             let mut out = g.json["meshes"][mesh].clone();
             let mut triangles = 0;
@@ -301,19 +327,19 @@ pub(super) fn lod_objects(g: &mut Gltf, levels: &[usize], skinned: bool) -> Vec<
                     continue;
                 };
                 let indices = indices_of(g, ia as usize);
-                let share = (*target * (indices.len() / 3)).div_ceil(full.max(1));
-                let fewer = simplified(&floats(g, pa as usize), &indices, share.max(1));
+                let target = ((indices.len() / 3) as f64 * ratio).round().max(1.0) as usize;
+                let fewer = simplified(&floats(g, pa as usize), &indices, target);
                 triangles += fewer.len() / 3;
                 out["primitives"][i]["indices"] = json!(push_indices(g, fewer, at));
             }
-            out["name"] = json!(format!("{name}_LOD{k}"));
+            out["name"] = json!(format!("{name}_LOD{}", k + 1));
             g.json["meshes"].as_array_mut().expect("meshes is an array").push(out);
             let mut sibling = node.clone();
             if let Some(o) = sibling.as_object_mut() {
                 o.remove("children");
                 o.remove("extensions");
             }
-            sibling["name"] = json!(format!("{name}_LOD{k}"));
+            sibling["name"] = json!(format!("{name}_LOD{}", k + 1));
             sibling["mesh"] = json!(at);
             siblings.push(sibling);
             counts.push(triangles);
@@ -332,7 +358,7 @@ pub(super) fn lod_objects(g: &mut Gltf, levels: &[usize], skinned: bool) -> Vec<
                 None => physics::scene_roots(&mut g.json).push(json!(at)),
             }
         }
-        rows.push(json!({"item": name, "triangles": counts}));
+        rows.insert(item.clone(), json!(counts));
     }
     rows
 }

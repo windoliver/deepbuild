@@ -385,6 +385,18 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
                 .push(json!({"name": clip.ask.name, "samplers": samplers, "channels": channels}));
         }
     }
+    for p in &plan.passed {
+        let (mut samplers, mut channels) = (Vec::new(), Vec::new());
+        for ch in &p.channels {
+            let input = b.floats(1, ch.input.clone(), true);
+            let output = b.floats(ch.width, ch.output.clone(), false);
+            samplers.push(json!({"input": input, "output": output, "interpolation": ch.interpolation}));
+            channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ch.node, "path": ch.path}}));
+        }
+        if !channels.is_empty() {
+            animations.push(json!({"name": p.name, "samplers": samplers, "channels": channels}));
+        }
+    }
     let mut json = Map::new();
     json.insert(
         "asset".into(),
@@ -415,7 +427,38 @@ pub(super) fn gltf(plan: &Plan, w: &Writing) -> (Gltf, Counts) {
         "scenes".into(),
         json!([{"nodes": (0..nodes.len()).filter(|i| !children.contains(i)).collect::<Vec<_>>()}]),
     );
+    let mut samplers: Vec<Value> = Vec::new();
+    let mut textures = Vec::new();
+    for t in &plan.textures {
+        let mut out = json!({"source": t["source"]});
+        if let Some(s) = t.get("sampler") {
+            let at = samplers.iter().position(|x| x == s).unwrap_or_else(|| {
+                samplers.push(s.clone());
+                samplers.len() - 1
+            });
+            out["sampler"] = json!(at);
+        }
+        textures.push(out);
+    }
+    let images: Vec<Value> = plan
+        .images
+        .iter()
+        .map(|(bytes, mime)| {
+            b.views.push(View {
+                bytes: bytes.clone(),
+                role: Role::Other,
+                stride: 0,
+                count: 0,
+                mesh: None,
+                accessor: usize::MAX,
+            });
+            json!({"bufferView": b.views.len() - 1, "mimeType": mime})
+        })
+        .collect();
     for (key, list) in [
+        ("images", images),
+        ("samplers", samplers),
+        ("textures", textures),
         ("nodes", nodes),
         ("meshes", meshes),
         ("skins", skins),

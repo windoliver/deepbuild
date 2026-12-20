@@ -1,5 +1,6 @@
 mod attrs;
 mod material;
+mod passed;
 mod physics;
 mod plan;
 mod profile;
@@ -51,9 +52,13 @@ struct Asked {
     clips: Vec<ClipAsk>,
     outputs: Vec<Output>,
     collision: Option<String>,
+    delivered: bool,
+    lods: bool,
+    passed: Vec<passed::Ask>,
 }
 
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 9] = [
+    "textures",
     "clips",
     "outputs",
     "keep",
@@ -86,6 +91,26 @@ fn asked(v: &Value) -> Result<Asked, Value> {
             return Err(refused("gltf.keep is {ids: extras}".into()));
         }
     }
+    let delivered = match o.get("textures").map(|t| t.get("mode").and_then(Value::as_str)) {
+        None => false,
+        Some(Some("as_delivered")) => true,
+        Some(other) => {
+            return Err(refused(format!(
+                "gltf.textures.mode {}: this export passes a generated asset's textures through as delivered (as_delivered); atlas, tile and palette come from the bake job",
+                other.unwrap_or("missing")
+            )))
+        }
+    };
+    let lods = match o.get("lods").map(|l| l.get("from").and_then(Value::as_str)) {
+        None => false,
+        Some(Some("lod_bands")) => true,
+        Some(other) => {
+            return Err(refused(format!(
+                "gltf.lods.from {}: this export writes each item's own level bands (lod_bands)",
+                other.unwrap_or("missing")
+            )))
+        }
+    };
     let collision = match o.get("collision") {
         None => None,
         Some(c) => Some(
@@ -96,12 +121,38 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         ),
     };
     let mut clips = Vec::new();
+    let mut passed = Vec::new();
     for (name, c) in o
         .get("clips")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
     {
+        if let Some(from) = c.get("from_asset") {
+            let word = |k: &str| from.get(k).and_then(Value::as_str).map(str::to_string);
+            let (Some(asset), Some(animation)) = (word("asset"), word("animation")) else {
+                return Err(refused(format!(
+                    "gltf.clips.{name}.from_asset names {{asset, animation}}"
+                )));
+            };
+            let in_place = match c.get("root_motion").and_then(Value::as_str) {
+                None | Some("keep") => false,
+                Some("in_place") => true,
+                Some(other) => {
+                    return Err(refused(format!(
+                        "gltf.clips.{name}.root_motion {other}: it is in_place or keep"
+                    )))
+                }
+            };
+            passed.push(passed::Ask {
+                name: name.clone(),
+                asset,
+                animation,
+                looping: c.get("loop").and_then(Value::as_bool).unwrap_or(false),
+                in_place,
+            });
+            continue;
+        }
         let at = |p: &str| c.pointer(p).and_then(Value::as_f64);
         let whole = |p: &str| c.pointer(p).and_then(Value::as_u64).filter(|n| *n > 0);
         let (Some(from), Some(to), Some(num), Some(den)) = (
@@ -164,6 +215,9 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         clips,
         outputs,
         collision,
+        delivered,
+        lods,
+        passed,
     })
 }
 
@@ -419,6 +473,7 @@ impl Hub<'_> {
             plants: &plants,
             parts: &parts,
             placed: &placed,
+            delivered: asked.delivered,
         };
         let mut plan =
             plan::build(&inputs).map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
@@ -432,6 +487,10 @@ impl Hub<'_> {
             }
             spans.insert(ask.name.clone(), json!(ask.to - ask.from));
             plan.clips.push(clip);
+        }
+        for ask in &asked.passed {
+            let clip = passed::clip(&plan, doc, ask).map_err(refused)?;
+            plan.passed.push(clip);
         }
         let contents = contents(doc, &plan, &asked, &spans);
         let writing = write::Writing {
@@ -494,6 +553,19 @@ impl Hub<'_> {
             .rev()
             .map(|(i, n)| (n.item.clone(), i))
             .collect();
+        let levels: BTreeMap<String, (usize, Vec<f64>)> = match asked.lods {
+            true => node_of
+                .iter()
+                .filter_map(|(item, n)| {
+                    let ratios = profile::band_ratios(&whole, item);
+                    (!ratios.is_empty()).then(|| (item.clone(), (*n, ratios)))
+                })
+                .collect(),
+            false => BTreeMap::new(),
+        };
+        let looping: Vec<String> = (asked.clips.iter().filter(|c| c.looping).map(|c| c.name.clone()))
+            .chain(asked.passed.iter().filter(|c| c.looping).map(|c| c.name.clone()))
+            .collect();
         for o in &asked.outputs {
             let engine = match &o.profile {
                 Some(name) => Some(profile::engine(&self.startup.sealed, name).ok_or_else(|| {
@@ -513,8 +585,14 @@ impl Hub<'_> {
                         physics::read(&whole, world, rule)
                     })
                 });
-                let planted = self.gltf_planted("material_on_collision_node");
-                profile::apply(&gltf, e, physics.as_ref(), &node_of, planted)
+                let asks = profile::Asks {
+                    physics: physics.as_ref(),
+                    node_of: &node_of,
+                    material_on_collider: self.gltf_planted("material_on_collision_node"),
+                    lods: &levels,
+                    looping: &looping,
+                };
+                profile::apply(&gltf, e, &asks)
             });
             let source = applied.as_ref().map_or(&gltf, |a| &a.gltf);
             let plain_bytes = match &applied {
@@ -578,6 +656,9 @@ impl Hub<'_> {
                     row["reader"] = e.row["reader"].clone();
                     row["extensions"] = json!(profile::extensions(&a.gltf.json));
                     row["flattened"] = json!(a.flattened);
+                    if !a.lods.is_empty() {
+                        row["lods"] = Value::Object(a.lods.clone());
+                    }
                     row["check"] = e.row["check"].clone();
                     if let Some(axes) = e.axes().as_object() {
                         row.as_object_mut().expect("a row is an object").extend(axes.clone());
@@ -635,6 +716,9 @@ impl Hub<'_> {
 
 fn contents(doc: &Value, plan: &Plan, asked: &Asked, spans: &Map<String, Value>) -> Vec<Value> {
     let mut rows = plan.contents.clone();
+    for ask in &asked.passed {
+        rows.push(json!({"path": ask.name, "kind": "clip", "state": "written", "why": ""}));
+    }
     for ask in &asked.clips {
         rows.push(match spans.contains_key(&ask.name) {
             true => json!({"path": ask.name, "kind": "clip", "state": "written", "why": ""}),
