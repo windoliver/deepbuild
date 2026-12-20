@@ -3,7 +3,7 @@ Base: 688ae8c4f2 (main), with this folder added.
 Command:
 PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_TARGET_DIR=<tmp>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/usd --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
 
-Result: NOT RUN. deep-show built at the base under scripts/lease (cargo build --locked --bin deep-show --no-default-features --features full, 6 min 41 s, exit 0), but the test grant didn't come: the throttle had waited 33 minutes with no grant when this was written, and vitest never started. No test passed or failed here; the base run is INCONCLUSIVE.
+Result: NOT RUN. deep-show built at the base under scripts/lease (cargo build --locked --bin deep-show --no-default-features --features full, 6 min 41 s, exit 0), but the test grant didn't come: the throttle waited about 38 minutes with no grant, vitest never started, and the waiting throttle was then stopped by its PID to deliver within the job's time. No test passed or failed here; the base run is INCONCLUSIVE.
 
 Expected at the base, from the base's code (crates/deep-show/src/export/gltf.rs and main.rs), not from a run:
 - ac15, ac16, ac20 main tests: the export call carries gltf.textures, which the base refuses as bad_gltf ("gltf.textures isn't a field this export writes: clips, outputs and keep"), so receiptOf fails on outcome "failed" (or "refused"), not "exported".
