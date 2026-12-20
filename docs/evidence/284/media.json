@@ -1,5 +1,11 @@
 [
   {
+    "name": "before-after.png",
+    "bytes": 68616,
+    "sha256": "7eec8abafd996353ce2d3ea9767408f27aa4b29ef399b82dce4591832b32a613",
+    "commit": "9f8ffba4eac91b7f679e866fc36cf08e46a37627"
+  },
+  {
     "name": "crowd.png",
     "bytes": 177092,
     "sha256": "9bd73a764750b66590cfdf509c2e7de93574be48bd2d74774dca25cd681a57ca",
