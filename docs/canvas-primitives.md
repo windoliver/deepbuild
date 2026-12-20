@@ -7648,7 +7648,7 @@ For: a piece with rules: a game's score and rounds, a quiz that shuffles and sco
 
 **Cost:** Per step, filling and copying its regions, O(bytes read and written), plus the program's own work within its fuel; a 100-boid flock about 0.2 ms a step (estimate)
 
-**It can never:** Write checks, verdicts, the record, status colors, the question card or another canvas module's array; draw by itself (the core draws what it writes: Mark set: logic columns, Instance `instance@1`: logic columns, Mesh from logic `mesh.logic@1`, Mesh from logic: skins, Voxels `voxels@1`), or carry a look, a character or a shader; read an array a later step writes; touch anything it didn't declare
+**It can never:** Write checks, verdicts, the record, status colors, the question card or another canvas module's array; draw by itself (the core draws what it writes: Mark set: logic columns, Instance `instance@1`: logic columns, Mesh from logic `mesh.logic@1`, Mesh from logic: skins, Voxels `voxels@1`, Asset: skinned playback: poses from logic), or carry a look, a character or a shader; read an array a later step writes; touch anything it didn't declare
 
 **Lands:** R6
 
@@ -8474,7 +8474,7 @@ For: films and stills that place licensed or generated characters: posed and wal
 - Bone IDs: the bone_map profile's names when one exists (hips, spine, head, upper_arm_l …), else the node's name, sanitized and made unique in the asset (an empty or repeated name takes its node index), fixed at import in a table from node index to bone; each is a sub-address `item#bone`
 - Import: joints compose through the node hierarchy in an order sorted at import, non-joint ancestors included (a skin's joints needn't list parents first); `JOINTS_0` indexes the skin's joints array, which is also the palette's order; the skinned mesh node's own transform is ignored, as glTF requires
 - Clip: `from_asset {asset, animation: name}` (the asset's own glTF animation, with the item's bones as slots); it may also name another mesh asset whose skin has the same bone IDs and rest pose, each bone within 0.1 mm and 0.01°, checked at import, or it's refused with `skeleton_mismatch`, naming the first bone that differs (a clip made for another skeleton comes through the retarget job: Asset job)
-- Bone channels: `items/<id>#<bone>/at/rot | pos | scale`, `blend: add | replace = add` (add turns relative to the clip's pose)
+- Bone channels: `items/<id>#<bone>/at/rot | pos | scale`, `blend: add | replace = add` (add turns relative to the clip's pose); a bone's `at/rot` takes three Euler degrees or a `quat` (x, y, z, w), and a driver may write one number of it, `at/rot/<k>`: 0 to 2 set that Euler degree and keep the other two, and a write to 3 makes the four a quat
 - Read-only: `items/<id>#<bone>/world` (the evaluated bone, for drivers and checks)
 - Nodes: a clip's channels on nodes that aren't joints, in an asset with a skin or without one, play on those nodes, each a sub-address `item#<node>` named as bone IDs are; read-only `items/<id>#<node>/world`
 - Pointers: a clip's `KHR_animation_pointer` channels play on the field each points at where the design has one: a node's `translation`, `rotation`, `scale` and `weights`, a mesh's `weights`, and a material number the import maps (Material: texture maps), such as base color, emission strength, metallic, roughness, alpha cutoff, transmission or a kept map's texture transform; a pointer at anything else, such as a light, a camera or an extension the import doesn't read, is listed in its animation's `dropped: [pointer]`, which the probe adds to each of `animations`, with a warning on the item, never applied
@@ -8538,6 +8538,23 @@ For: a game's character whose player picks a hair, a hat and an outfit from one 
 **It can never:** Blend a node's visibility (fade it with a material's alpha instead); follow an item that follows another; give a follower bones of its own; follow across a skeleton mismatch
 
 **Lands:** R6, with skinned playback
+
+#### Asset: skinned playback: poses from logic
+
+For: a game whose characters react to play, with feet planted on the ground, hair and gear that swing from a landing or a hit, and an arm that follows the aim
+
+**Fields**
+
+- On a skinned `mesh.asset` (optional): `pose: {array: <logic>.<name>, bones: [bone] | all, from: u32 = 0, blend: replace | add = replace}` (a quat array: one rotation per listed bone, relative to the bone's rest, read from element `from` on, so one array can hold every character; `all` lists the item's joints in its bone table's order)
+- `pose_positions` and `pose_scales` (optional): the same fields on a vec3 array, in meters relative to the bone's rest in its parent's space, and as factors of its rest scale
+
+**Semantics:** A pose applies after placements and before bone channels, bone constraints and spring chains, so a look_at, a reach2 and a chain's follow-through ride on it. `replace` turns the bone's rest by the element, in place of what the placements gave; `add` turns what the placements gave. The array is read through the core's column view: a non-finite element, or a quat whose length strays past 1 ± 0.001, puts that bone at its rest and raises `column.out_of_range`, naming the item, the bone, the value and the step its excursion begins; other quats are normalized before use. With `interpolate: linear` on the array, the bones draw the nlerp blend that interpolated writes give, one step late; checks, animation.contacts among them, read the bones the stored steps give, and animation.contacts on a posed item with no placement reads each frame of the span. An item whose slice no step changed keeps its palette, so only items whose slice changed upload one. Logic never reads the evaluated bones, so a piece's muzzle, sockets and hit shapes come from its own forward kinematics of the pose it wrote.
+
+**Cost:** CPU per posed item per frame: its slice read from the step that last wrote each element, O(bones), then the bones' composition as skinned playback's, under 0.1 ms for 87 bones; one driver per number does the same at up to 300 ns each, about 0.84 ms for eight 87-bone characters (estimate). Budget class: as the skinned item.
+
+**It can never:** Let logic read the evaluated bones; iterate an IK solve; let logic draw (it writes numbers the canvas skins); blend toward a step after t
+
+**Lands:** R6, with skinned playback and the logic module
 
 #### Asset: morph targets
 
