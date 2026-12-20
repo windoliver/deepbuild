@@ -1,0 +1,17 @@
+#286 part "preskin" (AC2, AC5, AC6, AC8): the run at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951, on macOS (Apple silicon, Metal), one-minute load about 19 to 27, Dec 20 2026.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/blind-286-target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/286/preskin --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Result: not run. The throttle gave no test grant within 60 minutes (12:27 to 13:28), so no test of this folder ran at the base, and none is proven to fail here:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Per AGENTS.md (an hour for testing, grant waits included), it was not run again. What did run:
+- The typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/286/preskin/tsconfig.json, no errors.
+- A probe of the fixtures in node, outside vitest: 526's walker at 2,000 vertices, each vertex pushed 0.04 m along its bind normal and skinned in f64 by 526/evaluation/rig.ts, puts 217 to 292 vertices outside the ungrown bone boxes at each of AC5's 100 times, and none past the boxes grown by 0.04 m (the largest overshoot -1.5e-9 m). At 400 vertices, AC6's picked vertices 101 and 257 are the only vertices within 1e-4 m of their bind positions (the nearest others 0.069 m and 0.010 m away), each weighted to one bone. The walker builds 10,000 and 30,000 vertices when asked for them (AC2, AC8), and AC8's operator holds 38 chained steps, `moved` and `offset`: 40.
+- node scripts/alone-lint.mjs: PASS alone. node scripts/repo-rules.mjs: PASS secrets.
+
+What the base should do, read from its code, not from a run:
+- Every document here gives its operator an input `from: {bind: 'position'}` or `from: {bind: 'normal'}`. crates/deep-canvas-effects/src/graph.rs knows no `bind` source and records "an input's from is not one of the closed list", so the base should refuse each document before drawing: AC2's count, AC5's 100 times, AC6's two walkers, and AC8's one-frame precondition, which stops before the merge base's build and the timed rounds.
+- The three planted names (vertex_steps_per_pass, bone_boxes_ungrown, normal_invalid_written) should be refused bad_input by `deep-gpu run --planted <name>`, as every name this suite chose is at the base.
+- The fixture assertions that come before `requireMetal` (AC2's 10,000 vertices, AC5's escapees at t = 0, AC6's unique picks, AC8's 30,000 vertices and 40 steps) hold on the probe above, so none of the tests should stop on its own fixture.
