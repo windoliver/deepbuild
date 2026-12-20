@@ -337,6 +337,44 @@ pub(super) fn write(
     }
 }
 
+pub(super) fn extras(
+    json: &mut Map<String, Value>,
+    physics: &Physics,
+    node_of: &BTreeMap<String, usize>,
+) {
+    for body in &physics.bodies {
+        let node = match body.item.as_ref().and_then(|i| node_of.get(i)).copied() {
+            Some(n) => n,
+            None => {
+                let n = push_node(
+                    json,
+                    json!({"name": body.id, "translation": body.pos, "rotation": body.rot}),
+                );
+                scene_roots(json).push(json!(n));
+                n
+            }
+        };
+        for (k, c) in body.colliders.iter().enumerate() {
+            let mut held = json!({"body": body.motion["type"], "shape": physics.shapes[c.shape]});
+            if c.trigger {
+                held["trigger"] = json!(true);
+            }
+            let at = match (k, c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0]) {
+                (0, true) => node,
+                _ => {
+                    let child = push_node(
+                        json,
+                        json!({"name": format!("{}_collider{k}", body.id), "translation": c.pos, "rotation": c.rot}),
+                    );
+                    child_of(json, node, child);
+                    child
+                }
+            };
+            json["nodes"][at]["extras"]["collision"] = held;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

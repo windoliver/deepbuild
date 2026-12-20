@@ -74,7 +74,7 @@
   "front": "+Z",
   "units": "m",
   "textures": {
-   "format": "png",
+   "format": "ktx2",
    "orm": "rgb"
   },
   "geometry": {
@@ -286,7 +286,7 @@
    "export_import_convert_lighting_mode": "SPEC"
   },
   "check": {
-   "tool": "blender-headless-import",
+   "tool": "blender-import@5.3.0",
    "free": true,
    "decision": false,
    "why": "GPL free software (Blender manual license page); background mode runs import with no sign-in"
@@ -430,7 +430,7 @@
   "clips": "legacy",
   "check": {
    "tool": "unity-editor-import",
-   "free": true,
+   "free": false,
    "decision": true,
    "why": "Personal is a free license, but the Editor needs a person to sign in to Unity Hub and agree to the license"
   },

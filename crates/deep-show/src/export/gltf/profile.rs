@@ -39,11 +39,18 @@ impl Engine {
             .collect()
     }
 
-    pub fn omi(&self) -> Option<Rule> {
-        (self.word("collision") == Some("omi_physics")).then(|| Rule {
-            radius: self.flag("omi.radius"),
-            full_height: self.word("omi.capsule_height") == Some("full"),
-        })
+    pub fn physics(&self) -> Option<Rule> {
+        match self.word("collision") {
+            Some("omi_physics") => Some(Rule {
+                radius: self.flag("omi.radius"),
+                full_height: self.word("omi.capsule_height") == Some("full"),
+            }),
+            Some("extras") => Some(Rule {
+                radius: false,
+                full_height: false,
+            }),
+            _ => None,
+        }
     }
 
     pub fn axes(&self) -> Value {
@@ -80,8 +87,10 @@ fn floats(g: &Gltf, accessor: usize) -> Vec<f64> {
         return Vec::new();
     };
     view.bytes
-        .chunks_exact(4)
-        .map(|b| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f64::from(f32::from_le_bytes(*b)))
         .collect()
 }
 
@@ -107,7 +116,7 @@ fn flatten_instances(g: &mut Gltf) -> Vec<String> {
         let copies = t.len() / 3;
         let mut kids = Vec::new();
         for k in 0..copies {
-            let mut child = json!({"name": format!("{name}_{k}"), "mesh": mesh,
+            let mut child = json!({"name": format!("{name}#{k}"), "mesh": mesh,
                 "translation": &t[3 * k..3 * k + 3]});
             if r.len() >= 4 * (k + 1) {
                 child["rotation"] = json!(&r[4 * k..4 * k + 4]);
@@ -188,10 +197,14 @@ pub(super) struct Asks<'a> {
     pub material_on_collider: bool,
     pub lods: &'a BTreeMap<String, (usize, Vec<f64>)>,
     pub looping: &'a [String],
+    pub joint_names: &'a BTreeMap<usize, String>,
 }
 
 pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
     let mut gltf = base.clone();
+    for (n, name) in asks.joint_names {
+        gltf.json["nodes"][*n]["name"] = json!(name);
+    }
     if engine.word("clips") == Some("loop_suffix") {
         for a in gltf.json.get_mut("animations").and_then(Value::as_array_mut).into_iter().flatten() {
             let name = a["name"].as_str().unwrap_or_default().to_string();
@@ -222,9 +235,21 @@ pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
         unlist(&mut gltf.json, &ext);
         warnings.push(json!({"item": engine.name, "what": format!("{ext} left out of the {} file: its importer refuses it", engine.name)}));
     }
-    if let (Some(p), Some(_)) = (asks.physics, engine.omi()) {
-        physics::write(&mut gltf.json, p, asks.node_of, asks.material_on_collider);
+    if let Some(p) = asks.physics {
+        match engine.word("collision") {
+            Some("omi_physics") => {
+                physics::write(&mut gltf.json, p, asks.node_of, asks.material_on_collider)
+            }
+            _ => physics::extras(&mut gltf.json, p, asks.node_of),
+        }
         warnings.extend(p.unwritten.iter().cloned());
+    }
+    if let Some(cap) = engine
+        .row
+        .pointer("/geometry/max_triangles")
+        .and_then(Value::as_u64)
+    {
+        capped(&mut gltf, cap as usize);
     }
     Applied {
         gltf,
@@ -239,8 +264,10 @@ fn indices_of(g: &Gltf, accessor: usize) -> Vec<u32> {
         return Vec::new();
     };
     view.bytes
-        .chunks_exact(4)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
         .collect()
 }
 
@@ -260,7 +287,24 @@ fn simplified(positions: &[f64], indices: &[u32], triangles: usize) -> Vec<u32> 
     )
 }
 
-fn push_indices(g: &mut Gltf, indices: Vec<u32>, mesh: usize) -> usize {
+fn sloppy(positions: &[f64], indices: &[u32], triangles: usize) -> Vec<u32> {
+    let bytes: Vec<u8> = positions
+        .iter()
+        .flat_map(|x| (*x as f32).to_le_bytes())
+        .collect();
+    let Ok(adapter) = meshopt::VertexDataAdapter::new(&bytes, 12, 0) else {
+        return indices.to_vec();
+    };
+    meshopt::simplify_sloppy(
+        indices,
+        &adapter,
+        (triangles * 3).min(indices.len()),
+        1.0,
+        None,
+    )
+}
+
+pub(super) fn push_indices(g: &mut Gltf, indices: Vec<u32>, mesh: usize) -> usize {
     let accessors = g
         .json
         .entry("accessors")
@@ -317,7 +361,7 @@ pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f6
             .map(|a| indices_of(g, a as usize).len() / 3)
             .sum();
         let mut counts = vec![full];
-        let mut siblings = Vec::new();
+        let mut meshes = Vec::new();
         for (k, ratio) in ratios.iter().enumerate() {
             let at = g.json["meshes"].as_array().map_or(0, Vec::len);
             let mut out = g.json["meshes"][mesh].clone();
@@ -334,31 +378,148 @@ pub(super) fn lod_objects(g: &mut Gltf, wanted: &BTreeMap<String, (usize, Vec<f6
             }
             out["name"] = json!(format!("{name}_LOD{}", k + 1));
             g.json["meshes"].as_array_mut().expect("meshes is an array").push(out);
-            let mut sibling = node.clone();
-            if let Some(o) = sibling.as_object_mut() {
-                o.remove("children");
-                o.remove("extensions");
-            }
-            sibling["name"] = json!(format!("{name}_LOD{}", k + 1));
-            sibling["mesh"] = json!(at);
-            siblings.push(sibling);
+            meshes.push(at);
             counts.push(triangles);
         }
-        g.json["nodes"][n]["name"] = json!(format!("{name}_LOD0"));
-        let parent = parent_of(&g.json, n);
-        for s in siblings {
-            let nodes = g.json["nodes"].as_array_mut().expect("nodes is an array");
-            nodes.push(s);
-            let at = nodes.len() - 1;
-            match parent {
-                Some(p) => g.json["nodes"][p]["children"]
-                    .as_array_mut()
-                    .expect("children is an array")
-                    .push(json!(at)),
-                None => physics::scene_roots(&mut g.json).push(json!(at)),
-            }
-        }
+        levels_beside(g, n, &name, &meshes);
         rows.insert(item.clone(), json!(counts));
     }
     rows
+}
+
+pub(super) fn levels_beside(g: &mut Gltf, n: usize, name: &str, meshes: &[usize]) {
+    let node = g.json["nodes"][n].clone();
+    let parent = parent_of(&g.json, n);
+    for (k, mesh) in meshes.iter().enumerate() {
+        let mut sibling = node.clone();
+        if let Some(o) = sibling.as_object_mut() {
+            o.remove("children");
+            o.remove("extensions");
+        }
+        sibling["name"] = json!(format!("{name}_LOD{}", k + 1));
+        sibling["mesh"] = json!(mesh);
+        let nodes = g.json["nodes"].as_array_mut().expect("nodes is an array");
+        nodes.push(sibling);
+        let at = nodes.len() - 1;
+        match parent {
+            Some(p) => g.json["nodes"][p]["children"]
+                .as_array_mut()
+                .expect("children is an array")
+                .push(json!(at)),
+            None => physics::scene_roots(&mut g.json).push(json!(at)),
+        }
+    }
+    g.json["nodes"][n]["name"] = json!(format!("{name}_LOD0"));
+}
+
+fn capped(g: &mut Gltf, cap: usize) {
+    let count = g
+        .json
+        .get("meshes")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    for m in 0..count {
+        let prims = g.json["meshes"][m]["primitives"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let sizes: Vec<usize> = prims
+            .iter()
+            .map(|p| {
+                p["indices"]
+                    .as_u64()
+                    .map_or(0, |a| indices_of(g, a as usize).len() / 3)
+            })
+            .collect();
+        let total: usize = sizes.iter().sum();
+        if total <= cap {
+            continue;
+        }
+        for (i, p) in prims.iter().enumerate() {
+            let (Some(ia), Some(pa)) =
+                (p["indices"].as_u64(), p["attributes"]["POSITION"].as_u64())
+            else {
+                continue;
+            };
+            let target = (cap * sizes[i] / total).max(1);
+            let positions = floats(g, pa as usize);
+            let mut fewer = simplified(&positions, &indices_of(g, ia as usize), target);
+            if fewer.len() / 3 > target {
+                fewer = sloppy(&positions, &fewer, target);
+            }
+            g.json["meshes"][m]["primitives"][i]["indices"] = json!(push_indices(g, fewer, m));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::export::gltf::write::{Role, View};
+
+    fn grid(side: usize) -> Gltf {
+        let mut positions = Vec::new();
+        for y in 0..=side {
+            for x in 0..=side {
+                positions.extend([x as f32, y as f32, 0.0]);
+            }
+        }
+        let mut indices = Vec::new();
+        for y in 0..side {
+            for x in 0..side {
+                let at = (y * (side + 1) + x) as u32;
+                let up = at + side as u32 + 1;
+                indices.extend([at, at + 1, up, at + 1, up + 1, up]);
+            }
+        }
+        let count = positions.len() / 3;
+        let mut g = Gltf {
+            json: json!({"accessors": [{"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3"}],
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "nodes": [{"mesh": 0}]})
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+            views: vec![View {
+                bytes: positions.iter().flat_map(|p| p.to_le_bytes()).collect(),
+                role: Role::Vertex { position: true },
+                stride: 12,
+                count,
+                mesh: Some(0),
+                accessor: 0,
+            }],
+        };
+        let at = push_indices(&mut g, indices, 0);
+        g.json["meshes"][0]["primitives"][0]["indices"] = json!(at);
+        g
+    }
+
+    #[test]
+    fn a_profile_with_a_triangle_cap_writes_no_mesh_past_it() {
+        let engine = Engine {
+            name: "planted".into(),
+            row: json!({"geometry": {"max_triangles": 10}}),
+        };
+        let none = BTreeMap::new();
+        let asks = Asks {
+            physics: None,
+            node_of: &none,
+            material_on_collider: false,
+            lods: &BTreeMap::new(),
+            looping: &[],
+            joint_names: &BTreeMap::new(),
+        };
+        let out = apply(&grid(6), &engine, &asks).gltf;
+        let triangles = indices_of(
+            &out,
+            out.json["meshes"][0]["primitives"][0]["indices"]
+                .as_u64()
+                .unwrap_or(0) as usize,
+        )
+        .len()
+            / 3;
+        assert!(
+            (1..=10).contains(&triangles),
+            "the capped mesh holds {triangles} triangles"
+        );
+    }
 }
