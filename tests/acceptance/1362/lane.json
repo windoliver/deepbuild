@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac03 and ac06 build deep-canvas-render with cargo through scripts/lease into this checkout's target/ and run it" }
