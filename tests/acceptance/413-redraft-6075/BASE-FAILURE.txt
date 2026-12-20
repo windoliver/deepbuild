@@ -1,0 +1,8 @@
+Base c94d26fb81f7b816a6cb4db9274194b4473aa6cf: NOT RUN: INCONCLUSIVE.
+
+The redraft job runs no build, cargo or test: the Spark needs a coordinator GO for a build or test unit, and these
+tests need deep-show built with cargo, on the Mac's GPU or replicas. Only the typecheck ran (tsc, exit 0).
+
+Expected at the base, which carries #6075's by-name numbering: the two AC1 tests pass, since each press writes its
+action's index by name (choose 0, down 1, up 2) and the program and its pack fixture read those indexes; the twin
+logic_step_binds_no_reads fails naming menu1.brain.chosen, which stays -1 when the logic step binds no reads.

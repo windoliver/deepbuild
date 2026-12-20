@@ -1,0 +1,11 @@
+Base f77cb85aa53ee1ecd815a9db3b14252005fe8c0e: NOT RUN: INCONCLUSIVE.
+
+The suite was not run at the base. A run builds deep-show with cargo, which on the Spark needs a coordinator GO, and the
+543 suites need the Mac's GPU or replicas; neither was in this job's reach.
+
+What the base is expected to do: the base carries #543's lock and release (pointer_lock, the card's release, the focus
+release, the synthetic press refused) and the #6075 design change. If the base numbers an actions control's actions
+by name, both tests are expected to pass there, with the W press writing {action: 1, repeat: 0}. If the base still
+numbers them as written, the first test fails at the W press, which writes north's index 0 where the design gives 1.
+The planted twin router-keeps-lock-under-card is expected to fail the second test at the pointer_lock reply under
+the card, naming the card ask:01JB543A0000000000000001.

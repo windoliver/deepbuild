@@ -122,6 +122,17 @@ fn step_of(doc: &Value, control: &str) -> Option<i64> {
     deep_canvas::time::step_length(hz).ok()
 }
 
+pub fn numbered(control: &Value) -> Vec<(&String, &Value)> {
+    let mut actions: Vec<(&String, &Value)> = control
+        .get("actions")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .collect();
+    actions.sort_by_key(|(name, _)| *name);
+    actions
+}
+
 pub fn step_at_or_after(time: i64, step: i64) -> i64 {
     (time + step - 1).div_euclid(step) * step
 }
@@ -135,10 +146,8 @@ impl Spec {
         if control.get("kind").and_then(Value::as_str) != Some(KIND) {
             return None;
         }
-        let declared = control.get("actions").and_then(Value::as_object);
-        let actions: Vec<Action> = declared
+        let actions: Vec<Action> = numbered(control)
             .into_iter()
-            .flatten()
             .map(|(name, a)| Action {
                 name: name.clone(),
                 chords: names(a.get("keys"))

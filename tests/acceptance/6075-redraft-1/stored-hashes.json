@@ -1,0 +1,546 @@
+{
+  "logic_01_counter": {
+    "file": "logic_01_counter.json",
+    "hash": "9ec5accc1b47de34ac556d530974b1ad7a04fa88438da2e7043a8f212b2df518",
+    "step": 300,
+    "deep_hash": {
+      "game": "3cf5425ccbb41cfe"
+    }
+  },
+  "logic_02_dice": {
+    "file": "logic_02_dice.json",
+    "hash": "bf30f2183747886678bd84704ce80273db55e3050b447a8e34bc799667d42166",
+    "step": 600,
+    "deep_hash": {
+      "game": "19e98bd73401f2be"
+    }
+  },
+  "logic_03_reflex": {
+    "file": "logic_03_reflex.json",
+    "hash": "41ae3c83c8349ffddc1abce2535aa0628362dd900cb0b55025dd559862235313",
+    "step": 300,
+    "deep_hash": {
+      "game": "3db51489464869e8"
+    }
+  },
+  "logic_04_twentyone": {
+    "file": "logic_04_twentyone.json",
+    "hash": "d2bdf03b315c290ca7dd574cb771013e483dfbc5093ba1c700624bec2c8b25fb",
+    "step": 420,
+    "deep_hash": {
+      "game": "d3e8e54afe838912"
+    }
+  },
+  "logic_05_lights": {
+    "file": "logic_05_lights.json",
+    "hash": "38408043d4985e501ff74032f2ed19d28ca47dbaacd6566a512b11037e4ec46b",
+    "step": 300,
+    "deep_hash": {
+      "game": "0099f87f926f0d22"
+    }
+  },
+  "logic_06_simon": {
+    "file": "logic_06_simon.json",
+    "hash": "8a95cf19f8cd3ec93ab1ad23df848d53ebcd0f678521f4e40d49616809157faa",
+    "step": 120,
+    "deep_hash": {
+      "game": "d917de1e2c3a443d"
+    }
+  },
+  "logic_07_door": {
+    "file": "logic_07_door.json",
+    "hash": "24e4e27744307698f15071258264e2475e8f362c0c2e904f7fb13cf653a417a3",
+    "step": 120,
+    "deep_hash": {
+      "game": "360e4cdae5233703"
+    }
+  },
+  "logic_08_drop": {
+    "file": "logic_08_drop.json",
+    "hash": "a61ed016e3968bd931fd72f287451b8382b26ab02871c95687e09ce7ef6d71ad",
+    "step": 300,
+    "deep_hash": {
+      "game": "46c5c1ce7a1686f0"
+    }
+  },
+  "logic_09_net": {
+    "file": "logic_09_net.json",
+    "hash": "3acd6baea034e87fa5e667895fd0b3acabf41bdb4747d13de48e2017c72f3dc7",
+    "step": 300,
+    "deep_hash": {
+      "game": "d53b174dbf87c97f"
+    }
+  },
+  "logic_10_orders": {
+    "file": "logic_10_orders.json",
+    "hash": "b97b6300150bfffb31de0e6c0ab696d918bfdadc1c1040e0c768f4f48e54aff5",
+    "step": 300,
+    "deep_hash": {
+      "game": "4946628dcdd81f62"
+    }
+  },
+  "logic_11_scout": {
+    "file": "logic_11_scout.json",
+    "hash": "9f513c46a51b58913898cf149c60de16c5ee4fcdf31fdfc8238ebc8987bf08b3",
+    "step": 300,
+    "deep_hash": {
+      "game": "88168d79c4740216"
+    }
+  },
+  "logic_12_gap": {
+    "file": "logic_12_gap.json",
+    "hash": "b7aadc47b3a56c4e97d803d94ca810d496124eb025ba753fb661fc125ddaffa1",
+    "step": 300,
+    "deep_hash": {
+      "game": "822b9b3466a63e6d"
+    }
+  },
+  "logic_13_line": {
+    "file": "logic_13_line.json",
+    "hash": "dc8a28b3b05ec3bf0bbc7a1ec57add46d5e76c0ac0a5256e1933c322ef48d6bd",
+    "step": 480,
+    "deep_hash": {
+      "game": "7fb61e6399fc486b"
+    }
+  },
+  "logic_14_kettle": {
+    "file": "logic_14_kettle.json",
+    "hash": "89102ee96f141c6bed9aa5c4a508de137a307b61b552e2036d49ba8277e47cbc",
+    "step": 300,
+    "deep_hash": {
+      "game": "bf4ea1e6dd99b51d"
+    }
+  },
+  "logic_15_board": {
+    "file": "logic_15_board.json",
+    "hash": "529294ea82bf3f60798e704d1fdf2d7c83024af3e6150a4c2d93e4d3317a789c",
+    "step": 300,
+    "deep_hash": {
+      "game": "2e0b28bed7121455"
+    }
+  },
+  "logic_16_forklift": {
+    "file": "logic_16_forklift.json",
+    "hash": "f344c1c069e7b00cfd958bde71042ac5b69a39aaa1c658ffe601fbc44805dc8f",
+    "step": 300,
+    "deep_hash": {
+      "game": "d8a673bf78c6ecdf"
+    }
+  },
+  "logic_17_climb": {
+    "file": "logic_17_climb.json",
+    "hash": "c37f789198450d525ef917c69c6fcb09797ccad43fba683a5809b2ceae153d84",
+    "step": 300,
+    "deep_hash": {
+      "game": "35f8b3e317cd5bc7"
+    }
+  },
+  "logic_18_explore": {
+    "file": "logic_18_explore.json",
+    "hash": "71bdbf2bc48cff592583cbbee75cf199ffd99d8f0ca1189a7dd6128e5639be3d",
+    "step": 300,
+    "deep_hash": {
+      "game": "0a5a93f70daa6dca"
+    }
+  },
+  "logic_19_dash": {
+    "file": "logic_19_dash.json",
+    "hash": "b08ab0311eeae651458894a2e2187c690c0d164555ab8c5d11f97335fb001531",
+    "step": 300,
+    "deep_hash": {
+      "game": "02d23ba8b2f5240f"
+    }
+  },
+  "logic_20_guard": {
+    "file": "logic_20_guard.json",
+    "hash": "057fefe4260514f51dd2772eebb2b210819a4d137dfce2a10ca788efec4aad0c",
+    "step": 240,
+    "deep_hash": {
+      "game": "c8c78947907c3f86"
+    }
+  },
+  "logic_21_volts": {
+    "file": "logic_21_volts.json",
+    "hash": "4440e1cac1e76219bdbc85b081e1bbe1aeba3b2e538952fe7f5242560177d647",
+    "step": 300,
+    "deep_hash": {
+      "game": "1a535032e3e405bc"
+    }
+  },
+  "logic_22_dig": {
+    "file": "logic_22_dig.json",
+    "hash": "1f08e4f573c3d9b022728941b02de05ab2968b79fc457bd568f7e7fcad27b2a2",
+    "step": 300,
+    "deep_hash": {
+      "game": "448a5413785f2bcd"
+    }
+  },
+  "marks2d_01_paddle": {
+    "file": "marks2d_01_paddle.json",
+    "hash": "4849135c33761cf250330581ba8ecd1b37f2f5753c9520fe2654a946077839ba",
+    "step": 300,
+    "deep_hash": {
+      "game": "0bb5479bd6572966"
+    }
+  },
+  "marks2d_02_maze": {
+    "file": "marks2d_02_maze.json",
+    "hash": "c1248e654d0ae29499e42d043cd6d49df9a0a64556690e23c07b4c5f71a2dcaf",
+    "step": 420,
+    "deep_hash": {
+      "game": "b74c75387eb7ee85"
+    }
+  },
+  "marks2d_03_quiz": {
+    "file": "marks2d_03_quiz.json",
+    "hash": "a576b1d1a6812ff0b6b1bd3f9e532d83e45383765a626350a4503b111221a2ff",
+    "step": 180,
+    "deep_hash": {
+      "game": "56375c5a78a34b6f"
+    }
+  },
+  "marks2d_04_pairs": {
+    "file": "marks2d_04_pairs.json",
+    "hash": "a1cc3c134bdc26cd0cb703c696c056ed4ed658cecd0aa5d0021a0425e6ca0783",
+    "step": 360,
+    "deep_hash": {
+      "game": "d621ce98ebcb4b67"
+    }
+  },
+  "marks2d_05_spotlight": {
+    "file": "marks2d_05_spotlight.json",
+    "hash": "2511f39172e3d47ad8af6ffab58ca809933121aff9d56a872efb200caa00b2e6",
+    "step": 240,
+    "deep_hash": {
+      "game": "7b5a82d4608663e2"
+    }
+  },
+  "marks2d_06_shutter": {
+    "file": "marks2d_06_shutter.json",
+    "hash": "5d2e2630ef9bed480e90e413efea5dba133384df3d8b5bb2cdab7eae0d0cc72e",
+    "step": 420,
+    "deep_hash": {
+      "game": "3b24d684c53fc27f"
+    }
+  },
+  "marks2d_07_panel": {
+    "file": "marks2d_07_panel.json",
+    "hash": "1e712516537f3992bb422ef49b4d5f70fbe603002c36d4b94876e906118fc513",
+    "step": 420,
+    "deep_hash": {
+      "game": "3b24d684c53fc27f"
+    }
+  },
+  "input_01_greenhouse": {
+    "file": "input_01_greenhouse.json",
+    "hash": "d069176d4b0963ef7cbf9e6b7fa8bfff36400da958ce305213859a5c35e305d4",
+    "step": 300,
+    "deep_hash": {
+      "game": "93824929edb553a8"
+    }
+  },
+  "input_02_safe": {
+    "file": "input_02_safe.json",
+    "hash": "881251c79adada0d9b40f305fcbe551f4dd923e49868f9f4f17a7ece682a1761",
+    "step": 300,
+    "deep_hash": {
+      "game": "7ee7e2a040edf25a"
+    }
+  },
+  "input_03_rover": {
+    "file": "input_03_rover.json",
+    "hash": "c5ee8931db89fe39604df8ab6d0503fefe3db5ae0340ada2e4589e1f59808d65",
+    "step": 300,
+    "deep_hash": {
+      "game": "4329e8abc93f9b31"
+    }
+  },
+  "input_04_signal": {
+    "file": "input_04_signal.json",
+    "hash": "e89d24991fa8c55c431e239c452edbf0653cff051c8a572880431c87ded568f8",
+    "step": 300,
+    "deep_hash": {
+      "game": "23993998fde0896d"
+    }
+  },
+  "data_01_harvest": {
+    "file": "data_01_harvest.json",
+    "hash": "b8b9318265fb2e562a420f6cc706f63590929850888dc1c371e441da0b3f83cc",
+    "step": 300,
+    "deep_hash": {
+      "game": "35a73baaf3ff16db"
+    }
+  },
+  "data_02_hexes": {
+    "file": "data_02_hexes.json",
+    "hash": "89f141b2b51e0811555ee6bc9576b1ad5d2afee12663d81b877984ec98a8224f",
+    "step": 300,
+    "deep_hash": {
+      "game": "6e56ea10b66256e1"
+    }
+  },
+  "data_03_spread": {
+    "file": "data_03_spread.json",
+    "hash": "dd71782b18f569f012ce8137d1ca70094f49e3631b9cf88d3a6ef236fa37bc23",
+    "step": 360,
+    "deep_hash": {
+      "game": "7fb084a7727034de"
+    }
+  },
+  "data_04_whirl": {
+    "file": "data_04_whirl.json",
+    "hash": "b0bef1d494f9665b4f79e7c0b54da4733e28272b894329b27d20940dcd2f196d",
+    "step": 420,
+    "deep_hash": {
+      "game": "277dfb6c83813871"
+    }
+  },
+  "data_05_saddle": {
+    "file": "data_05_saddle.json",
+    "hash": "b5aca644ca7edab523ef0a6df079cdfdf205c1a4929abd89e36089ec067c4be8",
+    "step": 300,
+    "deep_hash": {
+      "game": "c273a15ce090c733"
+    }
+  },
+  "motion_01_hop": {
+    "file": "motion_01_hop.json",
+    "hash": "f3ef3309d431a10309cce0b135a692cbb5854be366ec13ceb4e818a5c549dd4d",
+    "step": 300,
+    "deep_hash": {
+      "game": "8287944e414d9822"
+    }
+  },
+  "motion_02_lanterns": {
+    "file": "motion_02_lanterns.json",
+    "hash": "8593a4905f4c7f77f08afc0a81567556b962a650e35014497ff17a0118e473ee",
+    "step": 420,
+    "deep_hash": {
+      "game": "3667c281eb0d08dd"
+    }
+  },
+  "motion_03_crane": {
+    "file": "motion_03_crane.json",
+    "hash": "6ac8517dd1c2a663d1eb20713ab4abaf92462f470451956706e8bfff210caff3",
+    "step": 420,
+    "deep_hash": {
+      "game": "72d28c0250a849a4"
+    }
+  },
+  "motion_04_bloom": {
+    "file": "motion_04_bloom.json",
+    "hash": "5b70062b58fcf1857ea168d45a9b6ff2fae8646ea7fb3f0e970deae22fe6474f",
+    "step": 420,
+    "deep_hash": {
+      "game": "257f1dc46e8026ed"
+    }
+  },
+  "cells_01_dungeon": {
+    "file": "cells_01_dungeon.json",
+    "hash": "e00c6ed2dfd5896d0b632a1747f2b668fd38a84245b410fb6819941a1388a2f2",
+    "step": 300,
+    "deep_hash": {
+      "game": "f8ec9f7b07f5bcf3"
+    }
+  },
+  "cells_02_garden": {
+    "file": "cells_02_garden.json",
+    "hash": "864b2353add78dd1aeed0ad3cc9b3ce91db13b7e519d41635d65202895e89f41",
+    "step": 300,
+    "deep_hash": {
+      "game": "6880e58d1475fb68"
+    }
+  },
+  "cells_03_snake": {
+    "file": "cells_03_snake.json",
+    "hash": "829ddcfda6d39d6aa58ca8b8c1f07ab4537bd4bafb9456fc4c5e607814b39004",
+    "step": 300,
+    "deep_hash": {
+      "game": "a6e749e815f9331a"
+    }
+  },
+  "cells_04_flood": {
+    "file": "cells_04_flood.json",
+    "hash": "af5d203108a6994078e41c0e56e640dabe0d82a2251368418a177e5aa1d56bbb",
+    "step": 300,
+    "deep_hash": {
+      "game": "135881aeb7200951"
+    }
+  },
+  "effects_01_forge": {
+    "file": "effects_01_forge.json",
+    "hash": "6ce0c4525a3a6189169a7970e5208f084794e22a4a6310839cf35def4ca998a0",
+    "step": 300,
+    "deep_hash": {
+      "game": "da024d4b9b90c390"
+    }
+  },
+  "effects_02_dusk": {
+    "file": "effects_02_dusk.json",
+    "hash": "679fdb6f24814927842007e5e1f2a67137edb318b51e01972d3737d7d5cfb8dc",
+    "step": 300,
+    "deep_hash": {
+      "game": "35c242e29b958bfe"
+    }
+  },
+  "effects_03_graffiti": {
+    "file": "effects_03_graffiti.json",
+    "hash": "7ac07ab3bad782b8f66e95848af8c5fcacdb6e4eba43d14c2578b728bd0caec8",
+    "step": 300,
+    "deep_hash": {
+      "game": "e71e5ad33452b0b5"
+    }
+  },
+  "effects_04_aurora": {
+    "file": "effects_04_aurora.json",
+    "hash": "d702bfef89b7cb6e51c0a4c392abf71c5340066b346b25e66cc4fcf1fcda5c9e",
+    "step": 300,
+    "deep_hash": {
+      "game": "20fa534e18651aa4"
+    }
+  },
+  "net_01_tug": {
+    "file": "net_01_tug.json",
+    "hash": "c469222d2eb64e42193aa12785e13869135b98973839926440517a5d05eaf13a",
+    "step": 300,
+    "deep_hash": {
+      "game": "e139775054d765d7"
+    }
+  },
+  "net_02_sprint": {
+    "file": "net_02_sprint.json",
+    "hash": "c16f708f1a04f20db5fa9c8f46e04dd69b99d036234aa53bdc1e6f091c6e89b3",
+    "step": 300,
+    "deep_hash": {
+      "game": "83f8836b20c8b0af"
+    }
+  },
+  "net_03_buzz": {
+    "file": "net_03_buzz.json",
+    "hash": "ee4dab637f8ac60b0c0e1bd7001404e90a22b91df48c55ff2a42367fcb32fd0c",
+    "step": 300,
+    "deep_hash": {
+      "game": "adf48274b1de4745"
+    }
+  },
+  "net_04_vault": {
+    "file": "net_04_vault.json",
+    "hash": "8711bf899371a15e489df06cf76d07da2b9cf3685f5b87f17127156f9acd2915",
+    "step": 300,
+    "deep_hash": {
+      "game": "f93c2180a4d77d64"
+    }
+  },
+  "physics_01_ferry": {
+    "file": "physics_01_ferry.json",
+    "hash": "8eb23b8a2b4f052a79f8657443cc432b5949017f4e529254b134ab2afe6685be",
+    "step": 120,
+    "deep_hash": {
+      "game": "05e54eed51ddc073"
+    }
+  },
+  "physics_02_gap": {
+    "file": "physics_02_gap.json",
+    "hash": "ddc776e9108cad4cdf558cb741e453216fd2c3fd3dd7db1ac61e65ac29268ab9",
+    "step": 120,
+    "deep_hash": {
+      "game": "f79ce0bbdd9cb8cb"
+    }
+  },
+  "physics_03_park": {
+    "file": "physics_03_park.json",
+    "hash": "4f2c5ffa1521dfa8f5957d3248ae2bbb77797f89d0cc76eab1755c07acd04009",
+    "step": 540,
+    "deep_hash": {
+      "game": "5bddde797cdfd5e7"
+    }
+  },
+  "physics_04_breakout": {
+    "file": "physics_04_breakout.json",
+    "hash": "02ede553db44438f82fb697cbc39e189d1b89970dd4f124b15a79ba496251508",
+    "step": 900,
+    "deep_hash": {
+      "game": "d06ca19597986a88"
+    }
+  },
+  "media_01_bell": {
+    "file": "media_01_bell.json",
+    "hash": "94e18e8c756cb96545308df814a70280e270be429395fc67b91f1e9c80be9348",
+    "step": 300,
+    "deep_hash": {
+      "game": "7b1179ae796bd9a4"
+    }
+  },
+  "media_02_beat": {
+    "file": "media_02_beat.json",
+    "hash": "4a82a9c45dc80be574c1f531d8d14c9782eda168037c32fc1236c0ac2f5f4546",
+    "step": 300,
+    "deep_hash": {
+      "game": "01b1f0f65521b846"
+    }
+  },
+  "media_03_echo": {
+    "file": "media_03_echo.json",
+    "hash": "684e1a2a42fee7b833b1b01460e7cebffd513e7e5090ee5850d5a4272d3bdb25",
+    "step": 300,
+    "deep_hash": {
+      "game": "c36a6a324a9a23ab"
+    }
+  },
+  "media_04_go": {
+    "file": "media_04_go.json",
+    "hash": "c48fa23b56c7d5ca329bf58f92bd3bac17f8aa1daea99842c97d2880ad04db9c",
+    "step": 300,
+    "deep_hash": {
+      "game": "b9612f6665f4f773"
+    }
+  },
+  "scene3d_01_lighthouse": {
+    "file": "scene3d_01_lighthouse.json",
+    "hash": "60ecc681917c62923547c88bc3e6d05b49ece83e29027bbb69b825ed30e77a4e",
+    "step": 300,
+    "deep_hash": {
+      "game": "d0cc7ea2a5f41e8d"
+    }
+  },
+  "scene3d_02_potter": {
+    "file": "scene3d_02_potter.json",
+    "hash": "957e1b522bc8be8c3cd756b6d23472a524a0d6d535d3e796c674a91430715dc9",
+    "step": 300,
+    "deep_hash": {
+      "game": "a566cae723be60aa"
+    }
+  },
+  "scene3d_03_orchard": {
+    "file": "scene3d_03_orchard.json",
+    "hash": "d399d5c2130849881699f0ff394ee6bb4171529755af1b0ee882d1cd82e370a0",
+    "step": 300,
+    "deep_hash": {
+      "game": "8409089d9eddd858"
+    }
+  },
+  "scene3d_04_swan": {
+    "file": "scene3d_04_swan.json",
+    "hash": "2269f5a9f1d25833294c3c0739187d9943a073360a054da38b41e0a28dc86bf8",
+    "step": 300,
+    "deep_hash": {
+      "game": "acde07e57a5eb09f"
+    }
+  },
+  "scene3d_05_boiler": {
+    "file": "scene3d_05_boiler.json",
+    "hash": "105487a110b703966e2ef36b0f66ad6055b7131f690399919223a6c427ebc593",
+    "step": 300,
+    "deep_hash": {
+      "game": "a0d9fa07fb4ba3db"
+    }
+  },
+  "scene3d_06_mill": {
+    "file": "scene3d_06_mill.json",
+    "hash": "cd4080187dd12eec0911df466c6bf21515085b8f9aa7db9ddee0b2a5a0b7f4d5",
+    "step": 300,
+    "deep_hash": {
+      "game": "6ab29bbe2fee7a13"
+    }
+  }
+}

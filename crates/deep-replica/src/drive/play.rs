@@ -170,6 +170,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         draw_hashes_step: plant == Some(Plant::DrawHashesStep),
         side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
         writes_first_action: plant == Some(Plant::WritesFirstAction),
+        actions_as_written: plant == Some(Plant::ActionsAsWritten),
         orders_on_primary: plant == Some(Plant::OrdersOnPrimary),
         jumper: deep_logic::jumper::Plants {
             counts_rise: plant == Some(Plant::JumperCountsRise),

@@ -1,0 +1,12 @@
+Base bcc4f6f38ebc101ade0bcbd1fde28aaa560d9a10: NOT RUN: INCONCLUSIVE.
+
+These tests build deep-drive and deep-show and play replicas, a web export in headless Chrome with WebGPU, and the
+whole gallery through corpus_run. The Spark needs a coordinator GO before any build or test unit, and the web player's
+file needs the Mac's GPU, so this blind job ran none of them. Only tsc and scripts/wait-ratchet.mjs were run.
+
+What main is expected to do:
+- replica.test.ts and web-player.test.ts: pass where actions are numbered by name (the design's Values line); a build
+  that numbers them as written fails, naming the step where `right` is first pressed.
+- planted.test.ts: pass (the planted actions-as-written replica fails the comparison as the test demands).
+- gallery.test.ts: pass where every gallery logic game's stored golden deep hash still holds; its planted
+  logic_reads_wall_clock test passes when corpus_run's golden fails under that plant.

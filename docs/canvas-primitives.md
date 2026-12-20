@@ -6635,7 +6635,7 @@ For: games with many commands: walk, wait, open, fire, an inventory, menus that 
 - `sticks: {left | right → {dead_zone: 0..1 = 0.2}}` (optional)
 - `look: {buttons: [primary | secondary] = [primary]} | none = none` (the mouse's motion while the pointer is locked: Input router, focus and gesture serial)
 - Pad buttons: `south | east | west | north | l1 | r1 | l2 | r2 | select | start | l3 | r3 | up | down | left | right`
-- Values: an action's index in `actions` with `repeat: u16` (0 for the press); a stick's `{stick, x, y}`, each from −64 to 64 (coarse; fine sticks: Control: actions: held actions and fine sticks); a look's `{dx, dy}` (i32), the pointer's motion over one step in 1/16 px
+- Values: an action's index in `actions` by name, in code-point order as canonical JSON sorts keys, never as written (#6075), with `repeat: u16` (0 for the press); a stick's `{stick, x, y}`, each from −64 to 64 (coarse; fine sticks: Control: actions: held actions and fine sticks); a look's `{dx, dy}` (i32), the pointer's motion over one step in 1/16 px
 - In a logic item's read region, 16 B: `u32 tag` (0 an action, 1 a stick, 2 a look), `u32` the action's index, the stick (0 left, 1 right) or 0 (a look's: 1 when `raw`, Control: actions: held actions and fine sticks), `i32` the repeat, x or dx, `i32` 0, y or dy
 - Issue: `actions.context {value, step}`
 - A key chord names physical keys, each by its `KeyboardEvent.code`, joined by `+` where it holds more than one

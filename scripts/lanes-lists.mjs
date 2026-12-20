@@ -1488,5 +1488,9 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
+const redrafted6075 = [['413', 'redraft-6075', ['ac01-menu']], ['543', 'redraft-6075', ['ac02-without-logic', 'ac04-release']], ['923', 'redraft-6075b', ['ac1-three-laps', 'ac3-bend-speed', 'ac4-shortcut', 'ac5-lap-bands']]]
+  .flatMap(([suite, draft, files]) => files.map((file) => [`tests/acceptance/${suite}/${file}.test.ts`, `tests/acceptance/${suite}-${draft}/`]));
+Object.assign(redrafted, Object.fromEntries(redrafted6075));
+byHand.push(...redrafted6075.map(([path]) => path), 'tests/acceptance/543-redraft-6075b/', 'tests/acceptance/543-redraft-6075c/');
 alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
 timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
