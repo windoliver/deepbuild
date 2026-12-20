@@ -657,6 +657,54 @@ pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool) {
     })
 }
 
+pub type AskedFinal = (
+    deep_scene3d_render::path::Final,
+    Option<Vec<[f32; 4]>>,
+    Option<deep_scene3d_render::path::Finish>,
+    deep_scene3d_render::path::Shutter,
+);
+
+pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
+    app.worker.run(move |state| {
+        if let Some(s) = state.scene3d.as_mut() {
+            if asked.is_some() {
+                s.last = None;
+            }
+            lock(&s.shared).setup(s.view.device(), move |r, _| {
+                let p = &mut r.paths;
+                p.traced = None;
+                p.failed = None;
+                (p.asked, p.light, p.finish, p.shutter) = match asked {
+                    Some((f, light, finish, shutter)) => (Some(f), light, finish, shutter),
+                    None => (None, None, None, Vec::new()),
+                };
+            });
+        }
+    })
+}
+
+pub type TakenFinal = (
+    Option<deep_scene3d_render::path::Traced>,
+    Option<Vec<[f32; 4]>>,
+    Option<String>,
+);
+
+pub fn take_final(app: &mut App) -> TakenFinal {
+    app.worker.run(|state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return (None, None, None);
+        };
+        let mut shared = lock(&s.shared);
+        let Some(r) = shared.renderer.as_mut() else {
+            return (None, None, None);
+        };
+        let p = &mut r.paths;
+        p.asked = None;
+        p.finish = None;
+        (p.traced.take(), p.light.take(), p.failed.take())
+    })
+}
+
 /// Which whole solids each pass of the frame just drawn drew (#1637).
 pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
     app.worker.run(|state| {

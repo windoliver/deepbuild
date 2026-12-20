@@ -80,6 +80,8 @@ mod origin;
 mod outlines;
 mod pass_set;
 mod passes;
+pub mod path;
+mod path_tables;
 mod pipeline_log;
 mod planted;
 pub mod print;
@@ -2223,6 +2225,7 @@ impl Renderer {
             sways: sway::Sways::default(),
             skins: skins::Skins::default(),
             rays: rays::Rays::default(),
+            paths: path::Paths::default(),
             motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
@@ -3150,7 +3153,19 @@ impl Renderer {
             self.turn();
         }
         let placed = self.placed(scene);
-        self.prepare_placed(device, placed.as_ref().unwrap_or(scene), look, false);
+        let at = placed.as_ref().unwrap_or(scene);
+        self.prepare_placed(device, at, look, false);
+        if self.paths.asked.is_some() {
+            let size = self.internal();
+            if self.paths.light.is_none() {
+                let camera = self.camera.0;
+                self.plan_paths(at, &camera);
+                self.trace_paths(device, size, self.families.linear);
+            } else if rays::supported(device) {
+                self.path_pipelines(device, self.families.linear);
+                self.paths.size = size;
+            }
+        }
         if turns {
             self.free_unused();
         }
@@ -6176,6 +6191,7 @@ impl Renderer {
             drawn.ids.clone(),
             drawn.depth.clone(),
         );
+        let linear_for_paths = t.linear_view.clone();
         let (ground, clear_depth) = (self.ground, self.clear_depth());
         let sky = self.sky_draw();
         let puffs = self.puff_draw();
@@ -6452,8 +6468,13 @@ impl Renderer {
         }
         jobs.extend(self.froxel_job(device));
         jobs.push((GEOMETRY_PASS.into(), geometry));
+        let traced = self.path_job(device, &linear_for_paths);
+        let rastered = traced.is_none();
+        if let Some(job) = traced {
+            jobs.push((path::PASS.into(), job));
+        }
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
-        let mirrored = (self.mirroring && self.targets.is_some())
+        let mirrored = (rastered && self.mirroring && self.targets.is_some())
             .then(|| self.mirrorer.take())
             .flatten();
         if let (Some(mut m), Some(t)) = (mirrored, self.targets.as_ref()) {
@@ -6466,9 +6487,11 @@ impl Renderer {
             self.mirrorer = Some(m);
         }
         // #166: the water over the bed the geometry left, under the mirror's picture.
-        if let (true, Some(w), Some(t)) =
-            (self.watering, self.waterer.as_ref(), self.targets.as_ref())
-        {
+        if let (true, Some(w), Some(t)) = (
+            rastered && self.watering,
+            self.waterer.as_ref(),
+            self.targets.as_ref(),
+        ) {
             let (drawn, clear, rect) = (t.drawn.clone(), self.clear_depth(), w.rect());
             let targets = water::Targets {
                 linear: (t.linear.clone(), t.linear_view.clone()),
@@ -6486,9 +6509,11 @@ impl Renderer {
                 jobs.push((WATER_PASS.into(), job));
             }
         }
-        if let (true, Some(s), Some(t)) =
-            (self.shafting, self.shafter.as_mut(), self.targets.as_ref())
-        {
+        if let (true, Some(s), Some(t)) = (
+            rastered && self.shafting,
+            self.shafter.as_mut(),
+            self.targets.as_ref(),
+        ) {
             let job = s.job(
                 device,
                 t.size,
@@ -6500,11 +6525,13 @@ impl Renderer {
             );
             jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
-        jobs.extend(self.volume_job(device));
-        jobs.extend(self.data_volume_job(device));
+        if rastered {
+            jobs.extend(self.volume_job(device));
+            jobs.extend(self.data_volume_job(device));
+        }
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (
-            self.dofing,
+            rastered && self.dofing,
             self.doffer.as_mut(),
             self.targets.as_ref(),
             self.resolved.as_ref(),

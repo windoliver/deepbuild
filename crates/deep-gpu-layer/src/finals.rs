@@ -1,0 +1,902 @@
+use std::ffi::{c_char, c_void, CStr};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use deep_canvas_scene3d::scene::Scene;
+use deep_scene3d_render::path::{self, Final, Finish, Traced};
+use serde_json::{json, Value};
+
+use crate::frames::hex;
+use crate::refusal::Refusal;
+use crate::session3::{self, Drawn, Opened};
+use crate::view3d_args::Args;
+use crate::{App, Planted};
+
+pub(crate) const SHUTTER: usize = 8;
+pub const PLANTED: [&str; 7] = [
+    "seed_from_render_order",
+    "nan_in_frame_12",
+    "final_falls_back_to_raster",
+    "default_lobe_for_light_response",
+    "denoiser_reads_previous_frame",
+    "denoise_multiplies_albedo_again",
+    "final_key_omits_denoise",
+];
+
+const LOG_FLOOR: f64 = 1e-3;
+
+fn planted(app: Option<Planted>, name: &str) -> bool {
+    matches!(app, Some(Planted::Named(n)) if n == name)
+}
+
+pub(crate) struct Asked {
+    samples: u32,
+    bounces: u32,
+    roulette_after: u32,
+    denoise: bool,
+    batch: u32,
+    iou: f64,
+    exposure: f64,
+    oracle: Option<(PathBuf, u64)>,
+}
+
+fn bad(what: &str) -> Refusal {
+    Refusal::new("bad_input", what)
+}
+
+pub(crate) fn asked(
+    call: &Value,
+    assets: &std::collections::BTreeMap<String, PathBuf>,
+) -> Result<Option<Asked>, Refusal> {
+    let export = &call["export"];
+    match export["frames"].as_str() {
+        None | Some("realtime") => return Ok(None),
+        Some("path_traced") => {}
+        Some(_) => return Err(bad("export.frames is realtime or path_traced")),
+    }
+    let path = &export["path"];
+    let whole = |k: &str, d: u32, lo: u64, hi: u64| -> Result<u32, Refusal> {
+        match &path[k] {
+            Value::Null => Ok(d),
+            v => v
+                .as_u64()
+                .filter(|n| (lo..=hi).contains(n))
+                .map(|n| n as u32)
+                .ok_or_else(|| {
+                    bad(&format!(
+                        "export.path.{k} is a whole number from {lo} to {hi}"
+                    ))
+                }),
+        }
+    };
+    let denoise = match path["denoise"].as_str() {
+        None | Some("none") => false,
+        Some("oidn") => true,
+        Some(_) => return Err(bad("export.path.denoise is none or oidn")),
+    };
+    let unit = |k: &str, d: f64| -> Result<f64, Refusal> {
+        match &export["match"][k] {
+            Value::Null => Ok(d),
+            v => v
+                .as_f64()
+                .filter(|x| *x >= 0.0 && x.is_finite())
+                .ok_or_else(|| bad(&format!("export.match.{k} is a number at least 0"))),
+        }
+    };
+    let oracle = match &call["oracle"] {
+        Value::Null => None,
+        o => {
+            let still = o["still"].as_str().and_then(|s| assets.get(s));
+            match (still, o["frame"].as_u64()) {
+                (Some(p), Some(f)) => Some((p.clone(), f)),
+                _ => return Err(bad("oracle is {still: a sha in assets, frame}")),
+            }
+        }
+    };
+    Ok(Some(Asked {
+        samples: whole("samples", 1024, 1, 65_536)?,
+        bounces: whole("bounces", 8, 1, 255)?,
+        roulette_after: whole("roulette_after", 3, 0, 255)?,
+        denoise,
+        batch: whole("batch", 0, 1, 65_536)?,
+        iou: unit("iou", 0.99)?,
+        exposure: unit("exposure", 0.33)?,
+        oracle,
+    }))
+}
+
+type NewDevice = unsafe extern "C" fn(i32) -> *mut c_void;
+type OnHandle = unsafe extern "C" fn(*mut c_void);
+type DeviceError = unsafe extern "C" fn(*mut c_void, *mut *const c_char) -> i32;
+type NewFilter = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
+type SetImage = unsafe extern "C" fn(
+    *mut c_void,
+    *const c_char,
+    *mut c_void,
+    i32,
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+);
+type SetBool = unsafe extern "C" fn(*mut c_void, *const c_char, bool);
+
+struct Oidn {
+    new_device: NewDevice,
+    commit_device: OnHandle,
+    device_error: DeviceError,
+    release_device: OnHandle,
+    new_filter: NewFilter,
+    set_image: SetImage,
+    set_bool: SetBool,
+    commit_filter: OnHandle,
+    execute: OnHandle,
+    release_filter: OnHandle,
+    tool: String,
+    weights: String,
+}
+
+const OIDN_LIBRARIES: [&str; 3] = [
+    "libOpenImageDenoise.2.dylib",
+    "/opt/homebrew/lib/libOpenImageDenoise.2.dylib",
+    "/usr/local/lib/libOpenImageDenoise.2.dylib",
+];
+
+fn load_oidn() -> Result<Oidn, String> {
+    let mut handle = std::ptr::null_mut();
+    let mut opened = None;
+    for name in OIDN_LIBRARIES {
+        let c = std::ffi::CString::new(name).map_err(|e| e.to_string())?;
+        handle = unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+        if !handle.is_null() {
+            opened = Some(name);
+            break;
+        }
+    }
+    let Some(opened) = opened else {
+        return Err(
+            "Open Image Denoise 2 is not installed (brew install open-image-denoise)".into(),
+        );
+    };
+    let symbol = |name: &CStr| -> Result<*mut c_void, String> {
+        let p = unsafe { libc::dlsym(handle, name.as_ptr()) };
+        if p.is_null() {
+            Err(format!("{opened} has no {}", name.to_string_lossy()))
+        } else {
+            Ok(p)
+        }
+    };
+    let new_device = symbol(c"oidnNewDevice")?;
+    let get_int: unsafe extern "C" fn(*mut c_void, *const c_char) -> i32 =
+        unsafe { std::mem::transmute(symbol(c"oidnGetDeviceInt")?) };
+    let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };
+    let found = unsafe { libc::dladdr(new_device, &mut info) } != 0 && !info.dli_fname.is_null();
+    let library = found.then(|| {
+        PathBuf::from(
+            unsafe { CStr::from_ptr(info.dli_fname) }
+                .to_string_lossy()
+                .into_owned(),
+        )
+    });
+    let mut oidn = Oidn {
+        new_device: unsafe { std::mem::transmute::<*mut c_void, NewDevice>(new_device) },
+        commit_device: unsafe {
+            std::mem::transmute::<*mut c_void, OnHandle>(symbol(c"oidnCommitDevice")?)
+        },
+        device_error: unsafe {
+            std::mem::transmute::<*mut c_void, DeviceError>(symbol(c"oidnGetDeviceError")?)
+        },
+        release_device: unsafe {
+            std::mem::transmute::<*mut c_void, OnHandle>(symbol(c"oidnReleaseDevice")?)
+        },
+        new_filter: unsafe {
+            std::mem::transmute::<*mut c_void, NewFilter>(symbol(c"oidnNewFilter")?)
+        },
+        set_image: unsafe {
+            std::mem::transmute::<*mut c_void, SetImage>(symbol(c"oidnSetSharedFilterImage")?)
+        },
+        set_bool: unsafe {
+            std::mem::transmute::<*mut c_void, SetBool>(symbol(c"oidnSetFilterBool")?)
+        },
+        commit_filter: unsafe {
+            std::mem::transmute::<*mut c_void, OnHandle>(symbol(c"oidnCommitFilter")?)
+        },
+        execute: unsafe {
+            std::mem::transmute::<*mut c_void, OnHandle>(symbol(c"oidnExecuteFilter")?)
+        },
+        release_filter: unsafe {
+            std::mem::transmute::<*mut c_void, OnHandle>(symbol(c"oidnReleaseFilter")?)
+        },
+        tool: String::new(),
+        weights: String::new(),
+    };
+    let version = unsafe {
+        let device = (oidn.new_device)(1);
+        if device.is_null() {
+            return Err("Open Image Denoise has no CPU device".into());
+        }
+        (oidn.commit_device)(device);
+        let v = [c"versionMajor", c"versionMinor", c"versionPatch"]
+            .map(|k| get_int(device, k.as_ptr()));
+        (oidn.release_device)(device);
+        format!("{}.{}.{}", v[0], v[1], v[2])
+    };
+    let core = library.as_ref().and_then(|l| {
+        let dir = std::fs::canonicalize(l).ok()?.parent()?.to_path_buf();
+        let core = dir.join(format!("libOpenImageDenoise_core.{version}.dylib"));
+        core.exists().then_some(core)
+    });
+    let weights_from = core
+        .or(library)
+        .ok_or("Open Image Denoise's library has no path")?;
+    let bytes = std::fs::read(&weights_from).map_err(|e| e.to_string())?;
+    oidn.tool = format!("oidn@{version}");
+    oidn.weights = hex(&bytes);
+    Ok(oidn)
+}
+
+fn oidn() -> Result<&'static Oidn, String> {
+    static LOADED: OnceLock<Result<Oidn, String>> = OnceLock::new();
+    LOADED.get_or_init(load_oidn).as_ref().map_err(Clone::clone)
+}
+
+fn denoised(
+    o: &Oidn,
+    size: [u32; 2],
+    color: &[[f32; 4]],
+    albedo: &[[f32; 3]],
+    normal: &[[f32; 3]],
+) -> Result<Vec<[f32; 3]>, String> {
+    let (w, h) = (size[0] as usize, size[1] as usize);
+    let mut color: Vec<[f32; 3]> = color.iter().map(|c| [c[0], c[1], c[2]]).collect();
+    let mut albedo = albedo.to_vec();
+    let mut normal = normal.to_vec();
+    let mut clean_albedo = vec![[0.0f32; 3]; w * h];
+    let mut clean_normal = vec![[0.0f32; 3]; w * h];
+    let mut output = vec![[0.0f32; 3]; w * h];
+    unsafe {
+        let device = (o.new_device)(1);
+        if device.is_null() {
+            return Err("Open Image Denoise has no CPU device".into());
+        }
+        (o.commit_device)(device);
+        let run = |images: &[(&CStr, *mut [f32; 3])], flags: &[&CStr]| {
+            let filter = (o.new_filter)(device, c"RT".as_ptr());
+            for (name, image) in images {
+                (o.set_image)(filter, name.as_ptr(), image.cast(), 3, w, h, 0, 12, 12 * w);
+            }
+            for flag in flags {
+                (o.set_bool)(filter, flag.as_ptr(), true);
+            }
+            (o.commit_filter)(filter);
+            (o.execute)(filter);
+            (o.release_filter)(filter);
+        };
+        run(
+            &[
+                (c"albedo", albedo.as_mut_ptr()),
+                (c"output", clean_albedo.as_mut_ptr()),
+            ],
+            &[],
+        );
+        run(
+            &[
+                (c"normal", normal.as_mut_ptr()),
+                (c"output", clean_normal.as_mut_ptr()),
+            ],
+            &[],
+        );
+        run(
+            &[
+                (c"color", color.as_mut_ptr()),
+                (c"albedo", clean_albedo.as_mut_ptr()),
+                (c"normal", clean_normal.as_mut_ptr()),
+                (c"output", output.as_mut_ptr()),
+            ],
+            &[c"hdr", c"cleanAux"],
+        );
+        let mut said: *const c_char = std::ptr::null();
+        let error = (o.device_error)(device, &mut said);
+        (o.release_device)(device);
+        if error != 0 {
+            let said = if said.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(said).to_string_lossy().into_owned()
+            };
+            return Err(format!("Open Image Denoise failed ({error}): {said}"));
+        }
+    }
+    Ok(output)
+}
+
+fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
+    let previous: Mutex<Option<Vec<[f32; 4]>>> = Mutex::new(None);
+    let reads_previous = planted(app, "denoiser_reads_previous_frame");
+    let albedo_again = planted(app, "denoise_multiplies_albedo_again");
+    let nan_12 = planted(app, "nan_in_frame_12");
+    Arc::new(move |asked: &Final, t: &Traced| {
+        let mut light = t.color.clone();
+        if denoise {
+            let mut input = t.color.clone();
+            if reads_previous {
+                let mut kept = previous
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(prev) = kept.as_ref().filter(|p| p.len() == input.len()) {
+                    for (c, p) in input.iter_mut().zip(prev) {
+                        for k in 0..3 {
+                            c[k] = 0.5 * (c[k] + p[k]);
+                        }
+                    }
+                }
+                *kept = Some(t.color.clone());
+            }
+            let clean = denoised(oidn()?, t.size, &input, &t.albedo, &t.normal)?;
+            for ((l, c), a) in light.iter_mut().zip(&clean).zip(&t.albedo) {
+                for k in 0..3 {
+                    l[k] = if albedo_again { c[k] * a[k] } else { c[k] };
+                }
+            }
+        }
+        if nan_12 && asked.frame == 12 {
+            if let Some(p) = light.first_mut() {
+                p[0] = f32::NAN;
+            }
+        }
+        Ok(light)
+    })
+}
+
+pub(crate) fn blocked(app: &mut App) -> Option<String> {
+    app.worker.run(|state| {
+        let device = state.gpu.device();
+        let (name, software) = match state.gpu.seam() {
+            Some(c) => (c.adapter.name.clone(), deep_gpu::seam::software(&c.adapter.name, &c.adapter.kind)),
+            None => (device.name.clone(), false),
+        };
+        if software {
+            return Some(format!(
+                "{name} is a software adapter: a final traces its rays with ray queries on a GPU, and a software adapter runs none"
+            ));
+        }
+        if !deep_scene3d_render::rays::supported(&device) {
+            return Some(format!("{name} grants no ray queries, so no final can be traced on it"));
+        }
+        None
+    })
+}
+
+struct Kept {
+    key: String,
+    hash: String,
+    light: Vec<u8>,
+    matched: Vec<Value>,
+}
+
+pub(crate) struct Run {
+    asked: Asked,
+    raster: bool,
+    planted: Option<Planted>,
+    bits: u32,
+    seed: u64,
+    store: Option<PathBuf>,
+    base_key: Value,
+    finish: Finish,
+    position: u32,
+    keys: Vec<String>,
+    hashes: Vec<String>,
+    traced: Vec<u64>,
+    matched: Vec<Value>,
+    issues: Vec<Value>,
+    oracle: Vec<Value>,
+    match_s: Vec<f64>,
+    kept: Vec<Kept>,
+    pending: Option<Pending>,
+}
+
+struct Pending {
+    n: u64,
+    key: String,
+    cached: Option<(String, Vec<Value>)>,
+    reference: Option<Drawn>,
+    match_s: f64,
+}
+
+fn store_path(store: &Path, hash: &str) -> PathBuf {
+    store.join(&hash[..2]).join(&hash[2..])
+}
+
+fn record_path(store: &Path, key: &str) -> PathBuf {
+    store.join("finals").join(format!("{key}.json"))
+}
+
+impl Run {
+    pub(crate) fn open(app: &mut App, args: &Args) -> Result<Option<Run>, Refusal> {
+        let Some(asked) = asked(&args.call, &args.assets)? else {
+            return Ok(None);
+        };
+        let falls_back = planted(app.planted, "final_falls_back_to_raster");
+        let raster = match blocked(app) {
+            Some(_) if falls_back => true,
+            Some(reason) => return Err(Refusal::new("blocked", reason)),
+            None => false,
+        };
+        let denoiser = match asked.denoise {
+            true => Some(oidn().map_err(|e| Refusal::new("blocked", e))?),
+            false => None,
+        };
+        let named = match app.planted {
+            Some(Planted::Named(n)) => Some(n),
+            _ => None,
+        };
+        let bits = named.map_or(0, path::planted_bits);
+        let omits = planted(app.planted, "final_key_omits_denoise");
+        let denoise = match denoiser {
+            Some(o) => json!({"tool": o.tool, "weights": o.weights}),
+            None => json!("none"),
+        };
+        let base_key = json!({
+            "final": 1,
+            "doc": args.doc,
+            "assets": args.assets.keys().collect::<Vec<_>>(),
+            "look": args.look_json,
+            "fps": args.fps,
+            "size": args.size,
+            "path": {
+                "samples": asked.samples,
+                "bounces": asked.bounces,
+                "roulette_after": asked.roulette_after,
+                "denoise": if omits { Value::Null } else { denoise },
+            },
+            "planted": named,
+            "shader": hex(path::shader().as_bytes()),
+        });
+        Ok(Some(Run {
+            finish: finisher(asked.denoise, app.planted),
+            raster,
+            planted: app.planted,
+            bits,
+            seed: deep_canvas::document::seed(&args.doc),
+            store: args.store.clone(),
+            base_key,
+            asked,
+            position: 0,
+            keys: Vec::new(),
+            hashes: Vec::new(),
+            traced: Vec::new(),
+            matched: Vec::new(),
+            issues: Vec::new(),
+            oracle: Vec::new(),
+            match_s: Vec::new(),
+            kept: Vec::new(),
+            pending: None,
+        }))
+    }
+
+    pub(crate) fn responses(&self, scene: &Scene) -> Result<(), Refusal> {
+        if planted(self.planted, "default_lobe_for_light_response") {
+            return Ok(());
+        }
+        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+            let Some(op) = s.op.as_ref() else { continue };
+            let params = &op.item["params"];
+            if !params["light"].is_null() || !params["ambient"].is_null() {
+                let part = s.id.split('#').next().unwrap_or(&s.id);
+                return Err(Refusal(json!({
+                    "code": "light_response_in_final",
+                    "part": part,
+                    "operator": op.id,
+                    "reason": format!("{part} draws under {}'s light response, which a path tracer cannot follow", op.id),
+                })));
+            }
+        }
+        Ok(())
+    }
+
+    fn key(&self, n: u64) -> String {
+        let mut k = self.base_key.clone();
+        k["frame"] = json!(n);
+        hex(k.to_string().as_bytes())
+    }
+
+    fn cached(&self, key: &str) -> Option<(String, Vec<Value>, Vec<[f32; 4]>)> {
+        let store = self.store.as_ref()?;
+        let record: Value =
+            serde_json::from_slice(&std::fs::read(record_path(store, key)).ok()?).ok()?;
+        let hash = record["hash"].as_str()?.to_string();
+        let bytes = std::fs::read(store_path(store, &hash)).ok()?;
+        if hex(&bytes) != hash || bytes.len() % 16 != 0 {
+            return None;
+        }
+        let light = bytemuck::pod_collect_to_vec::<u8, [f32; 4]>(&bytes);
+        Some((
+            hash,
+            record["match"].as_array().cloned().unwrap_or_default(),
+            light,
+        ))
+    }
+
+    pub(crate) fn before(
+        &mut self,
+        app: &mut App,
+        opened: &Opened,
+        scene: Arc<Scene>,
+        args: &Args,
+        n: u64,
+        shutter: deep_scene3d_render::path::Shutter,
+    ) -> Result<(), Refusal> {
+        let position = self.position;
+        self.position += 1;
+        if self.raster {
+            return Ok(());
+        }
+        let key = self.key(n);
+        let (cached, light, reference, match_s) = match self.cached(&key) {
+            Some((hash, matched, light)) => (Some((hash, matched)), Some(light), None, 0.0),
+            None => {
+                session3::ask_final(app, None);
+                let started = std::time::Instant::now();
+                let drawn =
+                    session3::draw(app, opened, scene, args.look.clone(), n, 0, true, false)?;
+                (None, None, Some(drawn), started.elapsed().as_secs_f64())
+            }
+        };
+        let frame = if planted(self.planted, "seed_from_render_order") {
+            position
+        } else {
+            n as u32
+        };
+        let asked = Final {
+            samples: self.asked.samples,
+            bounces: self.asked.bounces,
+            roulette_after: self.asked.roulette_after,
+            seed: self.seed,
+            frame,
+            planted: self.bits,
+            batch: self.asked.batch,
+        };
+        session3::ask_final(
+            app,
+            Some((asked, light, Some(self.finish.clone()), shutter)),
+        );
+        self.pending = Some(Pending {
+            n,
+            key,
+            cached,
+            reference,
+            match_s,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn after(&mut self, app: &mut App, drawn: &mut Drawn) -> Result<(), Refusal> {
+        let Some(p) = self.pending.take() else {
+            return Ok(());
+        };
+        let (traced, light, failed) = session3::take_final(app);
+        if let Some(reason) = failed {
+            return Err(Refusal::new("blocked", reason));
+        }
+        let Some(light) = light else {
+            return Err(Refusal::new(
+                "blocked",
+                "the final traced no light: the device ran no path job",
+            ));
+        };
+        let n = p.n;
+        if light.iter().any(|c| c.iter().any(|v| !v.is_finite())) {
+            self.issues
+                .push(json!({"check": "frames.finite", "frame": n}));
+        }
+        let bytes: Vec<u8> = bytemuck::cast_slice(&light).to_vec();
+        let (hash, matched) = match p.cached {
+            Some((hash, matched)) => (hash, matched),
+            None => {
+                self.traced.push(n);
+                let started = std::time::Instant::now();
+                let matched = match (p.reference.as_ref(), traced.as_ref()) {
+                    (Some(r), Some(t)) => self.matched(n, r, t, &t.color),
+                    _ => Vec::new(),
+                };
+                self.match_s
+                    .push(p.match_s + started.elapsed().as_secs_f64());
+                (hex(&bytes), matched)
+            }
+        };
+        for m in &matched {
+            let iou = m["iou"].as_f64().unwrap_or(0.0);
+            let ev = m["ev"].as_f64().unwrap_or(0.0);
+            if iou < self.asked.iou || ev.abs() > self.asked.exposure || !ev.is_finite() {
+                self.issues.push(json!({"check": "final.match", "frame": n, "item": m["item"], "iou": iou, "ev": ev}));
+            }
+        }
+        if let Some((still, frame)) = &self.asked.oracle {
+            if *frame == n {
+                let ev = drawn
+                    .bytes
+                    .as_deref()
+                    .map(mean_log_bgra)
+                    .zip(still_log(still))
+                    .map(|(a, b)| a - b);
+                self.oracle.push(json!({"frame": n, "ev": ev}));
+            }
+        }
+        if let Some((linear, _)) = drawn
+            .targets
+            .as_mut()
+            .filter(|(l, _)| l.len() == bytes.len())
+        {
+            linear.clone_from(&bytes);
+        }
+        self.matched.extend(matched.iter().cloned());
+        self.keys.push(p.key.clone());
+        self.hashes.push(hash.clone());
+        self.kept.push(Kept {
+            key: p.key,
+            hash,
+            light: bytes,
+            matched,
+        });
+        Ok(())
+    }
+
+    fn matched(
+        &self,
+        n: u64,
+        reference: &Drawn,
+        traced: &Traced,
+        light: &[[f32; 4]],
+    ) -> Vec<Value> {
+        let Some((linear, ids)) = reference.targets.as_ref() else {
+            return Vec::new();
+        };
+        let raster_ids: Vec<u32> = deep_scene3d_render::path::unpacked(ids);
+        if raster_ids.len() != traced.ids.len() {
+            return Vec::new();
+        }
+        let mut items: std::collections::BTreeMap<u32, &str> = std::collections::BTreeMap::new();
+        for (id, pick) in &reference.picks {
+            items.insert(*pick, id.split('#').next().unwrap_or(id));
+        }
+        let mut counts: std::collections::BTreeMap<&str, [u64; 3]> =
+            std::collections::BTreeMap::new();
+        for (a, b) in raster_ids.iter().zip(&traced.ids) {
+            let ia = items.get(a).copied();
+            let ib = items.get(b).copied();
+            if let Some(i) = ia {
+                counts.entry(i).or_default()[0] += 1;
+            }
+            if let Some(i) = ib {
+                counts.entry(i).or_default()[1] += 1;
+            }
+            if let (Some(x), Some(y)) = (ia, ib) {
+                if x == y {
+                    counts.entry(x).or_default()[2] += 1;
+                }
+            }
+        }
+        let raster: Vec<[f32; 4]> = deep_scene3d_render::path::unpacked(linear);
+        let ev = mean_log(light.iter().map(|c| luminance([c[0], c[1], c[2]])))
+            - mean_log(raster.iter().map(|c| luminance([c[0], c[1], c[2]])));
+        counts
+            .into_iter()
+            .filter(|(_, c)| c[0] + c[1] > 0)
+            .map(|(item, c)| {
+                let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
+                json!({"frame": n, "item": item, "iou": iou, "ev": ev})
+            })
+            .collect()
+    }
+
+    pub(crate) fn end(self, receipt: Option<Value>) -> Result<Option<Value>, Refusal> {
+        if self.raster {
+            return Ok(receipt);
+        }
+        if !self.issues.is_empty() {
+            return Err(Refusal(json!({"code": "failed", "issues": self.issues})));
+        }
+        if let Some(store) = &self.store {
+            for k in &self.kept {
+                let at = store_path(store, &k.hash);
+                let record = record_path(store, &k.key);
+                for dir in [at.parent(), record.parent()].into_iter().flatten() {
+                    std::fs::create_dir_all(dir)
+                        .map_err(|e| Refusal::new("not_written", e.to_string()))?;
+                }
+                if !at.exists() {
+                    std::fs::write(&at, &k.light)
+                        .map_err(|e| Refusal::new("not_written", e.to_string()))?;
+                }
+                let r = json!({"hash": k.hash, "match": k.matched});
+                std::fs::write(&record, r.to_string())
+                    .map_err(|e| Refusal::new("not_written", e.to_string()))?;
+            }
+        }
+        let Some(mut receipt) = receipt else {
+            return Ok(None);
+        };
+        let denoise = self.base_key["path"]["denoise"].clone();
+        let denoise = match (self.asked.denoise, denoise) {
+            (true, Value::Null) => oidn().map_or(
+                json!("none"),
+                |o| json!({"tool": o.tool, "weights": o.weights}),
+            ),
+            (_, d) => d,
+        };
+        let per_frame = match self.match_s.is_empty() {
+            true => 0.0,
+            false => self.match_s.iter().sum::<f64>() / self.match_s.len() as f64,
+        };
+        let mut f = json!({
+            "frame_hashes": self.hashes,
+            "samples": self.asked.samples,
+            "denoise": denoise,
+            "match": self.matched,
+            "traced": self.traced,
+            "keys": self.keys,
+            "timing": {"match": per_frame},
+        });
+        if self.asked.oracle.is_some() {
+            f["oracle"] = json!(self.oracle);
+        }
+        receipt["final"] = f;
+        Ok(Some(receipt))
+    }
+}
+
+fn luminance(c: [f32; 3]) -> f64 {
+    0.2126 * f64::from(c[0]) + 0.7152 * f64::from(c[1]) + 0.0722 * f64::from(c[2])
+}
+
+fn mean_log(values: impl Iterator<Item = f64>) -> f64 {
+    let (mut sum, mut count) = (0.0, 0u64);
+    for v in values {
+        sum += (v.max(0.0) + LOG_FLOOR).log2();
+        count += 1;
+    }
+    if count == 0 {
+        0.0
+    } else {
+        sum / count as f64
+    }
+}
+
+fn decoded(v: u8) -> f32 {
+    let s = f32::from(v) / 255.0;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn mean_log_bgra(bytes: &[u8]) -> f64 {
+    mean_log(
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| luminance([decoded(p[2]), decoded(p[1]), decoded(p[0])])),
+    )
+}
+
+fn still_log(path: &Path) -> Option<f64> {
+    let picture = image::load_from_memory(&std::fs::read(path).ok()?)
+        .ok()?
+        .to_rgba8();
+    Some(mean_log(picture.pixels().map(|p| {
+        luminance([decoded(p[0]), decoded(p[1]), decoded(p[2])])
+    })))
+}
+
+fn write_u32s(out: &str, values: &[u32]) -> Result<String, Value> {
+    crate::view3d_reply::write_named(out, bytemuck::cast_slice(values), "u32")
+}
+
+pub(crate) fn sampler(app: &mut App, out: &str, call: &Value) -> Value {
+    let pixels: Option<Vec<[u32; 2]>> = call["pixels"].as_array().and_then(|ps| {
+        ps.iter()
+            .map(|p| Some([p[0].as_u64()? as u32, p[1].as_u64()? as u32]))
+            .collect()
+    });
+    let (Some(seed), Some(frame), Some(pixels), Some(samples), Some(groups)) = (
+        call["seed"].as_u64(),
+        call["frame"].as_u64(),
+        pixels,
+        call["samples"]
+            .as_u64()
+            .filter(|n| (1..=65_536).contains(n)),
+        call["groups"].as_u64().filter(|n| (1..=64).contains(n)),
+    ) else {
+        return crate::refusal::refused(
+            "bad_input",
+            "final_sampler takes {seed, frame, pixels: [[x, y]], samples, groups}",
+        );
+    };
+    let bits = match app.planted {
+        Some(Planted::Named(n)) => path::planted_bits(n),
+        _ => 0,
+    };
+    let values = app.worker.run(move |state| {
+        path::sampler_values(
+            &state.gpu.device(),
+            seed,
+            frame as u32,
+            &pixels,
+            samples as u32,
+            groups as u32,
+            bits,
+        )
+    });
+    match write_u32s(out, &values) {
+        Ok(sha) => json!({"values": sha}),
+        Err(e) => e,
+    }
+}
+
+pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
+    let (Some(lobe), Some(roughness), Some(view)) = (
+        call["lobe"].as_str(),
+        call["roughness"]
+            .as_f64()
+            .filter(|r| (0.0..=1.0).contains(r)),
+        call["view"].as_f64().filter(|v| (0.0..90.0).contains(v)),
+    ) else {
+        return crate::refusal::refused(
+            "bad_input",
+            "final_lobe takes {lobe, roughness 0..1, view in degrees under 90, mode}",
+        );
+    };
+    let Some(material) = path::probe_material(lobe, roughness) else {
+        return crate::refusal::refused(
+            "bad_input",
+            "lobe is diffuse, specular, coat, sheen, transmission or fiber",
+        );
+    };
+    let bits = match app.planted {
+        Some(Planted::Named(n)) => path::planted_bits(n),
+        _ => 0,
+    };
+    match call["mode"].as_str() {
+        Some("draw") => {
+            let Some(count) = call["count"].as_u64().filter(|n| (1..=1 << 24).contains(n)) else {
+                return crate::refusal::refused("bad_input", "a draw takes a count from 1 to 2^24");
+            };
+            let draws = app.worker.run(move |state| {
+                path::lobe_draws(&state.gpu.device(), material, view, count as u32, 178, bits)
+            });
+            match crate::view3d_reply::write_named(out, bytemuck::cast_slice(&draws), "f32") {
+                Ok(sha) => json!({"samples": sha}),
+                Err(e) => e,
+            }
+        }
+        Some("eval") => {
+            let Some(bytes) = call["directions"]
+                .as_str()
+                .and_then(|p| std::fs::read(p).ok())
+            else {
+                return crate::refusal::refused(
+                    "bad_input",
+                    "an eval reads its directions from an f32 x, y, z file",
+                );
+            };
+            if bytes.len() % 12 != 0 {
+                return crate::refusal::refused(
+                    "bad_input",
+                    "the directions file holds x, y, z f32 triples",
+                );
+            }
+            let dirs = bytemuck::pod_collect_to_vec::<u8, [f32; 3]>(&bytes);
+            let values = app.worker.run(move |state| {
+                path::lobe_values(&state.gpu.device(), material, view, &dirs, bits)
+            });
+            match crate::view3d_reply::write_named(out, bytemuck::cast_slice(&values), "f32") {
+                Ok(sha) => json!({"values": sha}),
+                Err(e) => e,
+            }
+        }
+        _ => crate::refusal::refused("bad_input", "mode is draw or eval"),
+    }
+}

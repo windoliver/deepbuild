@@ -166,6 +166,7 @@ pub(crate) fn play(
         normal: app.relation_reads.contains("geometry_normal"),
     };
     session3::core_targets(app, want)?;
+    let mut finals = crate::finals::Run::open(app, &args)?;
     let opening = opening.elapsed();
     let mut build_ms = None;
     let (ui, fx) = (opened.ui.clone(), opened.fx.clone());
@@ -573,6 +574,9 @@ pub(crate) fn play(
             let trails = crate::trails::report(&scene, args.trails.as_deref());
             let probes_shown = row.shade(&mut bakes, &mut scene)?;
             let scene = Arc::new(scene);
+            if let Some(f) = finals.as_ref() {
+                f.responses(&scene)?;
+            }
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
             for h in scene
@@ -758,7 +762,7 @@ pub(crate) fn play(
                 .blur
                 .as_ref()
                 .or(looks.vary.time.then_some(&time_only))
-                .filter(|_| !in_hold && !noop);
+                .filter(|_| !in_hold && !noop && finals.is_none());
             let shutter = blur.map_or(0.0, |b| b.shutter_s(fps) * FLICKS_PER_SECOND as f64);
             let edges = (
                 app.planted == Some(Planted::EdgesUnwelded),
@@ -817,7 +821,9 @@ pub(crate) fn play(
             {
                 settle.clear();
             }
-            let pixel = if args.export {
+            let pixel = if finals.is_some() {
+                1
+            } else if args.export {
                 looks.export
             } else if at_rest {
                 (settle.len() as u32 + 1).min(looks.export)
@@ -1081,6 +1087,25 @@ pub(crate) fn play(
                 )?;
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
+            if let Some(f) = finals.as_mut() {
+                let mut shutter = Vec::new();
+                if let Some(b) = args.look.blur.as_ref().filter(|_| !in_hold && !noop) {
+                    let open = b.shutter_s(fps) * FLICKS_PER_SECOND as f64;
+                    for k in 0..crate::finals::SHUTTER {
+                        let at = (k as f64 + 0.5) / crate::finals::SHUTTER as f64 - 0.5;
+                        let sc = at_time((t, t + (at * open).round() as i64), &mut labels)?;
+                        shutter.push(deep_scene3d_render::path::models(&sc));
+                    }
+                }
+                f.before(
+                    app,
+                    &opened,
+                    sub_scene(0, first_sub == 0),
+                    &args,
+                    n,
+                    shutter,
+                )?;
+            }
             session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
@@ -1174,6 +1199,9 @@ pub(crate) fn play(
                     profiler,
                     &keep,
                 )?;
+            }
+            if let Some(f) = finals.as_mut() {
+                f.after(app, &mut drawn)?;
             }
             // #463: each other look the frame's sides draw, after the frame's own: a region's look
             // inside the bounds where its regions cover pixels of the frame's own depth (grown by
@@ -1702,6 +1730,10 @@ pub(crate) fn play(
     if let Err(r) = result {
         return Err(view3d_reply::with_imports(r, args.imports, &import_report));
     }
+    let receipt = match finals {
+        Some(f) => f.end(receipt)?,
+        None => receipt,
+    };
     let below = args.surface.scale < 1.0 && !noop;
     let early = below && app.planted == Some(Planted::StatusBeforeUpscale);
     let internal = if below {
