@@ -1,0 +1,27 @@
+Not run at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951: INCONCLUSIVE, no test grant.
+
+deep-gpu built at the base through scripts/lease into the target folder the three #286 blind parts share (4 min 26 s, exit 0). The suite was then queued once under the throttle:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/claude-501/s/<session>/scratchpad/blind-286-target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/286/inputs --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+What the throttle printed:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+A scratch probe of the fixture at the base (the probe call, a pre-skin read-back of the patch in its bind pose, and the ball under an object-space shear) was queued under the throttle before it, waited its 60 minutes and got no grant either; queued a second time, it was stopped by its PID when the hour for testing was spent. No grant means not run, so neither the suite nor the probe ran, under the throttle or bare.
+
+What did run, without a grant:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The Khronos glTF Validator 2.0.0-dev.3.10, the release tests/acceptance/125/probe-redraft-b pins, on the patch patch.ts builds: 49 vertices, 72 triangles, skinned; 0 errors, 0 warnings, 0 infos. The only messages are seven hints, BUFFER_VIEW_TARGET_MISSING, on POSITION, NORMAL, JOINTS_0, WEIGHTS_0, _lid, _wave and the indices, which every glb from tests/acceptance/1988/glb.ts's writer carries.
+- node scripts/alone-lint.mjs: no line names this folder.
+- node scripts/repo-rules.mjs: secrets PASS; no line names this folder.
+
+Expected at the base once a grant comes, each test failing because a surface it reads is missing:
+
+- AC4, first test: the probe entry has no probe.mesh.attributes, so the check reports no row for _lid (f32) and _wave (vec3). The bind-space operator, with its vertex_space param and its attribute inputs on a material operator, is either refused at check or draws without moving the patch, so the pre-skin read-back is refused or off by the offsets (up to 0.0373 m). The test fails on those lines.
+- AC4, second test: deep-gpu knows no planted program named drops_app_attributes, so the run is refused bad_input before any call, and the test fails at runGpu's check that the run was answered.
+- AC7, first test: the input {from: {bind: normal}} is not in the base's closed list of an input's from, so the ball under vertex_space: bind is refused at check, and the test fails naming that refusal before any pixel is compared.
+- AC7, second test: a bone input is not in the base's closed list either, so the operator on the skinned patch is refused too, where the test needs it drawn; the test fails on that line.
