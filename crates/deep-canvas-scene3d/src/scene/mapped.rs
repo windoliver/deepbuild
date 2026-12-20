@@ -713,13 +713,19 @@ pub(crate) fn inset_content<'a>(
         .values()
         .filter_map(|item| item.pointer("/params/encode")?.as_object());
     let gridded = content.values().filter(|item| geo::grid::is_grid(item));
-    for scale in channels
+    let unseen = gridded.map(|item| (&item["params"], false));
+    for (scale, seen) in channels
         .flat_map(Map::values)
-        .chain(gridded.map(|item| &item["params"]))
+        .map(|e| (e, true))
+        .chain(unseen)
     {
         let named = scale.get("scale").and_then(Value::as_str);
         if let Some((id, item)) = named.and_then(|id| Some((id, get(id)?))) {
-            out.entry(id).or_insert_with(|| item.clone());
+            let mut copied = item.clone();
+            if !seen {
+                copied["visible"] = json!(false);
+            }
+            out.entry(id).or_insert(copied);
         }
     }
     Some(out)
