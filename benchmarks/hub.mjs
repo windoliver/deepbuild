@@ -10,7 +10,7 @@ import { counterBuild } from '../scripts/benchmark.mjs';
 import { readSinceStart, startReading, unread } from './process-reader.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
-const LAUNCH = ['--memory-reducer-gc-count=0', '--expose-gc'];
+const LAUNCH = ['--memory-reducer-gc-count=0', '--no-incremental-marking', '--expose-gc'];
 const LAUNCH_ENV = { MallocSpaceEfficient: '1' };
 const DAY = 86_400_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
