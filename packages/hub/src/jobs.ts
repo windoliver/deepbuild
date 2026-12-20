@@ -40,6 +40,16 @@ import { tableRecord } from './table-record.js';
 
 type Obj = Record<string, unknown>;
 type Host = Pick<ExtensionHost, 'jobs' | 'jobParams' | 'runJobTool' | 'jobHostReport' | 'jobSecretMissing' | 'runCheck'>;
+type HeldKind = ReturnType<ExtensionHost['jobs']>[number];
+export function servedData(held: HeldKind, kinds: readonly HeldKind[]): Record<string, { sha256: string; value: JsonValue }> | string {
+  const data: Record<string, { sha256: string; value: JsonValue }> = {};
+  for (const [name, d] of Object.entries(held.descriptor.data ?? {})) {
+    const served = typeof d === 'object' && 'kind' in d ? kinds.find((k) => k.kind === d.kind)?.descriptor.data?.[d.name] : d;
+    if (typeof served !== 'object' || !('sha256' in served)) return `${held.kind} reads ${typeof d === 'object' && 'kind' in d ? `the job kind ${d.kind}'s data ${d.name}` : `its data ${name}`} as ${name}, which no installed package serves`;
+    data[name] = { sha256: served.sha256, value: served.value };
+  }
+  return data;
+}
 type CheckSpec = Parameters<Host['runCheck']>[1];
 /** Each input's hash by name, a list input's as a list in its order (#154). */
 const hashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
@@ -419,7 +429,9 @@ export class Jobs {
     }
     if (held.descriptor.expand && this.d.plant) bytes['#plant'] = new TextEncoder().encode(this.d.plant);
     const weights = pinned.descriptor.weights;
-    const data = held.descriptor.data && Object.fromEntries(Object.entries(held.descriptor.data).map(([name, d]) => [name, typeof d === 'string' ? d : d.sha256]));
+    const served = servedData(held, this.kinds());
+    if (typeof served === 'string') return refused(`${served}; ${tool} didn't run`);
+    const data = held.descriptor.data && Object.fromEntries(Object.entries(served).map(([name, d]) => [name, d.sha256]));
     const same = this.sameBytes(kind, pinned);
     const { key, base } = this.keyOf(kind, tool, String(text ?? ''), params, bytes, weights, same, pinned.build, data);
     let sent: { sha256: string; host: string }[] = [];
@@ -760,10 +772,12 @@ export class Jobs {
     const read = base64Of(bytes);
     const { chain } = receipt(pinned.build, 'miss');
     const readings: Record<string, number> = {};
+    const served = held.descriptor.data && servedData(held, this.kinds());
+    const data = typeof served === 'object' && Object.fromEntries(Object.entries(served).map(([name, d]) => [name, d.value]));
     for (const check of held.descriptor.output_checks) {
       const when = held.descriptor.checks_when?.[check];
       if (when !== undefined && params[when] !== true && !isObj(params[when])) continue;
-      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant, ...(chain !== undefined && { chain }) } } as CheckSpec;
+      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read, plant: process.env.DEEP_454_PLANT ?? this.d.plant, ...(chain !== undefined && { chain }), ...(data && { data }) } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
       Object.assign(readings, ran.readings);
       if (ran.outcome !== 'passed') {
