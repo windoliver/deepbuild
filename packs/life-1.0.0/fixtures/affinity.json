@@ -1,0 +1,75 @@
+{
+  "name": "affinity",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "27f6b4f4cb9ad104ba0d6ba346b0d80792b1ab902ea9706c3dce17e2a6fb2cc8",
+      "writes": {
+        "need": {
+          "type": "f64",
+          "count": 3
+        },
+        "choice": {
+          "type": "i32",
+          "count": 3
+        },
+        "stamp": {
+          "type": "i32",
+          "count": 3
+        },
+        "aff": {
+          "type": "f64",
+          "count": 3
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "138a711b35ac17dad7ce8a9d12b3a8d50771203050178a9f7fcfc10d738c911a",
+        "1cba2c4459d9f1c5cb6252f231ddf6d7c3f6f69b34fc2da7e52f0b863621ede9",
+        "8f176a1f5a029c24586764653926d57179c2c2aea24d4d84b44305e967f1ef71"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 3601,
+  "expect": {
+    "arrays": {
+      "0": {
+        "aff": [
+          40,
+          40,
+          100
+        ]
+      },
+      "1800": {
+        "aff": [
+          38,
+          38,
+          98
+        ]
+      },
+      "3600": {
+        "aff": [
+          36,
+          36,
+          96
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    },
+    "names": {
+      "aff": "pair"
+    }
+  },
+  "answer": "Five interactions of +8 make 40; twenty make 160, held to 100. Each decays toward 0 by 4 a game hour: a game hour is 60 s, 3,600 steps at 60 Hz, so 38 and 98 at step 1,800 and 36 and 96 at step 3,600. A pair is one number, (1, 0) reading what (0, 1) does."
+}

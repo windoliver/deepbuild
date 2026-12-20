@@ -1,0 +1,53 @@
+{
+  "name": "weights",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "3861d4e06d0d704b56b7eb2cb2624392308fbdf349d059f7974fd2f2630997d9",
+      "writes": {
+        "need": {
+          "type": "f64",
+          "count": 4
+        },
+        "choice": {
+          "type": "i32",
+          "count": 2
+        },
+        "stamp": {
+          "type": "i32",
+          "count": 2
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "a80ae14dbb9fa9158a72439e7ff09d435d41dc8fbb65b6fffe65f53861c8bdfe",
+        "5c273e28f177c23ca279688e90cec48c039162ad7447a466a26e7741ac550a6f",
+        "641623724e1ac25067b1fa77a0446f35dfa290c8d79cd67894501c74cfbe2839"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "choice": [
+          0,
+          1
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "choice": "unit"
+    }
+  },
+  "answer": "Both needs at 50, so urgency is the weight × 0.5; bed and toy are each 2 m away with a gain of 10. Unit 0 (rest 2, play 1) scores the bed 2 × 0.5 × 10 ÷ 1.2 against the toy's 1 × 0.5 × 10 ÷ 1.2 and takes the bed (offer 0); unit 1 the reverse takes the toy (offer 1). Weights of 1 tie both, and the lower index sends both to the bed."
+}

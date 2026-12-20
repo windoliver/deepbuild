@@ -963,11 +963,11 @@ pub fn check_in(
         };
         let given = asset(&d.program).ok_or_else(|| missing("program", &d.program))?;
         let imported = crate::interfaces::imported(&given);
-        // The linker first, before the subset check and the rewrite (#190); an item without links
-        // is never linked.
+        // The linker first, before the subset check and the rewrite (#190), for any relocatable.
         let (mut given, mut libraries, mut functions, mut lib_data, mut link_ns) =
             (given, Vec::new(), Functions::new(), None, 0);
-        if !d.links.is_empty() {
+        let relocatable = !d.links.is_empty() || links::imports_linker_memory(&given);
+        if relocatable {
             let packs = links::packs(piece).ok_or_else(bad)?;
             let link_refused = |refusals| {
                 Refused(
@@ -990,7 +990,7 @@ pub fn check_in(
         if planted.linker_adds_linking_section {
             given = links::empty_linking(given);
         }
-        let linked = !d.links.is_empty() || planted.linker_adds_linking_section;
+        let linked = relocatable || planted.linker_adds_linking_section;
         let exports_circuit2 = libraries.iter().any(|l| {
             l.exports
                 .iter()

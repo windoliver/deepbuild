@@ -385,10 +385,11 @@ impl Logic {
             interfaces.push(entry);
         }
         let mut libraries = Vec::new();
+        let reach = links::packs(&piece_v).ok_or_else(|| bad("pack"))?;
         for (label, e) in &pack.libs {
             let lib = links::resolve(
                 &[(label.clone(), e.asset.clone())],
-                std::slice::from_ref(&pack),
+                &reach,
                 &|sha| stored(&piece_v, sha),
                 &self.planted,
             )

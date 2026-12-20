@@ -1,8 +1,22 @@
-pub(super) const LIFE_TABLE_DOC: &str = "The data a life.lib@1 library reads (#6005), little-endian. Header (64 bytes): magic `LIFT` at 0, version u32 = 1 at 4, day.length f64 at 8 (s, above 0), day.start f64 at 16 (h, 0 to below 24), affinity.decay f64 at 24 (per game h, 0 or more), affinity.reach f64 at 32 (m, 0 or more), counts u32 at 40 (needs, 1 to 16), 44 (temperaments, 1 to 16), 48 (offers, 1 to 1,024) and 52 (schedule blocks, 0 to 32), 8 bytes 0 at 56. Then needs[i] of 24 bytes (drift per game h, 0 or more; low and met, 0 to 100, f64), temperaments[i] of 144 bytes (16 weights f64, 0 or more, one a need; mood.amplitude f64 at 128, 0 to 1; mood.period f64 at 136, game h above 0), offers[i] of 80 bytes (node u32; slots u32 at 4, 1 to 255; need count u32 at 8, 1 to 4; u32 0 at 12; then 4 × {need u32 below the need count, u32 0, gain f64 per game h, 0 or more} from 16) and schedule[i] of 280 bytes (temperament u32 below the count or 0xFFFFFFFF for all; offer count u32 at 4, at most 64; from and to f64 at 8 and 16, hours 0 to 24; then 64 u32 offer indices from 24, each of the first count below the offer count). The bytes end there: exactly 64 + 24 needs + 144 temperaments + 80 offers + 280 blocks long.";
+use super::Layout;
 
-pub(super) const LIFE_TABLE_MAX: u64 = 64 + 24 * 16 + 144 * 16 + 80 * 1_024 + 280 * 32;
+pub(super) fn layout() -> Layout {
+    Layout {
+        name: "life.table@1",
+        max_bytes: LIFE_TABLE_MAX,
+        doc: LIFE_TABLE_DOC,
+        program: |_| life_table(),
+        twins: life_table_twins,
+        fixtures: || vec![life_table_fixture()],
+        field: life_table_field,
+    }
+}
 
-pub(super) fn life_table() -> String {
+const LIFE_TABLE_DOC: &str = "The data a life.lib@1 library reads (#6005), little-endian. Header (64 bytes): magic `LIFT` at 0, version u32 = 1 at 4, day.length f64 at 8 (s, above 0), day.start f64 at 16 (h, 0 to below 24), affinity.decay f64 at 24 (per game h, 0 or more), affinity.reach f64 at 32 (m, 0 or more), counts u32 at 40 (needs, 1 to 16), 44 (temperaments, 1 to 16), 48 (offers, 1 to 1,024) and 52 (schedule blocks, 0 to 32), 8 bytes 0 at 56. Then needs[i] of 24 bytes (drift per game h, 0 or more; low and met, 0 to 100, f64), temperaments[i] of 144 bytes (16 weights f64, 0 or more, one a need; mood.amplitude f64 at 128, 0 to 1; mood.period f64 at 136, game h above 0), offers[i] of 80 bytes (node u32; slots u32 at 4, 1 to 255; need count u32 at 8, 1 to 4; u32 0 at 12; then 4 × {need u32 below the need count, u32 0, gain f64 per game h, 0 or more} from 16) and schedule[i] of 280 bytes (temperament u32 below the count or 0xFFFFFFFF for all; offer count u32 at 4, at most 64; from and to f64 at 8 and 16, hours 0 to 24; then 64 u32 offer indices from 24, each of the first count below the offer count). The bytes end there: exactly 64 + 24 needs + 144 temperaments + 80 offers + 280 blocks long.";
+
+const LIFE_TABLE_MAX: u64 = 64 + 24 * 16 + 144 * 16 + 80 * 1_024 + 280 * 32;
+
+fn life_table() -> String {
     include_str!("../../../../packs/life-1.0.0/src/life_table.wat").to_string()
 }
 
@@ -42,7 +56,7 @@ fn life_table_bytes(needs: &[Need], weights: &[f64], offers: &[Offer]) -> Vec<u8
     w
 }
 
-pub(super) fn life_table_fixture() -> Vec<u8> {
+fn life_table_fixture() -> Vec<u8> {
     life_table_bytes(
         &[Need(25.0, 40.0, 90.0), Need(0.0, 10.0, 100.0)],
         &[1.0, 1.0],
@@ -54,7 +68,7 @@ pub(super) fn life_table_fixture() -> Vec<u8> {
     )
 }
 
-pub(super) fn life_table_twins() -> Vec<Vec<u8>> {
+fn life_table_twins() -> Vec<Vec<u8>> {
     let seventeen: Vec<Need> = (0..17).map(|_| Need(1.0, 10.0, 90.0)).collect();
     vec![
         life_table_bytes(&seventeen, &[1.0], &[Offer(0, 1, vec![(0, 1.0)])]),
@@ -66,7 +80,7 @@ pub(super) fn life_table_twins() -> Vec<Vec<u8>> {
     ]
 }
 
-pub(super) fn life_table_field(b: &[u8], off: u64) -> String {
+fn life_table_field(b: &[u8], off: u64) -> String {
     let count = |at: usize| {
         b.get(at..at + 4)
             .map_or(0, |x| u32::from_le_bytes(x.try_into().unwrap()) as u64)

@@ -1,0 +1,70 @@
+{
+  "name": "hunger",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "dca0d118dd5e59f8b92c2063a5c9572e8c1d8aec7a4e521b9160057d12cb848b",
+      "writes": {
+        "need": {
+          "type": "f64",
+          "count": 2
+        },
+        "choice": {
+          "type": "i32",
+          "count": 1
+        },
+        "stamp": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "534911e1d46206fa474addaeffa9b2f267003aac8d32cc0c54ea1ed865b8579f",
+        "5c273e28f177c23ca279688e90cec48c039162ad7447a466a26e7741ac550a6f",
+        "adbcd1dbfbcf9842a2ac596bcee8790f4fba44aea4353ba02fefdaff579367f9"
+      ],
+      "step_rate": 30,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 4321,
+  "expect": {
+    "arrays": {
+      "0": {
+        "choice": [
+          0
+        ]
+      },
+      "4319": {
+        "choice": [
+          0
+        ]
+      },
+      "4320": {
+        "need": [
+          40,
+          32.4
+        ],
+        "choice": [
+          2
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    },
+    "names": {
+      "need": "need",
+      "choice": "unit"
+    }
+  },
+  "answer": "Hunger from 100 drifting 25 a game hour on a 1,440 s day: game hour 2.4 is step 2.4 × 30 × 1,440 ÷ 24 = 4320 at 30 Hz, where it reads 100 − 25 × 2.4 = 40, its low. Until then the toy (offer 0, play 30 → urgency 0.7) is the only offer that scores; at 40 only hunger counts, and the near food (offer 2, path cost 3) scores 0.6 × 1 ÷ 1.3 over the far one (offer 1, cost 5, 0.6 ÷ 1.5). Play gains 1 a game hour at the toy: 32.4."
+}

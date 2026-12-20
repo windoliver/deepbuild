@@ -393,3 +393,15 @@ pub fn empty_linking(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes.extend(b"linking");
     bytes
 }
+
+pub fn imports_linker_memory(bytes: &[u8]) -> bool {
+    wasmparser::Parser::new(0)
+        .parse_all(bytes)
+        .filter_map(Result::ok)
+        .filter_map(|p| match p {
+            wasmparser::Payload::ImportSection(s) => Some(s),
+            _ => None,
+        })
+        .flat_map(|s| s.into_imports().filter_map(Result::ok).collect::<Vec<_>>())
+        .any(|i| i.module == "env" && i.name == "__linear_memory")
+}
