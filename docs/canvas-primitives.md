@@ -11001,6 +11001,8 @@ For: eyelids that slide over an eyeball that isn't a sphere, a mouth a material 
 
 **Lands:** R6, with skinned playback and the vertex offset
 
+**As built (#286):** `vertex_space: bind` compiles the operator's vertex steps into the item's pre-skin compute (`crates/deep-scene3d-render/src/skins/bind.rs`), which writes each vertex's unmoved bind position and normal to a buffer the operator's own vertex stage reads for the pixel steps' `bind_position` and `bind_normal`. `bind_normal` reads [-1, 1]; `bind_position`, a `bone` matrix and a bind-space `attribute` read their declared `range` or ±1e6, and the core clamps them there, so the operator check's ranges hold at run time ([ADR 0112](adr/0112-bind-inputs-carry-a-held-range.md)). `counts.vertex_steps: [{pass, item, op, vertices}]` lists each pass in which an operator's vertex steps ran, `preskin` for the pre-skin. On an item with neither a skin nor morph targets, an `attribute` input under `vertex_space: bind` is refused at check as a `bone` input is, naming the input, since only the pre-skin feeds a mesh's own attributes per vertex.
+
 #### Operator output: light response
 
 For: cel and toon bands lit by a scene's sun and lamps; hatching whose density follows the light; warm and cool technical shading in figures; a rim that brightens toward a lamp
