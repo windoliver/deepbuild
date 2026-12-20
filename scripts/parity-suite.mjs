@@ -120,7 +120,7 @@ function report() {
 
 /** `run <lane>`: the lane's runner asked once for each fixture and twin, and the lane's record. */
 function run(lane) {
-  const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane));
+  const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane)).map((f) => ({ twins: [], ...f }));
   const context = { suite: suiteFile, store, commit, planted: options.planted ?? null, base: options.base ?? null };
   const requests = fixtures.flatMap((f) => [{ lane, fixture: f.name, twin: null, ...context }, ...f.twins.map((twin) => ({ lane, fixture: f.name, twin, ...context }))]);
   const runner = suite.lanes?.[lane]?.runner ?? [];

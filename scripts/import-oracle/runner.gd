@@ -1,6 +1,6 @@
 extends SceneTree
 
-const RUNNER_VERSION := "2"
+const RUNNER_VERSION := "3"
 const PLAYER := "PATH:AnimationPlayer"
 const PARAMS := {
 	"bake_fps": "animation/fps",
@@ -13,6 +13,7 @@ const PARAMS := {
 	"generate_lods": "meshes/generate_lods",
 }
 const INVERTED := {"bones_kept_as_nodes": "nodes/import_as_skeleton_bones"}
+const PLAYER_PARAMS := {"key_optimization": "optimizer/enabled", "key_compression": "compression/enabled"}
 
 var work := ""
 var count := 0
@@ -77,9 +78,11 @@ func project(files: Dictionary) -> String:
 	return dir
 
 
-func run_import(dir: String) -> int:
+func run_import(dir: String) -> Dictionary:
 	var output := []
-	return OS.execute(OS.get_executable_path(), ["--headless", "--path", dir, "--import"], output, true)
+	var status := OS.execute(OS.get_executable_path(), ["--headless", "--path", dir, "--import"], output, true)
+	var plain := RegEx.create_from_string("\\x1b\\[[0-9;]*[A-Za-z]|[\\x00-\\x08\\x0b-\\x1f\\x7f]")
+	return {"status": status, "log": plain.sub("\n".join(output), "", true)}
 
 
 func describe() -> Dictionary:
@@ -101,12 +104,18 @@ func describe() -> Dictionary:
 func settings_file(settings: Dictionary) -> String:
 	var lines := ["[remap]", "", "importer=\"scene\"", "", "[params]", ""]
 	for key in PARAMS:
-		lines.append("%s=%s" % [PARAMS[key], var_to_str(settings.get(key))])
+		if settings.has(key):
+			lines.append("%s=%s" % [PARAMS[key], var_to_str(settings[key])])
 	for key in INVERTED:
-		lines.append("%s=%s" % [INVERTED[key], var_to_str(not settings.get(key))])
+		if settings.has(key):
+			lines.append("%s=%s" % [INVERTED[key], var_to_str(not settings[key])])
 	lines.append("gltf/naming_version=2")
-	var player := {"optimizer/enabled": settings.get("key_optimization"), "compression/enabled": settings.get("key_compression")}
-	lines.append("_subresources=%s" % var_to_str({"nodes": {PLAYER: player}}))
+	var player := {}
+	for key in PLAYER_PARAMS:
+		if settings.has(key):
+			player[PLAYER_PARAMS[key]] = settings[key]
+	if not player.is_empty():
+		lines.append("_subresources=%s" % var_to_str({"nodes": {PLAYER: player}}))
 	return "\n".join(lines) + "\n"
 
 
@@ -117,7 +126,8 @@ func imported(request: Dictionary) -> Dictionary:
 		return {"error": "the glTF can't be read"}
 	var settings: Dictionary = request.get("settings", {})
 	var dir := project({"scene.gltf": source, "scene.gltf.import": settings_file(settings)})
-	var status := run_import(dir)
+	var ran := run_import(dir)
+	var status: int = ran["status"]
 	var cf := ConfigFile.new()
 	if cf.load(dir.path_join("scene.gltf.import")) != OK or not cf.has_section_key("remap", "path"):
 		return {"error": "the import wrote no result (exit %d)" % status}
@@ -129,9 +139,13 @@ func imported(request: Dictionary) -> Dictionary:
 	var index := {}
 	var nodes: Array = gltf.get("nodes", [])
 	for i in nodes.size():
-		index[String(nodes[i].get("name", ""))] = i
+		var name := String(nodes[i].get("name", ""))
+		for key in [name, name.validate_node_name(), name.replace(":", "_").replace("/", "_")]:
+			if not index.has(key):
+				index[key] = i
 	var reply := read_scene(held, index)
 	reply["applied"] = applied(cf, reply["players"])
+	reply["log"] = ran["log"]
 	reply.erase("players")
 	return reply
 
@@ -247,6 +261,18 @@ func level_groups(everything: Array, index: Dictionary) -> Array:
 	return out
 
 
+func materials_of(everything: Array) -> Array:
+	var names := []
+	for node in everything:
+		if node is MeshInstance3D and node.mesh != null:
+			for surface in node.mesh.get_surface_count():
+				var material = node.get_active_material(surface)
+				if material != null and not material.resource_name.is_empty() and not names.has(material.resource_name):
+					names.append(material.resource_name)
+	names.sort()
+	return names
+
+
 func shape_of(shape: Shape3D) -> Dictionary:
 	if shape is BoxShape3D:
 		return {"kind": "box", "size": [shape.size.x, shape.size.y, shape.size.z]}
@@ -274,7 +300,12 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 	for node in everything:
 		var own = index.get(String(node.name))
 		if own != null and not node is CollisionShape3D and not node is BoneAttachment3D:
-			nodes.append({"node": own, "name": String(node.name), "parent": mapped_above(root, node, index), "origin": vector(world_of(root, node).origin)})
+			var world := world_of(root, node)
+			var row := {"node": own, "name": String(node.name), "parent": mapped_above(root, node, index), "origin": vector(world.origin), "world": matrix(world)}
+			if node is MeshInstance3D and node.mesh != null:
+				var box: AABB = world * node.mesh.get_aabb()
+				row["bounds"] = {"min": vector(box.position), "max": vector(box.end)}
+			nodes.append(row)
 		if node is MeshInstance3D and own != null:
 			meshes.append(own)
 		if node is CollisionObject3D and own != null:
@@ -297,7 +328,7 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 			var parent = skel.get_bone_parent(bone)
 			var above = index.get(skel.get_bone_name(parent)) if parent >= 0 else mapped_above(root, skel, index)
 			var rest: Transform3D = base * skel.get_bone_global_rest(bone)
-			nodes.append({"node": bone_index, "name": skel.get_bone_name(bone), "parent": above, "origin": vector(rest.origin)})
+			nodes.append({"node": bone_index, "name": skel.get_bone_name(bone), "parent": above, "origin": vector(rest.origin), "world": matrix(rest)})
 			bind[str(bone_index)] = matrix(rest)
 		for node in everything:
 			if node is MeshInstance3D and node.skin != null and skel.is_ancestor_of(node) and not seen_skins.has(node.skin):
@@ -316,7 +347,7 @@ func read_scene(root: Node, index: Dictionary) -> Dictionary:
 			clips.append(clip_of(root, animated, player.get_animation(clip), String(clip), skeletons, index))
 	nodes.sort_custom(func(a, b): return a["node"] < b["node"])
 	meshes.sort()
-	return {"nodes": nodes, "meshes": meshes, "skins": skins, "bind": bind, "clips": clips, "bodies": bodies, "shapes": shapes, "lods": level_groups(everything, index), "players": players}
+	return {"nodes": nodes, "meshes": meshes, "skins": skins, "bind": bind, "clips": clips, "bodies": bodies, "shapes": shapes, "lods": level_groups(everything, index), "materials": materials_of(everything), "players": players}
 
 
 func clip_of(root: Node, animated: Node, anim: Animation, name: String, skeletons: Array, index: Dictionary) -> Dictionary:
