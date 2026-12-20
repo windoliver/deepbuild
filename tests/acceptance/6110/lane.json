@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: held.test.ts starts a real hub (deep hub run) from a copy of this checkout's built packages beside its target/debug helpers but deep-js-list, over #1347's workspace world, and the played agents' hooks run target/debug/deep-hook", "slow": ["held.test.ts"] }
