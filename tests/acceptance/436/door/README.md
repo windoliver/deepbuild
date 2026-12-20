@@ -92,4 +92,4 @@ Each ID is the first 8 hex characters of the SHA-256 of the checkbox's text (tri
 
 ## The base run
 
-See `BASE-FAILURE.txt`.
+Not run: no test grant came in about 40 minutes (`BASE-FAILURE.txt`, with what a probe read at the base).
