@@ -1,0 +1,22 @@
+{
+  "issue": 528,
+  "criterion": "#528.c3c82001",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-20T04:35:00Z",
+  "screenshots": {
+    "jaw-weight-minus-0.5.png": "b91f51ef8188efb37d99eec014dbaf84476e1ebf515c37b6b34b434fc11201ab",
+    "jaw-weight-0.png": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "jaw-weight-1.png": "05685a5dfd649341520d3fbba62dd31f677ebc5a629b95757cda1deed4b75d90",
+    "jaw-weight-1.5.png": "3fe056e61f754d200e83f8df064635e77a1b209352feabcf8c7b102cffe23145",
+    "face-blink-smile-viseme.png": "2ddeb0e3d620888f1b3163d1aff7c09871db45f142f8c512811356ee6dc3f6d7",
+    "face-blink-smile-viseme.apng": "fa2c0a4055ec42ac3e0b64829e9c4226ce9d984c7ce20d34e45246b744b48b38"
+  },
+  "note": "Read off the six files. The jaw moves in one direction as its weight rises and nothing else on the face moves: at -0.5 the lower lip and chin ride up past the rest pose, so the jaw line shows a small step where it overlaps the cheek, as a weight below zero should; at 0 the mouth is closed and the chin round; at 1 the chin drops and the lower lip pulls down away from the teeth; at 1.5 it goes further down by about half as much again, with the surface still whole and no tears or spikes. The stacked face shows all three parts at once: both lids closed (the blink), the mouth corners widened and lifted (the smile), and the mouth open on the viseme with the upper teeth showing. The recording (60 frames at 20 per second) runs through several mouth shapes with crossfades, no pops between frames, and one blink that closes and reopens both lids together. The asset is a plain test head, so the lower lip stretches as one sheet rather than showing an inner mouth; that is the asset's, not the blend's.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}
