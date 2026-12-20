@@ -15,7 +15,7 @@ mod validate;
 mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas_scene3d::gltf::decoded;
@@ -24,12 +24,12 @@ use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use super::{hex, name_of, temp_of, Guard, Job, Span};
+use super::{hex, mesh_files, name_of, temp_of, Guard, Job, Span};
 use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 19] = [
+pub(crate) const PLANTS: [&str; 20] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -49,6 +49,7 @@ pub(crate) const PLANTS: [&str; 19] = [
     "usd_meters_per_unit_default",
     "usd_flattens_instancer",
     "sequence_drops_odd_frames",
+    "print_in_metres",
 ];
 
 struct Output {
@@ -304,6 +305,40 @@ fn ids_at<'a>(plan: &'a Plan, json: &'a Value) -> impl Fn(&str) -> Vec<String> +
             _ => BTreeSet::new(),
         };
         found.into_iter().collect()
+    }
+}
+
+impl Hub<'_> {
+    fn mesh_file(
+        &self,
+        format: &str,
+        glb: &[u8],
+        file: &Path,
+        output: &str,
+    ) -> Result<Option<mesh_files::Written>, Value> {
+        let stem = file
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| output.to_string());
+        let plants = mesh_files::Plants {
+            in_metres: self.gltf_planted("print_in_metres"),
+        };
+        let made = match format {
+            "3mf" => mesh_files::three_mf(glb, &stem, plants),
+            "stl" => mesh_files::stl(glb, &stem, plants),
+            "obj" => mesh_files::obj(glb, &stem),
+            "ply" => mesh_files::ply(glb, &stem),
+            _ => return Ok(None),
+        };
+        match made {
+            Ok(w) => Ok(Some(w)),
+            Err(mesh_files::Refused::Open { edges }) => Err(json!({"code": "print.not_watertight",
+                "output": output, "open_edges": edges,
+                "why": format!("the part has {edges} open edges, so {} can't be printed as a closed solid", name_of(file))})),
+            Err(mesh_files::Refused::Unread(why)) => {
+                Err(json!({"code": "export_unwritable", "output": output, "why": why}))
+            }
+        }
     }
 }
 
@@ -740,6 +775,44 @@ impl Hub<'_> {
                 }
                 outputs.insert(o.name.clone(), row);
                 written.extend(s.files);
+                continue;
+            }
+            if let (Some(made), Some(e)) = (
+                self.mesh_file(&format, &plain_bytes, &o.file, &o.name)?,
+                &engine,
+            ) {
+                let main = &made.files[0];
+                if let Err(what) = mesh_files::read_back(&plain_bytes, main) {
+                    found.issues.push(
+                        json!({"check": "asset.roundtrip", "code": "roundtrip.mesh_file",
+                        "severity": "error", "output": o.name, "file": main.name, "what": what}),
+                    );
+                }
+                let mut row = json!({"file": sha(&main.bytes), "format": format, "profile": e.name,
+                    "reader": e.row["reader"], "check": e.row["check"],
+                    "files": made.files.iter().map(|f| (f.name.clone(), json!(sha(&f.bytes)))).collect::<Map<String, Value>>(),
+                    "warnings": applied.as_ref().map(|a| a.warnings.clone()).unwrap_or_default()});
+                match &made.stated {
+                    Some(frame) => {
+                        row["up"] = json!(frame.up);
+                        row["unit"] = json!(frame.unit);
+                    }
+                    None => {
+                        row["up"] = json!("not stated");
+                        row["unit"] = json!("not stated");
+                        row["assumed"] =
+                            json!({"up": made.written_in.up, "unit": made.written_in.unit});
+                    }
+                }
+                outputs.insert(o.name.clone(), row);
+                let beside = o.file.parent().unwrap_or(Path::new("."));
+                for (k, f) in made.files.into_iter().enumerate() {
+                    let at = match k {
+                        0 => o.file.clone(),
+                        _ => beside.join(&f.name),
+                    };
+                    written.push((at, f.bytes));
+                }
                 continue;
             }
             let compress = o

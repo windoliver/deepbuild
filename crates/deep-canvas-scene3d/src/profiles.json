@@ -841,6 +841,8 @@
   "name": "obj",
   "format": "obj",
   "reader": "Wavefront OBJ and MTL",
+  "up": "+Y",
+  "units": "m",
   "check": {
    "tool": "mesh-import",
    "free": true,
@@ -854,12 +856,29 @@
     "url": "https://paulbourke.net/dataformats/obj/",
     "quote": "If vertices are ordered counterclockwise around the face",
     "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Blender 5.3.0 source, source/blender/editors/io/io_obj.cc (the OBJ import operator)",
+    "url": "https://raw.githubusercontent.com/blender/blender/v5.3.0/source/blender/editors/io/io_obj.cc",
+    "quote": "\"up_axis\", io_transform_axis, IO_AXIS_Y, \"Up Axis\"",
+    "read": "2026-12-20"
    }
   ],
   "unknowns": [
-   "up: no source states an axis; the receipt assumes +Y",
    "front: no source states a front; the receipt assumes +Z",
-   "units: no source states a unit; the receipt assumes m",
    "PNG/JPEG for map_Kd: the MTL spec says 'an image file' without naming formats"
   ]
  },
@@ -867,6 +886,8 @@
   "name": "ply",
   "format": "ply",
   "reader": "PLY polygon file format",
+  "up": "+Y",
+  "units": "m",
   "check": {
    "tool": "mesh-import",
    "free": true,
@@ -880,12 +901,22 @@
     "url": "https://paulbourke.net/dataformats/ply/",
     "quote": "substituting the word \"binary_little_endian\" or \"binary_big_endian\" for the word \"ascii\"",
     "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
    }
   ],
   "unknowns": [
-   "up: no source states an axis; the receipt assumes +Y",
-   "front: no source states a front; the receipt assumes +Z",
-   "units: no source states a unit; the receipt assumes m"
+   "front: no source states a front; the receipt assumes +Z"
   ]
  }
 ]
