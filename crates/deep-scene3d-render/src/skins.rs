@@ -16,6 +16,7 @@ pub const PLANTED: [&str; 3] = [
     "preskin_previous_palette",
     "preskin_tangent_xyz_only",
 ];
+pub const UPLOADS_EVERY_ITEM: &str = "palette_uploads_every_item";
 
 deep_gpu::paired! { params: "skins.wgsl", Params;
 #[repr(C)]
@@ -33,6 +34,7 @@ pub struct Planted {
     pub skin_roots: bool,
     pub previous_pose: bool,
     pub drawn_16: bool,
+    pub uploads_every_item: bool,
 }
 
 struct Skinner {
@@ -246,7 +248,7 @@ impl Skins {
                 .map(|(i, w)| (i as u32, *w as f32))
                 .collect();
             let next = (uploaded, active);
-            if skinner.held.as_ref() == Some(&next) {
+            if !self.planted.uploads_every_item && skinner.held.as_ref() == Some(&next) {
                 continue;
             }
             let (uploaded, active) = next;

@@ -29,6 +29,7 @@ pub struct Fills<'a> {
     pub memo: Option<&'a RefCell<Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
     pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
 #[derive(Clone, Debug)]
@@ -120,6 +121,7 @@ impl<'a> Fills<'a> {
             memo: None,
             clock_ms: None,
             logic: None,
+            bake: None,
         }
     }
 }
