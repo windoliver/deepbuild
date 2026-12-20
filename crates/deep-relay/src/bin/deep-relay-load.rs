@@ -313,6 +313,7 @@ struct Lock {
     have: HashMap<u32, usize>,
     bytes: u64,
     frames: u64,
+    said: HashMap<String, u32>,
 }
 
 struct LockRun {
@@ -324,6 +325,7 @@ struct LockRun {
     /// For each step: from this copy sending it to holding every copy's message for it.
     confirm_us: Vec<u64>,
     fault: Option<String>,
+    said: HashMap<String, u32>,
 }
 
 impl Lock {
@@ -351,6 +353,7 @@ impl Lock {
             have: HashMap::new(),
             bytes: 0,
             frames: 0,
+            said: HashMap::new(),
         })
     }
 
@@ -362,8 +365,18 @@ impl Lock {
         let Some(event) = self.conn.next(wait)? else {
             return Ok(false);
         };
-        let Event::Frame(bytes) = event else {
-            return Ok(true);
+        let bytes = match event {
+            Event::Frame(bytes) => bytes,
+            Event::Control(c) => {
+                // What the relay said during play, by its name: a `closed` with its reason.
+                let name = c.as_object().and_then(|o| o.keys().next().cloned());
+                let mut name = name.unwrap_or_default();
+                if let Some(reason) = c.pointer("/closed/reason").and_then(Value::as_str) {
+                    name = format!("closed {reason}");
+                }
+                *self.said.entry(name).or_insert(0) += 1;
+                return Ok(true);
+            }
         };
         self.bytes += bytes.len() as u64;
         self.frames += 1;
@@ -375,14 +388,13 @@ impl Lock {
                 self.player
             ));
         }
-        // A merged frame names no seat and holds every seat's message for its step.
-        let count = if frame.player == u16::MAX {
-            self.players - 1
+        if frame.player == u16::MAX {
+            // A merged frame names no seat: it is one step, each of its parts a seat's message.
+            *self.have.entry(frame.first).or_insert(0) += self.players - 1;
         } else {
-            1
-        };
-        for i in 0..frame.steps.len() as u32 {
-            *self.have.entry(frame.first + i).or_insert(0) += count;
+            for i in 0..frame.steps.len() as u32 {
+                *self.have.entry(frame.first + i).or_insert(0) += 1;
+            }
         }
         Ok(true)
     }
@@ -464,6 +476,7 @@ impl Lock {
             seconds: from.elapsed().as_secs_f64(),
             confirm_us,
             fault,
+            said: std::mem::take(&mut self.said),
         }
     }
 }
@@ -533,6 +546,20 @@ impl Load {
                 .copied()
         };
         let least_run = runs.iter().map(|r| r.steps_run).min();
+        // The faults by kind, each copy's and step's number left out, and what the relay said.
+        let mut kinds: std::collections::BTreeMap<String, u32> = Default::default();
+        for fault in &faults {
+            let kind: String = fault.chars().filter(|c| !c.is_ascii_digit()).collect();
+            *kinds.entry(kind).or_insert(0) += 1;
+        }
+        let mut said: std::collections::BTreeMap<String, u32> = Default::default();
+        let mut steps_run: std::collections::BTreeMap<u32, u32> = Default::default();
+        for run in &runs {
+            for (name, count) in &run.said {
+                *said.entry(name.clone()).or_insert(0) += count;
+            }
+            *steps_run.entry(run.steps_run).or_insert(0) += 1;
+        }
         json!({
             "copies": self.locked.len(), "threads": started, "steps": steps, "entry_bytes": entry,
             "copy0": first.map(|r| json!({"bytes": r.bytes, "frames": r.frames, "seconds": r.seconds,
@@ -542,6 +569,7 @@ impl Load {
                 "confirm_ms_p99": at(0.99).map(|u| u as f64 / 1000.0)})),
             "bytes_per_s_median": median, "least_steps_run": least_run,
             "faults": faults.len(), "fault": faults.first(),
+            "fault_kinds": kinds, "said": said, "steps_run": steps_run,
         })
     }
 }

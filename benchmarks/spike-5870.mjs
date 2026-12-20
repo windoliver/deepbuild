@@ -51,7 +51,7 @@ function startRelay(bin, more) {
     child.once('close', (code) => fail(Error(`deep-relay exited ${code} before listening: ${said.trim()}`)));
     child.stdout.setEncoding('utf8').once('data', (line) => {
       const { listening, profile } = JSON.parse(line.split('\n')[0]);
-      done({ child, port: Number(listening.split(':')[1]), profile });
+      done({ child, port: Number(listening.split(':')[1]), profile, said: () => said });
     });
   });
 }
@@ -107,6 +107,7 @@ try {
     relay_idle_mib: rounded(before?.footprintBytes / 2 ** 20), seated_ms: seatedMs,
     least_steps_run: Math.min(...plays.map((play) => play.least_steps_run ?? 0)), drivers: loads.length, threads: sum('threads'),
     faults: sum('faults'), fault: plays.find((play) => play.fault)?.fault ?? null,
+    fault_kinds: plays.map((play) => play.fault_kinds), said: plays.map((play) => play.said), steps_run: plays.map((play) => play.steps_run), relay_said: relay.said().slice(-300),
     profile: relay.profile, machine, load: rounded(loadavg()[0]),
   })}\n`);
 } finally {
