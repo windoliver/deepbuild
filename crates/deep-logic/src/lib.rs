@@ -12,7 +12,6 @@
 
 pub mod bake;
 mod behave;
-mod life;
 pub mod bindings;
 pub mod budget;
 pub mod carry;
@@ -35,6 +34,7 @@ pub mod jumper;
 pub mod keyframes;
 pub mod lane;
 pub mod lanes;
+mod life;
 pub mod lines;
 pub mod links;
 pub mod live;

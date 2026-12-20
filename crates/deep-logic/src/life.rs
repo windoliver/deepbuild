@@ -96,7 +96,9 @@ fn table(b: &[u8]) -> Result<Table, Value> {
     })
 }
 
-fn walk_links(g: &[u8]) -> Result<(usize, Vec<Vec<(usize, f32)>>), Value> {
+type Walks = Vec<Vec<(usize, f32)>>;
+
+fn walk_links(g: &[u8]) -> Result<(usize, Walks), Value> {
     if u32_at(g, 0) != u32::from_le_bytes(*b"NAVG") {
         return Err(bad("life.graph names nav.graph@1 or @2 bytes"));
     }
@@ -236,6 +238,7 @@ fn seen(memory: &[u8], state: usize) -> Seen {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn play(
     piece: &Rc<Piece>,
     entries: &[Entry],
