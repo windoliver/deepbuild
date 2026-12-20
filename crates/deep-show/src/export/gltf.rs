@@ -897,10 +897,10 @@ impl Hub<'_> {
                 }
                 _ => data,
             };
+            let used = decoded::open(&data)
+                .map(|f| f.doc["extensionsUsed"].clone())
+                .unwrap_or(Value::Null);
             if let Some(e) = &engine {
-                let used = decoded::open(&data)
-                    .map(|f| f.doc["extensionsUsed"].clone())
-                    .unwrap_or(Value::Null);
                 if let Some(ext) = used
                     .as_array()
                     .into_iter()
@@ -943,7 +943,10 @@ impl Hub<'_> {
                     row["profile"] = json!(e.name);
                     row["format"] = json!("glb");
                     row["reader"] = e.row["reader"].clone();
-                    row["extensions"] = json!(profile::extensions(&a.gltf.json));
+                    row["extensions"] = match &used {
+                        Value::Array(_) => used.clone(),
+                        _ => json!([]),
+                    };
                     row["flattened"] = json!(a.flattened);
                     if !a.lods.is_empty() {
                         row["lods"] = Value::Object(a.lods.clone());
