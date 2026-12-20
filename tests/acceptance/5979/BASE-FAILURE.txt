@@ -1,0 +1,49 @@
+Issue #5979 acceptance suite at the base 688ae8c4f2, 2026-12-20, macOS (darwin), vitest from npm ci.
+
+NOT RUN: INCONCLUSIVE. The test grant never came. Nothing below was observed in a run.
+
+Command, from the worktree root, after `scripts/lease npm ci` and `npm run build --workspaces` (both exit 0):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTC_WRAPPER= \
+    CARGO_TARGET_DIR=<this worktree>/target node scripts/throttle.mjs test --wait 60 -- \
+    npx vitest run --root tests/acceptance/5979 --testTimeout=600000 --no-file-parallelism
+
+The throttle waited its full 60 minutes and answered, exit 3:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+No cargo build started (the worktree's target/ holds no debug folder), and the suite was not run bare. Run the
+command above once a grant can come and replace this file with what it shows.
+
+Typecheck (node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5979/tsconfig.json): clean.
+node scripts/alone-lint.mjs: no line names 5979.
+
+What each file should fail on at the base, read from the base code, not run:
+
+ac1-board, ac2-leave, ac3-seated-inputs, ac4-seek
+  real-program tests: the world's character bodies carry `character.board`, a field the base's character reader
+    (crates/deep-canvas-physics/src/doc/character.rs, its allowed list slope_limit, step, snap, offset, jump, crouch,
+    platform) refuses as unknown_field, and the inputs of kinds `board` and `leave` are no kind of the base's list
+    (doc/inputs.rs), so each bake answers ok: false and the first read of its states fails "... ran". No seated state,
+    no board or leave, no refusal rows.
+  planted tests: board_keeps_capsule, leave_takes_first_exit, seated_applies_moves and checkpoint_drops_seated are no
+    planted names of the base's deep-physics, which answers bad_input and exits 2 (as #924's BASE-FAILURE records
+    for its own unknown names); "deep-physics --planted <name> exits 0" fails.
+ac5-drive-leg
+  the walker test: the town document's world holds the same refused field and kinds, and the piece reads
+    town.walker.pos and town.walker.seated, which no base world output gives a logic item (deep-logic's world_reads
+    lists a character's grounded, sliding and crouched only), and fires `walk` with three velocity numbers where the
+    base's move fires none; so no run plays and "the playtest passes over 20 runs" fails. No ride part, no drive leg.
+  the planted test: walker-boards-from-afar is no DEEP_DRIVE_PLANT name of the base, and no run plays for the same
+    reasons; "the replica played all 20 runs" fails.
+ac6-ride-gate
+  the seatless ride: the base reads no `ride` part, so nothing names `van` in a play.missing failure; whatever stops
+    the play first (the refused world), "fails play.missing naming van" fails. The vehicle form beside the space form
+    is refused by the base already (deep-logic's Iface::of: one form), as #923 has it, but that half is reached only
+    after the first.
+  the planted test: its deep-physics bake of a board onto `van` is refused as above, so no board_refused row with
+    why no_seat is read.
+ac7-taste
+  its first step, the deep-physics bake of the stills' world, is refused as above, before any picture is drawn. With
+  the base fixed it would stay INCONCLUSIVE until a taste call is recorded.
