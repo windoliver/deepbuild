@@ -43,9 +43,11 @@ export function topojsonFeatures(text, file) {
     switch (g?.type) {
       case 'Polygon': return { ...base, coordinates: g.arcs.map(ring) };
       case 'MultiPolygon': return { ...base, coordinates: g.arcs.map((p) => p.map(ring)) };
+      case 'LineString': return { ...base, coordinates: ring(g.arcs) };
+      case 'MultiLineString': return { ...base, coordinates: g.arcs.map(ring) };
       case 'Point': return { ...base, coordinates: position(g.coordinates) };
       case 'MultiPoint': return { ...base, coordinates: g.coordinates.map(position) };
-      default: throw new Refused('geo.geometry', `feature ${index} of ${file} is a ${g?.type}; a layer takes polygons and points`);
+      default: throw new Refused('geo.geometry', `feature ${index} of ${file} is a ${g?.type}; a layer takes polygons, lines and points`);
     }
   });
 }
