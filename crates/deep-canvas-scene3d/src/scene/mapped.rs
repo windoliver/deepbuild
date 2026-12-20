@@ -29,6 +29,7 @@ const COARSEST: f64 = 0.35;
 const FINEST: f64 = std::f64::consts::PI / 1024.0;
 const MESHES: usize = 12;
 const KEY_TEXT: f64 = 12.0;
+const KEY_INK: &str = "ink";
 
 type Run = (Vec<V2>, bool);
 type Given<'f, 'a> = &'f dyn Fn(&str) -> Option<&'a Value>;
@@ -612,12 +613,14 @@ fn spikes(
         for (row, v) in at.iter_mut().zip(top) {
             row[3] = v;
         }
-        let written = json!({"text": format!("{value}"), "size": KEY_TEXT});
-        let made = label(&spike.row, &written, path, &at, look, labels)?;
-        layer.labels.push(Label {
-            color: spiked.color,
-            ..made
+        let written = json!({
+            "text": format!("{value}"),
+            "size": KEY_TEXT,
+            "paint": {"fill": {"role": KEY_INK}},
         });
+        layer
+            .labels
+            .push(label(&spike.row, &written, path, &at, look, labels)?);
     }
     Ok(())
 }
