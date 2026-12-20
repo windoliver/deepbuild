@@ -1,4 +1,5 @@
 mod attrs;
+mod encode;
 mod material;
 mod passed;
 mod physics;
