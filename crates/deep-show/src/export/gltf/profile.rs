@@ -80,8 +80,10 @@ fn floats(g: &Gltf, accessor: usize) -> Vec<f64> {
         return Vec::new();
     };
     view.bytes
-        .chunks_exact(4)
-        .map(|b| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f64::from(f32::from_le_bytes(*b)))
         .collect()
 }
 
@@ -262,8 +264,10 @@ fn indices_of(g: &Gltf, accessor: usize) -> Vec<u32> {
         return Vec::new();
     };
     view.bytes
-        .chunks_exact(4)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
         .collect()
 }
 
