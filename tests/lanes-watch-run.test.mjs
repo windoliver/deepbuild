@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { before, test } from 'node:test';
-import { aloneFile, parallelFile, scene, timedParallelFile, until } from './acceptance/3297/helpers.mjs';
+import { aloneFile, inside, parallelFile, scene, timedParallelFile, until } from './acceptance/3297/helpers.mjs';
 
-const FILES = { [parallelFile('p')]: 'p', [aloneFile(0, 'a')]: 'a' };
+const FILES = { [parallelFile('p')]: 'p', [timedParallelFile(0)]: 't', [aloneFile(0, 'a')]: 'a' };
 const LISTED = 64 * 1024;
 
 let box, ran;
@@ -23,6 +23,7 @@ function tree(root) {
 before(async () => {
   box = scene({ files: FILES });
   box.flag('p', 'slow', '4000');
+  box.flag('t', 'slow', '4000');
   const code = "const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes(m.checks.filter(({ name }) => name === 'unit'), { cwd: process.cwd() });";
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: box.tree, env: box.env, detached: true, stdio: 'ignore' });
   const seen = new Set();
@@ -55,7 +56,15 @@ test('its excludes still hold: the alone file runs once, in the alone block, nev
   assert.equal(box.spans('a', () => true).length, 1, `${box.fileOf('a')} ran ${box.spans('a', () => true).length} times`);
 });
 
-test('a lane whose vitest command starts with env runs that command as written, the file it names included', async () => {
+test('a timed file of the parallel block runs under a timed grant, with neither neighbour beside it', () => {
+  const [timed] = box.spans('t');
+  assert.ok(timed?.to, `${box.fileOf('t')} did not run to its end`);
+  assert.deepEqual(inside(box.spans('p'), timed).map(({ name }) => name), [], `${box.fileOf('p')} ran beside ${box.fileOf('t')}`);
+  const grants = box.timed();
+  assert.ok(grants.some(({ from, to }) => from <= timed.from && (to ?? Infinity) >= timed.to), `${box.fileOf('t')} ran under no timed grant; the log's: ${JSON.stringify(grants)}`);
+});
+
+test('a lane other than unit runs its commands as written: an env-prefixed vitest naming a timed file runs that file', async () => {
   const live = scene({ files: { [timedParallelFile(0)]: 't' } });
   const command = ['env', 'DEEP_LIVE_PROBE=1', process.execPath, 'node_modules/vitest/vitest.mjs', 'run', live.fileOf('t')];
   const code = `const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes([{ name: 'live', fix: 'none', commands: [${JSON.stringify(command)}] }], { cwd: process.cwd() });`;
