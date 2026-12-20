@@ -193,7 +193,7 @@ pub(super) struct Asks<'a> {
 pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
     let mut gltf = base.clone();
     if engine.word("clips") == Some("loop_suffix") {
-        for a in gltf.json["animations"].as_array_mut().into_iter().flatten() {
+        for a in gltf.json.get_mut("animations").and_then(Value::as_array_mut).into_iter().flatten() {
             let name = a["name"].as_str().unwrap_or_default().to_string();
             if asks.looping.contains(&name) {
                 a["name"] = json!(format!("{name}-loop"));
