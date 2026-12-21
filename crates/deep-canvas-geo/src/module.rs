@@ -155,6 +155,28 @@ fn lon_lat_grid() -> Vec<u8> {
     out
 }
 
+fn log_spikes() -> Value {
+    let params = json!({"kind": "equirectangular", "center": [110, 34], "scale": 0.5});
+    let mut doc = fixture("geo-log-spikes", params);
+    doc["description"] = json!("Two cities' spikes on a log height scale.");
+    doc["camera"] = json!("cam");
+    doc["requires"]["modules"]["scene3d"] = json!("^1");
+    doc["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a2",
+        "params": {"projection": "isometric", "target": [320, 0, 240], "view_width": 600}});
+    doc["items"]["spike"] = json!({"id": "spike", "kind": "scale@1", "name": "Spike height", "order": "a3",
+        "params": {"type": "log", "domain": [1, 1000], "range": [0, 50]}});
+    let people: Vec<u8> = [100.0f64, 900.0]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    let cities = &mut doc["items"]["cities"]["params"];
+    cities["mark"] = json!("box");
+    cities["columns"]["people"] =
+        json!({"dtype": "f64", "len": 2, "data": deep_canvas::base64::encode(&people)});
+    cities["height"] = json!({"column": "people", "scale": "spike"});
+    doc
+}
+
 fn register(r: &mut Registrar) {
     r.kind(projection(), &[], "").drawn(Value::clone).described(
         "where longitude and latitude land: one projection a map's marks, lines and regions read",
@@ -251,4 +273,7 @@ fn register(r: &mut Registrar) {
     .sidecar(
         json!({"codes": [GRID_CRS, "unknown_kind"], "checks": [{"kind": "document.validate"}]}),
     );
+    r.fixture("geo-log-spikes", log_spikes(), None)
+        .planted()
+        .sidecar(json!({"codes": [HEIGHT_SCALE, "unknown_kind"], "checks": [{"kind": "document.validate"}]}));
 }
