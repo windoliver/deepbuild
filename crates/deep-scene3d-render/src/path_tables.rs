@@ -400,7 +400,7 @@ pub fn build() -> Vec<f32> {
         }
         t[ALBEDO_AVG + j] = albedo_average(row) as f32;
     }
-    let nodes = legendre(32);
+    let nodes = legendre(64);
     let glass = in_parallel(2 * GLASS_IORS * SIDE, |n| {
         let ior = 1.0 + 2.0 * ((n / SIDE) % GLASS_IORS) as f64 / (GLASS_IORS - 1) as f64;
         let eta = if n < GLASS_IORS * SIDE {
