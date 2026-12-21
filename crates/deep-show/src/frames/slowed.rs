@@ -1,3 +1,4 @@
+use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
@@ -7,7 +8,7 @@ pub(crate) const DROPS_CHILD_TIME: &str = "checkpoint_drops_child_time";
 
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
-fn live_values(doc: &Value, values: &mut Value, t: i64) {
+fn live_values(doc: &Value, look: &Look3, values: &mut Value, t: i64) {
     for (path, v) in values.as_object_mut().into_iter().flatten() {
         let Some(id) = path
             .strip_prefix("items/")
@@ -19,7 +20,7 @@ fn live_values(doc: &Value, values: &mut Value, t: i64) {
             continue;
         }
         let local = deep_canvas_motion::remap::item_time(doc, id, t) as f64 / FLICKS;
-        let live = deep_canvas_effects::particles::item::live(doc, id, t, local);
+        let live = deep_canvas_effects::particles::item::live(doc, id, look, t, local);
         *v = live.map_or(Value::Null, |n| json!(n));
     }
 }
@@ -79,7 +80,8 @@ impl Hub<'_> {
             drop_children(doc, &mut children);
         }
         if let Some(values) = reply.get_mut("values") {
-            live_values(doc, values, t);
+            let look = Look3::from_roles(self.look.light.clone());
+            live_values(doc, &look, values, t);
             for (id, c) in children.iter().filter(|_| sought) {
                 if let Some(v) = values.get_mut(format!("time_remaps/{id}/child")) {
                     *v = c.clone();

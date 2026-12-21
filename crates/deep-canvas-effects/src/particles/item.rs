@@ -250,10 +250,15 @@ pub fn anchors(doc: &Value, id: &str, anchor: &str, emits: f64) -> Result<eval::
     Ok(eval::Anchors { step, at })
 }
 
-pub fn live(doc: &Value, id: &str, at: i64, local: f64) -> Option<usize> {
-    let look = deep_canvas_scene3d::look::Look3::read(&super::neutral_look(doc)).ok()?;
+pub fn live(
+    doc: &Value,
+    id: &str,
+    look: &deep_canvas_scene3d::look::Look3,
+    at: i64,
+    local: f64,
+) -> Option<usize> {
     let mut labels = deep_canvas_scene3d::scene::Labels::new();
-    let scene = deep_canvas_scene3d::scene::evaluate(doc, at, &look, &mut labels).ok()?;
+    let scene = deep_canvas_scene3d::scene::evaluate(doc, at, look, &mut labels).ok()?;
     let seed = item_seed(deep_canvas::document::seed(doc), id);
     let b = baked(doc, &scene, id, seed, Planted::default(), &mut Vec::new()).ok()?;
     Some(
