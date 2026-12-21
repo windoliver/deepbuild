@@ -46,8 +46,8 @@ Each file builds `deep-show` through `../../1938/helpers.ts`; `ac14-debris` also
 AC14 needs the private runner (`~/.deepbuild/private-runner`, or `$DEEP_PRIVATE_RUNNER`) with `gltf-sample@5.3.0`:
 without it the tests stop with `BLOCKED: …; this is not a pass`. The suite strips `GIT_*` from its environment.
 
-**Not run at the base yet.** The one request for a test grant (`--wait 60`) got none, so nothing here has run against a
-binary, and no test ran bare (`BASE-FAILURE.txt` holds the throttle's answer). By reading, all four tests should fail at
+**Not run at the base yet.** Two requests for a test grant (`--wait 60`, then `--wait 120`) got none, so nothing here has
+run against a binary, and no test ran bare (`BASE-FAILURE.txt` holds the throttle's answer). By reading, all four tests should fail at
 the base: the three AC14 tests after their document is presented, since no registry entry has `sequences`, and AC9's on
 that and on the missing budget task. That is a reading, not a result.
 
