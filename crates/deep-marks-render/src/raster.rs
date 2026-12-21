@@ -1401,6 +1401,13 @@ pub fn geometry(
         let story = |r: scene::Refused| refused(r.code, &r.path);
         if let Some(found) = items.get(item) {
             match found["kind"].as_str() {
+                Some("marks@1") if data::geo::grid::is_grid(found) => {
+                    let size = doc.get("size").and_then(Value::as_array);
+                    let side = |i: usize| size.and_then(|s| s.get(i)?.as_f64()).unwrap_or(0.0);
+                    let frame = [0.0, 0.0, side(0), side(1)];
+                    let missing = data::geo::grid::missing((item, found, &items), frame);
+                    answer["missing"] = json!(missing.map_err(story)?);
+                }
                 Some("marks@1") => {
                     answer["rows"] =
                         data::rows_report(item, found, &items, &palette, planted).map_err(story)?;

@@ -73,6 +73,9 @@ impl Run {
         if !t.ragdolls.is_empty() {
             reply["ragdolls"] = Value::Object(std::mem::take(&mut t.ragdolls));
         }
+        if let Some(document) = super::clock::Clock::document(&t.clock) {
+            reply["document"] = document;
+        }
         if with_checkpoints || dir.is_some() {
             reply["checkpoints"] = record["checkpoints"].clone();
         }

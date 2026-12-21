@@ -60,6 +60,7 @@ const STATE_LISTS: Record<string, readonly string[]> = {
   'work.attempt@1 /properties/data/properties/cause': ['none', 'landed with the budget window open', 'gave up its slot', 'replaced by you', 'sent back past its rounds', 'stalled', 'context full', 'plan window or spend cap', 'crashed or interrupted'],
   // The same, with the third a work run adds: landed while a call on you stays open (#1345).
   'work.attempt@2 /properties/data/properties/cause': ['none', 'landed with the budget window open', 'landed with your call open', 'gave up its slot', 'replaced by you', 'sent back past its rounds', 'stalled', 'context full', 'plan window or spend cap', 'crashed or interrupted'],
+  'work.attempt@3 /properties/data/properties/cause': ['none', 'landed with the budget window open', 'landed with your call open', 'gave up its slot', 'replaced by you', 'sent back past its rounds', 'stalled', 'context full', 'plan window or spend cap', 'crashed or interrupted', 'passed in its race', 'replaced by a better score'],
 };
 /** The verdict lists (PASS and FAIL) that hold a word beside the verdicts: none for a landing step that reads no verdict. */
 const VERDICT_LISTS: Record<string, readonly string[]> = { 'landing.made@1 /properties/data/properties/outcome': ['none'] };

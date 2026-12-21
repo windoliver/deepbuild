@@ -1088,7 +1088,7 @@ impl Skeleton {
         &self,
         (worlds, weights): (&[M34], &[Vec<f64>]),
         model: &M34,
-        skin: Option<usize>,
+        (skin, reach): (Option<usize>, f64),
     ) -> Option<[V3; 2]> {
         let mut out: Option<[V3; 2]> = None;
         for b in self
@@ -1109,6 +1109,10 @@ impl Skeleton {
                         max[a] += x.max(y);
                     }
                 }
+            }
+            for a in 0..3 {
+                min[a] -= reach;
+                max[a] += reach;
             }
             let [lo, hi] = transformed_box(&m, min, max);
             let o = out.get_or_insert([lo, hi]);

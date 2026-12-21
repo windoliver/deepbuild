@@ -1,5 +1,4 @@
-import { createServer, request as plainRequest, type ClientRequest, type IncomingMessage } from 'node:http';
-import { request as tlsRequest } from 'node:https';
+import type { ClientRequest, IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Worker } from 'node:worker_threads';
 import type { ServiceAt } from './host-types.js';
@@ -20,7 +19,8 @@ const ASK_BYTES = 65_536;
 const KEEP_ALIVE_MS = 20_000;
 export const loopback = (url: URL): boolean => LOOPBACK.test(url.hostname.replace(/^\[|\]$/g, ''));
 
-export function post(at: ServiceAt | URL, path: string, headers: Record<string, string>, body: string, ms: number, cap: number): Promise<Posted> {
+export async function post(at: ServiceAt | URL, path: string, headers: Record<string, string>, body: string, ms: number, cap: number): Promise<Posted> {
+  const [{ request: plainRequest }, { request: tlsRequest }] = await Promise.all([import('node:http'), import('node:https')]);
   return new Promise((resolve) => {
     let settled = false;
     let req: ClientRequest | undefined;
@@ -95,6 +95,7 @@ function askOf(text: string): ImageAsk | string {
 }
 
 export async function imageProxy(name: string, sizes: [number, number][], serve: (ask: ImageAsk) => Promise<Pictured>): Promise<{ via: string; close(): Promise<void> }> {
+  const { createServer } = await import('node:http');
   const server = createServer((asked, answer) => {
     answer.writeHead(asked.method === 'POST' && asked.url === '/images' ? 200 : 404, { 'content-type': 'application/json' });
     const alive = setInterval(() => answer.write(' '), KEEP_ALIVE_MS);

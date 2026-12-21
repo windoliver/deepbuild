@@ -13,7 +13,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 17] = [
+const KINDS: [(&str, &[(&str, Field)]); 20] = [
     (
         "grab",
         &[
@@ -82,6 +82,9 @@ const KINDS: [(&str, &[(&str, Field)]); 17] = [
     ),
     ("steer", &[("angle", Field::Num(0.0, f64::MIN))]),
     ("brake", &[("force", Field::Num(0.0, 0.0))]),
+    ("handbrake", &[("force", Field::Num(0.0, 0.0))]),
+    ("throttle", &[("share", Field::Num(0.0, 0.0))]),
+    ("shift", &[("to", Field::Num(0.0, -1.0))]),
     (
         "thrust",
         &[
@@ -94,7 +97,15 @@ const KINDS: [(&str, &[(&str, Field)]); 17] = [
 ];
 
 /// #251: the kinds only a vehicle body takes; a character body takes `place` too (#182).
-pub const VEHICLE_INPUTS: [&str; 4] = ["drive", "steer", "brake", "place"];
+pub const VEHICLE_INPUTS: [&str; 7] = [
+    "drive",
+    "steer",
+    "brake",
+    "place",
+    "handbrake",
+    "throttle",
+    "shift",
+];
 
 #[derive(Clone, Copy)]
 enum Field {
@@ -539,6 +550,21 @@ impl Reader {
                                 "place moves a vehicle or character body, and {n} is neither"
                             ),
                             _ => format!("{kind} moves a vehicle body, and {n} isn't one"),
+                        };
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n)
+                        if matches!(kind, "drive" | "throttle" | "shift")
+                            && bodies[n]
+                                .vehicle
+                                .as_ref()
+                                .is_some_and(|v| (kind == "drive") == v.engine.is_some()) =>
+                    {
+                        let what = match kind {
+                            "drive" => format!(
+                                "{n} has an engine, so throttle and shift drive it, not drive"
+                            ),
+                            _ => format!("{kind} turns a vehicle body's engine, and {n} has none"),
                         };
                         self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
                     }

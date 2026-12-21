@@ -72,6 +72,12 @@ fn bake_until_rows_settle(
                 crate::fires::inline(form, p, &with_rows, Default::default())?;
             }
         }
+        #[cfg(feature = "physics")]
+        {
+            let piece = |f: &Value| crate::logic::logic_piece(sealed, f, track, read, false);
+            let with_rows = [track, &rows[..]].concat();
+            crate::slowed::bake_rates(form, &with_rows, piece, Default::default())?;
+        }
         let host = crate::worlds::Host {
             assets: Some(read),
             ..Default::default()

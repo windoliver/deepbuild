@@ -512,6 +512,7 @@ pub fn raised_at(form: &Value, t: Option<i64>, locale: &str) -> Vec<Issue> {
         out.extend(deep_canvas_marks::grid_image::raised_at(form, t));
     }
     out.extend(deep_canvas_motion::held::unmapped(form, t));
+    out.extend(deep_canvas_motion::remap::raised(form, t));
     out.extend(deep_canvas_marks::copy::raised_at(map, t, locale));
     out.extend(deep_canvas_marks::copy::column_missing(map, t, locale));
     out.extend(deep_canvas_marks::entries::raised_at(map, t));

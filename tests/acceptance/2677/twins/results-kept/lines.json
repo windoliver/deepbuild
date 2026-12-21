@@ -1,0 +1,8 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": ["    if (this.options.plant === 'churn-keeps-every-result') return;"],
+      "wrong": ["    if (result) return;"]
+    }
+  ]
+}

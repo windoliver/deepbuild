@@ -3,12 +3,35 @@ use crate::ragdoll::Ragdolls;
 use crate::Rapier;
 use deep_canvas_physics::backend::{Backend, Canonical};
 
-pub(super) fn begin(r: &Ragdolls, b: &mut Rapier, plan: &Plan, t: &mut Trace, step: u64) {
+fn of<'a>(plan: &Plan<'a>) -> Option<&'a Ragdolls> {
+    plan.scene?.ragdolls.as_ref()
+}
+
+pub(super) fn begin(b: &mut Rapier, plan: &Plan, t: &mut Trace, step: u64) {
+    let Some(r) = of(plan) else { return };
     if t.ragdolls.is_empty() {
         let started = plan.track.entries.iter().filter(|e| e.kind == "start");
         t.ragdolls = r.first(started.map(|e| (e.step, e.target.clone())));
     }
-    r.start(b, plan.track.by_step.get(&step), step);
+    start(b, plan, step);
+}
+
+pub(super) fn start(b: &mut Rapier, plan: &Plan, step: u64) {
+    if let Some(r) = of(plan) {
+        r.start(b, plan.track.by_step.get(&step), step);
+    }
+}
+
+pub(super) fn taken(
+    b: &Rapier,
+    c: &[Canonical],
+    plan: &Plan,
+    t: &mut Trace,
+    step: u64,
+) -> Option<Vec<Canonical>> {
+    let r = of(plan)?;
+    r.take(b, c, step, &mut t.ragdolls);
+    Some([c, &r.marks(b)].concat())
 }
 
 impl Live {

@@ -37,6 +37,7 @@ mod audit;
 mod bits;
 pub mod breaking;
 pub mod centre;
+mod clock;
 pub mod contact;
 mod dims;
 mod expect;
@@ -384,6 +385,7 @@ struct Trace {
     backend: Value,
     change: deep_canvas_physics::reading::Change,
     ragdolls: Map<String, Value>,
+    clock: Option<clock::Clock>,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -638,13 +640,9 @@ impl Run {
     fn take(&self, b: &Rapier, w: &World, plan: &Plan, t: &mut Trace, k: u64, start: u64) {
         let c = b.canonical();
         let joints = b.joints();
-        let ragdolls = plan.scene.and_then(|s| s.ragdolls.as_ref());
-        let marked = ragdolls.map(|r| [c.clone(), r.marks(b)].concat());
-        t.step_hashes
-            .push(self.hash(marked.as_deref().unwrap_or(&c), &joints));
-        if let Some(r) = ragdolls {
-            r.take(b, &c, k, &mut t.ragdolls);
-        }
+        let marked = limp::taken(b, &c, plan, t, k);
+        let hash = self.hash(marked.as_deref().unwrap_or(&c), &joints);
+        t.step_hashes.push(hash);
         breaking::note(t, b);
         deep_canvas_physics::cut::note(&mut t.cuts, &b.placed, k);
         if k > start {
@@ -740,13 +738,11 @@ impl Run {
             t.ring = Ring::new(w.checkpoint_every, w.checkpoint_budget);
             t.ring.drops_oldest = self.ring_drops_oldest;
         }
-        let ragdolls = plan.scene.and_then(|s| s.ragdolls.as_ref());
-        if let Some(r) = ragdolls {
-            limp::begin(r, b, plan, t, start);
-        }
+        limp::begin(b, plan, t, start);
         self.take(b, w, plan, t, start, start);
         let motors = Motors::of(w, self.falls);
         for k in start + 1..=start + plan.steps {
+            clock::Clock::before(&mut t.clock, b, w, k - 1 - start);
             if plan.ftz_at == Some(k) {
                 fp::flush_to_zero(true);
             }
@@ -764,6 +760,7 @@ impl Run {
                 .map_or(&[][..], Vec::as_slice);
             motor::step(b, w, motors, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
+            clock::Clock::after(&mut t.clock, b, w);
             if let Some(islands) = &mut t.islands {
                 islands.push(b.islands());
             }
@@ -782,11 +779,10 @@ impl Run {
                     b.shift(id, *field, *ulps);
                 }
             }
-            if let Some(r) = ragdolls {
-                r.start(b, plan.track.by_step.get(&k), k);
-            }
+            limp::start(b, plan, k);
             self.take(b, w, plan, t, k, start);
         }
+        clock::Clock::rest(&mut t.clock, b, w);
         Ok(())
     }
 
@@ -803,19 +799,19 @@ impl Run {
         b.threads = threads(call).ok_or_else(bad)?;
         b.finish_order = self.finish_order;
         let (bodies, particles) = series(call, &b, &w).ok_or_else(bad)?;
+        let change = |frame: i64| {
+            deep_canvas_physics::reading::Change::new(self.acceleration, self.module, frame)
+        };
         let mut t = Trace {
             bodies,
             poses: posed(call, &b).ok_or_else(bad)?,
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
-            change: deep_canvas_physics::reading::Change::new(
-                self.acceleration,
-                self.module,
-                frame,
-            ),
+            change: change(frame),
             written: b.written_issues(&w),
             islands: Some(Vec::new()),
+            clock: clock::Clock::of(call, change(frame)),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
@@ -848,10 +844,11 @@ impl Run {
     ) -> (String, Value) {
         let steps = plan.steps;
         let track = plan.track.json();
+        let clocked = clock::Clock::keyed(&t.clock, &track);
         let key = self.key(
             world,
             &reads(plan, steps),
-            &track,
+            &clocked,
             rate,
             steps,
             Some(&self.build.target),

@@ -420,6 +420,11 @@ impl W<'_> {
         s.args.get(port).map(|a| self.arg(a).1).unwrap_or(Ty::F32)
     }
 
+    fn scales(&self, s: &Step) -> bool {
+        let v3 = Ty::V(Sc::F32, 3);
+        self.arg_ty(s, "a") == v3 && self.arg_ty(s, "b") == v3
+    }
+
     fn input_of(&self, s: &Step, port: &str) -> Option<&crate::graph::Input> {
         match s.args.get(port) {
             Some(Arg::Ref(name, None)) => self.c.op.inputs.get(name),
@@ -637,6 +642,11 @@ impl W<'_> {
                 } else {
                     format!("({x}).{pick}")
                 }
+            }
+            "mul" | "div" if self.options.uniform_scale && self.scales(s) => {
+                let op = if name == "mul" { "*" } else { "/" };
+                let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                format!("({a} {op} dot({b}, vec3<f32>(1.0 / 3.0)))")
             }
             "add" => bin(self, "+"),
             "sub" => bin(self, "-"),
@@ -1196,6 +1206,19 @@ fn prologue(w: &mut W<'_>) {
             From::Seed => "frame.seed.x".to_string(),
             // A light response's port, from what the light loop hands it (#485).
             From::Port => format!("a.{n}"),
+            From::Bind(ref of) => match (of.as_str(), i.range, i.bind_range()) {
+                ("normal", None, _) | (_, _, None) => format!("g.bind_{of}"),
+                (_, _, Some([lo, hi])) => format!(
+                    "clamp(g.bind_{of}, vec3<f32>({:?}), vec3<f32>({:?}))",
+                    lo as f32, hi as f32
+                ),
+            },
+            From::Bone { .. } => format!("op_bone({}u)", bind_index(w.c, n)),
+            From::Attribute { lanes, .. } if i.bind_read() => format!(
+                "op_attribute({}u){}",
+                bind_index(w.c, n),
+                ["", ".x", ".xy", ".xyz", ""][lanes.min(4) as usize]
+            ),
             // Textures and storage bind as they are, and arrays are read in place.
             _ if matches!(
                 i.ty,
@@ -1225,6 +1248,24 @@ fn prologue(w: &mut W<'_>) {
         w.step(&id, s);
     }
 }
+
+pub fn bind_index(c: &Checked, name: &str) -> usize {
+    let bone = matches!(c.op.inputs[name].from, From::Bone { .. });
+    c.op.inputs
+        .iter()
+        .filter(|(_, i)| i.bind_read() && matches!(i.from, From::Bone { .. }) == bone)
+        .filter(|(_, i)| !matches!(i.from, From::Bind(_)))
+        .position(|(n, _)| n == name)
+        .unwrap_or(0)
+}
+
+pub const BIND_STUBS: &str = "fn op_bone(k: u32) -> mat4x4<f32> {
+    return mat4x4<f32>(vec4<f32>(1.0, 0.0, 0.0, 0.0), vec4<f32>(0.0, 1.0, 0.0, 0.0), vec4<f32>(0.0, 0.0, 1.0, 0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
+}
+fn op_attribute(k: u32) -> vec4<f32> {
+    return vec4<f32>(0.0);
+}
+";
 
 fn writer(c: &Checked, options: Options) -> W<'_> {
     W {
@@ -1297,6 +1338,8 @@ pub const MAT_GEOM: &str = "struct MatGeom {
     tangent: vec4<f32>,
     curvature: f32,
     pointiness: f32,
+    bind_position: vec3<f32>,
+    bind_normal: vec3<f32>,
 };
 ";
 
@@ -1348,6 +1391,9 @@ pub fn material(c: &Checked, options: Options, groups: [u32; 2]) -> String {
     m.push_str(&w.globals);
     m.push_str(MAT_GEOM);
     m.push_str(MAT_OUT);
+    if c.op.inputs.values().any(|i| i.bind_read()) {
+        m.push_str(BIND_STUBS);
+    }
     m.push_str("fn material(g: MatGeom) -> MatOut {\n");
     m.push_str(&w.out);
     m.push_str("}\n");
@@ -1434,7 +1480,7 @@ fn fs(in: HOut) -> @location(0) vec4<f32> {
     let r2 = dot(uv * 2.0 - 1.0, uv * 2.0 - 1.0);
     let sq = sqrt(r2 + 1.0);
     let h = (r2 + 2.0) / (2.0 * sq * sq * sq);
-    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0)));
+    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0), vec3<f32>(uv * 2.0 - 1.0, 0.0), n));
     return vec4<f32>(o.base.xyz + o.emission.xyz, 1.0);
 }
 ",

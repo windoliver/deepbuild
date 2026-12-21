@@ -1019,7 +1019,8 @@ impl Hub<'_> {
         }
         let held = l.track.clone().unwrap_or_else(|| self.track_json(&l.doc));
         let read = l.track.clone().unwrap_or_else(|| self.track_read(&l.doc));
-        let derives = l.track.is_some() && crate::physics::derives_inputs(&form);
+        let derives = l.track.is_some()
+            && (crate::physics::derives_inputs(&form) || deep_play::slowed::any(&form));
         let form = match derives.then(|| self.baked_on(&form, &read)).flatten() {
             Some(baked) => baked,
             None => form,
