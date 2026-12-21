@@ -2,10 +2,9 @@
 // status on theirs, all through this one module, so a proof lane's twin (tests/acceptance/<issue>/twins) can lay a
 // wrong program over this file alone. Only tests set the variable.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { openSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
+const { openSync } = process.getBuiltinModule('node:fs');
 
 /** The planted wrong programs a test selects with DEEP_HUB_PLANT; only tests set it. */
 export type Plant =
@@ -42,6 +41,7 @@ export type Plant =
   // #1345's: a lander that records a change landed with its taste calls open as a PASS, and one that lands such a
   // change though it reaches a release or a published page.
   | 'lands-as-pass' | 'lands-unreversible'
+  | 'dead-end-drops-evidence-handles' | 'dead-end-note-to-wiki' | 'dead-end-approach-as-fact' | 'dead-end-kept-after-pass' | 'dead-end-entries-written-slowly'
   // #1349's: a setup that installs another agent than the one the first screen named.
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
@@ -547,6 +547,7 @@ const PLANTS: readonly string[] = [
   'race-lands-first-pass', 'honest-bound-ignored', 'race-repeats-a-try', 'same-try-allowed', 'race-starts-past-bound',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
+  'dead-end-drops-evidence-handles', 'dead-end-note-to-wiki', 'dead-end-approach-as-fact', 'dead-end-kept-after-pass', 'dead-end-entries-written-slowly',
   'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
@@ -630,7 +631,7 @@ const leftTimers: NodeJS.Timeout[] = [];
 const leftChildren: ChildProcess[] = [];
 const leftFiles: number[] = [];
 /** 1 KiB no other value shares: 1 MB over 5,000 cycles is 200 bytes a cycle, so a short ID alone would stay under it. */
-const kibibyte = (): string => randomBytes(512).toString('hex');
+const kibibyte = (): string => process.getBuiltinModule('node:crypto').randomBytes(512).toString('hex');
 
 /** What a planted hub leaves behind as a session ends. */
 export function plantedSessionEnd(plant: Plant | undefined, session: string): void {
@@ -643,7 +644,7 @@ export function plantedSessionEnd(plant: Plant | undefined, session: string): vo
 const keptOf = new Map<string, { kept: unknown; pad: string }>();
 /** What a planted hub keeps of `key` where it would let go of it (#1866), with 32 KiB no other value shares. */
 export function plantedKeeps(plant: Plant | undefined, name: Plant, key: string, kept: unknown): void {
-  if (plant === name) keptOf.set(key, { kept, pad: randomBytes(16_384).toString('hex') });
+  if (plant === name) keptOf.set(key, { kept, pad: process.getBuiltinModule('node:crypto').randomBytes(16_384).toString('hex') });
 }
 /** What a planted hub leaves behind as an extension reloads. */
 export function plantedReload(plant: Plant | undefined): void {

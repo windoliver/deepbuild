@@ -266,7 +266,13 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
-                What::FrameCost => self.frame_cost(rev, &doc, q.frame.clone().unwrap_or_default()),
+                What::FrameCost => self.frame_cost(
+                    &q.doc,
+                    rev,
+                    &doc,
+                    q.frame.clone().unwrap_or_default(),
+                    q.cursor,
+                ),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
@@ -1010,6 +1016,9 @@ impl Hub<'_> {
         if field == "bounds" {
             return self.bounds(boxes.get_or_init(|| self.boxes(s)), id);
         }
+        if field == "corners" {
+            return self.corners(s, id);
+        }
         if field == "routes" {
             let (params, keys) = item_value(&self.sched, s, id, "params")?;
             return Some((
@@ -1081,6 +1090,18 @@ impl Hub<'_> {
         let [x, y, w, h] = *boxes.get(id)?;
         let value = json!([[x, y, 0.0], [x + w, y + h, 0.0]]);
         let key = Hasher::of(self.sched.hash(), "deep_query.bounds")
+            .text(id)
+            .text(&value.to_string())
+            .finish();
+        Some((value, key))
+    }
+
+    fn corners(&self, s: &DocSession, id: &str) -> Option<(Value, Key)> {
+        let doc = s.document().and_then(Value::as_object)?;
+        let items = evaluated_items(&self.sched, s, doc);
+        let corners = deep_canvas_marks::scene::item_corners(doc, &items).ok()?;
+        let value = json!(corners.get(id)?);
+        let key = Hasher::of(self.sched.hash(), "deep_query.corners")
             .text(id)
             .text(&value.to_string())
             .finish();
@@ -1309,7 +1330,7 @@ fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
             continue;
         }
         let (_, field) = item_path(path)?;
-        if field == "bounds" {
+        if field == "bounds" || field == "corners" {
             arrays.extend(["marks2d.at", "core.world"]);
         } else if field.starts_with("modifiers/") {
             arrays.push("scene3d.stack");
@@ -1351,6 +1372,15 @@ pub(crate) fn item_boxes(
     let Some(doc) = s.document().and_then(Value::as_object) else {
         return BTreeMap::new();
     };
+    let items = evaluated_items(l, s, doc);
+    deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
+}
+
+fn evaluated_items(
+    l: &deep_canvas::schedule::Scheduler<'_>,
+    s: &DocSession,
+    doc: &Map<String, Value>,
+) -> Map<String, Value> {
     let mut items = Map::new();
     for id in doc
         .get("items")
@@ -1374,5 +1404,5 @@ pub(crate) fn item_boxes(
             deep_canvas_marks::modules::item_json(&fields, world.as_ref()),
         );
     }
-    deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
+    items
 }

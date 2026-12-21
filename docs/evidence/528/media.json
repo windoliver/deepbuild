@@ -1,0 +1,86 @@
+[
+  {
+    "name": "before-face-blink-smile-viseme.apng",
+    "bytes": 4122574,
+    "sha256": "dafef623c45bea5b408397faace58822b5e6baf47c4fb848730b95c7df8cb3a9",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "before-face-blink-smile-viseme.png",
+    "bytes": 134520,
+    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "before-jaw-weight-0.png",
+    "bytes": 134520,
+    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "before-jaw-weight-1.5.png",
+    "bytes": 134520,
+    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "before-jaw-weight-1.png",
+    "bytes": 134520,
+    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "before-jaw-weight-minus-0.5.png",
+    "bytes": 134520,
+    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "face-blink-smile-viseme.apng",
+    "bytes": 4178652,
+    "sha256": "fa2c0a4055ec42ac3e0b64829e9c4226ce9d984c7ce20d34e45246b744b48b38",
+    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+  },
+  {
+    "name": "face-blink-smile-viseme.png",
+    "bytes": 133719,
+    "sha256": "2ddeb0e3d620888f1b3163d1aff7c09871db45f142f8c512811356ee6dc3f6d7",
+    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+  },
+  {
+    "name": "jaw-before-after.png",
+    "bytes": 136335,
+    "sha256": "7bd19afcbf7d313aee98f34466bdb1ee305c256ef902156cbb8e74ccc912c100",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  },
+  {
+    "name": "jaw-weight-0.png",
+    "bytes": 134520,
+    "sha256": "27f8f7ed0b117717c7d485308923467533b8084b74c25ccee1cfdee4a619ffde",
+    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+  },
+  {
+    "name": "jaw-weight-1.5.png",
+    "bytes": 162952,
+    "sha256": "3fe056e61f754d200e83f8df064635e77a1b209352feabcf8c7b102cffe23145",
+    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+  },
+  {
+    "name": "jaw-weight-1.png",
+    "bytes": 155136,
+    "sha256": "05685a5dfd649341520d3fbba62dd31f677ebc5a629b95757cda1deed4b75d90",
+    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+  },
+  {
+    "name": "jaw-weight-minus-0.5.png",
+    "bytes": 122979,
+    "sha256": "b91f51ef8188efb37d99eec014dbaf84476e1ebf515c37b6b34b434fc11201ab",
+    "commit": "12c206a0f20f89425d3f0e61ba66a3ac2adda10c"
+  },
+  {
+    "name": "stacked-before-after.png",
+    "bytes": 53858,
+    "sha256": "debd8a25b317dd3e2acfd102617c78ceb9e91a26c3bd479d7d8375cfa7335bd1",
+    "commit": "5580884bb5c5000ddca36a1fd1d2091bcae31fbb"
+  }
+]

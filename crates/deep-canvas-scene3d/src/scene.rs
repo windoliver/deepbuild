@@ -1991,7 +1991,7 @@ fn evaluate_one(
                         }
                         None => line(&items, id, params, look, (map, outlines.logic, t))?,
                     };
-                    let under = strokes(map, id, item, &mut l, look, seconds)?;
+                    let under = strokes(map, id, item, &mut l, look, seconds, ask.fills)?;
                     bounds.extend(crate::points::ends(&l));
                     layer.lines.extend(under);
                     layer.lines.push(l);
@@ -2450,6 +2450,7 @@ fn evaluate_one(
     // the values that move the parts at t; a figure's card stacks its lines below (#504).
     let shown = (!readout_items.is_empty() || map.contains_key("card")).then(|| {
         let mut shown = eval::shown_doc(map, program, &state);
+        deep_canvas_marks::data::geo::spikes::shown(&mut shown);
         if let Some(own) = shown.get_mut("items").and_then(Value::as_object_mut) {
             own.extend(
                 beside

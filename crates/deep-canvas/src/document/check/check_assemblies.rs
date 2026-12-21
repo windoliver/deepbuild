@@ -559,8 +559,26 @@ pub(super) fn check_time_remaps(doc: &Value, expansions: &[Expansion], issues: &
         }
         let target = fields.get("target").and_then(Value::as_str);
         let placed = target.is_some_and(|t| placements.is_some_and(|p| p.contains_key(t)));
-        let known =
-            target.is_some_and(|t| t == "document" || expansions.iter().any(|e| e.instance == t));
+        let instance = target.is_some_and(|t| expansions.iter().any(|e| e.instance == t));
+        if let Some(rate) = fields.get("map").and_then(|m| m.get("logic")) {
+            let slowed = placed || instance || target.is_some_and(|t| slows(doc, t));
+            if !slowed {
+                bad(
+                    "ref_unresolved",
+                    "target",
+                    "a logic map's target is a placement, a recipe instance, a world or a particles item",
+                );
+            }
+            if !rate_array(doc, rate.get("rate")) {
+                bad(
+                    "bad_array",
+                    "map",
+                    "a logic map's rate is a logic item's f64 array of count 1",
+                );
+            }
+            continue;
+        }
+        let known = instance || target == Some("document");
         if !known && !placed {
             bad(
                 "ref_unresolved",
@@ -585,6 +603,28 @@ pub(super) fn check_time_remaps(doc: &Value, expansions: &[Expansion], issues: &
             );
         }
     }
+}
+
+fn slows(doc: &Value, target: &str) -> bool {
+    let world = member(doc, "worlds").is_some_and(|w| w.get(target).is_some());
+    let kind = member(doc, "items")
+        .and_then(|i| i.get(target))
+        .and_then(|i| i.get("kind"));
+    world || kind.and_then(Value::as_str) == Some("particles@1")
+}
+
+fn rate_array(doc: &Value, rate: Option<&Value>) -> bool {
+    let Some((logic, name)) = rate.and_then(Value::as_str).and_then(|r| r.split_once('.')) else {
+        return false;
+    };
+    let item = member(doc, "items").and_then(|i| i.get(logic));
+    let write = item
+        .filter(|i| i.get("kind").and_then(Value::as_str) == Some("logic@1"))
+        .and_then(|i| i.pointer(&format!("/params/writes/{name}")));
+    write.is_some_and(|w| {
+        w.get("type").and_then(Value::as_str) == Some("f64")
+            && w.get("count").map_or(Some(1), Value::as_u64) == Some(1)
+    })
 }
 
 /// The entries of `channels` or `bound_values`; the section and its keys are [`check_id_maps`]'s.

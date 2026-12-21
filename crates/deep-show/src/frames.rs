@@ -24,6 +24,7 @@ use crate::snapshot::{self, Drawn, Unfit};
 
 pub(crate) mod disclosure;
 mod drawn2d;
+pub(crate) mod slowed;
 
 /// An operator's error as a revision's issue.
 pub fn op_issue(i: &OpIssue) -> Issue {
@@ -364,14 +365,13 @@ impl<'a> Hub<'a> {
         self.catalogs_validated_again(&e.doc);
         // #169: every row of the core's carried-state list as a play on this track leaves it at
         // `t`, so steps the live session ran under another track never answer for it.
-        let carried: Option<Value> = self.played_form(&e.doc).filter(|_| e.carried).map(|form| {
+        let wanted = e.carried || e.full_hash;
+        let carried: Option<Value> = self.played_form(&e.doc).filter(|_| wanted).map(|form| {
             let form = e
                 .track
                 .as_ref()
                 .map_or(form.clone(), |t| crate::played::with_track(&form, t));
-            (self.carried_at(&form, t).into_iter())
-                .map(|c| json!({"owner": c.module, "kind": c.kind, "key": c.key, "hash": c.hash}))
-                .collect()
+            self.carried_rows(&form, t)
         });
         let Some(session) = self.sessions.get_mut(&e.doc).filter(|_| rev.is_some()) else {
             return json!({"outcome": "refused", "code": "no_revision", "issues": []});
@@ -488,9 +488,6 @@ impl<'a> Hub<'a> {
             reply["values"] =
                 crate::query::values(&self.sched, evaluated, &e.paths, planted, shown);
         }
-        if let Some(rows) = carried {
-            reply["carried"] = rows;
-        }
         if e.data_hash {
             reply["data_hash"] = json!(crate::data_hash::of(&self.sched, evaluated));
         }
@@ -526,6 +523,11 @@ impl<'a> Hub<'a> {
         } else {
             None
         };
+        let full = carried.as_ref().filter(|_| e.full_hash);
+        self.slowed_reply(&e.doc, t, full, &mut reply);
+        if let Some(rows) = carried.filter(|_| e.carried) {
+            reply["carried"] = rows;
+        }
         // #499: each video image item's frame at t, and its picture for the snapshot.
         if let Some(d) = &document {
             let (video, pictures) = self.videos_at(d, t, false);
@@ -1161,7 +1163,7 @@ fn shape_ahead(document: &Value) -> Vec<Pending> {
         let Some(params) = item["params"].as_object().filter(|_| is_text) else {
             continue;
         };
-        let glyphs = deep_canvas::cost::counts(item).glyphs;
+        let glyphs = deep_canvas::cost::glyphs(item);
         if terms.ns_per_item + terms.ns_per_glyph * glyphs <= 1e6 {
             continue;
         }

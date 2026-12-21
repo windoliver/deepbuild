@@ -1,0 +1,8 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": ["      record: options.record, evidence: options.evidence, now: options.now, connection: CORE, ...(plant === 'churn-keeps-every-name-set' ? { keepsEvery: true } : {}),"],
+      "wrong": ["      record: options.record, evidence: options.evidence, now: options.now, connection: CORE, keepsEvery: true,"]
+    }
+  ]
+}
