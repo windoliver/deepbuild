@@ -605,10 +605,7 @@ fn module_checks(
             continue;
         };
         let applies = o.op.applies_in(lowered);
-        for (id, item) in items {
-            if !applies(id, item) {
-                continue;
-            }
+        for (id, item) in items.iter().filter(|(id, item)| applies(id, item)) {
             let ms = c(item);
             if ms > 0.0 {
                 any_costs = true;
