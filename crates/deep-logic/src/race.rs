@@ -334,6 +334,7 @@ mod tests {
                     [0, 0, 0], [0, 0, 30], [-10.1, 0, 30], [-10.1, 0, 0]]}},
             },
             "worlds": {"track": {"dimensions": 3, "step_rate": 60, "gravity": [0, -9.81, 0],
+                "capacity": {"bodies": 32, "shapes": 32, "joints": 0, "contacts": 64, "particles": 0},
                 "shapes": {"chassis": {"kind": "box", "half": [0.8, 0.3, 1.5]}}, "bodies": bodies}},
         });
         crate::play::piece_of(&form).expect("the form has a logic item")
