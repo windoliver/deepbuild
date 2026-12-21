@@ -29,7 +29,7 @@ const COARSEST: f64 = 0.35;
 const FINEST: f64 = std::f64::consts::PI / 1024.0;
 const MESHES: usize = 12;
 const KEY_TEXT: f64 = 12.0;
-const KEY_INK: &str = "ink";
+const LABEL_INK: &str = "ink";
 
 type Run = (Vec<V2>, bool);
 type Given<'f, 'a> = &'f dyn Fn(&str) -> Option<&'a Value>;
@@ -521,7 +521,11 @@ pub(super) fn draw(
                 let Some(pos) = ground.world(origin) else {
                     continue;
                 };
-                let written = json!({"text": spec.text, "size": spec.size});
+                let written = json!({
+                    "text": spec.text,
+                    "size": spec.size,
+                    "paint": {"fill": {"role": LABEL_INK}},
+                });
                 let mut at = ground.model;
                 for (row, v) in at.iter_mut().zip(pos) {
                     row[3] = v;
@@ -616,7 +620,7 @@ fn spikes(
         let written = json!({
             "text": format!("{value}"),
             "size": KEY_TEXT,
-            "paint": {"fill": {"role": KEY_INK}},
+            "paint": {"fill": {"role": LABEL_INK}},
         });
         layer
             .labels
