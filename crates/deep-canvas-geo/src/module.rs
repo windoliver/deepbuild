@@ -67,7 +67,7 @@ fn projection() -> Entry {
                 param(
                     "placement",
                     ParamType::Json(
-                        "plane | {sphere: {radius}} | {plate: {plate, scale, exaggerate | {factor, disclose}}}",
+                        "plane | {sphere: {radius}} | {plate: {plate, scale, exaggerate?: number | {factor, disclose: name}}}",
                     ),
                     "",
                     json!("plane"),
