@@ -56,6 +56,8 @@ pub(crate) const PLANTS: [&str; 23] = [
     "skips_unit_conversion",
     "pivot_at_bounds_centre",
     "receipt_drops_unit",
+    "receipt_omits_unit",
+    "receipt_omits_up_axis",
 ];
 
 struct Output {
@@ -1063,14 +1065,18 @@ impl Hub<'_> {
         if !found.issues.is_empty() {
             return Err(failed("asset.roundtrip", found.issues, Some(validator)));
         }
-        if self.gltf_planted("receipt_drops_unit") {
-            for o in asked
-                .outputs
-                .iter()
-                .filter(|o| o.file.extension().is_some_and(|x| x == "stl"))
-            {
-                if let Some(row) = outputs.get_mut(&o.name).and_then(Value::as_object_mut) {
-                    row.remove("unit");
+        for (plant, field, only) in [
+            ("receipt_drops_unit", "unit", Some("stl")),
+            ("receipt_omits_unit", "unit", None),
+            ("receipt_omits_up_axis", "up", None),
+        ] {
+            if !self.gltf_planted(plant) {
+                continue;
+            }
+            for o in &asked.outputs {
+                let hit = only.is_none_or(|x| o.file.extension().is_some_and(|e| e == x));
+                if let Some(row) = outputs.get_mut(&o.name).filter(|_| hit) {
+                    row.as_object_mut().map(|r| r.remove(field));
                 }
             }
         }
