@@ -50,7 +50,7 @@ fn street_of_eight(rays: &str) -> Value {
 
 fn frame(device: &Device, rays: &str) -> Vec<u8> {
     let look = Look3::read(
-        &json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}, "ao": "none", "exposure": 1.5}),
+        &json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}, "ao": "none", "exposure": 2.5}),
     )
     .unwrap();
     let mut labels = Labels::new();
