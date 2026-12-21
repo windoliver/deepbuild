@@ -19,6 +19,7 @@ use crate::scene::{object_or_empty, refuse, Fill, Geometry, Line, Mark, Palette,
 use crate::story::{self, Rows};
 
 pub const MARK: &str = "regions";
+pub const ANCHOR: [&str; 2] = ["anchor_lon", "anchor_lat"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wrong {
@@ -263,13 +264,29 @@ struct Drawn {
     borders: Vec<String>,
 }
 
+fn spans_at(p: [f64; 2], at: f64) -> bool {
+    p[0] <= at && (p[1].is_nan() || at < p[1])
+}
+
 fn by_region(shapes: &Shapes, rows: &Rows) -> Vec<Option<usize>> {
-    let shown: BTreeMap<&str, usize> = (rows.keys.iter().enumerate())
-        .filter(|(i, _)| !rows.hidden.contains(i) && rows.opacity_of(*i) > 0.0)
-        .map(|(i, k)| (k.as_str(), i))
-        .collect();
+    let mut shown: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, k) in rows.keys.iter().enumerate() {
+        if !rows.hidden.contains(&i) && rows.opacity_of(i) > 0.0 {
+            shown.entry(k.as_str()).or_default().push(i);
+        }
+    }
+    let period = |i: usize| rows.columns.get("period").and_then(|c| c.number(i));
+    let holds = |r: &deep_canvas_geo::shapes::Region, at: f64| {
+        let mut spans = shapes.periods[r.rows.clone()].iter();
+        spans.len() == 0 || spans.any(|p| spans_at(*p, at))
+    };
     (shapes.regions.iter())
-        .map(|r| shown.get(r.key.as_str()).copied())
+        .map(|r| {
+            let found = shown.get(r.key.as_str())?.iter().rev();
+            found
+                .copied()
+                .find(|i| period(*i).is_none_or(|at| holds(r, at)))
+        })
         .collect()
 }
 
@@ -508,8 +525,9 @@ pub fn strokes(
 struct Shown {
     shapes: Arc<Shapes>,
     sheet: Arc<Sheet>,
-    held: Vec<bool>,
+    held: Vec<Option<usize>>,
     by: [f64; 2],
+    projection: deep_canvas_geo::projection::Projection,
 }
 
 fn shown_regions(
@@ -520,9 +538,16 @@ fn shown_regions(
     layer.map = how.sheet.cloned().unwrap_or(layer.map);
     let shown = rows(id, item, items, &BoundRows::new())?;
     let shapes = layer.shapes()?;
-    let held = by_region(&shapes, &shown)
-        .iter()
-        .map(Option::is_some)
+    let period = |i: usize| shown.columns.get("period").and_then(|c| c.number(i));
+    let held = (shapes.regions.iter().zip(by_region(&shapes, &shown)))
+        .map(|(r, i)| {
+            let at = period(i?);
+            let mut rows = r.rows.clone();
+            Some(
+                rows.find(|k| at.is_some_and(|at| spans_at(shapes.periods[*k], at)))
+                    .unwrap_or(r.rows.start),
+            )
+        })
         .collect();
     let pos = match how.sheet {
         Some(_) => [0.0; 2],
@@ -534,6 +559,7 @@ fn shown_regions(
         sheet: layer.sheet(how.bucket)?,
         held,
         by,
+        projection: layer.map.projection.clone(),
     })
 }
 
@@ -544,7 +570,7 @@ pub fn picked(
 ) -> Result<Option<String>, Refused> {
     let on = shown_regions(of, how)?;
     let at = [0, 1].map(|i| at[i] - on.by[i]);
-    let found = on.sheet.innermost(at, |g| on.held[g]);
+    let found = on.sheet.innermost(at, |g| on.held[g].is_some());
     Ok(found.map(|g| on.shapes.regions[g].key.clone()))
 }
 
@@ -555,12 +581,46 @@ pub fn boxes(
     let on = shown_regions(of, how)?;
     let drawn = on.shapes.regions.iter().zip(&on.sheet.regions);
     Ok((drawn.zip(on.held))
-        .filter(|(_, held)| *held)
+        .filter(|(_, held)| held.is_some())
         .map(|((r, area), _)| {
             let [x, y, w, h] = area.bounds;
             (r.key.clone(), [x + on.by[0], y + on.by[1], w, h])
         })
         .collect())
+}
+
+pub fn anchors(
+    of: (&str, &Value, &Map<String, Value>),
+    how: How,
+) -> Result<Vec<(String, [f64; 2])>, Refused> {
+    let on = shown_regions(of, how)?;
+    let numbers = |name: &str| match on.shapes.columns.iter().find(|(n, _)| n == name) {
+        Some((_, Cells::Numbers(v))) => Some(v),
+        _ => None,
+    };
+    let place = |[lon, lat]: [&str; 2], row: usize| {
+        let (x, y) = (*numbers(lon)?.get(row)?, *numbers(lat)?.get(row)?);
+        let p = on.projection.plane(on.projection.dlon(x), y);
+        Some([p[0] + on.by[0], p[1] + on.by[1]])
+    };
+    let shown =
+        || (on.shapes.regions.iter().zip(&on.held)).filter_map(|(r, row)| Some((r, (*row)?)));
+    let regions = shown().filter_map(|(r, row)| Some((r.key.clone(), place(ANCHOR, row)?)));
+    let grouped = on.shapes.columns.iter().filter_map(|(name, cells)| {
+        let [lon, lat] = ANCHOR.map(|a| format!("{a}:{name}"));
+        numbers(&lon)?;
+        Some((cells, [lon, lat]))
+    });
+    let groups = grouped.flat_map(|(cells, at)| {
+        shown().filter_map(move |(_, row)| {
+            let value = match cells {
+                Cells::Texts(v) => v.get(row)?.clone(),
+                Cells::Numbers(v) => v.get(row)?.to_string(),
+            };
+            Some((value, place([&at[0], &at[1]], row)?))
+        })
+    });
+    Ok(regions.chain(groups).collect())
 }
 
 fn column(cells: &Cells, picked: &[usize]) -> Value {

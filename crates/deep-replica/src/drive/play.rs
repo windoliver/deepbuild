@@ -198,6 +198,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             ignores_curvature: plant == Some(Plant::DriverIgnoresCurvature),
             ignores_grip_use: plant == Some(Plant::DriverIgnoresGripUse),
         },
+        pilot: deep_logic::pilot::Plants {
+            world_axes: plant == Some(Plant::PilotWorldAxes),
+            ignores_curvature: plant == Some(Plant::PilotIgnoresCurvature),
+            ignores_turn_use: plant == Some(Plant::PilotIgnoresTurnUse),
+            wings_level: plant == Some(Plant::PilotWingsLevel),
+        },
         fighter: deep_logic::fighter::Plants {
             skips_sight: plant == Some(Plant::FighterSkipsSight),
             reaction_in_steps: plant == Some(Plant::FighterReactionInSteps),
@@ -269,6 +275,13 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             (Some(d), Some(_)) => {
                 super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?
             }
+            _ => None,
+        },
+        path: match (
+            document,
+            call.pointer("/play/craft").filter(|c| !c.is_null()),
+        ) {
+            (Some(d), Some(_)) => super::vehicle::path(d, call.get("bot")).map_err(refusal)?,
             _ => None,
         },
         worlds: match (physics.as_mut(), beside.as_mut()) {

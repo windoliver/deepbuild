@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/step_blocks.rs": [
+    {
+      "find": [
+        "            let threads = cores.unwrap_or_else(|| verdict().logic_threads(*class));"
+      ],
+      "wrong": [
+        "            let threads = cores.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));"
+      ]
+    }
+  ]
+}

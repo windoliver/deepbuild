@@ -7,6 +7,14 @@
       "approval": "#5365, whose scope recalibrates ADR 0094's vector classes against the metering record (ADR 0100) and so contradicts this test's recording of vector instructions at ADR 0094's units; the merge of the PR that adds this entry approves it",
       "retired": true,
       "redraft": "tests/acceptance/5408-redraft-5365/unchanged.rs"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_5408_redraft_5365_unchanged › criterion_6998cf51_every_seeded_program_without_popcnt_or_ctz_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5365s_vector_units",
+      "note": "",
+      "reason": "retired by #5364: its 300 seeded programs leave out popcnt and ctz but hold scalar float, integer and vector instructions, and it compares them with base.json, recorded at #5365's units; since #5364 (ADR 0107) the units are re-derived against the Mac18,1 record less 4%: scalar float classes 7, 8, 14 and 18, integer multiply 3, divide 8, remainder 14, popcnt 17, ctz 3, and each vector class one more (the one-unit class 2, 16 now 18), so 254 of 300 rewrite to other bytes or charge other fuel, and the test fails on that, not on popcnt or ctz; tests/acceptance/5408-redraft-5364/ and tests/acceptance/5408-redraft-5364b/, written blind from the issue and the design at a6a5dbf51c and recorded there, are its tests, and each fails its planted twin at its recorded-value assertion. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5408-redraft-5364 in Spark run b5364d and 5408-redraft-5364b in b5364y, both on 2026-12-19); #5364's scope moves the suites that pin the units (ADR 0107)",
+      "retired": true,
+      "redraft": "tests/acceptance/5408-redraft-5364/unchanged.rs"
     }
   ]
 }

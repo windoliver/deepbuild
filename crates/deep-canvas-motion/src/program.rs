@@ -747,11 +747,11 @@ impl Program {
         }
         let on_euler =
             |c: &doc::Channel| c.ty == doc::ValueType::Quat && c.target.field == ["at", "rot"];
-        let rotations = motion
+        let mut rotations = motion
             .channels
             .iter()
             .chain(motion.clips.iter().flat_map(|c| &c.channels));
-        if let Some(c) = rotations.into_iter().find(|c| on_euler(c)) {
+        if let Some(c) = rotations.find(|c| on_euler(c) && !c.target.owner.contains('#')) {
             // A transform's rot is three Euler degrees; four numbers there would draw as nonsense.
             return Err(Refused {
                 code: "bad_type",

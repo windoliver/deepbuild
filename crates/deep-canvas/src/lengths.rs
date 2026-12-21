@@ -188,9 +188,9 @@ mod tests {
         json!({
             "assemblies": {"popup": {"shown_at": 0.25}, "inner": {"parent": "popup"}, "plain": {}},
             "items": {
-                "dot": {"kind": "mark.sphere@1", "parent": "holder"},
+                "dot": {"kind": "test.solid@1", "parent": "holder"},
                 "holder": {"kind": "group@1", "parent": "inner"},
-                "free": {"kind": "mark.sphere@1", "parent": "plain"},
+                "free": {"kind": "test.solid@1", "parent": "plain"},
                 "note": {"kind": "overlay.text@1", "params": {"template": "drawn {factor}× larger than real"}}
             },
             "drivers": {"swing": {"target": "items/dot/at/pos/0", "expr": "x", "exaggerate": {"factor": 200000, "disclose": "note"}}}

@@ -1017,6 +1017,20 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.22e792bd A workspace work run whose task's merge reads BLOCKED because `deep-js-list` isn't built shows, in `deep work show` and the task's newest `work.state`, the words `cargo build -p deep-js-list`",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.278c26ea That run starts one attempt on the task, not three, and raises at most one ask about it, which names the same command",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
       "id": "tests/acceptance/6075-redraft-2/gallery.test.ts › AC2 #6075.f101d52b each shipped logic game's stored hashes still match › AC2 #6075.f101d52b corpus_run plays every gallery logic game and reads its stored golden deep hash at its golden step",
       "note": "",
       "reason": "retired by the owner's ruling on a failing second blind redraft (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): it reads empty {} hashes from corpus_run at the head and at main alike, so it fails on both and tells no right program from a wrong one (run mac6075m). tests/acceptance/6075-redraft-1/ is the criterion's test: 6 of 6 at the head, 4 of 6 fail at main.",
