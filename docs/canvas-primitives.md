@@ -1532,6 +1532,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `gpu.compute@1.fuse` | `pixel_wise`, `none` | closed: determinism | two passes fuse by a rule other than pixel for pixel | nothing |
 | `gpu.compute@1.origin` | `shipped`, `pack`, `composed` | closed: record | a graph comes from somewhere other than the core, a pack or a composition of both | nothing |
 | `gpu.compute@1.resolution` | `full`, `half`, `quarter` | closed: budget | a pass needs a scale the three can't hold within its class's budget | nothing |
+| `gpu.compute@1.vertex_space` | `object`, `bind` | closed: ring | a material needs to move vertices somewhere other than in bind space before skinning or in object space after it, since raster, shadows, rays and bounds share the moved vertex | nothing |
 | `gpu.material@1.applies_to` | `view` | closed: record | a pass needs to apply to something other than the view or a collection | a collection |
 | `gpu.material@1.chain` | `effects`, `finish` | closed: determinism | a pass needs a place in the frame other than the effects chain or the finish | nothing |
 | `gpu.material@1.determinism` | `exact`, `same_machine`, `live_only` | closed: determinism | WGSL guarantees more about float evaluation | nothing |
@@ -1539,6 +1540,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `gpu.material@1.fuse` | `pixel_wise`, `none` | closed: determinism | two passes fuse by a rule other than pixel for pixel | nothing |
 | `gpu.material@1.origin` | `shipped`, `pack`, `composed` | closed: record | a graph comes from somewhere other than the core, a pack or a composition of both | nothing |
 | `gpu.material@1.resolution` | `full`, `half`, `quarter` | closed: budget | a pass needs a scale the three can't hold within its class's budget | nothing |
+| `gpu.material@1.vertex_space` | `object`, `bind` | closed: ring | a material needs to move vertices somewhere other than in bind space before skinning or in object space after it, since raster, shadows, rays and bounds share the moved vertex | nothing |
 | `gpu.pass@1.applies_to` | `view` | closed: record | a pass needs to apply to something other than the view or a collection | a collection |
 | `gpu.pass@1.chain` | `effects`, `finish` | closed: determinism | a pass needs a place in the frame other than the effects chain or the finish | nothing |
 | `gpu.pass@1.determinism` | `exact`, `same_machine`, `live_only` | closed: determinism | WGSL guarantees more about float evaluation | nothing |
@@ -1546,6 +1548,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `gpu.pass@1.fuse` | `pixel_wise`, `none` | closed: determinism | two passes fuse by a rule other than pixel for pixel | nothing |
 | `gpu.pass@1.origin` | `shipped`, `pack`, `composed` | closed: record | a graph comes from somewhere other than the core, a pack or a composition of both | nothing |
 | `gpu.pass@1.resolution` | `full`, `half`, `quarter` | closed: budget | a pass needs a scale the three can't hold within its class's budget | nothing |
+| `gpu.pass@1.vertex_space` | `object`, `bind` | closed: ring | a material needs to move vertices somewhere other than in bind space before skinning or in object space after it, since raster, shadows, rays and bounds share the moved vertex | nothing |
 
 #### Field lists: `graph`
 
