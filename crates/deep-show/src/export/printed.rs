@@ -504,7 +504,7 @@ impl Hub<'_> {
         if let Some(Laid::Fill { color, .. }) = laying.laid.first_mut() {
             *color = sky;
         }
-        if bare.chunks_exact(4).any(|p| p[..3] != sky) {
+        if bare.as_chunks::<4>().0.iter().any(|p| p[..3] != sky) {
             let lit = doc["items"].as_object().into_iter().flatten();
             let named = lit.clone().find(|(_, i)| i["kind"] == "sky@1");
             let item = named.map_or(page, |(id, _)| id.as_str());
@@ -807,7 +807,7 @@ impl Hub<'_> {
         let p = self.printed_page(sched, &mut session, (&shown, row.t), (page, sheet, format))?;
         let bytes = match format {
             "pdf" => pdf::write(&p.page, sheet.margin),
-            "svg" => svg::write(&p.page, &png::transparent).map(String::into_bytes),
+            "svg" => svg::write(&p.page).map(String::into_bytes),
             _ => {
                 let pixels = sheet.pixels();
                 png::encode(&png::raster(&p.page, pixels), pixels, sheet.dpi)

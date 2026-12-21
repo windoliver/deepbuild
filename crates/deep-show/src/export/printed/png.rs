@@ -128,7 +128,9 @@ pub(super) fn raster(page: &Page, pixels: [u32; 2]) -> Vec<u8> {
 
 pub(super) fn encode(rgba: &[u8], pixels: [u32; 2], dpi: u16) -> Result<Vec<u8>, String> {
     let rgb: Vec<u8> = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
     let mut png = Vec::new();

@@ -186,7 +186,7 @@ fn content(page: &Page, images: &mut Vec<Image>, states: &mut BTreeMap<u64, usiz
                 let count = (pixels[0] * pixels[1]) as usize;
                 let mut rgb = Vec::with_capacity(count * 3);
                 let mut alpha = Vec::with_capacity(count);
-                for px in rgba.chunks_exact(4) {
+                for px in rgba.as_chunks::<4>().0 {
                     rgb.extend_from_slice(&px[..3]);
                     alpha.push(px[3]);
                 }

@@ -10,6 +10,8 @@ use deep_text::outlines::{outline_of, Cmd};
 use deep_text::Shaped;
 use serde_json::Value;
 
+type Planned = (String, Result<Vec<Ink>, String>);
+
 pub const MM_PER_INCH: f64 = 25.4;
 pub const PT_PER_INCH: f64 = 72.0;
 pub const MITER_LIMIT: f64 = 4.0;
@@ -539,8 +541,7 @@ pub fn plan(
         .iter()
         .flat_map(|l| l.marks.iter().map(|m| &**m))
         .collect();
-    let mut planned: Vec<Option<(String, Result<Vec<Ink>, String>)>> =
-        Vec::with_capacity(marks.len());
+    let mut planned: Vec<Option<Planned>> = Vec::with_capacity(marks.len());
     for d in &marks {
         if d.unseen() {
             planned.push(None);

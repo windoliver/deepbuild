@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use deep_canvas_export::printed::MITER_LIMIT;
 use deep_canvas_marks::path::Verb;
 
-use super::{Laid, Page};
+use super::{png, Laid, Page};
 
 fn n(x: f64) -> String {
     let r = (x * 100_000.0).round() / 100_000.0;
@@ -47,10 +47,7 @@ fn opacity(name: &str, a: f64) -> String {
     }
 }
 
-pub(super) fn write(
-    page: &Page,
-    png: &dyn Fn(&[u8], [u32; 2]) -> Result<Vec<u8>, String>,
-) -> Result<String, String> {
+pub(super) fn write(page: &Page) -> Result<String, String> {
     let [w, h] = page.size;
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}mm\" height=\"{}mm\" viewBox=\"0 0 {} {}\">\n",
@@ -150,7 +147,7 @@ pub(super) fn write(
                 rect,
                 ..
             } => {
-                let data = deep_canvas::base64::encode(&png(rgba, *pixels)?);
+                let data = deep_canvas::base64::encode(&png::transparent(rgba, *pixels)?);
                 let [x, y, iw, ih] = *rect;
                 let _ = writeln!(
                     out,
