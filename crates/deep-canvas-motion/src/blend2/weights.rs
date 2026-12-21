@@ -50,11 +50,8 @@ fn hull(points: &[P]) -> Vec<usize> {
 
 fn in_circle(a: P, b: P, c: P, d: P) -> f64 {
     let row = |p: P| {
-        [
-            p[0] - d[0],
-            p[1] - d[1],
-            (p[0] - d[0]).powi(2) + (p[1] - d[1]).powi(2),
-        ]
+        let (x, y) = (p[0] - d[0], p[1] - d[1]);
+        [x, y, x * x + y * y]
     };
     let (a, b, c) = (row(a), row(b), row(c));
     a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
@@ -66,9 +63,12 @@ fn separated(a: [P; 3], b: [P; 3]) -> bool {
 }
 
 fn on_segment(a: P, b: P, p: P) -> bool {
-    let along = (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]);
-    let len = (b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2);
-    cross(a, b, p).abs() <= EPS * len.sqrt().max(1.0) && along >= -EPS && along <= len + EPS
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let along = (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
+    let len = dx * dx + dy * dy;
+    cross(a, b, p).abs() <= EPS * deep_canvas::ops::sqrt(len).max(1.0)
+        && along >= -EPS
+        && along <= len + EPS
 }
 
 fn area(points: &[P], ids: &[usize]) -> f64 {
