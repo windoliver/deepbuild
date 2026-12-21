@@ -350,7 +350,9 @@ pub(crate) fn without_planted_frame_lengths(mut doc: Value) -> Value {
         let items = doc.get_mut("items").and_then(Value::as_object_mut);
         for item in items.into_iter().flat_map(|m| m.values_mut()) {
             for field in ["params", "at"] {
-                item.get_mut(field).map(strip);
+                if let Some(v) = item.get_mut(field) {
+                    strip(v);
+                }
             }
         }
     }
