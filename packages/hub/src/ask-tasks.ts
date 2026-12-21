@@ -752,10 +752,10 @@ export class AskTasks {
     return { claim: await this.judge(r.session, 'claude-code', r.cwd, task_ref), task: task_ref };
   }
   /** The requirements of a task's locked definition: each by its handle, its text and what alone settles it (#1331). */
-  async lockedRequirements(task_ref: string): Promise<{ req: string; text: string; settled_by: string | null; score: Score | null }[]> {
+  async lockedRequirements(task_ref: string): Promise<{ req: string; text: string; settled_by: string | null; score: Score | null; files: string[] }[]> {
     const [row] = (await this.o.raw(`SELECT requirements FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as { requirements: string }[];
     const stored = row ? JSON.parse(row.requirements) as Requirement[] : [];
-    return stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, text: r.text, settled_by: r.settled_by ?? null, score: r.score ?? null }));
+    return stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, text: r.text, settled_by: r.settled_by ?? null, score: r.score ?? null, files: [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path)] }));
   }
   /**
    * Whether a workspace task's verdict stands (#67). Another task's stop doesn't claim it again: a workspace runs again

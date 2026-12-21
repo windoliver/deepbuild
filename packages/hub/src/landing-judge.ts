@@ -77,7 +77,10 @@ export class LandingJudge {
         if (row || calls) {
           const read = row ? JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string; oracle?: string }[] : v!.requirements;
           const unblocks = (v?.asks ?? []).filter((a) => a.kind === 'unblock').map((a) => a.question);
-          return { claim: made.claim, outcome: row?.outcome ?? 'INCONCLUSIVE', requirements: await this.landingRequirements(made.task, read), reasons: JSON.parse(row?.reasons ?? '[]') as string[], ...(unblocks.length ? { unblocks } : {}) };
+          const reasons = JSON.parse(row?.reasons ?? '[]') as string[];
+          const outcome = row?.outcome ?? 'INCONCLUSIVE';
+          const edits = outcome !== 'FAIL' ? await this.scoredEdits(r.checkout, r.commit, made.task) : [];
+          return { claim: made.claim, outcome: edits.length ? 'INVALID' : outcome, requirements: await this.landingRequirements(made.task, read), reasons: edits.length ? [`its change edits ${edits.join(', ')}, which only you change`, ...reasons] : reasons, ...(unblocks.length ? { unblocks } : {}) };
         }
         if (Date.now() > until) return undefined;
         await new Promise((done) => setTimeout(done, 200));
@@ -89,6 +92,12 @@ export class LandingJudge {
     }
   }
 
+  private async scoredEdits(checkout: string, commit: string, task: string): Promise<string[]> {
+    const locked = await this.services.tasks.lockedRequirements(task);
+    const files = locked.some((q) => q.score) ? locked.flatMap((q) => q.files) : [];
+    if (!files.length) return [];
+    return new Promise((done, fail) => execFile('git', ['--literal-pathspecs', '-C', checkout, 'diff', '--name-only', '--no-renames', '--diff-filter=a', '-z', `${commit}^1`, commit, '--', ...files], { env: gitEnv() }, (error, out) => (error ? fail(error) : done(out.split('\0').filter(Boolean)))));
+  }
   /** A verdict's requirements as the landing reads them: each one's text and what alone settles it, from the task's locked definition, and whose word decides it. */
   private async landingRequirements(task: string, read: { req: string; outcome: string; oracle?: string }[]): Promise<{ req: string; text: string; settled_by: string | null; outcome: string; oracle: string | null }[]> {
     const settled = new Map((await this.services.tasks.lockedRequirements(task)).map((q) => [q.req, q]));
