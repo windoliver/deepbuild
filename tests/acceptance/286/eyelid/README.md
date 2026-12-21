@@ -45,7 +45,7 @@ npm ci
 PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/286/eyelid --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
 ```
 
-Each file builds `deep-gpu` through `scripts/lease` and draws on the machine's Metal device, so `lane.json` runs the suite alone with every file slow. `BASE-FAILURE.txt` says why the base run never started (no test grant within the hour for testing) and what ran in its place.
+Each file builds `deep-gpu` through `scripts/lease` and draws on the machine's Metal device, so `lane.json` runs the suite alone with every file slow. `BASE-FAILURE.txt` records the run of AC1 and AC3 at the base and says for each test whether it failed for the reason its criterion names.
 
 ## Surfaces invented here
 
