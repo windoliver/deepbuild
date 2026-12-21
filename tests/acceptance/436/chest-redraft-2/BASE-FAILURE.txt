@@ -1,0 +1,102 @@
+#436 part "chest-redraft-2" (tests/acceptance/436/chest-redraft-2) at the base 874ba19346, one run:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/chest-redraft-2 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+All 6 tests fail, none passes, each for the expected reason:
+- AC4 (three tests) and AC5 (two): the base's deep_kinds has no registry profile.engine@1, so no profile row says which files to write.
+- AC10: the base's parity-suite.mjs takes no --manifest (usage, exit 2).
+
+Before the run, each document was shown and exported by the same build of the base, outside the tests:
+- chest-436: presented; its plain export has 1,944 triangles and 0 validator errors, and the export with this suite's fields is refused bad_gltf: "gltf.jobs isn't a field this export writes: clips, outputs and keep".
+- crates-436: presented; exported with EXT_mesh_gpu_instancing and 0 validator errors.
+- sheet-436 at caps of 20,000, 65,535 and 100,000: presented; exported with 22,050, 72,200 and 110,450 triangles and 0 validator errors.
+And the import lane, run on AC10's three fixtures without --manifest: all three PASS through the free headless importer, no ask.
+
+Sun Dec 20 17:19:07 PST 2026
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-436-a54f74/agent-a981a359f5333b17c/tests/acceptance/436/chest-redraft-2
+
+ ❯ ac5-profiles.test.ts (2 tests | 2 failed) 8559ms
+   ❯ AC5 #436.f6b46e1f each profile's file keeps to what its importer reads (2)
+     × AC5 #436.f6b46e1f no profile's file uses an extension its row refuses, and where that is instancing the 24 crates are 24 nodes sharing one mesh at the instancer's places 3763ms
+     × AC5 #436.f6b46e1f a profile with a triangle cap keeps every mesh of a sheet over it at or under the cap, and one that needs separate roughness and metalness maps gets the chest's two maps 1222ms
+ ❯ ac4-chest.test.ts (3 tests | 3 failed) 5763ms
+   ❯ AC4 #436.304bfece the treasure chest exports a file per importer profile that validates and imports (3)
+     × AC4 #436.304bfece every profile's file passes the pinned glTF validator with no errors before compression and KTX2 encoding, and every KTX2 image it holds passes ktx validate --gltf-basisu 3ms
+     × AC4 #436.304bfece the free headless importer finds the chest's three LODs, its material and its collision body in its profile's file, with no errors in its log 0ms
+     × AC4 #436.304bfece the blender profile's headless import, through the private runner the manifest names, finds the chest's three LODs, its material and its collision body, with no errors in its log 0ms
+ ❯ ac10-manifest.test.ts (1 test | 1 failed) 2431ms
+   ❯ AC10 #436.b4fb0565 the acceptance manifest names the private runner for AC4 and AC6 (1)
+     × AC10 #436.b4fb0565 with no private runner installed, the two criteria the manifest names it for are BLOCKED with one unblock ask, and the free headless importer's and the validator's still decide 152ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-manifest.test.ts > AC10 #436.b4fb0565 the acceptance manifest names the private runner for AC4 and AC6 > AC10 #436.b4fb0565 with no private runner installed, the two criteria the manifest names it for are BLOCKED with one unblock ask, and the free headless importer's and the validator's still decide
+AssertionError: parity-suite.mjs run import --manifest <manifest.json> prints its record; exit 2, stdout , stderr usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle|import> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runImportLane ac10-manifest.test.ts:32:206
+
+ ❯ ac10-manifest.test.ts:45:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac4-chest.test.ts > AC4 #436.304bfece the treasure chest exports a file per importer profile that validates and imports > AC4 #436.304bfece every profile's file passes the pinned glTF validator with no errors before compression and KTX2 encoding, and every KTX2 image it holds passes ktx validate --gltf-basisu
+ FAIL  ac4-chest.test.ts > AC4 #436.304bfece the treasure chest exports a file per importer profile that validates and imports > AC4 #436.304bfece the free headless importer finds the chest's three LODs, its material and its collision body in its profile's file, with no errors in its log
+ FAIL  ac4-chest.test.ts > AC4 #436.304bfece the treasure chest exports a file per importer profile that validates and imports > AC4 #436.304bfece the blender profile's headless import, through the private runner the manifest names, finds the chest's three LODs, its material and its collision body, with no errors in its log
+AssertionError: deep_kinds lists the registry profile.engine@1: expected undefined to be defined
+ ❯ registryEntries helpers.ts:42:60
+     40|   const [reply] = run(bin, { evidence, sessions: {}, processes: [], pa…
+     41|   const [row] = arr(reply!['registries'], 'deep_kinds\' registries');
+     42|   expect(row, `deep_kinds lists the registry ${REGISTRY}`).toBeDefined…
+       |                                                            ^
+     43|   const entries = arr(obj(row, REGISTRY)['entries'], `${REGISTRY}'s en…
+     44|   return typeof reply!['next'] === 'string' ? [...entries, ...registry…
+ ❯ shippedProfiles helpers.ts:47:18
+ ❯ importerProfiles helpers.ts:56:79
+ ❯ ac4-chest.test.ts:18:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac5-profiles.test.ts > AC5 #436.f6b46e1f each profile's file keeps to what its importer reads > AC5 #436.f6b46e1f no profile's file uses an extension its row refuses, and where that is instancing the 24 crates are 24 nodes sharing one mesh at the instancer's places
+AssertionError: deep_kinds lists the registry profile.engine@1: expected undefined to be defined
+ ❯ registryEntries helpers.ts:42:60
+     40|   const [reply] = run(bin, { evidence, sessions: {}, processes: [], pa…
+     41|   const [row] = arr(reply!['registries'], 'deep_kinds\' registries');
+     42|   expect(row, `deep_kinds lists the registry ${REGISTRY}`).toBeDefined…
+       |                                                            ^
+     43|   const entries = arr(obj(row, REGISTRY)['entries'], `${REGISTRY}'s en…
+     44|   return typeof reply!['next'] === 'string' ? [...entries, ...registry…
+ ❯ shippedProfiles helpers.ts:47:18
+ ❯ importerProfiles helpers.ts:56:79
+ ❯ ac5-profiles.test.ts:79:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac5-profiles.test.ts > AC5 #436.f6b46e1f each profile's file keeps to what its importer reads > AC5 #436.f6b46e1f a profile with a triangle cap keeps every mesh of a sheet over it at or under the cap, and one that needs separate roughness and metalness maps gets the chest's two maps
+AssertionError: deep_kinds lists the registry profile.engine@1: expected undefined to be defined
+ ❯ registryEntries helpers.ts:42:60
+     40|   const [reply] = run(bin, { evidence, sessions: {}, processes: [], pa…
+     41|   const [row] = arr(reply!['registries'], 'deep_kinds\' registries');
+     42|   expect(row, `deep_kinds lists the registry ${REGISTRY}`).toBeDefined…
+       |                                                            ^
+     43|   const entries = arr(obj(row, REGISTRY)['entries'], `${REGISTRY}'s en…
+     44|   return typeof reply!['next'] === 'string' ? [...entries, ...registry…
+ ❯ shippedProfiles helpers.ts:47:18
+ ❯ ac5-profiles.test.ts:87:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Start at  18:17:30
+   Duration  18.49s (tests 96%, transform 2%, import 2%)
+
+exit 1
+Sun Dec 20 18:17:49 PST 2026
