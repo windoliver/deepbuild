@@ -121,6 +121,8 @@ pub struct Counts {
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
     pub offset_clamped: Vec<(String, f64)>,
+    pub normal_invalid: Vec<(String, String, u32, f64)>,
+    pub vertex_steps: Vec<crate::skins::StepsRow>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     pub key_shadow_draws: u32,
@@ -593,6 +595,17 @@ impl Module3 {
                 keeps: vec![read_back("depth")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.5,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::path::PASS.into(),
+                place: "geometry",
+                order: 0,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.0,
                 determinism: Determinism::SameMachine,
             },
             // #465: the mirror's view and its picture, drawn only while a frame has a mirror.

@@ -1029,6 +1029,38 @@
       "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
       "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
       "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/286/preskin/ac2-once-per-time.test.ts › AC2 #286.3afa0968 a bind-space operator's vertex steps run once per evaluated time › AC2 #286.3afa0968 the planted program that runs the vertex steps in each pass's vertex stage, vertex_steps_per_pass, counts 80,000 vertices over 8 passes and fails, naming the passes",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC2, tests/acceptance/286-redraft-ac2/ and tests/acceptance/286-redraft2-ac2/: this first-draft twin must count 80,000 vertices over 8 passes on a frame the base draws in 6 (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts draw a frame of 8 passes.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac2/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/eyelid/ac3-forearm-disc.test.ts › AC3 #286.30c8f7b6 a disc painted where the bind position lies within 2 cm of a point stays on the same forearm vertices as the elbow bends › AC3 #286.30c8f7b6 the pixel graph's disc covers the forearm vertices within 2 cm of its centre in bind space, and none beyond, with the elbow bent 0°, 45° and 90°",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC3, tests/acceptance/286-redraft-ac3/ and tests/acceptance/286-redraft2-ac3/: this first draft reads the elbow at 90° at t = 2 s, where its 2 s placement has ended and the arm stands at rest (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts key the clip to 3 s and check the elbow first.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac3/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/eyelid/ac9-taste.test.ts › AC9 #286.eac24c4e the eyelid and the forearm disc: the screenshots, the recording and the one taste call on them › AC9 #286.eac24c4e the run writes the eyelid at closures 0, 0.5 and 1 with the head turned and the forearm disc at elbow 0°, 45° and 90°, with a recording of the eyelid closing, from the renderer's own output, and the owner's recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC9, tests/acceptance/286-redraft-ac3/ and tests/acceptance/286-redraft2-ac3/: this first draft reads the elbow at 90° at t = 2 s, where its 2 s placement has ended and the arm stands at rest, so its 90° picture is its 0° picture byte for byte (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts key the clips to 3 s and check the poses first.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac3/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/preskin/ac6-normal-invalid.test.ts › AC6 #286.5706b22b a zero or NaN vertex_normal keeps the vertex's own normal › AC6 #286.5706b22b on two walking characters whose operators turn every normal around but write a zero normal for one vertex and a NaN normal for another, those two vertices draw their own normals, each operator raises operator.normal_invalid once per time naming its vertex, and the CPU evaluation checks read is the unmoved shape",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC6, tests/acceptance/286-redraft-ac6/ and tests/acceptance/286-redraft2-ac6/: this first draft's NaN walker has no operator, and the composed graph it was meant to have is refused with operator.value (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts write the NaN from a first-party operator the check admits.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac6/",
+      "retired": true
     }
   ]
 }

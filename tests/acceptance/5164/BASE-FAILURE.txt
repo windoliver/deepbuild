@@ -1,0 +1,19 @@
+INCONCLUSIVE: no test grant. The suite has not run on the base, so no failure is shown here.
+
+Base: 26d32efc95900fe8b327cd501c4a1dee74dea477 (main at ee0024e7c9 with PR #5964 merged in)
+
+Asked, both on 2026-12-20 (PST), in the worktree with the CLI, deep-hook, deep-evidence and deep-js-list built:
+
+  16:42:31  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5164 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+  17:42:31  exit 3
+            INCONCLUSIVE no grant: no test grant came within 60 min
+              Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  17:43:05  the same command with --wait 45
+            no grant by 17:51; stopped by its PID while it waited, so nothing had started
+
+Read at the base without a run, which is no test result:
+
+  packages/hub/src/plant.ts lists none of race-lands-first-pass, honest-bound-ignored, race-repeats-a-try, same-try-allowed, race-starts-past-bound; it lists runs-disk-bytes
+  packages/hub/src/work.ts never says "tried up to"
+  packages/contracts/schemas: the newest are start.approval@3, work.attempt@2, run.finished@4, definition.locked@10; start.refused@1 has no same_try
+  @deepbuild/hub (dist/index.js) exports no bestPass

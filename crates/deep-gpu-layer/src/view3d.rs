@@ -32,7 +32,7 @@ use deep_scene3d_render::surface;
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
-use pixels::{crop_share, depth_hits, dirt_target, leaders_over, mean, pick, Part};
+use pixels::{clicked, crop_share, dirt_target, leaders_over, mean, Part};
 
 pub(crate) fn play(
     app: &mut App,
@@ -166,6 +166,7 @@ pub(crate) fn play(
         normal: app.relation_reads.contains("geometry_normal"),
     };
     session3::core_targets(app, want)?;
+    let mut finals = crate::finals::Run::open(app, &args)?;
     let opening = opening.elapsed();
     let mut build_ms = None;
     let (ui, fx) = (opened.ui.clone(), opened.fx.clone());
@@ -572,6 +573,9 @@ pub(crate) fn play(
             let trails = crate::trails::report(&scene, args.trails.as_deref());
             let probes_shown = row.shade(&mut bakes, &mut scene)?;
             let scene = Arc::new(scene);
+            if let Some(f) = finals.as_ref() {
+                f.responses(&scene)?;
+            }
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
             for h in scene
@@ -757,7 +761,7 @@ pub(crate) fn play(
                 .blur
                 .as_ref()
                 .or(looks.vary.time.then_some(&time_only))
-                .filter(|_| !in_hold && !noop);
+                .filter(|_| !in_hold && !noop && finals.is_none());
             let shutter = blur.map_or(0.0, |b| b.shutter_s(fps) * FLICKS_PER_SECOND as f64);
             let edges = (
                 app.planted == Some(Planted::EdgesUnwelded),
@@ -816,7 +820,9 @@ pub(crate) fn play(
             {
                 settle.clear();
             }
-            let pixel = if args.export {
+            let pixel = if finals.is_some() {
+                1
+            } else if args.export {
                 looks.export
             } else if at_rest {
                 (settle.len() as u32 + 1).min(looks.export)
@@ -1080,6 +1086,13 @@ pub(crate) fn play(
                 )?;
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
+            if let Some(f) = finals.as_mut() {
+                let blur = args.look.blur.as_ref().filter(|_| !in_hold && !noop);
+                let open = blur.map(|b| b.shutter_s(fps) * FLICKS_PER_SECOND as f64);
+                let shutter = crate::finals::shutter(open, |d| at_time((t, t + d), &mut labels))?;
+                let own = sub_scene(0, first_sub == 0);
+                f.before(app, &opened, own, &args, n, shutter)?;
+            }
             session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
                 (Some(h), Some((_, plan))) if windowed => {
@@ -1172,6 +1185,9 @@ pub(crate) fn play(
                     profiler,
                     &keep,
                 )?;
+            }
+            if let Some(f) = finals.as_mut() {
+                f.after(app, &mut drawn)?;
             }
             // #463: each other look the frame's sides draw, after the frame's own: a region's look
             // inside the bounds where its regions cover pixels of the frame's own depth (grown by
@@ -1655,32 +1671,7 @@ pub(crate) fn play(
             };
             view3d_reply::timed(&mut row, &drawn, &fx, fx_size, cpu_ms, op_declared);
             if !clicks.is_empty() {
-                let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
-                let answered: Vec<_> = clicks
-                    .iter()
-                    .map(|at| {
-                        let p = ids.and_then(|ids| {
-                            pick(
-                                &evaluated,
-                                ids,
-                                drawn.depth.as_ref(),
-                                &drawn.picks,
-                                size,
-                                *at,
-                                margin,
-                            )
-                        });
-                        let mut hit = p.as_deref().map_or_else(Vec::new, |p| {
-                            deep_canvas_scene3d::hit::hits(&evaluated, *at, &[p])
-                        });
-                        if app.planted == Some(Planted::HitFromDepth) {
-                            let depth = drawn.view_depth.as_deref();
-                            depth_hits(&mut hit, &evaluated.camera, depth, size, *at);
-                        }
-                        (*at, p, hit)
-                    })
-                    .collect();
-                row.clicks(&answered);
+                row.clicks(&clicked(app, &evaluated, &drawn, &clicks, size, margin));
             }
             frames.push(row.reported(app, out, &args.targets, &drawn.counts)?);
         }
@@ -1700,6 +1691,10 @@ pub(crate) fn play(
     if let Err(r) = result {
         return Err(view3d_reply::with_imports(r, args.imports, &import_report));
     }
+    let receipt = match finals {
+        Some(f) => f.end(receipt)?,
+        None => receipt,
+    };
     let below = args.surface.scale < 1.0 && !noop;
     let early = below && app.planted == Some(Planted::StatusBeforeUpscale);
     let internal = if below {

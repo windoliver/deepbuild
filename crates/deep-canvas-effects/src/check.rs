@@ -1518,6 +1518,8 @@ fn input_class(from: &From) -> Class {
         | From::Column { .. }
         | From::Attribute { .. }
         | From::Array { .. }
+        | From::Bind(_)
+        | From::Bone { .. }
         | From::Layers(_) => Class::Exact,
     }
 }

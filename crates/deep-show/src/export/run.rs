@@ -138,6 +138,9 @@ impl Hub<'_> {
         }
         let module = self.scenario.module_planted.as_deref();
         let (rides_gain, sidecar_24) = (module == Some(NORMALIZER), module == Some(SIDECAR_24));
+        if let Some(page) = &job.print {
+            return self.export_printed(job, page, &doc);
+        }
         if job.codec == "pdf" {
             return self.export_pdf(job, &doc);
         }

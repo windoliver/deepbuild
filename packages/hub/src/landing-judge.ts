@@ -9,6 +9,7 @@ import { AskTasks } from './ask-tasks.js';
 import { readIssue, recordedFetch } from './issue-source.js';
 import { ghToken, letters } from './hub-shared.js';
 import type { Outcome } from './landing.js';
+import { scoreOf } from '@deepbuild/verdicts';
 import type { StopJudgingOptions } from './stop-judging-options.js';
 
 /** How long a landing's judgement waits for its verdict (#1331). */
@@ -76,7 +77,10 @@ export class LandingJudge {
         if (row || calls) {
           const read = row ? JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string; oracle?: string }[] : v!.requirements;
           const unblocks = (v?.asks ?? []).filter((a) => a.kind === 'unblock').map((a) => a.question);
-          return { claim: made.claim, outcome: row?.outcome ?? 'INCONCLUSIVE', requirements: await this.landingRequirements(made.task, read), reasons: JSON.parse(row?.reasons ?? '[]') as string[], ...(unblocks.length ? { unblocks } : {}) };
+          const reasons = JSON.parse(row?.reasons ?? '[]') as string[];
+          const outcome = row?.outcome ?? 'INCONCLUSIVE';
+          const edits = outcome !== 'FAIL' ? await this.scoredEdits(r.checkout, r.commit, made.task) : [];
+          return { claim: made.claim, outcome: edits.length ? 'INVALID' : outcome, requirements: await this.landingRequirements(made.task, read), reasons: edits.length ? [`its change edits ${edits.join(', ')}, which only you change`, ...reasons] : reasons, ...(unblocks.length ? { unblocks } : {}) };
         }
         if (Date.now() > until) return undefined;
         await new Promise((done) => setTimeout(done, 200));
@@ -88,10 +92,28 @@ export class LandingJudge {
     }
   }
 
+  private async scoredEdits(checkout: string, commit: string, task: string): Promise<string[]> {
+    const locked = await this.services.tasks.lockedRequirements(task);
+    const files = locked.some((q) => q.score) ? locked.flatMap((q) => q.files) : [];
+    if (!files.length) return [];
+    return new Promise((done, fail) => execFile('git', ['--literal-pathspecs', '-C', checkout, 'diff', '--name-only', '--no-renames', '--diff-filter=a', '-z', `${commit}^1`, commit, '--', ...files], { env: gitEnv() }, (error, out) => (error ? fail(error) : done(out.split('\0').filter(Boolean)))));
+  }
   /** A verdict's requirements as the landing reads them: each one's text and what alone settles it, from the task's locked definition, and whose word decides it. */
   private async landingRequirements(task: string, read: { req: string; outcome: string; oracle?: string }[]): Promise<{ req: string; text: string; settled_by: string | null; outcome: string; oracle: string | null }[]> {
     const settled = new Map((await this.services.tasks.lockedRequirements(task)).map((q) => [q.req, q]));
     return read.map((q) => ({ req: q.req, text: settled.get(q.req)?.text ?? q.req, settled_by: settled.get(q.req)?.settled_by ?? null, outcome: q.outcome, oracle: q.oracle ?? null }));
+  }
+  async score(claim: string): Promise<{ unit: string; better: 'lower' | 'higher'; honest_bound: number | null; reading: number | null; base: number | null } | undefined> {
+    const raw = (sql: string, params: (string | number)[]): Promise<unknown[]> => this.services.record.raw(sql, params);
+    const [row] = (await raw(`SELECT v.requirements AS requirements, v.commit_sha AS commit_sha, c.subject_ref AS task FROM verdicts v JOIN claims c ON c.id = v.claim_id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { requirements: string | null; commit_sha: string | null; task: string | null }[];
+    if (!row?.task) return undefined;
+    const locked = (await this.services.tasks.lockedRequirements(row.task)).find((q) => q.score);
+    if (!locked?.score) return undefined;
+    const q = (JSON.parse(row.requirements ?? '[]') as { req: string; check?: string; runs?: { counted?: string[] } }[]).find((x) => x.req === locked.req);
+    const counted = q?.runs?.counted ?? [];
+    const scores = counted.length ? ((await raw(`SELECT json_extract(data, '$.score') AS score FROM events WHERE kind = 'run.finished' AND subject IN (${counted.map(() => '?').join(', ')})`, counted)) as { score: unknown }[]).map((r) => r.score).filter((n): n is number => typeof n === 'number') : [];
+    const [base] = q?.check ? (await raw(`SELECT json_extract(f.data, '$.score') AS score FROM events s JOIN events f ON f.kind = 'run.finished' AND f.subject = s.subject WHERE s.kind = 'run.started' AND json_extract(s.data, '$.claim') = ? AND json_extract(s.data, '$.check') = ? AND json_extract(s.data, '$.commit') <> ? ORDER BY f.log_pos DESC LIMIT 1`, [claim, q.check, row.commit_sha ?? ''])) as { score: unknown }[] : [];
+    return { ...locked.score, reading: scoreOf(scores) ?? null, base: typeof base?.score === 'number' ? base.score : null };
   }
   /** A landed claim's newest recorded verdict (#1345): one your answers to its calls made; undefined while none is recorded. */
   async recorded(claim: string): Promise<{ outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle: string | null }[]; reasons: string[] } | undefined> {

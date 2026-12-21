@@ -52,6 +52,11 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "OpFrame",
         "a material operator's frame, which the effects core's emitter declares and writes, outside this crate",
     ),
+    (
+        "skins/bind.rs",
+        "OpFrame",
+        "a bind-space operator's frame in the pre-skin, which the effects core's emitter declares and the pre-skin's vertex steps write, outside this crate",
+    ),
 ];
 
 /// The scene's module, in the order `SHADER` joins it.

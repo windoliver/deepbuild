@@ -105,6 +105,7 @@ pub mod tree;
 mod unaimed;
 pub mod uv;
 pub mod vars;
+pub mod vector;
 pub mod views;
 pub mod volume;
 pub mod water;

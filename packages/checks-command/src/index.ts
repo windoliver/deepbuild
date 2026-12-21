@@ -85,6 +85,7 @@ export interface CommandRun extends CheckResult {
   timing: TimedRepeat[] | null;
   /** Ms the run's clock was moved ahead. */
   clock: number;
+  score: number | null;
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
   cause?: RunCause;
 }
@@ -269,6 +270,11 @@ function repeatsOf(repeats: number, ran: Ran[]): TimedRepeat[] {
   return Array.from({ length: Math.max(0, Math.floor(repeats)) }, (_, i) => ({ repeat: i + 1, flushed: said.has(i + 1) }));
 }
 
+function scoreOf(ran: Ran[]): number | null {
+  const said = new Set(ran.map((t) => t.meta.score).filter((v): v is number => typeof v === 'number' && Number.isFinite(v)));
+  return said.size === 1 ? [...said][0]! : null;
+}
+
 async function runOnce(check: CommandCheck, clock: number): Promise<{ run: CommandRun; ran: Ran[] }> {
   // Refused before anything of the run starts.
   const bad = badDeadline('deadline', check.deadline);
@@ -277,7 +283,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
   const secrets = check.secrets ?? {};
   const empty = { stdout: '', stderr: '', sha256: { stdout: sha256(''), stderr: sha256('') } };
   const result = (outcome: RunOutcome, rest: Partial<CommandRun> = {}): CommandRun => ({
-    run, outcome, testsRun: 0, tested: false, failures: [], evidence: [], read: [], mask: null, exit: null, output: empty, env: [], attempts: [], retries: null, seeded: [],
+    run, outcome, testsRun: 0, tested: false, failures: [], evidence: [], read: [], mask: null, exit: null, output: empty, env: [], attempts: [], retries: null, seeded: [], score: null,
     contract: check.contract ? check.contract.tolerances.map((t) => ({ output: t.output, size: t.size, compared: null, largest_error: null })) : null,
     timing: check.timing ? repeatsOf(check.timing.repeats, []) : null, clock, ...rest,
   });
@@ -507,7 +513,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
         ...ended, testsRun: ran.length, tested: ran.length > 0, failures, read: readSet, seeded: seededBy(checkout, readSet),
         attempts: ran.flatMap((t) => t.attempts.map((outcome) => ({ test: t.test, outcome }))),
         contract: check.contract ? check.contract.tolerances.map((t) => ({ output: t.output, size: t.size, ...counts(t.output) })) : null,
-        timing: check.timing ? repeatsOf(check.timing.repeats, ran) : null,
+        timing: check.timing ? repeatsOf(check.timing.repeats, ran) : null, score: scoreOf(ran),
       };
       const code = exit!.code;
       if (cause === 'deadline') {
