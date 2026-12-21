@@ -25,6 +25,26 @@ pub(super) fn mesh_asset() -> Spec {
                 json!({"from": "hair", "root": "scalp"}),
             )
             .takes("{from: named part, root: named part, width: m}"),
+            p(
+                "weights",
+                "{target name: channel}",
+                "",
+                Value::Null,
+                G,
+                Value::Null,
+                json!({"smile": 0.6}),
+            )
+            .takes("{target name: channel}"),
+            p(
+                "visemes",
+                "{set, map, fade: ms, influence: channel}",
+                "ms",
+                Value::Null,
+                G,
+                Value::Null,
+                json!({"set": "narration", "map": {"A": "jaw_open"}, "fade": 60, "influence": 1}),
+            )
+            .takes("{set, map: {viseme: target name | {target name: weight}}, fade: ms = 60, influence: channel = 1}"),
             shade(),
             paint(),
         ],

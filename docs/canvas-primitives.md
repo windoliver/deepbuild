@@ -4221,6 +4221,24 @@ For: a kit or a pack that builds on another pack's recipes, kinds or programs
 
 **Lands:** R6, with migrations as data
 
+#### Pack: a familiar word written as a kind
+
+For: an author who writes another tool's own words, such as a 2D engine's `Sprite2D`, `VBoxContainer` or `Button`, as an item's kind (#2038)
+
+**Fields**
+
+- An item's `kind` may be a word a familiar-names pack's `aliases` holds, as the tool spells it, with the recipe's inputs as its params
+- A recipe reads `parent_box: [x, y, w, h], u`: the box of the instance's parent frame, the `position` and `size` its parent instance writes, or the document's frame with no parent; `x` and `y` are 0 under a parent that lays out, whose children sit against its own box; all zero when the parent gives no size
+- Evaluated (read-only): `items/<id>/corners` on an `image@1`, its four drawn corners in u from its top-left texel's corner clockwise, after its own and its parents' transforms
+
+**Semantics:** A word resolves through the one pack the document names whose alias maps it and expands as that recipe's instance; two named packs mapping it resolve neither. A word an installed pack maps that no named pack resolves, or that a named pack's census leaves open, is an `unknown_kind` notice whose fix names any pack to add, and a word a census refuses stays refused as text that is no kind, with its reason and what to write instead. An item whose `parent` names an instance hangs on the one item the instance derives that hangs on nothing else it derives, such as a container word's frame, so a button word in a column word is the column's flow child and a sprite word under a node word takes the node's transform. A turned picture's `bounds` is the box its turned corners cover. In the first-party game-engine pack (`scene_m` 1.3.0), twelve words map: `Node2D` onto `group@1`, `Sprite2D` onto `image@1`, `Label` onto `text@1`, `Control` and `Panel` onto frames that lay nothing out, `PanelContainer`, `MarginContainer`, `CenterContainer`, `HBoxContainer`, `VBoxContainer` and `GridContainer` onto frames with auto layout, and `Button` onto a frame hugging its label with a `press` control. Positions and sizes in px are u one for one, radians are degrees, and y points down in both. A control word with a `size` is `fixed` at it and hugs without one; `SIZE_EXPAND_FILL` is `fill` and `PRESET_FULL_RECT` is the parent's box with `resize: {h: both, v: both}`; other flags and presets are refused by name. A sprite's picture size is written as `texture_size`, since a check reads no picture's bytes. Its census refuses `MainLoop`, `Timer`, `VisibleOnScreenEnabler2D`, `HTTPRequest` and `MultiplayerSynchronizer`, each naming what to write instead: a logic item's step count for a per-frame callback or a frame-time timer.
+
+**Cost:** O(named packs) per word at check; nothing per frame
+
+**It can never:** Take a word for a pack the document doesn't name; resolve a word two named packs map; drop an input a word's recipe can't honor
+
+**Lands:** R2 with familiar-names packs
+
 #### Pack: retired and missing
 
 For: a document that outlives the pack it names: uninstalled here, or never installed on this machine

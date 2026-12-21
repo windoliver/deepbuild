@@ -151,7 +151,7 @@ console.log = (...parts) => {
   if (current) outputs[current] = (outputs[current] ?? '') + line + '\\n';
   print(...parts);
 };
-const status = mod.runLanes(lanes, { cwd });
+const status = mod.runLanes(lanes, { cwd, timedWait: 5 });
 console.log = print;
 const read = (name) => { try { return JSON.parse(readFileSync(join(homedir(), '.deepbuild', 'lanes', tree + '-' + name.replace(/\\W+/g, '-') + '.json'), 'utf8')); } catch { return null; } };
 let lintFindings;

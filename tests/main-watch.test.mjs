@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { BROKEN_SUM, CHECKOUT, LANDINGS, LONG, OTHER, SUM_ID, agentRuns, assert, asks, created, deepCalls, dump, events, land, sandbox, status, tick, watched } from './acceptance/1333/helpers.mjs';
@@ -66,4 +66,16 @@ test('a due tick keeps a build folder of 100 GB and clears a larger one before i
   assert.equal(seenByLanes(box)?.old, false, all());
   assert.deepEqual([existsSync(old), existsSync(running)], [false, true], all());
   assert.match(ran.at(-1).stdout, /^CLEARED main-watch: .*100 GB/m, all());
+});
+
+test('a tick gives its lane runs a timed wait of 5 minutes', LONG, async (t) => {
+  const box = await sandbox(t), fx = watched(box), given = join(box.dir, 'given.jsonl');
+  const recorder = `import { appendFileSync } from 'node:fs';
+import { runLanes as real } from ${JSON.stringify(new URL('../scripts/lanes.mjs', import.meta.url).href)};
+export const runLanes = (lanes, options) => { appendFileSync(${JSON.stringify(given)}, JSON.stringify(options.timedWait ?? null) + '\\n'); return real(lanes, options); };
+`;
+  land(box, fx, { files: { 'scripts/lanes.mjs': `${readFileSync(join(fx.work, 'scripts/lanes.mjs'), 'utf8')}${recorder}` } });
+  const ran = await tick(box, fx);
+  const waits = readFileSync(given, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.ok(waits.length && waits.every((wait) => wait === 5), `the tick's lane runs were given ${JSON.stringify(waits)}\n${dump(box, ran)}`);
 });
