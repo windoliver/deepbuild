@@ -173,3 +173,58 @@ fn against_the_revision_without_the_busy_item_its_row_drops_outside_the_spread()
         "every row of the same revision stays inside the spread: {apart:?}"
     );
 }
+
+#[test]
+fn the_trace_holds_a_span_for_each_pass_and_step_whose_times_equal_the_rows() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-trace-{}", std::process::id()));
+    let mut read = frame_cost(None);
+    read["trace"] = json!(true);
+    let all = replies(&root, &[game(&root, true)], vec![read]);
+    let reply = &all[1];
+    let sha = reply["trace"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a trace hash: {reply}"));
+    let text = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the trace in the store");
+    std::fs::remove_dir_all(&root).ok();
+    let trace: Value = serde_json::from_slice(&text).expect("trace-event JSON");
+    let events = trace["traceEvents"].as_array().expect("traceEvents");
+    let spans = |cat: &str, name: Option<&str>| -> Vec<f64> {
+        events
+            .iter()
+            .filter(|e| e["ph"] == "X" && e["cat"] == cat && name.is_none_or(|n| e["name"] == n))
+            .map(|e| e["dur"].as_f64().expect("dur") / 1e3)
+            .collect()
+    };
+    let rows = reply["rows"].as_array().expect("rows");
+    let passes: Vec<&Value> = rows.iter().filter(|r| r["kind"] == "pass").collect();
+    assert!(!passes.is_empty(), "{reply}");
+    for pass in passes {
+        let mine = spans("pass", pass["id"].as_str());
+        assert_eq!(mine.len(), 30, "one span of {} a frame", pass["id"]);
+        let mean = mine.iter().sum::<f64>() / mine.len() as f64;
+        let row = pass["gpu_ms"].as_f64().expect("gpu_ms");
+        assert!(
+            (mean - row).abs() <= 0.01,
+            "{}'s spans average {mean} ms, its row {row} ms",
+            pass["id"]
+        );
+    }
+    assert_eq!(
+        spans("step", None).len(),
+        60,
+        "a span for each of busy's and tick's 30 steps"
+    );
+    assert_eq!(spans("frame", None).len(), 30);
+    for item in rows.iter().filter(|r| r["kind"] == "logic") {
+        let mine = spans("step", item["id"].as_str());
+        assert_eq!(mine.len(), 30, "one step span of {} a frame", item["id"]);
+        let mean = mine.iter().sum::<f64>() / mine.len() as f64;
+        let row = item["cpu_ms"].as_f64().expect("cpu_ms");
+        assert!(
+            (mean - row).abs() <= 0.01,
+            "{}'s step spans average {mean} ms, its row {row} ms",
+            item["id"]
+        );
+    }
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; trace-file.test.ts builds the release deep-show with cargo and plays the sorting game's window of frames under the GPU lease for deep_query's frame_cost read and its trace file, judging span times against the read's rows on the reference Mac", "timed": ["trace-file.test.ts"] }
