@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "c91492658e6ee2b675d26ad02da32657cde07365ddb4f1c908251a5a8fafb175",
+  "set_digest": "7e592842512580b975ebf7dd93a180c2163b489c1ef20b68d482e7b30d63e832",
   "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "interfaces": {
     "building@1": {
