@@ -5,6 +5,7 @@ import { georeferenced, readTiff } from './tiff.mjs';
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const M_PER_DEG = 111_320;
+const MAX_LEVELS = 1000;
 
 export function levelsOf(lo, hi, step) {
   const out = [];
@@ -55,10 +56,9 @@ export function trace(z, w, h, valid, level) {
   const keys = [...links.keys()].sort((a, b) => a - b);
   for (const e of keys) if (!seen.has(e) && links.get(e).length === 1) lines.push(walk(e));
   for (const e of keys) if (!seen.has(e)) lines.push(walk(e));
-  return lines.map((ids) => {
-    const points = ids.map(point).filter((p, n, all) => n === 0 || p[0] !== all[n - 1][0] || p[1] !== all[n - 1][1]);
-    return { closed: ids.length > 2 && ids[0] === ids[ids.length - 1], points };
-  }).filter((l) => l.points.length >= 2);
+  return lines
+    .map((ids) => ({ points: ids.map(point).filter((p, n, all) => n === 0 || p[0] !== all[n - 1][0] || p[1] !== all[n - 1][1]) }))
+    .filter((l) => l.points.length >= 2);
 }
 
 function smoothed(z, w, h, valid, sigma, [dx, dy]) {
@@ -125,7 +125,7 @@ function contours(params, inputs) {
   const geo = georeferenced(tiff);
   if (!geo.geographic) throw new Refused('geo.crs', 'the heights are on a projected grid; contours are written in longitude and latitude, so they take a geographic one');
   const { width: w, height: h, nodata } = tiff;
-  const valid = (k) => !Number.isNaN(tiff.values[k]) && tiff.values[k] !== nodata;
+  const valid = (k) => Number.isFinite(tiff.values[k]) && tiff.values[k] !== nodata;
   const index = params.index ?? 5;
   if (!Number.isInteger(index) || index < 1 || index > 255) throw new Refused('geo.params', `index is ${JSON.stringify(params.index)}, not a whole number from 1 to 255`);
   const smooth = params.smooth ?? 'none';
@@ -135,13 +135,15 @@ function contours(params, inputs) {
     const [x0, y0] = geo.toModel(0, 0), [x1] = geo.toModel(1, 0), [, y1] = geo.toModel(0, 1);
     const lat = geo.toModel(w / 2, h / 2)[1];
     z = smoothed(z, w, h, valid, Number(smooth.sigma), [Math.abs(x1 - x0) * M_PER_DEG * Math.cos((lat * Math.PI) / 180), Math.abs(y1 - y0) * M_PER_DEG]);
-    surface = sha256(rewritten(bytes, Array.from(z, (v, k) => (valid(k) ? v : tiff.values[k])), h));
+    z = z.map((v, k) => (valid(k) ? Math.fround(v) : tiff.values[k]));
+    surface = sha256(rewritten(bytes, z, h));
   }
   let lo = Infinity, hi = -Infinity;
   for (let k = 0; k < z.length; k++) if (valid(k)) { lo = Math.min(lo, z[k]); hi = Math.max(hi, z[k]); }
   if (lo === Infinity) throw new Refused('geo.no_coverage', 'the heights hold no valid sample');
   const interval = params.interval === 'auto' ? autoInterval(lo, hi) : Number(params.interval);
   if (!(interval > 0)) throw new Refused('geo.params', `interval is ${JSON.stringify(params.interval)}, neither auto nor metres above 0`);
+  if ((hi - lo) / interval > MAX_LEVELS) throw new Refused('geo.params', `interval ${interval} m gives over ${MAX_LEVELS} levels between ${lo} and ${hi} m`);
   const levels = levelsOf(lo, hi, interval);
   const lines = levels.flatMap((level) => trace(z, w, h, valid, level).map((l, n) => ({
     key: `${level} m ${n + 1}`,

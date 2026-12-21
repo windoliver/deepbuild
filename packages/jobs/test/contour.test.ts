@@ -62,5 +62,16 @@ describe('contour.build', () => {
     expect(build({ interval: 100, heights: '0'.repeat(64) }).refused).toMatch(/heights names 0{64}/);
     expect(build({ interval: -5, smooth: 'none' }).refused).toMatch(/interval is -5/);
     expect(build({ interval: 100, smooth: { sigma: 0 } }).refused).toMatch(/smooth is/);
+    expect(build({ interval: 1e-6, smooth: 'none' }).refused).toMatch(/over 1000 levels/);
+  });
+
+  it('an infinite sample is invalid: it holds no contour and sets no level', () => {
+    const source = readTiff(CONE);
+    const values = Array.from(source.values);
+    values[0] = Infinity;
+    const holed = rewritten(CONE, values, source.height);
+    const plain = build({ interval: 'auto', smooth: 'none' });
+    const report = build({ interval: 'auto', smooth: 'none' }, holed).report!;
+    expect([report['interval'], report['levels']]).toEqual([plain.report!['interval'], plain.report!['levels']]);
   });
 });
