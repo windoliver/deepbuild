@@ -393,6 +393,13 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
     r.entry(
+        "logic.service@1",
+        crate::shade::NAME,
+        crate::shade::entry(),
+        "R6",
+    );
+    r.entry_described("whether a point sees a light and where a caster's shadow falls, which a logic item reads after its step, from the casters' drawn triangles at that step's poses");
+    r.entry(
         "export.target@1",
         "exr",
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),

@@ -100,6 +100,7 @@ mod sea;
 mod seam;
 mod serve;
 mod session3;
+mod shade_agree;
 mod shader_layout;
 mod simplify;
 mod spawn;
@@ -1168,6 +1169,7 @@ impl Planted {
                         .chain(deep_scene3d_render::air::PLANTED)
                         .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::shade::SHIFTED])
                         .chain([deep_canvas_scene3d::inset::LIT_DRAPE])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
