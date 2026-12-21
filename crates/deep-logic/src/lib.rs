@@ -52,6 +52,7 @@ pub mod process;
 pub mod profile;
 mod programs;
 pub mod provenance;
+pub mod race;
 pub mod roamer;
 pub mod saves;
 pub mod separation;

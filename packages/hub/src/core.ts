@@ -75,7 +75,7 @@ import { Devices } from './trusted.js';
 import type { ForgeObserver } from './forge-port.js';
 
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
-import { OpenItems, planSteps } from './open-items.js';
+import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
 import { serverErrorStop } from './server-error.js';
@@ -96,7 +96,8 @@ import { Stacks } from './stacks.js';
 import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
-import { DeadEnds } from './dead-ends.js';
+import { DeadEnds, sessionPlan } from './dead-ends.js';
+import { lateAnswered } from './late-answered.js';
 
 import { Replicas, REPLICA_LAUNCH_LEASE, REPLICA_LEASE } from './drive.js';
 import { plantedKeeps, plantedStatusClaim, plantedStop } from './plant.js';
@@ -513,13 +514,8 @@ export class Core {
   private deadEnds(): DeadEnds {
     return new DeadEnds({
       raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), now: this.now, plant: this.options.plant,
-      resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims),
+      resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims), plan: async (session) => sessionPlan(this.state.sessions.get(session)),
       keep: (project, text) => this.record.keep(this.connection('core', { project }), { bytes: new TextEncoder().encode(text), kind: 'repo.file', source: 'dead-end' }),
-      plan: async (session) => {
-        const s = this.state.sessions.get(session);
-        const facts = s ? (adapterOf(s.agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined : undefined;
-        return s?.transcript && facts ? planSteps(facts, s.transcript) : undefined;
-      },
     });
   }
 
@@ -902,7 +898,7 @@ export class Core {
       credentials: this.providers.forge,
       root: this.root.dir, socket: this.root.socket, lock: this.root.lock, loginPath: () => this.config().loginPath, now: this.now, plant: this.options.plant,
       supervisor: () => this.supervisor, asks: () => asks, raw: this.raw, appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who),
-      agentAbove: (peer) => this.state.agentAbove(peer), windowUsed: (agent, home) => this.runner.windowUsed(agent as JobSpec['agent'], home),
+      agentAbove: (peer) => this.state.agentAbove(peer), windowUsed: (agent, env) => this.runner.windowUsed(agent as JobSpec['agent'], env),
       forge: this.options.forge, agentsApp: () => forgeAppIn(this.root.dir, 'agents'), gateToken: (repo) => this.gateTokens.status(repo),
     });
     await this.sessionStarts.open();
@@ -933,6 +929,7 @@ export class Core {
       judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
       appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), sync: () => this.record.sync(), raw: (sql, params) => this.record.raw(sql, params),
+      held: async (r) => this.work?.raceHeld(r),
     });
     // #1922's planted hosts build a tool's digest wrongly, #2650's keep what they finished, #2402's never clears a
     // handler's failures, #2648's reads notices once and #1853's publishes a method it has no case for:
@@ -1065,7 +1062,7 @@ export class Core {
     await this.delivery.restore();
     await this.acceptance.open();
     // The work runs (#1332), once the starts are reconciled with what still runs: a pass every 2 s from the record and the forge.
-    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds() })).open();
+    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds() })).open();
     // The session map and what its notices delivered, and the loop rule's count, read back (#352).
     await this.siblings.restore().catch(() => undefined);
     for (const timer of this.timers) timer.unref();
@@ -1371,7 +1368,7 @@ export class Core {
       if (known.length) {
         // Unless deep-hook gave up on an acknowledgement the hub sent just too late: the live copy is in the record
         // unmarked while deep-hook acted on its own, so the session says so rather than the fail-open going unseen.
-        if (meta.late && Number((known[0] as { late?: unknown }).late) !== 1) return { settled: this.lateAnswered(meta, meta.late.matched) };
+        if (meta.late && Number((known[0] as { late?: unknown }).late) !== 1) return { settled: lateAnswered(this.raw, (session, agent, reading) => this.appendReading(session, agent, reading), meta, meta.late.matched) };
         return { settled: Promise.resolve() };
       }
     }
@@ -2452,17 +2449,6 @@ export class Core {
   }
 
   /** Records, once, that a call the hub answered was let through by deep-hook as late, naming its guard entries. */
-  private async lateAnswered(meta: HookMeta, matched: string[]): Promise<void> {
-    const reading = `deep-hook let ${meta.event} ${meta.id} through as late, after the hub's answer missed its deadline; `
-      + (matched.length ? `it matched ${matched.join(', ')}` : 'it matched no guard entry');
-    // The ID is a ULID (checked before this is called), so it goes into the query as it is.
-    // The reading is its session's, after the call's own event: found from that event's ID, not among every reading (#1868).
-    const known = await this.record.raw(`SELECT 1 FROM events WHERE session_id = ? AND log_pos > COALESCE((SELECT log_pos FROM events WHERE id = ?), 0)
-      AND kind = 'session.reading' AND instr(json_extract(data, '$.reading'), ?) > 0 LIMIT 1`, [meta.session, meta.id, meta.id]);
-    if (known.length) return;
-    await this.appendReading(meta.session, meta.agent, reading);
-  }
-
   // ---- Methods.
 
   /**

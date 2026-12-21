@@ -32,8 +32,8 @@ pub use deep_canvas_scene3d::module::FILL_PASS as PASS;
 const WORDS: usize = MOST_FILL / 32;
 /// Where the lights' records and the cells' lists start in the light grid's buffer, in bytes
 /// (scene3d.wgsl's `FILL_LIGHTS` and `FILL_LISTS`): after the key lights' cells.
-const LIGHTS_AT: u64 = (CELLS * 4) as u64;
-const LISTS_AT: u64 = LIGHTS_AT + (MOST_FILL * std::mem::size_of::<Record>()) as u64;
+pub(crate) const LIGHTS_AT: u64 = (CELLS * 4) as u64;
+pub(crate) const LISTS_AT: u64 = LIGHTS_AT + (MOST_FILL * std::mem::size_of::<Record>()) as u64;
 
 /// The lights the cells' own lists have room for at first, over all of them; a frame that lists
 /// more takes room for the next power of two.
@@ -355,7 +355,7 @@ impl Fill {
         // The lists take their room the first time a scene holds a fill light, lit or not, and
         // again only when the policy's `per_cluster` changes.
         let cap = scene.shadowing.per_cluster;
-        let remade = cap != self.cap && scene.lights.iter().any(|l| l.fill);
+        let remade = cap != self.cap && (scene.lights.iter().any(|l| l.fill) || !order.is_empty());
         if remade {
             let d = &device.device;
             *grid = d.create_buffer(&wgpu::BufferDescriptor {

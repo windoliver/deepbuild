@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the replicas; the one file starts two deep-drive replicas and a hub, builds deep-physics, deep-logic, deep-drive with env-plants and deep-gpu into this checkout's target/ with cargo, and draws a whole walker run frame by frame on this machine's GPU", "slow": ["ac7-taste.test.ts"] }

@@ -1,0 +1,28 @@
+{
+  "#5990.59b147b9": [
+    "race_ignores_curvature"
+  ],
+  "#5990.456a907a": [
+    "race_never_passes"
+  ],
+  "#5990.5dc4725e": [
+    "race_ignores_cars_ahead"
+  ],
+  "#5990.0c71cbae": [
+    "race_ignores_skill"
+  ],
+  "#5990.2fd74d1a": [
+    "race_ignores_catch_up"
+  ],
+  "#5990.6596178b": [
+    "race_reports_on_line"
+  ],
+  "#5990.7842d010": [
+    "race_ignores_curvature",
+    "race_never_passes",
+    "race_ignores_cars_ahead",
+    "race_ignores_skill",
+    "race_ignores_catch_up",
+    "race_reports_on_line"
+  ]
+}

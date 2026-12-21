@@ -26,6 +26,8 @@ pub mod captures;
 /// where the device can (`fs`, its fragment stage, only discards).
 mod casters;
 mod clear;
+mod det;
+use det::det;
 pub mod colored;
 mod core_draws;
 mod readback;
@@ -104,6 +106,7 @@ pub mod targets;
 mod ties;
 mod tint;
 mod tone;
+mod tree;
 pub mod volumes;
 pub mod water;
 mod watering;
@@ -619,13 +622,6 @@ fn solid_record(
 
 /// A record's flag: a cast-only level drawn inside its surface by its inset (#425).
 const INSET: u32 = 1 << 15;
-
-/// A world matrix's determinant: negative for a mirror.
-fn det(m: &[[f64; 4]; 3]) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-}
 
 /// The key sun's shadow map texels per m at a world point (#425): the cascade that holds the
 /// point's view depth, none where the scene's sun casts no cascaded shadow or none holds it.
@@ -2871,14 +2867,9 @@ impl Renderer {
         }
         let key = u.count[1];
         let shadowed = |k: usize| key == k as u32 + 1 || local_of.contains_key(&policy.shaded[k].0);
-        for (slot, k) in self
-            .rays
-            .plan_lights(scene, &policy.shaded, shadowed)
-            .into_iter()
-            .enumerate()
-        {
-            if let Some(a) = u.answers.get_mut(k as usize) {
-                a[3] = slot as f32 + 1.0;
+        for (k, w) in self.plan_lights(scene, &policy.shaded, shadowed) {
+            if let Some(a) = u.answers.get_mut(k) {
+                a[3] = w;
             }
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
@@ -2910,6 +2901,7 @@ impl Renderer {
                 }
             })
             .collect();
+        let (order, records) = self.tree_fill(scores).unwrap_or((order, records));
         let (lit, remade) =
             (self.fill).prepare(device, scene, &order, &records, &mut self.cluster_buffer);
         [u.fill, u.fill_view] = lit;
@@ -2919,6 +2911,7 @@ impl Renderer {
             0
         };
         u.fill_view[1] = f32::from_bits(self.planted.colored.shader_bits() | colored);
+        u.fill_view[2] = f32::from(u8::from(!self.rays.tree_nodes.is_empty()));
         self.counts.scoring_ms += ordering.elapsed().as_secs_f64() * 1e3;
         self.counts.lists_bytes = self.fill.bytes(&self.cluster_buffer);
         let [w, h] = self.internal();
@@ -2945,7 +2938,7 @@ impl Renderer {
             }
         }
         self.clusters = grid;
-        self.counts.lights_left_out = policy.left_out;
+        self.counts.lights_left_out = self.left_out(policy.left_out);
         deep_gpu::alloc::outside(|| {
             device.queue.write_changed(
                 &self.lights_buffer,
@@ -2989,7 +2982,11 @@ impl Renderer {
     /// one that can't draw, which this frame's counts name.
     fn material_op(&mut self, device: &Device, s: &Solid, see_through: bool) -> u64 {
         let Some(o) = &s.op else { return 0 };
-        let mut key = op::key(o);
+        let bound = self.skins.bound(&s.shape);
+        let mut key = match bound {
+            Some(_) => op::key_on(o, s.shape),
+            None => op::key(o),
+        };
         // The planted missing_lobe_turned_on: a part whose operator writes a lobe its material
         // lacks gets the lobe in its own pipeline, which the warm-up leaves out.
         if self.planted.missing_lobe_turned_on
@@ -3004,7 +3001,7 @@ impl Renderer {
         if self.plain_ops.contains(&key) {
             return 0;
         }
-        if !self.materials.contains_key(&key) && op::changes_nothing(o) {
+        if !self.materials.contains_key(&key) && op::changes_nothing(o, bound.is_some()) {
             self.plain_ops.insert(key);
             return 0;
         }
@@ -3027,7 +3024,7 @@ impl Renderer {
                 options,
                 self.families.samples,
                 self.families.linear,
-                o,
+                (o, bound.as_ref()),
             );
             let mut made = made;
             if let Ok(m) = made.as_mut() {

@@ -3004,6 +3004,12 @@ fn evaluated_number(
 
 /// The value at an anchor path, or `None` for a path that names no anchor.
 fn anchor_of(items: &Map<String, Value>, path: &str) -> Result<Option<Evaluated>, Refused> {
+    if let Some(map) = template::ratio_of(path) {
+        return data::geo::map_ratio(map, items).map_or_else(
+            || refuse("ref_unresolved", path),
+            |n| Ok(Some(Some((n, None)))),
+        );
+    }
     let Some((set, anchor, field)) = path
         .strip_prefix("items/")
         .and_then(|p| p.split_once('#'))
@@ -3024,16 +3030,6 @@ fn anchor_of(items: &Map<String, Value>, path: &str) -> Result<Option<Evaluated>
     }
     let rows = data::rows(set, item, items, &data::BoundRows::new())?;
     Ok(Some(rows.anchor(anchor, field)))
-}
-
-fn graph_row(graph: &Value, id: &str, field: &str) -> Option<Evaluated> {
-    let rows = ["nodes", "edges"]
-        .into_iter()
-        .filter_map(|k| graph.get(k)?.as_array());
-    let row = rows
-        .flatten()
-        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))?;
-    Some(row.get(field).and_then(Value::as_f64).map(|v| (v, None)))
 }
 
 /// Every item a bound value's text targets or that is a counter, in ID order.
@@ -3155,6 +3151,9 @@ pub fn text_at(
         let path = format!("items/{id}/params/template");
         let mut text = String::new();
         let mut at_t = Value::Object(data.map(|d| ("data".to_string(), d)).into_iter().collect());
+        if let Some(assets) = doc.get("assets").filter(|_| template.contains("{assets/")) {
+            at_t["assets"] = assets.clone();
+        }
         // #504: a control's value and an assembly's as the frame evaluated them, over the
         // document's own (a control's default before any entry).
         for section in ["controls", "assemblies"] {
@@ -4404,7 +4403,7 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 
 mod anchors;
 mod boxes;
-use anchors::anchor_lengths;
+use anchors::{anchor_lengths, graph_row};
 pub use boxes::{item_boxes, item_corners};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};

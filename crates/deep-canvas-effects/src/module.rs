@@ -116,7 +116,7 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     ("about", "string ≤ 400 (chars)"),
     (
         "inputs",
-        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
+        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | bind | bone | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
     ),
     (
         "steps",
@@ -145,6 +145,7 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
     ("fuse", "pixel_wise | none"),
     ("offset_max", "m"),
+    ("vertex_space", "object | bind"),
     ("light", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
     ("ambient", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
 ];

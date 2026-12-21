@@ -66,7 +66,7 @@ pub fn output_type(name: &str) -> Option<&'static str> {
         .or_else(|| MOVED_AND_FILTERED.contains(&name).then_some("vec3<f32>"))
 }
 
-pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "filter"];
+pub const MOVED_AND_FILTERED: &[&str] = &["vertex_offset", "vertex_normal", "filter"];
 
 /// The part's own values a light response reads beside the light's (#485: "the operator's own
 /// outputs"): each as the part's operator left it, or its material's where it wrote none.
@@ -301,6 +301,13 @@ pub fn register(r: &mut Registrar) {
             SINCE,
         );
     }
+    r.entry(
+        "gpu.output@1",
+        "material.vertex_normal",
+        json!({"kind": "material", "type": "vec3<f32>", "read_as": "vec3<f32>"}),
+        SINCE,
+    )
+    .entry_described("the vertex's normal in bind space, before skinning, which the core normalizes; written with vertex_space: bind");
     for (name, value) in defaults() {
         r.entry("gpu.function@1", name, value, SINCE);
     }

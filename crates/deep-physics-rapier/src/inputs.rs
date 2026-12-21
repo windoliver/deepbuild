@@ -167,7 +167,7 @@ impl Rapier {
 
     /// Applies each of a step's inputs, in order, or refuses one that names no body.
     pub(crate) fn apply(&mut self, inputs: &[Input]) -> Result<(), Box<Refusal>> {
-        for i in inputs {
+        for i in inputs.iter().filter(|i| i.kind != "start") {
             let d = &i.data;
             // #2371: a set's target is a force, which has its strength from this step on.
             if i.kind == "set" {
@@ -219,6 +219,7 @@ impl Rapier {
                         v3(vec(d, "angular").unwrap_or_default()) * (PI / 180.0),
                         true,
                     );
+                    self.vehicles.roll(&i.target, &self.world);
                 }
                 "poke" => {
                     let at = match d.get("address").and_then(Value::as_str) {
@@ -316,6 +317,23 @@ impl Rapier {
                     rb.wake_up(true);
                 }
                 "thrust" => self.hold_thrust(&i.target, h, crate::thrust::Thrust::of(d)),
+                "drive" | "handbrake" | "throttle" | "shift"
+                    if i.kind != "drive" || self.vehicles.engined(&i.target) =>
+                {
+                    let key = match i.kind.as_str() {
+                        "handbrake" => "force",
+                        "throttle" => "share",
+                        _ => "to",
+                    };
+                    match self.vehicles.hold_more(&i.target, &i.kind, num(d, key)) {
+                        None => return Err(not_vehicle(i)),
+                        Some(Err((at, what))) => {
+                            let r = refusal("out_of_range", at.into(), json!(i.target), what);
+                            return Err(Box::new(r));
+                        }
+                        Some(Ok(())) => {}
+                    }
+                }
                 // #251: a vehicle body holds each until its next.
                 "drive" if d.get("stall").is_some() && d.get("free_speed").is_some() => {
                     let (stall, free) = (num(d, "stall"), num(d, "free_speed"));

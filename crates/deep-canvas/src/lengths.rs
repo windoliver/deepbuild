@@ -93,10 +93,9 @@ pub fn disclosures(doc: &Value) -> impl Iterator<Item = &str> {
     exaggerations(doc).map(|(_, _, d)| d)
 }
 
-/// What a disclosure's bare slot shows: `factor`, the factor of each exaggeration `overlay`
-/// discloses, or `shown_at`, the scale the parts they move are drawn at; or the named number
-/// field of each object in an item's params that names `overlay` as its `disclose`. `None` when
-/// it discloses none, no field has the name, or they disagree.
+/// A disclosure's bare slot: `factor` of each exaggeration `overlay` discloses, `shown_at`, the
+/// scale their parts are drawn at, or the named number field of each params object that names
+/// `overlay` as its `disclose`. `None` when it discloses none, no field has it, or they disagree.
 pub fn slot(doc: &Value, overlay: &str, name: &str) -> Option<f64> {
     let mut found = None;
     for (entry, factor, _) in exaggerations(doc).filter(|(_, _, d)| *d == overlay) {

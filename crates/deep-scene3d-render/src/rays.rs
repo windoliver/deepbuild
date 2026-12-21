@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_effects::{check, emit, graph, module};
-use deep_canvas_scene3d::light::{AlphaMode, LightKind};
+use deep_canvas_scene3d::light::{AlphaMode, Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid, SolidOp};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
@@ -13,8 +13,8 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
-pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-pub const PLANTED: [&str; 9] = [
+pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+pub const PLANTED: [&str; 12] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -24,6 +24,9 @@ pub const PLANTED: [&str; 9] = [
     "ao_rays_unbounded",
     "seed_from_frames_drawn",
     "ao_rays_without_offset",
+    "uniform_light_pick",
+    "reuse_previous_frame_samples",
+    "unstable_split_order",
 ];
 const SHADER: &str = include_str!("rays.wgsl");
 const CASTS: u32 = 1;
@@ -65,6 +68,9 @@ pub struct Planted {
     pub unbounded_ao: bool,
     pub seed_from_frames: bool,
     pub ao_from_surface: bool,
+    pub uniform_pick: bool,
+    pub previous_frame: bool,
+    pub unstable_tree: bool,
 }
 
 impl Planted {
@@ -79,6 +85,9 @@ impl Planted {
             unbounded_ao: name == PLANTED[6],
             seed_from_frames: name == PLANTED[7],
             ao_from_surface: name == PLANTED[8],
+            uniform_pick: name == PLANTED[9],
+            previous_frame: name == PLANTED[10],
+            unstable_tree: name == PLANTED[11],
         }
     }
 }
@@ -132,6 +141,7 @@ struct Uniform {
     planted: [u32; 4],
     cut: [[f32; 4]; 4],
     cut_info: [u32; 4],
+    tree: [u32; 4],
     lights: [RayLight; SLOTS],
 }
 }
@@ -207,6 +217,11 @@ pub struct Rays {
     pub(crate) ao: Option<(u32, f64, f64)>,
     pub(crate) refits: Vec<crate::skins::Row>,
     pub(crate) frame: Option<Frame>,
+    pub(crate) tree_lights: Vec<(usize, crate::fill::Record)>,
+    pub(crate) tree_nodes: Vec<crate::tree::Node>,
+    pub(crate) tree_left_out: Vec<String>,
+    nodes: Option<wgpu::Buffer>,
+    seeded: Option<[u32; 2]>,
 }
 
 impl Default for Rays {
@@ -230,6 +245,11 @@ impl Default for Rays {
             ao: None,
             refits: Vec::new(),
             frame: None,
+            tree_lights: Vec::new(),
+            tree_nodes: Vec::new(),
+            tree_left_out: Vec::new(),
+            nodes: None,
+            seeded: None,
         }
     }
 }
@@ -427,7 +447,7 @@ fn dispatch(discarding: &[(usize, String)]) -> String {
     for (slot, _) in discarding {
         let p = format!("r{slot}_");
         cases.push_str(&format!(
-            "        case {slot}u: {{\n            {p}op_frame = {p}OpFrame(m, m, vec4<f32>(0.0), vec4<f32>(1.0), time, seed);\n            return {p}discards({p}MatGeom(vec4<f32>(0.0), s.object_n, wn, wn, s.uv, world, vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.5));\n        }}\n"
+            "        case {slot}u: {{\n            {p}op_frame = {p}OpFrame(m, m, vec4<f32>(0.0), vec4<f32>(1.0), time, seed);\n            return {p}discards({p}MatGeom(vec4<f32>(0.0), s.object_n, wn, wn, s.uv, world, vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.5, world, s.object_n));\n        }}\n"
         ));
     }
     let bodies: String = discarding.iter().map(|(_, t)| t.as_str()).collect();
@@ -486,6 +506,35 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
 }
 
 impl Rays {
+    pub(crate) fn refusals(&self, scene: &Scene, l: &Light) -> Result<u32, Vec<Kept>> {
+        let kept = |item: &str, reason| Kept {
+            light: l.id.clone(),
+            item: item.to_string(),
+            reason,
+        };
+        let Some(mask) = caster_mask(l.caster_bit) else {
+            return Err(vec![kept("", "caster_sets_past_the_mask")]);
+        };
+        let solids = || scene.layers.iter().flat_map(|layer| &layer.solids);
+        let casts =
+            |s: &&Solid| s.cast_shadow && (l.caster_bit == 0 || s.caster_sets & l.caster_bit != 0);
+        let refused: Vec<Kept> = (solids().filter(casts))
+            .filter_map(|s| match self.candidates.get(&op::key(s.op.as_ref()?)) {
+                Some(Candidate::Keeps(why)) => Some(kept(&s.id, why)),
+                _ => None,
+            })
+            .chain(
+                (solids().filter(casts).filter(|s| textured_mask(s)))
+                    .map(|s| kept(&s.id, "mask_alpha_reads_a_texture")),
+            )
+            .collect();
+        if refused.is_empty() {
+            Ok(mask)
+        } else {
+            Err(refused)
+        }
+    }
+
     pub fn plan_lights(
         &mut self,
         scene: &Scene,
@@ -499,44 +548,24 @@ impl Rays {
         if !self.on {
             return chosen;
         }
-        let solids = || scene.layers.iter().flat_map(|l| &l.solids);
         for (k, &(i, _)) in shaded.iter().enumerate() {
             let l = &scene.lights[i];
             if !shadowed(k) {
                 continue;
             }
-            let casts = |s: &&Solid| {
-                s.cast_shadow && (l.caster_bit == 0 || s.caster_sets & l.caster_bit != 0)
+            let mask = match self.refusals(scene, l) {
+                Ok(mask) => mask,
+                Err(kept) => {
+                    self.receipt.kept.extend(kept);
+                    continue;
+                }
             };
-            let mut kept = |item: &str, reason| {
+            if self.slots as usize == SLOTS {
                 self.receipt.kept.push(Kept {
                     light: l.id.clone(),
-                    item: item.to_string(),
-                    reason,
-                })
-            };
-            let Some(mask) = caster_mask(l.caster_bit) else {
-                kept("", "caster_sets_past_the_mask");
-                continue;
-            };
-            let refused: Vec<(String, &'static str)> = (solids().filter(casts))
-                .filter_map(|s| match self.candidates.get(&op::key(s.op.as_ref()?)) {
-                    Some(Candidate::Keeps(why)) => Some((s.id.clone(), *why)),
-                    _ => None,
-                })
-                .chain(
-                    (solids().filter(casts).filter(|s| textured_mask(s)))
-                        .map(|s| (s.id.clone(), "mask_alpha_reads_a_texture")),
-                )
-                .collect();
-            if !refused.is_empty() {
-                for (item, why) in refused {
-                    kept(&item, why);
-                }
-                continue;
-            }
-            if self.slots as usize == SLOTS {
-                kept("", "past_four_lights");
+                    item: String::new(),
+                    reason: "past_four_lights",
+                });
                 continue;
             }
             let slot = self.slots as usize;
@@ -872,6 +901,8 @@ impl Renderer {
                 storage(4),
                 storage(5),
                 storage(6),
+                storage(7),
+                storage(8),
             ],
         });
         let ops_layout = (!discarding.is_empty()).then(|| {
@@ -978,6 +1009,12 @@ impl Renderer {
             ],
             cut: [[0.0; 4]; 4],
             cut_info: [0; 4],
+            tree: [
+                self.rays.tree_nodes.len() as u32,
+                self.rays.tree_lights.len() as u32,
+                self.tree_seed(),
+                u32::from(self.planted.rays.uniform_pick),
+            ],
             lights: self.rays.lights,
         };
         if let Some(c) = &scene.cutaway {
@@ -997,6 +1034,39 @@ impl Renderer {
             })
         });
         deep_gpu::alloc::outside(|| device.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u)));
+        self.tree_buffer(device);
+        if let (Some(nodes), false) = (&self.rays.nodes, self.rays.tree_nodes.is_empty()) {
+            let bytes = bytemuck::cast_slice(&self.rays.tree_nodes);
+            deep_gpu::alloc::outside(|| device.queue.write_buffer(nodes, 0, bytes));
+        }
+    }
+
+    fn tree_seed(&mut self) -> u32 {
+        let frame = (self.rays.tree_lights.iter())
+            .flat_map(|(_, r)| bytemuck::cast::<crate::fill::Record, [u32; 28]>(*r))
+            .fold(0u32, |h, w| (h ^ w).wrapping_mul(0x0100_0193));
+        let [now, before] = self.rays.seeded.unwrap_or([frame; 2]);
+        let before = if now == frame { before } else { now };
+        self.rays.seeded = Some([frame, before]);
+        if self.planted.rays.previous_frame {
+            before
+        } else {
+            frame
+        }
+    }
+
+    fn tree_buffer(&mut self, device: &Device) {
+        if self.rays.nodes.is_none() {
+            let size = (2 * crate::tree::ROWS * std::mem::size_of::<crate::tree::Node>()) as u64;
+            self.rays.nodes = Some(deep_gpu::alloc::outside(|| {
+                device.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("scene3d rays tree"),
+                    size,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            }));
+        }
     }
 
     pub(crate) fn rays_frame(
@@ -1010,6 +1080,17 @@ impl Renderer {
             (&r.built, &r.tlas, &r.hits, &r.uniform, &r.packed)
         else {
             return None;
+        };
+        let nodes = r.nodes.as_ref()?;
+        let grid = &self.cluster_buffer;
+        let records = if grid.size() >= crate::fill::LISTS_AT {
+            wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: grid,
+                offset: crate::fill::LIGHTS_AT,
+                size: wgpu::BufferSize::new(crate::fill::LISTS_AT - crate::fill::LIGHTS_AT),
+            })
+        } else {
+            nodes.as_entire_binding()
         };
         let d = &device.device;
         let mut tlas = tlas.clone();
@@ -1051,6 +1132,14 @@ impl Renderer {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: packed.tris.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: records,
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: nodes.as_entire_binding(),
                 },
             ],
         });

@@ -1,0 +1,207 @@
+{
+  "name": "skill",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "c4a066cd4d5c51fbf23ba1e99c438e4c1e872a3f5e8db219a3e2db084eb66b73",
+      "writes": {
+        "drive": {
+          "type": "f64",
+          "count": 16
+        },
+        "steer": {
+          "type": "f64",
+          "count": 16
+        },
+        "brake": {
+          "type": "f64",
+          "count": 16
+        },
+        "lane": {
+          "type": "f64",
+          "count": 16
+        },
+        "along": {
+          "type": "f64",
+          "count": 16
+        },
+        "state": {
+          "type": "i32",
+          "count": 16
+        },
+        "answer": {
+          "type": "i32",
+          "count": 1
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 4,
+  "expect": {
+    "arrays": {
+      "0": {
+        "drive": [
+          0,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "1": {
+        "drive": [
+          0,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "2": {
+        "drive": [
+          0,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "3": {
+        "drive": [
+          0,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "drive": "car",
+      "brake": "car"
+    }
+  },
+  "answer": "Two cars at 11 m/s, each in the middle of a bend of radius 20 m: at skill 0.5 the bend holds √(0.5 × 9.81 × 20) = 9.90 m/s and the car brakes; at skill 0.8 it holds 12.53 m/s and the car drives."
+}

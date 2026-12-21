@@ -30,6 +30,7 @@ mod opener;
 mod plant;
 mod play;
 mod png_file;
+mod race;
 mod record_copy;
 mod said;
 mod see;

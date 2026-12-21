@@ -88,6 +88,7 @@ interface LandingOptions {
   sync(): Promise<void>;
   raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
   plant: Plant | undefined;
+  held?(r: { repo: string; issue: number; branch: string }): Promise<string | undefined>;
 }
 
 const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ code: number; out: string; err: string }> => new Promise((done) => {
@@ -326,6 +327,8 @@ export class Landing {
     const order = Object.values(s.changes).filter((c) => c.judged).sort((a, b) => (a.passedAt ?? Infinity) - (b.passedAt ?? Infinity) || a.pr - b.pr);
     for (const c of order) {
       const p = pulls.get(c.pr)!;
+      const race = c.passedAt !== undefined ? await this.o.held?.({ repo, issue: c.issue, branch: c.branch }) : undefined;
+      if (race) { round.held.push({ pr: c.pr, issue: c.issue, reason: race }); continue; }
       for (;;) {
         const main = await must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
         const head = await must(checkout, ['rev-parse', `refs/remotes/origin/${p.branch}`]);

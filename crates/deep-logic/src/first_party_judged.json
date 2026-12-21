@@ -264,5 +264,33 @@
         "fails": "2ac151b7fe9b6e5e4cc72208fcc8311d0e2eab83569d92af4ccb888003c566ca"
       }
     ]
+  },
+  "racelib@1.0.0": {
+    "race.lib@1": [
+      {
+        "planted": "0ddb65e9c8f3573ec7c7a7f1c8faa97e95e09478677a3f1c076c9b37cab9e12c",
+        "fails": "d494afbd682674dae7275a0a8c1ac8749ec86a13fcd955814451282e24c6ea41"
+      },
+      {
+        "planted": "713d998fd23422e5f52522cffa39ae9995f688bcee7bb9f22b8b5169a58ac8ab",
+        "fails": "760a6fff816c03d50218546a4cb34bb5c21a960f059ba0c5cbded3b1597d68ee"
+      },
+      {
+        "planted": "ae614a3ec0c6441f5df42ad3a28047645e5c351bd2ba1cfa353444c59b44b284",
+        "fails": "760a6fff816c03d50218546a4cb34bb5c21a960f059ba0c5cbded3b1597d68ee"
+      },
+      {
+        "planted": "0b47fc4ef0ecf191fb91779129b1446f0cfd2f87f90937155ce29dda5d931548",
+        "fails": "e63a2b22e4d8f5d9a4c94d27f9946c348dfc7c6c1725d95381f29ee497ee1c44"
+      },
+      {
+        "planted": "de00bb17aa77b9f558051e5c84bd2a0ab5941fc56336148b1482e757784e6f3f",
+        "fails": "2794960849d2785dc6287d9a9c198a90c6201a016447aaa800e3f4b3e8bdd85a"
+      },
+      {
+        "planted": "a776ba2fb7995e9dbbb49f92fee39671c080f5f04e69b758d8cbdf0d3570e96e",
+        "fails": "087e2fe8f4103c103ee83bad279a408ac0dbbbac046cdb779f1a272496d331bd"
+      }
+    ]
   }
 }
