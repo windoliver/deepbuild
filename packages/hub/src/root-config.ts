@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditOf, type AuditConfig } from './audits.js';
 import type { AppKey } from './forge-port.js';
-import { isObj, type Obj } from './hub-shared.js';
+import { isRecord as isObj } from '@deepbuild/contracts/json';
+import type { Obj } from './hub-shared.js';
 import { keychain } from './keychain.js';
 
 function configIn(dir: string): unknown {
