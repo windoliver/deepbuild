@@ -301,7 +301,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
         return `; the longest it held was ${Math.max(0, ...h.map((x) => x.longest))} steps of its hold of ${h[0]?.hold ?? JSON.stringify(g.hold)}`;
       };
       if (g.each) {
-        for (const r of counted.filter((x) => !x.reached.has(g.name))) failures.push(failure(r.test, `playtest.goal_missed: ${r.test} (seed ${r.seed}) never reached ${g.name}, which each run must${longest([r])}${missedGates(g.name, [r], gated)}`));
+        for (const r of counted.filter((x) => !x.reached.has(g.name))) failures.push(failure(r.test, `playtest.goal_missed: ${r.test} (seed ${r.seed}) never reached ${g.name}, which each run must${longest([r])}${missedGates(g.name, [r], gated)}${legAt(r, Infinity)}`));
       } else if (!counted.some((r) => r.reached.has(g.name))) {
         const first = apart ? counted[0] : undefined;
         failures.push(failure(first?.test ?? `goal ${g.name}`, `playtest.goal_missed: ${first ? `${first.test} (seed ${first.seed}) never reached ${g.name}, nor did any other ${run}` : `no ${run} reached ${g.name}`}${longest(counted)}${missedGates(g.name, counted, gated)}`));
@@ -446,6 +446,11 @@ function roamerFailures(r: Ran, bot: Bot): Failure[] {
   });
 }
 
+function legAt(r: Ran, k: number): string {
+  const leg = (r.first.legs ?? []).filter((l) => l.step <= k).at(-1);
+  return leg ? `; the walker was on its leg ${leg.leg}${leg.drive === undefined ? '' : `, the drive of ${leg.drive}`}` : '';
+}
+
 /** What a run's outcome says, or nothing when it reached its goals or ended. */
 function told(r: Ran, gated: Map<string, unknown>): string | undefined {
   const o = r.outcome;
@@ -458,7 +463,7 @@ function told(r: Ran, gated: Map<string, unknown>): string | undefined {
         const last = r.laps.get(g)!.passed.filter((p) => startOf(r.first) + p.step <= o.step).at(-1);
         return `; on ${g} the last gate it passed was ${last ? `${last.gate}, at step ${startOf(r.first) + last.step}` : 'none'}`;
       }).join('');
-      return `playtest.stuck: ${run}: ${o.measure} last moved at step ${o.from_step}, to ${value}, and was found stuck at step ${o.step}; its frame there is ${frame}${gates}`;
+      return `playtest.stuck: ${run}: ${o.measure} last moved at step ${o.from_step}, to ${value}, and was found stuck at step ${o.step}; its frame there is ${frame}${gates}${legAt(r, o.step)}`;
     }
     case 'trap': {
       const read = Array.isArray(o.trap['inputs']) ? (o.trap['inputs'] as unknown[]).map((e) => JSON.stringify(e)).join(', ') : '';

@@ -79,8 +79,7 @@ pub fn expand(form: &Value, piece: &mut Value) -> Result<(), Box<Issue>> {
                     );
                     return Err(refusal(item, input, what));
                 }
-                let kind = i.get("kind").and_then(Value::as_str).unwrap_or_default();
-                inputs.insert(input.into(), json!(number_fields(kind)));
+                inputs.insert(input.into(), json!(number_fields(i)));
             }
             out.insert(world.clone(), Value::Object(inputs));
         }

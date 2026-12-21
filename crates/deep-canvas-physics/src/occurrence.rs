@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 use crate::doc::World;
 
 /// The physics kinds, each's `kind: u8` its index here (Occurrence list: Physics kinds).
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 16] = [
     "contact_begin",
     "contact_end",
     "hit",
@@ -26,6 +26,10 @@ pub const KINDS: [&str; 12] = [
     "wake",
     "crossing",
     "fault",
+    "board",
+    "leave",
+    "board_refused",
+    "leave_refused",
 ];
 
 /// A kind's `u8`, or `None` for a name that isn't a physics kind.
@@ -68,6 +72,9 @@ pub enum Payload {
     Fault {
         kind: &'static str,
     },
+    Refused {
+        why: &'static str,
+    },
     /// #523: `crossing {t: flick, output, level, direction: ±1}`: an output's reading passing a
     /// level it watches, at a time interpolated between steps and floored to a flick.
     Crossing {
@@ -81,6 +88,8 @@ pub enum Payload {
 /// A fault's kinds, each's byte its index here (Occurrence list: `fault`); #523 adds `jam`, a
 /// kinematic solve that ended its iteration cap past its tolerance (Kinematic solve).
 pub const FAULTS: [&str; 5] = ["nan", "capacity", "speed_cap", "penetration", "jam"];
+
+pub const WHYS: [&str; 5] = ["far", "taken", "no_seat", "moving", "blocked"];
 
 /// One occurrence as a backend reports it: `kind` an index of [`KINDS`], `a` and `b` stable IDs
 /// with the shape-use index on each body where a contact names one, in the engine's own order.
@@ -157,6 +166,7 @@ fn canonical(mut raw: Raw, rank: &BTreeMap<String, u32>) -> Raw {
         | Payload::Bond { .. }
         | Payload::Tear { .. }
         | Payload::Fault { .. }
+        | Payload::Refused { .. }
         | Payload::Crossing { .. } => {}
     }
     raw
@@ -237,6 +247,9 @@ pub fn bytes(rows: &[Row], rank: &BTreeMap<String, u32>) -> Vec<u8> {
             Payload::Fault { kind } => {
                 out.push(FAULTS.iter().position(|f| f == kind).unwrap_or(0) as u8)
             }
+            Payload::Refused { why } => {
+                out.push(WHYS.iter().position(|w| w == why).unwrap_or(0) as u8)
+            }
             Payload::Crossing {
                 t,
                 output,
@@ -315,6 +328,9 @@ pub fn json(row: &Row) -> Value {
         Payload::Fault { kind } => {
             m.insert("fault".into(), json!({ "kind": kind }));
         }
+        Payload::Refused { why } => {
+            m.insert("why".into(), json!(why));
+        }
         Payload::Crossing {
             t,
             output,
@@ -381,6 +397,10 @@ pub fn row(v: &Value) -> Option<Row> {
     } else if let Some(k) = v.pointer("/fault/kind").and_then(Value::as_str) {
         Payload::Fault {
             kind: FAULTS.iter().find(|f| **f == k)?,
+        }
+    } else if let Some(w) = v.get("why").and_then(Value::as_str) {
+        Payload::Refused {
+            why: WHYS.iter().find(|x| **x == w)?,
         }
     } else {
         Payload::None
