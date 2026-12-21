@@ -34,7 +34,8 @@ pub const FINISHED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 /// How the guard moves a clashing pixel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Along the OKLab line from the nearest status color through the pixel to the distance.
+    /// To the nearest allowed color: along the OKLab line from a lone status color through the
+    /// pixel to the distance, or past two or more at once.
     Line,
     /// The planted guard: every clashing pixel to grey OKLab (0.80, 0, 0).
     Grey,
