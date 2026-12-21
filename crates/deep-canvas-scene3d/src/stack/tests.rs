@@ -529,3 +529,46 @@ fn a_store_on_a_part_with_no_earlier_store_leaves_the_others_at_0() {
         .collect();
     assert_eq!(out.typed["w"].values, want);
 }
+
+#[test]
+fn a_misspelt_modifier_is_refused_at_its_kind_enabled_or_not() {
+    for enabled in [true, false] {
+        let item = json!({"modifiers": [{"kind": "mod.subdivde@1", "enabled": enabled}]});
+        let refused = apply(box_mesh(), &item, &json!({}), "it", 0.0, &Run::default()).err();
+        assert_eq!(
+            refused.as_deref(),
+            Some("modifiers/0/kind"),
+            "enabled {enabled}"
+        );
+    }
+}
+
+fn lift(
+    _: &deep_canvas::contributed::Request<'_, '_>,
+    points: &mut [[f64; 3]],
+) -> Result<(), deep_canvas::outline::Refusal> {
+    points.iter_mut().for_each(|p| p[2] += 1.0);
+    Ok(())
+}
+
+#[test]
+fn a_deform_a_module_fills_moves_the_mesh_and_is_skipped_disabled() {
+    let fills = vec![deep_canvas::contributed::Sealed {
+        kind: "mod.lift@1".into(),
+        module: "test".into(),
+        fill: deep_canvas::contributed::Fill::Deform(lift),
+    }];
+    let run = Run {
+        fills,
+        ..Run::default()
+    };
+    let base = box_mesh();
+    for enabled in [true, false] {
+        let item = json!({"modifiers": [{"kind": "mod.lift@1", "enabled": enabled}]});
+        let (m, _) = apply(base.clone(), &item, &json!({}), "it", 0.0, &run).unwrap();
+        let shift = if enabled { 1.0 } else { 0.0 };
+        for (p, q) in m.positions.iter().zip(&base.positions) {
+            assert_eq!(p[2], q[2] + shift, "enabled {enabled}");
+        }
+    }
+}

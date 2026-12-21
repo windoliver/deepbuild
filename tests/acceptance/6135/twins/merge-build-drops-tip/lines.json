@@ -1,0 +1,13 @@
+{
+  "scripts/player-wasm.mjs": [
+    {
+      "find": [
+        "  const tip = spawnSync('git', ['rev-parse', '-q', '--verify', `${ref}^{commit}`], { cwd: root, encoding: 'utf8' }).stdout.trim();"
+      ],
+      "wrong": [
+        "  const merging = spawnSync('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: root }).status === 0;",
+        "  const tip = merging ? '' : spawnSync('git', ['rev-parse', '-q', '--verify', `${ref}^{commit}`], { cwd: root, encoding: 'utf8' }).stdout.trim();"
+      ]
+    }
+  ]
+}

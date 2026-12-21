@@ -236,7 +236,11 @@ impl Game {
     }
 
     pub fn saves(&self, piece: &str) -> Value {
-        json!({"piece": piece, "slots": 0, "gives": false, "takes": false, "profile": true, "shell": true})
+        let levels = &self.run().shell.levels;
+        let takes = levels
+            .iter()
+            .any(|l| crate::play::declares(&l.doc, "carry_in"));
+        json!({"piece": piece, "slots": 0, "gives": false, "takes": takes, "profile": true, "shell": true})
     }
 
     pub fn records_due(&mut self) -> Vec<Value> {
