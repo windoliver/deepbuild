@@ -49,7 +49,7 @@ interface Deep {
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
 
-const PLAYTEST_CODES: Code[] = ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range'];
+const PLAYTEST_CODES: Code[] = ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range', 'race.on_course', 'race.ram', 'race.field'];
 
 const nothing = (kind: string, what: string): CheckResult => ({ outcome: 'ran_nothing', testsRun: 0, failures: [{ test: kind, file: '', line: 0, stack: null, assertion: false, message: what }], evidence: [], read: [], mask: null });
 

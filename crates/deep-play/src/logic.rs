@@ -48,6 +48,14 @@ pub fn refused(r: Value) -> Issue {
 /// and the logic module's step names it `asset_missing`.
 #[cfg(feature = "logic")]
 pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) {
+    #[cfg(feature = "scene3d")]
+    let shaded = if crate::shade::asked(form) {
+        crate::shade::drawn_assets(form)
+    } else {
+        Vec::new()
+    };
+    #[cfg(not(feature = "scene3d"))]
+    let shaded = Vec::new();
     let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
         return;
     };
@@ -109,6 +117,7 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
+        .chain(shaded)
         .collect();
     let inlined: serde_json::Map<String, Value> = shas
         .into_iter()
@@ -360,7 +369,15 @@ pub fn logic_piece(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     cast_late: bool,
 ) -> Result<Option<Piece>, Box<Issue>> {
-    logic_piece_with(sealed, form, track, read, cast_late, &Default::default())
+    logic_piece_with(
+        sealed,
+        form,
+        track,
+        read,
+        cast_late,
+        &Default::default(),
+        None,
+    )
 }
 
 /// As `logic_piece`, checked with `planted`'s twins (#551: a page tracker a match's ring plants).
@@ -372,6 +389,7 @@ pub fn logic_piece_with(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     cast_late: bool,
     planted: &deep_logic::Planted,
+    shade: Option<&str>,
 ) -> Result<Option<Piece>, Box<Issue>> {
     let Some(mut piece) = piece_json(form) else {
         return Ok(None);
@@ -389,6 +407,8 @@ pub fn logic_piece_with(
             track,
             cast_late,
             planted.query_sync_reads_live,
+            read,
+            shade,
         ),
     )
     .map_err(|r| refused(r.0))?;

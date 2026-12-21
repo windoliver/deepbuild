@@ -599,10 +599,8 @@ fn module_checks(
         let Some(c) = o.op.cost else {
             continue;
         };
-        for (id, item) in items {
-            if !o.op.applies.is_none_or(|a| a(lowered, id, item)) {
-                continue;
-            }
+        let applies = o.op.applies_in(lowered);
+        for (id, item) in items.iter().filter(|(id, item)| applies(id, item)) {
             let ms = c(item);
             if ms > 0.0 {
                 any_costs = true;

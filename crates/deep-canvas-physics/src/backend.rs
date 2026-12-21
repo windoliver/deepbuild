@@ -30,6 +30,7 @@ pub struct Targets {
     pub forces: BTreeMap<String, [f64; 3]>,
     pub caps: BTreeMap<String, f64>,
     pub drives: BTreeMap<String, f64>,
+    pub pose_motors: BTreeMap<String, [f64; 4]>,
 }
 
 /// One entry of the world's input track (Input track entries).
@@ -157,6 +158,8 @@ pub const CHARACTER_FIELDS: [&str; 8] = [
 
 pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "carried.z"];
 
+pub const SEATED_FIELDS: [&str; 1] = ["seated"];
+
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CharacterState {
@@ -172,6 +175,7 @@ pub struct CharacterState {
     pub touching: Vec<ShapeRef>,
     pub stands_on: Option<String>,
     pub carried: [f32; 3],
+    pub seated: Option<String>,
 }
 
 /// One body's, one particle's (`<soft>#<address>`), one vehicle body's own or one wheel's

@@ -46,6 +46,7 @@ mod held;
 mod join;
 pub mod kit;
 pub mod laws;
+mod limp;
 pub mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod live;
@@ -383,6 +384,7 @@ struct Trace {
     breaks: Map<String, Value>,
     backend: Value,
     change: deep_canvas_physics::reading::Change,
+    ragdolls: Map<String, Value>,
     clock: Option<clock::Clock>,
 }
 
@@ -517,7 +519,8 @@ impl Run {
                     && !links::planted(name, &mut run)
                     && !through::planted(name, &mut run)
                     && !breaking::planted(name, &mut run)
-                    && !laws::planted(name, &mut run) =>
+                    && !laws::planted(name, &mut run)
+                    && !crate::ragdoll::plant(name) =>
             {
                 return None
             }
@@ -637,7 +640,9 @@ impl Run {
     fn take(&self, b: &Rapier, w: &World, plan: &Plan, t: &mut Trace, k: u64, start: u64) {
         let c = b.canonical();
         let joints = b.joints();
-        t.step_hashes.push(self.hash(&c, &joints));
+        let marked = limp::taken(b, &c, plan, t, k);
+        let hash = self.hash(marked.as_deref().unwrap_or(&c), &joints);
+        t.step_hashes.push(hash);
         breaking::note(t, b);
         deep_canvas_physics::cut::note(&mut t.cuts, &b.placed, k);
         if k > start {
@@ -733,6 +738,7 @@ impl Run {
             t.ring = Ring::new(w.checkpoint_every, w.checkpoint_budget);
             t.ring.drops_oldest = self.ring_drops_oldest;
         }
+        limp::begin(b, plan, t, start);
         self.take(b, w, plan, t, start, start);
         let motors = Motors::of(w, self.falls);
         for k in start + 1..=start + plan.steps {
@@ -773,6 +779,7 @@ impl Run {
                     b.shift(id, *field, *ulps);
                 }
             }
+            limp::start(b, plan, k);
             self.take(b, w, plan, t, k, start);
         }
         clock::Clock::rest(&mut t.clock, b, w);
@@ -1397,6 +1404,7 @@ impl Live {
         follows: &BTreeMap<String, [f64; 3]>,
     ) -> Result<Vec<Value>, Value> {
         self.slots = None;
+        self.start_ragdolls();
         let k = self.steps + 1;
         let mut targets = self
             .scene
@@ -1414,6 +1422,7 @@ impl Live {
         motor::step(&mut self.b, &self.w, motors, inputs, &targets)
             .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.steps = k;
+        self.start_ragdolls();
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);
         Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
     }
@@ -1426,7 +1435,7 @@ impl Live {
     }
 
     pub fn hash(&self) -> String {
-        golden::step_hash(&self.b.canonical(), &self.b.joints(), self.document.planted)
+        golden::step_hash(&self.marked(), &self.b.joints(), self.document.planted)
     }
 
     /// #213: what `q` meets among `groups` in the state the last step left, through the backend

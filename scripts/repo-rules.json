@@ -3212,6 +3212,10 @@
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
         },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #5990: a race's line is a curve@1 sampled as the canvas samples it, for the course race.lib@1 reads."
+        },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
@@ -3993,6 +3997,16 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #172: the document and the played form. Already in the workspace tree."
+        }
+      },
+      "dev-dependencies": {
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #944: the module the logic module depends on, sealed beside it by the test that plays a ragdoll's start from a logic item's occurrence."
+        },
+        "wat": {
+          "spec": "=1.258.3",
+          "why": "Issue #944: assembles that test's logic program from its text, as deep-logic's tests do. Already in the lockfile."
         }
       }
     },

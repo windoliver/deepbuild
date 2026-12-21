@@ -45,8 +45,12 @@ impl Beside {
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
+            .filter(|(id, w)| {
+                fired_into(doc, id)
+                    || crate::fires::starts(w).next().is_some()
+                    || read_by_logic(doc, &format!("{id}.occurrences"))
+            })
             .map(|(id, _)| id)
-            .filter(|id| fired_into(doc, id) || read_by_logic(doc, &format!("{id}.occurrences")))
             .collect();
         if ids.is_empty() {
             return Ok(None);

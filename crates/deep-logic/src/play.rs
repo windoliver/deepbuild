@@ -64,6 +64,7 @@ pub(crate) const WORLD: &str = "world";
 pub struct Bound<'a> {
     pub course: Option<crate::driver::Course>,
     pub path: Option<crate::pilot::Path>,
+    pub rides: crate::walker::Rides,
     pub worlds: Option<&'a mut dyn crate::driver::Worlds>,
 }
 
@@ -155,6 +156,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         "controls": form.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
     });
+    crate::race::parts(form, &mut piece);
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
@@ -218,10 +220,12 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 .filter_map(move |(_, o)| {
                     let read = o.get("read")?.as_str()?;
                     let from = o.get("from")?.as_str()?;
-                    let vehicle =
-                        doc.pointer(&format!("/bodies/{from}/kind")) == Some(&json!("vehicle"));
-                    (matches!(read, "grounded" | "sliding" | "crouched")
-                        || (vehicle && VEHICLE_READS.contains(&read)))
+                    let kind = doc.pointer(&format!("/bodies/{from}/kind"));
+                    let vehicle = kind == Some(&json!("vehicle"));
+                    let character = kind == Some(&json!("character"));
+                    (matches!(read, "grounded" | "sliding" | "crouched" | "seated")
+                        || (vehicle && VEHICLE_READS.contains(&read))
+                        || (character && matches!(read, "pos" | "yaw")))
                     .then(|| format!("{w}.{from}.{read}"))
                 })
         })
@@ -789,7 +793,7 @@ pub fn play_bound(
                 call.get("play"),
                 &piece,
                 seed,
-                plants.walker,
+                (&bound.rides, plants.walker),
             )
         })
         .transpose()?
@@ -1010,6 +1014,7 @@ pub fn play_bound(
     let mut changes: Vec<(Vec<Value>, Option<Value>)> = vec![(Vec::new(), None); watched.len()];
     let mut fuel: Vec<Vec<i64>> = vec![Vec::new(); own.len()];
     let mut step_times = Vec::new();
+    let mut legs: Vec<(i64, Value)> = Vec::new();
     let mut frames = Vec::new();
     // Each play's serial and value as the bot's last step left them: 0 before its first.
     let mut serials = vec![0.0; plays.len()];
@@ -1112,6 +1117,10 @@ pub fn play_bound(
             let mut acts = Vec::new();
             if let Some(w) = space_walker.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(w.act(k, &world, iface));
+                let leg = w.leg();
+                if legs.last().is_none_or(|(_, l)| *l != leg) {
+                    legs.push((k, leg));
+                }
             }
             if let Some(f) = fighter.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(f.act(k, &world, iface));
@@ -1120,6 +1129,9 @@ pub fn play_bound(
                 acts.extend(r.act(k, &mut world, iface));
             }
             let mut held = Vec::new();
+            if let Some(w) = space_walker.as_mut() {
+                held.append(&mut w.held);
+            }
             if let Some(d) = driver.as_mut().filter(|_| k + 1 < until) {
                 held.extend(d.act(&world, iface));
             }
@@ -1348,6 +1360,15 @@ pub fn play_bound(
         .collect();
     let nodes = roamer.map(|r| json!({"nodes": r.nodes}));
     let copies = jumper.map(|j| j.copies());
+    let legs: Vec<Value> = legs
+        .into_iter()
+        .map(|(k, mut leg)| {
+            if let Some(o) = leg.as_object_mut() {
+                o.insert("step".into(), json!(k));
+            }
+            leg
+        })
+        .collect();
     let mut reply = json!({
         "ok": true,
         "roamer": nodes,
@@ -1371,6 +1392,9 @@ pub fn play_bound(
     });
     if let Some(c) = copies {
         reply["copies"] = c;
+    }
+    if !legs.is_empty() {
+        reply["legs"] = json!(legs);
     }
     Ok(reply)
 }

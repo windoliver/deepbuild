@@ -148,6 +148,7 @@ fn raw(
         Read::Grounded => flag(walker()?.grounded),
         Read::Sliding => flag(walker()?.sliding),
         Read::Crouched => flag(walker()?.crouched),
+        Read::Seated => flag(walker()?.seated.is_some()),
         Read::Pose
         | Read::ParticlePositions
         | Read::Expr
