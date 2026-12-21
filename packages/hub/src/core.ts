@@ -514,9 +514,8 @@ export class Core {
   private deadEnds(): DeadEnds {
     return new DeadEnds({
       raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), now: this.now, plant: this.options.plant,
-      resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims),
+      resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims), plan: async (session) => sessionPlan(this.state.sessions.get(session)),
       keep: (project, text) => this.record.keep(this.connection('core', { project }), { bytes: new TextEncoder().encode(text), kind: 'repo.file', source: 'dead-end' }),
-      plan: async (session) => sessionPlan(this.state.sessions.get(session)),
     });
   }
 

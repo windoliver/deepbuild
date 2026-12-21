@@ -1529,13 +1529,6 @@ pub fn check(op: &Operator) -> Result<Checked, Vec<Issue>> {
     check_with(op, CheckOptions::default())
 }
 
-/// The first iterate among `steps`, with its body's own first iterate if it has one.
-fn first_iterate(steps: &BTreeMap<String, Step>) -> Option<(&String, &graph::Iterate)> {
-    steps
-        .iter()
-        .find_map(|(id, s)| s.iterate.as_deref().map(|it| (id, it)))
-}
-
 /// Every name the steps (and their repeats' and outputs') arguments read.
 fn reads_of(
     steps: &BTreeMap<String, Step>,
@@ -1560,6 +1553,8 @@ fn reads_of(
     }
 }
 
+mod first_iterate;
+use first_iterate::first_iterate;
 mod inner;
 pub use inner::*;
 mod layers;
