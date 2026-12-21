@@ -19,10 +19,12 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::{evidence::keep_pictures, shared::knows};
 
+mod brief_sweeps;
 mod certainty;
 mod changes;
 mod missing;
 mod stylized;
+use brief_sweeps::with_brief_sweeps;
 use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
@@ -1422,29 +1424,6 @@ impl<'a> Hub<'a> {
 fn data_assets(item: &Value) -> impl Iterator<Item = &str> {
     let list = item.pointer("/params/assets").and_then(Value::as_array);
     list.into_iter().flatten().filter_map(Value::as_str)
-}
-
-/// #457: camera.framing's `sweeps: from_brief` (its default) as the claim's brief's own
-/// `sweeps`, which it runs across; a brief with none sweeps nothing.
-fn with_brief_sweeps(r: &Requirement, brief: Option<&Value>) -> Requirement {
-    let mut check = r.check.clone();
-    if check["kind"] == deep_canvas_loop::framing::KIND
-        && check.get("sweeps").is_none_or(|s| s == "from_brief")
-    {
-        if let Some(m) = check.as_object_mut() {
-            match brief
-                .and_then(|b| b.get("sweeps"))
-                .filter(|s| s.is_object())
-            {
-                Some(s) => m.insert("sweeps".into(), s.clone()),
-                None => m.remove("sweeps"),
-            };
-        }
-    }
-    Requirement {
-        id: r.id.clone(),
-        check,
-    }
 }
 
 /// Adds `ms` (or a count) to a row's timing `key`, summed over its deliverables (#457).

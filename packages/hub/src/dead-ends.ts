@@ -3,6 +3,9 @@ import { ulid } from '@deepbuild/record';
 import type { Plant } from './plant.js';
 import { letters } from './hub-shared.js';
 import type { WikiBuild, WikiClaim } from './knowledge-port.js';
+import type { TaskListFacts } from '@deepbuild/gate';
+import { adapterOf } from './adapter-facts.js';
+import { planSteps } from './open-items.js';
 
 type Obj = Record<string, unknown>;
 interface Step { text: string; status: string }
@@ -155,4 +158,9 @@ export class DeadEnds {
     if (!project || !source) return;
     await this.o.learn([{ page: pageOf(project), id: `${idOf(e)}-wrong`, text: `#${t.issue}: attempt ${t.attempt} in ${t.agent} passed ${lines.map((l) => l.req).join(', ')} after dead end ${e.entry}`, sources: [source], scope: `session:${letters(t.session!)}`, supersedes: `wiki:${pageOf(project)}#${idOf(e)}` }]);
   }
+}
+
+export async function sessionPlan(s: { agent: string; transcript: string } | undefined): Promise<Step[] | undefined> {
+  const facts = s ? (adapterOf(s.agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined : undefined;
+  return s?.transcript && facts ? planSteps(facts, s.transcript) : undefined;
 }

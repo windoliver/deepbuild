@@ -75,7 +75,7 @@ import { Devices } from './trusted.js';
 import type { ForgeObserver } from './forge-port.js';
 
 import { ISSUE_LINK, ISSUE_UNREAD, readIssue, recordedFetch, recordedGraphql } from './issue-source.js';
-import { OpenItems, planSteps } from './open-items.js';
+import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
 import { serverErrorStop } from './server-error.js';
@@ -96,7 +96,8 @@ import { Stacks } from './stacks.js';
 import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
-import { DeadEnds } from './dead-ends.js';
+import { DeadEnds, sessionPlan } from './dead-ends.js';
+import { lateAnswered } from './late-answered.js';
 
 import { Replicas, REPLICA_LAUNCH_LEASE, REPLICA_LEASE } from './drive.js';
 import { plantedKeeps, plantedStatusClaim, plantedStop } from './plant.js';
@@ -515,11 +516,7 @@ export class Core {
       raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), now: this.now, plant: this.options.plant,
       resolve: (handle) => this.record.resolve(handle), learn: (claims) => this.wikiBuild.learn(claims),
       keep: (project, text) => this.record.keep(this.connection('core', { project }), { bytes: new TextEncoder().encode(text), kind: 'repo.file', source: 'dead-end' }),
-      plan: async (session) => {
-        const s = this.state.sessions.get(session);
-        const facts = s ? (adapterOf(s.agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined : undefined;
-        return s?.transcript && facts ? planSteps(facts, s.transcript) : undefined;
-      },
+      plan: async (session) => sessionPlan(this.state.sessions.get(session)),
     });
   }
 
@@ -1371,7 +1368,7 @@ export class Core {
       if (known.length) {
         // Unless deep-hook gave up on an acknowledgement the hub sent just too late: the live copy is in the record
         // unmarked while deep-hook acted on its own, so the session says so rather than the fail-open going unseen.
-        if (meta.late && Number((known[0] as { late?: unknown }).late) !== 1) return { settled: this.lateAnswered(meta, meta.late.matched) };
+        if (meta.late && Number((known[0] as { late?: unknown }).late) !== 1) return { settled: lateAnswered(this.raw, (session, agent, reading) => this.appendReading(session, agent, reading), meta, meta.late.matched) };
         return { settled: Promise.resolve() };
       }
     }
@@ -2452,17 +2449,6 @@ export class Core {
   }
 
   /** Records, once, that a call the hub answered was let through by deep-hook as late, naming its guard entries. */
-  private async lateAnswered(meta: HookMeta, matched: string[]): Promise<void> {
-    const reading = `deep-hook let ${meta.event} ${meta.id} through as late, after the hub's answer missed its deadline; `
-      + (matched.length ? `it matched ${matched.join(', ')}` : 'it matched no guard entry');
-    // The ID is a ULID (checked before this is called), so it goes into the query as it is.
-    // The reading is its session's, after the call's own event: found from that event's ID, not among every reading (#1868).
-    const known = await this.record.raw(`SELECT 1 FROM events WHERE session_id = ? AND log_pos > COALESCE((SELECT log_pos FROM events WHERE id = ?), 0)
-      AND kind = 'session.reading' AND instr(json_extract(data, '$.reading'), ?) > 0 LIMIT 1`, [meta.session, meta.id, meta.id]);
-    if (known.length) return;
-    await this.appendReading(meta.session, meta.agent, reading);
-  }
-
   // ---- Methods.
 
   /**
