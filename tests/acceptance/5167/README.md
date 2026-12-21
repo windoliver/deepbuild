@@ -32,8 +32,21 @@ these runs leave in their records; no live test is written, so nothing here touc
   and `evidence` digests), `packages/evidence/src/helper.ts` (where deep-evidence is looked for), and
   `tests/acceptance/1567/helpers.ts` (the wiki's pages under `~/.deepbuild/wiki`).
 - The suites `1332` (imported by path: `World`, `requirement`, `checkFile`, `must`, `mustFail`, `waitUntil`, and
-  through it `../29/h-d.ts`), `1345`, `1347`, `1331`, `1567`, `62`, `63` and `194-redraft-ac11` (a budget judged as a
-  status), for how a world is built.
+  through it `../29/h-d.ts`), and in part `1347`, `1567` and `194-redraft-ac11` (a budget file), for how a world is built.
+- For the redraft: `packages/supervisor/src/supervisor.ts` and the check runners in `packages/hub/src` (who writes each
+  `run.*` event) with those events' schemas, and `packages/checks-command/src/listing.ts` (deep-js-list).
+- Not blind to one thing: while this job waited for its test grant, it read the played agents' logs and plans of two
+  worlds under `/tmp/dh1332-*`, taking them for its own. They were another checkout's run of this suite. It saw which
+  launches started and that a push was refused because the hub was late; it saw no code, record, entry or later brief.
+  The played agent's retry (below) comes from that refusal. The redraft of `no-check.test.ts`'s precondition comes from
+  a dispute, checked against the base alone.
+
+## What the base does
+
+By reading, not by a run (`BASE-FAILURE.txt`): `work.ts` starts a next attempt from a brief with a line for each earlier
+attempt (agent, model, cause and the held reason, such as `FAIL: R1 FAIL`) and no evidence handle, approach or report
+heading. Nothing in the hub writes an entry for an approach, and none of the five plants is in `plant.ts`. So each test
+should fail at its first look for an entry, AC3's at its first look for the approach line in the brief.
 
 ## The world
 
@@ -62,8 +75,8 @@ same place #1332's `World.on` reads.
   with the verdict's handle, together with `FAIL`. **Its evidence handles** are its `runs.counted` run handles and its
   `evidence` digests.
 - **The next attempt's brief** is the prompt the run starts the next attempt with (`work.ts`'s brief), as the played
-  agent received it. **The start slice** is the next session's SessionStart output; **a wiki page** is any file under
-  `~/.deepbuild/wiki`.
+  agent received it. **The start slice** is the next session's SessionStart output; **a wiki page** is any text
+  file (`.md`, `.json`, `.jsonl`, `.txt`) under `~/.deepbuild/wiki`.
 - **Replaced** is an attempt ended on any cause but PASS, with a next attempt started on the issue: at the base a
   held FAIL ends it as "sent back past its rounds", and a turn with nothing changed as "stalled".
 - **AC1** (`entry.test.ts`): R1 only. Attempt 1's approach is "Cache the totals in src/i100.txt, which passes R1 and
@@ -75,8 +88,9 @@ same place #1332's `World.on` reads.
   R1; no `definition.*`, `requirement.*` or `spec.*` event holds the line; and no verdict gives R1 PASS, since no
   change made it pass.
 - **AC2** (`no-check.test.ts`): attempt 1's approach is "Rename src/i100.txt to src/totals-100.txt and keep the old
-  name as a link", it changes nothing, and nothing is checked (a run or verdict in the record makes the world
-  BLOCKED). The record holds an entry with the line, and neither any wiki page nor attempt 2's start slice holds it.
+  name as a link", it changes nothing, and nothing is checked: a check run (`run.started`, `run.finished`) or a
+  `verdict.made` in the record makes the world BLOCKED. `run.kept` and `run.cleaned` don't count: the supervisor writes
+  them for every process it starts, an attempt's own included. The record holds an entry with the line, and neither any wiki page nor attempt 2's start slice holds it.
 - **AC4** (`corrected.test.ts`): R1 on `src/i100.txt`, R2 on `src/j100.txt`. Attempt 1 tries "Keep the totals in
   src/i100.txt and count them once per order" and makes R1 FAIL; attempt 2 plans the same line, makes R1 PASS and
   R2 FAIL; attempt 3 changes nothing. "A later PASS" is read as a later PASS of the requirement whose FAIL ended the
@@ -86,7 +100,8 @@ same place #1332's `World.on` reads.
   entry's handles.
 - **AC5** (`budget.test.ts`): R1 to R20, each its own check on `src/i100.txt`; attempt 1 makes all 20 FAIL. The
   reading is the record's own clocks: from the earlier of attempt 1's `work.attempt` end and its first entry, to its
-  last entry. "No model call" is no played agent started in print mode (`claude -p`) or as `codex exec` in that span.
+  last entry. Entries here are the events of the first entry's kind, as in AC1, so a wiki claim made from one later isn't
+  timed. "No model call" is no played agent started in print mode (`claude -p`) or as `codex exec` in that span.
   `budgetStatus` judges the reading: no entry or a model call is FAIL, under 20 ms is PASS, otherwise INCONCLUSIVE when
   the 1-minute load is at or above the cores (a skip, never a pass) and FAIL below it. The test asserts the status,
   never a clock difference. Compared with the merge base: the base writes no entry, so its reading is FAIL.
@@ -109,16 +124,18 @@ program first, so on the base it fails there, before a planted hub is started.
 ```sh
 export PATH="$HOME/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH"
 scripts/lease sh -c 'npm ci && npm run build --workspaces'
-CARGO_INCREMENTAL=0 scripts/lease cargo build --locked -q -p deep-hook -p deep-show -p deep-evidence
+CARGO_INCREMENTAL=0 scripts/lease cargo build --locked -q -p deep-hook -p deep-show -p deep-evidence -p deep-js-list
 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5167 --no-file-parallelism --testTimeout=600000
 node node_modules/typescript/bin/tsc -p tests/acceptance/5167/tsconfig.json
 ```
 
 Each world lives under `/tmp/dh1332-*` (#1332's `World`), HOME set there, removed at the end; every process is stopped
-by its PID. A missing CLI build, deep-hook or deep-evidence, a hub that won't start with a plant it doesn't list, or a
+by its PID. A missing CLI build, deep-hook, deep-show, deep-evidence or deep-js-list (the landing judge
+reads each check BLOCKED without it), an attempt whose pull request never opened, a hub that won't start with a plant it doesn't list, or a
 world whose landing judge never judged the attempt reads BLOCKED, never a pass. On a right implementation each file runs
 two worlds with real check runs; allow tens of minutes a file under load. Vitest with `--root` leaves
-`node_modules/.vite/` here; delete it before committing.
+`node_modules/.vite/` here; delete it before committing. `target/` is swept on this machine from time to time: check the
+builds are there before asking for a grant.
 
 ## Not covered, because no criterion asks
 

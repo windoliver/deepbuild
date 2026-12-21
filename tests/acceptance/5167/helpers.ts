@@ -50,7 +50,8 @@ const AGENT = fileURLToPath(new URL('./fixtures/agent.mjs', import.meta.url));
 const newestClaude = (): string => (JSON.parse(readFileSync(join(REPO, 'adapters', 'claude-code.facts.json'), 'utf8')) as { versions: string[] }).versions.at(-1)!;
 
 export async function openRun(o: { requirements: Line[]; files?: Record<string, string>; turns: Turn[]; plant?: string }): Promise<World> {
-  if (!['release', 'debug'].some((p) => existsSync(join(REPO, 'target', p, 'deep-evidence')))) throw Error(`BLOCKED: deep-evidence (cargo build -p deep-evidence) is not built under ${join(REPO, 'target')}, so the hub would withhold prompt text`);
+  const unbuilt = ['deep-evidence', 'deep-js-list', 'deep-show'].filter((b) => !['release', 'debug'].some((p) => existsSync(join(REPO, 'target', p, b))));
+  if (unbuilt.length) throw Error(`BLOCKED: not built under ${join(REPO, 'target')}: ${unbuilt.map((b) => `${b} (cargo build -p ${b})`).join(', ')}`);
   const w = await World.open({ issues: [{ requirements: o.requirements }], ...(o.plant ? { plant: o.plant } : {}) });
   const program = readFileSync(AGENT, 'utf8').replace(/^#!.*\n/, `#!${process.execPath}\n`).replace("'__DIR__'", JSON.stringify(w.agents)).replace("'__VERSION__'", JSON.stringify(newestClaude()));
   writeFileSync(join(w.bin, 'claude'), program, { mode: 0o755 });
@@ -70,7 +71,9 @@ export async function openRun(o: { requirements: Line[]; files?: Record<string, 
 }
 
 export async function launchOf(w: World, k: number, ms = 30 * MIN): Promise<Launch & Line> {
-  const got = await waitUntil(() => w.on(ISSUE).find((l) => l.launch === k), ms, 1000);
+  const unpushed = (): Launch | undefined => w.on(ISSUE).find((l) => l.launch < k && l.steps.some((s) => s.what === 'no pull request'));
+  const got = await waitUntil(() => w.on(ISSUE).find((l) => l.launch === k) ?? unpushed(), ms, 1000);
+  if (got && got.launch !== k) throw Error(`BLOCKED: attempt ${got.launch} on #${ISSUE} opened no pull request, so nothing judges its change: ${JSON.stringify(got.steps.filter((s) => /^(denied|retried|no pull request)/.test(s.what)))}`);
   if (!got) throw Error(`BLOCKED: attempt ${k} on #${ISSUE} never started in ${ms / MIN} minutes; launches: ${JSON.stringify(w.on(ISSUE).map((l) => ({ launch: l.launch, steps: l.steps.map((s) => s.what) })))}`);
   return got as Launch & Line;
 }
@@ -84,6 +87,9 @@ const CAPTURED = /^(user\.ask|agent\.|tool\.|session\.|hook\.|permission\.|promp
 export const textOf = (e: Ev): string => JSON.stringify(e.data ?? {});
 export const entriesHolding = (events: readonly Ev[], text: string): Ev[] => events.filter((e) => !CAPTURED.test(e.kind) && e.kind !== 'verdict.made' && textOf(e).includes(text));
 export const handleOf = (e: Ev): string => `${e.kind}:${e.id}`;
+
+const CHECK_RESULTS = new Set(['run.started', 'run.finished', 'verdict.made']);
+export const checkResults = (events: readonly Ev[]): Ev[] => events.filter((e) => CHECK_RESULTS.has(e.kind));
 
 export interface Line5167 { verdict: Ev; req: string; short: string; outcome: string; handles: string[] }
 export function requirementLines(events: readonly Ev[]): Line5167[] {
