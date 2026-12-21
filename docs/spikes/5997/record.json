@@ -23,6 +23,74 @@
     "sheet": 14692
   },
   "sets": {
+    "figure": {
+      "modules": [
+        "data",
+        "geo",
+        "input",
+        "look",
+        "marks2d",
+        "motion",
+        "text"
+      ],
+      "module_set_digest": "aa346b1bdd45f867b712dde8b009684666e3b90a1d8c2acffebef45174e7ef29",
+      "wasm_bytes": 12230361,
+      "glue_bytes": 96120,
+      "compressed": 2894747,
+      "code_bytes": 11075698,
+      "named_code_bytes": 11081711,
+      "code_by_module": {
+        "core": 5520408,
+        "marks2d": 2593609,
+        "motion": 1998865,
+        "data": 329581,
+        "input": 254490,
+        "text": 160755,
+        "look": 135967,
+        "geo": 88036
+      },
+      "still_linked": {
+        "media": 869
+      }
+    },
+    "game2d": {
+      "modules": [
+        "data",
+        "geo",
+        "input",
+        "logic",
+        "look",
+        "marks2d",
+        "motion",
+        "physics",
+        "sandbox",
+        "text"
+      ],
+      "module_set_digest": "a596f10c291edb314c92bed4e09954109e93d8cbbb2947f86dfc73910d4c2201",
+      "wasm_bytes": 27654086,
+      "glue_bytes": 104385,
+      "compressed": 5708896,
+      "code_bytes": 21399870,
+      "named_code_bytes": 21407150,
+      "code_by_module": {
+        "core": 10123120,
+        "physics": 4216297,
+        "marks2d": 2680248,
+        "motion": 2095908,
+        "logic": 1140032,
+        "data": 344198,
+        "input": 260960,
+        "text": 177869,
+        "look": 140906,
+        "sandbox": 139235,
+        "geo": 88377
+      },
+      "still_linked": {
+        "scene3d": 1726729,
+        "building": 181257,
+        "media": 872
+      }
+    },
     "game3d": {
       "modules": [
         "input",

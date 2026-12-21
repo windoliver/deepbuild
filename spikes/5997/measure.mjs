@@ -171,7 +171,9 @@ async function measured(set) {
 const [step, ...sets] = process.argv.slice(2);
 if (step === 'build') for (const set of sets) build(set);
 else if (step === 'record') {
-  const [game3d, full] = [await measured('game3d'), await measured('full')];
+  const measuredSets = {};
+  for (const set of ['figure', 'game2d', 'game3d', 'full']) measuredSets[set] = await measured(set);
+  const { game3d, full } = measuredSets;
   const under = 1 - game3d.compressed / full.compressed;
   const left = full.modules.filter((m) => !game3d.modules.includes(m));
   const record = {
@@ -179,7 +181,7 @@ else if (step === 'record') {
     compression: 'brotli-11',
     gate: { needed_under_full: GATE, game3d: game3d.compressed, full: full.compressed, under_full: Number(under.toFixed(4)), passes: under >= GATE },
     left_out: largestFirst(Object.fromEntries(left.map((m) => [m, full.code_by_module[m]]))),
-    sets: { game3d, full },
+    sets: measuredSets,
   };
   mkdirSync(join(root, 'docs/spikes/5997'), { recursive: true });
   writeFileSync(recordFile, `${JSON.stringify(record, null, 2)}\n`);
