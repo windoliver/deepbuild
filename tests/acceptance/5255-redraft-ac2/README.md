@@ -18,10 +18,12 @@ byte comparison never runs.
 
 ## What changed
 
-- The scene (`glowRowScene`) is the first draft's sky scene with a row of eight glowing boxes below the horizon: 1 m
-  boxes at y −2 m, z −5 m, x from −3.5 to 3.5 m, a black material with emission 1 and `emission_strength` 0.1 to 0.8,
-  about 12% of the 512 × 256 frame at eight levels, so a frame is never flat whatever the sky draws. The sky, its
-  video and the export call are the first draft's.
+- The scene (`glowRowScene`) is the first draft's sky scene with two rows of eight glowing boxes below the horizon:
+  0.5 m boxes 0.6 m apart at z −5 m, x from −2.1 to 2.1 m, y −0.4 and −1.0 m, a black material with emission 1 and
+  `emission_strength` 0.1 to 1.6, about 24% of the 512 × 256 frame at sixteen levels, so a frame is neither black nor
+  flat whatever the sky draws. The sky, its video and the export call are the first draft's. (The camera's `fov` is
+  across the frame's wider side, so at 5 m the frame spans ±2.89 m by ±1.44 m; this redraft's first commit, 7504168a82,
+  put its boxes at y −2 m, outside the frame, and the merge base's export read black, `film.blank`, in round mac5255b.)
 - The merge base's export runs first, so a refusal there is named as the base's.
 - The control's sky strips are in the frame's upper half (rows 32 to 95), above the boxes. It is printed, not judged:
   if the merge base draws no video, its strips read equal on both sides, and the criterion still asks for the same

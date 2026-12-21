@@ -8,7 +8,7 @@ import { FRAMES, SKY, skyScene, type JsonObject, type JsonValue } from '../5255/
 
 export { AC, FRAMES, SKY, TIMEOUT, baseShow, blocked, none, sdrHalvesVideo, useBinary, useTemp } from '../5255/helpers.ts';
 
-export const GLOWS = 8;
+export const GLOWS = 16;
 const brief = (v: JsonValue | undefined, n = 1200): string => (JSON.stringify(v ?? null) ?? 'undefined').slice(0, n);
 const asArr = (v: JsonValue | undefined): JsonValue[] => (Array.isArray(v) ? v : []);
 
@@ -17,9 +17,10 @@ export function glowRowScene(sha: string): JsonObject {
   const items = { ...(doc['items'] as Record<string, JsonObject>) };
   for (let k = 0; k < GLOWS; k++) {
     items[`m${k}`] = { id: `m${k}`, kind: 'material@1', name: `Glow ${k}`, order: `b${k}`, layer: 'main', params: { base_color: [0, 0, 0, 1], emission: [1, 1, 1], emission_strength: (k + 1) / 10 } };
-    items[`g${k}`] = { id: `g${k}`, kind: 'mark.box@1', name: `Box ${k}`, order: `c${k}`, layer: 'main', material: `m${k}`, params: { size: [1, 1, 0.1], paint: { fill: { role: 'glow' } } }, at: { pos: [k - 3.5, -2, -5] } };
+    const [col, row] = [k % 8, Math.floor(k / 8)];
+    items[`g${k}`] = { id: `g${k}`, kind: 'mark.box@1', name: `Box ${k}`, order: `c${k}`, layer: 'main', material: `m${k}`, params: { size: [0.5, 0.5, 0.1], paint: { fill: { role: 'glow' } } }, at: { pos: [(col - 3.5) * 0.6, -0.4 - 0.6 * row, -5] } };
   }
-  return { ...doc, id: 'sky-glow-row-5255', title: 'Sky and glow row 5255', description: 'A camera under a video sky, eight glowing boxes in a row below the horizon.', items };
+  return { ...doc, id: 'sky-glow-row-5255', title: 'Sky and glow row 5255', description: 'A camera under a video sky, sixteen glowing boxes in two rows below the horizon.', items };
 }
 
 export interface SdrDrawing { hashes: JsonValue; frames: string[]; sides: string }
