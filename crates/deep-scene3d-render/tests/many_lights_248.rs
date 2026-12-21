@@ -2,6 +2,7 @@ use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::device::{Backend, Device, Gpu};
+use deep_gpu::seam::{Startup, Verdicts};
 use deep_scene3d_render::{draw_offscreen, rays, Planted, Renderer};
 use serde_json::{json, Value};
 
@@ -64,11 +65,20 @@ fn frame(device: &Device, rays: &str) -> Vec<u8> {
 
 #[test]
 fn where_lamps_overlap_one_pick_a_pixel_shades_a_matte_road_as_every_lamp_summed_does() {
-    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let rays_allowed = Startup {
+        verdicts: Verdicts {
+            hardware: true,
+            emulated: false,
+        },
+        ..Default::default()
+    };
+    let gpu = Gpu::start(Backend::Gpu, &rays_allowed)
+        .map_err(|r| r.reason)
+        .expect("this test runs on the machine's GPU");
     let device = gpu.device();
     assert!(
         rays::allowed(&device),
-        "BLOCKED: this GPU has no ray class, so no light is picked from a tree"
+        "BLOCKED: this GPU has no hardware rays, so no light is picked from a tree"
     );
     let (picked, summed) = (frame(&device, "auto"), frame(&device, "off"));
     let brightest = summed.iter().step_by(4).max().copied().unwrap_or(0);

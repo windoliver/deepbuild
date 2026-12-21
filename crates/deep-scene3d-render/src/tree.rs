@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::{LightKind, MOST_FILL};
@@ -57,8 +58,10 @@ fn split(e: &[Entry], items: &mut [u32], unstable: bool, nodes: &mut Vec<Node>) 
     } else {
         let mid = items.len() / 2;
         if unstable {
-            items.select_nth_unstable_by(mid, |a, b| {
-                e[*a as usize].power.total_cmp(&e[*b as usize].power)
+            items.sort_by_cached_key(|i| {
+                let mut tie = DefaultHasher::new();
+                (power.to_bits(), *i).hash(&mut tie);
+                (e[*i as usize].power.to_bits(), tie.finish())
             });
         } else {
             let axis = (0..3)
