@@ -286,9 +286,9 @@ fn path_vertices(d: &str) -> f64 {
     (numbers / 2) as f64
 }
 
-/// What an item of its kind builds: a path its points, a solid its mesh, a text its glyphs, a
-/// mark set its rows; anything else a quad.
-pub fn counts(item: &Value) -> Counts {
+/// What an item of its kind builds: a path its points, a mark its module's count, a text its
+/// glyphs, a mark set its rows; anything else a quad.
+pub fn counts(sealed: &Sealed, item: &Value) -> Counts {
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let p = &item["params"];
     let family = kind.split('@').next().unwrap_or("");
@@ -297,16 +297,25 @@ pub fn counts(item: &Value) -> Counts {
             .get("d")
             .and_then(Value::as_str)
             .map_or(4.0, path_vertices),
-        "mark.box" => 24.0,
-        "mark.cylinder" | "mark.sphere" => 256.0,
         "marks" => p.get("n").and_then(Value::as_f64).unwrap_or(1.0) * 4.0,
-        _ => 4.0,
+        _ => sealed
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.mark_vertices)
+            .find(|(k, _)| k == family)
+            .map_or(4.0, |(_, v)| *v),
     };
-    let glyphs = ["text", "label", "body"]
+    Counts {
+        vertices,
+        glyphs: glyphs(item),
+    }
+}
+
+pub fn glyphs(item: &Value) -> f64 {
+    ["text", "label", "body"]
         .iter()
-        .find_map(|k| p.get(*k).and_then(Value::as_str))
-        .map_or(0.0, |t| t.chars().count() as f64);
-    Counts { vertices, glyphs }
+        .find_map(|k| item["params"].get(*k).and_then(Value::as_str))
+        .map_or(0.0, |t| t.chars().count() as f64)
 }
 
 /// A document's cost per frame, and each item's share of it.
@@ -530,10 +539,15 @@ fn facts<'e>(
             .and_then(|k| k.split('@').next())
             .unwrap_or("");
         f.fulls.push(full);
-        let c = counts(item);
+        let c = counts(sealed, item);
         // #1801: a kind whose module counts what it builds, such as a builder's mesh, is drawn
         // with those vertices; its build is kept by content key, so its operators keep their terms.
-        let drawn = sealed.vertices_for(full).and_then(|v| v(doc, id, item));
+        let drawn = sealed
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.vertices)
+            .find(|(k, _)| k == full)
+            .and_then(|(_, v)| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
         f.counts.push(c);
         f.applies.extend(applies.iter().map(|a| a(id, item)));

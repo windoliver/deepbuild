@@ -7,6 +7,14 @@
       "approval": "#5367, whose scope charges integer multiply, divide and remainder and conversions between integers and floats more than one fuel unit (ADR 0096) and so contradicts this test's planted library, whose step fits the fuel cap only at one unit an integer instruction; the merge of the PR that adds this entry approves it",
       "retired": true,
       "redraft": "tests/acceptance/959-redraft-5409/ac1-ridge.test.ts"
+    },
+    {
+      "id": "tests/acceptance/959/ac4-budget.test.ts › AC4 #959.5f8a3deb 300 eyes rebuilt over 3 steps within the step ceiling on the app and on the web › AC4 #959.5f8a3deb a planted rebuild over 1 step fails logic.budget on the web, naming the step and the ceiling",
+      "note": "",
+      "reason": "retired by #5364: it judges a data view item at 30 Hz, which runs pipelined and is held to twice its ceiling, capped at the fuel budget; since #5364 (ADR 0107) the metering record is the Mac18,1 reading, 0.197 ns a fuel unit in the app and 0.199 on the web, and the units are re-derived against it less 4%, so the data view class's web ceiling is 7,537,688 at 30 and 60 Hz, twice it passes the 10,000,000 cap, and a pipelined step is held to the cap, which no step under its fuel budget can pass, and the test fails on that, not on the rebuild (its other test fails on main as well and is not retired here); the redrafts use 60 Hz; tests/acceptance/959-redraft-5364/ and tests/acceptance/959-redraft-5364b/, written blind from the issue and the design at efc5a2416d, are its tests, and each fails its planted twins at its asserted value. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (959-redraft-5364 in Spark runs r5364a/r5364b and 959-redraft-5364b in s5364a/s5364b, both on 2026-12-19, written blind at efc5a2416d); #5364's scope moves the published step ceilings and the suites that pin them (ADR 0107)",
+      "retired": true,
+      "redraft": "tests/acceptance/959-redraft-5364/"
     }
   ]
 }
