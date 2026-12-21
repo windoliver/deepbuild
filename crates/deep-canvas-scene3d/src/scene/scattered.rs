@@ -908,6 +908,14 @@ pub(super) fn asset_scene(
                     code: "ref_unresolved",
                     path: format!("items/{id}#{bone}"),
                 },
+                Some(("array_unresolved", at)) => Refused {
+                    code: "ref_unresolved",
+                    path: at.to_string(),
+                },
+                Some(("bad_column", at)) => Refused {
+                    code: "bad_column",
+                    path: at.to_string(),
+                },
                 _ if p == "skin/pose" => Refused {
                     code: "out_of_range",
                     path: format!("items/{id}/params/skin/pose"),
