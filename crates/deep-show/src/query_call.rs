@@ -82,5 +82,9 @@ pub(crate) fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
             query::What::FrameCost => Some(frame_cost::request(c)?),
             _ => None,
         },
+        input: match what {
+            query::What::Input => Some(query::input_read::asked(c)?),
+            _ => None,
+        },
     })
 }
