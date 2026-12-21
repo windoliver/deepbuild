@@ -41,6 +41,7 @@ mod envelope;
 mod faults;
 mod fed;
 mod film;
+mod finals;
 mod fix;
 mod fixtures;
 mod flat;
@@ -1183,6 +1184,8 @@ impl Planted {
                         .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
+                        .chain(finals::PLANTED)
+                        .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
                         .find(|p| *p == name)?,
                 )
             }

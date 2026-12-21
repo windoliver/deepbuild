@@ -595,6 +595,17 @@ impl Module3 {
                 ns_per_px: 0.5,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: crate::path::PASS.into(),
+                place: "geometry",
+                order: 0,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.0,
+                determinism: Determinism::SameMachine,
+            },
             // #465: the mirror's view and its picture, drawn only while a frame has a mirror.
             Pass {
                 name: MIRROR_PASS.into(),

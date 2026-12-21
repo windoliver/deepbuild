@@ -1,0 +1,39 @@
+#178 Oracle lane at the base a98f272d5d (tree 5d95d0cd90, the base plus the blind main suite), attempted once on the
+reference Mac (Mac17,10, macOS 27.2), node v26.14.0, Dec 19-20.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-oracle/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+(started 23:18, ended 00:19)
+
+$ DEEP_PRIVATE_RUNNER=<tmp>/oracle-178/private-runner PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/178-oracle --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+(no output: started 23:43, still waiting for its test grant at 00:19, when the hour AGENTS.md gives testing ran out
+counting from the build's start; stopped then by its own task id, not by name or port)
+
+Not run: neither the build nor the suite got a grant within the hour, so no file ran at the base and no test result is
+recorded here. This is INCONCLUSIVE, not a pass, and was not rerun. At the base no `deep-gpu run` call of the main
+suite's Assumed surfaces exists (no `export.frames: path_traced` final, no planted program of its table), so every test
+here is expected to fail at its first final: the ac1 tests at the enclosures' final, the ac8 and ac9 tests after
+reading their scenes, at the furnace's final.
+
+Runner check, through this suite's own helpers (`readScene` and `furnaceOf` from helpers.ts, called by a node probe
+outside the throttle: it reads scenes and draws nothing), with DEEP_PRIVATE_RUNNER at a scene-read runner kept outside
+the repo under <tmp>, Dec 19 23:50:
+
+- the three scenes were not cached; each was fetched by `gh api` as its pinned blob into
+  ~/.deepbuild/fetched/oracle-178/<sha256>.blend and matched its SHA-256 pin (147,787, 162,220 and 157,064 bytes).
+- the upstream renderer's command-line build started (5.3.0, hash 02f0899d78e3, built 2026-11-10 01:31:21) and read
+  each scene, printing:
+  the upstream renderer 5.3.0 read glossy_furnace: 128 × 128 at 100%, a PERSP camera of 60 mm on 36 mm, world {"node":"ShaderNodeBackground","inputs":{"Color":[0.800000011920929,0.800000011920929,0.800000011920929,1],"Strength":1,"Weight":0},"linked":[]}, 9 meshes: …
+  the upstream renderer 5.3.0 read metallic_furnace: 128 × 128 at 100%, a PERSP camera of 60 mm on 36 mm, world {…the same…}, 9 meshes: …
+  the upstream renderer 5.3.0 read glass_furnace: 128 × 128 at 100%, a PERSP camera of 90 mm on 36 mm, world {…the same…}, 9 meshes: …
+- furnaceOf translated them to 128 × 128 documents at background 0.8:
+  glossy_furnace and metallic_furnace: camera at (0, 0, 12) looking down −Z, fov 33.398°; metal_r0, r100, r125, r250,
+  r300, r400, r500, r750 and r950 on the 3 × 3 grid x, y ∈ {−2.5, 0, 2.5}.
+  glass_furnace: camera at (0, 0, 20), fov 22.620°; nine glass spheres, of which the near-clear column kept is
+  glass_r100_ior1100 at (−2.5, 2.5, 0), glass_r100_ior1500 at (−2.5, 0, 0) and glass_r100_ior2500 at (−2.5, −2.5, 0).
