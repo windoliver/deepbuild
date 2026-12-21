@@ -10,7 +10,7 @@ Status: accepted (#5607). The design states the rule under Determinism class and
 - **The triangle's index, the sample's index and the sample mask don't stop it**: each left the same 24,781 pairs. Vertices that aren't shared do, at up to six times the vertices.
 - **A device without barycentric coordinates draws as before**: the web player, and an adapter that lacks `SHADER_BARYCENTRICS`. The input is added to the shader's text because a shader that names it doesn't compile there. It stands as an argument of its own: naga 30.0.1 drops it from a struct when it writes Metal.
 - **The input's use holds wherever a pixel is shaded.** A multisampled pass shades a pixel at its center, which can lie outside a thin triangle that covers only some of its samples, and there a coordinate runs past 1. A first check, below 2, took such a pixel for a back face, and a one-sided part dropped it: 1,256 pixels of #526's walk, along the person's outline and the floor's triangle edges. No triangle the rasterizer draws reaches the check's 1e30, and the walk draws its approved bytes.
-- **A test can't wait for the odd draw, so it draws the jar both ways**: a jar must give the same bytes whether or not its triangles share vertices (`tests/glass_jars_unshared_5607.rs`).
+- **A test can't wait for the odd draw, so it draws the jar both ways**: a jar must give the same bytes whether or not its triangles share vertices (`crates/deep-scene3d-render/tests/glass_jars_unshared_5607.rs`).
 
 ## World text reads its glyph from the glyph's own corner
 

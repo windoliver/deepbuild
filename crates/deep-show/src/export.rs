@@ -43,6 +43,7 @@ pub(crate) mod ship;
 mod sources;
 mod subset;
 mod web;
+mod web_gpu;
 mod web_sound;
 mod wide;
 mod work;

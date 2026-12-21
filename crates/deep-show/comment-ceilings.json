@@ -44,7 +44,7 @@
   "crates/deep-show/src/export/test_guards.rs": 14,
   "crates/deep-show/src/export/test_tools.rs": 24,
   "crates/deep-show/src/export/tools.rs": 42,
-  "crates/deep-show/src/export/web.rs": 149,
+  "crates/deep-show/src/export/web.rs": 139,
   "crates/deep-show/src/export/work.rs": 35,
   "crates/deep-show/src/extended.rs": 28,
   "crates/deep-show/src/familiar.rs": 18,
