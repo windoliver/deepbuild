@@ -1,0 +1,27 @@
+#5997: why both tests of the redraft fail at the base ee0024e7c9 (main). Neither has run under vitest, so this is not
+an observed test failure.
+
+The run: `node scripts/throttle.mjs test --wait 15 -- ...` around record.test.ts ended "INCONCLUSIVE no grant: no test
+grant came within 15 min". It was not run bare. Nor has the test file been run against a right record.
+
+At the base there is no docs/spikes/5997, and both tests read the record first:
+
+- AC1 #5997.0ae52558: "docs/spikes/5997/record.json is in the checkout". Its twins aren't reached.
+- AC5 #5997.a1cf5231: the same. Its twin isn't reached.
+
+That message was seen by calling the suite's own readRecord in plain Node at the base: an AssertionError.
+
+The base ships no game3d, so the "isn't shipped" half of AC1 is true there already. What fails the base is the missing
+measurement.
+
+Checked without vitest:
+
+- The type check, `node node_modules/typescript/bin/tsc -p tests/acceptance/5997/tsconfig.json`: exit 0.
+- The judges, called from a scratch script (not committed) in plain Node on made-up records and on the base's own
+  sets.json, scripts/player-wasm.mjs and web.rs; 15 of 15 as expected. Passing: a right record, the base's surfaces, and
+  a game3d one byte over 75% of full. Failing, each with the message its case names: a game3d at exactly 75%; a full
+  recorded too small, against sets.json's; a gate that says it passes; a gate whose size isn't its set's; a missing size;
+  a game3d that holds net; a build script that names game3d; a left_out without net; a sum 2% off; a module in the record
+  the set doesn't hold.
+- The three twins, copied from the test file into a scratch script over a made-up right record: each fails, naming what
+  its test asks for.

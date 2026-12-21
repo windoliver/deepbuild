@@ -1992,7 +1992,7 @@ fn map_of(
             ),
             None => return refuse("bad_doc", format!("{at}/control")),
         },
-        _ => return refuse("out_of_range", mpath),
+        _ => (Vec::new(), Some(remap::pending_of(name, f, &mpath)?)),
     })
 }
 

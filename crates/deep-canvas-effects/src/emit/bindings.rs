@@ -51,6 +51,7 @@ pub(super) fn bindings(c: &Checked, options: Options, m: &mut String) {
     for (n, i) in &c.op.inputs {
         if !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
             && !matches!(i.from, From::Time | From::Seed)
+            && !i.bind_read()
         {
             let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
         }

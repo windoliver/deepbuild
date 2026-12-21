@@ -1,0 +1,53 @@
+#286 part "preskin" (AC2, AC5, AC6, AC8): one run at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951 plus these tests, on macOS (Apple silicon, Metal), started 15:44 PST, Dec 20 2026, under a test grant. The coordinating session ran it; its log holds neither the command nor the machine's load. (This job's own attempt, 12:27 to 13:28 the same day, got no test grant and ran nothing.)
+Result: AC2, AC5 and AC6 ran: 6 of 6 tests fail, none passes, none BLOCKED or INCONCLUSIVE. AC8 did not run at the base: ac8-budgets.test.ts is not in the log, so its failure there is unproven.
+
+Did each fail for the reason its criterion names?
+- AC2, the count: yes. The frame is drawn and carries no counts.vertex_steps, the count of vertex steps the criterion reads. The log doesn't show how many passes draw the walker.
+- AC5, the bounds: not for the bounds. All 2,000 vertices are drawn off their pushed places at each of the 100 times, vertex 0, the one each line names, by the whole 0.04 m push, so the test fails on its check that the push happened. No line reports a vertex outside the bounds: with no push drawn, that clause held and proves nothing here.
+- AC6, the invalid normals: yes for the notice, which neither operator raises at any of the 4 times. It also fails because the written vertex_normal isn't taken: vertices keep their own normals where turned ones are wanted. No line reports a change in the shape the CPU evaluation reads; with no sign of the operators' steps, that clause held and proves nothing here. The test lists only the first 4 wrong normals per item and time, so the log says nothing of vertices 101 and 257 themselves.
+- AC2's, AC5's and AC6's planted twins: no. The base has no such plant and refuses each name with bad_input, exit 2, before drawing. That is what a missing plant should give, but it doesn't show that any check catches its twin.
+
+Correction: this file first predicted, from crates/deep-canvas-effects/src/graph.rs, that the base would refuse every document with an input `from: {bind: ...}`. That was wrong. The base drew the AC2, AC5 and AC6 documents with no sign of the operators' vertex steps; the log doesn't say why. AC8's first step reads the same counts.vertex_steps, so it should stop there as AC2 does, not on a refusal; that is an expectation, not a run.
+
+The log, shortened (home folders as ~; the diffs, code frames and repeated lines left out):
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-a1e5f6b9aeddedbbd/tests/acceptance/286/preskin
+
+ ❯ ac6-normal-invalid.test.ts (2 tests | 2 failed) 3469ms
+ ❯ ac5-bounds.test.ts (2 tests | 2 failed) 8604ms
+ ❯ ac2-once-per-time.test.ts (2 tests | 2 failed) 6661ms
+
+ FAIL  AC2 #286.3afa0968 a walking 10,000-vertex character whose operator runs in bind space ... (ac2-once-per-time.test.ts:30)
+AssertionError: one frame of the walker: counts.vertex_steps is an array, got undefined: expected false to be true
+
+ FAIL  AC2 #286.3afa0968 the planted program that runs the vertex steps in each pass's vertex stage, vertex_steps_per_pass ... (ac2-once-per-time.test.ts:35)
+AssertionError: deep-gpu run --planted vertex_steps_per_pass exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; stderr: : expected 2 to be +0
+
+ FAIL  AC5 #286.ed06e857 with offset_max 0.04 m and an operator pushing every vertex 0.04 m along its bind normal ... (ac5-bounds.test.ts:67)
+AssertionError: the pushed walker over 100 sampled times:
+  frame 0 (t = 0.00 s): walker vertex 0 drawn at (0.00000, 1.02000, -0.12000), 4.00e-2 m from the f64 pushed-then-skinned reference (0.00000, 1.02000, -0.16000); 2000 vertices are off
+  ... one such line for each of frames 1 to 99, each with 2000 vertices off: expected [ …(100) ] to deeply equal []
+
+ FAIL  AC5 #286.ed06e857 the planted bound that leaves the bone boxes ungrown, bone_boxes_ungrown ... (ac5-bounds.test.ts:73)
+AssertionError: deep-gpu run --planted bone_boxes_ungrown exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; stderr: : expected 2 to be +0
+
+ FAIL  AC6 #286.5706b22b on two walking characters whose operators turn every normal around ... (ac6-normal-invalid.test.ts:86)
+AssertionError: the turned normals, their notices and the unmoved shape:
+  frame 0: walker normals: vertex 0 is (0.00000, 0.00000, -1.00000), (0.00000, 0.00000, 1.00000) wanted (its own normal turned around)
+  ... 32 such lines: vertices 0 to 3 of walker and walker_nan at frames 0 to 3
+  frame 0: zero_normal raises 0 operator.normal_invalid notices, one naming walker and vertex 101 wanted: []
+  frame 0: nan_normal raises 0 operator.normal_invalid notices, one naming walker_nan and vertex 257 wanted: []
+  ... 8 such lines: both operators at frames 0 to 3: expected [ …(40) ] to deeply equal []
+
+ FAIL  AC6 #286.5706b22b the planted program that writes the zero normal, normal_invalid_written ... (ac6-normal-invalid.test.ts:91)
+AssertionError: deep-gpu run --planted normal_invalid_written exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; stderr: : expected 2 to be +0
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Start at  15:44:53
+   Duration  19.79s (tests 97%, transform 2%, import 1%)
+
+Checked by this job when the tests were written, outside vitest:
+- The typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/286/preskin/tsconfig.json, no errors.
+- A probe of the fixtures in node: 526's walker at 2,000 vertices, each vertex pushed 0.04 m along its bind normal and skinned in f64 by 526/evaluation/rig.ts, puts 217 to 292 vertices outside the ungrown bone boxes at each of AC5's 100 times, and none past the boxes grown by 0.04 m (the largest overshoot -1.5e-9 m). At 400 vertices, AC6's picked vertices 101 and 257 are the only vertices within 1e-4 m of their bind positions (the nearest others 0.069 m and 0.010 m away), each weighted to one bone. The walker builds 10,000 and 30,000 vertices when asked for them (AC2, AC8), and AC8's operator holds 38 chained steps, `moved` and `offset`: 40.
+- node scripts/alone-lint.mjs: PASS alone. node scripts/repo-rules.mjs: PASS secrets.

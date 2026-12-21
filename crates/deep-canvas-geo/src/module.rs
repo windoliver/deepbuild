@@ -8,6 +8,9 @@ use crate::registry::{described, entries, registry, PROJECTION, SINCE};
 pub const NAME: &str = "geo";
 pub const NO_PROJECTION: &str = "geo.no_projection";
 pub const BAD_SHAPES: &str = "geo.bad_shapes";
+pub const BAD_GRID: &str = "geo.bad_grid";
+pub const GRID_CRS: &str = "geo.grid_crs";
+pub const HEIGHT_SCALE: &str = "geo.height_scale";
 
 fn manifest() -> Manifest {
     let first = Semver {
@@ -64,7 +67,7 @@ fn projection() -> Entry {
                 param(
                     "placement",
                     ParamType::Json(
-                        "plane | {sphere: {radius}} | {plate: {plate, scale, exaggerate}}",
+                        "plane | {sphere: {radius}} | {plate: {plate, scale, exaggerate | {factor, disclose}}}",
                     ),
                     "",
                     json!("plane"),
@@ -140,6 +143,24 @@ fn register(r: &mut Registrar) {
         BAD_SHAPES,
         "A regions set's shapes asset isn't a whole geo.shapes@1 file.",
         "Import the shapes again, or write the file's sections as geo.shapes@1 lays them out, every ring closing on itself.",
+        false,
+    );
+    r.code(
+        BAD_GRID,
+        "A grid set's asset isn't a whole geo.grid@1 file.",
+        "Import the GeoTIFF again with role data, which writes the file geo.grid@1 lays out.",
+        false,
+    );
+    r.code(
+        GRID_CRS,
+        "A grid set's cells don't lie straight on its map: the grid is in another projection.",
+        "Reproject it at import onto this map's projection item with params.grid, or draw it on an equirectangular map when it is in longitude and latitude.",
+        false,
+    );
+    r.code(
+        HEIGHT_SCALE,
+        "A spike set's height scale isn't linear from zero, so heights don't read as amounts.",
+        "Give its height a linear scale whose domain and range both start at 0.",
         false,
     );
     r.fixture(

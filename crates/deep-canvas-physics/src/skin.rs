@@ -224,8 +224,7 @@ fn rows(array: &Value, k: i64) -> Option<&Vec<Value>> {
 /// `array`'s positions as a frame at `t` (flicks) shows them: step k's where t is on it or the
 /// array holds, else lerped toward step k + 1's, each an f32.
 fn at(array: &Value, t: i64) -> Option<Vec<Value>> {
-    let every = array["every"].as_i64().unwrap_or(1).max(1);
-    let (k, rem) = (t.div_euclid(every), t.rem_euclid(every));
+    let (every, k, rem) = crate::written::placed(array, t);
     let a = rows(array, k)?;
     let b = rows(array, k + 1).filter(|_| rem != 0 && array["hold"] != json!(true));
     let alpha = rem as f64 / every as f64;

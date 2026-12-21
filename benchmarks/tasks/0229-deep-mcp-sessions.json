@@ -1,0 +1,22 @@
+{
+  "id": "deep-mcp-sessions",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/2677/sessions.test.ts",
+    "#2677.e639eba5"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "idle_mcp_mb": 16.5,
+    "over_empty_node_mb": 4,
+    "idle_mcp_peak_mb": 19,
+    "per_session_mb": 20
+  },
+  "targetsOnly": true,
+  "initialReason": "Issue #2677 first measurement: the merge base has no task for this criterion. benchmarks/canvas-world.mjs runs the blind acceptance test (tests/acceptance/2677/) and prints its verdict as one JSON line; a test the machine cannot judge (off mains power, Low Power Mode, a non-reference Mac, a hot machine) reads INCONCLUSIVE with its readings. Judged only by its targets, so no timed rounds. An idle deep mcp beside a Node process that loads nothing, at the median of five runs, and the summed footprint of each session's own processes with 30 sessions attached.",
+  "criteria": [
+    "#2677.e639eba5"
+  ]
+}

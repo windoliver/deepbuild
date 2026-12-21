@@ -285,6 +285,60 @@ fn a_3d_layers_2d_items_draw_at_the_views_t() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn sliding(dir: &std::path::Path, more: Value) -> super::SceneView {
+    let mut doc = json!({"transport": {"span": "1s"},
+        "clips": {"slide": {"slots": {"target": {"type": "mark.box@1", "required": true}}, "span": "1s",
+            "channels": {"x": {"target": "slot:target/at/pos/0", "type": "f32",
+                "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "1s", "value": 2, "interp": "linear"}}}}}},
+        "placements": {"p": {"clip": "slide", "slots": {"target": "card"}, "start": "0s"}}});
+    for (field, value) in more.as_object().into_iter().flatten() {
+        doc[field] = value.clone();
+    }
+    lesson(dir, doc)
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn pixels(view: &super::SceneView, frame: u64, t: i64) -> Vec<u8> {
+    ask(view, t);
+    let bytes = view.read(frame).map(|(bytes, _)| bytes);
+    bytes.unwrap_or_else(|| panic!("no frame at {t}: {:?}", view.reason()))
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn past_the_transports_end_the_view_holds_its_last_flicks_frame_and_is_due_no_more() {
+    const S: i64 = 705_600_000;
+    let jumps = json!({"markers": {
+        "skip": {"kind": "section", "name": "Skip", "t": "0.25s", "goto": "on"},
+        "on": {"kind": "section", "name": "On", "t": "0.5s"}}});
+    for (case, more, end) in [("plays", json!({}), S), ("jumps", jumps, 3 * S / 4)] {
+        let dir = std::env::temp_dir().join(format!("deep-app-6136-{case}-{}", std::process::id()));
+        let view = sliding(&dir, more);
+        let start = pixels(&view, 1, 0);
+        let last = pixels(&view, 2, end - 1);
+        assert!(start != last, "{case}: the card doesn't move");
+        let past = pixels(&view, 3, end + S / 100);
+        assert!(past == last, "{case}: the card leaves its last place");
+        let told = super::lock(&view.told).clone();
+        assert_eq!((told.t, told.valid_until), (Some(end - 1), None), "{case}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_looping_piece_plays_on_past_its_span() {
+    const S: i64 = 705_600_000;
+    let dir = std::env::temp_dir().join(format!("deep-app-6136-loops-{}", std::process::id()));
+    let view = sliding(&dir, json!({"transport": {"span": "1s", "loop": "wrap"}}));
+    let first = pixels(&view, 1, S / 2);
+    let fourth = pixels(&view, 2, 3 * S + S / 2);
+    assert!(first == fourth, "the fourth pass draws another frame");
+    assert!(super::lock(&view.told).valid_until.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_2d_items_picture_is_drawn_again_only_when_what_it_shows_changes() {
     let mut items = json!({"cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",

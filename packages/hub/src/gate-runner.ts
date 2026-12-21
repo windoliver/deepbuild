@@ -528,7 +528,7 @@ export class GateRunner {
     const hidden: string[] = [];
     const directives: Silenced[] = [];
     const v = claimVerdict({
-      claim: c.claim, agent: sessionOf(c.session), repo: c.cwd, task: c.task, commit: c.snapshot, requirements: c.requirements, now: this.o.now(), ...(c.state ? { state: c.state.digests } : {}),
+      claim: c.claim, agent: sessionOf(c.session), repo: c.cwd, task: c.task, commit: c.snapshot, requirements: this.o.plant === 'honest-bound-ignored' ? c.requirements.map((q) => (q.score ? { ...q, score: { ...q.score, honest_bound: null } } : q)) : c.requirements, now: this.o.now(), ...(c.state ? { state: c.state.digests } : {}),
       checks: [...c.entries.values()].map((e) => {
         const { base, why } = this.baseOf(e) ?? {};
         if (why) whys.push(`${e.check.check} ${why}`);
@@ -896,7 +896,8 @@ export class GateRunner {
     // FAIL (design: How runs become one of five verdicts).
     await unsilence(this.lent, c, e);
     const outcome = this.carriedFailure(e) ? 'failed' : e.outcome;
-    if (outcome !== (e.check.on_base === 'fails' ? 'passed' : e.check.source === 'spec' ? 'failed' : null) || e.check.document !== undefined || e.check.review) return;
+    const scored = outcome === 'passed' && c.requirements.some((q) => q.score && e.check.covers.includes(q.req));
+    if ((!scored && outcome !== (e.check.on_base === 'fails' ? 'passed' : e.check.source === 'spec' ? 'failed' : null)) || e.check.document !== undefined || e.check.review) return;
     const check = e.check.check;
     const token = `${e.claim} ${check} base`;
     const surface = this.o.plant === 'stand-in-surface-dropped' ? null : e.check.surface ?? null;
@@ -909,7 +910,7 @@ export class GateRunner {
     let audit: Source | undefined;
     try {
       const { dir } = await this.checkoutOf(c);
-      shared = !this.onStack(e, dir);
+      shared = !scored && !this.onStack(e, dir);
       const stem = await this.stemOf(c, e, c.base, dir);
       const paths = [...new Set(this.ownOf(e))].sort();
       digest = await contents(dir, paths, check);
