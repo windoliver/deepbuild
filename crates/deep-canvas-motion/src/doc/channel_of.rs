@@ -690,6 +690,8 @@ pub fn read_with(
     f32_beats: bool,
     arc: quat::Arc,
 ) -> Result<Motion, Refused> {
+    let expanded = crate::blend2::expanded(doc)?;
+    let doc = expanded.as_ref().unwrap_or(doc);
     let transport_map = match doc.get("transport") {
         None | Some(Value::Null) => None,
         Some(Value::Object(t)) => Some(t),
@@ -869,6 +871,10 @@ pub fn read_with(
         if reads_bones(d) {
             continue;
         }
+        if let Some(driven) = crate::blend2::driven_of(id, d)? {
+            crate::blend2::drive(&mut placements, id, driven)?;
+            continue;
+        }
         drivers.push(driver_of(id, d)?);
     }
     let remaps = remaps_of(doc, &transport, &ctx, &mut placements, &clips)?;
@@ -917,6 +923,7 @@ pub fn read_with(
         constraints,
         control_defaults,
         clips,
+        arrays: crate::blend2::arrays_read(doc, &placements),
         placements,
         markers,
         firsts,
