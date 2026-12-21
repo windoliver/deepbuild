@@ -20,7 +20,7 @@
 // settled.json there: the acceptance suites of closed issues that were clean in its last 10 runs, which affected.mjs
 // leaves to this job (#3064).
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +33,7 @@ const REPEATS = 3;
 const LANES = ['unit', 'lint'];
 const ATTEMPT_HOURS = 4;
 const SETTLED_RUNS = 10;
+const TARGET_GB = 100;
 
 const git = (cwd, ...args) => {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 });
@@ -91,6 +92,29 @@ function checkout(sha) {
   git(tree, 'clean', '-fdq');
   prepare();
   return tree;
+}
+
+const bytesUnder = (dir) => readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {
+  const path = join(dir, entry.name);
+  return sum + (entry.isDirectory() ? bytesUnder(path) : lstatSync(path, { throwIfNoEntry: false })?.size ?? 0);
+}, 0);
+
+function clearLargeTarget() {
+  if (!existsSync(join(tree, 'target'))) return;
+  const target = realpathSync(join(tree, 'target')), size = bytesUnder(target);
+  if (size <= TARGET_GB * 1e9) return;
+  const listed = spawnSync('lsof', ['-n', '-P', '-F', 'n'], { encoding: 'utf8', maxBuffer: 2 ** 28 });
+  if (!listed.stdout) return say(`NOTE main-watch: target/ holds ${Math.round(size / 1e9)} GB and stays: lsof lists no open file, so none can be told in use`);
+  const open = new Set(listed.stdout.split('\n').filter((line) => line.startsWith(`n${target}/`)).map((line) => line.slice(1)));
+  const clear = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (![...open].some((file) => file === path || file.startsWith(`${path}/`))) rmSync(path, { recursive: true, force: true });
+      else if (entry.isDirectory()) clear(path);
+    }
+  };
+  clear(target);
+  say(`CLEARED main-watch: target/ held ${Math.round(size / 1e9)} GB, over its ${TARGET_GB} GB; ${open.size} files in use stay`);
 }
 
 /** A Node workspace's dependencies and builds, which its tests import, through the throttle and the lease as the lanes. */
@@ -157,7 +181,7 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
   try {
     const out = join(scratch, 'result.json');
     const mark = excuse ? idleMark() : null;
-    spawnSync(process.execPath, ['--input-type=module', '-e', RUNNER, cwd, JSON.stringify(lanes), out], { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+    spawnSync(process.execPath, ['--input-type=module', '-e', RUNNER, cwd, JSON.stringify(lanes), out], { cwd, env: { ...process.env, CARGO_INCREMENTAL: '0' }, stdio: ['ignore', 'inherit', 'inherit'] });
     const idle = mark && idleSince(mark);
     const result = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : { lanes: [] };
     const known = (() => {
@@ -468,6 +492,7 @@ function run() {
     if (landings < LANDINGS && hours < HOURS) return say(`main-watch: not due: ${landings} of ${LANDINGS} landings since ${short(state.last.head)}, ${hours.toFixed(1)} of ${HOURS} hours`);
   }
   say(`RUN main-watch: the ${LANES.join(' and ')} lanes on main at ${short(head)}`);
+  clearLargeTarget();
   const { failing, listed, unproven, stale, excused, tests } = runAt(head, undefined, true);
   state.last = { head, at: Date.now() };
   writeSettled(state, head, tests);
