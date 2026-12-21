@@ -466,8 +466,7 @@ mod tests {
         (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt()
     }
 
-    #[test]
-    fn an_8_bit_slot_moves_the_relief_cut_band_to_the_nearest_allowed_code() {
+    fn guarded_on_an_8_bit_slot(pixel: [u8; 3]) -> ([f64; 3], f64, f64) {
         let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
         let device = gpu.device();
         let colors: Vec<[f64; 3]> = RELIEF_CUT.iter().map(|c| code(*c)).collect();
@@ -476,8 +475,7 @@ mod tests {
             min_distance: 0.1,
             mode: Mode::Line,
         };
-        let band = [0x64, 0x44, 0x26];
-        let input: Vec<u8> = band
+        let input: Vec<u8> = pixel
             .iter()
             .map(|v| f32::from(*v) / 255.0)
             .chain([1.0])
@@ -494,7 +492,12 @@ mod tests {
             .iter()
             .map(|c| apart(lab, *c))
             .fold(f64::MAX, f64::min);
-        let moved_by = apart(lab, code(band));
+        (landed, nearest, apart(lab, code(pixel)))
+    }
+
+    #[test]
+    fn an_8_bit_slot_moves_the_relief_cut_band_to_the_nearest_allowed_code() {
+        let (landed, nearest, moved_by) = guarded_on_an_8_bit_slot([0x64, 0x44, 0x26]);
         assert!(
             nearest >= 0.1,
             "{landed:?} is {nearest} from a status color"
@@ -502,6 +505,19 @@ mod tests {
         assert!(
             moved_by <= 0.0398 + 0.01,
             "{landed:?} moved {moved_by}, past the nearest allowed code #504230 at 0.0398 + 0.01"
+        );
+    }
+
+    #[test]
+    fn a_crowded_pixel_at_the_gamut_edge_moves_no_farther_than_the_line_takes_it() {
+        let (landed, nearest, moved_by) = guarded_on_an_8_bit_slot([178, 69, 8]);
+        assert!(
+            nearest >= 0.1,
+            "{landed:?} is {nearest} from a status color"
+        );
+        assert!(
+            moved_by <= 0.0934 + 0.003,
+            "{landed:?} moved {moved_by}, past the line's allowed #e14800 at 0.0934"
         );
     }
 }
