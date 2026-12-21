@@ -245,11 +245,15 @@ mod input_bytes;
 pub use input_bytes::*;
 mod options;
 pub use options::Options;
+mod bind_read;
 mod bindings;
 mod fbm;
 mod mat_outputs;
 mod procedural;
+pub use bind_read::{bind_index, BIND_STUBS};
 use bindings::bindings;
+mod unify;
+use unify::crate_unify;
 pub mod vertex;
 use mat_outputs::mat_output_ty;
 pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
@@ -1164,18 +1168,6 @@ impl W<'_> {
     }
 }
 
-fn crate_unify(a: &Ty, b: &Ty) -> Ty {
-    match (a, b) {
-        (Ty::Int, Ty::Int) => Ty::I32,
-        (Ty::Int, t) | (t, Ty::Int) => t.clone(),
-        (Ty::V(sa, na), Ty::V(sb, nb)) => {
-            let sc = if sa == sb { *sa } else { Sc::F32 };
-            Ty::V(sc, (*na).max(*nb))
-        }
-        (t, _) => t.clone(),
-    }
-}
-
 /// The storage outputs an atomic statement adds into, anywhere in the steps: WGSL holds them as
 /// atomics, so every write to them is an atomic store.
 fn atomic_bufs(
@@ -1248,24 +1240,6 @@ fn prologue(w: &mut W<'_>) {
         w.step(&id, s);
     }
 }
-
-pub fn bind_index(c: &Checked, name: &str) -> usize {
-    let bone = matches!(c.op.inputs[name].from, From::Bone { .. });
-    c.op.inputs
-        .iter()
-        .filter(|(_, i)| i.bind_read() && matches!(i.from, From::Bone { .. }) == bone)
-        .filter(|(_, i)| !matches!(i.from, From::Bind(_)))
-        .position(|(n, _)| n == name)
-        .unwrap_or(0)
-}
-
-pub const BIND_STUBS: &str = "fn op_bone(k: u32) -> mat4x4<f32> {
-    return mat4x4<f32>(vec4<f32>(1.0, 0.0, 0.0, 0.0), vec4<f32>(0.0, 1.0, 0.0, 0.0), vec4<f32>(0.0, 0.0, 1.0, 0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
-}
-fn op_attribute(k: u32) -> vec4<f32> {
-    return vec4<f32>(0.0);
-}
-";
 
 fn writer(c: &Checked, options: Options) -> W<'_> {
     W {
