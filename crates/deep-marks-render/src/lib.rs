@@ -1427,6 +1427,9 @@ pub fn main() {
     // #160: the tessellations this process built, by their key, so `path` reports what a later
     // frame reused.
     let mut built = std::collections::BTreeSet::new();
+    let grid_plant = std::env::var("DEEP_1371_PLANT")
+        .ok()
+        .filter(|p| deep_canvas_marks::data::geo::Wrong::named(p).is_some());
     #[cfg(target_os = "macos")]
     let mut renderer = macos::Renderer::new();
     for buf in io::stdin().lock().split(b'\n') {
@@ -1434,6 +1437,10 @@ pub fn main() {
         let line = std::str::from_utf8(&buf).map(|l| l.trim_end_matches(['\n', '\r']));
         let request = match line.map(serde_json::from_str::<Value>) {
             Ok(Ok(Value::Object(mut input))) => match inline_sidecars(&mut input, &command) {
+                Ok(()) if !input.contains_key("planted") && grid_plant.is_some() => {
+                    input.insert("planted".into(), json!(grid_plant));
+                    parse(&command, formulas::plant_always_snap(&mut input))
+                }
                 Ok(()) => parse(&command, formulas::plant_always_snap(&mut input)),
                 Err(refusal) => Some(Answer::Now(refusal)),
             },

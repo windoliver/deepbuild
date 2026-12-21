@@ -1,6 +1,43 @@
-use crate::session3;
+use deep_canvas_scene3d::hit::{hits, Hit};
+use deep_canvas_scene3d::scene::Scene;
 
-pub(super) fn pick(
+use crate::session3::{self, Drawn};
+use crate::{App, Planted};
+
+pub(super) type Click = ([f64; 2], Option<String>, Vec<Hit>);
+
+pub(super) fn clicked(
+    app: &App,
+    scene: &Scene,
+    drawn: &Drawn,
+    clicks: &[[f64; 2]],
+    size: [u32; 2],
+    margin: i64,
+) -> Vec<Click> {
+    let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
+    let depth = drawn.depth.as_ref();
+    clicks
+        .iter()
+        .map(|at| {
+            let p = ids.and_then(|ids| pick(scene, ids, depth, &drawn.picks, size, *at, margin));
+            let mut hit = p
+                .as_deref()
+                .map_or_else(Vec::new, |p| hits(scene, *at, &[p]));
+            if app.planted == Some(Planted::HitFromDepth) {
+                depth_hits(
+                    &mut hit,
+                    &scene.camera,
+                    drawn.view_depth.as_deref(),
+                    size,
+                    *at,
+                );
+            }
+            (*at, p, hit)
+        })
+        .collect()
+}
+
+fn pick(
     scene: &deep_canvas_scene3d::scene::Scene,
     ids: &[u8],
     depth: Option<&(Vec<u8>, bool)>,
@@ -58,7 +95,7 @@ pub(super) fn pick(
         .map(|(id, _)| id.clone())
 }
 
-pub(super) fn depth_hits(
+fn depth_hits(
     hits: &mut [deep_canvas_scene3d::hit::Hit],
     cam: &deep_canvas_scene3d::scene::Camera,
     depth: Option<&[u8]>,

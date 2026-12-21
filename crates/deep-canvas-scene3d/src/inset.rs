@@ -29,6 +29,7 @@ pub use schema::schema;
 pub const KIND: &str = "inset@1";
 /// At most this many projected insets in one view; the check refuses more, naming them.
 pub const MAX_PROJECTED: usize = 8;
+pub const LIT_DRAPE: &str = "lit_drape";
 /// A projected inset's texels along its longer side when it gives no `px_per_unit`.
 const DEFAULT_TEXELS: f64 = 1024.0;
 /// How far a window stands proud of its face, m, so it never fights the face for depth.
@@ -913,7 +914,7 @@ fn projected(
         return refused("out_of_range", format!("{path}/fade"));
     }
     let unlit = match project.get("shading").and_then(Value::as_str) {
-        None | Some("auto") => data,
+        None | Some("auto") => data && ctx.planted != Some(LIT_DRAPE),
         Some("unlit") => true,
         Some("lit") => false,
         Some(_) => return refused("out_of_range", format!("{path}/shading")),
