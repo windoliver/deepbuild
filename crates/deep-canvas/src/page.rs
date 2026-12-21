@@ -48,7 +48,7 @@ pub fn size_mm(page: &Value) -> Option<[f64; 2]> {
     .filter(|s| s.iter().all(|x| *x > 0.0))?;
     match page.get("landscape") {
         None | Some(Value::Bool(false)) => Some(size),
-        Some(Value::Bool(true)) => Some([size[1], size[0]]),
+        Some(Value::Bool(true)) => Some([size[0].max(size[1]), size[0].min(size[1])]),
         Some(_) => None,
     }
 }
@@ -76,7 +76,7 @@ pub fn scale_at(items: &Map<String, Value>, id: &str) -> Option<f64> {
     None
 }
 
-pub(crate) fn lower(items: &mut Map<String, Value>) {
+pub fn lower(items: &mut Map<String, Value>) {
     if !items.values().any(is_page) {
         return;
     }
@@ -151,13 +151,17 @@ mod tests {
     }
 
     #[test]
-    fn a_page_size_is_a_name_or_two_lengths_turned_by_landscape() {
+    fn a_page_size_is_a_name_or_two_lengths_its_longer_side_across_when_landscape() {
         let size = |v: Value| size_mm(&v);
         assert_eq!(
             size(json!({"size": "a3", "landscape": true})),
             Some([420.0, 297.0])
         );
         assert_eq!(size(json!({"size": ["10cm", 50]})), Some([100.0, 50.0]));
+        for sides in [[100, 50], [50, 100]] {
+            let page = json!({"size": sides, "landscape": true});
+            assert_eq!(size(page), Some([100.0, 50.0]), "{sides:?} mm, landscape");
+        }
         assert_eq!(size(json!({"size": "a9"})), None);
         assert_eq!(size(json!({"size": [0, 50]})), None);
     }

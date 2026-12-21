@@ -34,6 +34,7 @@ pub enum Drawn {
 pub struct Vectors {
     pub drawn: Vec<Drawn>,
     pub pictured: Vec<(String, String)>,
+    pub around: BTreeMap<String, Option<[f64; 4]>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -377,6 +378,36 @@ fn faces_toward(s: &Solid, item: usize, eye: &Eye, two_sided: bool) -> Vec<Poly>
     polys
 }
 
+fn around(s: &Solid, cam: &Camera) -> Option<[f64; 4]> {
+    if s.skin.is_some() || s.sway.is_some() || s.strands.is_some() || s.op.is_some() {
+        return None;
+    }
+    let grow = s.stroke.as_ref().map_or(0.0, |k| k.width);
+    let mut out: Option<[f64; 4]> = None;
+    for (tri, _) in crate::shore::faces(s) {
+        for p in tri {
+            let [x, y, depth] = cam.project(p)?;
+            if cam.perspective && depth < cam.near {
+                return None;
+            }
+            out = both(out, Some([x - grow, y - grow, x + grow, y + grow]));
+        }
+    }
+    out
+}
+
+fn both(a: Option<[f64; 4]>, b: Option<[f64; 4]>) -> Option<[f64; 4]> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some([
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]),
+        (a, b) => a.or(b),
+    }
+}
+
 fn plain(line: &Line) -> bool {
     !line.world && line.trail.is_none() && line.edges.is_none() && line.dash == [0.0, 0.0]
 }
@@ -391,6 +422,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
     let mut items: Vec<(String, [u8; 3])> = Vec::new();
     let mut index: BTreeMap<String, usize> = BTreeMap::new();
     let mut pictured: BTreeMap<String, String> = BTreeMap::new();
+    let mut boxes: BTreeMap<String, Option<[f64; 4]>> = BTreeMap::new();
     let mut slot = |id: &str, color: [u8; 3]| -> usize {
         *index.entry(id.to_string()).or_insert_with(|| {
             items.push((id.to_string(), color));
@@ -416,6 +448,11 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
                 }
                 Err(why) => {
                     pictured.entry(s.id.clone()).or_insert_with(|| why.into());
+                    let own = around(s, cam);
+                    boxes
+                        .entry(s.id.clone())
+                        .and_modify(|b| *b = b.and(own).and(both(*b, own)))
+                        .or_insert(own);
                 }
             }
         }
@@ -424,6 +461,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
                 pictured
                     .entry(line.id.clone())
                     .or_insert_with(|| "styled line".into());
+                boxes.insert(line.id.clone(), None);
                 continue;
             }
             let k = slot(&line.id, line.color);
@@ -443,6 +481,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
             .chain(layer.puffs.iter().map(|p| (&p.id, "cloud")));
         for (id, what) in others {
             pictured.entry(id.clone()).or_insert_with(|| what.into());
+            boxes.insert(id.clone(), None);
         }
     }
     if polys.len() > MOST_FACES {
@@ -452,6 +491,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
         return Vectors {
             drawn: Vec::new(),
             pictured: pictured.into_iter().collect(),
+            around: boxes,
         };
     }
     if wrong == Some(Wrong::SortsWithoutSplit) {
@@ -471,6 +511,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
         return Vectors {
             drawn,
             pictured: pictured.into_iter().collect(),
+            around: boxes,
         };
     }
     let mut tree = build(polys);
@@ -486,6 +527,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
     Vectors {
         drawn,
         pictured: pictured.into_iter().collect(),
+        around: boxes,
     }
 }
 

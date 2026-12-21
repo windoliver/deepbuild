@@ -8,6 +8,7 @@ use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas_export::printed::{
     self as plan, Ink, Sheet, MITER_LIMIT, MM_PER_INCH, PT_PER_INCH,
 };
+use deep_canvas_marks::data::geo::is_regions;
 use deep_canvas_marks::modules::Drawing;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{Frame, ImageFit, Layer, Mark, MarkList, Scope};
@@ -26,6 +27,7 @@ mod svg;
 const FORMATS: [&str; 3] = ["pdf", "svg", "png"];
 const SHAPE_SLACK: f64 = 0.005;
 const DPI_SLACK: f64 = 0.05;
+const EDGE_PX: f64 = 2.0;
 const PNG_DPI_STEP: f64 = MM_PER_INCH / 1000.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -303,13 +305,32 @@ fn kept(frame: &Frame, keep: &dyn Fn(usize) -> bool) -> Frame {
     }
 }
 
-fn changed(end: &[u8], start: &[u8], size: [u32; 2]) -> Option<([u32; 4], Vec<u8>)> {
+fn changed(
+    end: &[u8],
+    start: &[u8],
+    size: [u32; 2],
+    around: Option<&[[f64; 4]]>,
+) -> Option<([u32; 4], Vec<u8>)> {
     let (w, h) = (size[0] as usize, size[1] as usize);
+    let differs = |i: usize| end[i * 4..i * 4 + 4] != start[i * 4..i * 4 + 4];
+    let near = |i: usize| {
+        let (x, y) = (i % w, i / w);
+        (y.saturating_sub(1)..(y + 2).min(h))
+            .flat_map(move |v| (x.saturating_sub(1)..(x + 2).min(w)).map(move |u| v * w + u))
+    };
+    let block = |i: usize| near(i).all(differs);
+    let within = |i: usize, [x0, y0, x1, y1]: [f64; 4]| {
+        let (x, y) = ((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
+        x > x0 - EDGE_PX && x < x1 + EDGE_PX && y > y0 - EDGE_PX && y < y1 + EDGE_PX
+    };
+    let own = |i: usize| {
+        around.is_none_or(|boxes| boxes.iter().any(|b| within(i, *b)) || near(i).any(block))
+    };
+    let kept: Vec<bool> = (0..w * h).map(|i| differs(i) && own(i)).collect();
     let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
     for y in 0..h {
         for x in 0..w {
-            let i = (y * w + x) * 4;
-            if end[i..i + 4] != start[i..i + 4] {
+            if kept[y * w + x] {
                 x0 = x0.min(x);
                 y0 = y0.min(y);
                 x1 = x1.max(x + 1);
@@ -324,10 +345,10 @@ fn changed(end: &[u8], start: &[u8], size: [u32; 2]) -> Option<([u32; 4], Vec<u8
     for y in y0..y1 {
         for x in x0..x1 {
             let i = (y * w + x) * 4;
-            if end[i..i + 4] == start[i..i + 4] {
-                out.extend([0, 0, 0, 0]);
-            } else {
+            if kept[y * w + x] {
                 out.extend([end[i], end[i + 1], end[i + 2], 255]);
+            } else {
+                out.extend([0, 0, 0, 0]);
             }
         }
     }
@@ -368,9 +389,10 @@ impl Laying<'_> {
         (item, why): (&str, &str),
         (end, start): (&[u8], &[u8]),
         (px, size): ([u16; 2], [f64; 2]),
+        around: Option<&[[f64; 4]]>,
     ) -> Result<(), Value> {
         let k = [0, 1].map(|i| size[i] / f64::from(px[i]));
-        let Some((r, rgba)) = changed(end, start, px.map(u32::from)) else {
+        let Some((r, rgba)) = changed(end, start, px.map(u32::from), around) else {
             return Ok(());
         };
         let [x, y, w, h] = r.map(f64::from);
@@ -512,7 +534,7 @@ impl Hub<'_> {
             let named = lit.clone().find(|(_, i)| i["kind"] == "sky@1");
             let item = named.map_or(page, |(id, _)| id.as_str());
             let none = vec![0; bare.len()];
-            laying.picture((item, "background"), (&bare, &none), (px, size))?;
+            laying.picture((item, "background"), (&bare, &none), (px, size), None)?;
         }
         let scene = self.scene3d_at(doc, shot.t, px).map_err(unfit)?;
         let wrong = planted().and_then(|p| vector::Wrong::named(&p));
@@ -564,11 +586,15 @@ impl Hub<'_> {
         if pictured.is_empty() {
             return Ok(());
         }
+        let boxes: Vec<[f64; 4]> = v.around.values().copied().flatten().collect();
         let mut before = self.print_cut(shot, &hidden(doc, &pictured), None, px)?;
         for (n, id) in pictured.iter().enumerate() {
             let after = self.print_cut(shot, &hidden(doc, &pictured[n + 1..]), None, px)?;
             let why = whys.get(id.as_str()).copied().unwrap_or("3D view");
-            laying.picture((id, why), (&after, &before), (px, size))?;
+            let own = v.around.iter().filter(|(k, _)| plan::item_of(k) == id);
+            let own: Option<Vec<[f64; 4]>> = own.map(|(_, b)| *b).collect();
+            let around = own.filter(|o| !o.is_empty()).map(|_| boxes.as_slice());
+            laying.picture((id, why), (&after, &before), (px, size), around)?;
             before = after;
         }
         Ok(())
@@ -679,7 +705,17 @@ impl Hub<'_> {
         let mut last: Option<(usize, Vec<u8>)> = None;
         for ink in inks {
             let Ink::Picture(pic) = ink else {
-                laying.laid.extend(laid_of(ink, &laying.place));
+                let mut laid = laid_of(ink, &laying.place);
+                if let Some(Laid::Fill {
+                    item,
+                    alpha,
+                    touches,
+                    ..
+                }) = &mut laid
+                {
+                    *touches = *alpha >= 1.0 && is_regions(&shown["items"][item.as_str()]);
+                }
+                laying.laid.extend(laid);
                 continue;
             };
             let start = match last.take().filter(|(k, _)| *k == pic.marks.start) {
@@ -687,7 +723,8 @@ impl Hub<'_> {
                 None => self.print_cut(&shot, shown, Some(pic.marks.start), px)?,
             };
             let end = self.print_cut(&shot, shown, Some(pic.marks.end), px)?;
-            laying.picture((&pic.item, &pic.why), (&end, &start), (px, frame.size))?;
+            let of = (&*pic.item, &*pic.why);
+            laying.picture(of, (&end, &start), (px, frame.size), None)?;
             last = Some((pic.marks.end, end));
         }
         let Laying {
@@ -806,7 +843,18 @@ impl Hub<'_> {
         file: &Path,
     ) -> Result<serde_json::Map<String, Value>, Value> {
         let unwritable = |_| json!({"code": "export_unwritable"});
-        let shown = row.applied(doc)?;
+        let mut shown = row.applied(doc)?;
+        if let Some(items) = shown.get_mut("items").and_then(Value::as_object_mut) {
+            deep_canvas::page::lower(items);
+        }
+        self.inline_tables(&mut shown)
+            .map_err(|r| json!({"code": r.code, "path": r.path}))?;
+        if let Some(issue) = self.inline_vectors(&mut shown).first() {
+            return Err(
+                json!({"code": issue.code, "path": issue.path, "issues": [issue.to_json()]}),
+            );
+        }
+        let _ = self.column_view(&mut shown, row.t);
         let mut session: DocSession = self.new_session(&shown);
         session.load(sched, &shown);
         let p = self.printed_page(sched, &mut session, (&shown, row.t), (page, sheet, format))?;
