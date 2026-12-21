@@ -21,6 +21,9 @@ const FRAME_GROUP: u32 = 9;
 const ENTRY: &str = include_str!("op.wgsl");
 const MOVED: &str = include_str!("op_vertex.wgsl");
 const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
+const BOUND: &str = include_str!("op_bound.wgsl");
+const POSED_LOCAL: &str =
+    "    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);\n";
 
 /// What one of a material operator's texture inputs binds (#431): an image by its hash, decoded
 /// as a map is with its mips, or the copy of the opaque scene `backdrop` reads.
@@ -61,6 +64,7 @@ pub(crate) struct MatOp {
     pub offset_max: Option<f64>,
     clocked: bool,
     clamped: Option<wgpu::Buffer>,
+    bound: Option<wgpu::Buffer>,
     id: String,
     arrays: Vec<(String, wgpu::Buffer, bool)>,
 }
@@ -92,7 +96,10 @@ impl MatOp {
             });
             at += 1;
         }
-        for (k, b) in [&self.range, &self.clamped].into_iter().enumerate() {
+        for (k, b) in [&self.range, &self.clamped, &self.bound]
+            .into_iter()
+            .enumerate()
+        {
             if let Some(b) = b {
                 out.push(wgpu::BindGroupEntry {
                     binding: at + k as u32,
@@ -282,6 +289,13 @@ pub(crate) fn key(op: &SolidOp) -> u64 {
     h.finish() | 1
 }
 
+pub(crate) fn key_on(op: &SolidOp, shape: deep_canvas_scene3d::scene::Shape) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    key(op).hash(&mut h);
+    format!("{shape:?}").hash(&mut h);
+    h.finish() | 1
+}
+
 /// Whether an operator's coverage reads t, so a shadow map it casts into is keyed by t (Light
 /// policy: local shadows); with `any_t`, the planted wrong program's question, whether it reads t
 /// at all. `false` for an operator that doesn't read as one.
@@ -332,10 +346,16 @@ pub(crate) fn coverage_moves(op: &SolidOp, any_t: bool) -> bool {
 /// Whether `op` changes nothing its part shades with (#485): no step, no output and no light
 /// response of its own, such as an operator that names only the defaults core.light@1 and
 /// core.ambient@1; its part draws as its material's own.
-pub(crate) fn changes_nothing(op: &SolidOp) -> bool {
+pub(crate) fn changes_nothing(op: &SolidOp, preskinned: bool) -> bool {
     module::operator_of(&op.id, &op.item)
         .and_then(|i| graph::read(&i).ok())
-        .is_some_and(|o| o.steps.is_empty() && o.outputs.is_empty() && o.responses.is_empty())
+        .is_some_and(|o| match preskinned {
+            true => {
+                let moved = [graph::VERTEX_OFFSET, graph::VERTEX_NORMAL];
+                o.responses.is_empty() && o.outputs.keys().all(|k| moved.contains(&k.as_str()))
+            }
+            false => o.steps.is_empty() && o.outputs.is_empty() && o.responses.is_empty(),
+        })
 }
 
 /// Whether a solid's material operator reads the opaque scene's copy (#431).
@@ -410,7 +430,7 @@ pub(crate) fn compile(
     options: emit::Options,
     samples: u32,
     linear: wgpu::TextureFormat,
-    op: &SolidOp,
+    (op, bound): (&SolidOp, Option<&wgpu::Buffer>),
 ) -> Result<MatOp, String> {
     let programs = d.programs();
     let d = &programs;
@@ -460,6 +480,7 @@ pub(crate) fn compile(
         .filter_map(|n| texture_of(&checked.op.inputs[n].from).map(|t| lobe_key(n, t)))
         .collect();
     let [responds, moves] = flags(&checked);
+    let moves = moves && bound.is_none();
     let arrays = &checked.storage_inputs;
     let needs = FragmentBindings::with(textures.len(), arrays.len(), [responds, moves]);
     let limits = d.limits();
@@ -503,7 +524,7 @@ pub(crate) fn compile(
     let answers = emit::responses(&checked, options, &snippet);
     let range_at = INPUTS_BINDING + 2 + (textures.len() + arrays.len()) as u32;
     let scene = answering(scene, &checked, range_at)?;
-    let moved = match emit::vertex::offset(&checked, options) {
+    let moved = match emit::vertex::offset(&checked, options).filter(|_| moves) {
         Some(f) => format!(
             "@group({INPUTS_GROUP}) @binding({}) var<storage, read_write> op_clamped: atomic<u32>;\nconst OP_OFFSET_MAX: f32 = {:?};\nconst OP_AT_REST: bool = {};\n{f}{MOVED}",
             range_at + 1,
@@ -512,9 +533,20 @@ pub(crate) fn compile(
         ),
         None => STILL.into(),
     };
-    let scene = match moves {
+    let scene = match moves || bound.is_some() {
         true => scene.replacen("fn mesh_vs(", "fn rest_mesh_vs(", 1),
         false => scene,
+    };
+    let moved = match bound {
+        Some(_) => format!(
+            "{moved}@group({INPUTS_GROUP}) @binding({}) var<storage, read> op_bound: array<f32>;\n{}",
+            range_at + 2,
+            match planted.skins.posed_bind {
+                true => BOUND.replace(POSED_LOCAL, ""),
+                false => BOUND.into(),
+            }
+        ),
+        None => moved,
     };
     let source = format!("{scene}\n{snippet}\n{answers}\n{ENTRY}\n{moved}");
     let seen = match moves {
@@ -563,6 +595,13 @@ pub(crate) fn compile(
                 wgpu::BufferBindingType::Storage { read_only: false },
             ));
         }
+    }
+    if bound.is_some() {
+        entries.push(buffer_entry(
+            range_at + 2,
+            wgpu::ShaderStages::VERTEX,
+            wgpu::BufferBindingType::Storage { read_only: true },
+        ));
     }
     let inputs_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scene3d material operator"),
@@ -692,6 +731,7 @@ pub(crate) fn compile(
         arrays,
         range: flag(responds),
         clamped: flag(moves),
+        bound: bound.cloned(),
         offset_max: checked.op.offset_max.filter(|_| moves),
         clocked: deep_canvas_effects::light_function::reads_time(&checked),
         pipeline,
@@ -733,12 +773,12 @@ pub(crate) fn grows(
 /// player (#172) a scope resolves only once the page's one thread yields, so it isn't waited for:
 /// the device's uncaptured-error handler reports what it would have caught.
 #[cfg(target_arch = "wasm32")]
-fn pushed(_: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
+pub(crate) fn pushed(_: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
     None
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn pushed(d: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
+pub(crate) fn pushed(d: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
     Some(deep_gpu::device::push_scope(
         d,
         wgpu::ErrorFilter::Validation,
@@ -746,13 +786,13 @@ fn pushed(d: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn block_on<T, F: std::future::Future<Output = Option<T>>>(_: F) -> Option<T> {
+pub(crate) fn block_on<T, F: std::future::Future<Output = Option<T>>>(_: F) -> Option<T> {
     None
 }
 
 /// An error scope's result, which resolves at once on a device whose work is polled.
 #[cfg(not(target_arch = "wasm32"))]
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
+pub(crate) fn block_on<F: std::future::Future>(f: F) -> F::Output {
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     let mut f = std::pin::pin!(f);
     loop {

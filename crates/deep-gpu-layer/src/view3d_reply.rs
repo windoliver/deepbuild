@@ -41,6 +41,7 @@ pub(crate) enum Notice {
     FragmentsCapped(u64),
     LightResponseRange(String, f64),
     OffsetClamped(String, f64),
+    NormalInvalid(String, String, u32, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
     Posed(Value),
@@ -58,6 +59,9 @@ impl Notice {
             }
             Notice::OffsetClamped(op, t) => {
                 json!({"code": "operator.offset_clamped", "op": op, "t": t})
+            }
+            Notice::NormalInvalid(op, item, vertex, t) => {
+                json!({"code": "operator.normal_invalid", "op": op, "item": item, "vertex": vertex, "t": t})
             }
             Notice::LightsOverBudget(lights, shadows) => {
                 json!({"code": "lights_over_budget", "lights": lights, "shadows": shadows})
@@ -141,6 +145,9 @@ impl Row {
         }
         for (op, t) in &c.offset_clamped {
             self.notice(Notice::OffsetClamped(op.clone(), *t));
+        }
+        for (op, item, vertex, t) in &c.normal_invalid {
+            self.notice(Notice::NormalInvalid(op.clone(), item.clone(), *vertex, *t));
         }
         if let Some(rows) = functions {
             self.put("light_functions", rows.clone());
@@ -1191,6 +1198,7 @@ fn snapshot(
 pub(crate) struct Skinned {
     posed: bool,
     rows: Vec<deep_scene3d_render::skins::Row>,
+    steps: Vec<deep_scene3d_render::skins::StepsRow>,
     cpu_us: f64,
     gpu_ms: f64,
     palette_bytes: u64,
@@ -1205,6 +1213,7 @@ impl Skinned {
         let mut s = Skinned {
             posed: !scene.posed.is_empty(),
             rows: Vec::new(),
+            steps: Vec::new(),
             cpu_us: posed.filter_map(|p| p.cpu_us).sum(),
             gpu_ms: 0.0,
             palette_bytes: 0,
@@ -1217,6 +1226,7 @@ impl Skinned {
 
     pub(crate) fn add(&mut self, c: &Counts) {
         self.rows.extend(c.skinning.iter().cloned());
+        self.steps.extend(c.vertex_steps.iter().cloned());
         self.gpu_ms += c.skinning_gpu_ms;
         self.palette_bytes += c.palette_bytes;
     }
@@ -1250,7 +1260,15 @@ impl Skinned {
             let rows: Vec<Value> = (self.rows.iter())
                 .map(|r| json!({"pass": r.pass, "item": r.item, "vertices": r.vertices}))
                 .collect();
-            row.0.insert("counts".into(), json!({"skinning": rows}));
+            let steps: Vec<Value> = (self.steps.iter())
+                .map(
+                    |r| json!({"pass": r.pass, "item": r.item, "op": r.op, "vertices": r.vertices}),
+                )
+                .collect();
+            row.0.insert(
+                "counts".into(),
+                json!({"skinning": rows, "vertex_steps": steps}),
+            );
             let uploads: Vec<&str> = self.rows.iter().map(|r| r.item.as_str()).collect();
             row.0.insert("palette_uploads".into(), json!(uploads));
         }
