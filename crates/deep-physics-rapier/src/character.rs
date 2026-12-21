@@ -618,9 +618,7 @@ impl Rapier {
         let rb = &self.world.bodies[wk.body];
         let at = Pose::from_parts(to, *rb.rotation()) * wk.tall;
         let shape = Capsule::new_y(wk.conf.half_height as f32, wk.conf.radius as f32);
-        let q = self.walls(i);
-        let fits = q.intersect_shape(at, &shape).next().is_none();
-        fits
+        !self.capsule_meets(i, &shape, &at)
     }
 
     /// Puts walker `i` on its crouching capsule, its lowest point the standing one's, or back on
