@@ -18,6 +18,7 @@ deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
 deep-catalog = { path = "../deep-catalog" }
 deep-policy = { path = "../deep-policy", default-features = false }
 deep-canvas-physics = { path = "../deep-canvas-physics" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # Issue #3991: a shell list's rows scroll and follow focus as ui.scroll@1's do; Issue #557's keyboard_crawler test records through it.
 deep-canvas-input = { path = "../deep-canvas-input" }

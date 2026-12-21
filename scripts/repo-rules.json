@@ -3212,6 +3212,10 @@
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
         },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #5990: a race's line is a curve@1 sampled as the canvas samples it, for the course race.lib@1 reads."
+        },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #934: tiles.agree expands the terrain recipe tiles.terrain@1 through its own expand, so a library is held to the recipe itself."
