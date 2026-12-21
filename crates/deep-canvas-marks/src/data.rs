@@ -942,7 +942,8 @@ pub fn rows(
             let column = column_of(c, rows.keys.len(), &format!("{path}/columns/{name}"))?;
             rows.columns.insert(name.clone(), column);
         }
-        rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
+        let read = read_columns(item);
+        rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
         return Ok(rows);
     }
     if p.get("transforms").is_none() {
@@ -963,7 +964,8 @@ pub fn base_rows(
 ) -> Result<Rows, Refused> {
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
-    if (p.contains_key("rows") && !p.contains_key("n")) || geo::furniture::is_furniture(item) {
+    let tableless = geo::furniture::is_furniture(item) || geo::grid::is_grid(item);
+    if (p.contains_key("rows") && !p.contains_key("n")) || tableless {
         return Ok(Rows::default());
     }
     let columns = object_or_empty(p.get("columns"));
@@ -1049,8 +1051,19 @@ pub fn base_rows(
         hidden,
         ..Rows::default()
     };
-    rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
+    let read = read_columns(item);
+    rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
     Ok(rows)
+}
+
+fn read_columns(item: &Value) -> Option<Value> {
+    let encode = item.pointer("/params/encode").cloned();
+    if !geo::spikes::is_spikes(item) {
+        return encode;
+    }
+    let mut read = encode.unwrap_or_else(|| json!({}));
+    read["#height"] = item["params"]["height"].clone();
+    Some(read)
 }
 
 /// A mark set's rows as marks, each named `<id>#<key>`; `bound` holds its cells' bound readings.
