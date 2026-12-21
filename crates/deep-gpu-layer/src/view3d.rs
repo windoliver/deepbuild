@@ -1018,7 +1018,7 @@ pub(crate) fn play(
             } else {
                 0
             };
-            let mut subs: Vec<(f64, Part)> = Vec::new();
+            let mut subs = pixels::Sum::default();
             let mut skinned = view3d_reply::Skinned::of(&scene, &timed, drawn_over.as_ref());
             if !settling_now && !windowed {
                 for (k, step) in plan[..n_all as usize].iter().enumerate().skip(first_sub) {
@@ -1033,7 +1033,7 @@ pub(crate) fn play(
                         false,
                     )?;
                     skinned.add(&d.counts);
-                    subs.push((step.weight, Part::of(&d)));
+                    subs.add(step.weight, &Part::of(&d));
                     // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
@@ -1149,11 +1149,10 @@ pub(crate) fn play(
                 let parts: Vec<(f64, &Part)> = settle.iter().map(|(w, d)| (*w, d)).collect();
                 mean(&mut drawn, &parts);
             } else if !subs.is_empty() {
-                let first = Part::of(&drawn);
-                let mut parts: Vec<(f64, &Part)> = vec![(plan[0].weight, &first)];
-                parts.truncate(first_sub);
-                parts.extend(subs.iter().map(|(w, d)| (*w, d)));
-                mean(&mut drawn, &parts);
+                if first_sub == 1 {
+                    subs.add(plan[0].weight, &Part::of(&drawn));
+                }
+                subs.mean_into(&mut drawn);
             }
             let drawn_samples = if settling_now {
                 settle.len() as u32

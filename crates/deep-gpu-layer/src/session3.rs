@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 37] = [
+pub(crate) const PLANTED: [&str; 41] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -58,14 +58,19 @@ pub(crate) const PLANTED: [&str; 37] = [
     deep_scene3d_render::rays::PLANTED[5],
     deep_scene3d_render::rays::PLANTED[6],
     deep_scene3d_render::rays::PLANTED[7],
+    deep_scene3d_render::rays::PLANTED[8],
+    deep_scene3d_render::rays::PLANTED[9],
+    deep_scene3d_render::rays::PLANTED[10],
     AUTO_BY_NAME,
     AUTO_UNNAMED_AS_HARDWARE,
     SNAPSHOT_KEY_OMITS_LIGHT,
+    KEEPS_WINDOW_AT_REST,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
 pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
 pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
+pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
 
 pub use deep_scene3d_render::status::lock;
 

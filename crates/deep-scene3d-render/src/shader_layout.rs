@@ -73,6 +73,7 @@ const SCENE: &[&str] = &[
     "oklab.wgsl",
     "reflect_probes.wgsl",
     "ao_shade.wgsl",
+    "tree_shade.wgsl",
     "ambient.wgsl",
     "tint.wgsl",
     "cover.wgsl",
@@ -112,6 +113,7 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
+            Module::new(&["rays.wgsl"], crate::rays::shader(&[])),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],
                 concat!(

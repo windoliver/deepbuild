@@ -98,6 +98,7 @@ pub mod status;
 pub mod surface;
 mod sway;
 pub mod targets;
+mod tree;
 mod ties;
 mod tint;
 mod tone;
@@ -192,6 +193,7 @@ const SHADER: &str = concat!(
     include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
+    include_str!("tree_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
     include_str!("cover.wgsl"),
@@ -2893,14 +2895,9 @@ impl Renderer {
         }
         let key = u.count[1];
         let shadowed = |k: usize| key == k as u32 + 1 || local_of.contains_key(&policy.shaded[k].0);
-        for (slot, k) in self
-            .rays
-            .plan_lights(scene, &policy.shaded, shadowed)
-            .into_iter()
-            .enumerate()
-        {
-            if let Some(a) = u.answers.get_mut(k as usize) {
-                a[3] = slot as f32 + 1.0;
+        for (k, w) in self.plan_lights(scene, &policy.shaded, shadowed) {
+            if let Some(a) = u.answers.get_mut(k) {
+                a[3] = w;
             }
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
@@ -2932,6 +2929,7 @@ impl Renderer {
                 }
             })
             .collect();
+        let (order, records) = self.tree_fill(scores).unwrap_or((order, records));
         let (lit, remade) =
             (self.fill).prepare(device, scene, &order, &records, &mut self.cluster_buffer);
         [u.fill, u.fill_view] = lit;
@@ -2941,6 +2939,7 @@ impl Renderer {
             0
         };
         u.fill_view[1] = f32::from_bits(self.planted.colored.shader_bits() | colored);
+        u.fill_view[2] = f32::from(u8::from(!self.rays.tree_nodes.is_empty()));
         self.counts.scoring_ms += ordering.elapsed().as_secs_f64() * 1e3;
         self.counts.lists_bytes = self.fill.bytes(&self.cluster_buffer);
         let [w, h] = self.internal();
@@ -2967,7 +2966,7 @@ impl Renderer {
             }
         }
         self.clusters = grid;
-        self.counts.lights_left_out = policy.left_out;
+        self.counts.lights_left_out = self.left_out(policy.left_out);
         deep_gpu::alloc::outside(|| {
             device.queue.write_changed(
                 &self.lights_buffer,

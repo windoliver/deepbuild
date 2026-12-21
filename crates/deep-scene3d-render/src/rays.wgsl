@@ -16,7 +16,14 @@ struct Rays {
     planted: vec4<u32>,
     cut: array<vec4<f32>, 4>,
     cut_info: vec4<u32>,
+    tree: vec4<u32>,
     lights: array<RayLight, 4>,
+};
+
+struct Node {
+    lo: vec4<f32>,
+    hi: vec4<f32>,
+    kids: vec4<u32>,
 };
 
 struct Hit {
@@ -41,6 +48,9 @@ const DISK: u32 = 4u;
 
 const AO_MASK: u32 = 0x80u;
 const FLOATS: u32 = 15u;
+const LEAF: u32 = 0xffffffffu;
+const PICK_STREAM: u32 = 6u;
+const TREE_STREAM: u32 = 5u;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -49,6 +59,8 @@ const FLOATS: u32 = 15u;
 @group(0) @binding(4) var<storage, read> hits: array<Hit>;
 @group(0) @binding(5) var<storage, read> verts: array<f32>;
 @group(0) @binding(6) var<storage, read> tris: array<u32>;
+@group(0) @binding(7) var<storage, read> records: array<vec4<f32>>;
+@group(0) @binding(8) var<storage, read> nodes: array<Node>;
 
 struct Out {
     @location(0) ao: vec4<f32>,
@@ -100,9 +112,10 @@ fn hilbert(p: vec2<u32>) -> u32 {
 const R2_STEP: vec2<u32> = vec2<u32>(3242174889u, 2447445414u);
 const PIXEL_SHIFT: vec2<u32> = vec2<u32>(1779033704u, 3144134278u);
 const STREAM_SHIFT: vec2<u32> = vec2<u32>(2654435769u, 1013904223u);
+const FRAME_SHIFT: vec2<u32> = vec2<u32>(2246822519u, 3266489917u);
 
 fn pattern(h: u32, k: u32, stream: u32) -> vec2<f32> {
-    let u = k * R2_STEP + h * PIXEL_SHIFT + stream * STREAM_SHIFT + vec2<u32>(0x80000000u);
+    let u = k * R2_STEP + h * PIXEL_SHIFT + stream * STREAM_SHIFT + rays.tree.z * FRAME_SHIFT + vec2<u32>(0x80000000u);
     return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;
 }
 
@@ -273,12 +286,115 @@ fn ambient_seen(origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
     return clamp(1.0 - rays.size.w * (1.0 - open / f32(max(count, 1u))), 0.0, 1.0);
 }
 
+fn row_of(row: u32, k: u32) -> vec4<f32> {
+    return records[row * 7u + k];
+}
+
+fn light_weight(row: u32, p: vec3<f32>) -> f32 {
+    let pos = row_of(row, 0u);
+    let dir = row_of(row, 1u);
+    let power = luma(row_of(row, 2u).rgb);
+    let d = pos.xyz - p;
+    let d2 = dot(d, d);
+    if pos.w > 2.5 {
+        if dot(p - pos.xyz, dir.xyz) <= 0.0 {
+            return 0.0;
+        }
+        return power / max(d2, length(row_of(row, 4u).xyz) * length(row_of(row, 5u).xyz));
+    }
+    if d2 >= dir.w * dir.w {
+        return 0.0;
+    }
+    let q = d2 / (dir.w * dir.w);
+    let fade = 1.0 - q * q;
+    var w = power * fade * fade / max(d2, row_of(row, 2u).w * row_of(row, 2u).w);
+    if pos.w > 1.5 {
+        let cone = row_of(row, 3u);
+        let c = dot(-d * inverseSqrt(max(d2, 1e-12)), dir.xyz);
+        if c < cone.x {
+            return 0.0;
+        }
+        let t = clamp((c - cone.x) / max(cone.y - cone.x, 1e-4), 0.0, 1.0);
+        w = w * max(t * t, 1e-4);
+    }
+    return w;
+}
+
+fn cluster_weight(nd: Node, p: vec3<f32>) -> f32 {
+    let out = p - clamp(p, nd.lo.xyz, nd.hi.xyz);
+    if dot(out, out) >= nd.lo.w * nd.lo.w {
+        return 0.0;
+    }
+    let mid = p - 0.5 * (nd.lo.xyz + nd.hi.xyz);
+    let half = 0.5 * (nd.hi.xyz - nd.lo.xyz);
+    return nd.hi.w / max(dot(mid, mid), max(dot(half, half), 1e-4));
+}
+
+fn node_weight(i: u32, p: vec3<f32>) -> f32 {
+    let nd = nodes[i];
+    if nd.kids.x == LEAF {
+        return light_weight(nd.kids.z, p);
+    }
+    return cluster_weight(nd, p);
+}
+
+fn picked(p: vec3<f32>, first: f32) -> vec2<f32> {
+    let rows = rays.tree.y;
+    if (rays.tree.w & 1u) != 0u {
+        return vec2<f32>(f32(min(u32(first * f32(rows)), rows - 1u)), 1.0 / f32(rows));
+    }
+    var node = 0u;
+    var pdf = 1.0;
+    var u = first;
+    for (var depth = 0u; depth < 64u; depth++) {
+        let nd = nodes[node];
+        if nd.kids.x == LEAF {
+            if light_weight(nd.kids.z, p) <= 0.0 {
+                break;
+            }
+            return vec2<f32>(f32(nd.kids.z), pdf);
+        }
+        let wl = node_weight(nd.kids.x, p);
+        let wr = node_weight(nd.kids.y, p);
+        if !(wl + wr > 0.0) {
+            break;
+        }
+        let pl = wl / (wl + wr);
+        if u < pl {
+            node = nd.kids.x;
+            pdf *= pl;
+            u = u / pl;
+        } else {
+            node = nd.kids.y;
+            pdf *= 1.0 - pl;
+            u = (u - pl) / (1.0 - pl);
+        }
+        u = clamp(u, 0.0, 0.99999994);
+    }
+    return vec2<f32>(-1.0, 0.0);
+}
+
+fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
+    let mask = u32(row_of(row, 6u).y);
+    if mask == 0u {
+        return 1.0;
+    }
+    let pos = row_of(row, 0u);
+    let right = row_of(row, 4u);
+    var li = RayLight(vec4<f32>(pos.xyz, row_of(row, 2u).w), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<u32>(1u, mask, 0u, 0u));
+    if pos.w > 2.5 {
+        let shape = select(RECT, DISK, abs(right.w - 1.0) < 0.5);
+        li = RayLight(vec4<f32>(pos.xyz, 0.0), row_of(row, 1u), right, row_of(row, 5u), vec4<u32>(shape, mask, 0u, 0u));
+    }
+    return light_seen(li, origin, n, h, TREE_STREAM - 1u);
+}
+
 @fragment
 fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
     let px = vec2<i32>(pos.xy);
     let d = textureLoad(depth_t, px, 0);
     if d <= 0.0 {
-        return Out(vec4<f32>(1.0), vec4<f32>(1.0));
+        return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
     }
     let p = world_at(px, d);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
@@ -294,6 +410,15 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
     var shadows = vec4<f32>(1.0);
     for (var s = 0u; s < rays.counts.w; s++) {
         shadows[s] = light_seen(rays.lights[s], origin, n, h, s);
+    }
+    if rays.tree.y > 0u {
+        let chosen = picked(p, pattern(h, rays.counts.x, PICK_STREAM).x);
+        shadows.z = -1.0;
+        shadows.w = 0.0;
+        if chosen.x >= 0.0 {
+            shadows.z = chosen.x + 0.5 * clamp(tree_seen(u32(chosen.x), origin, n, h), 0.0, 1.0);
+            shadows.w = 1.0 / chosen.y;
+        }
     }
     return Out(vec4<f32>(ao, 1.0, 0.0, 1.0), shadows);
 }
