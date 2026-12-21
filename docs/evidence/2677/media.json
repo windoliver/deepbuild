@@ -6,6 +6,12 @@
     "commit": "ab5c77a0f82b1ee442f7da3388491145b6e514a4"
   },
   {
+    "name": "hub-memory-2677-merged.png",
+    "bytes": 202213,
+    "sha256": "92f09790324a8596715191d30278581d07eb5288267d5644a0944cbe7bb59544",
+    "commit": "a461d04540e4ff5d38286762199a3d054ca14cc4"
+  },
+  {
     "name": "hub-memory-2677.png",
     "bytes": 309102,
     "sha256": "0094ce310f8560e462efe79c3c2481b9e5e22e05bd7c22cba83fb8a8522f1b90",
