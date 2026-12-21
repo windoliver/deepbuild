@@ -160,7 +160,13 @@ pub fn values(
 }
 
 pub fn map_ratio(doc: &Value, map: &str) -> Option<f64> {
-    deep_canvas_marks::data::geo::map_ratio(map, doc.get("items")?.as_object()?)
+    let items = doc.get("items")?.as_object()?;
+    let ratio = deep_canvas_marks::data::geo::map_ratio(map, items)?;
+    let plant = |p: String| p == "ratio_from_px";
+    if cfg!(debug_assertions) && std::env::var("DEEP_1372_PLANT").is_ok_and(plant) {
+        return Some(ratio * 96.0 / (25.4 * deep_canvas::page::scale_at(items, map)?));
+    }
+    Some(ratio)
 }
 
 pub fn readout_text(doc: &Value, id: &str, template: &str) -> Option<String> {

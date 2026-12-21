@@ -192,12 +192,7 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
 
 pub fn map_ratio(id: &str, items: &Map<String, Value>) -> Option<f64> {
     let ([wide, _], km) = across(id, items)?;
-    let planted = cfg!(debug_assertions)
-        && std::env::var("DEEP_1372_PLANT").is_ok_and(|p| p == "ratio_from_px");
-    let mm = match planted {
-        true => wide * 25.4 / 96.0,
-        false => wide / deep_canvas::page::scale_at(items, id)?,
-    };
+    let mm = wide / deep_canvas::page::scale_at(items, id)?;
     Some(km * 1e6 / mm).filter(|n| n.is_finite())
 }
 

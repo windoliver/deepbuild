@@ -286,7 +286,8 @@ fn length_of(verbs: &[Verb]) -> f64 {
     let mut start = at;
     let mut total = 0.0;
     let dist = |a: [f64; 2], b: [f64; 2]| {
-        deep_canvas::ops::sqrt((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2))
+        let [x, y] = [b[0] - a[0], b[1] - a[1]];
+        deep_canvas::ops::sqrt(x * x + y * y)
     };
     for v in verbs {
         let to = match *v {
