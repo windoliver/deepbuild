@@ -1,0 +1,13 @@
+{
+  "issue": 1371,
+  "criterion": "#1371.5b3f5aee",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's standing delegation of taste calls; the owner can overrule it on the PR",
+  "when": "2026-12-21T01:28:03Z",
+  "screenshots": {
+    "thematic-grid.png": "400bbfdfbcb32c67ea345a1b4c294fb950853dbe916dc97897ffc958ea458014",
+    "draped-plate.png": "6d997bd9daef7341d633de33076d5302db83bebd7bb80ab695ae1493bd1c5eae",
+    "spike-map.png": "6643f9d50da0762140a28f8052869f4b267da47a800186283f463063c6c07b89"
+  },
+  "note": "Thematic grid: each of the 11 counted cells in its class color, the masked cell left white, the whole key with its No data row on the page. Draped plate: the same cells flat and unlit on the cone, the masked cell showing the shaded plate, and no scale key painted onto the ground. Spike map: five spikes on the green plate for the five counted towns, and three key spikes for 100, 500 and 1,000 people on the same ground, each labeled above its top and stepping up in height with its count."
+}

@@ -540,13 +540,16 @@ fn keyed_data(doc: &Value, item: &Value) -> Vec<(String, String)> {
 pub const UNDECLARED_KIND_ACCEPTED: &str = "undeclared_kind_accepted";
 
 /// #504's wrong programs a scenario names, each compiled into the program.
-pub const PLANTED: [&str; 6] = [
+pub const PLANTED: [&str; 9] = [
     "slider_entries_ignored",
     "stage_sets_nothing",
     "stage_shot_cuts",
     DIP_CROSS_FADES,
     "replay_ignores_entries",
     "chart_keeps_rows_on_seek",
+    "remap_sums_frame_lengths",
+    "remap_slows_every_placement",
+    "remap_clamps_rate",
 ];
 
 /// #466's planted dip: its two sides cross-fade under its color at half weight.
@@ -570,6 +573,9 @@ fn compile(v: &mut View<'_>) -> Result<(), OpError> {
         Some(DIP_CROSS_FADES) => crate::program::Planted::DipCrossFadesUnderInk,
         Some("replay_ignores_entries") => crate::program::Planted::ReplayIgnoresEntries,
         Some("chart_keeps_rows_on_seek") => crate::program::Planted::ChartKeepsRowsOnSeek,
+        Some("remap_sums_frame_lengths") => crate::program::Planted::RemapSumsFrameLengths,
+        Some("remap_slows_every_placement") => crate::program::Planted::RemapSlowsEveryPlacement,
+        Some("remap_clamps_rate") => crate::program::Planted::RemapClampsRate,
         _ => Default::default(),
     };
     let options = crate::program::Options {

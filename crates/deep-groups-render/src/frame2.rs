@@ -171,6 +171,23 @@ impl Frames2 {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &mut self,
+        device: &Device,
+        doc: &Map<String, Value>,
+        items: Map<String, Value>,
+        look: (&Palette, &Type),
+        page: Option<&Page>,
+        t: i64,
+        size: [u32; 2],
+    ) -> Result<(), (&'static str, String)> {
+        let (frame, page) = marked(doc, items, look, page, t)?;
+        let layers = layers_of(&frame, |_| true);
+        self.drawn(device, doc, &layers, look.0, page.as_ref(), t, size)
+            .map(drop)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn printed(
         &mut self,
         device: &Device,
@@ -236,6 +253,21 @@ impl Frames2 {
         t: i64,
         size: [u32; 2],
     ) -> Result<Vec<u8>, (&'static str, String)> {
+        let target = self.drawn(device, doc, layers, palette, page, t, size)?;
+        Ok(crate::read::read_bytes(device, &target))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn drawn(
+        &mut self,
+        device: &Device,
+        doc: &Map<String, Value>,
+        layers: &[Vec<Arc<Drawn>>],
+        palette: &Palette,
+        page: Option<&Page>,
+        t: i64,
+        size: [u32; 2],
+    ) -> Result<wgpu::Texture, (&'static str, String)> {
         let slices: Vec<&[Arc<Drawn>]> = layers.iter().map(Vec::as_slice).collect();
         let roles = palette
             .iter()
@@ -253,7 +285,8 @@ impl Frames2 {
         self.groups
             .finish(d, &mut encoder, &done, &view, FORMAT, false);
         device.queue.submit([encoder.finish()]);
-        Ok(crate::read::read_bytes(device, &target))
+        deep_gpu::spans::done_with(&view);
+        Ok(target)
     }
 }
 

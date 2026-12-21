@@ -1,0 +1,21 @@
+{
+  "packages/hub/src/hub-canvas.ts": [
+    {
+      "find": [
+        "  private present(revision: Obj): void {",
+        "    if (!this.appOpen()) {",
+        "      this.untaken = [];",
+        "      this.untakenFrom = this.presentations;",
+        "    }"
+      ],
+      "wrong": ["  private present(revision: Obj): void {"]
+    },
+    {
+      "find": [
+        "    if (this.appOpen()) this.untaken.push(revision);",
+        "    else this.untakenFrom = this.presentations;"
+      ],
+      "wrong": ["    this.untaken.push(revision);"]
+    }
+  ]
+}

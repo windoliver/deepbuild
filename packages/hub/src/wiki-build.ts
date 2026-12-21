@@ -598,6 +598,13 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
       bookkeeping(changedSince(before));
       return decision;
     },
+    async learn(claims) {
+      await building?.catch(() => undefined);
+      const before = pagesOf();
+      const learned = await (await openWiki({ record, folder, now, pages: STANDING, appendix: rulesAppendix(root.dir) })).learn(claims);
+      for (const d of learned.dropped) process.stderr.write(`deep hub: ${d.claim} wasn't learned: ${d.reason}\n`);
+      bookkeeping(changedSince(before));
+    },
     /** The rules page (#344) written again, with the rule lines its last sync saved, once any build has finished. */
     async writeRules() {
       await building?.catch(() => undefined);

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the files build deep-canvas-render, deep-gpu and deep-show with cargo through scripts/lease and run them, ac5, ac8 and ac9 draw on macOS's Metal device, ac9 writes target/acceptance/1371/, and ac8-pan.test.ts builds deep-gpu in release and takes one timed reading", "timed": ["ac8-pan.test.ts"], "slow": ["ac5-drape.test.ts", "ac9-taste.test.ts"] }
