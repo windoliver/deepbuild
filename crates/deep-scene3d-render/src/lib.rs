@@ -3005,7 +3005,7 @@ impl Renderer {
         if self.plain_ops.contains(&key) {
             return 0;
         }
-        if !self.materials.contains_key(&key) && op::changes_nothing(o) {
+        if !self.materials.contains_key(&key) && op::changes_nothing(o, bound.is_some()) {
             self.plain_ops.insert(key);
             return 0;
         }

@@ -346,10 +346,16 @@ pub(crate) fn coverage_moves(op: &SolidOp, any_t: bool) -> bool {
 /// Whether `op` changes nothing its part shades with (#485): no step, no output and no light
 /// response of its own, such as an operator that names only the defaults core.light@1 and
 /// core.ambient@1; its part draws as its material's own.
-pub(crate) fn changes_nothing(op: &SolidOp) -> bool {
+pub(crate) fn changes_nothing(op: &SolidOp, preskinned: bool) -> bool {
     module::operator_of(&op.id, &op.item)
         .and_then(|i| graph::read(&i).ok())
-        .is_some_and(|o| o.steps.is_empty() && o.outputs.is_empty() && o.responses.is_empty())
+        .is_some_and(|o| match preskinned {
+            true => {
+                let moved = [graph::VERTEX_OFFSET, graph::VERTEX_NORMAL];
+                o.responses.is_empty() && o.outputs.keys().all(|k| moved.contains(&k.as_str()))
+            }
+            false => o.steps.is_empty() && o.outputs.is_empty() && o.responses.is_empty(),
+        })
 }
 
 /// Whether a solid's material operator reads the opaque scene's copy (#431).
