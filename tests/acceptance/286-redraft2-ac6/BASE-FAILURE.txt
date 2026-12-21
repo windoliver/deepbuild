@@ -1,0 +1,23 @@
+#286 AC6, the second blind redraft: NOT RUN at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951.
+
+One test grant was asked for, on macOS (Apple silicon, Metal), Dec 20 2026, 19:16 to 20:16, one-minute load 43 at the start and 46 at the end.
+None came, so vitest never started: no test here has passed or failed at the base, and the check of the NaN operator below has not run either.
+
+Command: node scripts/throttle.mjs test --wait 60 -- sh <scratchpad>/run.sh
+run.sh runs: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<scratchpad>/blind-286-target node node_modules/vitest/vitest.mjs run --root tests/acceptance/286-redraft2-ac6 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What did run, with no test grant needed:
+- deep-gpu and deep-physics build at the base through scripts/lease (both finished, exit 0).
+- The folder typechecks; scripts/alone-lint.mjs names nothing in it; scripts/repo-rules.mjs reads PASS secrets.
+- Both fixture glbs pass the pinned glTF Validator 2.0.0-dev.3.10 with 0 errors, 0 warnings and 0 infos.
+
+What each test should show at the base, read from the base's code and not from a run:
+1. "the operator that writes the NaN is one the check admits" should PASS. It uses only the base's surfaces: the NaN operator's steps, with position@1 and normal@1 in place of the bind inputs, written to emission.
+   - As origin pack: graph/read.rs reads "pack" as Origin::Pack, values.rs's first_party is true for any origin but composed, and check/inner.rs returns the unproven issues only when first_party is false. So the document isn't refused with operator.value.
+   - As origin composed: values.rs can't prove bitcast@1 of a lane that may be below 0 finite, so the check refuses it with operator.value, naming a bitcast step.
+2. "on two waving flaps ..." should FAIL: the document is refused before it draws. graph/read.rs answers operator_type for vertex_space ("not a field of an operator") and for each bind input ("an input's from is not one of the closed list").
+3. "the planted program ..." should FAIL: the base knows no plant normal_invalid_written, so deep-gpu run --planted normal_invalid_written answers bad_input and exits other than 0.
