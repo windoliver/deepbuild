@@ -31,9 +31,12 @@ run's length and the turn.
 
 | Criterion | Test | Twin | Runs on | Reading |
 |---|---|---|---|---|
-| `#5877.98cd357e` AC4 | `in-turn.test.ts` | base `77dd5dfb16` | Spark (Linux), any machine | pending |
-| `#5877.98cd357e` AC4 | `in-turn.test.ts` | `one-session-lease`: the host's play takes its replica lease as one holder's, every replica to the session that asked first until it is done (`packages/extension-host/src/host.ts`) | Spark (Linux), any machine | pending |
+| `#5877.98cd357e` AC4 | `in-turn.test.ts` | base `77dd5dfb16` | Spark (Linux), any machine | passes on the Spark, 2026-12-21, unit blind-5877g-2: both checks pass with testsRun 20 and at_once 4, each session's longest wait within one run and the turn (4.3 s for the test) |
+| `#5877.98cd357e` AC4 | `in-turn.test.ts` | `one-session-lease`: the host's play takes its replica lease as one holder's, every replica to the session that asked first until it is done (`packages/extension-host/src/host.ts`) | Spark (Linux), any machine | fails at its wait assertion on the Spark, 2026-12-21, unit blind-5877g-2: one session waited 2372 ms with no replica from the start, against one run's length of 269 ms and the turn of 250 ms (518 ms); the other waited 9 ms |
 
 Run: `node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5877-redraft-g --no-file-parallelism`,
 after `npm ci`, `npm run build --workspaces` and the `deep-drive` build. A missing `deep-drive` fails BLOCKED.
 The reference Mac's reading is the implementing session's to take; this job ran nothing there.
+
+On the Spark the suite's type check passed. `node scripts/repo-rules.mjs` exited 1 on two findings that name no file of this folder
+(`INVALID deps` reading `crates/deep-fonts/Cargo.toml`, and `BLOCKED physics-build`), main's, listed and not proven.
