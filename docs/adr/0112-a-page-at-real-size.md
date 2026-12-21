@@ -5,7 +5,7 @@ Status: accepted (#1372). The design states the page, its target and its series 
 ## Units
 
 - **A page frame's box is the whole sheet, so each page has its own scale: the box's width in u over the sheet's width in mm.** `crates/deep-canvas/src/page.rs` reads the named sizes and that scale, and `lower` turns each `mm` and `pt` literal of an item inside the frame into u at it, in the items a check reads and again in the document's drawn form (`expands::drawn`), which frames and exports draw. The document keeps the literals it was written with. The dpi says only how finely pictures and the PNG are drawn, so a 100 mm rule and 9 pt text measure the same at 150 and 300 dpi. A box that isn't the sheet's shape within 0.5% is refused rather than stretched.
-- **`pt` is a physical unit, 127/360,000 m exactly.** Outside a page, a `pt` or `mm` literal in a field in u is still refused, as any physical length is.
+- **`pt` is read only inside a page, 25.4/72 mm.** The document's unit grammar doesn't gain it, so outside a page a `pt` literal is still no unit, and an `mm` literal in a field in u is still refused, as any physical length is.
 - **The page's own field, text and names keep their literals.** `page`, `text`, `template`, `label`, `title`, `caption`, `name`, `notes` and `alt` aren't lowered: a page reads its margin in mm, and a label that reads "100 mm" stays words.
 - **`items/<projection>#map_ratio` is `geo_km` across the middle of the map's frame over that frame's printed width.** It is read-only, reads through `eval`, `deep_query` and a text's template alike, and is refused for a map that isn't on a page.
 

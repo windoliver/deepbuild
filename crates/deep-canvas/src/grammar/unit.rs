@@ -36,7 +36,6 @@ pub enum Unit {
     Cm,
     Mm,
     Km,
-    Pt,
     Deg,
     Turn,
     /// Radians: irrational against degrees, so it converts to nothing else.
@@ -66,7 +65,7 @@ enum Family {
 
 impl Unit {
     /// Every unit with a suffix, in the design's order.
-    pub const SUFFIXED: [Unit; 18] = [
+    pub const SUFFIXED: [Unit; 17] = [
         Unit::U,
         Unit::Px,
         Unit::Fw,
@@ -75,7 +74,6 @@ impl Unit {
         Unit::Cm,
         Unit::Mm,
         Unit::Km,
-        Unit::Pt,
         Unit::Deg,
         Unit::Turn,
         Unit::Rad,
@@ -98,7 +96,6 @@ impl Unit {
             Unit::Cm => "cm",
             Unit::Mm => "mm",
             Unit::Km => "km",
-            Unit::Pt => "pt",
             Unit::Deg => "deg",
             Unit::Turn => "turn",
             Unit::Rad => "rad",
@@ -123,7 +120,7 @@ impl Unit {
     fn family(self) -> Family {
         match self {
             Unit::U | Unit::Px | Unit::Fw | Unit::Fh => Family::Screen,
-            Unit::M | Unit::Cm | Unit::Mm | Unit::Km | Unit::Pt => Family::Physical,
+            Unit::M | Unit::Cm | Unit::Mm | Unit::Km => Family::Physical,
             Unit::Deg | Unit::Turn => Family::Angle,
             Unit::Rad => Family::Radians,
             Unit::S | Unit::Ms | Unit::F | Unit::Flick => Family::Time,
@@ -158,7 +155,6 @@ impl Unit {
             Unit::Cm => r(1, 100),
             Unit::Mm => r(1, 1000),
             Unit::Km => Ok(Rational::integer(1000)),
-            Unit::Pt => r(127, 360_000),
             Unit::Turn => Ok(Rational::integer(360)),
             Unit::S => Ok(Rational::integer(FLICKS_PER_SECOND as i128)),
             Unit::Ms => r(FLICKS_PER_SECOND as i128, 1000),
@@ -242,7 +238,7 @@ impl UnitLiteral {
             .unwrap_or(text.len());
         let (body, suffix) = text.split_at(suffix_at);
         let unit = Unit::parse(suffix).ok_or_else(|| {
-            bad("the unit is not one of u, px, fw, fh, m, cm, mm, km, pt, deg, turn, rad, s, ms, f, flick, %, hz")
+            bad("the unit is not one of u, px, fw, fh, m, cm, mm, km, deg, turn, rad, s, ms, f, flick, %, hz")
         })?;
         let trimmed = body.strip_suffix(' ').unwrap_or(body);
         if trimmed.len() != body.len() && unit == Unit::Bare {

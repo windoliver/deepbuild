@@ -26,6 +26,7 @@ mod svg;
 const FORMATS: [&str; 3] = ["pdf", "svg", "png"];
 const SHAPE_SLACK: f64 = 0.005;
 const DPI_SLACK: f64 = 0.05;
+const PNG_DPI_STEP: f64 = MM_PER_INCH / 1000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Laid {
@@ -863,7 +864,7 @@ fn print_fidelity(format: &str, file: &Path, sheet: &Sheet, p: &Printed) -> Resu
     }
     if format == "png" {
         let laid = f64::from(sheet.dpi);
-        if read.dpi.is_none_or(|d| (d - laid).abs() > 0.01) {
+        if read.dpi.is_none_or(|d| (d - laid).abs() > PNG_DPI_STEP) {
             return Err(fail(format!(
                 "the png reads {:?} dpi, and was laid at {laid}",
                 read.dpi

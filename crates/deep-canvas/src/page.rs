@@ -1,8 +1,9 @@
 use serde_json::{Map, Value};
 
-use crate::grammar::{Unit, UnitContext, UnitLiteral};
+use crate::grammar::{UnitContext, UnitLiteral};
 
 const MM_PER_INCH: f64 = 25.4;
+const PT_PER_INCH: f64 = 72.0;
 
 const WORDS: [&str; 13] = [
     "text", "template", "label", "title", "caption", "name", "notes", "alt", "runs", "columns",
@@ -29,6 +30,9 @@ pub fn mm_of(v: &Value) -> Option<f64> {
 }
 
 fn literal_mm(s: &str) -> Option<f64> {
+    if let Some(points) = s.strip_suffix("pt") {
+        return Some(literal_mm(&format!("{points}mm"))? * MM_PER_INCH / PT_PER_INCH);
+    }
     let literal = UnitLiteral::parse(s).ok()?;
     let mm = literal.convert("mm", &UnitContext::default()).ok()?;
     Some(mm.to_f64())
@@ -92,8 +96,7 @@ pub(crate) fn lower(items: &mut Map<String, Value>) {
 fn lower_lengths(value: &mut Value, u_per_mm: f64) {
     match value {
         Value::String(s) => {
-            let printed =
-                UnitLiteral::parse(s).is_ok_and(|l| matches!(l.unit(), Unit::Mm | Unit::Pt));
+            let printed = s.ends_with("mm") || s.ends_with("pt");
             if let Some(mm) = literal_mm(s).filter(|_| printed) {
                 *value = serde_json::json!(mm * u_per_mm);
             }
