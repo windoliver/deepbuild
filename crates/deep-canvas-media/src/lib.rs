@@ -64,7 +64,10 @@ pub const FLICKS: i64 = 705_600_000;
 /// takes the first bound collection's material for every occurrence; and #1518's: a cut recipe
 /// that skips the move and cuts at each raw point, one that drops a fragment and lists nothing, and
 /// a `cut.heard` that reads a missing transcript as an empty one and fails no lost word.
-pub const PLANTED: [&str; 56] = [
+pub const HDR_SKY_UPLOADS_SRGB8: &str = "hdr_sky_uploads_srgb8";
+
+pub const PLANTED: [&str; 57] = [
+    HDR_SKY_UPLOADS_SRGB8,
     "replay_voices_at_shown_flick",
     "av_link_compares_start_only",
     "av_link_start_only",

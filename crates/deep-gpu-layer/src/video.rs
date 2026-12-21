@@ -36,6 +36,7 @@ struct Stream {
     pts: Vec<i64>,
     timescale: i64,
     size: [u64; 2],
+    transfer: String,
 }
 
 /// The run's probes by asset, and its latest decoded frames by asset and frame.
@@ -114,7 +115,8 @@ impl Session {
             let shown = if kept && v.step.is_some() { played } else { n };
             let t = (shown * FLICKS_PER_SECOND / self.fps) as i64;
             let k = index(doc, &v.frames, t, &s.pts, s.timescale);
-            texels.insert(format!("video:{}", v.id), frame(app, v, &path, k)?);
+            let linear = v.step.is_none() && hdr(&s.transfer);
+            texels.insert(format!("video:{}", v.id), frame(app, v, &path, k, linear)?);
         }
         Ok(texels)
     }
@@ -297,6 +299,10 @@ fn refuses(class: Option<Class>, export: bool, points: u64) -> bool {
     points > MAX_POINTS || !draws
 }
 
+fn hdr(transfer: &str) -> bool {
+    matches!(transfer, "pq" | "hlg")
+}
+
 /// The frame `frames` shows at `t` (flicks), of a stream whose frames present at `pts` ticks.
 fn index(doc: &Value, frames_v: &Value, t: i64, pts: &[i64], timescale: i64) -> usize {
     frames::frame_at(pts, timescale, media_doc::source_time(doc, frames_v, t))
@@ -326,10 +332,15 @@ fn probe(app: &mut App, v: &Named, path: &Path) -> Result<Stream, Value> {
             .as_i64()
             .or_else(|| s["time_base"][1].as_i64())?;
         let size = [s["size"][0].as_u64()?, s["size"][1].as_u64()?];
+        let transfer = s["color"]["transfer"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         (!pts.is_empty()).then_some(Stream {
             pts,
             timescale,
             size,
+            transfer,
         })
     };
     let s = read().ok_or_else(|| unreadable(&v.at, &reply))?;
@@ -338,7 +349,13 @@ fn probe(app: &mut App, v: &Named, path: &Path) -> Result<Stream, Value> {
 }
 
 /// Frame `k` of the asset decoded in the decode worker, as RGBA8, kept in the run's ring.
-fn frame(app: &mut App, v: &Named, path: &Path, k: usize) -> Result<Arc<Texels>, Value> {
+fn frame(
+    app: &mut App,
+    v: &Named,
+    path: &Path,
+    k: usize,
+    linear: bool,
+) -> Result<Arc<Texels>, Value> {
     let key = (v.sha.clone(), k);
     let ring = &app.made.videos.frames;
     if let Some((_, t)) = ring.iter().find(|(f, _)| *f == key) {
@@ -347,7 +364,8 @@ fn frame(app: &mut App, v: &Named, path: &Path, k: usize) -> Result<Arc<Texels>,
     let made = app.made.videos.made;
     app.made.videos.made += 1;
     let out = std::env::temp_dir().join(format!("deep-gpu-video-{}-{made}", std::process::id()));
-    let job = json!({"op": "decode", "path": path, "out": out, "frames": [k], "format": "bgra"});
+    let format = if linear { "rgba32f" } else { "bgra" };
+    let job = json!({"op": "decode", "path": path, "out": out, "frames": [k], "format": format});
     let reply = textures::decoder(app)?
         .ask(&job)
         .unwrap_or_else(|e| json!({"error": e}));
@@ -359,14 +377,17 @@ fn frame(app: &mut App, v: &Named, path: &Path, k: usize) -> Result<Arc<Texels>,
             u32::try_from(s["size"][1].as_u64()?).ok()?,
         ];
         let mut data = std::fs::read(out.join(s["frames"].get(0)?["file"].as_str()?)).ok()?;
-        if data.len() != size[0] as usize * size[1] as usize * 4 {
+        let texel = if linear { 16 } else { 4 };
+        if data.len() != size[0] as usize * size[1] as usize * texel {
             return None;
         }
-        for p in data.as_chunks_mut::<4>().0 {
-            p.swap(0, 2);
+        if !linear {
+            for p in data.as_chunks_mut::<4>().0 {
+                p.swap(0, 2);
+            }
         }
         Some(Texels {
-            format: "rgba8".into(),
+            format: if linear { "rgba32f" } else { "rgba8" }.into(),
             size,
             mips: 1,
             data: Arc::new(data),

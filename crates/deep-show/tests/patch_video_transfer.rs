@@ -94,3 +94,24 @@ fn a_patch_after_a_refused_one_still_names_the_hlg_video_its_document_draws() {
     assert_eq!(replies[1]["outcome"], "refused", "{}", replies[1]);
     assert_eq!(transfer_ids(&replies[1]), ["hlg.picture"], "{}", replies[1]);
 }
+
+#[test]
+fn an_hlg_point_set_is_refused_and_an_hlg_sky_background_is_not() {
+    let points = json!({"id": "hlg.points", "kind": "mark.point@1", "name": "Points", "order": "d1", "layer": "main",
+        "params": {"from": {"video": {"asset": "{sha}", "frames": {"start": "0s", "in": 0, "rate": [1, 1]},
+            "near": 1, "far": 5, "fov": [60, 45], "step": 2}}}});
+    let sky = json!({"id": "hlg.sky", "kind": "sky@1", "name": "Sky", "order": "e1", "layer": "main",
+        "params": {"background": {"video": {"asset": "{sha}", "frames": {"start": "0s", "in": 0, "rate": [1, 1]}}}}});
+    let replies = run(vec![
+        patch(
+            1,
+            json!([{"op": "delete", "id": "hlg.picture"}, {"op": "create", "item": points}, {"op": "create", "item": sky.clone()}]),
+        ),
+        patch(
+            2,
+            json!([{"op": "delete", "id": "hlg.picture"}, {"op": "create", "item": sky}]),
+        ),
+    ]);
+    assert_eq!(transfer_ids(&replies[0]), ["hlg.points"], "{}", replies[0]);
+    assert!(transfer_ids(&replies[1]).is_empty(), "{}", replies[1]);
+}
