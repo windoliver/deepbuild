@@ -690,7 +690,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "kit" => return Some(Call::Kit(Box::new(kit::KitCall::parse(c)?))),
         "manifest" => return Some(Call::Manifest),
         "catalog" => return Some(Call::Catalog),
-        "formula" => return formula::call(c),
+        "formula" | "imported" => return formula::call(c),
         "verdict" => {
             // #1938: `against`, a verdict another run made on the claim, is an object or absent.
             let against = match c.get("against") {

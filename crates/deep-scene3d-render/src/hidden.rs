@@ -233,7 +233,7 @@ impl Hidden {
         let buffers = mesh_buffers();
         // The scene's shader with the hidden passes' stages, in a module of their own, so a
         // renderer that draws no hidden view compiles and holds the scene's module as it stands.
-        let mut source = crate::shader(&r.planted) + include_str!("hidden.wgsl");
+        let mut source = crate::shader(&r.planted, r.ao.binds_rays) + include_str!("hidden.wgsl");
         for (on, name) in [
             (r.planted.hidden.draws_visible, "HIDDEN_WHERE_SHOWN"),
             (r.planted.hidden.stacks_layers, "HIDDEN_STACKS"),

@@ -166,7 +166,13 @@ impl Renderer {
         if self.rays.tree_nodes.is_empty() {
             return None;
         }
-        Some(self.rays.tree_lights.iter().map(|&(i, r)| ((i, scores[i]), r)).unzip())
+        Some(
+            self.rays
+                .tree_lights
+                .iter()
+                .map(|&(i, r)| ((i, scores[i]), r))
+                .unzip(),
+        )
     }
 
     pub(crate) fn left_out(&mut self, cut: Vec<String>) -> Vec<String> {

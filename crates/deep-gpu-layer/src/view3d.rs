@@ -380,11 +380,10 @@ pub(crate) fn play(
             // #298: the view values its drivers read, bound on the frame's document.
             let composed = view3d_args::edged(composed, t, app.planted, &mut edges)?;
             let (composed, cuts) = crate::cuts::Cuts::pose(composed, t, app.planted, &args);
-            let outlines = deep_canvas_scene3d::contributed::Fills {
+            let outlines = logic.fed(deep_canvas_scene3d::contributed::Fills {
                 memo: Some(&memo),
-                logic: Some(logic.columns()),
                 ..deep_canvas_scene3d::contributed::Fills::of(view3d_args::pack_sealed()?, plant)
-            };
+            });
             let mut scene =
                 evaluate_sourced(&composed, t, &args.look, &mut labels, &read, outlines)?;
             // #450: mesh particles draw through an instancer's columns, read off the scene.

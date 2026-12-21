@@ -51,6 +51,7 @@ pub struct Plants {
     pub walker_in_piece: bool,
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
+    pub pilot: crate::pilot::Plants,
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
@@ -62,6 +63,7 @@ pub(crate) const WORLD: &str = "world";
 #[derive(Default)]
 pub struct Bound<'a> {
     pub course: Option<crate::driver::Course>,
+    pub path: Option<crate::pilot::Path>,
     pub worlds: Option<&'a mut dyn crate::driver::Worlds>,
 }
 
@@ -833,6 +835,20 @@ pub fn play_bound(
         })
         .transpose()?
         .flatten();
+    let mut pilot = bot
+        .map(|b| {
+            crate::pilot::Pilot::of(
+                b,
+                iface.as_ref(),
+                call.get("play"),
+                &piece,
+                seed,
+                bound.path.as_ref(),
+                plants.pilot,
+            )
+        })
+        .transpose()?
+        .flatten();
     // #1048: a model bot's replies so far (the call's `rows`), each a row it chose after a step,
     // `[step, action, a, b]`, the run's first step 0; one the piece doesn't list at that step
     // sends no entry.
@@ -1103,21 +1119,26 @@ pub fn play_bound(
             if let Some(r) = roamer.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(r.act(k, &mut world, iface));
             }
+            let mut held = Vec::new();
             if let Some(d) = driver.as_mut().filter(|_| k + 1 < until) {
-                for act in d.act(&world, iface) {
-                    match act {
-                        Act::Stick(a, given) => acts.push((a, Some(*given))),
-                        Act::Hold(a, Hold::Press) => acts.push((a, None)),
-                        Act::Hold(a, Hold::Release) => {
-                            let pressed =
-                                gesture(&controls, &iface.actions[a], [a as i32, 0, 0], plants);
-                            acts.extend(pressed.into_iter().map(|g| match g {
-                                Given::Action { tag: 0, of, values } => {
-                                    (a, Some(Given::Action { tag: 3, of, values }))
-                                }
-                                other => (a, Some(other)),
-                            }));
-                        }
+                held.extend(d.act(&world, iface));
+            }
+            if let Some(p) = pilot.as_mut().filter(|_| k + 1 < until) {
+                held.extend(p.act(&world, iface));
+            }
+            for act in held {
+                match act {
+                    Act::Stick(a, given) => acts.push((a, Some(*given))),
+                    Act::Hold(a, Hold::Press) => acts.push((a, None)),
+                    Act::Hold(a, Hold::Release) => {
+                        let pressed =
+                            gesture(&controls, &iface.actions[a], [a as i32, 0, 0], plants);
+                        acts.extend(pressed.into_iter().map(|g| match g {
+                            Given::Action { tag: 0, of, values } => {
+                                (a, Some(Given::Action { tag: 3, of, values }))
+                            }
+                            other => (a, Some(other)),
+                        }));
                     }
                 }
             }

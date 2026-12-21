@@ -289,7 +289,8 @@ impl Hub<'_> {
                 continue;
             };
             let checked = check_packed(&doc, &self.startup.sealed, &self.packs);
-            let skipped = crate::verdict::unknown_items(&checked.notices);
+            let kept = crate::probe::notices_less_drawn(&doc, &checked.notices);
+            let skipped = crate::verdict::unknown_items(&kept);
             let (form, _) = self.form_of(&id, &doc, &checked.expansions, skipped, &checked.issues);
             self.expansions.insert(id.clone(), checked.expansions);
             self.make_current(&id, form, 0);

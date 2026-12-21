@@ -1,0 +1,12 @@
+{
+  "packages/jobs/import/geo/layer.mjs": [
+    {
+      "find": [
+        "    const pieces = splitAtAntimeridian(rings, (j) => `${named(f)}: ring ${first + j}`, counts);"
+      ],
+      "wrong": [
+        "    const pieces = [rings];"
+      ]
+    }
+  ]
+}

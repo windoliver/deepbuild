@@ -8,11 +8,11 @@ import type { Bot, Lowered } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
-export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'fighter', 'driver'] as const;
-const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'fighter', 'kiter', 'driver'] as const;
-const NOT_VEHICLE = [...GRID, 'model', 'jumper', 'walker', 'roamer', 'kiter', 'fighter'] as const;
+export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'fighter', 'driver', 'pilot'] as const;
+const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'fighter', 'kiter', 'driver', 'pilot'] as const;
+const NOT_GATED = [...GRID, 'model', 'jumper', 'walker', 'roamer', 'kiter', 'fighter'] as const;
 
-const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play['field'] ? 'the field form' : 'no board form');
+const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play.vehicle ? 'the vehicle form' : play.craft ? 'the craft form' : play['field'] ? 'the field form' : 'no board form');
 
 /** The bot's own name in messages: its kind. */
 export function kindOf(bot: Bot): string {
@@ -30,9 +30,11 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
-  const onVehicle = play?.vehicle && NOT_VEHICLE.find((k) => k in bot);
-  if (onVehicle) return `the ${onVehicle} bot plays another form of the play interface, and this one declares the vehicle form`;
+  const gated = play?.vehicle ? 'vehicle' : play?.craft ? 'craft' : undefined;
+  const onGated = gated && NOT_GATED.find((k) => k in bot);
+  if (onGated) return `the ${onGated} bot plays another form of the play interface, and this one declares the ${gated} form`;
   if ('driver' in bot && play && !play.vehicle) return `the driver bot plays the vehicle form of the play interface, and this one declares ${formOf(play)}`;
+  if ('pilot' in bot && play && !play.craft) return `the pilot bot plays the craft form of the play interface, and this one declares ${formOf(play)}`;
   const walks = play?.side && OTHER_FORMS.find((k) => k in bot);
   if (walks) return `the ${walks} bot plays another form of the play interface, not the side form`;
   if ('jumper' in bot && play && !play.side) return `the jumper bot plays the side form of the play interface, and this one declares ${play['space'] ? 'the space form' : 'no side form'}`;

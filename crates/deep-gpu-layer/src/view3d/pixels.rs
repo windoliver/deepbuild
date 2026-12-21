@@ -138,7 +138,11 @@ impl Sum {
         let bytes = p.bytes.as_deref().unwrap_or_default();
         self.bytes.resize(self.bytes.len().max(bytes.len()), 0.0);
         for (i, (a, c)) in self.bytes.iter_mut().zip(bytes).enumerate() {
-            *a += w * if i % 4 == 3 { f64::from(*c) } else { srgb_decode(*c) };
+            *a += w * if i % 4 == 3 {
+                f64::from(*c)
+            } else {
+                srgb_decode(*c)
+            };
         }
         self.parts += 1;
         self.total += w;
@@ -146,7 +150,9 @@ impl Sum {
 
     pub(super) fn mean_into(&self, drawn: &mut session3::Drawn) {
         let floats = |acc: &[f64]| -> Vec<u8> {
-            acc.iter().flat_map(|v| ((v / self.total) as f32).to_le_bytes()).collect()
+            acc.iter()
+                .flat_map(|v| ((v / self.total) as f32).to_le_bytes())
+                .collect()
         };
         if let Some(ao) = drawn.ao.as_mut() {
             *ao = floats(&self.ao);
