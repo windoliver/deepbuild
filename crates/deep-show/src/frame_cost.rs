@@ -77,6 +77,15 @@ struct Window {
     spans: Vec<Value>,
 }
 
+struct Run {
+    logic: Option<crate::logic::Played>,
+    doc: Value,
+    board: Option<Board>,
+    size: [u16; 2],
+    began: Instant,
+    window: Window,
+}
+
 struct Board {
     program: Program,
     spans: Spans,
@@ -154,20 +163,16 @@ impl Hub<'_> {
             return said(&mut out, "BLOCKED", why);
         }
         let mark = others::mark();
-        let measured = self
-            .measure(doc, &track, t, step, window)
-            .and_then(|before| {
-                let after = against
-                    .as_ref()
-                    .map(|d| self.measure(d, &after_track, t, step, window));
-                Ok((before, after.transpose()?))
-            });
+        let mut plays = vec![(doc, track.as_slice())];
+        plays.extend(against.as_ref().map(|d| (d, after_track.as_slice())));
+        let measured = self.measure(&plays, t, step, window);
         let shared = others::since(&mark, false);
         drop(lease);
-        let (window, after) = match measured {
-            Ok(w) => w,
+        let mut windows = match measured {
+            Ok(w) => w.into_iter(),
             Err(why) => return said(&mut out, "BLOCKED", why),
         };
+        let (window, after) = (windows.next().unwrap_or_default(), windows.next());
         match shared {
             Err(why) if !any_machine => return said(&mut out, "INCONCLUSIVE", why),
             Ok(o) if o.share > others::LINE && !any_machine => {
@@ -215,12 +220,24 @@ impl Hub<'_> {
 
     fn measure(
         &mut self,
-        doc: &Value,
-        track: &[Value],
+        plays: &[(&Value, &[Value])],
         t: i64,
         step: i64,
         window: u64,
-    ) -> Result<Window, String> {
+    ) -> Result<Vec<Window>, String> {
+        let mut runs = Vec::new();
+        for (doc, track) in plays {
+            runs.push(self.ready(doc, track, t)?);
+        }
+        for k in 0..window as i64 {
+            for run in &mut runs {
+                self.frame(run, t + k * step)?;
+            }
+        }
+        Ok(runs.into_iter().map(|run| run.window).collect())
+    }
+
+    fn ready(&mut self, doc: &Value, track: &[Value], t: i64) -> Result<Run, String> {
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
         let mut logic = self
             .logic_world(doc, track, &mut Record::default())
@@ -228,50 +245,56 @@ impl Hub<'_> {
         if let Some((_, world, _)) = &mut logic {
             world.run_through(t - 1, &mut Record::default());
         }
-        let expanded = self.expanded3d(doc);
-        let doc = expanded.as_ref().unwrap_or(doc);
-        let board = match deep_canvas_scene3d::scene::has_3d(doc) {
+        let doc = self.expanded3d(doc).unwrap_or_else(|| doc.clone());
+        let board = match deep_canvas_scene3d::scene::has_3d(&doc) {
             true => None,
-            false => Some(self.board(doc)?),
+            false => Some(self.board(&doc)?),
         };
-        let first = self.posed(doc, board.as_ref(), t, size, &mut BTreeMap::new())?;
+        let first = self.posed(&doc, board.as_ref(), t, size, &mut BTreeMap::new())?;
         self.gpu_passes(first, board.as_ref(), t, size)?;
-        let mut w = Window::default();
-        let window_began = Instant::now();
-        for k in 0..window as i64 {
-            let at = t + k * step;
-            let frame_began = Instant::now();
-            let mut cpu: BTreeMap<(&'static str, String), f64> = BTreeMap::new();
-            let mut steps = Vec::new();
-            if let Some((piece, world, _)) = &mut logic {
-                stepped(piece, world, at, &mut cpu, &mut w.fuel, &mut steps)?;
-            }
-            let posed = self.posed(doc, board.as_ref(), at, size, &mut cpu)?;
-            let cpu_ms = ms_since(frame_began);
-            w.cpu.push(cpu_ms);
-            let ts = frame_began.duration_since(window_began).as_secs_f64() * 1e6;
-            w.spans
-                .push(span(&format!("frame {at}"), "frame", ts, cpu_ms, 1));
-            let mut step_at = ts;
-            for (id, ms) in steps {
-                w.spans.push(span(&id, "step", step_at, ms, 1));
-                step_at += ms * 1e3;
-            }
-            for (row, ms) in cpu {
-                w.cpu_rows.entry(row).or_default().push(ms);
-            }
-            let ms = self.gpu_passes(posed, board.as_ref(), at, size)?;
-            w.gpu.push(ms.values().sum());
-            let mut pass_at = ts + cpu_ms * 1e3;
-            for (pass, v) in &ms {
-                w.spans.push(span(pass, "pass", pass_at, *v, 2));
-                pass_at += v * 1e3;
-            }
-            for (pass, v) in ms {
-                w.passes.entry(pass).or_default().push(v);
-            }
+        Ok(Run {
+            logic,
+            doc,
+            board,
+            size,
+            began: Instant::now(),
+            window: Window::default(),
+        })
+    }
+
+    fn frame(&mut self, run: &mut Run, at: i64) -> Result<(), String> {
+        let w = &mut run.window;
+        let frame_began = Instant::now();
+        let mut cpu: BTreeMap<(&'static str, String), f64> = BTreeMap::new();
+        let mut steps = Vec::new();
+        if let Some((piece, world, _)) = &mut run.logic {
+            stepped(piece, world, at, &mut cpu, &mut w.fuel, &mut steps)?;
         }
-        Ok(w)
+        let posed = self.posed(&run.doc, run.board.as_ref(), at, run.size, &mut cpu)?;
+        let cpu_ms = ms_since(frame_began);
+        w.cpu.push(cpu_ms);
+        let ts = frame_began.duration_since(run.began).as_secs_f64() * 1e6;
+        w.spans
+            .push(span(&format!("frame {at}"), "frame", ts, cpu_ms, 1));
+        let mut step_at = ts;
+        for (id, ms) in steps {
+            w.spans.push(span(&id, "step", step_at, ms, 1));
+            step_at += ms * 1e3;
+        }
+        for (row, ms) in cpu {
+            w.cpu_rows.entry(row).or_default().push(ms);
+        }
+        let ms = self.gpu_passes(posed, run.board.as_ref(), at, run.size)?;
+        w.gpu.push(ms.values().sum());
+        let mut pass_at = ts + cpu_ms * 1e3;
+        for (pass, v) in &ms {
+            w.spans.push(span(pass, "pass", pass_at, *v, 2));
+            pass_at += v * 1e3;
+        }
+        for (pass, v) in ms {
+            w.passes.entry(pass).or_default().push(v);
+        }
+        Ok(())
     }
 
     fn board(&mut self, doc: &Value) -> Result<Board, String> {
