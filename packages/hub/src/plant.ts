@@ -41,6 +41,7 @@ export type Plant =
   // #1345's: a lander that records a change landed with its taste calls open as a PASS, and one that lands such a
   // change though it reaches a release or a published page.
   | 'lands-as-pass' | 'lands-unreversible'
+  | 'dead-end-drops-evidence-handles' | 'dead-end-note-to-wiki' | 'dead-end-approach-as-fact' | 'dead-end-kept-after-pass' | 'dead-end-entries-written-slowly'
   // #1349's: a setup that installs another agent than the one the first screen named.
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
@@ -545,6 +546,7 @@ const PLANTS: readonly string[] = [
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
+  'dead-end-drops-evidence-handles', 'dead-end-note-to-wiki', 'dead-end-approach-as-fact', 'dead-end-kept-after-pass', 'dead-end-entries-written-slowly',
   'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
