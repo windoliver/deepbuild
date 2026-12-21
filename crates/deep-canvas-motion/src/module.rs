@@ -190,6 +190,9 @@ fn register_compiling(
             .rule(kind, crate::trail::rule);
     }
     r.array("motion.program", "program", "document", "geometry", "plan");
+    for entry in crate::blend2::listed() {
+        r.tool_entry("deep_kinds", &entry.to_string());
+    }
     r.param_at(crate::param_at::read);
     r.contribution(
         "motion.at",
