@@ -28,10 +28,10 @@
   "packages/checks/game-project/deepbuild.json": [
     {
       "find": [
-        "  \"digest\": \"d1:08e1e1a08e6b02069a3fc961d2ee66eddee1ce54ab8514d69b39003497535f0a\","
+        "  \"digest\": \"d1:b73eef46e8f663c2f80b6690760689167ede16bf20442cc5100fa4371cfc377d\","
       ],
       "wrong": [
-        "  \"digest\": \"d1:bcd0cbc5da3c1f122113f5990cba51200119ed0d5b91339ae6d6cc46e1954729\","
+        "  \"digest\": \"d1:97d5001f51ac8c6a63bbfa8f5d3d064502c13b516a1846e02ba1713791f5d989\","
       ]
     }
   ]
