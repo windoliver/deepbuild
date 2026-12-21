@@ -219,19 +219,31 @@ fn library(s: &Scene, stem: &str) -> (BTreeMap<Option<usize>, String>, String, V
             taken.insert(name.clone());
         }
         let [r, g, b, a] = s.base_color(material);
-        mtl += &format!("newmtl {name}\nKd {r} {g} {b}\n");
+        let (file, bytes) = match s.base_map(material) {
+            Some((image, bytes)) => {
+                mtl += &format!("newmtl {name}\nKd {r} {g} {b}\n");
+                (format!("{stem}_{image}"), bytes.to_vec())
+            }
+            None => {
+                mtl += &format!("newmtl {name}\nKd 1 1 1\n");
+                let texel = vec![
+                    srgb_byte(r),
+                    srgb_byte(g),
+                    srgb_byte(b),
+                    (a.clamp(0.0, 1.0) * 255.0).round() as u8,
+                ];
+                (
+                    format!("{stem}_{name}_color.png"),
+                    crate::snapshot::png(texel, [1, 1]),
+                )
+            }
+        };
         if a < 1.0 {
             mtl += &format!("d {a}\n");
         }
-        if let Some((image, bytes)) = s.base_map(material) {
-            let file = format!("{stem}_{image}");
-            mtl += &format!("map_Kd {file}\n");
-            if !maps.iter().any(|f| f.name == file) {
-                maps.push(File {
-                    name: file,
-                    bytes: bytes.to_vec(),
-                });
-            }
+        mtl += &format!("map_Kd {file}\n");
+        if !maps.iter().any(|f| f.name == file) {
+            maps.push(File { name: file, bytes });
         }
         named.insert(material, name);
     }
@@ -258,6 +270,9 @@ pub(crate) fn obj(glb: &[u8], stem: &str) -> Result<Written, Refused> {
         for [u, v] in uv.iter().flatten() {
             obj += &format!("vt {} {}\n", *u as f32, (1.0 - v) as f32);
         }
+        if uv.is_none() {
+            obj += "vt 0 1\n";
+        }
         for [x, y, z] in &normals {
             obj += &format!("vn {} {} {}\n", *x as f32, *y as f32, *z as f32);
         }
@@ -268,13 +283,13 @@ pub(crate) fn obj(glb: &[u8], stem: &str) -> Result<Written, Refused> {
                 let i = i as usize;
                 match uv {
                     Some(_) => format!("{}/{}/{}", v0 + i, t0 + i, n0 + i),
-                    None => format!("{}//{}", v0 + i, n0 + i),
+                    None => format!("{}/{}/{}", v0 + i, t0, n0 + i),
                 }
             };
             obj += &format!("f {} {} {}\n", corner(t[0]), corner(t[1]), corner(t[2]));
         }
         counts[0] += positions.len();
-        counts[1] += uv.map_or(0, |u| u.len());
+        counts[1] += uv.map_or(1, |u| u.len());
         counts[2] += normals.len();
     }
     let mut files = vec![
