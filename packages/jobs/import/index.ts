@@ -116,7 +116,7 @@ const CONTOUR_PARAMS = {
     heights: SHA,
     interval: { oneOf: [{ type: 'number', exclusiveMinimum: 0 }, { enum: ['auto'] }] },
     index: { type: 'integer', minimum: 1, maximum: 255, default: 5 },
-    smooth: { oneOf: [{ enum: ['none'] }, { type: 'object', properties: { sigma: { type: 'number', exclusiveMinimum: 0 } }, required: ['sigma'], additionalProperties: false }], default: 'none' },
+    smooth: { 'x-opaque': 'none, or {sigma: m} above 0; the tool refuses any other', default: 'none' },
   },
   required: ['heights', 'interval'],
   additionalProperties: false,

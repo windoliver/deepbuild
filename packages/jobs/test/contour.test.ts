@@ -2,6 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { paramsOf } from '@deepbuild/extension-host';
+import register from '../import/index.ts';
 import { autoInterval, levelsOf, rewritten, trace } from '../import/geo/contour.mjs';
 import { georeferenced, readTiff } from '../import/geo/tiff.mjs';
 
@@ -29,6 +31,18 @@ describe('contour.build', () => {
     const ends = (level: number) => trace(z, 2, 2, () => true, level).map((l) => l.points.map(([x, y]) => `${x},${y}`).sort().join(' ')).sort();
     expect(ends(4)).toEqual(['0,0.6 0.4,1', '0.6,0 1,0.4']);
     expect(ends(6)).toEqual(['0,0.4 0.4,0', '0.6,1 1,0.6']);
+  });
+
+  it('the kind\'s params schema holds its qualification fixtures and the forms of smooth, as the host checks them at install', async () => {
+    const kinds = new Map<string, { schema: { params: Record<string, unknown> }; qualification: { fixtures: { name: string; params: Record<string, unknown> }[] } }>();
+    const deep = { registerCheck: async () => undefined, registerJobTool: async () => undefined, registerJob: async (name: string, kind: never) => { kinds.set(name, kind); } };
+    await register(deep);
+    const kind = kinds.get('contour.build')!;
+    const fixtures = kind.qualification.fixtures;
+    expect(fixtures.map((f) => f.name)).toEqual(['geo/cone-contours', 'geo/cone-contours-smooth']);
+    for (const f of fixtures) expect(() => paramsOf(kind.schema.params as never, f.params)).not.toThrow();
+    expect(paramsOf(kind.schema.params as never, { heights: sha256(CONE), interval: 50 })).toEqual({ heights: sha256(CONE), interval: 50, index: 5, smooth: 'none' });
+    expect(() => paramsOf(kind.schema.params as never, { heights: sha256(CONE), interval: 0 })).toThrow();
   });
 
   it('the qualification fixtures are the bytes the tool writes', () => {
