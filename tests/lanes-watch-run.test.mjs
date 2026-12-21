@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
-import { aloneFile, inside, parallelFile, scene, timedParallelFile, until } from './acceptance/3297/helpers.mjs';
+import { aloneFile, inside, parallelFile, scene, timedNodeFile, timedParallelFile, until } from './acceptance/3297/helpers.mjs';
 
 const FILES = { [parallelFile('p')]: 'p', [timedParallelFile(0)]: 't', [aloneFile(0, 'a')]: 'a' };
 const LISTED = 64 * 1024;
@@ -25,8 +25,8 @@ before(async () => {
   box = scene({ files: FILES });
   box.flag('p', 'slow', '4000');
   box.flag('t', 'slow', '4000');
-  const code = "const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes(m.checks.filter(({ name }) => name === 'unit'), { cwd: process.cwd() });";
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: box.tree, env: box.env, detached: true, stdio: 'ignore' });
+  const code = "const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes(m.checks.filter(({ name }) => name === 'unit'), { cwd: process.cwd(), timedWait: 5 });";
+  const child = spawn(process.execPath, [join(box.tree, 'scripts/throttle.mjs'), 'watch', '--', process.execPath, '--input-type=module', '-e', code], { cwd: box.tree, env: box.env, detached: true, stdio: 'ignore' });
   const seen = new Set();
   box.children.push({ stop: () => { for (const pid of seen) try { process.kill(pid, 'SIGKILL'); } catch {} } });
   const exited = new Promise((done) => child.on('exit', (status) => done(status)));
@@ -57,7 +57,7 @@ test('its excludes still hold: the alone file runs once, in the alone block, nev
   assert.equal(box.spans('a', () => true).length, 1, `${box.fileOf('a')} ran ${box.spans('a', () => true).length} times`);
 });
 
-test('a timed file of the parallel block runs under a timed grant, with neither neighbour beside it', () => {
+test('a timed file of the parallel block runs under a timed grant, the block\'s other file not beside it', () => {
   const [timed] = box.spans('t');
   assert.ok(timed?.to, `${box.fileOf('t')} did not run to its end`);
   assert.deepEqual(inside(box.spans('p'), timed).map(({ name }) => name), [], `${box.fileOf('p')} ran beside ${box.fileOf('t')}`);
@@ -74,16 +74,16 @@ test('a lane other than unit runs its commands as written: an env-prefixed vites
   assert.equal(run.status, 0, run.stdout.slice(-600));
 });
 
-test('given a timed wait, as the main watch gives one, a timed file another session\'s grant blocks waits that long for its grant and each timed file after it looks once', async () => {
-  const held = scene({ files: { [timedParallelFile(0)]: 't', [timedParallelFile(1)]: 'u' } });
+test('given a timed wait, as the main watch gives one, a timed file another session\'s grant blocks waits that long for its grant and each timed file after it, of either runner, asks with no wait', async () => {
+  const held = scene({ files: { [timedNodeFile(0)]: 'n', [timedParallelFile(0)]: 't', [timedParallelFile(1)]: 'u' } });
   const holder = spawn(process.execPath, [join(held.tree, 'scripts/throttle.mjs'), 'watch', '--', process.execPath, '-e', 'setTimeout(() => {}, 600000)'], { cwd: held.dir, env: held.env, detached: true, stdio: 'ignore' });
   held.children.push({ stop: () => { try { process.kill(-holder.pid, 'SIGKILL'); } catch {} } });
   assert.ok(await until(() => held.log().some(({ event, class: cls }) => event === 'granted' && cls === 'watch'), 60), 'the other session got no watch grant');
   const command = [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', held.fileOf('t'), held.fileOf('u')];
-  const code = `const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes([{ name: 'unit', fix: 'none', commands: [${JSON.stringify(command)}] }], { cwd: process.cwd(), timedWait: 0.05 });`;
+  const code = `const m = await import(process.cwd() + '/scripts/lanes.mjs'); process.exitCode = m.runLanes([{ name: 'unit', fix: 'none', commands: [${JSON.stringify([process.execPath, '--test', held.fileOf('n')])}, ${JSON.stringify(command)}] }], { cwd: process.cwd(), timedWait: 0.05 });`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: held.tree, env: held.env, encoding: 'utf8', timeout: 5 * 60_000 });
   const waits = held.log().filter(({ event, class: cls }) => event === 'timeout' && cls === 'timed').map(({ wait }) => wait);
-  assert.deepEqual(waits, [0.05, 0], `the timed requests that got no grant waited ${JSON.stringify(waits)} min; the lane said: ${String(run.stdout).slice(-600)}`);
-  assert.deepEqual([held.spans('t', () => true).length, held.spans('u', () => true).length], [0, 0], 'a timed file ran with no timed grant');
+  assert.deepEqual(waits, [0.05, 0, 0], `the timed requests that got no grant waited ${JSON.stringify(waits)} min; the lane said: ${String(run.stdout).slice(-600)}`);
+  assert.deepEqual(['n', 't', 'u'].map((name) => held.spans(name, () => true).length), [0, 0, 0], 'a timed file ran with no timed grant');
   assert.match(run.stdout, /INCONCLUSIVE unit/, run.stdout.slice(-600));
 });

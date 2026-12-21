@@ -1071,7 +1071,8 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
       };
       // The preflight's kept results of this very tree (#3296): a job already done is read, never run again.
       let kept = key && lane.name === 'unit' && key.tree === tree ? openKept(key, (row) => readSkips([row], knownFailures(cwd).skips, timed).covered.length > 0) : null, testFiles = [];
-      if (lane.name === 'unit') try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
+      const apartToo = kept || timedWait !== undefined;
+      if (lane.name === 'unit' && apartToo) try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
         console.log(`NOTE ${lane.name}: its files can't be listed, so its timed files run beside the rest${kept ? ' and nothing of it is kept or read' : ''}: ${error.message}`);
         kept = null;
       }
@@ -1079,7 +1080,7 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
       const jobs = lane.commands.flatMap((listedCommand, index) => {
         const [command, ...rest] = runOf(listedCommand), shards = rest[0] === 'scripts/affected.mjs', names = testFiles[index] ?? [];
         const whole = { command, rest, shards, names, job: `${lane.name} ${index}`, cls: throttleClass([command, ...rest]) };
-        const own = !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
+        const own = apartToo && !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
         if (!own.length) return [whole];
         const others = names.filter((file) => !own.includes(file));
         const apart = own.map((file) => ({ ...whole, names: [file], job: `${whole.job} ${file}`, cls: 'timed', rest: vitest ? [rest[0], 'run', '--no-file-parallelism', '--testTimeout=600000', file] : ['--test', file] }));
@@ -1126,8 +1127,8 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             const began = performance.now(), leased = [leaseScript, ...vitest ? [line[0], vitestScript, argv] : line];
             result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...cls === 'timed' && timedWait !== undefined ? ['--wait', String(refused ? 0 : timedWait)] : grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
             output = readFileSync(log, 'utf8').trim();
+            refused ||= cls === 'timed' && result.status === 3 && output.startsWith('INCONCLUSIVE no ');
             results = testsOf([command, ...args], cwd, { report, output, status: result.status });
-            refused ||= cls === 'timed' && Boolean(results?.noGrant);
             if (kept && shards) try { keptRead += JSON.parse(readFileSync(report, 'utf8')).kept?.read ?? 0; } catch {}
             if (kept && !shards) {
               if (wholeJob({ label: 'vitest', status: result.status, output, results })) kept.keep(job, names, results, performance.now() - began);
