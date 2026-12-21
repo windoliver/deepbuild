@@ -112,15 +112,11 @@ export const invalidNormalsDoc = (): JsonObject => sceneDoc('invalid-normals-286
   extra: { ...EXTRA, clips: { [CLIP]: { from_asset: { asset: 'flap', animation: CLIP } } }, placements: Object.fromEntries(FLAP_IDS.map((id) => [`${id}_waves`, { clip: CLIP, slots: { item: id }, start: '0s' }])) },
 });
 
-export const nanEmissionDoc = (origin: 'composed' | 'pack'): JsonObject => sceneDoc(`nan-emission-286-${origin}`, {
-  title: 'The NaN steps written to emission', span: '2s', fps: FPS, assets: { flap: FLAP_SHA },
-  items: {
-    ...STAGE,
-    nan_emission: operator('Writes the NaN normal\'s steps to emission.', origin, { ...NAN_PAST_X, p: step('position@1', { space: 'world' }), n: step('normal@1', { space: 'object' }) }, { emission: 'written' }),
-    glow: shaded('nan_emission'), flap_glow: mesh(FLAP_SHA, [0, 0, 0], 'glow'),
-  },
-  extra: EXTRA,
-});
+export const NAN_STEPS = ['x_out', 'y_out', 'z_out'];
+export const nanEmission = (origin: 'composed' | 'pack'): JsonObject => {
+  const steps = { ...NAN_PAST_X, p: step('position@1', { space: 'world' }), n: step('normal@1', { space: 'object' }) };
+  return { id: 'nan_emission', ...(operator('Writes the NaN normal\'s steps to emission.', origin, steps, { emission: 'written' })['params'] as JsonObject) };
+};
 
 export function colliderCall(doc: JsonObject): JsonObject {
   const yard = world({

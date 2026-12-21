@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { arr, failsNaming, leasedBuild, none, obj, type JsonValue } from '../526/gpu/helpers.ts';
 import { REPO, TIMEOUT, frameOf, framesOf, isObject, plainLook, requireMetal, runGpu, shown, tilde, useBin, useDir, writeAsset, writeJson, type JsonObject } from '../528/bounds/helpers.ts';
-import { ASSETS, FIRST_BAD, FLAPS, FLAP_IDS, FPS, FRAMES, SLAB, colliderCall, flapAt, invalidNormalsDoc, isBad, nanEmissionDoc, slabAt, type Vertices } from './fixture.ts';
+import { ASSETS, FIRST_BAD, FLAPS, FLAP_IDS, FPS, FRAMES, NAN_STEPS, SLAB, colliderCall, flapAt, invalidNormalsDoc, isBad, nanEmission, slabAt, type Vertices } from './fixture.ts';
 
 const ID = 'AC6 #286.5706b22b';
 const TWIN = 'normal_invalid_written';
@@ -94,12 +94,13 @@ const perFrame = (frames: Map<number, JsonObject>, read: (frame: JsonObject, t: 
   Array.from({ length: FRAMES }, (_, n) => read(frameOf(frames, n, 'the flaps and the slab'), n / FPS)).flat();
 
 describe(`${ID} an invalid vertex normal keeps the vertex's own`, () => {
-  it(`${ID} the operator that writes the NaN is one the check admits: its steps, written to emission by a pack's operator, are drawn, and by a composed one are refused with operator.value`, () => {
+  it(`${ID} the operator that writes the NaN is one the check admits: its steps, written to emission by a pack's operator, are accepted, and by a composed one are refused with operator.value, naming the steps`, () => {
     requireMetal();
-    const out = dir();
-    const [pack, composed] = runGpu(gpu(), out, (['pack', 'composed'] as const).map((origin) => view(out, origin, nanEmissionDoc(origin), { frames: 1, capture: 'every' })));
-    expect(framesOf(pack!, 'the pack\'s NaN steps').size, 'the pack\'s NaN steps draw their frame').toBe(1);
-    expect(composed!['code'], `the composed NaN steps are refused: ${tilde(shown(composed))}`).toBe('operator.value');
+    const [pack, composed] = runGpu(gpu(), dir(), (['pack', 'composed'] as const).map((origin) => ({ call: 'check_operator', operator: nanEmission(origin) })));
+    expect([pack!['outcome'], pack!['issues']], `the check accepts the pack's NaN steps: ${tilde(shown(pack))}`).toEqual(['accepted', []]);
+    const refused = arr(composed!['issues'], 'the composed operator\'s issues').map((issue) => obj(issue, 'an issue'));
+    expect(composed!['outcome'], `the check refuses the composed NaN steps: ${tilde(shown(composed))}`).toBe('refused');
+    expect(refused.filter((i) => i['code'] === 'operator.value').map((i) => String(i['step'])).sort(), `operator.value names the steps that give the NaN's bits back as f32: ${tilde(shown(composed))}`).toEqual(NAN_STEPS);
   }, TIMEOUT);
 
   it(`${ID} on two waving flaps a composed operator's zero normals and a pack operator's NaN normals each keep the vertex's own normal and raise operator.normal_invalid once per operator and time, naming the first such vertex, while checks and a physics collider read the unmoved shape`, () => {

@@ -1,23 +1,30 @@
-#286 AC6, the second blind redraft: NOT RUN at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951.
+#286 AC6, the second blind redraft, run at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951 with the suite as first committed (eb0e4594e6).
 
-One test grant was asked for, on macOS (Apple silicon, Metal), Dec 20 2026, 19:16 to 20:16, one-minute load 43 at the start and 46 at the end.
-None came, so vitest never started: no test here has passed or failed at the base, and the check of the NaN operator below has not run either.
+vitest v5.0.5, macOS (Apple silicon, Metal), started 21:05:55 on Dec 20 2026. The run was made for this job by the one that launched it; its log gives neither the machine's load nor the command.
 
-Command: node scripts/throttle.mjs test --wait 60 -- sh <scratchpad>/run.sh
-run.sh runs: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<scratchpad>/blind-286-target node node_modules/vitest/vitest.mjs run --root tests/acceptance/286-redraft2-ac6 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Test 1 has been corrected since (README.md, Correction of test 1). THE CORRECTED TEST 1 HAS NOT RUN YET, here or anywhere. Tests 2 and 3 are unchanged.
 
-INCONCLUSIVE no grant: no test grant came within 60 min
-  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-exit 3
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-ab74c6f3bedbd19ad/tests/acceptance/286-redraft2-ac6
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Duration  54.78s
 
-What did run, with no test grant needed:
-- deep-gpu and deep-physics build at the base through scripts/lease (both finished, exit 0).
-- The folder typechecks; scripts/alone-lint.mjs names nothing in it; scripts/repo-rules.mjs reads PASS secrets.
-- Both fixture glbs pass the pinned glTF Validator 2.0.0-dev.3.10 with 0 errors, 0 warnings and 0 infos.
+1. "the operator that writes the NaN is one the check admits ...", as first committed: FAILED, 4371 ms. The test was wrong, not the base.
+   The pack's document drew its frame, as expected. The composed document drew one too, and the reply has no code:
+     AssertionError: the composed NaN steps are refused: {"frames":[{"frame":0,"settled":true, ... "operators":[{"item":"nan_emission","operator":"nan_emission","drew":"operator"}]}], ... "notices":[]}: expected undefined to be 'operator.value'
+   From the base's code, not from the run: the corrected test should PASS at the base, since check_operator answers with the check's own outcome and issues.
 
-What each test should show at the base, read from the base's code and not from a run:
-1. "the operator that writes the NaN is one the check admits" should PASS. It uses only the base's surfaces: the NaN operator's steps, with position@1 and normal@1 in place of the bind inputs, written to emission.
-   - As origin pack: graph/read.rs reads "pack" as Origin::Pack, values.rs's first_party is true for any origin but composed, and check/inner.rs returns the unproven issues only when first_party is false. So the document isn't refused with operator.value.
-   - As origin composed: values.rs can't prove bitcast@1 of a lane that may be below 0 finite, so the check refuses it with operator.value, naming a bitcast step.
-2. "on two waving flaps ..." should FAIL: the document is refused before it draws. graph/read.rs answers operator_type for vertex_space ("not a field of an operator") and for each bind input ("an input's from is not one of the closed list").
-3. "the planted program ..." should FAIL: the base knows no plant normal_invalid_written, so deep-gpu run --planted normal_invalid_written answers bad_input and exits other than 0.
+2. "on two waving flaps ...": FAILED, 616 ms, for the missing behavior. The document is drawn, and nothing its operators write to the vertices shows. 291 differences over the three times, 97 at each:
+   - 72 vertices drawn unlifted (all 24 of flap_zero, flap_nan and slab):
+     t = 0 s: flap_zero vertex 0 draws at (-0.60000, 0.00000, 0.00000), not (-0.60000, 0.03000, 0.00000)
+     t = 0 s: slab vertex 0 draws at (0.20000, -0.60000, -0.10000), not (0.20000, -0.57000, -0.10000)
+   - 24 valid vertices (12 of flap_zero, 12 of flap_nan) drawn with the mesh's own normal in place of the written one:
+     t = 0 s: flap_zero vertex 0 draws the normal (0.59154, -0.14221, 0.79363), not (-0.03636, 0.94809, 0.31591)
+   - 1 missing pair of notices:
+     t = 0 s: operator.normal_invalid is raised for [], not once each for [nan_normal on flap_nan vertex 3; zero_normal on flap_zero vertex 3]
+   No difference names a bad vertex's normal, a position or normal that checks read, or the slab's collider: the base already gives those values, since it applies no vertex step.
+   The first BASE-FAILURE.txt expected a refusal with operator_type before any frame was drawn. That was wrong: view3d draws the items without the operators the base can't read.
+
+3. "the planted program ...": FAILED, 14 ms, as expected. The base knows no such plant:
+     AssertionError: deep-gpu run --planted normal_invalid_written exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+     ; stderr: : expected 2 to be +0 // Object.is equality
