@@ -1039,6 +1039,38 @@
       "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 in answer to \"Shall I go ahead: retire `6075-redraft-2` and 923b's AC4 test, and restore `923-redraft-6075` with a wait ceiling of 1?\": \"Y\"",
       "redraft": "tests/acceptance/923-redraft-6075/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075/ac04-release.test.ts › AC4 #543.b5de2937 › AC4 #543.b5de2937 Esc releases the lock and writes no entry though play binds Esc to close (index 0 by name), focus moving to p2 releases it, a synthetic press doesn't lock, and motion writes no look entry until the next press",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this draft's AC4 tests fail alike at main and at the head on points other than action numbering (run mac6075f). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075/ac04-release.test.ts › AC4 #543.b5de2937 › AC4 #543.b5de2937 the question card ask:01JB543A0000000000000001 presenting releases the lock before its first frame, arms as usual, and motion under it writes no look entry",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this draft's AC4 tests fail alike at main and at the head on points other than action numbering (run mac6075f). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075b/ac04-release.test.ts › AC4 #543.b5de2937: the pointer lock's releases › AC4 #543.b5de2937 a question card presenting releases the lock before the card's first frame and arms as usual, and motion after it writes no look entry, naming the card",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this second draft reads the first motion after each lock, which #543's router drops, so it finds no look entry at the head (run mac6075j). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/543-redraft-6075b/ac04-release.test.ts › AC4 #543.b5de2937: the pointer lock's releases › AC4 #543.b5de2937 Esc, focus moving to another panel and a synthetic press: Esc releases with no entry though play binds it, W writes north's index by name, and motion after each release writes no look entry until the next press",
+      "note": "",
+      "reason": "retired by the owner's ruling on #543 AC4 (#6075, the design's Dogfooding rule: a redraft that fails on the work comes to the owner once): this second draft reads the first motion after each lock, which #543's router drops, so it finds no look entry at the head (run mac6075j). tests/acceptance/543-redraft-6075c/ is the criterion's test: 2 of 2 at the head (run mac6075k), its twin router-keeps-lock-under-card fails naming the card and its W press test fails at main (run mac6075l).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
+      "redraft": "tests/acceptance/543-redraft-6075c/",
+      "retired": true
     }
   ]
 }
