@@ -1,0 +1,18 @@
+INCONCLUSIVE: the suite did not run at the base. No test has executed, so nothing here shows a test failing for its expected reason.
+
+Base commit: ee0024e7c9eac57970ee18662cca0b2f1a6e55db
+Machine: Apple M5 Max, macOS 27.2
+
+$ node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5984 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+It was not run bare and not started a second time. No binary was built, so the assembler has not read the suite's programs either.
+
+$ npx tsc -p tests/acceptance/5984/tsconfig.json
+exit 0, no output
+
+Read from the base's source, not observed in a run: crates/deep-canvas-motion/src/doc.rs matches a time remap's `map` against its preset names, `logic` is not one, and any other name is refused `out_of_range` at the map's path. Every test here first expects a document with a `logic` map to be presented, so each should fail there.
+
+Still owed: this run at the base commit, its output in place of this file.

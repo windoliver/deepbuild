@@ -1,4 +1,5 @@
-import { crc32, deflateSync } from 'node:zlib';
+import { crc32 } from 'node:zlib';
+import { deflated } from './deflate.mjs';
 import { Refused } from './rings.mjs';
 import { RADIUS_KM } from './topology.mjs';
 import { georeferenced } from './tiff.mjs';
@@ -79,7 +80,7 @@ function png16(cols, rows, samples) {
   ihdr.writeUInt32BE(cols, 0);
   ihdr.writeUInt32BE(rows, 4);
   ihdr[8] = 16;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflated(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 const cells = (size, spacing) => {
@@ -90,7 +91,7 @@ const cells = (size, spacing) => {
 const TRANSFORMS = { 7: 'mercator', 8: 'lambert_conic', 11: 'albers', 17: 'equirectangular', 21: 'orthographic' };
 const UNITS = { 9001: 1, 9002: 0.3048, 9003: 1200 / 3937 };
 
-function projectionOfFile(keys) {
+export function projectionOfFile(keys) {
   const kind = TRANSFORMS[keys.get(3075)];
   if (!kind) return null;
   const first = (...ids) => ids.map((id) => keys.get(id)).find((v) => v !== undefined)?.[0];

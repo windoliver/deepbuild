@@ -33,6 +33,7 @@ pub struct Sparks {
     pub cost_ns: Option<f64>,
     pub rows: Option<(String, String)>,
     pub baked: Option<(Arc<Vec<u8>>, u64)>,
+    pub local: Option<f64>,
 }
 
 type Closed = (Vec<Vec<u32>>, Arc<Vec<u32>>, Vec<f32>);

@@ -33,6 +33,7 @@ import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } 
 import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
+import { DeadEnds, type DeadEnd } from './dead-ends.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -109,6 +110,7 @@ interface WorkOptions {
   judgeTask(r: { folder: string; item: WorkItem; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[]; reasons: string[]; unblocks?: string[] } | undefined>;
   /** A call on a claim's requirement whose oracle is you, and once it closed your answer: the claim's verdict reads them (#1345). */
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
+  deadEnds: DeadEnds;
 }
 
 const git = (cwd: string, ...args: string[]): Promise<string> =>
@@ -119,7 +121,7 @@ const key = (o: Obj): string => sha256Hex(canonicalize(o as JsonValue));
 export class Work {
   private readonly beat = new Beat(PASS_MS, () => this.pass());
   private passing: Promise<boolean> | undefined;
-  private readonly forge = new Map<string, { at: number; issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }>();
+  private readonly forge = new Map<string, { at: number; seen: number; issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }>();
   /** A standing run's open issues as the forge lists them, and each one's blocked-by links, read again once it changed (#1335). */
   private readonly lists = new Map<string, { at: number; open: Map<number, Listed & { updated: string }> }>();
   private readonly links = new Map<string, { updated: string; at: number; blockers: number[] | { unread: string } }>();
@@ -137,6 +139,7 @@ export class Work {
   /** The answers handed to claims, and the reverts and closes made for calls, each once: with why one couldn't be. */
   private readonly done = new Map<string, string | null>();
   private you: string | undefined;
+  private readonly repos = new Map<string, string>();
   private readonly checks: CheckQueue;
   constructor(private readonly o: WorkOptions) { this.checks = new CheckQueue(o); }
 
@@ -396,6 +399,7 @@ export class Work {
   private async read(repo: string, set: number[], fresh: boolean, known?: ReadonlyMap<number, Issue>): Promise<{ issues: Map<number, Issue>; pulls: Pull[]; reverts: Revert[] }> {
     const kept = this.forge.get(repo);
     if (kept && !fresh && this.o.now() - kept.at < FORGE_MS && set.every((n) => kept.issues.has(n))) return kept;
+    const [{ seen }] = (await this.o.raw('SELECT coalesce(max(log_pos), 0) AS seen FROM events')) as [{ seen: number }];
     const issues = new Map<number, Issue>();
     const want = [...set];
     for (let i = 0; i < want.length; i++) {
@@ -435,7 +439,7 @@ export class Work {
       }
       if (r.body.length < 100) break;
     }
-    const read = { at: this.o.now(), issues, pulls, reverts };
+    const read = { at: this.o.now(), seen, issues, pulls, reverts };
     this.forge.set(repo, read);
     return read;
   }
@@ -706,6 +710,7 @@ export class Work {
     // A workspace's run reads its tasks from the record, and never a forge.
     const space = this.o.spaces().idAt(approval.repo);
     const repo = space ?? await this.slugOf(approval.repo);
+    this.repos.set(run.ask, repo);
     // A standing run (#1335) takes its set from its rule each pass, as the forge holds the issues then.
     const rule = space ? null : approval.rule ?? null;
     // Calls on you hold no reversible change (#1345), under a standing rule or a topic's card only.
@@ -725,7 +730,7 @@ export class Work {
       for (const list of attempts.values()) {
         const a = list.at(-1);
         const session = a && !a.ended ? starts.sessionOfRun(a.run) : undefined;
-        if (session && !pulls.some((p) => p.open && p.branch === a!.branch) && (await this.turnEnded(session))) return true;
+        if (session && (await this.turnEnded(session)) && !(pulls.some((p) => p.open && p.branch === a!.branch) && (await this.turnEnded(session, this.forge.get(repo)?.seen)))) return true;
       }
       return false;
     };
@@ -794,6 +799,7 @@ export class Work {
           const k = `revert ${l.commit ?? l.pr}`;
           if (!this.done.has(k)) this.done.set(k, l.commit ? (await this.o.landing().revert(approval.repo, { issue: n, pr: l.pr, commit: l.commit, ask: back.handle, words: back.words }).catch((error: unknown) => (error instanceof Error ? error.message : String(error)))) ?? null : 'the forge named no commit for its landing');
           const failed = this.done.get(k);
+          if (!failed && last && LANDED.has(last.ended?.cause ?? '')) await this.o.deadEnds.record(this.tried(run.ask, n, last));
           row('sent back', failed ? 'you' : null, failed ? `your Send back on ${back.handle} couldn't revert PR #${l.pr}'s landing: ${failed}` : `your Send back on ${back.handle} reverted PR #${l.pr}'s landing`);
           continue;
         }
@@ -950,7 +956,9 @@ export class Work {
     // A next attempt goes on where the last one left off, unless that one's change landed: it starts again from main (#1345).
     const tree = last && !LANDED.has(last.ended?.cause ?? '') ? await this.o.starts().treeOf(last.run) : undefined;
     const before = tree ? await this.state(tree.path) : undefined;
-    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt: this.brief(n, issue, list, tree?.branch, task, back), ...(tree ? { worktree: tree } : {}) });
+    if (last && LANDED.has(last.ended?.cause ?? '')) await this.o.deadEnds.record(this.tried(ask, n, last));
+    const ends = list.length ? await this.o.deadEnds.of(ask, n) : [];
+    const r = await this.o.starts().runStart({ ask, repo: approval.repo, issue: n, agent, prompt: this.brief(n, issue, list, tree?.branch, task, back, ends), ...(tree ? { worktree: tree } : {}) });
     if (r.status !== 'started') return { started: false, why: `its start was refused: ${r.reason}` };
     this.snapshots.set(r.run, before ?? `${(await this.o.starts().treeOf(r.run)).base}\n`);
     const reason = `${order}; ${turn}`;
@@ -959,7 +967,7 @@ export class Work {
   }
 
   /** The brief an attempt starts from, written only from the record: the issue, the branch and each earlier attempt's verdict line. */
-  private brief(n: number, issue: Issue, list: Attempt[], branch: string | undefined, task: boolean, back?: CallRow): string {
+  private brief(n: number, issue: Issue, list: Attempt[], branch: string | undefined, task: boolean, back: CallRow | undefined, ends: DeadEnd[]): string {
     // A workspace's task (#1347) has no forge: its change finishes on the workspace's main once its checks pass there.
     const finish = task ? `When your change is ready, commit it on your branch; it finishes once its checks pass on the workspace's main. Its criteria: ${issue.body}`
       : `When your change is ready, commit it, push the branch and open a pull request whose body says Closes #${n}.`;
@@ -971,6 +979,7 @@ export class Work {
       // Your Send back on its call, with your words, is why it goes again (#1345).
       ...(back ? [`You sent its change back on ${back.handle} ("${back.text}")${back.words ? `: ${back.words}` : ''}.`] : []),
       finish,
+      ...DeadEnds.brief(ends, this.o.plant),
     ].join('\n');
   }
 
@@ -1021,7 +1030,7 @@ export class Work {
       }
     }
     if (live) {
-      if (!session || !(await this.turnEnded(session))) return false;
+      if (!session || !(await this.turnEnded(session, this.forge.get(repo)?.seen))) return false;
       const held = pr ? this.judged.get(pr.pr)?.held : undefined;
       if (held) { await starts.stop(a.run); return this.end(ask, issue, a, 'sent back past its rounds', held); }
       if (!pr && (await this.state(a.worktree).catch(() => '')) === (this.snapshots.get(a.run) ?? `${(await starts.treeOf(a.run)).base}\n`)) {
@@ -1040,13 +1049,19 @@ export class Work {
     const model = this.o.starts().modelOf(a.run) ?? null;
     this.snapshots.delete(a.run);
     await this.o.appendCore('work.attempt', { ask, step: 'ended', issue, attempt: a.attempt, run: a.run, agent: a.agent, model, worktree: null, branch: null, reason: null, cause, verdict: verdict.slice(0, 2000) }, { subject: ask, v: 2 });
+    const tried = this.tried(ask, issue, a);
+    if (!KEPT.has(cause)) await this.o.deadEnds.record(tried);
+    await this.o.deadEnds.passed(tried);
     return true;
   }
+  private tried(ask: string, issue: number, a: Attempt): Parameters<DeadEnds['record']>[0] {
+    return { ask, repo: this.repos.get(ask) ?? '', issue, attempt: a.attempt, run: a.run, agent: a.agent, session: this.o.starts().sessionOfRun(a.run) };
+  }
   /** Whether a session's newest turn event is its stop: its turn ended. */
-  private async turnEnded(session: string): Promise<boolean> {
-    const [row] = (await this.o.raw(`SELECT kind FROM events WHERE session_id = ? AND kind IN ('user.ask', 'tool.before', 'tool.after', 'agent.stop', 'session.continued')
-      AND (kind <> 'agent.stop' OR json_extract(data, '$.child') IS NULL) ORDER BY log_pos DESC LIMIT 1`, [session])) as { kind: string }[];
-    return row?.kind === 'agent.stop';
+  private async turnEnded(session: string, seen = Infinity): Promise<boolean> {
+    const [row] = (await this.o.raw(`SELECT kind, log_pos FROM events WHERE session_id = ? AND kind IN ('user.ask', 'tool.before', 'tool.after', 'agent.stop', 'session.continued')
+      AND (kind <> 'agent.stop' OR json_extract(data, '$.child') IS NULL) ORDER BY log_pos DESC LIMIT 1`, [session])) as { kind: string; log_pos: number }[];
+    return row?.kind === 'agent.stop' && row.log_pos <= seen;
   }
   /** A worktree's head and the files it holds uncommitted. */
   private async state(worktree: string): Promise<string> {

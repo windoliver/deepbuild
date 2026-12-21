@@ -144,6 +144,19 @@ impl Grids {
         if kept.size != [g.cols, g.rows] {
             *kept = fresh(&mut self.next);
         }
+        let still = g.sample == Sample::Cells && kept.step == g.step && kept.classes == g.classes;
+        let drawn = kept.image.as_ref().filter(|(s, _)| *s == size && still);
+        if let Some((_, image)) = drawn {
+            self.bindings
+                .insert(kept.id.0, image.counted_view(&Default::default()));
+            let region = RectU16 {
+                x0: 0,
+                y0: 0,
+                x1: size[0],
+                y1: size[1],
+            };
+            return ImageSource::external_texture(kept.id, region, true);
+        }
         let played = kept.step != i64::MIN && g.step == kept.step + 1;
         let whole = kept.shown.len() != g.classes.len() || !(played || g.step == kept.step);
         // The planted path holds the step before a played frame's: the last frame's grid.
