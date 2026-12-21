@@ -293,13 +293,7 @@ pub fn register(r: &mut Registrar) {
         );
     }
     // #485: the light loop's responses, each the radiance it reads, and the vertex offset.
-    for name in [
-        "light",
-        "ambient",
-        "vertex_offset",
-        "vertex_normal",
-        "filter",
-    ] {
+    for name in ["light", "ambient", "vertex_offset", "filter"] {
         r.entry(
             "gpu.output@1",
             &format!("material.{name}"),
@@ -307,6 +301,13 @@ pub fn register(r: &mut Registrar) {
             SINCE,
         );
     }
+    r.entry(
+        "gpu.output@1",
+        "material.vertex_normal",
+        json!({"kind": "material", "type": "vec3<f32>", "read_as": "vec3<f32>"}),
+        SINCE,
+    )
+    .entry_described("the vertex's normal in bind space, before skinning, which the core normalizes; written with vertex_space: bind");
     for (name, value) in defaults() {
         r.entry("gpu.function@1", name, value, SINCE);
     }
