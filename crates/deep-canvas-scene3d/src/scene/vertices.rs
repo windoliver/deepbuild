@@ -45,8 +45,11 @@ fn positions(
                 continue;
             }
             for prim in &node.primitives {
-                let skinned =
-                    crate::gltf::skinned::skin_primitive(prim, &ps.palettes[k], &ps.model);
+                let skinned = crate::gltf::skinned::skin_primitive(
+                    prim,
+                    (&ps.palettes[k], &ps.weights[k]),
+                    &ps.model,
+                );
                 for (rest, at) in prim.mesh.positions.iter().zip(skinned.positions) {
                     if seen.insert(key(*rest)) {
                         out.push(at);
