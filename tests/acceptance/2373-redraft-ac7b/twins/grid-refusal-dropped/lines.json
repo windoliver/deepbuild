@@ -2,22 +2,10 @@
   "packages/jobs/meshgen/tool/pixel.mjs": [
     {
       "find": [
-        "const SUPPORT = 0.8;",
-        "const ABOVE = 0.6;"
+        "    if (support < SUPPORT || above < ABOVE) {"
       ],
       "wrong": [
-        "const SUPPORT = 0;",
-        "const ABOVE = -Infinity;"
-      ]
-    }
-  ],
-  "packages/jobs/meshgen/deepbuild.json": [
-    {
-      "find": [
-        "  \"digest\": \"d1:971d23b07b13a64c574647be4aa9105a7f381397a20a4d97d8f6baf4c47f0b15\","
-      ],
-      "wrong": [
-        "  \"digest\": \"d1:075418a6601cfd46c24e9b622ce7b40032078f2841d569606362c8fbc6434d1a\","
+        "    if (false) {"
       ]
     }
   ]
