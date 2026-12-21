@@ -17,7 +17,7 @@
 // Carry records (issue #189; canvas primitives: Logic: carry records) keep to the same storage as saves do, whole or
 // not at all, by their SHA-256. A piece whose logic gives one exports its newest to a file; a piece whose logic takes
 // one imports a file, held to the SHA-256 its name gives and to the shape and layouts the piece takes, and is then
-// made again with the record's entry at step 0, held from its start. A record it refuses is named, and nothing changes.
+// made again with the record's entry at step 0, going on from its start. A record it refuses is named, and nothing changes.
 //
 // A profile record (issue #276; canvas primitives: Logic: saves) keeps to the same storage, whole or not at all, by its
 // SHA-256, with the newest and the one before it kept. It is the one record the player reopens by itself: when the piece
@@ -765,8 +765,7 @@ class DeepPlayer extends HTMLElement {
   async #fresh() {
     this.#player.start_fresh();
     this.#profile = null;
-    this.#paused = true;
-    this.#seek(0);
+    this.#goOnFrom(0);
     await this.#name();
   }
 
@@ -794,8 +793,8 @@ class DeepPlayer extends HTMLElement {
     this.#notice('This piece keeps no profile record in this browser.', 'no_profile');
   }
 
-  /** A profile record from a file, held to the SHA-256 its name gives and to the piece's shape; taken, it is kept as the
-   * piece's newest and the piece is made again with its entry at step 0, held from its start. Refused, nothing changes. */
+  /** A profile record from a file, held to the SHA-256 its name gives and to the piece's shape; taken, the piece is made
+   * again with its entry at step 0, goes on from there, and the record is kept as its newest. Refused, nothing changes. */
   async #importProfile(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const hash = /^([0-9a-f]{64})\.profile$/.exec(file.name)?.[1] ?? await sha256(bytes);
@@ -806,10 +805,9 @@ class DeepPlayer extends HTMLElement {
       return;
     }
     const r = JSON.parse(new TextDecoder().decode(bytes));
-    await (this.#writes = this.#writes.then(() => this.#keepProfile({ hash, step: r.step }, bytes)));
     this.#profile = hash;
-    this.#paused = true;
-    this.#seek(0);
+    this.#goOnFrom(0);
+    await (this.#writes = this.#writes.then(() => this.#keepProfile({ hash, step: r.step }, bytes)));
     await this.#name();
   }
 
@@ -859,7 +857,7 @@ class DeepPlayer extends HTMLElement {
   }
 
   /** A carry record from a file, held to the SHA-256 its name gives and to the shape and layouts this piece takes; taken,
-   * it is kept and the piece is made again with its entry at step 0, held from its start. Refused, nothing changes. */
+   * the piece is made again with its entry at step 0, goes on from there, and the record is kept. Refused, nothing changes. */
   async #importRecord(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const hash = /^([0-9a-f]{64})\.carry$/.exec(file.name)?.[1] ?? await sha256(bytes);
@@ -870,9 +868,8 @@ class DeepPlayer extends HTMLElement {
       return;
     }
     const r = JSON.parse(new TextDecoder().decode(bytes));
+    this.#goOnFrom(0);
     await (this.#writes = this.#writes.then(() => this.#keepRecord({ hash, step: r.step, layout: r.from?.layout }, bytes)));
-    this.#paused = true;
-    this.#seek(0);
   }
 
   /** A save queued for the store as its slot's next number, with the bytes it has under that number. */
@@ -926,8 +923,8 @@ class DeepPlayer extends HTMLElement {
     return null;
   }
 
-  /** A save's bytes opened as any save opens (Logic: saves): the player then holds its state at its step, paused; a
-   * save it refuses is named with what differs. */
+  /** A save's bytes opened as any save opens (Logic: saves): the player goes on from its step, playing if it was playing
+   * and paused if it was paused; a save it refuses is named with what differs. */
   #opened(hash, bytes) {
     let at;
     try {
@@ -936,9 +933,13 @@ class DeepPlayer extends HTMLElement {
       this.#notice(refusal(e), 'save_refused');
       return null;
     }
-    this.#paused = true;
-    this.#seek(at.step * this.#player.step());
+    this.#goOnFrom(at.step * this.#player.step());
     return at;
+  }
+
+  #goOnFrom(seconds) {
+    this.#seek(seconds);
+    this.#canvas.focus({ preventScroll: true, focusVisible: false });
   }
 
   /** The slot's save handed to the browser as a file, named by its SHA-256 as the app names one. */
