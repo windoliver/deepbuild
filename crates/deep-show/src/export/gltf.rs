@@ -3,6 +3,7 @@ mod debris;
 mod deliverable;
 mod encode;
 mod jobs;
+mod joints;
 mod material;
 mod passed;
 mod physics;
@@ -32,7 +33,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 25] = [
+pub(crate) const PLANTS: [&str; 30] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
@@ -58,6 +59,11 @@ pub(crate) const PLANTS: [&str; 25] = [
     "receipt_drops_unit",
     "receipt_omits_unit",
     "receipt_omits_up_axis",
+    "bakes_without_constraints",
+    "drops_look_limits",
+    "bakes_before_limit",
+    "drops_closing_key",
+    "resamples_every_clip",
 ];
 
 struct Output {
@@ -190,12 +196,12 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         }
         let at = |p: &str| c.pointer(p).and_then(Value::as_f64);
         let whole = |p: &str| c.pointer(p).and_then(Value::as_u64).filter(|n| *n > 0);
-        let (Some(from), Some(to), Some(num), Some(den)) = (
-            at("/span/0"),
-            at("/span/1"),
-            whole("/sample/0"),
-            whole("/sample/1"),
-        ) else {
+        let rate = match whole("/sample") {
+            Some(hz) => (Some(hz), Some(1)),
+            None => (whole("/sample/0"), whole("/sample/1")),
+        };
+        let (Some(from), Some(to), (Some(num), Some(den))) = (at("/span/0"), at("/span/1"), rate)
+        else {
             return Err(refused(format!(
                 "gltf.clips.{name} takes span [from s, to s] and sample [num, den]"
             )));
@@ -206,6 +212,22 @@ fn asked(v: &Value) -> Result<Asked, Value> {
             )));
         }
         let looping = c.get("loop").and_then(Value::as_bool).unwrap_or(false);
+        let joints = match c.get("targets").and_then(Value::as_str) {
+            None | Some("transforms") => None,
+            Some("joints") => match c.get("clip").and_then(Value::as_str) {
+                Some(clip) => Some(clip.to_string()),
+                None => {
+                    return Err(refused(format!(
+                        "gltf.clips.{name} with targets joints names its document clip"
+                    )))
+                }
+            },
+            Some(other) => {
+                return Err(refused(format!(
+                    "gltf.clips.{name}.targets {other}: transforms or joints"
+                )))
+            }
+        };
         clips.push(ClipAsk {
             name: name.clone(),
             from,
@@ -213,6 +235,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
             num,
             den,
             looping,
+            joints,
         });
     }
     let mut outputs = Vec::new();
@@ -492,7 +515,11 @@ impl Hub<'_> {
             if sheared {
                 warnings.push(json!({"item": n.item, "what": format!("its shear changes in clip {}: the file holds the shear at t baked into the mesh, and its keys translation, rotation and scale", ask.name)}));
             }
-            channels.push(plan::Channel { node: i, worlds });
+            channels.push(plan::Channel {
+                node: i,
+                worlds,
+                paths: [true; 3],
+            });
         }
         Ok((
             ClipOut {
@@ -500,6 +527,9 @@ impl Hub<'_> {
                 times,
                 channels,
                 grid,
+                truth: Vec::new(),
+                delivered: Vec::new(),
+                baked: None,
             },
             warnings,
         ))
@@ -585,10 +615,13 @@ impl Hub<'_> {
         };
         let mut spans = Map::new();
         for ask in &asked.clips {
-            let (mut clip, warnings) = self.sampled_clip(doc, &plan, ask)?;
+            let (mut clip, warnings) = match &ask.joints {
+                Some(of) => (self.joints_clip(doc, &plan, ask, of)?, Vec::new()),
+                None => self.sampled_clip(doc, &plan, ask)?,
+            };
             debris::hide(&plan, &mut clip, &shown);
             plan.warnings.extend(warnings);
-            if clip.channels.is_empty() && sequences.is_empty() {
+            if clip.channels.is_empty() && clip.delivered.is_empty() && sequences.is_empty() {
                 plan.warnings.push(json!({"item": ask.name, "what": format!("clip {} not written: nothing moves in its span", ask.name)}));
                 continue;
             }
@@ -662,6 +695,8 @@ impl Hub<'_> {
         found
             .issues
             .extend(sequence::replayed(&file, &sequences, &asks));
+        joints::poses(&file, &plan, &mut found.issues);
+        joints::passed(&file, &plan, &mut found.issues);
         let mut written: Vec<(PathBuf, Vec<u8>)> = vec![(out.clone(), bytes.clone())];
         let mut outputs = Map::new();
         let node_of: BTreeMap<String, usize> = plan
@@ -1117,11 +1152,19 @@ impl Hub<'_> {
             .map(|(p, d)| (name_of(p), json!(sha(d))))
             .collect();
         let extensions = file.doc.get("extensionsUsed").cloned().unwrap_or(json!([]));
+        let baked: Map<String, Value> = (plan.clips.iter())
+            .filter_map(|c| {
+                Some((
+                    c.ask.name.clone(),
+                    json!({"samples": c.times.len(), "constraints": c.baked.as_ref()?}),
+                ))
+            })
+            .collect();
         let mut receipt = json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
             "meshes": plan.nodes.iter().filter(|n| n.mesh.is_some()).count(),
             "triangles": [counts.triangles], "vertices": counts.vertices, "uv_sets": counts.uv_sets,
             "joints": plan.skins.iter().map(|k| k.joints.len()).sum::<usize>(),
-            "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
+            "materials": plan.materials.len(), "clips": spans, "baked": baked, "extensions": extensions, "warnings": plan.warnings,
             "contents": contents,
             "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
             "outputs": outputs, "timing": {"wall": started.elapsed().as_secs_f64()}});

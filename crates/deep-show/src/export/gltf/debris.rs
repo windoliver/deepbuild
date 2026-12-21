@@ -150,6 +150,7 @@ pub(super) fn hide(plan: &Plan, clip: &mut ClipOut, shown: &Shown) {
                 clip.channels.push(Channel {
                     node: i,
                     worlds: vec![n.world; clip.times.len()],
+                    paths: [true; 3],
                 });
                 clip.channels.len() - 1
             }

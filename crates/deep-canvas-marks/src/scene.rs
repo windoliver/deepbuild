@@ -3639,29 +3639,6 @@ pub fn as_written(doc: &Map<String, Value>, items: &mut Map<String, Value>) {
     }
 }
 
-/// Each item's evaluated box in document units, `[x, y, w, h]` (#1162): `items` as evaluated at
-/// t, each at its world transform with its relation's place applied, its frames laid out (#375),
-/// for every item whose kind has a box of its own (`relations::own_box`).
-pub fn item_boxes(
-    doc: &Map<String, Value>,
-    items: &Map<String, Value>,
-) -> Result<BTreeMap<String, [f64; 4]>, Refused> {
-    let mut items = items.clone();
-    as_written(doc, &mut items);
-    let items = laid_out(doc, &items)?;
-    let mut out = BTreeMap::new();
-    for (id, item) in items.iter() {
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or_default();
-        let Some(local) = crate::relations::own_box(kind, object_or_empty(item.get("params")))
-        else {
-            continue;
-        };
-        let place = crate::relations::place_of(item, Some(local));
-        out.insert(id.clone(), crate::relations::placed(local, place));
-    }
-    Ok(out)
-}
-
 /// Each item's box as its frames' auto layout solves it (#375), for an item it lays out; none when
 /// no frame lays out (#399: a frame's drawn box where a graph node placed it).
 pub fn laid_out_boxes(
@@ -4426,7 +4403,9 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 }
 
 mod anchors;
+mod boxes;
 use anchors::anchor_lengths;
+pub use boxes::{item_boxes, item_corners};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;
