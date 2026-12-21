@@ -24,6 +24,8 @@ pub fn service(form: &Value, track: &[Value], late: bool) -> Service {
         fuel_per_request: cast::FUEL_PER_REQUEST,
         answer: Rc::new(move |t, r| caster.borrow_mut().answer(t, r)),
         frozen: None,
+        seeing: None,
+        kinds: &[],
     }
 }
 
@@ -88,6 +90,8 @@ pub fn sync_service(form: &Value, track: &[Value], live: bool) -> Service {
         fuel_per_request: cast::SYNC_FUEL_PER_REQUEST,
         answer: Rc::new(|_, _| Err("an in-step service answers during the step".into())),
         frozen: Some(Arc::new(held)),
+        seeing: None,
+        kinds: &[],
     }
 }
 
@@ -97,6 +101,8 @@ pub fn services(
     track: &[Value],
     late: bool,
     live: bool,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    shade: Option<&str>,
 ) -> Vec<Service> {
     let held = |name: &str| {
         sealed
@@ -110,6 +116,12 @@ pub fn services(
     if held(cast::SYNC_NAME) {
         out.push(sync_service(form, track, live));
     }
+    #[cfg(feature = "scene3d")]
+    if held(deep_canvas_scene3d::shade::NAME) {
+        out.push(crate::shade::service(sealed, form, track, read, shade));
+    }
+    #[cfg(not(feature = "scene3d"))]
+    let _ = (read, shade);
     out
 }
 

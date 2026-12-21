@@ -360,7 +360,15 @@ pub fn logic_piece(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     cast_late: bool,
 ) -> Result<Option<Piece>, Box<Issue>> {
-    logic_piece_with(sealed, form, track, read, cast_late, &Default::default())
+    logic_piece_with(
+        sealed,
+        form,
+        track,
+        read,
+        cast_late,
+        &Default::default(),
+        None,
+    )
 }
 
 /// As `logic_piece`, checked with `planted`'s twins (#551: a page tracker a match's ring plants).
@@ -372,6 +380,7 @@ pub fn logic_piece_with(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     cast_late: bool,
     planted: &deep_logic::Planted,
+    shade: Option<&str>,
 ) -> Result<Option<Piece>, Box<Issue>> {
     let Some(mut piece) = piece_json(form) else {
         return Ok(None);
@@ -389,6 +398,8 @@ pub fn logic_piece_with(
             track,
             cast_late,
             planted.query_sync_reads_live,
+            read,
+            shade,
         ),
     )
     .map_err(|r| refused(r.0))?;

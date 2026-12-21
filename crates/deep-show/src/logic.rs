@@ -276,6 +276,8 @@ impl Hub<'_> {
             )),
             ..*planted
         };
+        let shade = (self.scenario.module_planted.as_deref())
+            .filter(|p| deep_canvas_scene3d::shade::PLANTED.contains(p));
         deep_play::logic::logic_piece_with(
             &self.startup.sealed,
             form,
@@ -286,6 +288,7 @@ impl Hub<'_> {
             },
             late,
             planted,
+            shade,
         )
     }
 

@@ -16,7 +16,7 @@ use deep_canvas::columns::baked::{self, Arrays, BakedStep};
 use deep_canvas_scene3d::contributed::{Fills, Memo};
 use deep_canvas_scene3d::logic_mesh::{self, Bake};
 use deep_canvas_scene3d::scene::{placed_at, Assets, Refused, Scene};
-use deep_canvas_scene3d::{points, slots};
+use deep_canvas_scene3d::{points, shade, slots};
 use deep_logic::piece::{check_in, History};
 use deep_logic::services::Service;
 use deep_logic::world::{track_of, Record, World};
@@ -113,6 +113,54 @@ fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
             .is_some_and(|o| o.keys().any(|k| k.starts_with(&prefix)))
 }
 
+fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
+    let (form, assets) = (doc.clone(), assets.clone());
+    let handles = shade::Handles::of(doc);
+    let seeing = move |t: i64, asked: &[u8], seen: &Arrays| {
+        let mut doc = form.clone();
+        let written = seen.iter().map(|(name, a)| (name.clone(), a.to_json()));
+        if let Some(all) = doc["arrays"].as_object_mut() {
+            all.extend(written);
+        } else {
+            doc["arrays"] = Value::Object(written.collect());
+        }
+        deep_canvas_physics::written::write(&mut doc, t, None);
+        let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
+        let sealed = crate::view3d_args::pack_sealed().map_err(|e| e.to_string())?;
+        let look = deep_canvas_scene3d::look::Look3::read(&json!({}))?;
+        let fills = Fills {
+            logic: Some(seen),
+            ..Fills::of(sealed, None)
+        };
+        let mut labels = deep_canvas_scene3d::scene::Labels::new();
+        let scene = crate::particles::evaluate_sourced(&doc, t, &look, &mut labels, &read, fills)
+            .map_err(|r| format!("the scene at t {t} is refused: {r}"))?;
+        shade::answer(&scene, &handles, asked, shade::Planted::default())
+    };
+    Service {
+        name: shade::NAME.into(),
+        request: shade::REQUEST as u32,
+        result: shade::RESULT as u32,
+        max_per_step: shade::MAX_PER_STEP,
+        fuel_per_request: shade::FUEL_LIT,
+        answer: Rc::new(|_, _| Err("light.shade@1 answers from the poses a frame draws".into())),
+        frozen: None,
+        seeing: Some(Rc::new(seeing)),
+        kinds: &SHADE_KINDS,
+    }
+}
+
+const SHADE_KINDS: [deep_logic::services::Kind; 2] = [
+    deep_logic::services::Kind {
+        fuel: shade::FUEL_LIT,
+        most: shade::MAX_PER_STEP,
+    },
+    deep_logic::services::Kind {
+        fuel: shade::FUEL_FOOTPRINT,
+        most: shade::MOST_FOOTPRINTS,
+    },
+];
+
 /// Each logic item of `doc` stepped from step 0 through the step the last of `frames` (in the
 /// order drawn, at `fps`) reads, its program read from `assets`: the arrays it wrote, each step's
 /// changes with the ranges the logic module hands over. The planted line reads each array its
@@ -158,13 +206,15 @@ pub(crate) fn bake(
         fuel_per_request: cast::FUEL_PER_REQUEST,
         answer: Rc::new(move |t, r| caster.borrow_mut().answer(t, r)),
         frozen: None,
+        seeing: None,
+        kinds: &[],
     };
     let piece = check_in(
         &piece,
         &Default::default(),
         &mut History::new(),
         &read,
-        &[cast],
+        &[cast, shade_service(doc, assets)],
     )
     .map_err(|r| json!({"code": "logic_refused", "refusal": r.0}))?;
     // #2760: an occurrence list is whole before playback, so a piece that emits steps through

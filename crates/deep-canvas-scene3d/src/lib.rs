@@ -79,6 +79,7 @@ pub mod rest;
 pub mod samples;
 pub mod scene;
 pub mod sets;
+pub mod shade;
 pub mod shapes;
 pub mod shore;
 pub mod skin;
