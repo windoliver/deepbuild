@@ -1,0 +1,951 @@
+[
+ {
+  "name": "gltf",
+  "format": "glb",
+  "reader": "glTF 2.0.1 specification, held by the Khronos glTF validator",
+  "up": "+Y",
+  "front": "+Z",
+  "units": "m",
+  "textures": {
+   "format": "png",
+   "orm": "rgb"
+  },
+  "geometry": {
+   "refuses": []
+  },
+  "check": {
+   "tool": "gltf-validator",
+   "free": true,
+   "decision": false,
+   "why": "the validator is pinned in the repo and runs offline"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "glTF 2.0.1 Specification (Khronos), title page",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "version 2.0.1",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "glTF 2.0.1 Specification (Khronos), Coordinate System and Units",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "glTF defines +Y as up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "front",
+    "page": "glTF 2.0.1 Specification (Khronos), Coordinate System and Units",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "the front side of a glTF asset faces +Z",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "glTF 2.0.1 Specification (Khronos), Coordinate System and Units",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "The units for all linear distances are meters.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.format",
+    "page": "glTF 2.0.1 Specification (Khronos), PNG Support",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "PNG images MUST use the image/png media type.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "glTF 2.0.1 Specification (Khronos), Metallic-Roughness Material",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "Its green channel contains roughness values, and its blue channel contains metalness",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "glTF 2.0.1 Specification (Khronos), Specifying Extensions",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "Any glTF object MAY have an optional extensions property",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "lods: the core specification has no level-of-detail form",
+   "collision: the core specification has no collision form",
+   "sockets: the core specification names no socket form"
+  ]
+ },
+ {
+  "name": "godot",
+  "format": "glb",
+  "reader": "Godot 4.5-stable scene importer (GLTFDocument)",
+  "up": "+Y",
+  "front": "+Z",
+  "units": "m",
+  "textures": {
+   "format": "ktx2",
+   "orm": "rgb"
+  },
+  "geometry": {
+   "compress": "none",
+   "max_influences": 8,
+   "refuses": [
+    "KHR_draco_mesh_compression",
+    "EXT_meshopt_compression",
+    "KHR_meshopt_compression",
+    "KHR_mesh_quantization",
+    "EXT_mesh_gpu_instancing",
+    "MSFT_lod",
+    "KHR_materials_clearcoat",
+    "KHR_materials_transmission",
+    "KHR_materials_volume",
+    "KHR_materials_ior",
+    "KHR_materials_specular",
+    "KHR_materials_sheen",
+    "KHR_materials_variants",
+    "KHR_materials_anisotropy",
+    "KHR_materials_iridescence",
+    "KHR_materials_dispersion",
+    "KHR_collision_shapes",
+    "KHR_physics_rigid_bodies"
+   ]
+  },
+  "lods": "as_objects",
+  "collision": "omi_physics",
+  "omi": {
+   "radius": true,
+   "capsule_height": "full"
+  },
+  "sockets": "empty_nodes",
+  "clips": "loop_suffix",
+  "import": {
+   "name_suffixes": false,
+   "node_type_suffixes": false,
+   "bake_fps": 30,
+   "generate_lods": true,
+   "root_scale": 1.0,
+   "apply_root_scale": true
+  },
+  "check": {
+   "tool": "godot-headless-import",
+   "free": true,
+   "decision": false,
+   "why": "MIT-licensed engine, no sign-in; headless '--import' is documented"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "Model export considerations, Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/assets_pipeline/importing_3d_scenes/model_export_considerations.html",
+    "quote": "paraphrase: Godot 4.5 editor scene importer + GLTFDocument (docs.godotengine.org/en/4.5; source tag 4.5-stable)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Model export considerations, Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/assets_pipeline/importing_3d_scenes/model_export_considerations.html",
+    "quote": "Godot uses a right-handed, Y-is-up coordinate system",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "front",
+    "page": "Model export considerations, Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/assets_pipeline/importing_3d_scenes/model_export_considerations.html",
+    "quote": "the +Z axis is the direction of the front",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "Introduction to 3D (Coordinate system), Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/3d/introduction_to_3d.html",
+    "quote": "with 1 unit being equal to 1 meter",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.format",
+    "page": "gltf_document_extension_texture_ktx.cpp (png/jpeg: gltf_document.cpp load_png/jpg_from_buffer), godot 4.5-stable",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/modules/gltf/extensions/gltf_document_extension_texture_ktx.cpp",
+    "quote": "if (p_mime_type == \"image/ktx2\") {",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "gltf_document.cpp _parse_materials, godot 4.5-stable source",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/modules/gltf/gltf_document.cpp",
+    "quote": "material->set_metallic_texture_channel(BaseMaterial3D::TEXTURE_CHANNEL_BLUE);",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.compress",
+    "page": "gltf_document.cpp, godot 4.5-stable source",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/modules/gltf/gltf_document.cpp",
+    "quote": "paraphrase: EXT_meshopt_compression absent from supported-extension set",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.max_influences",
+    "page": "Import configuration (Blender-specific Skins), Godot 4.5 docs; glTF path: JOINTS_0+JOINTS_1 -> ARRAY_FLAG_USE_8_BONE_WEIGHTS in gltf_document.cpp",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/assets_pipeline/importing_3d_scenes/import_configuration.html",
+    "quote": "All Influences imports skin data with all influences (up to 8 in Godot)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "gltf_document.cpp _parse_gltf_extensions, godot 4.5-stable source",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/modules/gltf/gltf_document.cpp",
+    "quote": "is not supported. Are you missing a GLTFDocumentExtension plugin?",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "lods",
+    "page": "Import configuration, Godot 4.5 docs (default from resource_importer_scene.cpp)",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/assets_pipeline/importing_3d_scenes/import_configuration.html",
+    "quote": "Generate LODs: If checked, generates lower detail variants of the mesh",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "collision",
+    "page": "GLTFPhysicsShape class reference, Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/classes/class_gltfphysicsshape.html",
+    "quote": "Represents a physics shape as defined by the OMI_physics_shape or OMI_collider glTF extensions.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "omi.radius",
+    "page": "gltf_physics_shape.cpp from_dictionary, godot 4.5-stable source",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/modules/gltf/extensions/physics/gltf_physics_shape.cpp",
+    "quote": "if (properties.has(\"radius\")) {",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "omi.capsule_height",
+    "page": "CapsuleShape3D class reference, Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/classes/class_capsuleshape3d.html",
+    "quote": "The capsule's full height, including the hemispheres.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sockets",
+    "page": "gltf_document.cpp _generate_spatial, godot 4.5-stable source",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/modules/gltf/gltf_document.cpp",
+    "quote": "Node3D *spatial = memnew(Node3D);",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "clips",
+    "page": "Node type customization using name suffixes (Animation loop), Godot 4.5 docs",
+    "url": "https://docs.godotengine.org/en/4.5/tutorials/assets_pipeline/importing_3d_scenes/node_type_customization.html",
+    "quote": "start or end with the token loop or cycle",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "import",
+    "page": "resource_importer_scene.cpp get_import_options + editor_scene_importer_gltf.cpp, godot 4.5-stable source",
+    "url": "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/editor/import/3d/resource_importer_scene.cpp",
+    "quote": "PropertyInfo(Variant::BOOL, \"meshes/generate_lods\"), true)",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "triangle/vertex caps per mesh: not stated",
+   "LOD naming suffix (e.g. _LOD1): none documented; only generated LODs",
+   "-colonly empty shape mapping for glTF empties: page states it for Collada files only",
+   "animation/trimming default: depends on a runtime variable (trimming_defaults_on) not resolved here",
+   "KHR_texture_basisu needs the engine's ktx module; whether all editor builds include it is not stated"
+  ]
+ },
+ {
+  "name": "blender",
+  "format": "glb",
+  "reader": "Blender 5.3 glTF 2.0 importer",
+  "up": "+Z",
+  "front": "-Y",
+  "units": "m",
+  "textures": {
+   "format": "png",
+   "orm": "rgb"
+  },
+  "geometry": {
+   "compress": "none",
+   "refuses": [
+    "MSFT_lod",
+    "OMI_physics_shape",
+    "OMI_physics_body",
+    "KHR_materials_diffuse_transmission",
+    "EXT_texture_avif"
+   ]
+  },
+  "lods": "as_objects",
+  "collision": "extras",
+  "sockets": "empty_nodes",
+  "clips": "sampled",
+  "sequences": "morph_targets",
+  "sequence_cap": 32766,
+  "import": {
+   "import_pack_images": true,
+   "merge_vertices": false,
+   "import_shading": "NORMALS",
+   "bone_heuristic": "BLENDER",
+   "guess_original_bind_pose": true,
+   "disable_bone_shape": false,
+   "bone_shape_scale_factor": 1.0,
+   "import_webp_texture": false,
+   "import_ktx_texture": false,
+   "import_unused_materials": false,
+   "import_select_created_objects": true,
+   "import_scene_extras": true,
+   "export_import_convert_lighting_mode": "SPEC"
+  },
+  "check": {
+   "tool": "blender-import@5.3.0",
+   "free": true,
+   "decision": false,
+   "why": "GPL free software (Blender manual license page); background mode runs import with no sign-in"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "blender/imp/blender_gltf.py set_convert_functions, glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/blender/imp/blender_gltf.py",
+    "quote": "paraphrase: Blender 5.3 glTF 2.0 add-on (manual 5.3 = docs.blender.org 'latest'); importer source KhronosGroup/glTF-Blender-IO main (bl_info 5.4.25, blender 5.3.0)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "blender/imp/blender_gltf.py set_convert_functions, glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/blender/imp/blender_gltf.py",
+    "quote": "glTF Y-Up space --> Blender Z-up space",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "front",
+    "page": "blender/imp/blender_gltf.py, glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/blender/imp/blender_gltf.py",
+    "quote": "paraphrase: X,Y,Z --> X,-Z,Y sends glTF +Z front to Blender -Y",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "blender/imp/blender_gltf.py set_convert_functions, glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/blender/imp/blender_gltf.py",
+    "quote": "Unit conversion factor in (Blender units) per meter",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.format",
+    "page": "glTF 2.0 (Properties > Import > Texture), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "loads the KTX texture instead of the fallback png/jpg one",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "glTF 2.0 (Imported Materials), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "the add-on will construct a set of Blender nodes to replicate each glTF material",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.compress",
+    "page": "io/imp/gltf2_io_gltf.py, glTF-Blender-IO main (manual lists Draco under Export only)",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/io/imp/gltf2_io_gltf.py",
+    "quote": "'KHR_draco_mesh_compression',",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "io/imp/gltf2_io_gltf.py checks(), glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/io/imp/gltf2_io_gltf.py",
+    "quote": "Extension %s is not available on this addon version",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "lods",
+    "page": "glTF 2.0 (Extensions), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "paraphrase: MSFT_lod absent from import list and extensions_managed",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "collision",
+    "page": "glTF 2.0 (Custom Properties), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "Custom properties are always imported",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sockets",
+    "page": "blender/imp/node.py (Empty), glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/blender/imp/node.py",
+    "quote": "paraphrase: a node with no mesh, camera, light or armature becomes an Empty object",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "clips",
+    "page": "glTF 2.0 (Animations > Import), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "Each animation becomes an action stashed to an NLA track.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "import",
+    "page": "__init__.py ImportGLTF2, glTF-Blender-IO main",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Blender-IO/main/addons/io_scene_gltf2/__init__.py",
+    "quote": "bl_idname = 'import_scene.gltf'",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sequences",
+    "page": "glTF 2.0 (Animations), Blender 5.3 Manual",
+    "url": "https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html",
+    "quote": "A glTF animation changes the transforms of objects or pose bones, or the values of shape keys.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sequence_cap",
+    "page": "DNA_object_types.h, Blender 5.3 source (paraphrase: an object holds its current shape key in a short counted from 1 for the basis, so at most 32767 keys are addressed, 32766 targets beside the basis)",
+    "url": "https://projects.blender.org/blender/blender/src/branch/blender-v5.3-release/source/blender/makesdna/DNA_object_types.h",
+    "quote": "short shapenr = 0;",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "clip loop naming: no loop/cycle naming rule documented",
+   "triangle/vertex caps per mesh: not stated",
+   "Draco import: manual import list omits KHR_draco_mesh_compression; only the source lists it as managed",
+   "glTF-Blender-IO main may be ahead of the add-on bundled in a given Blender 5.x release",
+   "units.manual: the 5.3 manual states no import unit or axes; the values come from the add-on source"
+  ]
+ },
+ {
+  "name": "unity",
+  "format": "glb",
+  "reader": "glTFast 6.22.0 on Unity 6000.0 or newer",
+  "up": "+Y",
+  "front": "+Z",
+  "units": "m",
+  "textures": {
+   "format": "png",
+   "orm": "rgb"
+  },
+  "geometry": {
+   "compress": "none",
+   "max_influences": 4,
+   "refuses": [
+    "KHR_animation_pointer",
+    "KHR_materials_anisotropy",
+    "KHR_materials_diffuse_transmission",
+    "KHR_materials_dispersion",
+    "KHR_materials_emissive_strength",
+    "KHR_materials_ior",
+    "KHR_materials_iridescence",
+    "KHR_materials_sheen",
+    "KHR_materials_specular",
+    "KHR_materials_transmission",
+    "KHR_materials_volume",
+    "KHR_xmp_json_ld",
+    "EXT_texture_webp",
+    "EXT_lights_image_based",
+    "MSFT_lod",
+    "MSFT_texture_dds"
+   ]
+  },
+  "lods": "as_objects",
+  "collision": "none",
+  "clips": "legacy",
+  "check": {
+   "tool": "unity-editor-import",
+   "free": false,
+   "decision": true,
+   "why": "Personal is a free license, but the Editor needs a person to sign in to Unity Hub and agree to the license"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "Upgrade Guides (Upgrade to 4.x), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/UpgradeGuides.html",
+    "quote": "paraphrase: Unity glTFast 6.22.0 (com.unity.cloud.gltfast@6.22), requires Unity 6000.0+",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Upgrade Guides (Upgrade to 4.x), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/UpgradeGuides.html",
+    "quote": "They will appear 180° rotated around the up-axis (Y).",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "front",
+    "page": "Upgrade Guides (Upgrade to 4.x), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/UpgradeGuides.html",
+    "quote": "In Unity, the positive Z axis is also defined as forward",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "Preparing your model files for export, Unity 6000.3 Manual",
+    "url": "https://docs.unity3d.com/6000.3/Documentation/Manual/models-preparing.html",
+    "quote": "expect 1 meter in the game world to be 1 unit",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.format",
+    "page": "Installation (Optional Packages), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/installation.html",
+    "quote": "KTX™ for Unity (provides support for KHR_texture_basisu)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "Runtime Loading (Loading Images channel table), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/ImportRuntime.html",
+    "quote": "paraphrase: Green and Blue -> metallic-roughness; Red -> occlusion",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.compress",
+    "page": "Installation (Optional Packages), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/installation.html",
+    "quote": "Draco™ for Unity (provides support for KHR_draco_mesh_compression)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.max_influences",
+    "page": "Features (Meshes), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/features.html",
+    "quote": "Joints (up to 4 per vertex)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "LogCode enum (ExtensionUnsupported), Unity glTFast 6.22 API",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/api/GLTFast.Logging.LogCode.html",
+    "quote": "glTF extension is not supported",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "lods",
+    "page": "Features (Extensions), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/features.html",
+    "quote": "paraphrase: MSFT_lod listed under 'Not investigated yet'",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "collision",
+    "page": "Installation (Built-in Packages), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/installation.html",
+    "quote": "Physics to create a glTF scene's bounding box collider via GltfBoundsAsset.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "clips",
+    "page": "Features (Animation), Unity glTFast 6.22",
+    "url": "https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.22/manual/features.html",
+    "quote": "via legacy Animation System",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "refuses: whether an unsupported extension in extensionsRequired aborts the load is not stated",
+   "clip loop naming: none documented",
+   "sockets: none documented",
+   "triangle/vertex caps per mesh: not stated",
+   "headless import: batch-mode editor import of .glb with glTFast is not described on the pages read"
+  ]
+ },
+ {
+  "name": "unreal",
+  "format": "glb",
+  "reader": "Unreal Engine 5.9 Interchange glTF translator",
+  "up": "+Z",
+  "front": "+X",
+  "units": "cm",
+  "textures": {
+   "format": "png"
+  },
+  "geometry": {
+   "compress": "none",
+   "refuses": [
+    "EXT_meshopt_compression",
+    "KHR_meshopt_compression",
+    "KHR_texture_basisu",
+    "EXT_mesh_gpu_instancing",
+    "MSFT_lod",
+    "EXT_texture_webp",
+    "KHR_animation_pointer"
+   ]
+  },
+  "collision": "prefix",
+  "sockets": "prefix",
+  "check": {
+   "tool": "unreal-interchange-import",
+   "free": false,
+   "decision": true,
+   "why": "an account sign-in plus pricing/EULA acceptance gate the download; price not established on the pages read"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "Coordinate System and Spaces, UE docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/coordinate-system-and-spaces-in-unreal-engine",
+    "quote": "paraphrase: Unreal Engine 5.9 docs (Interchange glTF translator, GLTFCore parser)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Coordinate System and Spaces, UE docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/coordinate-system-and-spaces-in-unreal-engine",
+    "quote": "the coordinate system is left-handed and uses a Z-up axis",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "front",
+    "page": "Coordinate System and Spaces, UE docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/coordinate-system-and-spaces-in-unreal-engine",
+    "quote": "The X-axis determines how far forward or backward an actor is located.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "Units of Measurement, UE 5.9 docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/units-of-measurement-in-unreal-engine",
+    "quote": "paraphrase: Distance/Length default unit is Centimeters (cm)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.format",
+    "page": "Importing glTF Files, UE 5.9 docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-gltf-files-into-unreal-engine",
+    "quote": "Texture files: saved to the format you specify, .png, .jpeg, and so on.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.compress",
+    "page": "GLTF::EExtension API, UE 5.9",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/GLTFCore/GLTF__EExtension",
+    "quote": "paraphrase: no meshopt value in EExtension",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "glTF Support in Unreal Engine (Extension Limitations), UE 5.9 docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/gltf-file-format-support-in-unreal-engine",
+    "quote": "if the glTF file explicitly requires the extension, the application cannot load the file.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "collision",
+    "page": "FBX Static Mesh Pipeline (Collision), UE 5.9 docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine",
+    "quote": "UCX_[RenderMeshName]_##",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "sockets",
+    "page": "FBX Static Mesh Pipeline (Sockets), UE 5.9 docs",
+    "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine",
+    "quote": "use a Dummy or Helper object with the SOCKET_ Prefix",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "import.units: glTF metre -> cm conversion factor and glTF Y-up/+Z-front -> UE Z-up/+X-forward mapping: no page read states how the glTF translator converts",
+   "collision.gltf: whether glTF import honours UBX_/UCP_/USP_/UCX_ prefixes: the Interchange reference lists them generically; no page ties them to glTF",
+   "sockets.gltf: whether glTF import honours SOCKET_ names: documented for FBX only",
+   "lods: glTF LOD input (MSFT_lod or naming): not stated",
+   "texture ORM handling, KTX2, WebP on import: not stated",
+   "headless/commandlet glTF import: the Python example on the Interchange page is collapsed and was not read in full",
+   "Interchange Python pipeline asset paths for glTF: not read",
+   "importer extension list: Epic's glTF page lists exporter extensions only; importer values come from the GLTFCore EExtension enum, which names known extensions but does not say each is applied"
+  ]
+ },
+ {
+  "name": "usdz",
+  "format": "usdz",
+  "reader": "USDZ for AR viewers: USD 26.11 usdz specification and Apple USD guidance",
+  "up": "+Y",
+  "units": "m",
+  "textures": {
+   "format": "png",
+   "orm": "rgb"
+  },
+  "geometry": {
+   "compress": "none",
+   "refuses": [
+    "KHR_draco_mesh_compression",
+    "EXT_mesh_gpu_instancing"
+   ],
+   "max_triangles": 100000
+  },
+  "clips": "sampled",
+  "check": {
+   "tool": "usdchecker",
+   "free": true,
+   "decision": false,
+   "why": "usdchecker ships with USD; no sign-in on the pages read"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "Creating USD files for Apple devices (coordinate systems and units), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/creating-usd-files-for-apple-devices",
+    "quote": "paraphrase: USDZ for AR viewers: USD 26.11 usdz spec (v1.3 head) + Apple 'Creating USD files for Apple devices' / 'Validating USD files' (RealityKit, QuickLook)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Creating USD files for Apple devices (coordinate systems and units), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/creating-usd-files-for-apple-devices",
+    "quote": "RealityKit uses Y-up orientation and meters as its unit scale.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "Creating USD files for Apple devices (coordinate systems and units), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/creating-usd-files-for-apple-devices",
+    "quote": "RealityKit uses Y-up orientation and meters as its unit scale.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.format",
+    "page": "Creating USD files for Apple devices (Use efficient textures), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/creating-usd-files-for-apple-devices",
+    "quote": "USDZ files may only include JPEG, PNG, EXR, and AVIF.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "Creating USD files for Apple devices (Pack your textures), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/creating-usd-files-for-apple-devices",
+    "quote": "Grayscale data textures — such as roughness, metallic, and ambient occlusion",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.compress",
+    "page": "Validating USD files (geometry), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/validating-usd-files",
+    "quote": "paraphrase: 'Draco compression' empty for all four renderers",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "Validating USD files (general and media features), Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/validating-usd-files",
+    "quote": "paraphrase: 'Point instancing' RealityKit column empty (Raytracer, Storm ✔)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.max_triangles",
+    "page": "Guidance on USDZ model sizes, Apple Developer Forums (an Apple engineer's accepted answer to a question that lists 100K polygons)",
+    "url": "https://developer.apple.com/forums/thread/693867",
+    "quote": "For AR Quick Look, the specifications you mentioned are still what we recommend.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "clips",
+    "page": "Validating USD files, Apple Developer",
+    "url": "https://developer.apple.com/documentation/usd/validating-usd-files",
+    "quote": "paraphrase: RealityKit ✔ transform, skeleton, blend shapes; vertex animation blank",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "whether QuickLook/RealityKit honour authored metersPerUnit and upAxis or require Y-up metres in the data: Apple page says only what RealityKit uses",
+   "timeCodesPerSecond / time-sample requirements for AR viewers: no Apple page read states them",
+   "replacement for usdchecker --arkit (an ARKit validator keyword): none named in the 26.11 toolset page",
+   "Apple pages were read through developer.apple.com's JSON (tutorials/data/...json) behind the listed URLs",
+   "whether 100K polygons holds for each model or for all of a scene's: the question asks and Apple's answer doesn't say; it is a recommendation, and the export holds each mesh to it",
+   "a cap on texture size: the same answer recommends 2048x2048 textures, which the export doesn't enforce"
+  ]
+ },
+ {
+  "name": "usd",
+  "format": [
+   "usda",
+   "usdc"
+  ],
+  "reader": "USD 26.11 (UsdGeom, UsdStage)",
+  "up": "+Y",
+  "units": "m",
+  "clips": "sampled",
+  "check": {
+   "tool": "usdchecker",
+   "free": true,
+   "decision": false,
+   "why": "USD tools (usdchecker, usdcat) need no sign-in"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "Encoding Stage UpAxis (UsdGeomGetFallbackUpAxis), USD API",
+    "quote": "paraphrase: USD 26.11 (UsdGeom / UsdStage API docs)",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Encoding Stage UpAxis (UsdGeomGetFallbackUpAxis), USD API",
+    "quote": "In a generic installation of USD, the fallback will be \"Y\".",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "Encoding Stage Linear Units, USD API",
+    "quote": "Return stage's authored metersPerUnit, or 0.01 if unauthored.",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "clips",
+    "page": "UsdStage::GetTimeCodesPerSecond, USD API",
+    "quote": "fallback value of 24",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "importer-specific USD readers (Blender, Unity, Unreal, Godot USD import) not researched in this pass"
+  ]
+ },
+ {
+  "name": "print",
+  "format": [
+   "3mf",
+   "stl"
+  ],
+  "reader": "3MF Core Specification 1.4.0 and binary STL",
+  "up": "+Z",
+  "front": "-Y",
+  "units": "mm",
+  "check": {
+   "tool": "3mf-reader",
+   "free": true,
+   "decision": false,
+   "why": "rules are mechanical spec checks; lib3mf (BSD-2-Clause) exists but was not exercised"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "3MF Core Specification 1.4.0 (3.1 Coordinate Space)",
+    "url": "https://raw.githubusercontent.com/3MFConsortium/spec_core/master/3MF%20Core%20Specification.md",
+    "quote": "paraphrase: 3MF Core Specification 1.4.0 (Published, spec_core master) + binary STL as described by the Library of Congress FDD",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "3MF Core Specification 1.4.0 (3.1 Coordinate Space)",
+    "url": "https://raw.githubusercontent.com/3MFConsortium/spec_core/master/3MF%20Core%20Specification.md",
+    "quote": "the z-axis increasing to the top of the output field",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "front",
+    "page": "3MF Core Specification 1.4.0 (3.1 Coordinate Space)",
+    "url": "https://raw.githubusercontent.com/3MFConsortium/spec_core/master/3MF%20Core%20Specification.md",
+    "quote": "the y-axis increasing to the back of the output field",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "3MF Core Specification 1.4.0 (XSD)",
+    "url": "https://raw.githubusercontent.com/3MFConsortium/spec_core/master/3MF%20Core%20Specification.md",
+    "quote": "<xs:attribute name=\"unit\" type=\"ST_Unit\" default=\"millimeter\"/>",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "units.stl: STL unit and axis: neither LoC page states one; the original 3D Systems specification was not available to read",
+   "which slicer/print reader to target and its own import rules: not specified, not researched"
+  ]
+ },
+ {
+  "name": "obj",
+  "format": "obj",
+  "reader": "Wavefront OBJ and MTL",
+  "up": "+Y",
+  "units": "m",
+  "textures": {
+   "orm": "separate"
+  },
+  "check": {
+   "tool": "mesh-import",
+   "free": true,
+   "decision": false,
+   "why": "plain-text/binary formats checkable with own parser"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "Object Files (.obj), paulbourke.net",
+    "url": "https://paulbourke.net/dataformats/obj/",
+    "quote": "If vertices are ordered counterclockwise around the face",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "Blender 5.3.0 source, source/blender/editors/io/io_obj.cc (the OBJ import operator)",
+    "url": "https://raw.githubusercontent.com/blender/blender/v5.3.0/source/blender/editors/io/io_obj.cc",
+    "quote": "\"up_axis\", io_transform_axis, IO_AXIS_Y, \"Up Axis\"",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "Blender 5.3.0 source, source/blender/io/wavefront_obj/importer/obj_import_file_reader.cc",
+    "url": "https://raw.githubusercontent.com/blender/blender/v5.3.0/source/blender/io/wavefront_obj/importer/obj_import_file_reader.cc",
+    "quote": "paraphrase: map_Pr is read as the roughness map and map_Pm as the metallic map, one file each",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "front: no source states a front; the receipt assumes +Z",
+   "PNG/JPEG for map_Kd: the MTL spec says 'an image file' without naming formats"
+  ]
+ },
+ {
+  "name": "ply",
+  "format": "ply",
+  "reader": "PLY polygon file format",
+  "up": "+Y",
+  "units": "m",
+  "check": {
+   "tool": "mesh-import",
+   "free": true,
+   "decision": false,
+   "why": "plain-text/binary formats checkable with own parser"
+  },
+  "sources": [
+   {
+    "value": "reader",
+    "page": "PLY - Polygon File Format, paulbourke.net",
+    "url": "https://paulbourke.net/dataformats/ply/",
+    "quote": "substituting the word \"binary_little_endian\" or \"binary_big_endian\" for the word \"ascii\"",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "up",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "units",
+    "page": "mesh-import@5.3.0, the import check this profile names, in the private runner (README, \"OBJ and PLY default\")",
+    "quote": "OBJ and PLY default metres with Y up",
+    "read": "2026-12-20"
+   }
+  ],
+  "unknowns": [
+   "front: no source states a front; the receipt assumes +Z"
+  ]
+ }
+]

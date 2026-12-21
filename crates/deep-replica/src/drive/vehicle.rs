@@ -213,11 +213,15 @@ impl Physics {
 
     fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
         let bodies = self.rapier.read().bodies;
+        let drives = self.rapier.drivetrains();
         let reads = self.reads.iter().filter_map(|(from, read)| {
             let b = bodies.iter().find(|b| &b.id == from)?;
+            let d = || drives.iter().find(|d| &d.id == from);
             let given = match read.as_str() {
                 "pos" => Given::Vector(b.pos.to_vec()),
                 "yaw" => Given::Number(yaw(b.rot)),
+                "engine_speed" => Given::Number(d()?.engine_speed?),
+                "gear" => Given::Number(f64::from(d()?.gear)),
                 _ => Given::Number(b.linear.iter().map(|v| v * v).sum::<f64>().sqrt()),
             };
             Some((format!("{}.{from}.{read}", self.id), t, given))

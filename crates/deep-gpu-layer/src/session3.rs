@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 39] = [
+pub(crate) const PLANTED: [&str; 45] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -63,6 +63,12 @@ pub(crate) const PLANTED: [&str; 39] = [
     SNAPSHOT_KEY_OMITS_LIGHT,
     deep_scene3d_render::skins::UPLOADS_EVERY_ITEM,
     deep_scene3d_render::rays::PLANTED[8],
+    deep_scene3d_render::skins::PLANTED[3],
+    deep_scene3d_render::skins::PLANTED[4],
+    deep_scene3d_render::skins::PLANTED[5],
+    deep_scene3d_render::skins::PLANTED[6],
+    deep_scene3d_render::skins::PLANTED[7],
+    deep_scene3d_render::skins::PLANTED[8],
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
@@ -329,6 +335,12 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
             previous_pose: previous_pose(p),
             drawn_16: p == Some(Planted::Named(PLANTED[21])),
             uploads_every_item: p == Some(Planted::Named(PLANTED[37])),
+            steps_per_pass: p == Some(Planted::Named(PLANTED[39])),
+            invalid_written: p == Some(Planted::Named(PLANTED[40])),
+            unscaled: p == Some(Planted::Named(PLANTED[41])),
+            after_skin: p == Some(Planted::Named(PLANTED[42])),
+            unturned: p == Some(Planted::Named(PLANTED[43])),
+            posed_bind: p == Some(Planted::Named(PLANTED[44])),
         },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
@@ -657,6 +669,54 @@ pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool) {
                 });
             }
         }
+    })
+}
+
+pub type AskedFinal = (
+    deep_scene3d_render::path::Final,
+    Option<Vec<[f32; 4]>>,
+    Option<deep_scene3d_render::path::Finish>,
+    deep_scene3d_render::path::Shutter,
+);
+
+pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
+    app.worker.run(move |state| {
+        if let Some(s) = state.scene3d.as_mut() {
+            if asked.is_some() {
+                s.last = None;
+            }
+            lock(&s.shared).setup(s.view.device(), move |r, _| {
+                let p = &mut r.paths;
+                p.traced = None;
+                p.failed = None;
+                (p.asked, p.light, p.finish, p.shutter) = match asked {
+                    Some((f, light, finish, shutter)) => (Some(f), light, finish, shutter),
+                    None => (None, None, None, Vec::new()),
+                };
+            });
+        }
+    })
+}
+
+pub type TakenFinal = (
+    Option<deep_scene3d_render::path::Traced>,
+    Option<Vec<[f32; 4]>>,
+    Option<String>,
+);
+
+pub fn take_final(app: &mut App) -> TakenFinal {
+    app.worker.run(|state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return (None, None, None);
+        };
+        let mut shared = lock(&s.shared);
+        let Some(r) = shared.renderer.as_mut() else {
+            return (None, None, None);
+        };
+        let p = &mut r.paths;
+        p.asked = None;
+        p.finish = None;
+        (p.traced.take(), p.light.take(), p.failed.take())
     })
 }
 

@@ -1248,8 +1248,8 @@ class LocalRunner implements Runner {
    * newest window readings against `plan.reserve_pct`. An agent with no plan account, or one with no reading yet,
    * keeps nothing waiting here.
    */
-  windowUsed(agent: Agent, home: string): number | undefined {
-    const account = AGENTS[agent]?.account(home, this.o.env);
+  windowUsed(agent: Agent, env: Record<string, string | undefined>): number | undefined {
+    const account = AGENTS[agent]?.account(env.HOME ?? '', env);
     const reading = account ? this.accounts.get(account) : undefined;
     if (!reading) return undefined;
     const now = this.o.now();
