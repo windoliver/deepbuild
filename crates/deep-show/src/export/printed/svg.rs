@@ -6,6 +6,8 @@ use deep_canvas_marks::path::Verb;
 
 use super::{png, Laid, Page};
 
+const SEAM_MM: f64 = 0.1;
+
 fn n(x: f64) -> String {
     let r = (x * 100_000.0).round() / 100_000.0;
     let r = if r == 0.0 { 0.0 } else { r };
@@ -95,6 +97,7 @@ pub(super) fn write(page: &Page) -> Result<String, String> {
                 color,
                 alpha,
                 even_odd,
+                touches,
                 ..
             } => {
                 let rule = if *even_odd {
@@ -102,9 +105,18 @@ pub(super) fn write(page: &Page) -> Result<String, String> {
                 } else {
                     ""
                 };
+                let edge = if *touches {
+                    format!(
+                        " stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"",
+                        hex(*color),
+                        n(SEAM_MM)
+                    )
+                } else {
+                    String::new()
+                };
                 let _ = writeln!(
                     out,
-                    "<path data-item=\"{}\"{clipped} d=\"{}\" fill=\"{}\"{}{rule}/>",
+                    "<path data-item=\"{}\"{clipped} d=\"{}\" fill=\"{}\"{}{rule}{edge}/>",
                     esc(item),
                     d(verbs),
                     hex(*color),

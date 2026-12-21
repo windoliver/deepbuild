@@ -49,6 +49,7 @@ pub(super) fn raster(page: &Page, pixels: [u32; 2]) -> Vec<u8> {
                 color: c,
                 alpha,
                 even_odd,
+                touches,
                 ..
             } => {
                 ctx.set_fill_rule(if *even_odd {
@@ -59,6 +60,10 @@ pub(super) fn raster(page: &Page, pixels: [u32; 2]) -> Vec<u8> {
                 ctx.set_paint(color(*c, *alpha));
                 ctx.fill_path(&bez(verbs));
                 ctx.set_fill_rule(Rule::NonZero);
+                if *touches {
+                    ctx.set_stroke(Stroke::new(1.0 / scale[0]).with_join(Join::Round));
+                    ctx.stroke_path(&bez(verbs));
+                }
             }
             Laid::Stroke {
                 verbs,

@@ -36,6 +36,7 @@ pub(crate) enum Laid {
         color: [u8; 3],
         alpha: f64,
         even_odd: bool,
+        touches: bool,
         clip: Option<[f64; 4]>,
     },
     Stroke {
@@ -222,6 +223,7 @@ fn laid_of(ink: Ink, place: &Place) -> Option<Laid> {
             color,
             alpha,
             even_odd,
+            touches: false,
             clip: clip.map(|c| place.rect(c)),
         },
         Ink::Stroke {
@@ -531,6 +533,7 @@ impl Hub<'_> {
                         color: f.color,
                         alpha: 1.0,
                         even_odd: false,
+                        touches: true,
                         clip: None,
                     }
                 }
@@ -650,6 +653,7 @@ impl Hub<'_> {
                 color: ground,
                 alpha: 1.0,
                 even_odd: false,
+                touches: false,
                 clip: None,
             }],
             pictures: Vec::new(),

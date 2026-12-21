@@ -19,6 +19,7 @@ Status: accepted (#1372). The design states the page, its target and its series 
 ## 3D
 
 - **An unlit solid with one color draws as paths; anything else in the view is a picture.** `crates/deep-canvas-scene3d/src/vector.rs`: the solids' faces, culled when they face away, merged where coplanar, and sorted back to front by a BSP tree that splits a face where another's plane crosses it; lines and edges split the same way. A closed solid's back faces are culled even when its material is two-sided, since only a camera inside it sees them.
+- **Each face is edged in its own color, so the ground doesn't show where two faces meet.** A reader smooths each fill on its own, and along an edge two faces share it lets some of what lies beneath through. The PDF edges a face with a zero-width line, which is one pixel of whatever draws it, the PNG with one of its pixels, and the SVG, which has no such line, with 0.1 mm. The face is still one path with its own corners.
 - **A 3D picture is the document's own pixels, never drawn larger for the page.** Its dpi is the document's width in px over the page's in inches, and below the page's dpi the export is refused with the item and that dpi. Each pictured item is what its own drawing changes over the items beneath it, with the vector solids in place so that they hide what they hide on the canvas.
 - **More than 20,000 faces pictures the whole view.** A BSP of a dense view grows past what a page file should hold.
 

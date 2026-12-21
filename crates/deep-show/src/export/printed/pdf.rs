@@ -137,14 +137,23 @@ fn content(page: &Page, images: &mut Vec<Image>, states: &mut BTreeMap<u64, usiz
                 color,
                 alpha,
                 even_odd,
+                touches,
                 clip,
             } => {
                 out.push_str(&tag(item));
                 ctx.clip(*clip, &mut out);
                 ctx.alpha(*alpha, &mut out);
                 let _ = writeln!(out, "{} rg", rgb(*color));
+                if *touches {
+                    let _ = writeln!(out, "{} RG 0 w 1 j", rgb(*color));
+                }
                 ctx.path(verbs, &mut out);
-                out.push_str(if *even_odd { "f*\n" } else { "f\n" });
+                out.push_str(match (*touches, *even_odd) {
+                    (false, false) => "f\n",
+                    (false, true) => "f*\n",
+                    (true, false) => "B\n",
+                    (true, true) => "B*\n",
+                });
                 out.push_str("EMC\n");
             }
             Laid::Stroke {
