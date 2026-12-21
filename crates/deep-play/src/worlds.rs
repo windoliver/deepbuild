@@ -303,6 +303,12 @@ pub fn inline(
         .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
         arrays.extend(written::arrays(id, w, form, &reply, &poses));
+        arrays.extend(deep_physics_rapier::ragdoll::arrays(
+            &scene,
+            id,
+            step_flicks(w),
+            &reply,
+        ));
         sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
         arrays.extend(deep_canvas_physics::skin::arrays(
             id,

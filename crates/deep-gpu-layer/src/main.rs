@@ -1182,6 +1182,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
                         .chain(envelope::OPENS_PLANTED)
                         .chain(op_arrays::PLANTED)
+                        .chain(deep_physics_rapier::ragdoll::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1439,6 +1440,7 @@ fn main() {
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
         deep_canvas_scene3d::gltf::plant(name);
+        deep_physics_rapier::ragdoll::plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU

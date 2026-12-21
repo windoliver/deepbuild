@@ -41,7 +41,13 @@ pub fn played(
         crate::logic::inline_programs(&mut form, read);
     }
     #[cfg(all(feature = "physics", not(feature = "logic")))]
-    crate::worlds::inline(sealed, &mut form, track, &crate::worlds::Host::default())?;
+    {
+        let host = crate::worlds::Host {
+            assets: Some(read),
+            ..Default::default()
+        };
+        crate::worlds::inline(sealed, &mut form, track, &host)?;
+    }
     #[cfg(not(feature = "logic"))]
     let _ = read;
     let _ = crate::logic::column_view(sealed, &mut form, 0);
@@ -66,7 +72,11 @@ fn bake_until_rows_settle(
                 crate::fires::inline(form, p, &with_rows, Default::default())?;
             }
         }
-        crate::worlds::inline(sealed, form, track, &crate::worlds::Host::default())?;
+        let host = crate::worlds::Host {
+            assets: Some(read),
+            ..Default::default()
+        };
+        crate::worlds::inline(sealed, form, track, &host)?;
         let now = deep_logic::track::rows_read_by_logic(form);
         if now == rows {
             break;

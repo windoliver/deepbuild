@@ -70,6 +70,9 @@ impl Run {
                                "occurrences_hash": record["occurrences_hash"], "ring": record["ring"],
                                "threads": t.threads.0, "threads_used": t.threads.1, "islands": t.islands});
         super::breaking::reply(&mut reply, &t);
+        if !t.ragdolls.is_empty() {
+            reply["ragdolls"] = Value::Object(std::mem::take(&mut t.ragdolls));
+        }
         if with_checkpoints || dir.is_some() {
             reply["checkpoints"] = record["checkpoints"].clone();
         }

@@ -1578,7 +1578,7 @@ Nine are trusted: slab, lathe, extrude, tube, ball, coil, plate, display and sur
 
 **What it is, and its shape:** A licensed or generated character's own glTF skin and clips, sampled at `t` and skinned by linear blend once per evaluated time, in a compute pre-skin that every pass reads, with bone channels and analytic bone constraints (`look_at`, `reach2` with a pole); bones are sub-addresses, `item#bone`. The asset's own morph targets play too, with weights as channels, so a face can speak a narration's visemes. Clips, visemes and expressions stack on one face in a fixed order. Root motion follows each clip's own travel and carries on from clip to clip, so a walk can slow and stop on its mark. A clip from another file with the same skeleton plays as is, and one made for another skeleton comes through an offline retarget job. An asset with no skin plays its clips too: they move its nodes rigidly, and a clip's animation pointers key the material numbers the import maps, so a product's lid opens and a glow fades as the file says. A character's vertices can also draw as points from the same pre-skinned buffer. A skinned asset's nodes can be shown or hidden by a channel, and an item can skin against another item's bones, so a character's variant parts share one skeleton.
 
-**It can never:** Integrate between frames, iterate an IK solve, author rigs, skin weights or morph targets, or pass 4 influences and 256 bones
+**It can never:** Integrate between frames on its own (a ragdoll's bodies pose it through the physics module), iterate an IK solve, author rigs, skin weights or morph targets, or pass 4 influences and 256 bones
 
 **Lands:** R6
 

@@ -93,6 +93,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
         | Measure::Circle { step, .. }
         | Measure::Carried { step, .. }
         | Measure::Sink { step, .. }
+        | Measure::Rotated(super::ragdolls::Rotated { step, .. })
         | Measure::Along { step, .. }
         | Measure::Apart { step, .. }
         | Measure::Dip { step, .. }

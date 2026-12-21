@@ -25,6 +25,7 @@ mod frames;
 mod grips;
 mod laws;
 mod pairs;
+mod ragdolls;
 pub mod rates;
 mod rolls;
 mod scales;
@@ -204,6 +205,7 @@ pub enum Measure {
     Turn {
         body: &'static str,
     },
+    Rotated(ragdolls::Rotated),
     /// #2241: how far `body` has moved along `along` by the end of step `step`, m, signed.
     Along {
         body: &'static str,
@@ -1083,6 +1085,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                 json!({"body": body, "step": most.map(|m| m.0)}),
             )
         }
+        Measure::Rotated(m) => m.read(t),
         Measure::Along { body, along, step } => {
             let p = path(t, body);
             let ends = p.get(*step).zip(p.first());
@@ -1249,6 +1252,7 @@ fn named_measure(m: &Measure) -> String {
             format!("how far {body} is below where it started after step {step}, m")
         }
         Measure::Turn { body } => format!("most {body} turned from how it was built, deg"),
+        Measure::Rotated(m) => m.named(),
         Measure::Along { body, step, .. } => {
             format!("how far {body} has moved along its belt by step {step}, m")
         }

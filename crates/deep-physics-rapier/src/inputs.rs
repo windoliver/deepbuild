@@ -167,7 +167,7 @@ impl Rapier {
 
     /// Applies each of a step's inputs, in order, or refuses one that names no body.
     pub(crate) fn apply(&mut self, inputs: &[Input]) -> Result<(), Box<Refusal>> {
-        for i in inputs {
+        for i in inputs.iter().filter(|i| i.kind != "start") {
             let d = &i.data;
             // #2371: a set's target is a force, which has its strength from this step on.
             if i.kind == "set" {

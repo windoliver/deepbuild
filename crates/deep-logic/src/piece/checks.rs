@@ -690,7 +690,7 @@ pub(super) fn region_map(
     }
     // Then each input it fires: its i32 count and its number fields, end to end from fires_at.
     let mut at = 0u32;
-    for f in &d.fires {
+    for f in d.fires.iter().filter(|f| f.on_emit.is_none()) {
         entries.push(Region {
             region: "fires",
             name: format!("{}.{}", f.world, f.input),
@@ -1112,8 +1112,8 @@ pub fn check_in(
         }
         // #194: the fire region, each input's count and fields, in declaration order.
         let fires_at = global_at(&given, "fires_at");
-        if !d.fires.is_empty() {
-            let size = u64::from(super::fires::size(&d.fires));
+        let size = u64::from(super::fires::size(&d.fires));
+        if size > 0 {
             match fires_at {
                 None => refused.push(refusal(
                     "region",
