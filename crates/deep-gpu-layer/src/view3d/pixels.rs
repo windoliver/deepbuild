@@ -148,6 +148,67 @@ impl Part {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Sum {
+    parts: usize,
+    total: f64,
+    ao: Vec<f64>,
+    linear: Vec<f64>,
+    bytes: Vec<f64>,
+}
+
+impl Sum {
+    pub(super) fn is_empty(&self) -> bool {
+        self.parts == 0
+    }
+
+    pub(super) fn add(&mut self, w: f64, p: &Part) {
+        let floats = |acc: &mut Vec<f64>, of: &Option<Vec<u8>>| {
+            let words = of.iter().flat_map(|l| l.as_chunks::<4>().0);
+            acc.resize(acc.len().max(of.as_ref().map_or(0, |l| l.len() / 4)), 0.0);
+            for (a, b) in acc.iter_mut().zip(words) {
+                *a += w * f64::from(f32::from_le_bytes(*b));
+            }
+        };
+        floats(&mut self.ao, &p.ao);
+        floats(&mut self.linear, &p.linear);
+        let bytes = p.bytes.as_deref().unwrap_or_default();
+        self.bytes.resize(self.bytes.len().max(bytes.len()), 0.0);
+        for (i, (a, c)) in self.bytes.iter_mut().zip(bytes).enumerate() {
+            *a += w * if i % 4 == 3 {
+                f64::from(*c)
+            } else {
+                srgb_decode(*c)
+            };
+        }
+        self.parts += 1;
+        self.total += w;
+    }
+
+    pub(super) fn mean_into(&self, drawn: &mut session3::Drawn) {
+        let floats = |acc: &[f64]| -> Vec<u8> {
+            acc.iter()
+                .flat_map(|v| ((v / self.total) as f32).to_le_bytes())
+                .collect()
+        };
+        if let Some(ao) = drawn.ao.as_mut() {
+            *ao = floats(&self.ao);
+        }
+        if let Some((linear, _)) = drawn.targets.as_mut() {
+            *linear = floats(&self.linear);
+        }
+        if let Some(bytes) = drawn.bytes.as_mut() {
+            for (i, (out, a)) in bytes.iter_mut().zip(&self.bytes).enumerate() {
+                *out = if i % 4 == 3 {
+                    (a / self.total).round().clamp(0.0, 255.0) as u8
+                } else {
+                    srgb_encode(a / self.total)
+                };
+            }
+        }
+    }
+}
+
 pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
     if parts.len() < 2 {
         if let Some((_, d)) = parts.first() {

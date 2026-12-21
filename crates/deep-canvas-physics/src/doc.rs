@@ -254,7 +254,7 @@ mod wind;
 pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
-pub use character::{Character, OnLeave, FIELDS as CHARACTER_FIELDS};
+pub use character::{Board, Character, OnLeave, EXITS, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
 pub use edges::{EdgeRule, EDGE_FIELDS};
 pub use heightfield::HEIGHTFIELD_SAMPLES;
@@ -1149,9 +1149,12 @@ impl Reader {
                 axis,
             };
         }
-        let (id, anchor) = name
-            .split_once('#')
-            .map_or((name, None), |(a, b)| (a, Some(b)));
+        let (id, anchor) = match bodies.contains_key(name) {
+            true => (name, None),
+            false => name
+                .split_once('#')
+                .map_or((name, None), |(a, b)| (a, Some(b))),
+        };
         match bodies.get(id) {
             None => self.refuse(
                 "ref_unresolved",
@@ -1209,6 +1212,8 @@ impl Reader {
                 "articulated",
                 "swing",
                 "twist",
+                "damping",
+                "friction",
             ],
         );
         let kind = match j.get("kind").and_then(Value::as_str) {

@@ -256,7 +256,27 @@ fn at(array: &Value, t: i64, width: usize) -> Vec<Value> {
 /// Whether a world of `form` writes an instancer's columns or a readout's value, or draws a soft
 /// body through a skin (#524: skin.rs).
 pub fn writes(form: &Value) -> bool {
-    outputs(form).next().is_some() || crate::skin::writes(form) || crate::plot::plots(form)
+    outputs(form).next().is_some()
+        || crate::skin::writes(form)
+        || crate::plot::plots(form)
+        || !ragdolls(form, i64::MAX).is_empty()
+}
+
+fn ragdolls(form: &Value, t: i64) -> Vec<(String, String, Value)> {
+    let arrays = form.get("arrays").and_then(Value::as_object);
+    let posed = arrays.into_iter().flatten().filter_map(|(name, a)| {
+        let r = a.get("ragdoll")?;
+        let every = a["every"].as_i64().unwrap_or(1).max(1);
+        let first = r["first"].as_i64()?;
+        (t >= first.saturating_mul(every)).then_some(())?;
+        let pose = json!({"array": name, "bones": r["bones"], "blend": "replace"});
+        Some((
+            r["item"].as_str()?.to_string(),
+            r["field"].as_str()?.to_string(),
+            pose,
+        ))
+    });
+    posed.collect()
 }
 
 /// Each output of `form`'s worlds that writes an item's params: its world's ID, its own and the
@@ -312,6 +332,11 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// shows, or `{value/<i>}` its part i.
 pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
     crate::skin::write(form, t);
+    for (item, field, pose) in ragdolls(form, t) {
+        if let Some(params) = form.pointer_mut(&format!("/items/{item}/params")) {
+            params[field] = pose;
+        }
+    }
     crate::plot::write(form, t, drawn);
     readouts(form, t);
     let mut cols = Vec::new();
