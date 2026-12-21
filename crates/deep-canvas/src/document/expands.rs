@@ -6,6 +6,8 @@
 //! do (#2015), and it reads registry entries through [`Entries`], the sealed ones and those the
 //! document's pinned packs fill.
 
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use super::packs::{Derived, Expansion, Packs, Resolved};
@@ -321,6 +323,7 @@ fn merge_into(doc: &mut Value, sections: &Map<String, Value>) {
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
     if let Some(Value::Object(items)) = out.get_mut("items") {
+        let mut roots = BTreeMap::new();
         for e in expansions {
             let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
             let carries = e.derived.values().any(hangs);
@@ -331,10 +334,19 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
                 }
                 _ => {
                     items.shift_remove(&e.instance);
+                    if let Some(root) = root_of(e) {
+                        roots.insert(e.instance.clone(), root);
+                    }
                 }
             }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
+            }
+        }
+        for item in items.values_mut() {
+            let parent = item.get("parent").and_then(Value::as_str);
+            if let Some(root) = parent.and_then(|p| roots.get(p)) {
+                item["parent"] = json!(root);
             }
         }
     }
@@ -347,6 +359,18 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
         crate::page::lower(items);
     }
     out
+}
+
+fn root_of(e: &Expansion) -> Option<String> {
+    let mut roots = e.derived.iter().filter(|(_, d)| {
+        d.get("parent")
+            .and_then(Value::as_str)
+            .is_none_or(|p| !e.derived.contains_key(p))
+    });
+    match (roots.next(), roots.next()) {
+        (Some((root, _)), None) => Some(root.clone()),
+        _ => None,
+    }
 }
 
 fn forward(doc: &mut Value, e: &Expansion) {

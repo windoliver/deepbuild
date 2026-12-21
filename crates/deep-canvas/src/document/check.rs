@@ -1322,7 +1322,7 @@ impl<'a> KindFacts<'a> {
     ) -> Self {
         let instance = resolved.recipe(text).is_some();
         let name = parse_kind(text).filter(|_| !instance).map(|(name, _)| name);
-        let lookup = lookup(kinds, text);
+        let lookup = super::word_kinds::lookup(kinds, text, instance, (sealed, resolved, packs));
         KindFacts {
             instance,
             missing: name.as_deref().and_then(|n| sealed.missing_for_kind(n)),
@@ -1334,7 +1334,7 @@ impl<'a> KindFacts<'a> {
             },
             close: match lookup {
                 Lookup::UnknownKind if !instance => {
-                    let census = super::close::census(text, packs, sealed.close_fault);
+                    let census = super::word_kinds::unnamed(text, packs, sealed, resolved);
                     super::close::kind_names(text, kinds, &census, sealed.close_fault)
                 }
                 _ => Vec::new(),

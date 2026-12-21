@@ -36,6 +36,7 @@ mod shape;
 mod touched;
 mod transform;
 pub mod variants;
+mod word_kinds;
 
 use serde_json::{json, Map, Value};
 
@@ -431,6 +432,21 @@ impl Notice {
         }
         if !self.close.is_empty() {
             out.insert("close".into(), json!(self.close));
+        }
+        let named: Vec<String> = (self.code == "unknown_kind")
+            .then_some(&self.close)
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let (pack, word) = (c["name"].as_str()?, c["maps"].as_str()?);
+                let target = c["target"].as_str().unwrap_or(word);
+                Some(format!(
+                    "Add {pack} to the document's packs: it maps `{word}` to {target}."
+                ))
+            })
+            .collect();
+        if !named.is_empty() {
+            out.insert("fix".into(), json!(named.join(" ")));
         }
         // `pack_missing {pack, version, ids}` (Pack: retired and missing).
         if self.code == "pack_missing" {
