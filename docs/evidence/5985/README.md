@@ -5,6 +5,7 @@ The recordings are on `refs/evidence/5985`; `media.json` lists each with the com
 | File | What it shows |
 |---|---|
 | `ac8a-*.apng`, `ac8b-*.apng` | #5985.6ed24aab, one set from each blind redraft (`tests/acceptance/5985-redraft-ac8a`, `-ac8b`): the handbrake turn from 20 m/s, the lockup from 20 m/s, and the lockup from 10 m/s on the ice floor |
+| `before-*.apng` | the second set's three scenes with every tyre field taken off the car, and a plain brake for the handbrake. Its states are the merge base's own, step for step; this build's renderer drew them |
 | `*-frames.png` | frames of each, evenly spaced, to read without playing it |
 | `ac8a/taste.json`, `ac8b/taste.json` | the taste call on each set, by the names and SHA-256 its test reads: a file here is `ac8a-` or `ac8b-` and that name |
 

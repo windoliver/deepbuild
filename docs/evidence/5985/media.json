@@ -70,5 +70,41 @@
     "bytes": 1753178,
     "sha256": "af3a63c9399cd1c9fe19f561a084d725b48d0ea00fe5da901759ff3c344311c0",
     "commit": "a6ab641c0c5ee49981fddb25c7c70c4919912d2a"
+  },
+  {
+    "name": "before-handbrake-turn-frames.png",
+    "bytes": 295563,
+    "sha256": "d8746f8c4815c40d54a0c065bcccbdb63b42cff9a4b94b7d23fc79626c488dd5",
+    "commit": "703a4c2f36e3d46327efb1e9c12782145821c7b3"
+  },
+  {
+    "name": "before-handbrake-turn.apng",
+    "bytes": 789967,
+    "sha256": "00ff681510b3a1e2e6c315a4d1c435d060dc6786821240a10c0305727979244e",
+    "commit": "703a4c2f36e3d46327efb1e9c12782145821c7b3"
+  },
+  {
+    "name": "before-ice-lockup-frames.png",
+    "bytes": 300860,
+    "sha256": "9c7e4923ba62a7c2f7bad1827b0e004ffe4d1025d97ba60e93a4499546866caa",
+    "commit": "703a4c2f36e3d46327efb1e9c12782145821c7b3"
+  },
+  {
+    "name": "before-ice-lockup.apng",
+    "bytes": 405665,
+    "sha256": "c4f786c329a09ead06e9b9a5575e24924de0889fa0ba7072bd58d473bbeeb811",
+    "commit": "703a4c2f36e3d46327efb1e9c12782145821c7b3"
+  },
+  {
+    "name": "before-lockup-frames.png",
+    "bytes": 341606,
+    "sha256": "d6c6b97a54207e51f8be3ba51b6e245926a31221714e4c18d0f59e1c1d9b9010",
+    "commit": "703a4c2f36e3d46327efb1e9c12782145821c7b3"
+  },
+  {
+    "name": "before-lockup.apng",
+    "bytes": 1147141,
+    "sha256": "36c5ebe56a588446ac078eb93ab50b19f24cc3ef355b16bed3a1af6bc2a794fb",
+    "commit": "703a4c2f36e3d46327efb1e9c12782145821c7b3"
   }
 ]
