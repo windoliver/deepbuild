@@ -807,6 +807,27 @@ impl<'a> Hub<'a> {
         done(row, "PASS", Vec::new())
     }
 
+    fn import_question(&self, kind: &str, check: &Value) -> Option<String> {
+        let profile = check["profile"]
+            .as_str()
+            .filter(|_| kind == "asset.import")?;
+        let sealed = &self.startup.sealed;
+        let row = &sealed
+            .registry(deep_canvas_scene3d::profiles::ENGINE)?
+            .entry(profile)?
+            .value;
+        if check["format"] == "fbx" {
+            return Some(format!("The {profile} import reads an FBX, and no export writes one: convert the {profile} glb to FBX yourself, or check the glb?"));
+        }
+        (row["check"]["decision"] == true).then(|| {
+            format!(
+                "The {profile} import runs {}, which waits for a person ({}): run it yourself, or leave {profile} unchecked?",
+                row["check"]["tool"].as_str().unwrap_or("its importer"),
+                row["check"]["why"].as_str().unwrap_or("its check says so")
+            )
+        })
+    }
+
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
     /// its result holds on and the determinism class of what it read (#411).
     #[allow(clippy::too_many_arguments)]
@@ -862,6 +883,10 @@ impl<'a> Hub<'a> {
         }
         if let Some(judged) = self.material_plausible(r, docs, &row) {
             return judged;
+        }
+        if let Some(question) = self.import_question(&kind, &r.check) {
+            let b = json!({"code": "decision_needed", "question": question});
+            return done(row, "BLOCKED", vec![b]);
         }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };

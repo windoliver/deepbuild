@@ -74,7 +74,7 @@
   "front": "+Z",
   "units": "m",
   "textures": {
-   "format": "png",
+   "format": "ktx2",
    "orm": "rgb"
   },
   "geometry": {
@@ -446,7 +446,7 @@
   "clips": "legacy",
   "check": {
    "tool": "unity-editor-import",
-   "free": true,
+   "free": false,
    "decision": true,
    "why": "Personal is a free license, but the Editor needs a person to sign in to Unity Hub and agree to the license"
   },

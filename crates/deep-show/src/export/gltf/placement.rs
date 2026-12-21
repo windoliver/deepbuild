@@ -173,6 +173,7 @@ pub(super) fn axes_missing(
     files: &BTreeMap<String, String>,
 ) -> Vec<Value> {
     rows.iter()
+        .filter(|(_, row)| row["written"] != false)
         .filter_map(|(name, row)| {
             let gap = axes_gap(row)?;
             let file = files.get(name).unwrap_or(name);
@@ -361,24 +362,6 @@ fn positions_of(meshes: &[Value], mesh: usize) -> Vec<u64> {
         .collect()
 }
 
-fn lod_kin(nodes: &[Value], n: usize) -> Vec<usize> {
-    let name = nodes[n]["name"].as_str().unwrap_or_default();
-    let Some(stem) = name.strip_suffix("_LOD0") else {
-        return Vec::new();
-    };
-    let parent = |j: usize| nodes.iter().position(|p| children(p).contains(&j));
-    let level = format!("{stem}_LOD");
-    (0..nodes.len())
-        .filter(|&j| j != n && parent(j) == parent(n))
-        .filter(|&j| {
-            nodes[j]["name"]
-                .as_str()
-                .and_then(|s| s.strip_prefix(level.as_str()))
-                .is_some_and(|k| k.parse::<u32>().is_ok_and(|k| k > 0))
-        })
-        .collect()
-}
-
 fn moved_positions(g: &mut Gltf, accessor: usize, d: [f64; 3]) {
     let Some(view) = g.views.iter_mut().find(|v| v.accessor == accessor) else {
         return;
@@ -404,12 +387,19 @@ fn moved_positions(g: &mut Gltf, accessor: usize, d: [f64; 3]) {
 
 fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
     let nodes = listed(&Value::Object(g.json.clone())).to_vec();
-    let mut movers = vec![n];
-    movers.extend(lod_kin(&nodes, n));
-    let holder = format!("{}_mesh", nodes[n]["name"].as_str().unwrap_or_default());
-    let (held, others): (Vec<usize>, Vec<usize>) = children(&nodes[n])
-        .into_iter()
-        .partition(|&c| nodes[c]["name"] == holder.as_str() && nodes[c].get("mesh").is_some());
+    let movers = vec![n];
+    let name = nodes[n]["name"].as_str().unwrap_or_default();
+    let holder = format!("{name}_mesh");
+    let level = format!("{name}_LOD");
+    let drawing = |c: &str| {
+        c == holder
+            || c.strip_prefix(level.as_str())
+                .is_some_and(|k| k.parse::<u32>().is_ok())
+    };
+    let (held, others): (Vec<usize>, Vec<usize>) =
+        children(&nodes[n]).into_iter().partition(|&c| {
+            nodes[c].get("mesh").is_some() && nodes[c]["name"].as_str().is_some_and(drawing)
+        });
     let reshaped: Vec<usize> = movers
         .iter()
         .copied()

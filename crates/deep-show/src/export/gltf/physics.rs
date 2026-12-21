@@ -351,9 +351,90 @@ pub(super) fn write(
     }
 }
 
+pub(super) fn extras(
+    json: &mut Map<String, Value>,
+    physics: &Physics,
+    node_of: &BTreeMap<String, usize>,
+) {
+    for body in &physics.bodies {
+        let node = match body.item.as_ref().and_then(|i| node_of.get(i)).copied() {
+            Some(n) => n,
+            None => {
+                let n = push_node(
+                    json,
+                    json!({"name": body.id, "translation": body.pos, "rotation": body.rot}),
+                );
+                scene_roots(json).push(json!(n));
+                n
+            }
+        };
+        json["nodes"][node]["extras"]["collision"] = json!({"body": body.motion["type"]});
+        let alone = body.colliders.len() == 1;
+        for (k, c) in body.colliders.iter().enumerate() {
+            let at = match alone && c.pos == [0.0; 3] && c.rot == [0.0, 0.0, 0.0, 1.0] {
+                true => node,
+                _ => {
+                    let child = push_node(
+                        json,
+                        json!({"name": format!("{}_collider{k}", body.id), "translation": c.pos, "rotation": c.rot}),
+                    );
+                    child_of(json, node, child);
+                    child
+                }
+            };
+            json["nodes"][at]["extras"]["collision"]["shape"] = physics.shapes[c.shape].clone();
+            if c.trigger {
+                json["nodes"][at]["extras"]["collision"]["trigger"] = json!(true);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_body_of_two_colliders_held_in_extras_is_one_body_with_two_shapes() {
+        let at = |x: f64| Collider {
+            shape: 0,
+            pos: [x, 0.0, 0.0],
+            rot: [0.0, 0.0, 0.0, 1.0],
+            trigger: false,
+        };
+        let physics = Physics {
+            shapes: vec![json!({"type": "box", "box": {"size": [1.0, 1.0, 1.0]}})],
+            bodies: vec![BodyOut {
+                id: "crate_body".into(),
+                item: Some("crate".into()),
+                motion: json!({"type": "dynamic"}),
+                pos: [0.0; 3],
+                rot: [0.0, 0.0, 0.0, 1.0],
+                colliders: vec![at(0.0), at(1.0)],
+            }],
+            unwritten: Vec::new(),
+        };
+        let mut json = json!({"scenes": [{"nodes": [0]}], "nodes": [{"name": "crate"}]})
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        extras(
+            &mut json,
+            &physics,
+            &BTreeMap::from([("crate".to_string(), 0)]),
+        );
+        let held: Vec<Value> = json["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| n["extras"]["collision"].clone())
+            .collect();
+        let count = |k: &str| held.iter().filter(|h| h.get(k).is_some()).count();
+        assert_eq!(
+            (count("body"), count("shape"), held[0]["body"].as_str()),
+            (1, 2, Some("dynamic"))
+        );
+    }
 
     #[test]
     fn a_capsule_takes_its_full_height_and_radius_only_where_the_rule_says() {

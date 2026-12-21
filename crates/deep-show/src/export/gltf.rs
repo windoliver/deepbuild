@@ -2,6 +2,7 @@ mod attrs;
 mod debris;
 mod deliverable;
 mod encode;
+mod jobs;
 mod material;
 mod passed;
 mod physics;
@@ -68,18 +69,22 @@ struct Output {
 
 const DRACO_BITS: u32 = 14;
 const DRACO_TOOL: &str = "draco3d@1.5.9";
+const FORMATS: [&str; 9] = [
+    "glb", "fbx", "usdz", "usda", "usdc", "3mf", "stl", "obj", "ply",
+];
 const KTX_TOOL: &str = "ktx@4.4.2";
 
 struct Asked {
     clips: Vec<ClipAsk>,
     outputs: Vec<Output>,
-    collision: Option<String>,
+    collision: Option<(String, Option<String>)>,
     delivered: bool,
     lods: bool,
     passed: Vec<passed::Ask>,
+    jobs: Option<jobs::Ask>,
 }
 
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 10] = [
     "textures",
     "clips",
     "outputs",
@@ -89,6 +94,7 @@ const FIELDS: [&str; 9] = [
     "collision",
     "sockets",
     "skin",
+    "jobs",
 ];
 
 fn refused(why: String) -> Value {
@@ -116,6 +122,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
     let delivered = match o.get("textures").map(|t| t.get("mode").and_then(Value::as_str)) {
         None => false,
         Some(Some("as_delivered")) => true,
+        Some(None | Some("atlas")) if o["textures"].get("maps").is_some() => false,
         Some(other) => {
             return Err(refused(format!(
                 "gltf.textures.mode {}: this export passes a generated asset's textures through as delivered (as_delivered); atlas, tile and palette come from the bake job",
@@ -126,6 +133,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
     let lods = match o.get("lods").map(|l| l.get("from").and_then(Value::as_str)) {
         None => false,
         Some(Some("lod_bands")) => true,
+        Some(Some("jobs")) => false,
         Some(other) => {
             return Err(refused(format!(
                 "gltf.lods.from {}: this export writes each item's own level bands (lod_bands)",
@@ -135,14 +143,15 @@ fn asked(v: &Value) -> Result<Asked, Value> {
     };
     let collision = match o.get("collision") {
         None => None,
-        Some(c) => Some(
+        Some(c) => Some((
             c.get("from")
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .ok_or_else(|| {
                     refused("gltf.collision names its world: {from: <world ID>}".into())
                 })?,
-        ),
+            c.get("body").and_then(Value::as_str).map(str::to_string),
+        )),
     };
     let mut clips = Vec::new();
     let mut passed = Vec::new();
@@ -258,6 +267,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         delivered,
         lods,
         passed,
+        jobs: jobs::ask(o).map_err(refused)?,
     })
 }
 
@@ -532,6 +542,10 @@ impl Hub<'_> {
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
         let read = move |sha: &str| crate::evidence::read(&evidence, sha);
+        let chain = match &asked.jobs {
+            Some(a) => Some(jobs::run(a, doc, &read, &self.scenario.evidence)?),
+            None => None,
+        };
         let plants = Plants {
             drops_unlisted_item: self.gltf_planted("drops_unlisted_item"),
             teeth_without_targets: self.gltf_planted("teeth_without_targets"),
@@ -677,6 +691,24 @@ impl Hub<'_> {
                 .map(|c| c.name.clone()),
         )
         .collect();
+        let joints: BTreeSet<usize> = plan
+            .skins
+            .iter()
+            .flat_map(|s| s.joints.iter().copied())
+            .collect();
+        let mut joint_names = BTreeMap::new();
+        for placed in &plan.passed_nodes {
+            let Some(asset) = read(&placed.sha).and_then(|b| decoded::open(&b).ok()) else {
+                continue;
+            };
+            for (i, (n, _)) in placed.nodes.iter().filter(|(_, (n, _))| joints.contains(n)) {
+                let name = asset.doc.pointer(&format!("/nodes/{i}/name"));
+                if let Some(name) = name.and_then(Value::as_str) {
+                    joint_names.insert(*n, name.to_string());
+                }
+            }
+        }
+        let mut decisions = Vec::new();
         let reading = placement::Reading {
             base: &file,
             doc: &whole,
@@ -699,27 +731,13 @@ impl Hub<'_> {
                 }
                 None => None,
             };
-            let mut applied = engine.as_ref().map(|e| {
-                let physics = asked.collision.as_deref().and_then(|world| {
-                    e.omi().map(|mut rule| {
-                        if self.gltf_planted("omi_radius_bottom_top_only") {
-                            rule.radius = false;
-                        }
-                        physics::read(&whole, world, rule)
-                    })
-                });
-                let asks = profile::Asks {
-                    physics: physics.as_ref(),
-                    node_of: &node_of,
-                    material_on_collider: self.gltf_planted("material_on_collision_node"),
-                    lods: &levels,
-                    looping: &looping,
-                };
-                profile::apply(&gltf, e, &asks)
-            });
             let format = o
                 .format
                 .clone()
+                .or_else(|| {
+                    let x = o.file.extension()?.to_str()?;
+                    FORMATS.contains(&x).then(|| x.to_string())
+                })
                 .or_else(|| {
                     let f = engine.as_ref().map(|e| e.row["format"].clone())?;
                     f.as_str()
@@ -727,16 +745,83 @@ impl Hub<'_> {
                         .map(str::to_string)
                 })
                 .unwrap_or_else(|| "glb".into());
+            if format == "fbx" {
+                let whose = o.profile.as_deref().unwrap_or("glTF");
+                let question = format!("{} as FBX for the {whose} profile: this export writes no FBX. Convert the {whose} glb by hand, or take the glb?", name_of(&o.file));
+                decisions.push(json!({"kind": "definition", "output": o.name, "format": "fbx", "question": question}));
+                outputs.insert(
+                    o.name.clone(),
+                    json!({"profile": o.profile, "format": "fbx", "written": false, "question": question}),
+                );
+                continue;
+            }
+            if let Some(e) = engine
+                .as_ref()
+                .filter(|e| e.row["check"]["decision"] == true)
+            {
+                let tool = e.row["check"]["tool"].as_str().unwrap_or_default();
+                let question = format!(
+                    "{} for the {} profile: its import check {tool} waits for a person ({}). Run it yourself, or leave it unchecked?",
+                    name_of(&o.file),
+                    e.name,
+                    e.row["check"]["why"].as_str().unwrap_or_default()
+                );
+                decisions.push(json!({"kind": "definition", "output": o.name, "profile": e.name, "tool": tool, "question": question}));
+            }
+            let dressed = match (&chain, &asked.jobs, &engine) {
+                (Some(c), Some(a), Some(e)) => {
+                    Some(c.dress(&gltf, a, e, &node_of).map_err(refused)?)
+                }
+                _ => None,
+            };
+            let base = dressed.as_ref().map_or(&gltf, |d| &d.gltf);
+            let physics = match (&asked.collision, engine.as_ref().and_then(|e| e.physics())) {
+                (Some((world, body)), Some(mut rule)) => {
+                    if self.gltf_planted("omi_radius_bottom_top_only") {
+                        rule.radius = false;
+                    }
+                    let mut p = physics::read(&whole, world, rule);
+                    if let Some(body) = body {
+                        p.bodies.retain(|b| &b.id == body);
+                        if p.bodies.is_empty() {
+                            return Err(refused(format!(
+                                "gltf.collision.body {body} isn't a body of world {world}"
+                            )));
+                        }
+                    }
+                    Some(p)
+                }
+                _ => None,
+            };
+            let mut applied = engine.as_ref().map(|e| {
+                let asks = profile::Asks {
+                    physics: physics.as_ref(),
+                    node_of: &node_of,
+                    material_on_collider: self.gltf_planted("material_on_collision_node"),
+                    lods: &levels,
+                    looping: &looping,
+                    joint_names: &joint_names,
+                };
+                profile::apply(base, e, &asks)
+            });
             let placed = engine
                 .as_ref()
                 .zip(applied.as_mut())
                 .map(|(e, a)| placement::place(a, &reading, e, &wrong, format == "glb"));
-            let source = applied.as_ref().map_or(&gltf, |a| &a.gltf);
+            let profiled = applied.as_ref().map_or(&gltf, |a| &a.gltf);
+            let delivered = dressed.as_ref().and_then(|d| d.delivered(profiled));
+            let source = delivered.as_ref().unwrap_or(profiled);
             let plain_bytes = match &applied {
                 Some(a) => write::plain(&a.gltf)
                     .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
                 None => bytes.clone(),
             };
+            let delivered_bytes = match &delivered {
+                Some(d) => write::plain(d)
+                    .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
+                None => plain_bytes.clone(),
+            };
+            let mut checked_row = None;
             if let (Some(e), Some(_)) = (&engine, &applied) {
                 let checked = o.file.with_file_name(format!(
                     ".{}.validate-{}.glb",
@@ -753,6 +838,13 @@ impl Hub<'_> {
                 let _ = std::fs::remove_file(&checked);
                 let report = report?;
                 let errors = validate::count(&report, "numErrors");
+                let put = |bytes: &[u8]| {
+                    crate::evidence::put(&self.scenario.evidence, bytes)
+                        .map_err(|_| json!({"code": "export_unwritable"}))
+                };
+                let report_sha = put(&serde_json::to_vec(&report).unwrap_or_default())?;
+                checked_row = Some(json!({"tool": validate::TOOL, "errors": errors,
+                    "report": report_sha, "file": put(&plain_bytes)?}));
                 if errors != 0 {
                     let ours = decoded::open(&plain_bytes)
                         .map(|f| f.doc)
@@ -867,14 +959,14 @@ impl Hub<'_> {
                     (data, steps, squeeze::TOOL)
                 }
                 "draco" => {
-                    let data = encode::draco(&plain_bytes, bits).map_err(unwritable)?;
+                    let data = encode::draco(&delivered_bytes, bits).map_err(unwritable)?;
                     found.issues.extend(drawn_by(
                         encode::draco_holds(&plain_bytes, &data, DRACO_BITS, &o.name),
                         &plan,
                     ));
                     (data, BTreeMap::new(), DRACO_TOOL)
                 }
-                _ => (plain_bytes.clone(), BTreeMap::new(), "none"),
+                _ => (delivered_bytes.clone(), BTreeMap::new(), "none"),
             };
             let data = match textures {
                 "ktx2" => {
@@ -942,8 +1034,16 @@ impl Hub<'_> {
                         _ => json!([]),
                     };
                     row["flattened"] = json!(a.flattened);
-                    if !a.lods.is_empty() {
-                        row["lods"] = Value::Object(a.lods.clone());
+                    let mut lods = a.lods.clone();
+                    lods.extend(dressed.iter().flat_map(|d| d.lods.clone()));
+                    if !lods.is_empty() {
+                        row["lods"] = Value::Object(lods);
+                    }
+                    if let Some(v) = &checked_row {
+                        row["validator"] = v.clone();
+                    }
+                    if let Some(maps) = dressed.as_ref().and_then(|d| d.maps_row(source)) {
+                        row["maps"] = maps;
                     }
                     row["check"] = e.row["check"].clone();
                     row["warnings"] = json!(a.warnings);
@@ -1005,16 +1105,21 @@ impl Hub<'_> {
             .map(|(p, d)| (name_of(p), json!(sha(d))))
             .collect();
         let extensions = file.doc.get("extensionsUsed").cloned().unwrap_or(json!([]));
-        Ok(
-            json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
+        let mut receipt = json!({"target": "gltf", "format": "glb", "t": t, "bytes": bytes.len(), "files": files,
             "meshes": plan.nodes.iter().filter(|n| n.mesh.is_some()).count(),
             "triangles": [counts.triangles], "vertices": counts.vertices, "uv_sets": counts.uv_sets,
             "joints": plan.skins.iter().map(|k| k.joints.len()).sum::<usize>(),
             "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
             "contents": contents,
             "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
-            "outputs": outputs}),
-        )
+            "outputs": outputs});
+        if !decisions.is_empty() {
+            receipt["asks"] = json!(decisions);
+        }
+        if let Some(c) = &chain {
+            receipt["jobs"] = Value::Object(c.receipt.clone());
+        }
+        Ok(receipt)
     }
 }
 
