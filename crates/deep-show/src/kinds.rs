@@ -959,6 +959,12 @@ fn one_shape(e: &mut Value, row: &Value, sealed: &Sealed, planted: Option<Plante
     }
     o.entry("available").or_insert(json!(pass && !retired));
     let registry = row["name"].as_str().unwrap_or_default();
+    if registry == deep_canvas_scene3d::profiles::ENGINE {
+        let fields = o.get("value").and_then(Value::as_object).cloned();
+        for (k, v) in fields.into_iter().flatten() {
+            o.entry(k).or_insert(v);
+        }
+    }
     if registry == deep_canvas_input::kit::REGISTRY {
         let fields = crate::forms::of_control(o["name"].as_str().unwrap_or_default());
         if !fields.is_empty() {

@@ -653,36 +653,6 @@ fn verdict(checked: &mut Value, accepted: &[(String, String)]) {
     checked["verdict"] = json!({"outcome": outcome, "open": open});
 }
 
-/// The issues a planted check lets through, by its name. #2031 AC6's accepts a 17th light on one
-/// group; #2032 AC6's two accept an open path that occludes, and a lit group's occluders past
-/// their cap; #2053 AC4's a normal page whose size isn't its image's.
-fn let_through(planted: Option<&str>) -> Option<fn(&Value) -> bool> {
-    Some(match planted? {
-        "light_accepts_seventeenth" => |i| {
-            i["code"] == "out_of_range"
-                && i["path"]
-                    .as_str()
-                    .is_some_and(|p| p.ends_with("/params/light/lights"))
-        },
-        "occlude_accepts_open_path" => |i| i["code"] == "occluder_open",
-        "occlude_accepts_past_cap" => {
-            |i| i["code"] == "out_of_range" && i["actual"]["segments"].is_number()
-        }
-        // #2053 AC4's: a normal page of another size than its image's.
-        "normal_accepts_smaller_page" => |i| i["code"] == "normal_page_size",
-        _ => return None,
-    })
-}
-
-/// The planted check's answer: the issues it lets `through` no longer refused.
-fn accepts(checked: &mut Value, through: fn(&Value) -> bool) {
-    if let Some(issues) = checked["issues"].as_array_mut() {
-        issues.retain(|i| !through(i));
-        let ok = !issues.iter().any(|i| i["severity"] == "error");
-        checked["ok"] = json!(ok);
-    }
-}
-
 /// #417 AC9's wrong program, which `check` and `raster` take: a status distance of 0.03.
 fn distance_0_03(input: &Map<String, Value>) -> bool {
     input.get("planted").and_then(Value::as_str) == Some("status_distance_0_03")
@@ -1478,6 +1448,7 @@ pub mod gpu;
 mod graphs;
 pub mod grid_gpu;
 pub mod layer;
+mod let_through;
 mod live;
 mod look_answer;
 #[cfg(target_os = "macos")]
@@ -1495,6 +1466,7 @@ mod terrain;
 mod video;
 mod whole;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};
+use let_through::{accepts, let_through};
 use look_answer::{look_answer, under_more_contrast};
 
 /// #1215: a page point `[x, y]` in document u.

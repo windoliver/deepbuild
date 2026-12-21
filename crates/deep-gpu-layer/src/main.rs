@@ -20,6 +20,7 @@ use deep_scene3d_render::ao::Planted as AoPlant;
 mod allocations;
 mod axes;
 mod backend_name;
+mod bad_input;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -36,6 +37,7 @@ mod cuts;
 mod decision;
 mod effects;
 mod emission;
+mod env_plant;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -136,6 +138,7 @@ use serde_json::{json, Value};
 // through too.
 pub(crate) use deep_groups_render::{drawn, groups, lightfx};
 
+use crate::bad_input::bad_input;
 use crate::decision::Decision;
 use crate::scene::Scene;
 use crate::serve::serve;
@@ -1285,11 +1288,6 @@ impl App {
     }
 }
 
-fn bad_input() -> ! {
-    println!("{}", json!({"ok": false, "code": "bad_input"}));
-    std::process::exit(2);
-}
-
 fn main() {
     let mut args = std::env::args().skip(1);
     // #423: a copy of this binary started as the run's decode worker (deep-codecs).
@@ -1372,15 +1370,8 @@ fn main() {
             _ => bad_input(),
         }
     }
-    if planted.is_none() {
-        let grid_plant = std::env::var("DEEP_1371_PLANT").ok();
-        if let Some(p) = grid_plant
-            .as_deref()
-            .filter(|n| *n == deep_canvas_scene3d::inset::LIT_DRAPE)
-        {
-            planted = Planted::parse(p);
-            planted_name = grid_plant;
-        }
+    if let Some(p) = env_plant::lit_drape().filter(|_| planted.is_none()) {
+        (planted, planted_name) = (Planted::parse(&p), Some(p));
     }
     let Ok(vello) = marks2d::Gate::read(&spike, planted == Some(Planted::IgnoresSpike)) else {
         bad_input();
@@ -1453,8 +1444,6 @@ fn main() {
     };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
-        deep_canvas_scene3d::gltf::plant(name);
-        deep_physics_rapier::ragdoll::plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU
