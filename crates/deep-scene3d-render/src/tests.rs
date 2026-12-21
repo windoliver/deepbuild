@@ -1107,7 +1107,9 @@ fn video_sky_pre_tone(planted: Planted, frame: deep_canvas_scene3d::light::Texel
     );
     let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
     let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    let program = Frames::compile(&doc).unwrap();
+    let none: deep_canvas_scene3d::frames::Reader = std::sync::Arc::new(|_: &str| None);
+    let mut frames = Frames::with_program(&doc, program, &look, &mut labels, Some(none)).unwrap();
     frames
         .at(0, [128, 96], &Default::default(), &mut labels)
         .unwrap();

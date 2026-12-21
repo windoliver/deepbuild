@@ -39,7 +39,7 @@ fn run(calls: Vec<Value>) -> Vec<Value> {
         .map(|c| serde_json::from_str(&c.to_string().replace("{sha}", &sha)).expect("a call"))
         .collect();
     let doc = json!({"format": 1, "profile": "film", "title": "Recordings",
-        "description": "An HLG recording and an empty group.", "requires": {"modules": {"media": "^1"}},
+        "description": "An HLG recording and an empty group.", "requires": {"modules": {"media": "^1", "scene3d": "^1"}},
         "size": [64, 64], "transport": {"frame_rate": [30, 1], "span": "10s"},
         "assets": {"hlg.mp4": {"sha256": sha, "license": "CC0-1.0"}},
         "layers": {"main": {"writer": "agent:thread-alpha", "title": "Alpha", "order": "a0"}},

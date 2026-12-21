@@ -37,6 +37,8 @@ pub struct Planted {
     pub uploads_every_item: bool,
 }
 
+type Held = (Vec<[[f32; 4]; 3]>, Vec<(u32, f32)>);
+
 struct Skinner {
     item: String,
     params: wgpu::Buffer,
@@ -49,7 +51,7 @@ struct Skinner {
     bones: u64,
     bind: wgpu::BindGroup,
     vertices: u32,
-    held: Option<(Vec<[[f32; 4]; 3]>, Vec<(u32, f32)>)>,
+    held: Option<Held>,
 }
 
 const DELTA: usize = 9;
