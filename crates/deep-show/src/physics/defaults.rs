@@ -90,6 +90,9 @@ fn taken(v: &Vehicle) -> Value {
 }
 
 fn with_tyres_and_engine(world: &mut Value, wheels: &[String]) {
+    if let Some(inputs) = world["inputs"].as_object_mut() {
+        inputs.remove("drive");
+    }
     let vehicle = &mut world["bodies"][CAR]["vehicle"];
     for w in wheels {
         vehicle["wheels"][w]["tyre"] = json!({});
