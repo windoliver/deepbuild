@@ -186,6 +186,10 @@ describe('the playtest plug-in\'s registrations', () => {
       { type: 'curve@1', required: true }, { type: 'number', default: 6, unit: 'm' }, { type: 'number', unit: '°', required: true }, { type: 'integer', default: 1 },
     ]);
     expect(vehicle.bands.laps).toEqual({ type: '{goal: {best: [s, s], share: [min, max]}}' });
+    const craft = params.get('playtest') as { bots: { pilot: Record<string, object> }; play: { craft: Record<string, object> } };
+    expect([craft.bots.pilot['look_ahead'], craft.bots.pilot['turn_use'], craft.play.craft['units.rot'], craft.play.craft['turn_accel']]).toEqual([
+      { type: 'number', default: 12, unit: 'm' }, { type: 'number', default: 0.8, range: [0, 1] }, { type: 'name', required: true }, { type: 'number', unit: 'm/s²', required: true },
+    ]);
   });
 });
 

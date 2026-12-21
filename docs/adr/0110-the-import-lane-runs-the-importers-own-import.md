@@ -1,0 +1,10 @@
+# 0110: the import lane runs the importer's own import
+
+Decisions in `scripts/import-lane.mjs`, `scripts/import-oracle/runner.gd` and `crates/deep-show/src/formula/imported.rs`, from #141.
+
+- **One warm process, one editor import a fixture.** The lane starts the importer once and speaks JSON lines to our runner script inside it. The importer's scene import, with its settings, runs only as its editor's headless import step, so for each fixture the runner writes the glTF and an import file with the mapped settings into a fresh project folder and runs that step as a child of the warm process. Reset frees the loaded scene and moves on to a new folder, so no import sees another's files.
+- **Settings are read back from the import file the step rewrites.** The sidecar's names map to the importer's, `bones_kept_as_nodes` inverted, and per-animation key optimization and compression are the animation player's settings, written for the one player each import makes and reported for each of its animations.
+- **Bones are posed from the importer's own samples.** At each imported key time the runner sets each bone's local pose from the importer's track sampling and composes global poses down the bone parents itself, since the importer updates skeleton globals only inside a running scene tree, which a headless script doesn't have while it answers.
+- **Nodes are matched by name.** The fixtures' node names are unique, and the importer keeps them, so the runner maps each imported node or bone to its glTF index by name. Bone attachments and collision shapes it makes are not nodes of the file and are left out.
+- **Our side is the CPU.** `deep-show`'s `imported` call reads the same file with our skeleton code and answers parents, skins, bind worlds and worlds at the asked times, with no GPU. Physics on our side is the file's own OMI extensions, read by the lane.
+- **A body node keeps no mesh.** The importer drops the mesh of a node that also carries an OMI body, so `parity/io/import-settings.json` puts the crate's mesh on a child node.

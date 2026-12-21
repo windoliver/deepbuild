@@ -1154,6 +1154,8 @@ Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/fast.test.ts');
+alone.push('tests/acceptance/1156-redraft-1813/');
+timed.push('tests/acceptance/1156-redraft-1813/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
 byHand.push('tests/proof/1355/');
 byHand.push('tests/proof/4468/');
@@ -1484,6 +1486,9 @@ redrafted['tests/acceptance/1471/ac4-replay.test.ts'] = 'tests/acceptance/1471-r
 byHand.push('tests/acceptance/1471/ac4-replay.test.ts');
 redrafted['tests/acceptance/5739/live-player.test.ts'] = 'tests/acceptance/5739-redraft-a/';
 byHand.push('tests/acceptance/5739/live-player.test.ts');
+redrafted['tests/acceptance/1371/ac6-spikes.test.ts'] = 'tests/acceptance/1371-redraft-ac6a/';
+redrafted['tests/acceptance/1371/ac9-taste.test.ts'] = 'tests/acceptance/1371-redraft-ac9a/';
+byHand.push('tests/acceptance/1371/ac6-spikes.test.ts', 'tests/acceptance/1371/ac9-taste.test.ts');
 for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/ac4-materials-uv-hidden', '936/ac5-proportion', '936/ac6-pivot-kit', '936-redraft-a/ac1-crate', '936-redraft-a/ac2-capsule', '936-redraft-a/ac3-facing', '936-redraft-a/ac4-surface', '936-redraft-a/ac5-proportion', '936-redraft-a/ac6-pivot']) {
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
