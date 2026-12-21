@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::grammar::FLICKS_PER_SECOND;
-use deep_canvas_physics::backend::{Backend, BodyState};
+use deep_canvas_physics::backend::{Backend, BodyState, Input, State};
 use deep_canvas_physics::cut::Cuts;
 use deep_canvas_physics::doc::World;
 use deep_canvas_physics::occurrence::step_flicks;
+use deep_canvas_physics::reading::{self, Change};
 use serde_json::{json, Value};
 
 use super::walk::with_character;
@@ -17,24 +18,31 @@ pub(super) struct Clock {
     walkers: Vec<String>,
     dt: f32,
     at: Option<u64>,
-    track: BTreeMap<u64, Vec<(String, String, Value)>>,
+    track: BTreeMap<u64, Vec<Input>>,
+    rate: (String, i64),
+    change: Change,
+    values: BTreeMap<String, Vec<Vec<f64>>>,
+    outputs: Value,
     walked: BTreeMap<String, Vec<Value>>,
     placed: BTreeMap<String, Value>,
     cuts: Cuts,
 }
 
 impl Clock {
-    pub(super) fn of(call: &Value) -> Option<Clock> {
+    pub(super) fn of(call: &Value, change: Change) -> Option<Clock> {
         let c = call.get("clock")?;
-        let mut track: BTreeMap<u64, Vec<(String, String, Value)>> = BTreeMap::new();
+        let mut track: BTreeMap<u64, Vec<Input>> = BTreeMap::new();
         for e in c["track"].as_array().into_iter().flatten() {
             let (Some(step), Some(kind), Some(target)) =
                 (e["step"].as_u64(), e["kind"].as_str(), e["target"].as_str())
             else {
                 continue;
             };
-            let entry = (kind.to_string(), target.to_string(), e["data"].clone());
-            track.entry(step).or_default().push(entry);
+            track.entry(step).or_default().push(Input {
+                kind: kind.to_string(),
+                target: target.to_string(),
+                data: e["data"].clone(),
+            });
         }
         Some(Clock {
             runs: c["runs"]
@@ -56,6 +64,10 @@ impl Clock {
             dt: 0.0,
             at: None,
             track,
+            rate: deep_canvas_physics::bake::frame_rate(&c["frame_rate"]).ok()?,
+            change,
+            values: BTreeMap::new(),
+            outputs: json!({}),
             walked: BTreeMap::new(),
             placed: BTreeMap::new(),
             cuts: Cuts::new(),
@@ -68,23 +80,41 @@ impl Clock {
         }
         let characters = b.characters();
         let step = step_flicks(w) as f64 / FLICKS_PER_SECOND as f64;
-        let walked = |s: &&BodyState| self.walkers.contains(&s.id);
-        for s in b.read().bodies.iter().filter(walked) {
-            let mut row = with_character(super::state(s), &s.id, &characters, w);
+        let mut read = State {
+            step: 0,
+            bodies: Vec::new(),
+            soft: Vec::new(),
+        };
+        let walked = |s: &BodyState| self.walkers.contains(&s.id);
+        for mut s in b.read().bodies.into_iter().filter(walked) {
+            let mut row = with_character(super::state(&s), &s.id, &characters, w);
             let rows = self.walked.entry(s.id.clone()).or_default();
             let from = self.placed.remove(&s.id);
             let from = from.or_else(|| rows.last().map(|r| r["pos"].clone()));
             if let Some(from) = from {
                 let moved = |i: usize| s.pos[i] - from[i].as_f64().unwrap_or(s.pos[i]);
-                row["linear"] = json!([0, 1, 2].map(|i| moved(i) / step));
+                s.linear = [0, 1, 2].map(|i| moved(i) / step);
+                row["linear"] = json!(s.linear);
             }
             rows.push(row);
+            read.bodies.push(s);
+        }
+        let before = self.at.and_then(|at| at.checked_sub(1));
+        let inputs = before.and_then(|at| self.track.get(&at));
+        let inputs = inputs.map_or(&[][..], Vec::as_slice);
+        let change = self.change.after(w, &read, inputs);
+        let own = w.outputs.iter().filter(|(_, o)| o.all_from(&self.walkers));
+        for (id, o) in own {
+            let module = Default::default();
+            if let Some(v) = reading::value(o, w, &read, &[], &characters, &change, module) {
+                self.values.entry(id.clone()).or_default().push(v);
+            }
         }
     }
 
     fn enter(&mut self, b: &mut Rapier) {
         let at = self.at.unwrap_or(0);
-        for (kind, target, data) in self.track.get(&at).into_iter().flatten() {
+        for Input { kind, target, data } in self.track.get(&at).into_iter().flatten() {
             b.character_input(kind, target, data);
             if kind == "place" {
                 deep_canvas_physics::cut::note(
@@ -144,12 +174,21 @@ impl Clock {
     pub(super) fn rest(clock: &mut Option<Clock>, b: &mut Rapier, w: &World) {
         if let Some(c) = clock {
             c.to(b, w, c.steps);
+            reading::series(&mut c.outputs, w, &c.values, c.rate.1, &c.cuts);
+            c.outputs["frame_rate"] = json!(c.rate.0);
         }
     }
 
     pub(super) fn keyed(clock: &Option<Clock>, track: &Value) -> Value {
         match clock.as_ref().filter(|c| !c.walkers.is_empty()) {
-            Some(c) => json!([track, c.runs, c.steps, c.track, c.walkers]),
+            Some(c) => json!([
+                track,
+                c.runs,
+                c.steps,
+                tracked(&c.track),
+                c.walkers,
+                c.rate.0
+            ]),
             None => track.clone(),
         }
     }
@@ -157,6 +196,14 @@ impl Clock {
     pub(super) fn document(clock: &Option<Clock>) -> Option<Value> {
         let c = clock.as_ref()?;
         let cuts = deep_canvas_physics::cut::json(&c.cuts, c.steps);
-        Some(json!({"bodies": c.walked, "cuts": cuts}))
+        Some(json!({"bodies": c.walked, "cuts": cuts, "outputs": c.outputs, "values": c.values}))
     }
+}
+
+fn tracked(track: &BTreeMap<u64, Vec<Input>>) -> Value {
+    let rows = track.iter().map(|(step, entries)| {
+        let entries = entries.iter().map(|i| json!([i.kind, i.target, i.data]));
+        json!([step, entries.collect::<Vec<_>>()])
+    });
+    rows.collect()
 }

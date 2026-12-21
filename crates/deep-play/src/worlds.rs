@@ -304,13 +304,6 @@ pub fn inline(
         let stamped = slowed.as_ref().map(|s| s.stamped(rows));
         let rows = stamped.as_deref().unwrap_or(rows);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
-        let mut written = written::arrays(id, w, form, &reply, &poses);
-        written.extend(deep_canvas_physics::skin::arrays(
-            id,
-            w,
-            &reply["particles"],
-        ));
-        let mut series = deep_canvas_physics::plot::sampled(id, w, form, &reply);
         let refuse = |e| refused(id, e);
         match slowed {
             None => {
@@ -326,6 +319,13 @@ pub fn inline(
                 )
                 .map_err(refuse)?;
                 arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(refuse)?);
+                arrays.extend(written::arrays(id, w, form, &reply, &poses));
+                arrays.extend(deep_canvas_physics::skin::arrays(
+                    id,
+                    w,
+                    &reply["particles"],
+                ));
+                sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
             }
             Some(s) => {
                 let part = s.channels((id, w), (&reply, &poses), &frames, whole);
@@ -334,12 +334,10 @@ pub fn inline(
                 let mut read = readings(form, id, w, &walked["bodies"]).map_err(refuse)?;
                 s.restamp_readings(&mut read);
                 arrays.extend(read);
-                s.clock_arrays(&mut written);
-                s.restamp_series(&mut series);
+                arrays.extend(s.arrays((id, w), form, (&reply, &poses)));
+                sampled.extend(s.sampled((id, w), form, &reply));
             }
         }
-        arrays.extend(written);
-        sampled.extend(series);
     }
     if let Some(i) = stopped {
         return Err(Box::new(i));

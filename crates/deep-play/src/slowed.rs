@@ -6,6 +6,7 @@ use deep_canvas_motion::remap::{self, Piece, Remap, Seg};
 use deep_canvas_physics::bake::read::Poses;
 use deep_canvas_physics::doc::World;
 use deep_canvas_physics::Planted;
+use deep_canvas_physics::{plot, skin, written};
 use deep_physics_rapier::channels::output_channels;
 use serde_json::{json, Map, Value};
 
@@ -147,10 +148,15 @@ impl Slowed {
             .partition(|k| k["target"].as_str().is_some_and(|t| self.walks(t)));
         call["steps"] = json!(self.runs.len());
         let rate = Rational::new(FLICKS_PER_SECOND.into(), self.h.into());
+        let document_rate = call
+            .get("frame_rate")
+            .cloned()
+            .unwrap_or_else(|| json!([60, 1]));
         call["frame_rate"] = json!(rate.map(|r| [r.num() as i64, r.den() as i64]));
         call["track"] = crate::derive::track_of(&world);
         call["clock"] = json!({"runs": self.runs, "steps": self.steps, "scale": self.scale,
-                               "track": crate::derive::track_of(&document), "walkers": self.walkers});
+                               "track": crate::derive::track_of(&document), "walkers": self.walkers,
+                               "frame_rate": document_rate});
     }
 
     pub fn time(&self, body: &str, t: i64) -> i64 {
@@ -178,6 +184,55 @@ impl Slowed {
         for (id, cuts) in reply["document"]["cuts"].as_object().into_iter().flatten() {
             out["outputs"]["cuts"][id] = cuts.clone();
         }
+        for part in ["outputs/series", "outputs/written", "values"] {
+            let own = reply["document"].pointer(&format!("/{part}"));
+            for (id, rows) in own.and_then(Value::as_object).into_iter().flatten() {
+                let all = part.split('/').fold(&mut out, |v, key| &mut v[key]);
+                all[id] = rows.clone();
+            }
+        }
+        out
+    }
+
+    fn part(&self, w: &World, document: bool) -> World {
+        let mut w = w.clone();
+        w.outputs
+            .retain(|_, o| o.all_from(&self.walkers) == document);
+        w
+    }
+
+    pub fn arrays(
+        &self,
+        (id, w): (&str, &World),
+        form: &Value,
+        (reply, poses): (&Value, &Poses),
+    ) -> Map<String, Value> {
+        let mut out = written::arrays(id, &self.part(w, false), form, reply, poses);
+        out.extend(skin::arrays(id, w, &reply["particles"]));
+        self.clock_arrays(&mut out);
+        let mut walked = self.document_reply(reply);
+        walked["outputs"]["frame_rate"] = reply["document"]["outputs"]["frame_rate"].clone();
+        let none = Poses::default();
+        out.extend(written::arrays(
+            id,
+            &self.part(w, true),
+            form,
+            &walked,
+            &none,
+        ));
+        out
+    }
+
+    pub fn sampled(
+        &self,
+        (id, w): (&str, &World),
+        form: &Value,
+        reply: &Value,
+    ) -> Map<String, Value> {
+        let mut out = plot::sampled(id, &self.part(w, false), form, reply);
+        self.restamp_series(&mut out);
+        let walked = self.document_reply(reply);
+        out.extend(plot::sampled(id, &self.part(w, true), form, &walked));
         out
     }
 
@@ -212,23 +267,10 @@ impl Slowed {
         frames: &[i64],
         whole: bool,
     ) -> Result<Map<String, Value>, Value> {
-        let part = |document: bool| {
-            let mut w = w.clone();
-            w.outputs.retain(|_, o| self.walks(&o.from) == document);
-            w
-        };
+        let slowed = self.part(w, false);
         let child: Vec<i64> = frames.iter().map(|t| self.remap.child(*t)).collect();
         let (mut out, planted) = (Map::new(), self.planted);
-        output_channels(
-            id,
-            &part(false),
-            reply,
-            poses,
-            &child,
-            whole,
-            planted,
-            &mut out,
-        )?;
+        output_channels(id, &slowed, reply, poses, &child, whole, planted, &mut out)?;
         for (_, key) in out.values_mut().flat_map(keys_of) {
             let Some(t) = key["t"].as_i64() else { continue };
             key["t"] = json!(self.reaches(t));
@@ -237,7 +279,7 @@ impl Slowed {
         let none = Poses::default();
         output_channels(
             id,
-            &part(true),
+            &self.part(w, true),
             &walked,
             &none,
             frames,
@@ -245,7 +287,7 @@ impl Slowed {
             planted,
             &mut out,
         )?;
-        for (oid, o) in &w.outputs {
+        for (oid, o) in &slowed.outputs {
             if let Some(c) = out.get_mut(&format!("physics-{id}-{oid}-value")) {
                 self.sample(c, &child, o.hold);
             }
@@ -270,7 +312,7 @@ impl Slowed {
         channel["keys"] = Value::Object(keys);
     }
 
-    pub fn clock_arrays(&self, arrays: &mut Map<String, Value>) {
+    fn clock_arrays(&self, arrays: &mut Map<String, Value>) {
         let span = |s: &Seg| match s.piece {
             Piece::Held { from, rate } => Some(json!([s.t, from, rate])),
             _ => None,
@@ -293,7 +335,7 @@ impl Slowed {
         }
     }
 
-    pub fn restamp_series(&self, series: &mut Map<String, Value>) {
+    fn restamp_series(&self, series: &mut Map<String, Value>) {
         for t in series
             .values_mut()
             .flat_map(|s| s["t"].as_array_mut())

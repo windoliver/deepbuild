@@ -792,20 +792,19 @@ impl Run {
         b.threads = threads(call).ok_or_else(bad)?;
         b.finish_order = self.finish_order;
         let (bodies, particles) = series(call, &b, &w).ok_or_else(bad)?;
+        let change = |frame: i64| {
+            deep_canvas_physics::reading::Change::new(self.acceleration, self.module, frame)
+        };
         let mut t = Trace {
             bodies,
             poses: posed(call, &b).ok_or_else(bad)?,
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
-            change: deep_canvas_physics::reading::Change::new(
-                self.acceleration,
-                self.module,
-                frame,
-            ),
+            change: change(frame),
             written: b.written_issues(&w),
             islands: Some(Vec::new()),
-            clock: clock::Clock::of(call),
+            clock: clock::Clock::of(call, change(frame)),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
