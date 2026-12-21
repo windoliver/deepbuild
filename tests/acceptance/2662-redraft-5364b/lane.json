@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: deep-logic runs goldens.rs and live_record.rs each in its own Cargo test binary, building deep-logic's tests into this checkout's target/", "timed": [], "slow": []}

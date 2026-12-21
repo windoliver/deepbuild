@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files run deep-logic and deep-show from this checkout's target/debug, or DEEP_BIN_DIR, built beforehand; deep.ts is the shared driver the 212, 275 and 959 redrafts of #5364 import", "timed": [], "slow": [] }
