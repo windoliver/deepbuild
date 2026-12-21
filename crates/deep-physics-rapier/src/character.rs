@@ -455,9 +455,36 @@ impl Rapier {
         at: &Pose,
         reach: f32,
     ) -> Vec<(ColliderHandle, Vector, f32, Vector)> {
+        let mut out = Vec::new();
+        self.each_manifold(i, shape, at, reach, |h, c, manifolds| {
+            // The closest point of each manifold whose normal faces up.
+            let mut best: Option<(f32, Vector, Vector)> = None;
+            for m in manifolds {
+                let n = -(at.rotation * m.local_n1);
+                let up = n.dot(self.up);
+                for p in m.points.iter().filter(|p| p.dist <= reach && up >= 1.0e-3) {
+                    if best.is_none_or(|b| p.dist < b.0) {
+                        best = Some((p.dist, *c.position() * p.local_p2, n));
+                    }
+                }
+            }
+            if let Some((d, point, n)) = best {
+                out.push((h, point, d, n));
+            }
+        });
+        out
+    }
+
+    fn each_manifold(
+        &self,
+        i: usize,
+        shape: &dyn Shape,
+        at: &Pose,
+        reach: f32,
+        mut see: impl FnMut(ColliderHandle, &Collider, &[parry_query::ContactManifold<(), ()>]),
+    ) {
         let q = self.walls(i);
         let aabb = shape.compute_aabb(at).loosened(reach);
-        let mut out = Vec::new();
         let mut manifolds: Vec<parry_query::ContactManifold<(), ()>> = Vec::new();
         for (h, c) in q.intersect_aabb_conservative(aabb) {
             manifolds.clear();
@@ -470,22 +497,18 @@ impl Rapier {
                 &mut manifolds,
                 &mut None,
             );
-            // The closest point of each manifold whose normal faces up.
-            let mut best: Option<(f32, Vector, Vector)> = None;
-            for m in &manifolds {
-                let n = -(at.rotation * m.local_n1);
-                let up = n.dot(self.up);
-                for p in m.points.iter().filter(|p| p.dist <= reach && up >= 1.0e-3) {
-                    if best.is_none_or(|b| p.dist < b.0) {
-                        best = Some((p.dist, *c.position() * p.local_p2, n));
-                    }
-                }
-            }
-            if let Some((d, point, n)) = best {
-                out.push((h, point, d, n));
-            }
+            see(h, c, &manifolds);
         }
-        out
+    }
+
+    pub(crate) fn capsule_meets(&self, i: usize, shape: &dyn Shape, at: &Pose) -> bool {
+        let mut met = false;
+        self.each_manifold(i, shape, at, 0.0, |_, _, manifolds| {
+            met |= manifolds
+                .iter()
+                .any(|m| m.points.iter().any(|p| p.dist <= 0.0));
+        });
+        met
     }
 
     /// What lies under walker `i`'s `shape` at `at`, within its ground distance: whether a

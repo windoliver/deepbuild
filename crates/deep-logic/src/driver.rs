@@ -148,6 +148,16 @@ impl Line {
         [dx / n, dz / n]
     }
 
+    fn ahead(&self, from: f64, to: f64) -> f64 {
+        if self.closed {
+            (to - from).rem_euclid(self.length)
+        } else if to >= from {
+            to - from
+        } else {
+            f64::INFINITY
+        }
+    }
+
     fn nearest(&self, p: [f64; 2]) -> f64 {
         let h = self.step();
         let segments = if self.closed {
@@ -284,6 +294,7 @@ impl Wheel {
         p: [f64; 3],
         yaw: f64,
         speed: f64,
+        halt: Option<f64>,
         listed: &dyn Fn(usize) -> bool,
     ) -> Vec<Act> {
         if let (true, Some(v0)) = (self.held[1], self.last_speed) {
@@ -326,23 +337,28 @@ impl Wheel {
         } else {
             self.grip_use
         };
-        let target = if self.plants.ignores_curvature {
+        let grip = grip_use * self.course.grip * self.course.g;
+        let decel = if self.decel > 0.1 { self.decel } else { grip };
+        let bend = if self.plants.ignores_curvature {
             f64::INFINITY
         } else {
-            let decel = if self.decel > 0.1 {
-                self.decel
-            } else {
-                grip_use * self.course.grip * self.course.g
-            };
             let reach = speed * speed / (2.0 * decel);
-            (grip_use * self.course.grip * self.course.g * self.line.least_radius(s, reach)).sqrt()
+            (grip * self.line.least_radius(s, reach)).sqrt()
         };
+        let rest = halt.map_or(f64::INFINITY, |to| {
+            (2.0 * decel * self.line.ahead(s, to)).sqrt()
+        });
+        let target = bend.min(rest);
         let want = [
             speed < target,
             speed > target + OVER || (self.held[1] && speed > target),
         ];
         out.extend(self.hold(want, listed));
         out
+    }
+
+    pub(crate) fn along(&self, p: [f64; 2]) -> f64 {
+        self.line.nearest(p)
     }
 
     pub(crate) fn steer(&self) -> usize {
@@ -487,6 +503,6 @@ impl Driver {
         }
         let rows = iface.listed(world);
         let listed = |a: usize| rows.iter().any(|r| r[0] as usize == a);
-        self.wheel.drive(p, yaw, speed, &listed)
+        self.wheel.drive(p, yaw, speed, None, &listed)
     }
 }

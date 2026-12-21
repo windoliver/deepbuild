@@ -89,12 +89,8 @@ impl Rapier {
         }
         let pose = Pose::from_parts(to, upright);
         let at = pose * wk.tall;
-        let clear = self.twin == Twin::LeaveFirstExit
-            || self
-                .walls(i)
-                .intersect_shape(at, shape.as_ref())
-                .next()
-                .is_none();
+        let clear =
+            self.twin == Twin::LeaveFirstExit || !self.capsule_meets(i, shape.as_ref(), &at);
         clear.then_some(pose)
     }
 

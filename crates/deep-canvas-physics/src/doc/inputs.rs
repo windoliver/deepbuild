@@ -38,7 +38,7 @@ const KINDS: [(&str, &[(&str, Field)]); 18] = [
         "move",
         &[
             ("to", Field::Vec3([0.0; 3])),
-            ("velocity", Field::Vec3([0.0; 3])),
+            ("velocity", Field::Fired([0.0; 3])),
             ("ray", Field::Ray),
         ],
     ),

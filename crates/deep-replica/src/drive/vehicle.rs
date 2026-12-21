@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
-use deep_canvas_physics::doc::{number_fields, resolved, World};
+use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
 use deep_canvas_physics::reading::yaw;
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
@@ -140,13 +140,8 @@ fn ride_missing(body: &str, what: String) -> Value {
     json!({"ok": false, "code": "play.missing", "name": body, "what": format!("{body}: {what}")})
 }
 
-fn board_of(world: &World) -> deep_canvas_physics::doc::Board {
-    world
-        .bodies
-        .values()
-        .find_map(|b| b.character.as_ref())
-        .map(|c| c.board.clone())
-        .unwrap_or_default()
+fn character_of(world: &World) -> Option<&Character> {
+    world.bodies.values().find_map(|b| b.character.as_ref())
 }
 
 fn ride_world<'a>(
@@ -169,7 +164,8 @@ fn ride_world<'a>(
         )
     })?;
     let world = checked(w)?;
-    let seat = board_of(&world).seat;
+    let board = character_of(&world).map(|c| c.board.clone());
+    let seat = board.unwrap_or_default().seat;
     for v in vehicles {
         let Some(body) = world.bodies.get(v) else {
             return Err(ride_missing(v, format!("it is no body of the world {id}")));
@@ -190,7 +186,8 @@ pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Ride
     };
     let (_, w) = ride_world(document, ride, true)?;
     let world = checked(w)?;
-    let board = board_of(&world);
+    let character = character_of(&world);
+    let board = character.map(|c| c.board.clone()).unwrap_or_default();
     let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
     let legs = bot
         .and_then(|b| b.pointer("/walker/to"))
@@ -228,6 +225,7 @@ pub fn rides(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Ride
     }
     Ok(Rides {
         courses,
+        stands: character.map_or(0.0, |c| c.half_height + c.radius),
         reach: board.reach,
         leave_below: board.leave_below,
     })

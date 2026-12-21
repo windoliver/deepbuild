@@ -35,6 +35,7 @@ pub struct Plants {
 #[derive(Clone, Debug, Default)]
 pub struct Rides {
     pub courses: Vec<Course>,
+    pub stands: f64,
     pub reach: f64,
     pub leave_below: f64,
 }
@@ -48,6 +49,7 @@ struct Ride {
 struct Drive {
     body: String,
     vehicle: usize,
+    halt: f64,
     wheel: Wheel,
     until: Region,
     seated: bool,
@@ -115,6 +117,7 @@ pub struct Walker {
     centres: Vec<V3>,
     to: Vec<Leg>,
     ride: Option<Ride>,
+    stands: f64,
     reach: f64,
     leave_below: f64,
     last: Option<(i64, V3, bool)>,
@@ -294,9 +297,11 @@ impl Walker {
                     "the walker bot's drive of {body} has a line of no length"
                 ))
             })?;
+            let middle = |i: usize| (until.lo[i] + until.hi[i]) / 2.0;
             to.push(Leg::Drive(Box::new(Drive {
                 body: body.to_string(),
                 vehicle,
+                halt: wheel.along([middle(0), middle(2)]),
                 wheel,
                 until,
                 seated: false,
@@ -323,6 +328,7 @@ impl Walker {
             centres,
             to,
             ride,
+            stands: rides.stands,
             reach: rides.reach,
             leave_below: rides.leave_below,
             last: None,
@@ -534,7 +540,7 @@ impl Walker {
             _ => return out,
         };
         let open = self.open(world, iface);
-        let under = nav::node_under(&self.graph, p);
+        let under = nav::node_under(&self.graph, [p[0], p[1] - self.stands, p[2]]);
         if let Some(s) = under {
             while self.route.first().is_some_and(|&l| {
                 let link = &self.graph.links[l];
@@ -720,7 +726,8 @@ impl Walker {
         d.outside |= !inside;
         d.stopping |= d.outside && inside;
         if !d.stopping {
-            self.held.extend(d.wheel.drive(p, yaw, speed, listed));
+            let halt = d.outside.then_some(d.halt);
+            self.held.extend(d.wheel.drive(p, yaw, speed, halt, listed));
             return out;
         }
         self.held.extend(d.wheel.hold([false, true], listed));
