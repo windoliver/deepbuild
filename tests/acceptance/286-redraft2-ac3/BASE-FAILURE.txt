@@ -7,11 +7,16 @@ The one request for a test grant was made at 2026-12-20 18:30 PST and waited its
     Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
   exit 3
 
-So no test here has started, under the throttle or bare, and deep-gpu has not run on these fixtures. Three things are owed:
+That was before the two graphs were corrected (README, The correction to both graphs). No grant has been asked for since.
+
+So no test here has started, under the throttle or bare, and deep-gpu has not run on these fixtures. Four things are owed:
 
 - the failure of the disc test and of the picture test at the base;
 - the base's own evaluation of the bones, items/arm#forearm/world and items/eye#closure/world, at the times read;
-- the judge of the disc on real pixels, and the framing of the pictures, which nobody has looked at.
+- the judge of the disc on real pixels, and the framing of the pictures, which nobody has looked at;
+- the base's check of the graphs. A scratch probe asks check_operator about both, before and after the correction, with a
+  param input in place of each new one and the normal written to emission. It should refuse the first lid at unit_n
+  (zero_normalize) and the first disc at away (overflow), and accept both corrected graphs. It has not run.
 
 What did run, without deep-gpu:
 
@@ -33,8 +38,17 @@ What did run, without deep-gpu:
   The base's rule, read in crates/deep-canvas-motion/src/eval.rs, is that a placement is active while start <= t < start + span.
   Every time read is at most 2 s, inside [0 s, 3 s).
 - The two operators' graphs, worked through in f64 by a scratch script. The lid's puts each of its 4,209 vertices at radius 1.1
-  within 3.5e-7 at closures 0, 0.5 and 1, its longest offset is 17.1 mm under an offset_max of 20 mm, and its normals match the
-  ellipsoid's. The disc's agrees with the judge on all 689 judged vertices, 55 of them inside the disc.
+  within 3.5e-7 at closures 0, 0.5 and 1, its longest offset is 17.1 mm under an offset_max of 20 mm, and its normals point along
+  the ellipsoid's, 0.91 to 1.10 long before the core normalizes them. The disc's agrees with the judge on all 689 judged
+  vertices, 55 of them inside the disc.
+- The rules of the base's values stage, worked through by a scratch script that copies them for the steps used here. It is a
+  reading of values.rs, not the check itself:
+
+    lid, first commit: refused at turned_n4, ball_n and n (overflow) and unit_n (zero_normalize)
+    lid, ranges alone: refused at unit_n (zero_normalize)
+    lid, corrected: nothing refused; the normal's lanes lie in [-10.6, 10.6]
+    disc, first commit: refused at away (overflow)
+    disc, corrected: nothing refused; the distance lies in [0, 2.01] m
 
 Expected at the base, once a grant comes:
 

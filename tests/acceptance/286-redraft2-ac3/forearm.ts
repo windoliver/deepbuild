@@ -61,7 +61,7 @@ export function discOperator(disc: V3, plain: V3): JsonObject {
   return operator('Paints a disc on the skin wherever the bind position lies within 2 cm of a point on the forearm.', {
     centre: vec3(DISC_CENTRE), radius: f32(DISC_M), away: step('distance@1', { a: 'bind_p', b: 'centre' }), near: step('lt@1', { a: 'away', b: 'radius' }),
     disc: vec3(disc), plain: vec3(plain), c: step('select@1', { f: 'plain', t: 'disc', cond: 'near' }),
-  }, { base_color: 'c' }, { vertex_space: 'bind', inputs: { bind_p: { type: 'vec3', from: { bind: 'position' } } } });
+  }, { base_color: 'c' }, { vertex_space: 'bind', inputs: { bind_p: { type: 'vec3', from: { bind: 'position' }, range: [-1, 1] } } });
 }
 
 export const FLAT_SIZE: [number, number] = [800, 800];

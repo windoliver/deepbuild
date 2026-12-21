@@ -14,6 +14,24 @@ read past 2 s. In each file a test with no operator reads the evaluated bones at
 prove the fixture and not the change, so they should pass at the base. That run is still owed: no test grant came
 (`BASE-FAILURE.txt`).
 
+## The correction to both graphs
+
+The first commit of this folder held two operators that the base's own check refuses. Its values stage
+(`crates/deep-canvas-effects/src/values.rs`) bounds each step by intervals and answers `operator.value` where a step can divide
+by zero, normalize a zero vector or leave the f32 range, unless only `vertex_offset` reads that step. An input with no `range` is
+taken as any finite f32. So, for any program that keeps that check:
+
+| Graph | Step | Why it was refused | Now |
+|---|---|---|---|
+| lid | `unit_n`, `normalize@1` of the turned normal | `zero_normalize`: every lane's interval holds 0. No range, `max`, `clamp` or `select` on the lanes proves a turned vector is not zero without bending it | the step is gone. `vertex_normal` takes the turned normal, 0.91 to 1.10 long, and the core normalizes it, as the design says it does |
+| lid | `turned_n4`, `ball_n` and `n` | `overflow`: the bind normal, `_lid` and the bone's matrix declared no range | `range` is [-1, 1] on the bind normal, [0, 1] on `_lid` and [-2, 2] on the matrix |
+| disc | `away`, the distance to the disc's centre | `overflow`: the bind position declared no range | `range` is [-1, 1] m on it |
+
+The lid's bind position still declares none: only `vertex_offset` reads it, and the check lets those steps be, since the core
+clamps the offset. Each range holds what the fixture holds: the arm lies within 0.66 m of its origin, a unit normal's lanes within
+1, and a turn's lanes within 1 with an offset of a centimetre, doubled so that rounding stays inside. The criteria, poses,
+tolerances, picture names and twin are as they were.
+
 ## What was read
 
 - Issue #286 and its oracle page (`doneright/oracles/issues/286.md`): no upstream test checks criterion 3 or 9.
@@ -21,6 +39,8 @@ prove the fixture and not the change, so they should pass at the base. That run 
   Asset: skinned playback; Asset: meshes.
 - At the base, for call shapes only: `crates/deep-canvas/src/steps.rs`, `crates/deep-canvas-effects/src/check.rs` and `graph.rs`
   (the steps and an operator's fields), `crates/deep-canvas-scene3d/src/geom.rs` (`materials` by named part).
+- At the base, for what a composed graph must prove: `crates/deep-canvas-effects/src/values.rs`, and `check/inner.rs`, which
+  calls it.
 - Suites, read only: `526/gpu/`, `526-redraft-b/`, `527/placements/`, `528/bounds/`, `487/`, `482/strands/`, `419/`, `428/`,
   `1988/glb.ts`.
 
@@ -48,7 +68,8 @@ All built in code, none committed.
 - **The eye** (`eye.ts`): the issue's ball, radii 12, 10 and 11 mm, as three parts (sclera, iris, pupil), and a lid patch on the
   ball scaled by 1.1, all skinned to `head`. The bone `closure`, a child of `head` that no vertex is weighted to, turns 90°
   about x from 0 to 2 s and holds to 3 s, so its `rest_relative` matrix is the lid's turn. The operator takes each lid vertex
-  to the space where the ball is a unit sphere, multiplies by that matrix and takes it back, and turns the normal with it.
+  to the space where the ball is a unit sphere, multiplies by that matrix and takes it back, and turns the normal with it. It
+  leaves the normal's length to the core.
 
 ## The taste call
 
@@ -64,6 +85,7 @@ INCONCLUSIVE.
   where they ask for the bind position. The name is the first draft's.
 - An operator with `vertex_space: 'bind'` and only pixel outputs is admitted, and its pixel steps read `{from: {bind:
   'position'}}`.
+- An input from `{bind: …}`, `{attribute: …}` or `{bone: …}` takes `range`, as every input does at the base.
 - `_lid` is a SCALAR float accessor. The ball's parts carry it too, as 0, so it is there whether a check reads the item's
   attributes by part or as a whole.
 - A bind-space operator applies to the one part of a mesh asset whose material names it, through `materials: {lid: …}`.

@@ -54,13 +54,13 @@ export const lidOperator = (): JsonObject => operator('Turns the lid about the b
   placed: step('add@1', { a: 'scaled', b: 'centre' }), moved: step('sub@1', { a: 'placed', b: 'bind_p' }), offset: step('mul@1', { a: 'moved', b: 'lid' }),
   sphere_n: step('mul@1', { a: 'bind_n', b: 'radii' }), ...lanes('sphere_n', 'normal'),
   turned_n4: step('mul@1', { a: 'turn', b: 'normal' }), turned_n: step('split@1', { x: 'turned_n4', pick: 'xyz' }), ball_n: step('div@1', { a: 'turned_n', b: 'radii' }),
-  unit_n: step('normalize@1', { x: 'ball_n' }), n: step('mix@1', { a: 'bind_n', b: 'unit_n', t: 'lid' }),
+  n: step('mix@1', { a: 'bind_n', b: 'ball_n', t: 'lid' }),
 }, { vertex_offset: 'offset', vertex_normal: 'n', base_color: 'color' }, {
   vertex_space: 'bind', offset_max: 0.02,
   inputs: {
-    bind_p: { type: 'vec3', from: { bind: 'position' } }, bind_n: { type: 'vec3', from: { bind: 'normal' } },
-    lid: { type: 'f32', from: { attribute: { name: '_lid', domain: 'point' } } },
-    turn: { type: 'mat4x4', from: { bone: { of: `${EYE}#closure`, what: 'rest_relative' } } },
+    bind_p: { type: 'vec3', from: { bind: 'position' } }, bind_n: { type: 'vec3', from: { bind: 'normal' }, range: [-1, 1] },
+    lid: { type: 'f32', from: { attribute: { name: '_lid', domain: 'point' } }, range: [0, 1] },
+    turn: { type: 'mat4x4', from: { bone: { of: `${EYE}#closure`, what: 'rest_relative' } }, range: [-2, 2] },
   },
 });
 
