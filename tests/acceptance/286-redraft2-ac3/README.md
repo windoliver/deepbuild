@@ -11,8 +11,7 @@ The first draft keyed the elbow in the file's own clip at 0, 1 and 2 s and read 
 [start, start + span), it plays once and extends by nothing unless told to, and a glTF clip's span is its last key's time. So at
 2 s no clip played and the arm stood at rest, elbow 0°, for any implementation. Both clips here are keyed to 3 s and nothing is
 read past 2 s. In each file a test with no operator reads the evaluated bones at the times the other test judges. Those two
-prove the fixture and not the change, so they should pass at the base. That run is still owed: no test grant came
-(`BASE-FAILURE.txt`).
+prove the fixture and not the change, so they are meant to pass at the base, and they do (`BASE-FAILURE.txt`).
 
 ## The correction to both graphs
 
