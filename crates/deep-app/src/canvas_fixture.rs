@@ -218,6 +218,16 @@ pub(crate) fn ignores_the_rate() -> bool {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn validity(
+    shipped: deep_canvas_motion::eval::Validity,
+) -> deep_canvas_motion::eval::Validity {
+    match planted("reads_unread_asset_span") {
+        true => deep_canvas_motion::eval::Validity::ReadsUnreadSpan,
+        false => shipped,
+    }
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn leaves_insets_out() -> bool {
     planted("leaves_insets_out")
 }

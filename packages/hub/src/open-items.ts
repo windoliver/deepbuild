@@ -334,6 +334,12 @@ async function newestList(facts: TaskListFacts, transcript: string): Promise<unk
   }
 }
 
+export async function planSteps(facts: TaskListFacts, transcript: string): Promise<{ text: string; status: string }[] | undefined> {
+  const list = await newestList(facts, transcript);
+  const items = isObj(list) ? list[facts.items] : undefined;
+  return Array.isArray(items) ? items.filter(isObj).flatMap((t) => (typeof t[facts.text] === 'string' && typeof t[facts.status] === 'string' ? [{ text: t[facts.text] as string, status: t[facts.status] as string }] : [])) : undefined;
+}
+
 /** The list one transcript line assigns, if it assigns one: its last call of the facts' tool. */
 function listIn(facts: TaskListFacts, raw: string): { list: unknown } | undefined {
   let line: unknown;

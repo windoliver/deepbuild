@@ -220,6 +220,9 @@ fn lower<'a>(
     let mut draws = Vec::new();
     let pool = packs.pool.as_deref();
     super::expands::lower_frame_lengths(doc, items.as_deref_mut());
+    if let Some(Value::Object(items)) = items.as_deref_mut() {
+        crate::page::lower(items);
+    }
 
     check_envelope(doc, &mut issues);
     check_transport(doc, &mut issues);
