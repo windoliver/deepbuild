@@ -11,6 +11,7 @@ Status: accepted (#6006). The design states `light.shade@1` under Logic: between
 ## How it answers
 
 - **A service may be handed the arrays a frame at step k's time draws, beside the requests** (`Service::seeing` in `crates/deep-logic/src/services.rs`). `physics.cast@1` reads worlds, which step apart from logic; a caster may be placed by a logic column, so this service needs what the step wrote. The binding evaluates the document's scene at that time with those arrays, as a frame does, and reads the casters from it, so channels, columns and world state all reach the answer by the path that draws them.
+- **`logic.step` binds it as the bake does, from the document alone.** The binder is handed the build's outline sources and fills, and a document that asks this service carries the meshes its items name among its inlined assets, so a step answers without the evidence store. A document that doesn't ask carries none.
 - **A service may name kinds of request, each with its fuel and its cap** (`Kind`). The layout has one `max_per_step` a service, while the issue caps footprints at 8 and charges the two kinds 4,000 and 200,000. A kind past its cap traps `services` with that kind's count.
 - **Triangles that share a caster's item are one caster, an instance's `#n` dropped.** The cylinder's 48 sides and the sphere's 48 by 24 are the renderer's own.
 - **The built-in sphere draws 2,304 triangles, past the 1,024 a caster may have, so it is always `too_large`.** `lit` refuses too when a light's sets hold such a caster: an answer that skipped it could call a shadowed point lit. A footprint whose merged outlines pass 16, or 256 vertices, is `too_large`, naming its vertices.
@@ -19,4 +20,5 @@ Status: accepted (#6006). The design states `light.shade@1` under Logic: between
 ## `shade.agree`
 
 - **It hides the casters by turning off their `cast_shadow`, never by removing them.** Removing one would uncover the floor behind it and change what else it does to the light, so the two frames would differ by more than the shadow.
-- **It keeps only points where the frame's ID target shows the receiver**, so a caster standing between the camera and the floor is never read as the floor.
+- **It keeps only points whose pixel, and the eight around it, show the receiver in the frame's ID target**, so a caster between the camera and the floor is never read as the floor, whole or as part of an antialiased pixel. Before this, a pixel 0.97 m inside a shadow read 8% of its lit value: a lit roof crossed it.
+- **The whole patch of receiver a pixel covers keeps the margin from every edge, not only the point asked about.** A pixel averages its patch, and the village's covers about 0.1 m, as wide as the margin.

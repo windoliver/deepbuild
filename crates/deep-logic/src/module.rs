@@ -25,9 +25,10 @@ use std::sync::OnceLock;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_canvas::kinds::{Entry as KindEntry, Param, ParamType, Version};
 use deep_canvas::refs::{self, Decl, Holds};
+use deep_canvas::contributed;
 use deep_canvas::registry::{
     Dependency, Equivalence, Implementation, Manifest, Module, Pin, Raised, Range, Registrar,
-    Report, Semver, StateClass, StepInput, Stepper,
+    Report, SealedOutline, Semver, StateClass, StepInput, Stepper,
 };
 use deep_canvas::schedule::{canonical, sha256_hex, Canonical, OpError, Val, View};
 use serde_json::{json, Map, Value};
@@ -576,10 +577,12 @@ thread_local! {
 /// services): the build that links the modules answering them binds them once; with none bound,
 /// an item asking one is refused at check, naming it.
 // fixed: the services binder the build binds, once at start
-static SERVICES: OnceLock<fn(&Value) -> Vec<Service>> = OnceLock::new();
+static SERVICES: OnceLock<Bind> = OnceLock::new();
+
+pub type Bind = fn(&Value, &[SealedOutline], &[contributed::Sealed]) -> Vec<Service>;
 
 /// Binds the services a document's logic items may ask; only the first call counts.
-pub fn bind_services(bind: fn(&Value) -> Vec<Service>) {
+pub fn bind_services(bind: Bind) {
     let _ = SERVICES.set(bind);
 }
 
@@ -590,7 +593,11 @@ thread_local! {
 }
 
 /// The piece a document's logic items make, checked by the logic module (`piece::check`).
-fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
+fn piece_of(
+    doc: &Value,
+    outlines: &[SealedOutline],
+    fills: &[contributed::Sealed],
+) -> Result<Rc<Piece>, OpError> {
     let mut items = Map::new();
     let mut assets = Map::new();
     let mut asks = false;
@@ -665,7 +672,7 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
         return Ok(p);
     }
     let services = match SERVICES.get() {
-        Some(bind) if asks => bind(doc),
+        Some(bind) if asks => bind(doc, outlines, fills),
         _ => Vec::new(),
     };
     let p = piece::check_bound(
@@ -701,7 +708,7 @@ fn failed(e: Value) -> OpError {
 fn step(v: &mut View<'_>) -> Result<(), OpError> {
     let doc = v.document()?;
     let t = v.t()?;
-    let piece = piece_of(doc)?;
+    let piece = piece_of(doc, v.outlines(), v.fills())?;
     // The played form's input track (Input track): the entries of the controls its items read,
     // and a carry record's entry where an item takes one (#189).
     let read = |c: &str| piece.items.iter().any(|i| i.reads.iter().any(|r| r == c));

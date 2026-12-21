@@ -7,7 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, RwLock};
 
-use deep_canvas::registry::{Registrar, Sealed};
+use deep_canvas::contributed;
+use deep_canvas::registry::{Registrar, Sealed, SealedOutline};
 use deep_logic::services::{Frozen, Service};
 use deep_physics_rapier::cast::{self, Caster};
 use serde_json::Value;
@@ -118,17 +119,35 @@ pub fn services(
     }
     #[cfg(feature = "scene3d")]
     if held(deep_canvas_scene3d::shade::NAME) {
-        out.push(crate::shade::service(sealed, form, track, read, shade));
+        let (outlines, fills) = (&sealed.outlines, &sealed.fills);
+        out.push(crate::shade::service(
+            outlines, fills, form, track, read, shade,
+        ));
     }
     #[cfg(not(feature = "scene3d"))]
     let _ = (read, shade);
     out
 }
 
-pub fn bound(doc: &Value) -> Vec<Service> {
+pub fn bound(
+    doc: &Value,
+    outlines: &[SealedOutline],
+    fills: &[contributed::Sealed],
+) -> Vec<Service> {
     let track = doc.get("track").and_then(Value::as_array);
     let track = track.map_or(&[][..], Vec::as_slice);
-    vec![service(doc, track, false), sync_service(doc, track, false)]
+    #[allow(unused_mut)]
+    let mut out = vec![service(doc, track, false), sync_service(doc, track, false)];
+    #[cfg(feature = "scene3d")]
+    {
+        let read = |sha: &str| deep_canvas::base64::decode(doc["inlined"][sha].as_str()?);
+        out.push(crate::shade::service(
+            outlines, fills, doc, track, &read, None,
+        ));
+    }
+    #[cfg(not(feature = "scene3d"))]
+    let _ = (outlines, fills);
+    out
 }
 
 /// The physics module's entries in `logic.service@1`.

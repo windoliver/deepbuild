@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use deep_canvas::columns::baked::Arrays;
-use deep_canvas::registry::Sealed;
+use deep_canvas::contributed;
+use deep_canvas::registry::SealedOutline;
 use deep_canvas_marks::scene::Palette;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::scene::Labels;
@@ -24,15 +25,37 @@ pub const KINDS: [Kind; 2] = [
     },
 ];
 
-pub fn assets(form: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
-    let listed = form
-        .get("assets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
-    listed
-        .filter_map(|(_, a)| a.get("sha256").and_then(Value::as_str))
-        .filter_map(|sha| Some((sha.to_string(), read(sha)?)))
+fn items(form: &Value) -> impl Iterator<Item = &Value> {
+    let items = form.get("items").and_then(Value::as_object);
+    items.into_iter().flatten().map(|(_, i)| i)
+}
+
+pub fn asked(form: &Value) -> bool {
+    items(form).any(|i| {
+        let services = i.pointer("/params/services");
+        services.is_some_and(|s| s.get(shade::NAME).is_some())
+    })
+}
+
+fn names(v: &Value, name: &str, sha: &str) -> bool {
+    match v {
+        Value::String(s) => s == name || s == sha,
+        Value::Array(a) => a.iter().any(|v| names(v, name, sha)),
+        Value::Object(o) => o.values().any(|v| names(v, name, sha)),
+        _ => false,
+    }
+}
+
+pub fn drawn_assets(form: &Value) -> Vec<String> {
+    let listed = form.get("assets").and_then(Value::as_object);
+    (listed.into_iter().flatten())
+        .filter_map(|(name, a)| Some((name, a.get("sha256")?.as_str()?)))
+        .filter(|(name, sha)| {
+            items(form)
+                .filter(|i| i["kind"] != deep_logic::module::INTERFACE)
+                .any(|i| names(&i["params"], name, sha))
+        })
+        .map(|(_, sha)| sha.to_string())
         .collect()
 }
 
@@ -83,17 +106,27 @@ fn shown(form: &Value, t: i64, seen: &Arrays) -> Value {
 }
 
 pub fn service(
-    sealed: &Sealed,
+    outlines: &[SealedOutline],
+    fills: &[contributed::Sealed],
     form: &Value,
     track: &[Value],
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     planted: Option<&str>,
 ) -> Service {
-    let assets = assets(form, read);
+    let none = Value::Null;
+    let form = if asked(form) { form } else { &none };
+    let assets: BTreeMap<String, Vec<u8>> = drawn_assets(form)
+        .into_iter()
+        .filter_map(|sha| read(&sha).map(|b| (sha, b)))
+        .collect();
     let shaded = Planted::named(planted);
     let ahead = (planted == Some(shade::NEXT_POSE))
         .then(|| {
-            let services = crate::cast::services(sealed, form, track, false, false, read, None);
+            let services = [
+                crate::cast::service(form, track, false),
+                crate::cast::sync_service(form, track, false),
+                service(outlines, fills, form, track, read, None),
+            ];
             let piece = crate::logic::piece_json(form)?;
             let piece = check_in(
                 &piece,
@@ -108,7 +141,7 @@ pub fn service(
         .flatten()
         .map(RefCell::new);
     let (form, handles) = (form.clone(), Handles::of(form));
-    let (outlines, fills) = (sealed.outlines.clone(), sealed.fills.clone());
+    let (outlines, fills) = (outlines.to_vec(), fills.to_vec());
     let size = [0, 1].map(|i| {
         form["size"][i]
             .as_u64()

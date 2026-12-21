@@ -48,6 +48,14 @@ pub fn refused(r: Value) -> Issue {
 /// and the logic module's step names it `asset_missing`.
 #[cfg(feature = "logic")]
 pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) {
+    #[cfg(feature = "scene3d")]
+    let shaded = if crate::shade::asked(form) {
+        crate::shade::drawn_assets(form)
+    } else {
+        Vec::new()
+    };
+    #[cfg(not(feature = "scene3d"))]
+    let shaded = Vec::new();
     let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
         return;
     };
@@ -109,6 +117,7 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
+        .chain(shaded)
         .collect();
     let inlined: serde_json::Map<String, Value> = shas
         .into_iter()

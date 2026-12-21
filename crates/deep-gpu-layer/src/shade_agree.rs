@@ -3,7 +3,7 @@ use std::path::Path;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::geom::{dot, sub, V3};
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{Labels, Scene};
+use deep_canvas_scene3d::scene::{Camera, Labels, Scene};
 use deep_canvas_scene3d::shade::{self, Caster, Lit, Plane, Planted as Shaded};
 use serde_json::{json, Map, Value};
 
@@ -92,6 +92,23 @@ fn edge_distance(q: V3, a: V3, b: V3) -> f64 {
     };
     let d = sub(q, [a[0] + ab[0] * s, a[1] + ab[1] * s, a[2] + ab[2] * s]);
     deep_canvas::ops::sqrt(dot(d, d))
+}
+
+fn alone(drawn: &Drawn, size: [u32; 2], [x, y]: [u32; 2], receiver: &str) -> bool {
+    (x.saturating_sub(1)..=(x + 1).min(size[0] - 1)).all(|x| {
+        (y.saturating_sub(1)..=(y + 1).min(size[1] - 1))
+            .all(|y| drawn.item(size, [x, y]) == Some(receiver))
+    })
+}
+
+fn covered(camera: &Camera, plane: &Plane, [x, y]: [u32; 2]) -> [V3; 4] {
+    [[0, 0], [1, 0], [0, 1], [1, 1]].map(|[i, j]| {
+        let at = |depth: f64| camera.unproject(f64::from(x + i), f64::from(y + j), depth);
+        let (a, b) = (at(1.0), at(2.0));
+        let ray = sub(b, a);
+        let s = dot(plane.normal, sub(plane.point, a)) / dot(plane.normal, ray);
+        [a[0] + ray[0] * s, a[1] + ray[1] * s, a[2] + ray[2] * s]
+    })
 }
 
 fn vec3(v: &Value) -> Option<V3> {
@@ -206,7 +223,8 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         }
         let (i, j) = ((k + 1) % 3, (k + 2) % 3);
         p[k] = (dot(normal, point) - normal[i] * p[i] - normal[j] * p[j]) / normal[k];
-        if edges.iter().any(|(a, b)| edge_distance(p, *a, *b) < margin) {
+        let near = |p: V3| edges.iter().any(|(a, b)| edge_distance(p, *a, *b) < margin);
+        if near(p) {
             continue;
         }
         let Some(at) = scene.camera.project(p) else {
@@ -221,7 +239,9 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
             continue;
         }
         let pixel = pixel.map(|v| v as u32);
-        if with.item(size, pixel) != Some(receiver) {
+        if !alone(&with, size, pixel, receiver)
+            || covered(&scene.camera, &plane, pixel).into_iter().any(near)
+        {
             continue;
         }
         let answer =
