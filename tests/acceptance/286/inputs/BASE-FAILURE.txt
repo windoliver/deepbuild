@@ -1,27 +1,45 @@
-Not run at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951: INCONCLUSIVE, no test grant.
+Run once at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951, Dec 20 2026, 15:45 PST: 4 tests, 4 failed.
 
-deep-gpu built at the base through scripts/lease into the target folder the three #286 blind parts share (4 min 26 s, exit 0). The suite was then queued once under the throttle:
+The session that coordinates the #286 blind parts ran it under a test grant, after this part's own job had ended with no grant in 60 minutes. The base commit and the grant are that session's word: the log prints neither. The log is <tmp>/claude-501/s/775885259363/scratchpad/base-inputs-286.log. It is shortened here to its own lines; "[...]" marks a cut.
 
-PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/claude-501/s/<session>/scratchpad/blind-286-target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/286/inputs --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-a1e5f6b9aeddedbbd/tests/acceptance/286/inputs
 
-What the throttle printed:
+ ❯ ac4-attributes.test.ts (2 tests | 2 failed) 3402ms
+ ❯ ac7-unskinned.test.ts (2 tests | 2 failed) 4324ms
 
-INCONCLUSIVE no grant: no test grant came within 60 min
-  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-exit 3
+[1/4] FAIL  AC4 #286.55598682 a skinned glb carrying _lid (f32) and _wave (vec3) lists both with their types [...]
+AssertionError: _lid and _wave probed and read on every vertex, _blink refused:
+  probe.mesh.attributes has no row {mesh: 0, name: _lid, type: f32}: it is null
+  probe.mesh.attributes has no row {mesh: 0, name: _wave, type: vec3}: it is null
+  patch_mesh vertex 0 reads back at (-0.100000, -0.100000, 0.000000), (-0.090000, -0.100000, -0.010000) wanted from _lid 0.0000 and _wave (1.000000, 0.000000, -1.000000) (off by 0.01)
+  [... one such line for each of vertices 1 to 48 ...]
+  the operator reading _blink, which patch_mesh's mesh lacks, is not refused at check: {"frames":[{"frame":0,"settled":true, [...]
+  : expected [ …(52) ] to deeply equal []
 
-A scratch probe of the fixture at the base (the probe call, a pre-skin read-back of the patch in its bind pose, and the ball under an object-space shear) was queued under the throttle before it, waited its 60 minutes and got no grant either; queued a second time, it was stopped by its PID when the hour for testing was spent. No grant means not run, so neither the suite nor the probe ran, under the throttle or bare.
+  For the criterion's reason: yes, in all three parts. The probe lists no attributes, all 49 vertices read back at their bind positions, unmoved, and the name the mesh lacks draws where it must be refused.
 
-What did run, without a grant:
+[2/4] FAIL  AC4 #286.55598682 the planted import drops_app_attributes [...]
+AssertionError: deep-gpu run --planted drops_app_attributes exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
 
-- The TypeScript check of this folder's tsconfig.json: no errors.
-- The Khronos glTF Validator 2.0.0-dev.3.10, the release tests/acceptance/125/probe-redraft-b pins, on the patch patch.ts builds: 49 vertices, 72 triangles, skinned; 0 errors, 0 warnings, 0 infos. The only messages are seven hints, BUFFER_VIEW_TARGET_MISSING, on POSITION, NORMAL, JOINTS_0, WEIGHTS_0, _lid, _wave and the indices, which every glb from tests/acceptance/1988/glb.ts's writer carries.
-- node scripts/alone-lint.mjs: no line names this folder.
-- node scripts/repo-rules.mjs: secrets PASS; no line names this folder.
+  For the criterion's reason: no. The base has no planted program of that name, so the run ends before any call. Nothing here shows that the twin fails naming the attribute; only a build that plants it can.
 
-Expected at the base once a grant comes, each test failing because a surface it reads is missing:
+[3/4] FAIL  AC7 #286.302a4703 on a turned and moved ball@1 [...]
+AssertionError: vertex_space: bind on the unskinned ball against vertex_space: object:
+  the ball under vertex_space: object is refused operator_compile: {"code":"operator_compile","reason":"shear: the operator check refuses it: operator_type: not a field of an operator"}
+  the ball under vertex_space: bind is refused operator_compile: {"code":"operator_compile","reason":"shear: the operator check refuses it: operator_type: not a field of an operator"}: expected [ …(2) ] to deeply equal []
 
-- AC4, first test: the probe entry has no probe.mesh.attributes, so the check reports no row for _lid (f32) and _wave (vec3). The bind-space operator, with its vertex_space param and its attribute inputs on a material operator, is either refused at check or draws without moving the patch, so the pre-skin read-back is refused or off by the offsets (up to 0.0373 m). The test fails on those lines.
-- AC4, second test: deep-gpu knows no planted program named drops_app_attributes, so the run is refused bad_input before any call, and the test fails at runGpu's check that the run was answered.
-- AC7, first test: the input {from: {bind: normal}} is not in the base's closed list of an input's from, so the ball under vertex_space: bind is refused at check, and the test fails naming that refusal before any pixel is compared.
-- AC7, second test: a bone input is not in the base's closed list either, so the operator on the skinned patch is refused too, where the test needs it drawn; the test fails on that line.
+  For the criterion's reason: in part. The surface it names is missing: the base refuses the operator over a field it doesn't know. The message doesn't name the field; vertex_space is the only one here that #487's operators don't carry. Both spaces are refused, so no pixel was drawn or compared.
+
+[4/4] FAIL  AC7 #286.302a4703 a bone input under vertex_space: bind is refused at check on the ball@1 [...]
+AssertionError: a bone input on the unskinned ball and on the skinned skinned_patch:
+  the refusal of the bone input on ball doesn't name the input lid_bone: {"code":"operator_compile","reason":"bone_op: the operator check refuses it: operator_type: not a field of an operator"}: expected [ Array(1) ] to deeply equal []
+
+  For the criterion's reason: in part. The refusal doesn't name the input, as the criterion asks, but it is the same unknown field that is refused, not the bone input. This is the test's only failure: the same operator on skinned_patch was drawn at the base, so that half passes here and proves nothing about bone inputs.
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  15:45:22
+   Duration  8.52s (tests 96%, transform 3%, import 1%)
+
+This replaces a "Not run" note whose predictions were wrong in two places: it expected test 3 to stop at the {from: {bind: normal}} input with only the bind ball refused, and test 4 to fail because the skinned patch was refused.
