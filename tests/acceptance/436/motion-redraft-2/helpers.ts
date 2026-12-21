@@ -11,7 +11,7 @@ for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete p
 
 export const AC = { 9: 'AC9 #436.8637c528', 14: 'AC14 #436.f092a58c' } as const;
 export const TIMEOUT = 3_600_000;
-export type Planted = 'sequence_drops_every_other_frame';
+export type Planted = 'sequence_drops_odd_frames';
 
 const DOC = '01JB0436M00000000000000001';
 const YOU = { pid: 3002, start: 3_000 };

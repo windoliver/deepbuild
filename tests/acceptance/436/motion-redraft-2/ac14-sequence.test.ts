@@ -32,8 +32,8 @@ describe(`${AC[14]} a cloth bake exported as a mesh sequence`, () => {
     none(await replayed(), 'the imported cloth against its bake');
   }, TIMEOUT);
 
-  it(`${AC[14]} planted sequence_drops_every_other_frame, which writes frames 0, 2, 4 and so on alone, fails the same check, naming the frames it dropped`, async () => {
-    const failures = await replayed('sequence_drops_every_other_frame');
+  it(`${AC[14]} planted sequence_drops_odd_frames, which writes frames 0, 2, 4 and so on alone, fails the same check, naming the frames it dropped`, async () => {
+    const failures = await replayed('sequence_drops_odd_frames');
     const named = [...new Set(failures.flatMap((f) => [...f.matchAll(/\bframe (\d+)\b/g)].map((m) => Number(m[1]))))].sort((a, b) => a - b);
     expect(named.length, `the check names a dropped frame:\n  ${failures.join('\n  ')}`).toBeGreaterThan(0);
     expect(named.filter((frame) => frame % 2 === 0), `and no frame it kept:\n  ${failures.join('\n  ')}`).toEqual([]);

@@ -28,7 +28,7 @@ numbers are the checkbox's place in the issue.
 | AC | ID | File | Tests (twins marked) |
 |---|---|---|---|
 | AC9 | `#436.8637c528` | `ac9-budgets.test.ts` | the registries serve shipped engine export profiles and a task under `benchmarks/tasks` names the criterion, which is how the local preflight compares with the merge base; then one reading on a release `deep-show`: 180 familiar recipe instances (#433's 18 geometry cases, ten times) against the builder items they expand to, written directly; the house's export (the process that presents and exports it less the one that only presents it) under 2 s with the process's peak under 300 MB; the treasure chest's asset jobs (unwrap, bake, pack, texture encode, tangents, simplify, compress, each its own tool process) and one export with an output per shipped profile, under 60 s in all with the highest process peak under 2 GB. `judged` turns the reading into `PASS`, `FAIL` or `INCONCLUSIVE` (off the reference Macs, or under one core idle) and the test asserts `PASS` |
-| AC14 | `#436.f092a58c` | `ac14-sequence.test.ts` | a 120-frame, 117-vertex cloth flag at 30 fps, a `mesh.sequence@1`, exported through a shipped `sequences: morph_targets` profile; the private runner's import sampler imports the written file and reads its vertices at 20 times, 12 on stored frames and 8 between them; every vertex is within 1 mm of the bake's. **Twin** `sequence_drops_every_other_frame` (frames 0, 2, 4 and so on alone, each at its own time) fails the same check, naming dropped frames and no kept one |
+| AC14 | `#436.f092a58c` | `ac14-sequence.test.ts` | a 120-frame, 117-vertex cloth flag at 30 fps, a `mesh.sequence@1`, exported through a shipped `sequences: morph_targets` profile; the private runner's import sampler imports the written file and reads its vertices at 20 times, 12 on stored frames and 8 between them; every vertex is within 1 mm of the bake's. **Twin** `sequence_drops_odd_frames` (frames 0, 2, 4 and so on alone, each at its own time) fails the same check, naming dropped frames and no kept one |
 | AC14 | `#436.f092a58c` | `ac14-debris.test.ts` | a 1 × 1 × 0.2 m block, cut into 8 pieces by the fracture job and hit by a 20 kg ball, exported through the same profile; each piece is imported as one mesh object, and every vertex is within 1e-4 m of `deep-physics`' own bake of the same document at 20 times |
 
 `twins.json` lists the one planted program these criteria name. AC9 and the debris test name none.
@@ -68,6 +68,11 @@ Checked without a binary:
   `requires.modules`, and `worlds` isn't one; a convex shape takes 4 to 64 points; `mesh.sequence@1` reads `asset` with
   the file's `extras.sequence`; the bake's first pose is step 0.
 
+## Surfaces given
+
+- **The twin's name**: the scenario's `planted: "sequence_drops_odd_frames"`, given by the coordinator after the first
+  commit of this folder, in place of a name this job had made up. No expected value, limit or judgement changed with it.
+
 ## Surfaces invented here
 
 1. **Where the profiles are listed**: `deep-show run`'s `registries` call, as every sealed registry is. A shipped engine
@@ -76,9 +81,8 @@ Checked without a binary:
    design doesn't name one; at least one shipped profile must be so. Its cap must hold 120 stored frames.
 3. **The export call's profile output**: `gltf.outputs.<name>: {profile, file}`, the design's `outputs` field, with
    `file` an absolute path; the receipt's `outputs.<name>.file` is the written file's SHA-256, as at the base.
-4. **The twin's selection**: the scenario's `planted: "sequence_drops_every_other_frame"`, as the base's own glTF plants
-   are selected. If the export refuses the planted file itself (`outcome: failed`), its issues are the check, and must
-   name a dropped frame as `frame <n>` and no kept one.
+4. **A twin the export refuses itself** (`outcome: failed`): its issues are the check, and must name a dropped frame as
+   `frame <n>` and no kept one.
 5. **Names in the exported file**: a mesh object is the item's when its name is the item ID or `<item>#…`, the base's rule.
 6. **The clip**: `clips: {flutter: {span: [0, 4], sample: [30, 1]}}` and `clips: {burst: {span: [0, 2], sample: [60, 1]}}`,
    the bakes' own rates, so a stored frame is a target or a key.
