@@ -109,4 +109,4 @@ The issue names the fields, refusal codes and planted names; the design's As bui
 | `ac1-refusals.test.ts` … `ac7-taste.test.ts` | one file a criterion |
 | `twins.json` | criterion ID → planted names |
 | `lane.json` | alone, every file slow |
-| `BASE-FAILURE.txt` | the suite's run at the base |
+| `BASE-FAILURE.txt` | the base run's record: no test grant came in its hour, so the suite has not run there; a probe of its scenes did |
