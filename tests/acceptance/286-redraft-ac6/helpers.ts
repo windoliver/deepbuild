@@ -42,7 +42,7 @@ export function normalSteps(bad: Bad, vertices: readonly [number, number]): Json
   return { ...near(vertices), ...BAD[bad], lean: vec3(LEAN), leant: step('add@1', { a: 'n', b: 'lean' }), out: step('select@1', { f: 'leant', t: 'bad', cond: 'chosen' }) };
 }
 export function operatorItem(bad: Bad, params: JsonObject): JsonObject {
-  return { kind: 'gpu.material@1', params: { kind: 'material', origin: ORIGIN[bad], about: `Writes a ${bad} vector at two vertices and a leant normal at the rest.`, cost: { ns_per_px: 50 }, inputs: {}, ...params } };
+  return { kind: 'gpu.material@1', params: { kind: 'material', origin: ORIGIN[bad], about: `Writes a ${bad} vector at two vertices and a leant normal at the rest.`, cost: { ns_per_px: 10 }, inputs: {}, ...params } };
 }
 export function invalidNormalOperator(arm: Arm): JsonObject {
   return operatorItem(arm.bad, {
@@ -161,13 +161,27 @@ const LAB_FLOOR: JsonObject = {
   contact_materials: { ground: { friction: 0.8, restitution: 0 }, jelly: { friction: 0.8, restitution: 0, density: 1000 } },
   shapes: { plane: { kind: 'plane', normal: [0, 1, 0] } }, bodies: { ground: { kind: 'static', shapes: [{ shape: 'plane', contact_material: 'ground' }] } }, checkpoint: { every: 60 },
 };
-export function physicsHashes(bin: string, evidence: string, glb: Buffer, operator: OperatorOf | null): JsonValue[] {
+const LAB_DOC = docId(2);
+export function presentCall(document: JsonObject): JsonObject {
+  const { layers: _layers, assets: _assets, items, ...envelope } = document;
+  const unlayered = Object.entries(obj(items, 'the items')).map(([id, item]) => { const { layer: _layer, ...rest } = obj(item, id); return [id, rest] as const; });
+  return { call: 'deep_show', session: 'sess-alpha', doc: LAB_DOC, document: { ...envelope, items: Object.fromEntries(unlayered) }, include: ['issues'] };
+}
+export const refusalOf = (reply: JsonObject): string => (reply['outcome'] === 'presented' ? '' : shown({ outcome: reply['outcome'] ?? null, code: reply['code'] ?? null, issues: reply['issues'] ?? [] }));
+export function presentAndBake(bin: string, evidence: string, glb: Buffer, operator: OperatorOf | null): { presented: JsonObject; baked: JsonObject } {
   const sha = putEvidence(evidence, glb);
   const soft = Object.fromEntries(ARMS.map((a) => [`${a.item}_jelly`, { shape: 'volume', from: a.item, inflate: 1.2, masses: { default: 1 }, stretch: { hz: 8, damping_ratio: 0.5 }, contact_material: 'jelly' }]));
   const doc = armDoc('Soft volumes built from two arms', sha, armItems(sha, NODE, operator, (a) => [a.pos[0], 0.2, a.pos[2]]), { worlds: { lab: world({ ...LAB_FLOOR, soft }) } });
-  const [reply] = runShow(bin, scenarioOf(evidence, { [docId(2)]: doc }, {}, [{ call: 'physics_bake', doc: docId(2), world: 'lab' }]));
-  expect(reply!['ok'], `the world of soft volumes built from the arms bakes: ${shown(reply)}`).toBe(true);
-  const hashes = arr(reply!['step_hashes'], 'the bake\'s step hashes');
+  const calls = [presentCall(doc), { call: 'physics_bake', doc: LAB_DOC, world: 'lab' }];
+  const [presented, baked] = runShow(bin, { ...scenarioOf(evidence, {}, {}, calls), docs: { [LAB_DOC]: { panel: 'main' } } });
+  return { presented: presented!, baked: baked! };
+}
+export function physicsHashes(bin: string, evidence: string, glb: Buffer, operator: OperatorOf | null): JsonValue[] {
+  const { presented, baked } = presentAndBake(bin, evidence, glb, operator);
+  const what = `the document of soft volumes built from the arms${operator ? ' under their operators' : ''}`;
+  expect(refusalOf(presented), `${what} is presented`).toBe('');
+  expect(baked['ok'], `${what} bakes its world: ${shown(baked)}`).toBe(true);
+  const hashes = arr(baked['step_hashes'], 'the bake\'s step hashes');
   expect(hashes.length, 'the bake hashes the steps of 1 s at 120 Hz').toBeGreaterThanOrEqual(120);
   return hashes;
 }

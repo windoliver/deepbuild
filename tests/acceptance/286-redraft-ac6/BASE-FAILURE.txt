@@ -1,26 +1,35 @@
-#286 blind redraft of AC6 (#286.5706b22b): NOT RUN at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951, on macOS (Apple silicon), one-minute load about 40 to 46, Dec 20 2026.
+#286 blind redraft of AC6 (#286.5706b22b) at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951, on macOS (Apple silicon, Metal), Dec 20 2026.
 
-NOT RUN: no test grant came. One request waited from 19:18 to 20:18 PST and ended with the throttle's own answer:
-  INCONCLUSIVE no grant: no test grant came within 60 min
-    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/target node scripts/throttle.mjs test --wait 60 -- <the base probe, then npx vitest run --root tests/acceptance/286-redraft-ac6 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism>
+This suite's own wait for a test grant ended with none (19:18 to 20:18 PST). The coordinating session then ran the first draft of this folder (commit ee01d391c0) and its base probe at the base, at 21:08 PST. What follows is that one run, from its logs. It found two faults in this folder, corrected since. THE CORRECTED FILES HAVE NOT RUN: see the end.
 
-So these are open, and nothing below stands in for them:
-- No test of this suite has failed at the base, or run at all, so its failures for the expected reason are not shown.
-- The dispute's point, that the base's check admits the operator that writes the NaN, is not shown by a run.
-- The fixtures have not been drawn, audited or baked by any build.
+The suite, first draft: 3 of 3 tests fail (vitest, 6.60 s).
 
-What ran without a grant:
-- deep-gpu and deep-show built at the base through scripts/lease, both exit 0.
-- The suite type-checks (tsc -p tests/acceptance/286-redraft-ac6/tsconfig.json, exit 0).
-- The arm's glTF, still and stepped: the Khronos glTF Validator reports no error (warnings only: a joint listed with zero weight), and each file is a closed mesh of 0.04 m3 with every edge shared by two triangles.
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-ad29e9abde29d1180/tests/acceptance/286-redraft-ac6
 
-What the base's code says, read and not run:
-- crates/deep-canvas-effects/src/graph/read.rs:487 reads `origin: 'shipped'` from the item's own params. values.rs:1289 makes an operator first-party when its origin isn't composed. check/inner.rs:658 to 663 returns the values stage's issues only for an operator that isn't first-party, so an unproven step of writes_nan should not be refused as operator.value.
-- values.rs:1212 to 1217 can't prove a bitcast whose bits may reach 0x7f800000, which writes_nan's do. With origin composed the same graph should be refused as operator.value, naming the step.
-- writes_zero is composed. Its position and normal inputs declare ranges, and it has no bitcast or division, so each step should be proven finite.
-- `vertex_space` is in neither the operator's fields (graph.rs, FIELDS) nor its schema (module.rs, OPERATOR_FIELDS).
+ x Test 1, the drawn normals and the notices (1395 ms): fails for the expected reason. The base draws the document and runs no bind-space vertex step, so each vertex is drawn where its file has it, with its own normal: 304 rows, which is 2 arms x 4 frames x (20 positions + the 18 leant normals). The two vertices each operator writes badly are not among the normals listed.
+     AssertionError: the arms drawn:
+       zero_arm vertex 0: the drawn position at frame 0 is [-0.6000000014901161,0,-0.10000000149011612], not [-0.54,0,-0.1]
+       ...
+       zero_arm vertex 0: the drawn normal at frame 0 is [-0.7071067811865475,0,-0.7071067811865475], not [-0.5,0.707107,-0.5]
+       ...
+       nan_arm vertex 19: the drawn normal at frame 3 is [-0.7071067560201738,-0.6532814978059892,0.2705980787348457], not [-0.5,-0.191342,0.844623]: expected [ ...(304) ] to deeply equal []
+     The first draft of this file expected a refusal of `vertex_space` here. That was wrong: view3d drew the document.
+ x Test 2, checks and physics (2929 ms): fails for a FIXTURE FAULT of this folder, not for the expected reason. The evaluated vertices and the geometry audit passed; the bake with no operator did not answer.
+     AssertionError: the world of soft volumes built from the arms bakes: {"ok":false,"code":"no_revision","core":"core@0.0.0","set_digest":"0f7bed53ff19684704629f696c991c5ed38c144f63ddeacdb94bad2ed054d690"}: expected false to be true
+ x Test 3, the planted twin (31 ms): fails for the expected reason. The base doesn't know the name.
+     AssertionError: deep-gpu run --planted normal_invalid_written exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; stderr: : expected 2 to be +0
 
-Expected at the base, to be confirmed by the run:
-- Tests 1 and 2 stop at the first view3d reply, which refuses the document for `vertex_space` (unknown_field, or operator_type from the operator's reader).
-- Test 3 stops at `deep-gpu run --planted normal_invalid_written`, a name the base doesn't know: {"ok":false,"code":"bad_input"}.
+The base probe, first draft:
+ - The bending arms with no operator: 4 frames, the evaluated and the drawn vertices equal the f64 reference (no row differs), and 304 rows differ from the reference of the moved arms.
+ - The geometry audit with no operator, with the operators in a form the base knows, and with this suite's operators: no failure each time.
+ - Physics, with no operator and with this suite's operators: {"ok":false,"code":"no_revision"}.
+ - The admission: NOT SHOWN. view3d drew the operator that writes the NaN with origin shipped, and drew the same graph with origin composed as well, so a drawn frame says nothing about the operator check.
+
+The two faults (README.md, Corrections):
+ 1. The physics document was never presented. physics_bake reads the session a deep_show call makes, and this suite made no such call.
+ 2. The probe asked view3d for an admission view3d doesn't judge.
+
+NOT RUN, since the corrections:
+ - Test 2 with the document presented first. Expected at the base: the evaluated vertices, the audit and both bakes without operators pass, then deep_show refuses the document with this suite's operators, naming `vertex_space`, and the test stops at "is presented".
+ - Tests 1 and 3 with the operators' declared cost at 10 ns a pixel in place of 50. Expected: as above.
+ - check_operator on the operators in a form the base knows. Expected: writes_nan with origin shipped is accepted; the same graph with origin composed is refused as operator.value at step `lane`, its bitcast; writes_zero, composed, is accepted. Until that run, that the base admits this suite's NaN operator is read from its code only (check/inner.rs returns the values stage's issues only when values.rs's first_party is false).
