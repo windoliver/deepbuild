@@ -232,3 +232,42 @@ fn a_box_with_a_hole_through_it_keeps_the_hole_in_its_shadow() {
     assert_eq!(f.outlines.len(), 2, "{f:?}");
     assert!((f.area - 8.0).abs() <= 1e-9, "{f:?}");
 }
+
+#[test]
+fn a_document_painted_by_role_answers_which_item_shades_a_point() {
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64], "camera": "cam",
+        "layers": {"main": {"writer": "a", "title": "Main", "order": "a0"}},
+        "collections": {"blocks": {"members": ["cube"]}},
+        "items": {
+            "cam": {"id": "cam", "name": "C", "kind": "camera@1", "layer": "main", "order": "a0",
+                "params": {"projection": "perspective", "position": [0, 4, 8], "target": [0, 0, 0], "fov": 40}},
+            "cube": {"id": "cube", "name": "B", "kind": "mark.box@1", "layer": "main", "order": "a1", "at": {"pos": [0.5, 0.5, 0.5]},
+                "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "brand"}}}},
+            "sun": {"id": "sun", "name": "S", "kind": "light.sun@1", "layer": "main", "order": "a2", "at": {"rot": [0, -90, -45]},
+                "params": {"illuminance": 3, "color": [1, 1, 1], "shadow": true, "casters": "blocks"}},
+        },
+    });
+    let mut labels = crate::scene::Labels::new();
+    let scene = crate::scene::evaluate(&doc, 0, &colorless(&doc), &mut labels).expect("a scene");
+    let handles = Handles::of(&doc);
+    let light = scene.lights.first().expect("the sun");
+    let away = scale(light.dir, -1.0);
+    let feet = [
+        0.5 - 2.0 * away[0],
+        0.5 - 2.0 * away[1],
+        0.5 - 2.0 * away[2],
+    ];
+    let ask = |p: V3| {
+        let mut r = [0u8; REQUEST];
+        r[4..8].copy_from_slice(&handles.item("sun").to_le_bytes());
+        for (i, x) in p.iter().enumerate() {
+            r[16 + 8 * i..24 + 8 * i].copy_from_slice(&x.to_le_bytes());
+        }
+        let a = answer(&scene, &handles, &r, Planted::default()).expect("an answer");
+        let word = |at: usize| u32::from_le_bytes([a[at], a[at + 1], a[at + 2], a[at + 3]]);
+        (word(0), word(4))
+    };
+    assert_eq!(ask(feet), (0, handles.item("cube")));
+    assert_eq!(ask([feet[0], feet[1] + 9.0, feet[2] + 9.0]), (1, NONE));
+}

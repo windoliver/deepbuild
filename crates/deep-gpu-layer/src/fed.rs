@@ -115,7 +115,7 @@ fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
 
 fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
     let (form, assets) = (doc.clone(), assets.clone());
-    let handles = shade::Handles::of(doc);
+    let (handles, look) = (shade::Handles::of(doc), shade::colorless(doc));
     let seeing = move |t: i64, asked: &[u8], seen: &Arrays| {
         let mut doc = form.clone();
         let written = seen.iter().map(|(name, a)| (name.clone(), a.to_json()));
@@ -127,7 +127,6 @@ fn shade_service(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> Service {
         deep_canvas_physics::written::write(&mut doc, t, None);
         let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
         let sealed = crate::view3d_args::pack_sealed().map_err(|e| e.to_string())?;
-        let look = deep_canvas_scene3d::look::Look3::read(&json!({}))?;
         let fills = Fills {
             logic: Some(seen),
             ..Fills::of(sealed, None)

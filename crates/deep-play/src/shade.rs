@@ -5,7 +5,6 @@ use std::rc::Rc;
 use deep_canvas::columns::baked::Arrays;
 use deep_canvas::contributed;
 use deep_canvas::registry::SealedOutline;
-use deep_canvas_marks::scene::Palette;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::scene::Labels;
 use deep_canvas_scene3d::shade::{self, Handles, Planted};
@@ -140,7 +139,8 @@ pub fn service(
         })
         .flatten()
         .map(RefCell::new);
-    let (form, handles) = (form.clone(), Handles::of(form));
+    let (handles, look) = (Handles::of(form), shade::colorless(form));
+    let form = form.clone();
     let (outlines, fills) = (outlines.to_vec(), fills.to_vec());
     let size = [0, 1].map(|i| {
         form["size"][i]
@@ -162,10 +162,10 @@ pub fn service(
             logic: Some(seen),
             bake: None,
         };
-        let (scene, _) = crate::scene::evaluate(
+        let (scene, _) = crate::scene::evaluate_in(
             &doc,
             t,
-            &Palette::new(),
+            look.clone(),
             size,
             &mut Labels::new(),
             &read,

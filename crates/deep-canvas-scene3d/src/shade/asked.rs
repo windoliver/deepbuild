@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use super::{
@@ -6,6 +8,7 @@ use super::{
 };
 use crate::geom::{scale, sub, unit, V3};
 use crate::light::LightKind;
+use crate::look::Look3;
 use crate::scene::Scene;
 
 pub const NAME: &str = "light.shade@1";
@@ -206,6 +209,26 @@ pub fn answer(
         out.extend(answered(scene, handles, &mut held, i, &asked(r), planted)?);
     }
     Ok(out)
+}
+
+const LONGEST_NAME: usize = 64;
+
+pub fn colorless(doc: &Value) -> Look3 {
+    fn names(v: &Value, out: &mut BTreeMap<String, [u8; 3]>) {
+        match v {
+            Value::String(s) if s.len() <= LONGEST_NAME => {
+                out.insert(s.clone(), [128; 3]);
+            }
+            Value::Array(a) => a.iter().for_each(|v| names(v, out)),
+            Value::Object(o) => o.values().for_each(|v| names(v, out)),
+            _ => {}
+        }
+    }
+    let mut out: BTreeMap<String, [u8; 3]> = ["ground", "ink", "muted", "accent"]
+        .map(|r| (r.to_string(), [128; 3]))
+        .into();
+    names(&doc["items"], &mut out);
+    Look3::from_roles(out)
 }
 
 fn rounded(x: f64) -> f64 {

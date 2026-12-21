@@ -8,8 +8,8 @@ mod asked;
 mod outline;
 
 pub use asked::{
-    answer, entry, Handles, FUEL_FOOTPRINT, FUEL_LIT, MAX_PER_STEP, MOST_FOOTPRINTS, NAME, NONE,
-    REQUEST, RESULT,
+    answer, colorless, entry, Handles, FUEL_FOOTPRINT, FUEL_LIT, MAX_PER_STEP, MOST_FOOTPRINTS,
+    NAME, NONE, REQUEST, RESULT,
 };
 
 pub const MOST_TRIANGLES: usize = 1024;
