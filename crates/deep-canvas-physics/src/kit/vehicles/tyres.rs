@@ -12,6 +12,7 @@ const ENGINE_INERTIA: f64 = 0.1;
 const RATIOS: [f64; 2] = [3.0, 2.0];
 const FINAL: f64 = 4.0;
 const MASS: f64 = 1000.0;
+const WHEELS_AS_MASS: f64 = 4.0 / (RADIUS * RADIUS);
 const SLIDE: f64 = 0.8;
 const SLIP_ANGLE: f64 = 6.0;
 
@@ -45,9 +46,9 @@ impl TyreMeasure {
             TyreMeasure::RearSlip { from, to } => {
                 format!("mean slip angle at the middle of car's rear axle over steps {from} to {to}, deg")
             }
-            TyreMeasure::Turned { to } => format!(
-                "how far short of 90° car's heading turns from its velocity by step {to}, deg"
-            ),
+            TyreMeasure::Turned { to } => {
+                format!("largest angle car's heading turns from its velocity by step {to}, deg")
+            }
             TyreMeasure::Straight { .. } => {
                 "largest angle between car's heading and its velocity until it stops, deg".into()
             }
@@ -148,7 +149,7 @@ pub(in crate::kit) fn measured(
         TyreMeasure::Turned { to } => {
             let most = (1..=*to).filter_map(|k| car_at(states, k).and_then(off_heading));
             let most = most.fold(0.0f64, f64::max);
-            reading(Some((90.0 - most).max(0.0)), named)
+            reading(Some(most), named)
         }
         TyreMeasure::Straight { to } => {
             let angles = (1..=*to).map_while(|k| car_at(states, k).and_then(off_heading));
@@ -228,7 +229,7 @@ fn stopped(name: &str, friction: f64, speed: f64, brake: f64) -> Fixture {
     let answer = if brake > MASS * SLIDE * friction * G {
         speed * speed / (2.0 * SLIDE * friction * G)
     } else {
-        MASS * speed * speed / (2.0 * brake)
+        (MASS + WHEELS_AS_MASS) * speed * speed / (2.0 * brake)
     };
     let m = Measure::Stop {
         body: "car",
@@ -273,20 +274,13 @@ fn circle() -> Fixture {
     )
 }
 
-fn turned(name: &str, kind: &str, m: TyreMeasure, within: f64) -> Fixture {
+fn turned(name: &str, kind: &str, m: TyreMeasure, answer: (f64, Tolerance)) -> Fixture {
     let w = tyred(1.0, [0.0, 0.0, 20.0], None);
     let track = json!([
         entry(0, "steer", json!({"angle": 5})),
         entry(0, kind, json!({"force": 20000}))
     ]);
-    tyre(
-        name,
-        w,
-        480,
-        Measure::Tyres(m),
-        (0.0, Tolerance::Deg(within)),
-        track,
-    )
+    tyre(name, w, 480, Measure::Tyres(m), answer, track)
 }
 
 fn engine(name: &str, gear: u32, steps: u64, m: Measure, answer: (f64, Tolerance)) -> Fixture {
@@ -304,7 +298,7 @@ fn top(gear: usize) -> f64 {
 
 fn run() -> f64 {
     let g = RATIOS[0] * FINAL;
-    let inertia = MASS + ENGINE_INERTIA * (g / RADIUS).powi(2) + 4.0 / (RADIUS * RADIUS);
+    let inertia = MASS + ENGINE_INERTIA * (g / RADIUS).powi(2) + WHEELS_AS_MASS;
     5.0 * inertia / (TORQUE * g / RADIUS)
 }
 
@@ -339,17 +333,20 @@ pub fn all() -> Vec<Fixture> {
         stopped("tyre_brake_under_limit", 1.0, 20.0, 4000.0),
         sideways(),
         circle(),
-        turned(
-            "tyre_handbrake_turn",
-            "handbrake",
-            TyreMeasure::Turned { to: 240 },
-            0.0,
-        ),
+        Fixture {
+            past: true,
+            ..turned(
+                "tyre_handbrake_turn",
+                "handbrake",
+                TyreMeasure::Turned { to: 240 },
+                (90.0, Tolerance::Deg(0.0)),
+            )
+        },
         turned(
             "tyre_four_wheel_lock",
             "brake",
             TyreMeasure::Straight { to: 480 },
-            2.0,
+            (0.0, Tolerance::Deg(2.0)),
         ),
         stopped("tyre_ice_lockup", 0.1, 10.0, 20000.0),
         engine(
