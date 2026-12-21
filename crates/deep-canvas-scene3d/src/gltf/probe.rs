@@ -13,7 +13,7 @@ use super::{
 
 pub const IMPORTER: &str = "deep-gltf@1.0.0";
 
-pub const PLANTED: [&str; 55] = [
+pub const PLANTED: [&str; 60] = [
     "admits_required_extension",
     "instancing_ignored",
     "instancing_outside_node",
@@ -67,6 +67,11 @@ pub const PLANTED: [&str; 55] = [
     "weights_second_writer",
     "visemes_ignore_influence",
     "except_mouth_ignored",
+    "pose_in_joint_order",
+    "pose_from_off_by_one",
+    "clip_after_pose",
+    "blend_toward_next_step",
+    "pose_normalizes_long_quat",
     "bone_boxes_ungrown",
     "drops_app_attributes",
 ];

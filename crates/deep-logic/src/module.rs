@@ -214,6 +214,13 @@ pub fn implementation(version: Semver) -> Module {
                         optional: true,
                     },
                 ),
+                (
+                    "input".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
             ]
             .into_iter()
             .collect(),

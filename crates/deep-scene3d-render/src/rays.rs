@@ -14,7 +14,7 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -23,6 +23,7 @@ pub const PLANTED: [&str; 8] = [
     "shadow_rays_to_centre",
     "ao_rays_unbounded",
     "seed_from_frames_drawn",
+    "ao_rays_without_offset",
 ];
 const SHADER: &str = include_str!("rays.wgsl");
 const CASTS: u32 = 1;
@@ -63,6 +64,7 @@ pub struct Planted {
     pub to_centre: bool,
     pub unbounded_ao: bool,
     pub seed_from_frames: bool,
+    pub ao_from_surface: bool,
 }
 
 impl Planted {
@@ -76,6 +78,7 @@ impl Planted {
             to_centre: name == PLANTED[5],
             unbounded_ao: name == PLANTED[6],
             seed_from_frames: name == PLANTED[7],
+            ao_from_surface: name == PLANTED[8],
         }
     }
 }
@@ -106,6 +109,7 @@ impl Receipt {
     }
 }
 
+deep_gpu::paired! { ray_light: "rays.wgsl", RayLight;
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 struct RayLight {
@@ -115,7 +119,9 @@ struct RayLight {
     up: [f32; 4],
     info: [u32; 4],
 }
+}
 
+deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniform {
@@ -128,7 +134,9 @@ struct Uniform {
     cut_info: [u32; 4],
     lights: [RayLight; SLOTS],
 }
+}
 
+deep_gpu::paired! { hit: "rays.wgsl", Hit;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Hit {
@@ -137,8 +145,11 @@ struct Hit {
     first_index: u32,
     first_vertex: u32,
     transmit: [f32; 4],
-    inv: [[f32; 4]; 3],
+    inv0: [f32; 4],
+    inv1: [f32; 4],
+    inv2: [f32; 4],
     info: [u32; 4],
+}
 }
 
 #[derive(Clone, Debug)]
@@ -437,8 +448,12 @@ fn discarded(row: Hit, s: Surface, world: vec3<f32>, toward: vec3<f32>) -> bool 
     )
 }
 
-fn shader(discarding: &[(usize, String)]) -> String {
-    format!("{SHADER}{}", dispatch(discarding))
+pub(crate) fn shader(discarding: &[(usize, String)], ao_from_surface: bool) -> String {
+    let source = format!("{SHADER}{}", dispatch(discarding));
+    if ao_from_surface {
+        return source.replacen("ambient_seen(origin, n, h)", "ambient_seen(p, n, h)", 1);
+    }
+    source
 }
 
 fn caster_mask(bit: u32) -> Option<u32> {
@@ -692,6 +707,7 @@ impl Renderer {
                 packing.insert(s.shape);
             }
             let m = &s.model;
+            let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));
             instances.push(Instance {
                 shape: s.shape,
                 transform: std::array::from_fn(|i| m[i / 4][i % 4] as f32),
@@ -702,7 +718,9 @@ impl Renderer {
                     first_index: 0,
                     first_vertex: 0,
                     transmit: transmit(s),
-                    inv: inv.map(|r| r.map(|x| x as f32)),
+                    inv0,
+                    inv1,
+                    inv2,
                     info: [
                         s.op.as_ref().map_or(0.0f32, |o| o.t as f32).to_bits(),
                         s.op.as_ref().map_or(0, |o| {
@@ -876,7 +894,9 @@ impl Renderer {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
-            source: wgpu::ShaderSource::Wgsl(shader(&discarding).into()),
+            source: wgpu::ShaderSource::Wgsl(
+                shader(&discarding, self.planted.rays.ao_from_surface).into(),
+            ),
         });
         let pipeline = pipeline(
             d,

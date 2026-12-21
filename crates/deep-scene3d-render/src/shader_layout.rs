@@ -96,7 +96,7 @@ macro_rules! alone {
 pub(crate) fn lane() -> &'static Lane {
     static LANE: OnceLock<Lane> = OnceLock::new();
     LANE.get_or_init(|| {
-        let scene = crate::shader(&Planted::default());
+        let scene = crate::shader(&Planted::default(), true);
         let mut modules = vec![
             Module::new(
                 &["mask_dump.wgsl"],
@@ -117,6 +117,7 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
+            Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
                 &["reflect_probes.wgsl", "probe_points.wgsl"],
                 concat!(

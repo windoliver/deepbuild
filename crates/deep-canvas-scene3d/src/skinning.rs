@@ -48,6 +48,7 @@ pub mod faces;
 pub mod masks;
 pub mod mirror;
 pub mod placed;
+pub mod pose;
 pub mod props;
 pub mod rig;
 pub mod root;
@@ -59,6 +60,8 @@ pub struct Around<'a, 'd> {
     pub items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
     pub memo: Option<&'a std::cell::RefCell<crate::contributed::Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
+    pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
 impl<'a, 'd> Around<'a, 'd> {
@@ -67,12 +70,14 @@ impl<'a, 'd> Around<'a, 'd> {
         items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
         host: crate::contributed::Fills<'a>,
     ) -> Self {
-        let (memo, clock_ms) = (host.memo, host.clock_ms);
+        let (memo, clock_ms, logic, bake) = (host.memo, host.clock_ms, host.logic, host.bake);
         Around {
             doc,
             items,
             memo,
             clock_ms,
+            logic,
+            bake,
         }
     }
 }
@@ -272,6 +277,22 @@ pub fn posed(
         }
         false => rig::Pass::All,
     };
+    let host = (
+        around.doc,
+        around.bake.or(around.logic),
+        around.logic.is_some(),
+    );
+    let posing = (item, params);
+    let applied = match crate::gltf::planted("clip_after_pose") {
+        true => {
+            let mut rested = skeleton.rest.clone();
+            let applied = pose::apply(host, posing, &skeleton, t, &mut rested)?;
+            locals = skeleton.played(rested, &base);
+            applied
+        }
+        false => pose::apply(host, posing, &skeleton, t, &mut locals)?,
+    };
+    notices.extend(applied.notices);
     bone_channels::apply(program, t, item, &skeleton, &mut locals);
     let roots: Vec<(placed::Placed, Play)> = listed
         .iter()

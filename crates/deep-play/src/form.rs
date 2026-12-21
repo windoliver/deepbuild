@@ -24,11 +24,11 @@ pub fn played(
     track: &[Value],
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Value, Box<Issue>> {
-    // #1042: a reading a public source gave is on the track for the logic items alone (Logic:
-    // readings). It is no control's entry, so the form's inline track, which motion compiles,
-    // holds none.
+    // #1042, #5969: a reading a public source gave and a profile record's entry are on the track
+    // for the logic items alone (Logic: readings, Logic: saves). Neither is a control's entry, so
+    // the form's inline track, which motion compiles, holds none.
     let controls: Vec<Value> = (track.iter())
-        .filter(|e| e.get("reading").is_none())
+        .filter(|e| e.get("reading").is_none() && e.get("profile").is_none())
         .cloned()
         .collect();
     let mut form = with_track(doc, &controls);

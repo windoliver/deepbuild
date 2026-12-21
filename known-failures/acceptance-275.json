@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/275/ac3-stamp-budget.test.ts › #275.9aed4c9c the paint stamp done in one step fails logic.budget on the web; split into rings it claims the same cells under the ceiling and passes › #275.9aed4c9c done in one step the stamp spends 1.2 to 3 times the showpiece class's web step ceiling under its fuel budget and fails logic.budget naming the step, host web and the ceiling; split into rings it claims the same grid with every step under both hosts' ceilings and passes",
+      "note": "",
+      "reason": "retired by #5364: it judges the gallery's stamp at its 60 Hz rate; since #5364 (ADR 0107) the metering record is the Mac18,1 reading, 0.197 ns a fuel unit in the app and 0.199 on the web, and the units are re-derived against it less 4%, so every 4 ms class's ceiling is the 10,000,000 cap at 30 and 60 Hz on both hosts and the 120 Hz ceilings are 7,614,213 in the app and 7,537,688 on the web, so the one-step stamp's 9,990,853 fuel is under the 60 Hz web ceiling and no step under the 10,000,000 fuel budget can be 1.2 times it, and the test fails on that, not on the stamp; the redrafts judge it at 120 Hz, where it is 1.33 times the web's 7,537,688; tests/acceptance/275-redraft-5364/ and tests/acceptance/275-redraft-5364b/, written blind from the issue and the design at efc5a2416d, are its tests, and each fails its planted twins at its asserted value. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (275-redraft-5364 in Spark runs r5364a/r5364b and 275-redraft-5364b in s5364a/s5364b, both on 2026-12-19, written blind at efc5a2416d); #5364's scope moves the published step ceilings and the suites that pin them (ADR 0107)",
+      "retired": true,
+      "redraft": "tests/acceptance/275-redraft-5364/"
+    }
+  ]
+}

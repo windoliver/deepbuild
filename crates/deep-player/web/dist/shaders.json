@@ -52,6 +52,7 @@
     "crates/deep-scene3d-render/src/output.wgsl",
     "crates/deep-scene3d-render/src/print.wgsl",
     "crates/deep-scene3d-render/src/pyramid.wgsl",
+    "crates/deep-scene3d-render/src/ray_shade.wgsl",
     "crates/deep-scene3d-render/src/rays.wgsl",
     "crates/deep-scene3d-render/src/reflect_probes.wgsl",
     "crates/deep-scene3d-render/src/resolve.wgsl",

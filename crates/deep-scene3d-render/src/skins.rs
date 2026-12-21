@@ -23,6 +23,7 @@ pub const PLANTED: [&str; 9] = [
     "lid_normals_unturned",
     "disc_posed_position",
 ];
+pub const UPLOADS_EVERY_ITEM: &str = "palette_uploads_every_item";
 
 deep_gpu::paired! { params: "skins.wgsl", Params;
 #[repr(C)]
@@ -40,6 +41,7 @@ pub struct Planted {
     pub skin_roots: bool,
     pub previous_pose: bool,
     pub drawn_16: bool,
+    pub uploads_every_item: bool,
     pub steps_per_pass: bool,
     pub invalid_written: bool,
     pub unscaled: bool,
@@ -292,7 +294,7 @@ impl Skins {
                 .collect();
             let state = skinner.steps.as_ref().map(|st| st.state(s));
             let next = (uploaded, active, state);
-            if skinner.held.as_ref() == Some(&next) {
+            if !self.planted.uploads_every_item && skinner.held.as_ref() == Some(&next) {
                 continue;
             }
             let (uploaded, active, state) = next;
