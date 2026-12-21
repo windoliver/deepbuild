@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AC, FIELD, FIELD_GRID, PLANTS, QUERY, RUNS } from './fixtures.ts';
-import { TIMEOUT, homeStep, logicBin, none, planted, playtest, prebuild, raceInput, racedOf, ruleFailures, runsOf, shown, stage, word, type Run } from './helpers.ts';
+import { TIMEOUT, eachRunItsOwn, homeStep, logicBin, none, planted, playtest, prebuild, raceInput, racedOf, ruleFailures, runsOf, shown, stage, word, type Run } from './helpers.ts';
 
 prebuild(() => { logicBin(); });
 
@@ -23,6 +23,7 @@ describe(`${AC[4]} a field of seven from a standing start finishes in the race.f
     expect([r.outcome, r.failures.map((f) => f.message)], `the playtest passes with its race.field band: ${shown(r)}`).toEqual(['passed', []]);
     const runs = runsOf(s, at, from, RUNS);
     expect(runs.length, `the replica played all ${RUNS} runs`).toBe(RUNS);
+    eachRunItsOwn(runs, 7, `${RUNS} seeded runs`);
     const h = homes(runs);
     none(h.flatMap((x) => x.steps.map((k, car) => (k < 0 ? `run ${x.run}: c${car} doesn't finish two laps` : ''))).filter(Boolean), 'every car finishes two laps in every run');
     const inside = h.filter((x) => spread(x.steps) >= FIELD.spread[0] && spread(x.steps) <= FIELD.spread[1]).length / RUNS;

@@ -161,6 +161,11 @@ export function runsOf(s: Stage, at: string, from: number, runs: number): Run[] 
     return run ? [{ i, seed, reply: run.reply }] : [];
   });
 }
+export function eachRunItsOwn(runs: Run[], n: number, what: string): void {
+  const paths = runs.map((r) => { const a = arraysOf(r.reply, n); return JSON.stringify([a.x, a.z]); });
+  const repeats = paths.flatMap((p, k) => (paths.indexOf(p) < k ? [`run ${runs[k]!.i} drives the same paths as run ${runs[paths.indexOf(p)]!.i}`] : []));
+  expect(repeats, `${what}: each run's own seed draws its own line_error, so no two runs drive the same paths`).toEqual([]);
+}
 export function arraysOf(reply: Obj, n: number): Record<ArrayName, number[][]> {
   const values = (reply['values'] ?? {}) as Record<string, unknown[] | undefined>;
   return Object.fromEntries(ARRAYS.map((a) => {
@@ -228,7 +233,7 @@ export const POLICY: Obj = { policy: { keys: {} } };
 export interface InputOf { runs: number; span: number; bots?: Obj[]; play?: Obj; field?: Obj }
 export function raceInput(at: string, o: InputOf): Obj {
   return {
-    piece: at, bots: o.bots ?? [POLICY], runs: o.runs, seed: SEED, span: o.span, goals: [readsEveryArray()],
+    piece: at, bots: o.bots ?? [POLICY], runs: o.runs, seed: SEED, piece_seed: 'run', span: o.span, goals: [readsEveryArray()],
     ...(o.play ? { play: o.play } : {}), ...(o.field ? { race: { field: o.field } } : {}),
   };
 }

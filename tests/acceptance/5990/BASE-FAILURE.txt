@@ -27,5 +27,10 @@ ac7-hosts-and-pack: 3 failed (two bakes and headless Chrome, the fuel ceiling, t
 At the base `deep-logic first_party` lists no racelib pack, no race.lib@1 and no race.line; no logic item takes a
 `race` field, the playtest runs no race.on_course or race.ram and reads no race.field, and the replica takes none of
 the six planted names. Every failure is that missing pack. Because it comes first, the base run never assembled the
-suite's programs or laid out its pieces; a separate scratch run assembled them with #416's assembler (three programs,
-no error).
+suite's programs or laid out its pieces. Two separate scratch runs did: #416's assembler took three of its programs, and
+`check` took its layout probe with eight cars, with two cars and the pad, and with none.
+
+Changed after this run, and not run again, since every test fails before it reaches them: the programs' memory map (the
+query and the cars' block swapped places, so a linked library's data can't land on the cars' block); `piece_seed: run`
+on every playtest, and criteria 3's and 4's check that no two of the 20 runs drive the same paths. The type check passes
+with them. A scratch run to assemble the programs again got no grant in 60 minutes: not run.

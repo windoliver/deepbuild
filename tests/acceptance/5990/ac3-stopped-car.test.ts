@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AC, GAP, LAP, PLANTS, QUERY, RUNS, STATES, STOPPED_AT, STOPPED_GRID, progressOnOval } from './fixtures.ts';
-import { TIMEOUT, fromStart, logicBin, namedCarAndStep, none, planted, playtest, prebuild, raceInput, racedOf, ruleFailures, runIndex, runsOf, shown, stage } from './helpers.ts';
+import { TIMEOUT, eachRunItsOwn, fromStart, logicBin, namedCarAndStep, none, planted, playtest, prebuild, raceInput, racedOf, ruleFailures, runIndex, runsOf, shown, stage } from './helpers.ts';
 
 prebuild(() => { logicBin(); });
 
@@ -18,6 +18,7 @@ describe(`${AC[3]} cars pass or wait behind a stopped car and never ram it`, () 
     expect([r.outcome, r.failures.map((f) => f.message)], `every run passes: ${shown(r)}`).toEqual(['passed', []]);
     const runs = runsOf(s, at, from, RUNS);
     expect(runs.length, `the replica played all ${RUNS} runs`).toBe(RUNS);
+    eachRunItsOwn(runs, STOPPED, `${RUNS} seeded runs`);
     const missed: string[] = [];
     for (const run of runs) {
       const c = racedOf(run.reply, 8);

@@ -63,7 +63,8 @@ All addresses in the caller's memory, little-endian. Returns the number of cars,
   `brake_max`, `line_error`, wheelbase, least wheel grip, `steer_max` (deg) as f64, then 8 zero bytes; then P points of
   16 bytes, x and z as f64, sampled every 0.5 m along the line.
 - `q`: the 64-byte query: `+0` i32 `player` (−1 none), `+4` u32 catch_up set (0 or 1), then f64 `look_ahead` `+8`,
-  `gap` `+16`, `pass` `+24`, `lead` `+32`, `ease` `+40`, `push` `+48`, and `+56` the run's seed as u64.
+  `gap` `+16`, `pass` `+24`, `lead` `+32`, `ease` `+40`, `push` `+48`, and `+56` the seed `init`
+  is given as u64, which is the run's own (every playtest here sets `piece_seed: run`).
 - `c`: 40 bytes a car, in the table's order: `pos` (x, y, z), `yaw` (deg), `speed`, as the logic reads them.
 - `o`: `race.out@1`, 704 bytes: `drive` f64 × 16 at `+0` (N), `steer` f64 × 16 at `+128` (deg), `brake` f64 × 16 at
   `+256` (N), `lane` f64 × 16 at `+384` (m), `along` f64 × 16 at `+512` (m) and `state` i32 × 16 at `+640` (0 racing,
@@ -91,6 +92,10 @@ copies each car's reads into `c`, writes `x`, `z`, `yaw` and `v` (the `.speed` r
 built table, its query and `o` at its write region, and fires each raced car's `drive`, `steer` and `brake` from `o`. A
 held car (criterion 3) is fired brake 4,000 N, drive 0 and steer 0; the player's car (criteria 5 and 6) is fired from
 the pad as #923's program does, and its reads are written to `ppos`, `pyaw`, `pspeed` for the vehicle form.
+
+The programs' memory is 32 pages: reads at 0, fires at 4,096, writes at 8,192, their own data last from 16,320 (the
+query, then in the logic-only piece the table and the cars' states), `assets_at` 262,144 and `s` at 1 MiB. A linked
+library's data follows the program's, so it has from there up to 262,144.
 
 ### The kind rules and the band (*mine* where marked)
 
@@ -149,8 +154,10 @@ library's arrays except where a criterion names `along`.
 
 ## Readings where the issue leaves a choice
 
-- Criterion 3's "20 seeded runs" differ only by a seeded draw, so its seven carry criterion 4's `line_error` 0.5 m and
-  grid.
+- "20 seeded runs" (criteria 3 and 4): the issue draws `line_error` from the run's seed, "so runs differ". The playtest's
+  default `piece_seed: own` gives `init` the document's one seed in every run, so every playtest here sets `piece_seed:
+  run`, and both tests hold that no two of the 20 runs drive the same paths: a library that ignores its seed fails them.
+  Criterion 3 states no draw, so its seven carry criterion 4's `line_error` 0.5 m and grid.
 - "Laps inside #923's band": the best of three laps from rest in 80 s. "Leaves the course in the first bend": the step
   `race.on_course` names lies between 50 m and the bend's end plus 8 m along the line.
 - "Follows at gap for five laps": never ahead over the slower car's five laps, closing within 2 × gap.
