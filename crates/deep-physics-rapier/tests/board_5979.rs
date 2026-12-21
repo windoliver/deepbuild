@@ -84,3 +84,98 @@ fn a_crouch_let_go_on_a_wide_ground_stands_up() {
     let out: Vec<Value> = PLACES.iter().map(crouched_at).collect();
     assert_eq!(out, vec![json!(false); PLACES.len()]);
 }
+
+const SLOWED: u32 = 4;
+
+fn slowed_by_the_cart(steps: u32, friend: Option<Value>, track: Value) -> Value {
+    let mut bodies = json!({
+        "ground": {"kind": "static", "shapes": [{"shape": "ground", "contact_material": "m"}],
+                   "pose": {"pos": [0, -0.5, 0]}},
+        "cart": {"kind": "dynamic", "shapes": [{"shape": "hull", "contact_material": "m"}],
+                 "pose": {"pos": [0, 0.5, 0]},
+                 "anchors": {"seat": [0, 0.4, 0], "left": [LEFT, 0.4, 0]}},
+        "hero": hero(LEFT + 0.5, 0.0, json!({"rate": "document", "board": {"exits": ["left"]}}))
+    });
+    let mut walkers = vec!["hero"];
+    if let Some(friend) = friend {
+        bodies["friend"] = friend;
+        walkers.push("friend");
+    }
+    let input = |kind: &str| json!({"kind": kind, "targets": walkers});
+    let world = json!({
+        "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
+        "gravity": [0, -9.81, 0], "mode": "dynamic",
+        "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 64, "particles": 0},
+        "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "contact_materials": {"m": {"friction": 0.5, "restitution": 0, "density": 1000}},
+        "shapes": {
+            "capsule": {"kind": "capsule", "radius": 0.3, "half_height": 0.6},
+            "hull": {"kind": "box", "half": [0.9, 0.5, 2]},
+            "ground": {"kind": "box", "half": [20, 0.5, 20]}
+        },
+        "bodies": bodies,
+        "inputs": {"board": input("board"), "leave": input("leave"), "move": input("move")}
+    });
+    let runs: Vec<u32> = (1..=steps / SLOWED).map(|k| k * SLOWED).collect();
+    let call = json!({"call": "bake", "world": world, "steps": runs.len(), "track": [],
+        "read": ["hero", "cart"],
+        "clock": {"runs": runs, "steps": steps, "scale": [], "track": track, "walkers": walkers,
+                  "frame_rate": [60, 1]}});
+    let reply = Run::new(None).unwrap().answer(&call).unwrap();
+    assert!(reply["document"]["bodies"]["hero"].is_array(), "{reply}");
+    reply
+}
+
+fn along(rows: &Value, axis: usize) -> Vec<f64> {
+    let rows = rows.as_array().unwrap().iter();
+    rows.map(|r| r["pos"][axis].as_f64().unwrap()).collect()
+}
+
+fn entry(step: u32, kind: &str, target: &str, data: Value) -> Value {
+    json!({"step": step, "kind": kind, "target": target, "data": data})
+}
+
+#[test]
+fn a_hero_on_document_time_boards_and_leaves_between_the_steps_of_a_slowed_world() {
+    let (board, leave) = (2 * SLOWED + 1, 6 * SLOWED + 1);
+    let track = json!([
+        entry(board, "board", "hero", json!({"body": "cart"})),
+        entry(leave, "leave", "hero", json!({})),
+    ]);
+    let reply = slowed_by_the_cart(12 * SLOWED, None, track);
+    let hero = along(&reply["document"]["bodies"]["hero"], 0);
+    let cart = along(&reply["bodies"]["cart"], 0);
+    let seated = &hero[board as usize + 1..=leave as usize];
+    assert!(
+        cart.iter().all(|x| x.abs() < 1.0e-3),
+        "a leave moves the cart: {cart:?}"
+    );
+    assert!(
+        seated.iter().all(|x| x.abs() < 1.0e-3),
+        "not in the seat from the step it boards: {seated:?}"
+    );
+    assert!((hero[leave as usize + 1] - LEFT).abs() < 1.0e-3);
+}
+
+#[test]
+fn a_seated_hero_stops_no_one_between_the_steps_of_a_slowed_world() {
+    let board = 2 * SLOWED as usize + 1;
+    let (apart, speed) = (1.0, 8.0);
+    let friend_walks = |boards: bool| {
+        let mut track = vec![entry(0, "move", "friend", json!({"velocity": [0, 0, speed]}))];
+        if boards {
+            let onto = json!({"body": "cart"});
+            track.push(entry(board as u32, "board", "hero", onto));
+        }
+        let friend = hero(LEFT + 0.5, -apart, json!({"rate": "document"}));
+        let reply = slowed_by_the_cart(60, Some(friend), json!(track));
+        along(&reply["document"]["bodies"]["friend"], 2)
+    };
+    let stopped = friend_walks(false);
+    assert!(stopped[60] < 0.0, "a hero on foot stops no one: {stopped:?}");
+    let passes = friend_walks(true);
+    let stalled: Vec<usize> = (board + 1..60)
+        .filter(|k| passes[k + 1] - passes[*k] < 0.9 * speed / 120.0)
+        .collect();
+    assert_eq!(stalled, Vec::<usize>::new(), "{passes:?}");
+}

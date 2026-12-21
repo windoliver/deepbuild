@@ -105,6 +105,7 @@ impl Walker {
         self.state.vertical = 0.0;
         self.set = None;
         self.placed = true;
+        self.swept = None;
     }
 }
 
@@ -325,7 +326,8 @@ impl Rapier {
         let filter = QueryFilter::default()
             .exclude_rigid_body(wk.body)
             .exclude_collider(wk.collider)
-            .exclude_sensors();
+            .exclude_sensors()
+            .predicate(&|_, c| c.is_enabled());
         match &self.stage {
             Some(s) => s.broad_phase.as_query_pipeline(
                 self.world.narrow_phase.query_dispatcher(),
@@ -758,6 +760,7 @@ impl Rapier {
             let to = *rb.next_position();
             rb.set_position(to, true);
         }
+        self.seat();
     }
 
     fn walk_one(&mut self, i: usize, dt: f32, mut carrier: Option<(Pose, Vector)>) -> Vec<Raw> {
