@@ -30,6 +30,7 @@
 // - A requirement may declare the surface its check enters through (#874), carried to the gate runner's base run for
 //   a stand-in on a base with nothing to start; the stand-in's hash is recorded in its `stand_in`, which the hash
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
+import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
@@ -37,7 +38,7 @@ import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { RecordError, ulid, type Connection, type EventInput, type RecordStore } from '@deepbuild/record';
-import { solveLine } from '@deepbuild/gate';
+import { gitEnv, solveLine } from '@deepbuild/gate';
 import { docCheckIn } from './doc-checks.js';
 import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runner.js';
 import { approvedSpec } from './approved-spec.js';
@@ -152,7 +153,7 @@ interface Definition { task_ref: string; requirements: Requirement[]; deliverabl
 /** The requirements your one answer can leave out: those whose surface has no fixed form. */
 interface Pending { session: string; agent: string; cwd: string; definition: Definition; handed: string; held: string[]; at: number }
 /** What a task's lock needs: the prompt that opened it and the item it came from. */
-interface Opening { session: string; agent: string; cwd: string; task_ref: string; text: string; at: number; item?: WorkItem }
+interface Opening { session: string; agent: string; cwd: string; task_ref: string; text: string; at: number; item?: WorkItem; onto?: string }
 /** A claim made on a task before its definition locked (#322): judged against the definition once the lock lands. */
 interface Early { claim: string; session: string; agent: string; cwd: string }
 
@@ -169,6 +170,8 @@ function scoreIn(v: unknown, id: string): Score {
   if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);
   return { unit: v.unit, better: v.better, honest_bound: bound };
 }
+const blobOf = (cwd: string, name: string): Promise<Uint8Array | undefined> =>
+  new Promise((done) => execFile('git', ['-C', cwd, 'cat-file', 'blob', name], { env: gitEnv(), encoding: 'buffer', maxBuffer: 64 << 20 }, (error, out) => done(error ? undefined : new Uint8Array(out))));
 /** Where each definition's drafted checks are kept, behind the `.deepbuild/` guard. */
 const DRAFTED = '.deepbuild/';
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
@@ -306,7 +309,7 @@ export class AskTasks {
     while (this.locking.size) await Promise.all(this.locking.values());
   }
   /** The task a prompt opened: task.created under the thread, then its handed definition locked, off the hook's path. */
-  async opened(t: { session: string; agent: string; cwd: string; thread: string; task_ref: string; text: string; prompt: string; at: number; item?: WorkItem }): Promise<void> {
+  async opened(t: { session: string; agent: string; cwd: string; thread: string; task_ref: string; text: string; prompt: string; at: number; item?: WorkItem; onto?: string }): Promise<void> {
     // A work item's task is opened once, whichever prompt names it again.
     if (t.item && (await this.o.raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [t.task_ref])).length) return;
     const connection = this.o.connection(t.session, t.agent);
@@ -432,9 +435,9 @@ export class AskTasks {
     for (const r of handed.requirements) {
       const check = typeof r.check === 'string' && r.check ? r.check : null;
       const references: { path: string; sha256: string }[] = [];
-      for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path) });
+      for (const path of Array.isArray(r.references) ? r.references.filter((p): p is string => typeof p === 'string' && p !== '') : []) references.push({ path, sha256: await this.approve(t.session, t.cwd, path, t.onto) });
       const targets = Array.isArray(r.targets) ? r.targets.filter((p): p is string => typeof p === 'string' && p !== '') : [];
-      const bytes = check && !reused.has(check) ? await this.held(t.session, t.cwd, check) : undefined;
+      const bytes = check && !reused.has(check) ? await this.held(t.session, t.cwd, check, t.onto) : undefined;
       const document = check ? reused.get(check) ?? (bytes !== undefined && docCheckIn(bytes) !== undefined) : false;
       requirements.push({
         id: String(r.id), text: String(r.text), source_line: String(r.source_line), refuted_by: String(r.refuted_by), check,
@@ -611,11 +614,11 @@ export class AskTasks {
     return sha256Hex(canonicalize({ ...d, requirements } as unknown as JsonValue));
   }
   /** A check file's bytes in the session's folder, kept by digest; a check the folder doesn't hold as a file refuses the lock. */
-  private async approve(session: string, cwd: string, check: string): Promise<string> {
-    return this.o.keep(await this.held(session, cwd, check), check);
+  private async approve(session: string, cwd: string, check: string, onto?: string): Promise<string> {
+    return this.o.keep(await this.held(session, cwd, check, onto), check);
   }
-  private async held(session: string, cwd: string, check: string): Promise<Uint8Array> {
-    const bytes = await this.bytesOf(session, cwd, check);
+  private async held(session: string, cwd: string, check: string, onto?: string): Promise<Uint8Array> {
+    const bytes = (onto ? await blobOf(cwd, `${onto}:${posix.normalize(check)}`) : undefined) ?? await this.bytesOf(session, cwd, check);
     if (!bytes) throw Error(`its check ${check} is not a file under the session's folder (a path or link out of it, a folder, nothing there, or the folder itself gone)`);
     return bytes;
   }
@@ -739,7 +742,7 @@ export class AskTasks {
     const task_ref = `task:${letters(r.item.source_id)}`;
     const thread = `land:${r.item.source_id}`;
     if (!(await this.o.raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [task_ref])).length) {
-      await this.opened({ session: r.session, agent: 'claude-code', cwd: r.cwd, thread, task_ref, text: `Land ${r.item.source_id}`, prompt: `land:${letters(r.item.source_id)}`, at: r.at, item: r.item });
+      await this.opened({ session: r.session, agent: 'claude-code', cwd: r.cwd, thread, task_ref, text: `Land ${r.item.source_id}`, prompt: `land:${letters(r.item.source_id)}`, at: r.at, item: r.item, onto: 'HEAD^1' });
       await this.locking.get(r.session);
     }
     const [locked] = (await this.o.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as unknown[];
