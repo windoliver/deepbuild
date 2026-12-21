@@ -596,7 +596,7 @@ impl Vehicles {
         };
         // A brake above 0 keeps every wheel from driving, and holds each touching braking wheel
         // first, so the controller works from the velocities it leaves.
-        let shares = grip::shares(c, brake_share, plant);
+        let shares = grip::shares(c, brake_share, plant, world);
         let most: Vec<f32> = (c.spec.wheels.values().zip(&shares))
             .map(|(w, s)| match w.tyre {
                 Some(_) if plant != Plant::BrakeUnlimited => 0.0,

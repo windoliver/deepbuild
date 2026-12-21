@@ -43,22 +43,27 @@ fn handbraking(w: &doc::Wheel, plant: Plant) -> bool {
     w.handbrake || (plant == Plant::HandbrakeEveryBrake && w.brakes)
 }
 
-pub(super) fn shares(c: &Car, brake_share: f32, plant: Plant) -> Vec<f32> {
-    let wheels = c.spec.wheels.values().zip(&c.touch);
-    let held = wheels.filter(|(w, t)| handbraking(w, plant) && t.is_some());
-    let each = c.handbrake / held.count().max(1) as f32;
-    c.spec
-        .wheels
-        .values()
-        .map(|w| {
-            let brake = if w.brakes { brake_share } else { 0.0 };
-            if handbraking(w, plant) && c.handbrake > 0.0 {
-                brake + each
-            } else {
-                brake
-            }
-        })
-        .collect()
+pub(super) fn shares(c: &Car, brake_share: f32, plant: Plant, world: &PhysicsWorld) -> Vec<f32> {
+    let unlimited = plant == Plant::BrakeUnlimited;
+    let touching: Vec<bool> = if c.handbrake > 0.0 || unlimited {
+        rays(world, c).iter().map(Option::is_some).collect()
+    } else {
+        vec![false; c.spec.wheels.len()]
+    };
+    let split = |force: f32, held: &dyn Fn(&doc::Wheel) -> bool| -> Vec<f32> {
+        let holds = (c.spec.wheels.values().zip(&touching)).map(|(w, t)| *t && held(w));
+        let holds: Vec<bool> = holds.collect();
+        let each = force / holds.iter().filter(|h| **h).count().max(1) as f32;
+        holds.iter().map(|h| if *h { each } else { 0.0 }).collect()
+    };
+    let brake = match unlimited {
+        true => split(c.brake, &|w| w.brakes),
+        false => (c.spec.wheels.values())
+            .map(|w| if w.brakes { brake_share } else { 0.0 })
+            .collect(),
+    };
+    let hand = split(c.handbrake, &|w| handbraking(w, plant));
+    brake.iter().zip(hand).map(|(b, h)| b + h).collect()
 }
 
 type Ground<'a> = (&'a crate::pairs::Rows, Option<doc::Rule>, Plant);
@@ -97,7 +102,7 @@ pub(super) fn tyres(
         .iter()
         .filter(|w| w.raycast_info().is_in_contact);
     let share = rb.mass() / touching.count().max(1) as f32;
-    let mut asked: Vec<Option<(Spun, f64, Vector, Vector, Vector)>> = Vec::new();
+    let mut asked: Vec<Option<(Spun, f64)>> = Vec::new();
     for (i, (w, spec)) in c
         .ctl
         .wheels()
@@ -145,13 +150,13 @@ pub(super) fn tyres(
             brake,
             patch,
         };
-        asked.push(Some((spun, drive, p, forward, axle)));
+        asked.push(Some((spun, drive)));
     }
     let mut spins: Vec<Option<f64>> = asked
         .iter()
         .map(|a| {
             a.as_ref()
-                .map(|(s, drive, ..)| tyre::turn(&[s], 0.0, s.spin, *drive, f64::from(dt)))
+                .map(|(s, drive)| tyre::turn(&[s], 0.0, s.spin, *drive, f64::from(dt)))
         })
         .collect();
     if let (Some(e), Some(g)) = (c.spec.engine.as_ref(), c.spec.gearbox.as_ref()) {
@@ -184,7 +189,7 @@ pub(super) fn tyres(
     }
     let mut out = Vec::with_capacity(asked.len());
     for (i, (a, x)) in asked.into_iter().zip(spins).enumerate() {
-        let (Some((spun, ..)), Some(x)) = (a, x) else {
+        let (Some((spun, _)), Some(x)) = (a, x) else {
             out.push(None);
             continue;
         };
