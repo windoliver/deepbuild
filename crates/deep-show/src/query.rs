@@ -329,7 +329,7 @@ impl Hub<'_> {
             }
             What::Rows => self.rows_reply(q, revision, &hidden),
             What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
-            What::Input => self.input_read(q, rev, &revision.drawn, &reader),
+            What::Input => self.input_read(q, rev, &revision.drawn, &reader, &hidden),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {

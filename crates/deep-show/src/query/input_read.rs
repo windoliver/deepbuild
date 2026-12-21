@@ -1,6 +1,8 @@
 use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::show::Writer;
 use deep_canvas_input::track::Track;
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
@@ -169,6 +171,7 @@ impl Hub<'_> {
         rev: u64,
         form: &Value,
         reader: &Writer,
+        hidden: &BTreeMap<String, String>,
     ) -> Value {
         let Some(asked) = q.input.clone() else {
             return json!({"code": "bad_input", "what": "input: of and entry {step, seq}"});
@@ -205,17 +208,35 @@ impl Hub<'_> {
         for world in worlds_on(form, &control) {
             let with = self.baked_series(&q.doc, &world, track.clone());
             let wo = self.baked_series(&q.doc, &world, without.clone());
+            if let Some(r) = [&with, &wo].into_iter().find(|r| r["ok"] == false) {
+                return json!({"rev": rev, "code": r.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": r["issues"]});
+            }
             let at = stamped(
                 entry["t"].as_i64().unwrap_or(0),
                 world_step(&form["worlds"][&world]),
             );
             let from = format!("control:{control}");
-            let ours = |v: &&Value| v["from"] == from.as_str() && v["step"].as_u64() == Some(at);
-            let derived: Vec<&Value> = with["inputs"]
-                .as_array()
+            let ours = |r: &Value| -> Vec<Value> {
+                let rows = r["inputs"].as_array().into_iter().flatten();
+                let rows =
+                    rows.filter(|v| v["from"] == from.as_str() && v["step"].as_u64() == Some(at));
+                rows.map(|v| {
+                    let mut v = v.clone();
+                    v.as_object_mut().map(|o| o.remove("written"));
+                    v
+                })
+                .collect()
+            };
+            let mut kept_without = ours(&wo);
+            let derived: Vec<Value> = ours(&with)
                 .into_iter()
-                .flatten()
-                .filter(ours)
+                .filter(|v| match kept_without.iter().position(|w| w == v) {
+                    Some(n) => {
+                        kept_without.remove(n);
+                        false
+                    }
+                    None => true,
+                })
                 .collect();
             for d in derived {
                 let target = d["target"].as_str().unwrap_or_default();
@@ -241,23 +262,20 @@ impl Hub<'_> {
                 };
                 inputs.push(json!({"input": d["input"], "target": target, "step": step, "applied": applied, "why": why}));
             }
-            body_changes(
-                &world,
-                &with,
-                &wo,
-                [asked.step, asked.step + 1],
-                &mut changed,
-            );
+            body_changes(&world, &with, &wo, [at, at + 1], &mut changed);
         }
         let readers: Vec<(String, Value)> = logic_items(form)
             .into_iter()
-            .filter(|(_, i)| reads_control(i, &control))
+            .filter(|(id, i)| reads_control(i, &control) && !hidden.contains_key(id))
             .collect();
         for (id, item) in &readers {
             let k = stamped(entry["t"].as_i64().unwrap_or(0), logic_step(item)) as i64;
             let ids = [id.clone()];
             let with = self.logic_read(form, &ids, &[k, k + 1], &track);
             let wo = self.logic_read(form, &ids, &[k, k + 1], &without);
+            if let Some(r) = [&with, &wo].into_iter().find(|r| r.get("code").is_some()) {
+                return json!({"rev": rev, "code": r["code"], "item": id, "issues": r["issues"]});
+            }
             let rows = |r: &Value| {
                 r["logic"][id]["steps"]
                     .as_array()
