@@ -42,7 +42,7 @@ export function normalSteps(bad: Bad, vertices: readonly [number, number]): Json
   return { ...near(vertices), ...BAD[bad], lean: vec3(LEAN), leant: step('add@1', { a: 'n', b: 'lean' }), out: step('select@1', { f: 'leant', t: 'bad', cond: 'chosen' }) };
 }
 export function operatorItem(bad: Bad, params: JsonObject): JsonObject {
-  return { kind: 'gpu.material@1', params: { kind: 'material', origin: ORIGIN[bad], about: `Writes a ${bad} vector at two vertices and a leant normal at the rest.`, cost: { ns_per_px: 10 }, inputs: {}, ...params } };
+  return { kind: 'gpu.material@1', params: { origin: ORIGIN[bad], about: `Writes a ${bad} vector at two vertices and a leant normal at the rest.`, cost: { ns_per_px: 10 }, inputs: {}, ...params } };
 }
 export function invalidNormalOperator(arm: Arm): JsonObject {
   return operatorItem(arm.bad, {

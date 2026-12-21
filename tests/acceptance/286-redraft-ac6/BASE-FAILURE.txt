@@ -1,35 +1,51 @@
-#286 blind redraft of AC6 (#286.5706b22b) at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951, on macOS (Apple silicon, Metal), Dec 20 2026.
+#286 blind redraft of AC6 (#286.5706b22b) at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951, on macOS (Apple silicon, Metal).
 
-This suite's own wait for a test grant ended with none (19:18 to 20:18 PST). The coordinating session then ran the first draft of this folder (commit ee01d391c0) and its base probe at the base, at 21:08 PST. What follows is that one run, from its logs. It found two faults in this folder, corrected since. THE CORRECTED FILES HAVE NOT RUN: see the end.
+The run recorded here: this folder as committed at ffd2ca18dd and its base probe, Dec 21 2026, 01:07 to 01:08 PST, under a test grant, started by the coordinating session. It found one fault in a fixture, corrected after it: THE CORRECTED FILES HAVE NOT RUN (see the end).
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/target node scripts/throttle.mjs test --wait 60 -- <the probe, then npx vitest run --root tests/acceptance/286-redraft-ac6 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism>
 
-The suite, first draft: 3 of 3 tests fail (vitest, 6.60 s).
+The suite: 3 of 3 tests fail (vitest, 9.23 s).
 
  RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-ad29e9abde29d1180/tests/acceptance/286-redraft-ac6
 
- x Test 1, the drawn normals and the notices (1395 ms): fails for the expected reason. The base draws the document and runs no bind-space vertex step, so each vertex is drawn where its file has it, with its own normal: 304 rows, which is 2 arms x 4 frames x (20 positions + the 18 leant normals). The two vertices each operator writes badly are not among the normals listed.
+1. "a vertex_normal of zero and one of NaN each keep that vertex's own normal ..." (1753 ms)
+   Fails for the reason its criterion names: YES. The base runs no bind-space vertex step, so it draws every vertex where the file has it, with its own normal. 304 rows: 2 arms x 4 frames x (20 positions + 18 normals). The normals not listed are the ones each operator writes badly, vertices 6 and 13 of zero_arm and 9 and 14 of nan_arm, which keep their own at the base too. The test stops there, so its notices were not compared.
      AssertionError: the arms drawn:
        zero_arm vertex 0: the drawn position at frame 0 is [-0.6000000014901161,0,-0.10000000149011612], not [-0.54,0,-0.1]
-       ...
        zero_arm vertex 0: the drawn normal at frame 0 is [-0.7071067811865475,0,-0.7071067811865475], not [-0.5,0.707107,-0.5]
-       ...
-       nan_arm vertex 19: the drawn normal at frame 3 is [-0.7071067560201738,-0.6532814978059892,0.2705980787348457], not [-0.5,-0.191342,0.844623]: expected [ ...(304) ] to deeply equal []
-     The first draft of this file expected a refusal of `vertex_space` here. That was wrong: view3d drew the document.
- x Test 2, checks and physics (2929 ms): fails for a FIXTURE FAULT of this folder, not for the expected reason. The evaluated vertices and the geometry audit passed; the bake with no operator did not answer.
-     AssertionError: the world of soft volumes built from the arms bakes: {"ok":false,"code":"no_revision","core":"core@0.0.0","set_digest":"0f7bed53ff19684704629f696c991c5ed38c144f63ddeacdb94bad2ed054d690"}: expected false to be true
- x Test 3, the planted twin (31 ms): fails for the expected reason. The base doesn't know the name.
-     AssertionError: deep-gpu run --planted normal_invalid_written exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; stderr: : expected 2 to be +0
+       ... (304)
 
-The base probe, first draft:
- - The bending arms with no operator: 4 frames, the evaluated and the drawn vertices equal the f64 reference (no row differs), and 304 rows differ from the reference of the moved arms.
- - The geometry audit with no operator, with the operators in a form the base knows, and with this suite's operators: no failure each time.
- - Physics, with no operator and with this suite's operators: {"ok":false,"code":"no_revision"}.
- - The admission: NOT SHOWN. view3d drew the operator that writes the NaN with origin shipped, and drew the same graph with origin composed as well, so a drawn frame says nothing about the operator check.
+2. "the evaluated vertices, the geometry audit and physics read the arms as if they had no vertex steps" (4154 ms)
+   Fails for the reason its criterion names: NOT CLEANLY. The evaluated vertices, the audit, and the two bakes without operators passed. deep_show then refused the document with this suite's operators, with 10 issues (the test's message is cut after the fifth; the probe, on the same document, lists them all): 8 are #286's, the field and the bind inputs the base lacks, and 2 are a FIXTURE FAULT of this folder, which would refuse the document on a right program too.
+     AssertionError: the document of soft volumes built from the arms under their operators is presented: expected '{"outcome":"refused", ...' to be ''
+     #286's, for writes_nan and for writes_zero:
+       operator_type at items/<op>/params/inputs/n: an input's from is not one of the closed list
+       operator_type at items/<op>/params/inputs/p: an input's from is not one of the closed list
+       operator_type at items/<op>/params/vertex_space: not a field of an operator
+       unknown_field at items/<op>/params/vertex_space: gpu.material@1.0 does not define `vertex_space`
+     the fixture's, for writes_nan and for writes_zero:
+       unknown_field at items/<op>/params/kind: gpu.material@1.0 does not define `kind`
 
-The two faults (README.md, Corrections):
- 1. The physics document was never presented. physics_bake reads the session a deep_show call makes, and this suite made no such call.
- 2. The probe asked view3d for an admission view3d doesn't judge.
+3. "the planted program that writes the zero normal fails, naming the item and the vertex" (16 ms)
+   Fails for the reason its criterion names: YES, as far as a base can. The base has no such planted program and refuses the name. That the twin's wrong normal is caught is not shown here; it needs the program that plants it.
+     AssertionError: deep-gpu run --planted normal_invalid_written exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
 
-NOT RUN, since the corrections:
- - Test 2 with the document presented first. Expected at the base: the evaluated vertices, the audit and both bakes without operators pass, then deep_show refuses the document with this suite's operators, naming `vertex_space`, and the test stops at "is presented".
- - Tests 1 and 3 with the operators' declared cost at 10 ns a pixel in place of 50. Expected: as above.
- - check_operator on the operators in a form the base knows. Expected: writes_nan with origin shipped is accepted; the same graph with origin composed is refused as operator.value at step `lane`, its bitcast; writes_zero, composed, is accepted. Until that run, that the base admits this suite's NaN operator is read from its code only (check/inner.rs returns the values stage's issues only when values.rs's first_party is false).
+The probe:
+- The dispute's point, SHOWN: the base's operator check admits the operator that writes the NaN. check_operator, on the operators in a form the base knows (position@1 and normal@1 for the bind inputs, emission for vertex_normal):
+    writes_nan, origin shipped: accepted, no issue; naga, the pipeline and the GPU reached.
+    writes_nan, the same graph, origin composed: refused, operator.value at step lane (bitcast@1), unknown_range: "can produce a NaN or an infinity (unknown_range) with x in [0, 2143289344]".
+    writes_zero, origin composed: accepted, no issue; naga, the pipeline and the GPU reached.
+- check_operator on the operators as this suite writes them: each refused, operator_type, at vertex_space, inputs/p and inputs/n, and at nothing else.
+- The physics document, deep_show then physics_bake:
+    no operator: presented, no issue; 120 steps, 121 hashes, 2d8b7ad66ba94d88 to df24979e17a2b8f0, the same on a second run.
+    no operator, the file that holds the moved vertices: presented, no issue; 121 hashes, 9742d482a2ed7b94 to 01da3a59f80976ef.
+    the operators in a form the base knows: refused, for params/kind alone (the fixture's fault).
+    the same, writes_nan with origin composed: refused, for params/kind and for operator.value at items/writes_nan/params/steps/lane.
+- The bending arms with no operator: 4 frames, no evaluated vertex differs from the f64 reference. The geometry audit with no operator: no failure.
+
+The correction, made after this run (README.md, Corrections): an operator item names its kind on the item, so `kind` is out of its params. Of the params left, the base's field list for gpu.material@1 (crates/deep-canvas-effects/src/module.rs, OPERATOR_FIELDS) holds all but vertex_space, #286's own.
+
+NOT RUN, since that correction:
+- The suite. Expected at the base: tests 1 and 3 as above; test 2 stops at the same assertion, with #286's 8 issues and no other.
+- The physics document with the operators in a form the base knows. Expected: presented, with the hashes it bakes to without operators.
+
+An earlier run, of the first draft (ee01d391c0) on Dec 20 at 21:08 PST, had test 2 stop at a bake without operators, since the suite never presented its document. That was corrected at ffd2ca18dd and the run above shows it baking.
