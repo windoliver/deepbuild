@@ -560,7 +560,7 @@ impl Hub<'_> {
                     )]
                 })?
         } else {
-            crate::packs::without_planted_frame_lengths(document.clone())
+            crate::packs::with_planted_frame_lengths(document.clone())
         };
         if let Some(asset) = doc
             .pointer("/look/asset")

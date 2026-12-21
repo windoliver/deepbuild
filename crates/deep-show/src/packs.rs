@@ -324,38 +324,25 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
 }
 
 const KEEPS_FRAME_LITERALS: &str = "drawn_keeps_frame_literal";
-const DROPS_FRAME_LENGTHS: &str = "frame_length_draws_default";
+const LENGTHS_AT_DEFAULT_FRAME: &str = "frame_length_draws_default";
 static KEEPS_PLANTED: AtomicBool = AtomicBool::new(false);
-static DROPS_PLANTED: AtomicBool = AtomicBool::new(false);
+static DEFAULT_FRAME_PLANTED: AtomicBool = AtomicBool::new(false);
 
 fn plant_frame_lengths(module: Option<&str>) {
     match module {
         Some(KEEPS_FRAME_LITERALS) => KEEPS_PLANTED.store(true, Ordering::Relaxed),
-        Some(DROPS_FRAME_LENGTHS) => DROPS_PLANTED.store(true, Ordering::Relaxed),
+        Some(LENGTHS_AT_DEFAULT_FRAME) => DEFAULT_FRAME_PLANTED.store(true, Ordering::Relaxed),
         _ => {}
     }
 }
 
-pub(crate) fn without_planted_frame_lengths(mut doc: Value) -> Value {
-    fn relative(v: &Value) -> bool {
-        match v {
-            Value::String(s) => s.trim_end().ends_with("fw") || s.trim_end().ends_with("fh"),
-            Value::Array(list) => list.iter().any(relative),
-            _ => false,
-        }
-    }
-    fn strip(v: &mut Value) {
-        if let Value::Object(map) = v {
-            map.retain(|_, m| !relative(m));
-            map.values_mut().for_each(strip);
-        }
-    }
-    if DROPS_PLANTED.load(Ordering::Relaxed) {
+pub(crate) fn with_planted_frame_lengths(mut doc: Value) -> Value {
+    if DEFAULT_FRAME_PLANTED.load(Ordering::Relaxed) {
         let items = doc.get_mut("items").and_then(Value::as_object_mut);
         for item in items.into_iter().flat_map(|m| m.values_mut()) {
             for field in ["params", "at"] {
                 if let Some(v) = item.get_mut(field) {
-                    strip(v);
+                    deep_canvas::grammar::lower_frame_literals(v, (1920, 1080));
                 }
             }
         }
@@ -623,7 +610,7 @@ pub const PLANTED: [&str; 8] = [
     programs::BINDS_NO_READS,
     "budget_skips_derived_logic",
     KEEPS_FRAME_LITERALS,
-    DROPS_FRAME_LENGTHS,
+    LENGTHS_AT_DEFAULT_FRAME,
 ];
 
 pub(crate) fn lent(
