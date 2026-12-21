@@ -24,6 +24,22 @@
    "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
    "retired": true,
    "redraft": "tests/acceptance/436/motion-redraft-2/ac14-debris.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac7-decisions.test.ts › AC7 #436.ca9d9474 › AC7 #436.ca9d9474 the signed-in importers' profiles hold their import checks for a decision, an FBX output writes no file until one, and each check waits as its own question in the chest's definition of done",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft (2 of 2) and chest-ac7-redraft-2 (2 of 2) export a document the canvas takes and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-ac7-redraft-2/ac7-decisions.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac7-decisions.test.ts › AC7 #436.ca9d9474 › AC7 #436.ca9d9474 the blender profile's import check runs only through a private runner outside the public repo, and is BLOCKED with one unblock ask when the runner or its tool is missing",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft (2 of 2) and chest-ac7-redraft-2 (2 of 2) export a document the canvas takes and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-ac7-redraft-2/ac7-decisions.test.ts"
   }
  ]
 }
