@@ -140,6 +140,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
             Ok(StartPlanted::Run(Planted::PatchFixEnvelopeWithoutReason))
         }
         "key_hashes_raw_bytes" => Ok(StartPlanted::Run(Planted::KeyHashesRawBytes)),
+        t if crate::query::input_read::twin(t).is_some() => Ok(StartPlanted::Run(Planted::InputRead(
+            crate::query::input_read::twin(t).ok_or(())?,
+        ))),
         _ => seams::NetFault::named(twin)
             .map(StartPlanted::Network)
             .ok_or(()),

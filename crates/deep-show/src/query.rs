@@ -17,6 +17,8 @@ use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_motion::program::{Program, Traced};
 use serde_json::{json, Map, Value};
 
+pub(crate) mod input_read;
+
 use crate::hub::{Hub, Planted, Via};
 
 /// The rows an answer keeps when the call names no cap.
@@ -82,6 +84,7 @@ pub enum What {
     Cost,
     Operators,
     FrameCost,
+    Input,
 }
 
 impl What {
@@ -90,6 +93,7 @@ impl What {
             "cost" => Some(What::Cost),
             "operators" => Some(What::Operators),
             "frame_cost" => Some(What::FrameCost),
+            "input" => Some(What::Input),
             _ => None,
         }
     }
@@ -178,6 +182,7 @@ pub struct Query {
     /// #1801: the column `cost` ranks by.
     pub by: Option<String>,
     pub frame: Option<Value>,
+    pub input: Option<input_read::Asked>,
 }
 
 /// One revision as a query reads it: the document as written, the form that draws, and the
@@ -324,6 +329,7 @@ impl Hub<'_> {
             }
             What::Rows => self.rows_reply(q, revision, &hidden),
             What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
+            What::Input => self.input_read(q, rev, &revision.drawn, &reader),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {
