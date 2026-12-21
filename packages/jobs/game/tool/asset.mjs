@@ -183,7 +183,7 @@ function assemble(params, inputs, plant) {
   const translation = [0, grounded ? -lowest(points, 1) : 0, 0];
   const root = fromTrs(translation, rotation);
   const name = String(lod0.json.nodes[items[0].node].name ?? 'asset');
-  const out = { json: { asset: { version: '2.0', generator: 'asset-game@1.1.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: `${name}_LOD0`, rotation, translation, children: [] }] }, bin: Buffer.alloc(0) };
+  const out = { json: { asset: { version: '2.0', generator: 'asset-game@1.0.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: `${name}_LOD0`, rotation, translation, children: [] }] }, bin: Buffer.alloc(0) };
   const at0 = appended(out, lod0);
   const roots0 = lod0.json.scenes?.[lod0.json.scene ?? 0]?.nodes ?? [];
   out.json.nodes[0].children = roots0.map((i) => i + at0.nodes);

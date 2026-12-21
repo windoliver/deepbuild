@@ -312,7 +312,7 @@ export async function fracture(params, source) {
   return {
     pieces: names.map((name, i) => ({ name, cell: pieces[i].cell, hull: hullPoints(hulls[i]) })),
     bonds: bonds.map(([a, b]) => ({ a: names[a], b: names[b] })),
-    glb: glbOf(nodes, 'deep-fracture@1.1.0'),
+    glb: glbOf(nodes, 'deep-fracture@1.0.0'),
   };
 }
 
