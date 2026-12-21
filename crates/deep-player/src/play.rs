@@ -7,23 +7,23 @@
 //! that has one.
 
 use std::collections::BTreeMap;
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use std::rc::Rc;
 
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{Options, Scheduler, Session};
 use deep_canvas_motion::program::Program;
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use deep_canvas_physics::caps::RAPIER3D;
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use deep_canvas_physics::check::check;
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use deep_canvas_physics::occurrence::step_flicks;
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use deep_logic::saves::{self, Held};
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use deep_logic::world::{track_of, Entry, Record, World};
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 
@@ -46,12 +46,12 @@ struct Run1 {
 }
 
 /// Each world's or logic item's run, by ID.
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 type Runs = BTreeMap<String, Run1>;
 
 /// The logic items' runs, each one's program as this player rewrote it, the saves their steps ask
 /// for in step order, and the step a save opened them at (0 from the start).
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 struct Logic {
     runs: Runs,
     rewritten: BTreeMap<String, String>,
@@ -96,25 +96,25 @@ pub struct Played {
     pub sealed: &'static Sealed,
     /// The saves the piece's steps ask for on its track (Logic: saves), in step order, and the
     /// step through which the page's store has taken them.
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     saves: Vec<Held>,
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     taken: i64,
     /// Each step at which the recorded play asks for a save, with every logic item's full-state
     /// hash there: the states a save can open at.
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     reached: Vec<(i64, Map<String, Value>)>,
     /// #189: the carry records the piece's steps write on its track (Logic: carry records), in
     /// step order, and the step through which the page's store has taken them.
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     records: Vec<Value>,
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     records_taken: i64,
     /// #276: the profile records its steps write (Logic: saves), in step order, and the step
     /// through which the page's store has taken them.
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     profiles: Vec<Value>,
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     profiles_taken: i64,
     baked: Option<Value>,
     copy_shown: Option<CopyFrame>,
@@ -150,9 +150,9 @@ impl Played {
             .max(0);
         #[allow(unused_mut)]
         let mut steps: Vec<i64> = Vec::new();
-        #[cfg(feature = "game2d")]
+        #[cfg(feature = "play")]
         let worlds = worlds(&form, track, span, &mut steps)?;
-        #[cfg(feature = "game2d")]
+        #[cfg(feature = "play")]
         let Logic {
             runs: logic,
             rewritten,
@@ -161,7 +161,7 @@ impl Played {
             profiles,
             ..
         } = logic(sealed, &form, track, read, span, &mut steps, None)?;
-        #[cfg(not(feature = "game2d"))]
+        #[cfg(not(feature = "play"))]
         let (worlds, logic, rewritten) = Default::default();
         let step = steps.into_iter().min().unwrap_or(FLICKS / 60).max(1);
         let mut sched = Scheduler::new(sealed, Options::default());
@@ -195,22 +195,22 @@ impl Played {
             ground: look.light.get("ground").copied().unwrap_or([255; 3]),
             look,
             sealed,
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             reached: saves
                 .iter()
                 .map(|s| (s.step, s.deep_hash.clone()))
                 .collect(),
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             saves,
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             taken: 0,
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             records,
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             records_taken: 0,
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             profiles,
-            #[cfg(feature = "game2d")]
+            #[cfg(feature = "play")]
             profiles_taken: 0,
             baked: None,
             copy_shown: None,
@@ -293,7 +293,7 @@ impl Played {
         let mut again = Played::new(sealed, &self.source, &track, read, self.look.clone())?;
         again.recorded = self.recorded.clone();
         again.frame(t);
-        #[cfg(feature = "game2d")]
+        #[cfg(feature = "play")]
         {
             again.taken = again.step_at();
             again.records_taken = again.step_at();
@@ -352,7 +352,7 @@ impl Played {
         std::borrow::Cow::Owned(variants::applied(&self.doc, &picked))
     }
 
-    #[cfg(all(feature = "full", any(target_arch = "wasm32", test)))]
+    #[cfg(all(feature = "scene3d", any(target_arch = "wasm32", test)))]
     pub(crate) fn posed(&self, shown: &Value) -> Option<(Value, Option<&Program>)> {
         use deep_canvas_motion::{eval::Validity, shots};
         shown.get("shots")?.as_object()?;
@@ -596,13 +596,13 @@ impl Played {
     }
 
     /// The logic items' arrays, `<logic ID>.<name>`: none in a set without logic.
-    #[cfg(not(feature = "game2d"))]
+    #[cfg(not(feature = "play"))]
     fn arrays(&self) -> Vec<String> {
         Vec::new()
     }
 
     /// The logic items' arrays, `<logic ID>.<name>`.
-    #[cfg(feature = "game2d")]
+    #[cfg(feature = "play")]
     fn arrays(&self) -> Vec<String> {
         let items = self.doc.get("items").and_then(Value::as_object);
         let mut out = Vec::new();
@@ -690,7 +690,7 @@ impl Played {
 }
 
 /// The piece's saves (Logic: saves), in the sets that carry logic.
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 impl Played {
     /// The most slots a logic item of the piece declares (Logic: saves); 0 for a piece with no saves.
     pub fn slots(&self) -> i64 {
@@ -778,7 +778,7 @@ impl Played {
 }
 
 /// The piece's carry records (Logic: carry records), in the sets that carry logic.
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 impl Played {
     /// Whether a logic item of the piece declares `field` (`carry` or `carry_in`).
     pub fn declares(&self, field: &str) -> bool {
@@ -923,7 +923,7 @@ impl Played {
 }
 
 /// A set without logic keeps no save.
-#[cfg(not(feature = "game2d"))]
+#[cfg(not(feature = "play"))]
 impl Played {
     pub fn declares(&self, _field: &str) -> bool {
         false
@@ -996,7 +996,7 @@ fn held(cps: &[Checkpoint], k: i64) -> Value {
 
 /// Each world of `form` baked on `track` as the app's `physics_bake` bakes it, with its
 /// checkpoints; each world's step added to `steps`.
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 fn worlds(
     form: &Value,
     track: &[Value],
@@ -1064,7 +1064,7 @@ fn worlds(
 /// it, with its checkpoints and the saves its steps ask for; each item's step added to `steps`.
 /// With `opened`, a save's name and bytes, the items start from that save's state at its step, as
 /// the viewer opens it (a refusal is the logic module's own, as JSON).
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 fn logic(
     sealed: &Sealed,
     form: &Value,
@@ -1164,7 +1164,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 // The logic module's sets (#1490: game2d and full) run the logic item this test plays.
-#[cfg(all(test, feature = "game2d"))]
+#[cfg(all(test, feature = "play"))]
 mod tests {
     use super::*;
 
@@ -1233,7 +1233,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     #[test]
     fn a_frame_leaves_out_the_light_policy_which_the_player_never_reads() {
         let sealed: &'static Sealed =

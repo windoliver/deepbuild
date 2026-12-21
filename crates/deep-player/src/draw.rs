@@ -5,28 +5,28 @@
 
 use std::sync::Arc;
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_canvas_scene3d::contributed::Fills;
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_canvas_scene3d::light::{map_uses, Texels};
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_canvas_scene3d::look::Look3;
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_canvas_scene3d::scene::{has_3d, Labels, Scene};
 use deep_marks_raster::Renderer;
 
 use crate::play::Played;
 
 /// The texture maps made ready at load, by key (the 3D module's; a set without it has none).
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 pub type Maps = std::collections::BTreeMap<String, Arc<Texels>>;
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "scene3d"))]
 pub type Maps = ();
 
 /// #1042: the light a 3D frame's post stage draws, as the app's frames draw it: the effects'
 /// settings holding the key sun's shadow, which a scene of painted solids casts through that
 /// stage (one of materials shades it in the renderer). The other shipped effects stay off.
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 pub type Light = deep_effects_render::frame::Settings;
 
 /// What a frame draws.
@@ -35,11 +35,11 @@ pub enum Frame {
     Pixels(Vec<u8>),
     /// A 3D frame's scene and look, the light its post stage draws, and its 2D writer layers'
     /// straight RGBA with no ground.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     Scene(Box<Scene>, Box<Look3>, Box<Light>, Arc<Vec<u8>>),
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 struct Overlay {
     size: [u16; 2],
     camera: Option<deep_canvas_marks::drawn::View>,
@@ -51,21 +51,21 @@ struct Overlay {
 pub struct Draw {
     renderer: Renderer,
     store: Arc<deep_images::Store>,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     labels: Labels,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pictures: Maps,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     images: Maps,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     overlay: Option<Overlay>,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub look: Option<Look3>,
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 thread_local! {
     static TERRAIN_STORE: std::cell::RefCell<std::sync::Weak<deep_images::Store>> =
         const { std::cell::RefCell::new(std::sync::Weak::new()) };
@@ -73,7 +73,7 @@ thread_local! {
 
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
-        #[cfg(feature = "full")]
+        #[cfg(feature = "scene3d")]
         {
             TERRAIN_STORE.replace(Arc::downgrade(&store));
             deep_canvas_scene3d::terrain::set_reader(Box::new(|sha| {
@@ -84,17 +84,17 @@ impl Draw {
         Draw {
             renderer: Renderer::new(),
             store,
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             labels: Labels::new(),
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             pictures: Maps::new(),
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             images: Maps::new(),
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             overlay: None,
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             memo: Default::default(),
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             look: None,
         }
     }
@@ -105,14 +105,14 @@ impl Draw {
         &mut self,
         p: &Played,
         size: [u32; 2],
-        #[cfg_attr(not(feature = "full"), allow(unused_variables))] maps: &Maps,
+        #[cfg_attr(not(feature = "scene3d"), allow(unused_variables))] maps: &Maps,
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Frame {
         let px = size.map(|v| v.clamp(1, 8192) as u16);
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
         let [r, g, b] = p.ground;
-        #[cfg(feature = "full")]
-        if has_3d(p.document()) || deep_play::popup::has_spreads(p.document()) {
+        #[cfg(feature = "scene3d")]
+        if has_3d(p.document()) || spreads(p.document()) {
             return self
                 .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
@@ -152,7 +152,7 @@ impl Draw {
         Some(self.renderer.raster(&drawn, px, ground))
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub fn evaluated(
         &mut self,
         p: &Played,
@@ -162,7 +162,7 @@ impl Draw {
         self.evaluate(p, doc, px, None)
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     fn evaluate(
         &mut self,
         p: &Played,
@@ -178,7 +178,7 @@ impl Draw {
             memo: Some(&self.memo),
             ..Fills::of(p.sealed, None)
         };
-        let stood = deep_play::popup::lowered(doc, p.t());
+        let stood = lowered(doc, p.t());
         let look = self
             .look
             .clone()
@@ -216,7 +216,7 @@ impl Draw {
         result
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     fn paint_pictures(&mut self, p: &Played, scene: &mut Scene) -> Option<()> {
         self.pictures
             .retain(|key, _| scene.pictures.iter().any(|pic| &pic.key == key));
@@ -262,7 +262,7 @@ impl Draw {
         Some(())
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     fn ready_images(&mut self, scene: &Scene) {
         use deep_codecs::maps::{ready, Blocks, Role};
         for image in scene.layers.iter().flat_map(|l| &l.images) {
@@ -285,7 +285,7 @@ impl Draw {
         }
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     fn overlay(
         &mut self,
         p: &Played,
@@ -375,7 +375,7 @@ impl Draw {
 
     /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
     /// over it (`clear`'s where it has none); none when the scene is refused.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     fn scene(
         &mut self,
         p: &Played,
@@ -433,7 +433,7 @@ impl Draw {
     }
 }
 
-#[cfg(feature = "game2d")]
+#[cfg(feature = "play")]
 pub fn straight_over(base: &mut [u8], top: &[u8]) {
     for (b, t) in (base.as_chunks_mut::<4>().0.iter_mut()).zip(top.as_chunks::<4>().0) {
         let (ta, ba) = (u32::from(t[3]), u32::from(b[3]));
@@ -451,13 +451,26 @@ pub fn straight_over(base: &mut [u8], top: &[u8]) {
 }
 
 #[cfg(feature = "full")]
+use deep_play::popup::{has_spreads as spreads, lowered};
+
+#[cfg(all(feature = "scene3d", not(feature = "full")))]
+fn spreads(_: &serde_json::Value) -> bool {
+    false
+}
+
+#[cfg(all(feature = "scene3d", not(feature = "full")))]
+fn lowered(_: &serde_json::Value, _: i64) -> Option<serde_json::Value> {
+    None
+}
+
+#[cfg(feature = "scene3d")]
 fn item_of(mark: &deep_canvas_marks::scene::Drawn) -> &str {
     let id = mark.mark.item();
     id.split('#').next().unwrap_or(id)
 }
 
 #[cfg(test)]
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 mod lesson_tests {
     use super::*;
     use serde_json::json;
@@ -575,5 +588,5 @@ mod lesson_tests {
         );
     }
 }
-#[cfg(all(test, feature = "full"))]
+#[cfg(all(test, feature = "scene3d"))]
 mod tests;

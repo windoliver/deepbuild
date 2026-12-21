@@ -356,7 +356,7 @@ impl Game {
         let mut frame = draw.frame(played, size.map(|v| v as u32), maps, None);
         let over = match &mut frame {
             Frame::Pixels(rgba) => rgba,
-            #[cfg(feature = "full")]
+            #[cfg(feature = "scene3d")]
             Frame::Scene(.., over) => Arc::make_mut(over),
         };
         if level.is_some() && run.device == Some("touch") {

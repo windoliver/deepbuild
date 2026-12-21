@@ -5,14 +5,14 @@
 //! format keeps them as they are: an sRGB canvas. Only the full set (#1490) carries the GPU layer
 //! and scene3d's renderer, for its 3D frames.
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use std::sync::Arc;
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_canvas_scene3d::look::Look3;
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_canvas_scene3d::scene::Scene;
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 use deep_gpu::counted::CountedView as _;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -111,12 +111,12 @@ fn limits(needs: &Value) -> wgpu::Limits {
     l
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
     texture.counted_view(&Default::default())
 }
 
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "scene3d"))]
 fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
     texture.create_view(&Default::default())
 }
@@ -124,9 +124,9 @@ fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
 /// The page's canvas on a WebGPU device.
 #[wasm_bindgen]
 pub struct Gpu {
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     device: deep_gpu::counted::Wgpu,
-    #[cfg(not(feature = "full"))]
+    #[cfg(not(feature = "scene3d"))]
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
@@ -135,15 +135,15 @@ pub struct Gpu {
     /// The same pipeline blending a straight-alpha picture over what the canvas holds: the 2D
     /// writer layers over a 3D frame.
     over: wgpu::RenderPipeline,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     overlay: Option<(Arc<Vec<u8>>, wgpu::BindGroup)>,
     /// The device as the 3D renderer draws on it, and the renderer, made on the first 3D frame.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     deep: Arc<deep_gpu::device::Device>,
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     scene: Option<deep_scene3d_render::Renderer>,
     /// #1042: the effects' post stage, made on the first frame whose light it draws.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     fx: Option<deep_effects_render::frame::Effects>,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -151,7 +151,7 @@ pub struct Gpu {
     backend: String,
     adapter: String,
     /// The features the device was asked for and given.
-    #[cfg_attr(not(feature = "full"), allow(dead_code))]
+    #[cfg_attr(not(feature = "scene3d"), allow(dead_code))]
     features: wgpu::Features,
     raised: Raised,
 }
@@ -180,7 +180,7 @@ fn hear_errors(device: &wgpu::Device) -> Raised {
 }
 
 /// #1217: a read back of a frame's object-ID target under way.
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 pub struct IdsRead {
     staging: wgpu::Buffer,
     mapped: std::sync::mpsc::Receiver<bool>,
@@ -188,7 +188,7 @@ pub struct IdsRead {
     padded: usize,
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 impl IdsRead {
     /// The target's bytes, each pixel's pick as a u32 in little-endian, rows top-down, once the
     /// device has mapped them: `None` until then, empty when it couldn't.
@@ -205,7 +205,7 @@ impl IdsRead {
     }
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 pub struct Disclosing {
     doc: Value,
     size: [u32; 2],
@@ -213,7 +213,7 @@ pub struct Disclosing {
     read: IdsRead,
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "scene3d")]
 impl Disclosing {
     pub fn line(&self) -> Option<Option<String>> {
         use deep_canvas_scene3d::disclosure::{cover, shown};
@@ -249,7 +249,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         })
         .await
         .map_err(|e| fail(format!("the adapter refuses the bundle's gpu_needs: {e}")))?;
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     let device = deep_gpu::counted::Wgpu::new(device, Default::default());
     let caps = surface.get_capabilities(&adapter);
     let format = caps
@@ -362,7 +362,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         ..Default::default()
     });
     let info = adapter.get_info();
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     let deep = deep_gpu::device::Device::from_parts(
         (*device).clone(),
         queue.clone(),
@@ -386,13 +386,13 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         format,
         pipeline,
         over,
-        #[cfg(feature = "full")]
+        #[cfg(feature = "scene3d")]
         deep,
-        #[cfg(feature = "full")]
+        #[cfg(feature = "scene3d")]
         scene: None,
-        #[cfg(feature = "full")]
+        #[cfg(feature = "scene3d")]
         overlay: None,
-        #[cfg(feature = "full")]
+        #[cfg(feature = "scene3d")]
         fx: None,
         layout,
         sampler,
@@ -435,7 +435,7 @@ impl Gpu {
 
     /// The block formats the device samples (Material: texture maps): BC where it has
     /// texture-compression-bc, else ASTC 4 × 4 where it has texture-compression-astc, else none.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub fn blocks(&self) -> deep_codecs::maps::Blocks {
         use deep_codecs::maps::Blocks;
         if self
@@ -470,7 +470,7 @@ impl Gpu {
     /// Draws `scene` in `look` onto the canvas with scene3d's renderer, as the app's 3D frames are
     /// drawn, through the effects' post stage where `light` holds a shadow (#1042), and `over`
     /// (the 2D writer layers, straight RGBA with no ground) over it.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub fn show3d(
         &mut self,
         scene: &Scene,
@@ -516,7 +516,7 @@ impl Gpu {
 
     /// #1217: the last 3D frame's object-ID target, read back for a measure's click. The device
     /// maps it only once the page's thread yields, so the read is taken later ([`IdsRead::take`]).
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub fn read_ids(&self) -> Option<IdsRead> {
         let (_, ids, size) = self.scene.as_ref()?.light_source()?;
         let row = size[0] * 4;
@@ -562,7 +562,7 @@ impl Gpu {
         })
     }
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub fn disclosing(&self, doc: &Value) -> Option<Disclosing> {
         if !deep_canvas::certainty::real(doc) {
             return None;
@@ -578,7 +578,7 @@ impl Gpu {
     }
 
     /// #1217: that target's size, and the item each pick in it stands for.
-    #[cfg(feature = "full")]
+    #[cfg(feature = "scene3d")]
     pub fn picks(&self) -> Option<([u32; 2], std::collections::BTreeMap<u32, String>)> {
         let renderer = self.scene.as_ref()?;
         let (_, _, size) = renderer.light_source()?;
