@@ -1,3 +1,4 @@
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_scene3d::geom::{cross, dot, scale, sub, unit, V3};
@@ -23,6 +24,7 @@ pub(crate) struct Written {
     pub(crate) files: Vec<File>,
     pub(crate) stated: Option<Frame>,
     pub(crate) written_in: Frame,
+    pub(crate) left_out: Vec<(String, String)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -45,6 +47,17 @@ const MILLIMETRES_Z_UP: Frame = Frame {
     unit: "mm",
     up: "+z",
 };
+
+const MAPS: [(&str, &str); 5] = [
+    ("base color", "/pbrMetallicRoughness/baseColorTexture"),
+    (
+        "metallic-roughness",
+        "/pbrMetallicRoughness/metallicRoughnessTexture",
+    ),
+    ("normal", "/normalTexture"),
+    ("occlusion", "/occlusionTexture"),
+    ("emissive", "/emissiveTexture"),
+];
 
 struct Piece {
     node: usize,
@@ -198,6 +211,72 @@ impl Scene {
             self.file.bin.get(from..from + length)?,
         ))
     }
+
+    fn left_out(
+        &self,
+        held: impl Fn(Option<usize>, &str) -> bool,
+        holds: &str,
+    ) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for p in &self.pieces {
+            let lost: Vec<&str> = MAPS
+                .iter()
+                .filter(|(name, at)| {
+                    self.material(p.material, at).is_some() && !held(p.material, name)
+                })
+                .map(|(name, _)| *name)
+                .collect();
+            let row = (
+                p.name.clone(),
+                format!("its {} maps not written: {holds}", lost.join(", ")),
+            );
+            if !lost.is_empty() && !out.contains(&row) {
+                out.push(row);
+            }
+        }
+        out
+    }
+
+    fn base_color_map(&self, material: Option<usize>) -> Result<Option<image::RgbaImage>, Refused> {
+        let Some((name, bytes)) = self.map(material, "/pbrMetallicRoughness/baseColorTexture")
+        else {
+            return Ok(None);
+        };
+        image::load_from_memory(bytes)
+            .map(|i| Some(i.to_rgba8()))
+            .map_err(|e| Refused::Unread(format!("base color map {name} can't be read: {e}")))
+    }
+}
+
+fn linear(byte: u8) -> f64 {
+    let c = f64::from(byte) / 255.0;
+    match c <= 0.040_45 {
+        true => c / 12.92,
+        false => ((c + 0.055) / 1.055).powf(2.4),
+    }
+}
+
+fn shown(map: &image::RgbaImage, [u, v]: [f64; 2]) -> [f64; 4] {
+    let (width, height) = map.dimensions();
+    let texels = |at: f64, count: u32| {
+        let from = at * f64::from(count) - 0.5;
+        let near = |k: f64| (from.floor() + k).rem_euclid(f64::from(count)) as u32;
+        [
+            (near(0.0), 1.0 - from.rem_euclid(1.0)),
+            (near(1.0), from.rem_euclid(1.0)),
+        ]
+    };
+    let mut color = [0.0; 4];
+    for (y, down) in texels(v, height) {
+        for (x, across) in texels(u, width) {
+            let [r, g, b, a] = map.get_pixel(x, y).0;
+            let texel = [linear(r), linear(g), linear(b), f64::from(a) / 255.0];
+            for (sum, t) in color.iter_mut().zip(texel) {
+                *sum += down * across * t;
+            }
+        }
+    }
+    color
 }
 
 fn token(name: &str, fallback: &str) -> String {
@@ -317,10 +396,18 @@ pub(crate) fn obj(glb: &[u8], stem: &str) -> Result<Written, Refused> {
         },
     ];
     files.extend(maps);
+    let held = |material: Option<usize>, name: &str| match name {
+        "metallic-roughness" => s.material(material, "/extras/roughnessTexture").is_some(),
+        _ => name == "base color",
+    };
     Ok(Written {
         files,
         stated: None,
         written_in: METRES_Y_UP,
+        left_out: s.left_out(
+            held,
+            "the MTL holds the base color map, and roughness and metalness maps of their own",
+        ),
     })
 }
 
@@ -341,9 +428,14 @@ pub(crate) fn ply(glb: &[u8], stem: &str) -> Result<Written, Refused> {
         .any(|p| p.raw.attributes.contains_key("TEXCOORD_0"));
     let (mut body, mut faces) = (Vec::new(), Vec::new());
     let (mut vertices, mut triangles) = (0u32, 0usize);
+    let mut maps = BTreeMap::new();
     for p in &s.pieces {
+        if let Entry::Vacant(at) = maps.entry(p.material) {
+            at.insert(s.base_color_map(p.material)?);
+        }
         let positions = p.positions();
         let uv = p.rows::<2>("TEXCOORD_0");
+        let mapped = p.rows::<2>(&s.uv(p.material));
         let colors = p.rows::<4>("COLOR_0");
         let factor = s.base_color(p.material);
         for (i, (position, normal)) in positions.iter().zip(p.normals()).enumerate() {
@@ -356,7 +448,11 @@ pub(crate) fn ply(glb: &[u8], stem: &str) -> Result<Written, Refused> {
                 body.extend(((1.0 - v) as f32).to_le_bytes());
             }
             let own = colors.as_ref().map_or([1.0; 4], |c| c[i]);
-            let [r, g, b, a] = std::array::from_fn(|k| own[k] * factor[k]);
+            let texel = match (&maps[&p.material], &mapped) {
+                (Some(map), Some(uv)) => shown(map, uv[i]),
+                _ => [1.0; 4],
+            };
+            let [r, g, b, a] = std::array::from_fn(|k| own[k] * factor[k] * texel[k]);
             body.extend([r, g, b].map(srgb_byte));
             body.push((a.clamp(0.0, 1.0) * 255.0).round() as u8);
         }
@@ -388,6 +484,10 @@ pub(crate) fn ply(glb: &[u8], stem: &str) -> Result<Written, Refused> {
         }],
         stated: None,
         written_in: METRES_Y_UP,
+        left_out: s.left_out(
+            |_, name| name == "base color",
+            "a PLY holds one color a vertex, read from the base color map",
+        ),
     })
 }
 
@@ -414,13 +514,13 @@ fn z_up_millimetres(p: V3) -> [f32; 3] {
     scale([p[0], -p[2], p[1]], 1000.0).map(|c| c as f32 + 0.0)
 }
 
-fn print_part(glb: &[u8], plants: Plants) -> Result<Part, Refused> {
+fn print_part(s: &Scene, plants: Plants) -> Result<Part, Refused> {
     let mut part = Part {
         vertices: Vec::new(),
         triangles: Vec::new(),
     };
     let mut welded: BTreeMap<[u32; 3], u32> = BTreeMap::new();
-    for p in scene(glb)?.pieces {
+    for p in &s.pieces {
         let mut at = Vec::new();
         for position in p.positions() {
             let v = match plants.in_metres {
@@ -456,7 +556,8 @@ const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 const MODEL: &str = "3D/3dmodel.model";
 
 pub(crate) fn three_mf(glb: &[u8], stem: &str, plants: Plants) -> Result<Written, Refused> {
-    let part = print_part(glb, plants)?;
+    let s = scene(glb)?;
+    let part = print_part(&s, plants)?;
     let mut model = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><resources><object id=\"1\" type=\"model\"><mesh><vertices>",
     );
@@ -484,11 +585,13 @@ pub(crate) fn three_mf(glb: &[u8], stem: &str, plants: Plants) -> Result<Written
             up: "+z",
         }),
         written_in: MILLIMETRES_Z_UP,
+        left_out: s.left_out(|_, _| false, "a print file holds shape alone"),
     })
 }
 
 pub(crate) fn stl(glb: &[u8], stem: &str, plants: Plants) -> Result<Written, Refused> {
-    let part = print_part(glb, plants)?;
+    let s = scene(glb)?;
+    let part = print_part(&s, plants)?;
     let mut bytes = vec![0u8; 80];
     bytes.extend((part.triangles.len() as u32).to_le_bytes());
     for t in &part.triangles {
@@ -506,6 +609,7 @@ pub(crate) fn stl(glb: &[u8], stem: &str, plants: Plants) -> Result<Written, Ref
         }],
         stated: None,
         written_in: MILLIMETRES_Z_UP,
+        left_out: s.left_out(|_, _| false, "a print file holds shape alone"),
     })
 }
 

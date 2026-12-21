@@ -2,9 +2,12 @@ use serde_json::{json, Value};
 
 use super::*;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot decoded here";
+fn white() -> Vec<u8> {
+    crate::snapshot::png(vec![255; 4], [1, 1])
+}
 
 struct Glb {
+    image: Vec<u8>,
     bin: Vec<u8>,
     views: Vec<Value>,
     accessors: Vec<Value>,
@@ -38,8 +41,9 @@ impl Glb {
 
     fn bytes(mut self, mut doc: Value) -> Vec<u8> {
         let maps = doc["maps"].as_u64().unwrap_or(1);
+        let image = self.image.clone();
         let images: Vec<Value> = (0..maps)
-            .map(|_| json!({"bufferView": self.view(PNG), "mimeType": "image/png"}))
+            .map(|_| json!({"bufferView": self.view(&image), "mimeType": "image/png"}))
             .collect();
         doc["images"] = json!(images);
         doc["textures"] = (0..maps).map(|k| json!({"source": k})).collect();
@@ -109,6 +113,7 @@ fn box_of(half: [f32; 3]) -> Box3 {
 
 fn glb_of(b: &Box3, node: Value, open: bool) -> Vec<u8> {
     let mut g = Glb {
+        image: white(),
         bin: Vec::new(),
         views: Vec::new(),
         accessors: Vec::new(),
@@ -340,7 +345,7 @@ fn obj_holds_each_vertex_in_world_space_with_its_normal_flipped_uv_and_base_colo
     );
     let names: Vec<&str> = written.files.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["house.obj", "house.mtl", "house_0.png"]);
-    assert_eq!(written.files[2].bytes, PNG);
+    assert_eq!(written.files[2].bytes, white());
     let mtl = String::from_utf8(written.files[1].bytes.clone()).expect("mtl");
     assert_eq!(
         mtl,
@@ -387,6 +392,7 @@ fn obj_holds_each_vertex_in_world_space_with_its_normal_flipped_uv_and_base_colo
 #[test]
 fn obj_writes_baked_maps_in_the_uv_set_they_use_with_roughness_and_metalness_apart() {
     let mut g = Glb {
+        image: white(),
         bin: Vec::new(),
         views: Vec::new(),
         accessors: Vec::new(),
@@ -493,4 +499,76 @@ fn ply_is_binary_little_endian_with_world_positions_normals_uv_and_srgb_colors_t
             .collect();
         assert_eq!(read, t);
     }
+}
+
+fn unwrapped_triangle(image: Vec<u8>, material: Value) -> Vec<u8> {
+    let mut g = Glb {
+        image,
+        bin: Vec::new(),
+        views: Vec::new(),
+        accessors: Vec::new(),
+    };
+    let position = g.floats("VEC3", &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    let normal = g.floats("VEC3", &[0.0, 0.0, 1.0].repeat(3));
+    let uv0 = g.floats("VEC2", &[0.0; 6]);
+    let uv1 = g.floats("VEC2", &[0.25, 0.5, 0.75, 0.5, 0.5, 0.5]);
+    let indices = g.indices(&[0, 1, 2]);
+    g.bytes(json!({
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": "lid", "mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": position, "NORMAL": normal, "TEXCOORD_0": uv0, "TEXCOORD_1": uv1}, "indices": indices, "material": 0}]}],
+        "materials": [material],
+    }))
+}
+
+#[test]
+fn ply_gives_each_vertex_the_color_its_base_color_map_shows_there() {
+    let red_then_blue = crate::snapshot::png(vec![255, 0, 0, 255, 0, 0, 255, 255], [2, 1]);
+    let glb = unwrapped_triangle(
+        red_then_blue,
+        json!({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0, "texCoord": 1}}}),
+    );
+    let bytes = ply(&glb, "lid").expect("ply").files.remove(0).bytes;
+    let body = &bytes[bytes.len() - 13 - 3 * 36..];
+    let colors: Vec<&[u8]> = (0..3).map(|i| &body[36 * i + 32..36 * i + 36]).collect();
+    assert_eq!(
+        colors,
+        [[255, 0, 0, 255], [0, 0, 255, 255], [188, 0, 188, 255]]
+    );
+}
+
+#[test]
+fn each_format_names_the_maps_it_leaves_out() {
+    let texture = json!({"index": 0, "texCoord": 1});
+    let packed = json!({
+        "pbrMetallicRoughness": {"baseColorTexture": texture, "metallicRoughnessTexture": texture},
+        "normalTexture": texture,
+        "emissiveTexture": texture,
+    });
+    let mut apart = packed.clone();
+    apart["extras"] = json!({"roughnessTexture": texture, "metallicTexture": texture});
+    let lost = |written: Result<Written, Refused>| -> Vec<(String, String)> {
+        let rows = written.expect("written").left_out;
+        rows.into_iter()
+            .map(|(node, what)| (node, what.split(':').next().unwrap_or_default().into()))
+            .collect()
+    };
+    let glb = unwrapped_triangle(white(), packed);
+    let row = |what: &str| vec![("lid".to_string(), format!("its {what} maps not written"))];
+    assert_eq!(
+        lost(ply(&glb, "lid")),
+        row("metallic-roughness, normal, emissive")
+    );
+    assert_eq!(
+        lost(obj(&glb, "lid")),
+        row("metallic-roughness, normal, emissive")
+    );
+    assert_eq!(
+        lost(obj(&unwrapped_triangle(white(), apart), "lid")),
+        row("normal, emissive")
+    );
+    let plain = unwrapped_triangle(white(), json!({"name": "bare"}));
+    assert_eq!(lost(ply(&plain, "lid")), []);
 }

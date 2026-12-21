@@ -937,10 +937,19 @@ impl Hub<'_> {
                         "severity": "error", "output": o.name, "file": main.name, "what": what}),
                     );
                 }
+                let mut warnings = applied
+                    .as_ref()
+                    .map(|a| a.warnings.clone())
+                    .unwrap_or_default();
+                warnings.extend(
+                    made.left_out
+                        .iter()
+                        .map(|(node, what)| json!({"item": node.split('#').next(), "what": what})),
+                );
                 let mut row = json!({"file": sha(&main.bytes), "format": format, "profile": e.name,
                     "reader": e.row["reader"], "check": e.row["check"],
                     "files": made.files.iter().map(|f| (f.name.clone(), json!(sha(&f.bytes)))).collect::<Map<String, Value>>(),
-                    "warnings": applied.as_ref().map(|a| a.warnings.clone()).unwrap_or_default()});
+                    "warnings": warnings});
                 row.as_object_mut()
                     .expect("a row is an object")
                     .extend(placement::axes(
