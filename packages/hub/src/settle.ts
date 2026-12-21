@@ -30,6 +30,12 @@ export function shedStartup(): void {
   if (collects()) (globalThis as unknown as { gc: Collect }).gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
 }
 
+const FIRST_READS_MS = 10_000;
+
+export function shedFirstReads(): void {
+  setTimeout(shedStartup, FIRST_READS_MS).unref();
+}
+
 /**
  * Each worker's young generation held at 2 MB: V8 lets it grow to about 17 MB a thread while hooks arrive and gives
  * it back only after the hub has idled a while.

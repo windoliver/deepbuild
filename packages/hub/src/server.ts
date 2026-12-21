@@ -32,7 +32,7 @@ import { hearsScopedRules } from './rule-load.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
 import { listenOnlyToYou } from './local-socket.js';
 import { dropTestSettings, endpoint, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
-import { shedStartup } from './settle.js';
+import { shedFirstReads, shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
 import { ProcessVersions } from './process-versions.js';
 import { replay } from './replay.js';
@@ -1480,6 +1480,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   await hub.open(clock);
   process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
   shedStartup();
+  shedFirstReads();
   if (settled) {
     try {
       await hub.rolledBack(settled);
