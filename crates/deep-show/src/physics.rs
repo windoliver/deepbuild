@@ -152,6 +152,14 @@ fn character_reads(
     out: &mut Vec<Value>,
 ) {
     for (name, body, read) in reads {
+        if matches!(*read, "engine_speed" | "gear") {
+            let states = reply["vehicles"][body].as_array().into_iter().flatten();
+            for (k, s) in states.enumerate() {
+                let value = s[*read].as_f64().unwrap_or(0.0);
+                out.push(json!({"t": (from + k as i64) * step, "seq": 0, "control": name, "value": value, "writer": "physics", "player": 0}));
+            }
+            continue;
+        }
         if matches!(*read, "speed" | "yaw") {
             for (k, s) in reply["bodies"][body]
                 .as_array()

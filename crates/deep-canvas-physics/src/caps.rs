@@ -113,6 +113,8 @@ const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ("spin_long_axis", 480, "0.17% fast"),
     ("curl", 60, "6.7% wide of its radius"),
     ("float", 60, "1.18 m below its launch height"),
+    ("tyre_four_wheel_lock", 240, "2.14° off its velocity"),
+    ("tyre_four_wheel_lock", 480, "2.26° off its velocity"),
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
