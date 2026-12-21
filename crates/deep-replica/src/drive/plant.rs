@@ -114,6 +114,12 @@ pub enum Plant {
     PilotIgnoresCurvature,
     PilotIgnoresTurnUse,
     PilotWingsLevel,
+    RaceIgnoresCurvature,
+    RaceNeverPasses,
+    RaceIgnoresCarsAhead,
+    RaceIgnoresSkill,
+    RaceIgnoresCatchUp,
+    RaceReportsOnLine,
     FighterSkipsSight,
     FighterReactionInSteps,
     FighterErrorByStep,
@@ -128,6 +134,18 @@ pub enum Plant {
 }
 
 impl Plant {
+    pub fn race_library(self) -> Option<&'static str> {
+        Some(match self {
+            Plant::RaceIgnoresCurvature => "race_ignores_curvature",
+            Plant::RaceNeverPasses => "race_never_passes",
+            Plant::RaceIgnoresCarsAhead => "race_ignores_cars_ahead",
+            Plant::RaceIgnoresSkill => "race_ignores_skill",
+            Plant::RaceIgnoresCatchUp => "race_ignores_catch_up",
+            Plant::RaceReportsOnLine => "race_reports_on_line",
+            _ => return None,
+        })
+    }
+
     pub fn parse(name: &str) -> Option<Plant> {
         match name {
             "answers-your-record" => Some(Plant::AnswersYourRecord),
@@ -196,6 +214,12 @@ impl Plant {
             "pilot-ignores-curvature" => Some(Plant::PilotIgnoresCurvature),
             "pilot-ignores-turn-use" => Some(Plant::PilotIgnoresTurnUse),
             "pilot-wings-level" => Some(Plant::PilotWingsLevel),
+            "race_ignores_curvature" => Some(Plant::RaceIgnoresCurvature),
+            "race_never_passes" => Some(Plant::RaceNeverPasses),
+            "race_ignores_cars_ahead" => Some(Plant::RaceIgnoresCarsAhead),
+            "race_ignores_skill" => Some(Plant::RaceIgnoresSkill),
+            "race_ignores_catch_up" => Some(Plant::RaceIgnoresCatchUp),
+            "race_reports_on_line" => Some(Plant::RaceReportsOnLine),
             "fighter-skips-sight" => Some(Plant::FighterSkipsSight),
             "fighter-reaction-in-steps" => Some(Plant::FighterReactionInSteps),
             "fighter-error-by-step" => Some(Plant::FighterErrorByStep),

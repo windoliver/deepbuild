@@ -155,6 +155,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         "controls": form.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
     });
+    crate::race::parts(form, &mut piece);
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);

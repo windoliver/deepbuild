@@ -1649,6 +1649,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-canvas-physics",
  "deep-canvas-sandbox",
+ "deep-canvas-scene3d",
  "deep-canvas-test-modules",
  "deep-catalog",
  "deep-cpu-time",
