@@ -55,9 +55,15 @@ function layerImport(params, inputs) {
   const groupColumns = layer.groups.length ? [...new Set(layer.groups.map((g) => g.column))].flatMap((c) => [{ name: `anchor_lon:${c}`, type: 'f64', group: c, i: 0 }, { name: `anchor_lat:${c}`, type: 'f64', group: c, i: 1 }]) : [];
   const columns = [...layer.columns.map((c) => ({ name: c.name, type: c.type })), ...anchorColumns, ...groupColumns];
   const groupAt = (column, value, period) => layer.groups.find((g) => g.column === column && g.value === value && g.period === period)?.at;
+  const blank = columns.map((c) => (c.type === 'str' ? '' : NaN)).slice(layer.columns.length);
   const shapes = encodeShapes({
     arcs: layer.arcs,
     columns,
+    lines: layer.lines.map((l) => ({
+      key: l.key,
+      refs: l.refs,
+      rows: l.rows.map((r) => ({ from: r.from, to: r.to, cells: [...layer.columns.map((c) => c.of(r.f)), ...blank] })),
+    })),
     regions: layer.entries.map((e, g) => ({
       key: e.key,
       polygons: e.refs,

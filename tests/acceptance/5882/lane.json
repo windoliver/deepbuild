@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: every file builds deep-show with cargo into this checkout's target",
+  "timed": [],
+  "slow": ["ac1-pdf-sheet.test.ts", "ac2-two-dpis.test.ts", "ac3-page-past-last.test.ts"]
+}

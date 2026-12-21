@@ -1,0 +1,38 @@
+{
+  "packages/checks/game-project/engine.ts": [
+    {
+      "find": [
+        "  url: 'https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip',"
+      ],
+      "wrong": [
+        "  url: 'https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_macos.universal.zip',"
+      ]
+    },
+    {
+      "find": [
+        "  path: 'godot/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip',"
+      ],
+      "wrong": [
+        "  path: 'godot/4.5-stable/Godot_v4.5-stable_macos.universal.zip',"
+      ]
+    },
+    {
+      "find": [
+        "  sha256: 'c7316e1fd782ad276a4d985a7673b5976eaaa8d90561a2bea5289210dc53e9ba',"
+      ],
+      "wrong": [
+        "  sha256: 'abb7cabe99fead0bd63ce03bd8c611734b2941f9b90051e8e3b5c6691527954d',"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:08e1e1a08e6b02069a3fc961d2ee66eddee1ce54ab8514d69b39003497535f0a\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:bcd0cbc5da3c1f122113f5990cba51200119ed0d5b91339ae6d6cc46e1954729\","
+      ]
+    }
+  ]
+}

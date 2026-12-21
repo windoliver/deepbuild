@@ -1,4 +1,5 @@
 import { farthestInside, meanLatitude } from './anchor.mjs';
+import { splitAtAntimeridian } from './antimeridian.mjs';
 import { Refused, inside, selfCrossing, shown, signedArea } from './rings.mjs';
 
 const named = (f) => `feature ${f.index}${f.key === undefined ? '' : ` \`${f.key}\``} of ${f.file}`;
@@ -10,13 +11,13 @@ function snapper(snap) {
   return { at: (v) => Math.round(v * inv), value: (q) => (exact ? q / whole : q * snap) };
 }
 
-function heldPosition(f, ring, i, p) {
+function heldPosition(f, where, i, p) {
   if (!Array.isArray(p) || p.length < 2 || !p.slice(0, 2).every((v) => typeof v === 'number' && Number.isFinite(v))) {
-    throw new Refused('geo.position', `${named(f)}: ring ${ring}, position ${i} is ${JSON.stringify(p)}, not [longitude, latitude]`);
+    throw new Refused('geo.position', `${named(f)}: ${where}, position ${i} is ${JSON.stringify(p)}, not [longitude, latitude]`);
   }
   if (p[0] < -180 || p[0] > 180 || p[1] < -90 || p[1] > 90) {
     const which = p[0] < -180 || p[0] > 180 ? `longitude ${p[0]} is outside [−180, 180]` : `latitude ${p[1]} is outside [−90, 90]`;
-    throw new Refused('geo.out_of_range', `${named(f)}: ring ${ring}, position ${i} ${shown(p.slice(0, 2))}: its ${which}`);
+    throw new Refused('geo.out_of_range', `${named(f)}: ${where}, position ${i} ${shown(p.slice(0, 2))}: its ${which}`);
   }
 }
 
@@ -33,12 +34,16 @@ class Vertices {
   before(a, b) { const [p, q] = [this.q[a], this.q[b]]; return p[0] !== q[0] ? p[0] < q[0] : p[1] < q[1]; }
 }
 
-function ringOf(f, k, raw, vertices, hole, counts) {
+function heldRing(f, k, raw) {
   if (!Array.isArray(raw)) throw new Refused('geo.ring', `${named(f)}: ring ${k} is no list of positions`);
-  raw.forEach((p, i) => heldPosition(f, k, i, p));
+  raw.forEach((p, i) => heldPosition(f, `ring ${k}`, i, p));
   if (raw.length < 4) throw new Refused('geo.ring_short', `${named(f)}: ring ${k} has ${raw.length} positions, fewer than four`);
   const first = raw[0], last = raw[raw.length - 1];
   if (first[0] !== last[0] || first[1] !== last[1]) throw new Refused('geo.ring_open', `${named(f)}: ring ${k} isn't closed: its first position ${shown(first.slice(0, 2))} isn't its last ${shown(last.slice(0, 2))}`);
+}
+
+function ringOf(f, k, raw, vertices, hole, counts) {
+  heldRing(f, k, raw);
   const ids = [];
   for (const p of raw.slice(0, -1)) {
     const id = vertices.id(p);
@@ -118,11 +123,38 @@ function polygonsOf(f, vertices, counts) {
   const parts = f.type === 'Polygon' ? [f.coordinates] : f.coordinates;
   if (!Array.isArray(parts)) throw new Refused('geo.geometry', `${named(f)}: its coordinates aren't a list`);
   let k = 0;
-  const polygons = parts.map((rings) => {
+  return parts.flatMap((rings) => {
     if (!Array.isArray(rings) || !rings.length) throw new Refused('geo.geometry', `${named(f)}: a polygon has no rings`);
-    return rings.map((raw, j) => ringOf(f, k++, raw, vertices, j > 0, counts));
+    const first = k;
+    rings.forEach((raw) => heldRing(f, k++, raw));
+    const pieces = splitAtAntimeridian(rings, (j) => `${named(f)}: ring ${first + j}`, counts);
+    const whole = pieces.length === 1 && pieces[0] === rings;
+    return pieces.map((piece, n) => piece.map((raw, j) => ringOf(f, whole ? first + j : `${first}, piece ${n + 1} ring ${j}`, raw, vertices, j > 0, counts)));
   });
-  return polygons;
+}
+
+const onePoint = (a, b) => a[1] === b[1] && (a[0] === b[0] || Math.abs(a[1]) === 90 || (Math.abs(a[0]) === 180 && a[0] === -b[0]));
+
+function linesOf(f) {
+  const parts = f.type === 'LineString' ? [f.coordinates] : f.coordinates;
+  if (!Array.isArray(parts) || !parts.length) throw new Refused('geo.geometry', `${named(f)}: its coordinates aren't a list of lines`);
+  return parts.map((raw, k) => {
+    if (!Array.isArray(raw)) throw new Refused('geo.line', `${named(f)}: line ${k} is no list of positions`);
+    raw.forEach((p, i) => heldPosition(f, `line ${k}`, i, p));
+    if (raw.length < 2) throw new Refused('geo.line_short', `${named(f)}: line ${k} has ${raw.length} position${raw.length === 1 ? '' : 's'}, fewer than two`);
+    const i = raw.findIndex((p, j) => j > 0 && onePoint(p, raw[j - 1]));
+    if (i > 0) throw new Refused('geo.line_zero_segment', `${named(f)}: line ${k}'s segment from position ${i - 1} to ${i} has no length, both at ${shown(raw[i].slice(0, 2))}`);
+    return raw;
+  });
+}
+
+function snappedLine(f, parts, vertices) {
+  return parts.map((raw, k) => {
+    const ids = raw.map((p) => vertices.id(p));
+    const i = ids.findIndex((id, j) => j > 0 && id === ids[j - 1]);
+    if (i > 0) throw new Refused('geo.line_zero_segment', `${named(f)}: line ${k}'s segment from position ${i - 1} ${shown(raw[i - 1].slice(0, 2))} to ${i} ${shown(raw[i].slice(0, 2))} has no length once its positions snap`);
+    return ids;
+  });
 }
 
 function typed(features, counts) {
@@ -223,25 +255,45 @@ function unionAnchor(members, plant) {
   return farthestInside({ edges: outline, inside: (p) => members.some((rings) => inside(rings, p)), scale }).at;
 }
 
+function linesIn(lineFeatures, periods, vertices, order) {
+  const byKey = new Map();
+  for (const x of lineFeatures) {
+    const parts = snappedLine(x.f, x.parts, vertices);
+    const sig = JSON.stringify(parts);
+    const list = byKey.get(x.f.key) ?? [];
+    byKey.set(x.f.key, list);
+    let e = list.find((l) => l.sig === sig);
+    if (!e) list.push((e = { key: x.f.key, sig, parts, rows: [] }));
+    const p = periods[x.period];
+    e.rows.push({ period: x.period, from: p.from, to: p.to, f: x.f });
+  }
+  for (const list of byKey.values()) for (const e of list) e.rows.sort((a, b) => a.from - b.from);
+  return [...byKey.keys()].sort(order).flatMap((k) => byKey.get(k).sort((a, b) => a.rows[0].from - b.rows[0].from));
+}
+
 export function buildLayer({ periods, key, snap, groupBy, plant }) {
   const vertices = new Vertices(snap);
   const counts = { turned: 0, dropped: [] };
   const features = [];
+  const lineFeatures = [];
   periods.forEach((period, pi) => {
-    const seen = new Map();
+    const seen = { region: new Map(), line: new Map() };
     for (const f of period.features) {
-      if (f.type !== 'Polygon' && f.type !== 'MultiPolygon') continue;
+      const kind = f.type === 'Polygon' || f.type === 'MultiPolygon' ? 'region' : f.type === 'LineString' || f.type === 'MultiLineString' ? 'line' : null;
+      if (!kind) continue;
       const value = f.properties?.[key];
       if (value === undefined || value === null || value === '') throw new Refused('geo.key_missing', `${named(f)} has no \`${key}\` in period ${period.from}–${period.to}`);
       f.key = String(value);
-      if (seen.has(f.key)) throw new Refused('geo.key_duplicate', `${named(f)}: the key \`${f.key}\` is also ${named(seen.get(f.key))} in period ${period.from}–${period.to}`);
-      seen.set(f.key, f);
-      features.push({ f, period: pi, polygons: polygonsOf(f, vertices, counts) });
+      const held = seen[kind];
+      if (held.has(f.key)) throw new Refused('geo.key_duplicate', `${named(f)}: the key \`${f.key}\` is also ${named(held.get(f.key))} in period ${period.from}–${period.to}`);
+      held.set(f.key, f);
+      if (kind === 'line') lineFeatures.push({ f, period: pi, parts: linesOf(f) });
+      else features.push({ f, period: pi, polygons: polygonsOf(f, vertices, counts) });
     }
   });
   noded(features, vertices);
   for (const x of features) x.polygons = canonical(x.polygons, vertices);
-  const columns = typed(features.map((x) => x.f), counts);
+  const columns = typed([...features, ...lineFeatures].map((x) => x.f), counts);
   const byKey = new Map();
   for (const x of features) {
     const sig = plant === 'arcs_per_period' ? `${x.period}` : JSON.stringify(x.polygons);
@@ -256,6 +308,8 @@ export function buildLayer({ periods, key, snap, groupBy, plant }) {
   const entries = [...byKey.keys()].sort(order).flatMap((k) => byKey.get(k).sort((a, b) => a.rows[0].from - b.rows[0].from));
   for (const e of entries) e.rows.sort((a, b) => a.from - b.from);
   const { arcs, shared } = arcsOf(entries, vertices, plant === 'arcs_per_period');
+  const lines = linesIn(lineFeatures, periods, vertices, order);
+  for (const line of lines) line.refs = line.parts.map((ids) => arcs.push(ids.map((id) => vertices.point(id))));
   const ringsOf = (e) => e.polygons.flat().map((ring) => ring.map((id) => vertices.point(id)));
   const anchors = entries.map((e) => anchorOf(ringsOf(e), plant));
   const groups = [];
@@ -273,5 +327,5 @@ export function buildLayer({ periods, key, snap, groupBy, plant }) {
       }
     });
   }
-  return { entries, arcs, columns, anchors, groups, receipt: { regions: entries.length, arcs: arcs.length, shared_arcs: shared, turned_rings: counts.turned, anchors: anchors.length + groups.length, dropped_properties: counts.dropped } };
+  return { entries, lines, arcs, columns, anchors, groups, receipt: { regions: entries.length, arcs: arcs.length, shared_arcs: shared, turned_rings: counts.turned, anchors: anchors.length + groups.length, dropped_properties: counts.dropped } };
 }
