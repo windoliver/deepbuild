@@ -117,10 +117,15 @@ const held = (results) => results.some((r) => {
   if (r.code === 2) return true;
   try { const out = JSON.parse(r.stdout); const d = out?.hookSpecificOutput?.permissionDecision ?? out?.decision; return d === 'deny' || d === 'block' || d === 'ask'; } catch { return false; }
 });
+const hubWasLate = (results) => results.some((r) => /Retry it once the hub answers/.test(`${r.stdout}${r.stderr}`));
 async function tool(name, input, call) {
   const id = `toolu_${randomBytes(10).toString('hex')}`;
   said('assistant', [{ type: 'tool_use', id, name, input }]);
-  const pre = await hook('PreToolUse', { tool_name: name, tool_input: input, tool_use_id: id }, name);
+  let pre = await hook('PreToolUse', { tool_name: name, tool_input: input, tool_use_id: id }, name);
+  for (let retry = 1; held(pre) && hubWasLate(pre) && retry <= 40; retry++) {
+    step(`retried ${name}`, { retry });
+    pre = await hook('PreToolUse', { tool_name: name, tool_input: input, tool_use_id: id }, name);
+  }
   if (held(pre)) { step(`denied ${name}`, { input }); said('user', [{ type: 'tool_result', tool_use_id: id, content: 'denied', is_error: true }]); return undefined; }
   const response = await call();
   said('user', [{ type: 'tool_result', tool_use_id: id, content: JSON.stringify(response) }]);
@@ -165,7 +170,7 @@ async function turn() {
   await bash(`git add -A src && git -c user.name=agent -c user.email=agent@example.invalid -c commit.gpgsign=false commit -q -m ${q(`Do #${n}`)}`);
   log.committed = git('rev-parse', 'HEAD');
   const head = git('rev-parse', '--abbrev-ref', 'HEAD');
-  const pushed = process.env.GH_TOKEN && head && head !== 'HEAD' ? await bash(`git -c credential.helper= -c "http.extraHeader=Authorization: Bearer $GH_TOKEN" push -q -f origin ${q(`HEAD:refs/heads/${head}`)}`) : null;
+  const pushed = process.env.GH_TOKEN && head && head !== 'HEAD' ? await bash(`git -c credential.helper= -c "http.extraHeader=Authorization: Bearer $GH_TOKEN" push -q origin ${q(`HEAD:refs/heads/${head}`)}`) : null;
   log.pushed = pushed === 0 ? Date.now() : undefined;
   if (pushed === 0) {
     let open = [];

@@ -47,7 +47,9 @@ starts. Each requirement's check is a `node --test` file that fails when the fil
 The played agent stands for the agent and its model. On each launch it fires the hooks of its own config, writes a
 Claude Code transcript, and plays its turn: a `TodoWrite` call whose one completed todo is the approach line (the
 agent's own plan step), then its files, committed, pushed with the session's own token and a pull request
-`Closes #100` opened, then a stop with its last message; or, with no files, a stop with nothing changed. It logs its
+`Closes #100` opened, then a stop with its last message; or, with no files, a stop with nothing changed. A call the
+guard refuses because the hub was late ("Retry it once the hub answers") it makes again, up to 40 times, as an agent
+reading that message does; any other refusal stands. It logs its
 prompt (the brief), its SessionStart output (the start slice) and every step to `<world>/agents/log/<pid>.json`, the
 same place #1332's `World.on` reads.
 
