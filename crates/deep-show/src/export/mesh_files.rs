@@ -170,11 +170,17 @@ impl Scene {
         std::array::from_fn(|k| c.get(k).copied().unwrap_or(1.0))
     }
 
-    fn base_map(&self, material: Option<usize>) -> Option<(String, &[u8])> {
+    fn uv(&self, material: Option<usize>) -> String {
+        let set = self
+            .material(material, "/pbrMetallicRoughness/baseColorTexture/texCoord")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        format!("TEXCOORD_{set}")
+    }
+
+    fn map(&self, material: Option<usize>, at: &str) -> Option<(String, &[u8])> {
         let doc = &self.file.doc;
-        let texture = self
-            .material(material, "/pbrMetallicRoughness/baseColorTexture/index")?
-            .as_u64()?;
+        let texture = self.material(material, &format!("{at}/index"))?.as_u64()?;
         let image = doc
             .pointer(&format!("/textures/{texture}/source"))?
             .as_u64()?;
@@ -219,7 +225,7 @@ fn library(s: &Scene, stem: &str) -> (BTreeMap<Option<usize>, String>, String, V
             taken.insert(name.clone());
         }
         let [r, g, b, a] = s.base_color(material);
-        let (file, bytes) = match s.base_map(material) {
+        let (file, bytes) = match s.map(material, "/pbrMetallicRoughness/baseColorTexture") {
             Some((image, bytes)) => {
                 mtl += &format!("newmtl {name}\nKd {r} {g} {b}\n");
                 (format!("{stem}_{image}"), bytes.to_vec())
@@ -241,9 +247,17 @@ fn library(s: &Scene, stem: &str) -> (BTreeMap<Option<usize>, String>, String, V
         if a < 1.0 {
             mtl += &format!("d {a}\n");
         }
-        mtl += &format!("map_Kd {file}\n");
-        if !maps.iter().any(|f| f.name == file) {
-            maps.push(File { name: file, bytes });
+        let mut lines = vec![("map_Kd", file, bytes)];
+        for (line, at) in [("map_Pr", "roughness"), ("map_Pm", "metallic")] {
+            if let Some((image, bytes)) = s.map(material, &format!("/extras/{at}Texture")) {
+                lines.push((line, format!("{stem}_{image}"), bytes.to_vec()));
+            }
+        }
+        for (line, file, bytes) in lines {
+            mtl += &format!("{line} {file}\n");
+            if !maps.iter().any(|f| f.name == file) {
+                maps.push(File { name: file, bytes });
+            }
         }
         named.insert(material, name);
     }
@@ -263,7 +277,7 @@ pub(crate) fn obj(glb: &[u8], stem: &str) -> Result<Written, Refused> {
         }
         let positions = p.positions();
         let normals = p.normals();
-        let uv = p.rows::<2>("TEXCOORD_0");
+        let uv = p.rows::<2>(&s.uv(p.material));
         for [x, y, z] in &positions {
             obj += &format!("v {} {} {}\n", *x as f32, *y as f32, *z as f32);
         }

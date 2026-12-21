@@ -796,6 +796,9 @@
   "up": "+Z",
   "front": "-Y",
   "units": "mm",
+  "geometry": {
+   "max_triangles": 4294967295
+  },
   "check": {
    "tool": "3mf-reader",
    "free": true,
@@ -830,6 +833,13 @@
     "url": "https://raw.githubusercontent.com/3MFConsortium/spec_core/master/3MF%20Core%20Specification.md",
     "quote": "<xs:attribute name=\"unit\" type=\"ST_Unit\" default=\"millimeter\"/>",
     "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.max_triangles",
+    "page": "STL (STereoLithography) File Format, Binary, Library of Congress FDD fdd000505",
+    "url": "https://www.loc.gov/preservation/digital/formats/fdd/fdd000505.shtml",
+    "quote": "the number of triangles as a 32-bit little-endian integer",
+    "read": "2026-12-20"
    }
   ],
   "unknowns": [
@@ -843,6 +853,9 @@
   "reader": "Wavefront OBJ and MTL",
   "up": "+Y",
   "units": "m",
+  "textures": {
+   "orm": "separate"
+  },
   "check": {
    "tool": "mesh-import",
    "free": true,
@@ -874,6 +887,13 @@
     "page": "Blender 5.3.0 source, source/blender/editors/io/io_obj.cc (the OBJ import operator)",
     "url": "https://raw.githubusercontent.com/blender/blender/v5.3.0/source/blender/editors/io/io_obj.cc",
     "quote": "\"up_axis\", io_transform_axis, IO_AXIS_Y, \"Up Axis\"",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "textures.orm",
+    "page": "Blender 5.3.0 source, source/blender/io/wavefront_obj/importer/obj_import_file_reader.cc",
+    "url": "https://raw.githubusercontent.com/blender/blender/v5.3.0/source/blender/io/wavefront_obj/importer/obj_import_file_reader.cc",
+    "quote": "paraphrase: map_Pr is read as the roughness map and map_Pm as the metallic map, one file each",
     "read": "2026-12-20"
    }
   ],

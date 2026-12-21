@@ -148,7 +148,7 @@ function exported(fixture, planted, folder) {
     copyFileSync(resolve(path), join(evidence, sha.slice(0, 2), sha.slice(2)));
   }
   const { profile, gltf = {} } = fixture.export ?? {};
-  const file = join(folder, `${profile}.glb`);
+  const file = join(folder, fixture.gltf ? basename(fixture.gltf) : `${profile}.glb`);
   const calls = [
     { call: 'deep show', peer: PEER, doc: SHOWN, document: JSON.parse(readFileSync(resolve(fixture.document), 'utf8')) },
     { call: 'export', doc: SHOWN, out: join(folder, 'plain.glb'), video: { codec: 'gltf' }, range: { still: { t: 0 } }, gltf: { ...gltf, outputs: { [profile]: { profile, file } } } },

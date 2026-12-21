@@ -12,7 +12,8 @@ Decisions in `scripts/import-lane.mjs`, `scripts/import-oracle/runner.gd` and `c
   exported by `deep-show run` through one output of that profile, its `assets` put in the run's evidence store; the GLB
   is unpacked to one glTF file with its buffer inline, so the importer, a `set` twin's patch and the cache key see the
   same text as for a glTF fixture. A twin's `planted` exports again with that planted program; the unplanted export
-  stays our side, and its receipt the levels' truth.
+  stays our side, and its receipt the levels' truth. Its `gltf`, when given,
+  names the exported file, which exists only in the run; the settings sidecar sits beside that path, as for a glTF fixture.
 - **Document comparisons judge the import against the document (#436).** `physics` matches each body of the export's
   collision world, by the item of the same ID, with the imported body's type and its shapes in the importer's terms;
   `collision` wants one shape on, above or below the item's render mesh, no material, at the mesh's pivot and the body's

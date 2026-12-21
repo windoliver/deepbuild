@@ -218,14 +218,15 @@ fn drawn(doc: &Value, n: usize) -> Vec<usize> {
     if node.get("mesh").is_some() {
         return vec![n];
     }
-    let holder = format!("{}_mesh", node["name"].as_str().unwrap_or_default());
+    let name = node["name"].as_str().unwrap_or_default();
+    let holders = [format!("{name}_mesh"), format!("{name}_LOD0")];
     let mut below = children(node);
     let mut found = Vec::new();
     while let Some(c) = below.pop() {
         let Some(k) = nodes.get(c) else {
             continue;
         };
-        if k["name"] == holder.as_str() && k.get("mesh").is_some() {
+        if holders.iter().any(|h| k["name"] == h.as_str()) && k.get("mesh").is_some() {
             found.push(c);
         }
         below.extend(children(k));
@@ -387,7 +388,6 @@ fn moved_positions(g: &mut Gltf, accessor: usize, d: [f64; 3]) {
 
 fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
     let nodes = listed(&Value::Object(g.json.clone())).to_vec();
-    let movers = vec![n];
     let name = nodes[n]["name"].as_str().unwrap_or_default();
     let holder = format!("{name}_mesh");
     let level = format!("{name}_LOD");
@@ -400,9 +400,7 @@ fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
         children(&nodes[n]).into_iter().partition(|&c| {
             nodes[c].get("mesh").is_some() && nodes[c]["name"].as_str().is_some_and(drawing)
         });
-    let reshaped: Vec<usize> = movers
-        .iter()
-        .copied()
+    let reshaped: Vec<usize> = std::iter::once(n)
         .filter(|&m| nodes[m].get("mesh").is_some())
         .chain(held.iter().copied())
         .collect();
@@ -420,7 +418,11 @@ fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
         })
         .filter_map(|c| c["target"]["node"].as_u64().map(|x| x as usize))
         .collect();
-    let touched: Vec<usize> = movers.iter().chain(&held).chain(&others).copied().collect();
+    let touched: Vec<usize> = std::iter::once(&n)
+        .chain(&held)
+        .chain(&others)
+        .copied()
+        .collect();
     if touched.iter().any(|x| keyed.contains(x)) {
         return Err("it or a node under it moves in a clip".into());
     }
@@ -474,11 +476,9 @@ fn shift(g: &mut Gltf, n: usize, d: [f64; 3]) -> Result<(), String> {
     for a in accessors {
         moved_positions(g, a as usize, d);
     }
-    for &m in &movers {
-        let (t, r, s) = node_trs(&nodes[m]);
-        let k = trs::apply(&trs::rotation(r), [s[0] * d[0], s[1] * d[1], s[2] * d[2]]);
-        g.json["nodes"][m]["translation"] = json!([t[0] + k[0], t[1] + k[1], t[2] + k[2]]);
-    }
+    let (t, r, s) = node_trs(&nodes[n]);
+    let k = trs::apply(&trs::rotation(r), [s[0] * d[0], s[1] * d[1], s[2] * d[2]]);
+    g.json["nodes"][n]["translation"] = json!([t[0] + k[0], t[1] + k[1], t[2] + k[2]]);
     for &c in &others {
         let (t, _, _) = node_trs(&nodes[c]);
         g.json["nodes"][c]["translation"] = json!([t[0] - d[0], t[1] - d[1], t[2] - d[2]]);
@@ -677,8 +677,8 @@ mod tests {
         let rows: Map<String, Value> = serde_json::from_value(json!({
             "engine": {"up": "+Y", "front": "+Z", "unit": "cm"},
             "plain": {"up": "+Y", "front": "+Z"},
-            "mesh": {"up": NOT_STATED, "unit": NOT_STATED, "assumed": {"up": "+Z"}},
-            "points": {"up": NOT_STATED, "unit": NOT_STATED, "assumed": {"up": "+Y", "unit": "m"}},
+            "mesh": {"up": {"file": NOT_STATED, "assumed": "+Z"}, "unit": {"file": NOT_STATED}},
+            "points": {"up": {"file": NOT_STATED, "assumed": "+Y"}, "unit": {"file": NOT_STATED, "assumed": "m"}},
             "half": {"up": NOT_STATED, "unit": "mm"},
         }))
         .expect("rows");
@@ -709,6 +709,24 @@ mod tests {
         assert_eq!(
             Value::Object(gltf_axes()),
             json!({"up": "+Y", "front": "+Z", "unit": "m"})
+        );
+    }
+
+    #[test]
+    fn an_items_mesh_is_found_on_its_node_below_its_collider_or_on_its_level_0() {
+        let doc = json!({"nodes": [
+            {"name": "box", "mesh": 0},
+            {"name": "crate", "children": [2]},
+            {"name": "crate_col", "children": [3]},
+            {"name": "crate_mesh", "mesh": 0},
+            {"name": "chest", "children": [5, 6, 7]},
+            {"name": "chest_LOD0", "mesh": 0},
+            {"name": "chest_LOD1", "mesh": 1},
+            {"name": "lamp", "mesh": 0},
+        ]});
+        assert_eq!(
+            [0, 1, 4].map(|n| drawn(&doc, n)),
+            [vec![0], vec![3], vec![5]]
         );
     }
 

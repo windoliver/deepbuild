@@ -37,9 +37,12 @@ impl Glb {
     }
 
     fn bytes(mut self, mut doc: Value) -> Vec<u8> {
-        let image = self.view(PNG);
-        doc["images"] = json!([{"bufferView": image, "mimeType": "image/png"}]);
-        doc["textures"] = json!([{"source": 0}]);
+        let maps = doc["maps"].as_u64().unwrap_or(1);
+        let images: Vec<Value> = (0..maps)
+            .map(|_| json!({"bufferView": self.view(PNG), "mimeType": "image/png"}))
+            .collect();
+        doc["images"] = json!(images);
+        doc["textures"] = (0..maps).map(|k| json!({"source": k})).collect();
         doc["accessors"] = json!(self.accessors);
         doc["bufferViews"] = json!(self.views);
         doc["buffers"] = json!([{"byteLength": self.bin.len()}]);
@@ -379,6 +382,56 @@ fn obj_holds_each_vertex_in_world_space_with_its_normal_flipped_uv_and_base_colo
         })
         .collect();
     assert_eq!(lines("f"), faces);
+}
+
+#[test]
+fn obj_writes_baked_maps_in_the_uv_set_they_use_with_roughness_and_metalness_apart() {
+    let mut g = Glb {
+        bin: Vec::new(),
+        views: Vec::new(),
+        accessors: Vec::new(),
+    };
+    let position = g.floats("VEC3", &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    let normal = g.floats("VEC3", &[0.0, 0.0, 1.0].repeat(3));
+    let uv0 = g.floats("VEC2", &[0.0; 6]);
+    let uv1 = g.floats("VEC2", &[0.25, 0.75, 0.5, 0.75, 0.25, 0.5]);
+    let indices = g.indices(&[0, 1, 2]);
+    let glb = g.bytes(json!({
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": "chest", "mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": position, "NORMAL": normal, "TEXCOORD_0": uv0, "TEXCOORD_1": uv1}, "indices": indices, "material": 0}]}],
+        "materials": [{
+            "name": "chest",
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 0, "texCoord": 1}},
+            "extras": {"roughnessTexture": {"index": 1, "texCoord": 1}, "metallicTexture": {"index": 2, "texCoord": 1}},
+        }],
+        "maps": 3,
+    }));
+    let written = obj(&glb, "chest").expect("obj");
+    let names: Vec<&str> = written.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "chest.obj",
+            "chest.mtl",
+            "chest_0.png",
+            "chest_1.png",
+            "chest_2.png"
+        ]
+    );
+    assert_eq!(
+        String::from_utf8(written.files[1].bytes.clone()).expect("mtl"),
+        "newmtl chest\nKd 1 1 1\nmap_Kd chest_0.png\nmap_Pr chest_1.png\nmap_Pm chest_2.png\n"
+    );
+    let text = String::from_utf8(written.files[0].bytes.clone()).expect("obj");
+    let vt: Vec<Vec<f64>> = text
+        .lines()
+        .filter(|l| l.starts_with("vt "))
+        .map(numbers)
+        .collect();
+    assert_eq!(vt, [[0.25, 0.25], [0.5, 0.25], [0.25, 0.5]]);
 }
 
 #[test]
