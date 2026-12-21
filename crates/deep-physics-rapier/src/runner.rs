@@ -37,6 +37,7 @@ mod audit;
 mod bits;
 pub mod breaking;
 pub mod centre;
+mod clock;
 pub mod contact;
 mod dims;
 mod expect;
@@ -382,6 +383,7 @@ struct Trace {
     breaks: Map<String, Value>,
     backend: Value,
     change: deep_canvas_physics::reading::Change,
+    clock: Option<clock::Clock>,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -734,6 +736,7 @@ impl Run {
         self.take(b, w, plan, t, start, start);
         let motors = Motors::of(w, self.falls);
         for k in start + 1..=start + plan.steps {
+            clock::Clock::before(&mut t.clock, b, w, k - 1 - start);
             if plan.ftz_at == Some(k) {
                 fp::flush_to_zero(true);
             }
@@ -751,6 +754,7 @@ impl Run {
                 .map_or(&[][..], Vec::as_slice);
             motor::step(b, w, motors, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
+            clock::Clock::after(&mut t.clock, b, w);
             if let Some(islands) = &mut t.islands {
                 islands.push(b.islands());
             }
@@ -771,6 +775,7 @@ impl Run {
             }
             self.take(b, w, plan, t, k, start);
         }
+        clock::Clock::rest(&mut t.clock, b, w);
         Ok(())
     }
 
@@ -800,6 +805,7 @@ impl Run {
             ),
             written: b.written_issues(&w),
             islands: Some(Vec::new()),
+            clock: clock::Clock::of(call),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
@@ -832,10 +838,11 @@ impl Run {
     ) -> (String, Value) {
         let steps = plan.steps;
         let track = plan.track.json();
+        let clocked = clock::Clock::keyed(&t.clock, &track);
         let key = self.key(
             world,
             &reads(plan, steps),
-            &track,
+            &clocked,
             rate,
             steps,
             Some(&self.build.target),

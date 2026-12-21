@@ -244,6 +244,9 @@ pub fn frame(
             continue;
         };
         let extended = closed::extended(&o.params);
+        let flicks = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
+        let at = (t * flicks).round() as i64;
+        let t = deep_canvas_motion::remap::item_time(doc, &sp.item, at) as f64 / flicks;
         // A closed-form item's bake refuses the frame; a shipped-graph item it can't read is
         // drawn without culling, as before.
         let held = match baked(doc, scene, &sp.item, sp.seed, plants, &mut Vec::new()) {

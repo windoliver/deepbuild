@@ -227,9 +227,13 @@ impl Hub<'_> {
                     deep_play::fires::inline(form, p, &with_rows, planted)?;
                 }
             }
+            let planted = self.scenario.logic_planted.unwrap_or_default();
+            let piece = |f: &Value| self.logic_piece(f, track);
+            let with_rows = [track, &rows[..], &reads[..]].concat();
+            deep_play::slowed::bake_rates(form, &with_rows, piece, planted)?;
             self.inline_worlds(form, track)?;
             let mut seen = Vec::new();
-            if let Some(p) = fires
+            if let Some(p) = (fires || deep_play::slowed::any(form))
                 .then(|| self.logic_piece(form, track))
                 .transpose()?
                 .flatten()
