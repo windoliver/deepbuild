@@ -967,7 +967,8 @@ impl Rapier {
             true => LIMIT_PASSES,
             false => 0,
         };
-        for h in bodies.iter().filter_map(|id| self.handle_of(id)) {
+        let bodies: Vec<_> = bodies.iter().filter_map(|id| self.handle_of(id)).collect();
+        for h in bodies {
             if self.world.bodies[h].additional_pgs_iterations() != passes {
                 self.world.bodies[h].set_additional_pgs_iterations(passes);
             }
