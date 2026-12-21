@@ -24,7 +24,11 @@ fn patch(n: u32, ops: Value) -> Value {
 }
 
 fn run(calls: Vec<Value>) -> Vec<Value> {
-    let root = std::env::temp_dir().join(format!("deep-show-4372-hlg-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "deep-show-4372-hlg-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let bytes = include_bytes!("fixtures/hlg.mp4");
     let sha: String = Sha256::digest(bytes)
