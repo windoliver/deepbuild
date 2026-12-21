@@ -1,0 +1,4 @@
+{
+  "recorded": "logic.budget on [app, web] of web.test.ts's figure item at 120 Hz, at the base efc5a2416d64, by deep-logic on linux/arm64 (run r5364a)",
+  "failures": [{ "item": "heavy", "step": 1, "host": "web", "fuel": 7575946, "ceiling": 7537688 }]
+}

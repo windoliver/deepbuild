@@ -1,8 +1,9 @@
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 
-use crate::animation::{CONTACTS, LOOP};
+use crate::animation::{AGREE, CONTACTS, LOOP};
 use crate::limits::KIND as LIMITS;
 
 const HIPS: [f32; 3] = [0.0, 0.9, 0.0];
@@ -176,6 +177,23 @@ pub(crate) fn register(r: &mut Registrar) {
     planted(r, "stride-stands", contacts, &[], still, false);
     limited(r, "stride-past-limits", turned, 10.0, &[LIMITS]);
     limited(r, "stride-within-limits", turned, 45.0, &[]);
+    marked(r, "stride-marked", 0, &[]);
+    marked(r, "stride-mismarked", FLICKS_PER_SECOND / 2, &[AGREE]);
+}
+
+fn marked(r: &mut Registrar, name: &str, t: i64, codes: &[&str]) {
+    let bytes = rig([0.0, 0.0, 0.0, 1.0]);
+    let sha = deep_canvas::canon::sha256_hex(&bytes);
+    let facts = json!({"layout": "clip.facts@1",
+        "markers": [{"name": "step", "bone": "foot", "t": t}]});
+    let facts = serde_json::to_vec(&facts).expect("clip facts");
+    let check = json!({"kind": AGREE, "item": "walker",
+        "facts": deep_canvas::canon::sha256_hex(&facts)});
+    let mut doc = walker(name, &sha, false);
+    doc["placements"]["walker-stride"]["plants"] = json!({"bones": ["foot"]});
+    let sidecar = json!({"checks": [check], "oracles": ["analytic"], "codes": codes});
+    r.parity("scene3d", &format!("loop-{name}"), doc, sidecar)
+        .fixture_assets(vec![bytes, facts]);
 }
 
 fn limited(r: &mut Registrar, name: &str, end: [f32; 4], twist: f64, codes: &[&str]) {
