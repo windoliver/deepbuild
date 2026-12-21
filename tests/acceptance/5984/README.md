@@ -61,9 +61,9 @@ A 20 s scene at 30 fps: the world `arena` (120 Hz) with a floor, the character `
 
 - The document names a look, `arena-dusk` (`FIXTURE_LOOK`), which the AC6 and AC8 tests put in the evidence store beside the logic program: a near-black ground, a dark slate floor, a blue `hero`, pale `stone` chunks and amber sparks (`accent`).
 - The sparks are 14 px, not 3, and rise from the floor in front of the hero's path, at (5.25, 0.1, 2).
-- The camera stands closer, at (5.25, 5, 10.9) looking at (5.25, 1, −1), and doesn't move, so the hero's pace reads against the frame. By projection, the hero (from x = −2.25 to 12.75 m), the chunks and the sparks stay in frame from 2.5 s to 12.5 s, the sparks low in front, the hero behind them and the chunks at the back.
+- The camera stands closer, at (5.25, 5, 10.9) looking at (5.25, 1, −1), with a horizontal field of view of 76°, and doesn't move, so the hero's pace reads against the frame. By projection, the whole hero (from x = −2.25 to 12.75 m) stays in frame from 2.5 s to 12.5 s with about 47 px to spare at each side, as do the chunks and the sparks: the sparks low in front, the hero behind them and the chunks at the back. A second blind redraft set the 76°: the first kept 45° and took it for the vertical angle, so in its film the hero was out of frame before about 4.0 s and after about 10.8 s.
 
-The world's bodies, inputs and outputs, the logic program and its schedule, the remaps, the paths AC6 reads, every expected value and every planted twin are as they were. No film of the redraft has been made or looked at yet.
+The world's bodies, inputs and outputs, the logic program and its schedule, the remaps, the paths AC6 reads, every expected value and every planted twin are as they were. No film with this camera has been made or looked at yet.
 
 ## The taste call
 

@@ -146,7 +146,7 @@ export const staticBox = (shape: string, material: string, pos: V3): JsonObject 
 export const dynamicBody = (shape: string, material: string, pos: V3, extra: JsonObject = {}): JsonObject =>
   ({ kind: 'dynamic', shapes: [{ shape, contact_material: material }], pose: { pos }, ...extra });
 export const poseOut = (body: string, item = body, extra: JsonObject = {}): JsonObject => ({ from: body, read: 'pose', to: `items/${item}/at`, ...extra });
-export const camera = (position: V3, target: V3): JsonObject => ({ kind: 'camera@1', params: { projection: 'perspective', position, target, fov: 45 } });
+export const camera = (position: V3, target: V3, fov = 45): JsonObject => ({ kind: 'camera@1', params: { projection: 'perspective', position, target, fov } });
 export const markBox = (size: V3, pos: V3 = [0, 0, 0], role?: string): JsonObject =>
   ({ kind: 'mark.box@1', params: { size, ...(role ? { paint: { fill: { role } } } : {}) }, at: { pos } });
 export const logicItem = (p: Program, fires?: JsonObject, write: JsonObject = { type: 'f64', count: 1 }): JsonObject =>
@@ -366,7 +366,7 @@ export function fixtureDoc(p: Program): JsonObject {
   };
   const outputs: JsonObject = { [HERO]: poseOut(HERO), ...Object.fromEntries(DEBRIS.map((id) => [id, poseOut(id)])) };
   const items: Record<string, JsonObject> = {
-    cam: camera([5.25, 5, 10.9], [5.25, 1, -1]),
+    cam: camera([5.25, 5, 10.9], [5.25, 1, -1], 76),
     ground_mark: markBox([80, 0.1, 12], [10, -0.05, 0], 'floor'),
     [HERO]: markBox([0.6, 1.8, 0.6], [-6, STANDING, 0], 'hero'),
     ...Object.fromEntries(DEBRIS.map((id, i) => [id, markBox([0.4, 0.4, 0.4], [-2 + 3 * i, 0.2, -2.5], 'stone')])),
