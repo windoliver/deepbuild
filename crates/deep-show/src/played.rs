@@ -80,6 +80,7 @@ pub(crate) struct ShownBefore {
     pub(crate) rows: deep_canvas_motion::rows::Shown,
     series: deep_canvas_physics::plot::Drawn,
     pub(crate) number_locales: std::collections::BTreeSet<String>,
+    pub(crate) seeked: Option<i64>,
 }
 
 fn binds_toggles(form: &Value) -> bool {
@@ -415,7 +416,7 @@ impl Hub<'_> {
 }
 
 fn bakes_on_track(form: &Value) -> bool {
-    crate::physics::derives_inputs(form) || drivers_read_logic(form)
+    crate::physics::derives_inputs(form) || drivers_read_logic(form) || deep_play::slowed::any(form)
 }
 
 pub(crate) fn drivers_read_logic(form: &Value) -> bool {

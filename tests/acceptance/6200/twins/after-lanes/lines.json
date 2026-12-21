@@ -1,0 +1,14 @@
+{
+  "scripts/main-watch.mjs": [
+    {
+      "find": [
+        "  trimTarget();",
+        "  const { failing, listed, unproven, stale, excused, tests } = runAt(head, undefined, true);"
+      ],
+      "wrong": [
+        "  const { failing, listed, unproven, stale, excused, tests } = runAt(head, undefined, true);",
+        "  trimTarget();"
+      ]
+    }
+  ]
+}

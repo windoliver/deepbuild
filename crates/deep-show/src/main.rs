@@ -572,12 +572,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
-            let view = frames::view_of(c)?;
             return Some(Call::Eval(Box::new(Eval {
                 debug_text: flag("debug_text")?,
                 doc: doc()?,
                 t: crate::time::eval_time(c.get("t"))?,
-                view,
+                view: frames::view_of(c)?,
                 clean: flag("clean")?,
                 perturb: optional(c.get("perturb"), |p| Some(p.as_str()?.to_string()))?,
                 pixels: flag("pixels")?,
@@ -590,6 +589,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 texts: flag("texts")?,
                 shown: flag("shown")?,
                 carried: flag("carried")?,
+                full_hash: flag("full_hash")?,
                 tour_pointer: flag("tour_pointer")?,
                 rows: optional(c.get("rows"), eval_rows)?.unwrap_or_default(),
             })));
@@ -1107,7 +1107,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #548's deep_query region map that lays the reads out by name.
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
-                || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == print::PRINTS_HIDDEN_COVERAGE
+                || films::PLANTED.contains(p) || hub::dry_run::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME || *p == frames::slowed::DROPS_CHILD_TIME || *p == print::PRINTS_HIDDEN_COVERAGE
                 || caption_design::PLANTED.contains(p) || screen::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || kit::history::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || query::pixel_rows::PLANTED.contains(p) || export::WEB_PLANTED.contains(p) || export::shells::PLANTED.contains(p) || maps::imports::PLANTED.contains(p)
         })

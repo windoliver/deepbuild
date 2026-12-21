@@ -31,4 +31,6 @@ pub mod shade;
 #[cfg(feature = "logic")]
 pub mod shell;
 #[cfg(feature = "physics")]
+pub mod slowed;
+#[cfg(feature = "physics")]
 pub mod worlds;

@@ -31,8 +31,7 @@ pub fn key_between(lo: Option<&str>, hi: Option<&str>, seed: &[u8]) -> Option<St
     jitter[JITTER - 1] = DIGITS[1 + digest[JITTER] as usize % 61];
     let jitter = String::from_utf8(jitter).ok()?;
     let Some(hi) = hi else {
-        // Anything that starts with `lo` and goes on sorts after it.
-        return Some(format!("{lo}{jitter}"));
+        return after(lo, &jitter);
     };
     let (lo, hi) = (lo.as_bytes(), hi.as_bytes());
     let shared = lo.iter().zip(hi).take_while(|(a, b)| a == b).count();
@@ -49,6 +48,19 @@ pub fn key_between(lo: Option<&str>, hi: Option<&str>, seed: &[u8]) -> Option<St
     // The next digits are neighbors: stay on `lo`'s and go on past it.
     let lo = std::str::from_utf8(lo).ok()?;
     Some(format!("{lo}{jitter}"))
+}
+
+fn after(lo: &str, jitter: &str) -> Option<String> {
+    let head = &lo.as_bytes()[..lo.len().saturating_sub(JITTER)];
+    let up = |i: usize| digit(lo.as_bytes()[i]).map(|d| DIGITS[d + 1] as char);
+    if let Some(i) = head.iter().rposition(|c| *c != b'z') {
+        let zeros = "0".repeat(head.len() - i - 1);
+        return Some(format!("{}{}{zeros}{jitter}", &lo[..i], up(i)?));
+    }
+    Some(match lo.bytes().position(|c| c != b'z') {
+        Some(i) => format!("{}{}{}{jitter}", &lo[..i], up(i)?, "0".repeat(i.max(1))),
+        None => format!("{lo}{jitter}"),
+    })
 }
 
 /// A non-empty key below `hi`, which is non-empty.
@@ -96,6 +108,20 @@ mod tests {
         let b = key_between(Some("a0"), Some("a1"), b"agent:b|01J");
         assert_ne!(a, b);
         assert_eq!(a, key_between(Some("a0"), Some("a1"), b"agent:a|01J"));
+    }
+
+    #[test]
+    fn five_thousand_keys_each_after_the_last_stay_short() {
+        let mut last: Option<String> = None;
+        for n in 0u32..5000 {
+            let k = key_between(last.as_deref(), None, &n.to_be_bytes()).unwrap();
+            assert!(
+                last.as_deref().is_none_or(|l| l < k.as_str()),
+                "{last:?} < {k}"
+            );
+            assert!(k.len() < 100, "key {n} is {} digits long", k.len());
+            last = Some(k);
+        }
     }
 
     #[test]

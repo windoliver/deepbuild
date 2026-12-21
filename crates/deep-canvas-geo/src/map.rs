@@ -63,9 +63,44 @@ pub fn placement(v: Option<&Value>) -> Option<Placement> {
         scale: above(&plate["scale"])?,
         exaggerate: match plate.get("exaggerate") {
             None => 1.0,
-            Some(e) => e.as_f64().filter(|e| e.is_finite())?,
+            Some(e) => e
+                .get("factor")
+                .unwrap_or(e)
+                .as_f64()
+                .filter(|e| e.is_finite())?,
         },
     })
+}
+
+pub struct Exaggerated {
+    pub map: String,
+    pub plate: String,
+    pub factor: f64,
+    pub disclose: Option<String>,
+}
+
+pub fn exaggerated(doc: &Value) -> Vec<Exaggerated> {
+    let items = doc.get("items").and_then(Value::as_object);
+    let plates = items.into_iter().flatten().filter(|(_, item)| is_map(item));
+    let read = |(id, item): (&String, &Value)| {
+        let e = item.pointer("/params/placement/plate/exaggerate")?;
+        let Some(Placement::Plate {
+            plate, exaggerate, ..
+        }) = placement(item.pointer("/params/placement"))
+        else {
+            return None;
+        };
+        (exaggerate != 1.0).then(|| Exaggerated {
+            map: id.clone(),
+            plate,
+            factor: exaggerate,
+            disclose: e
+                .get("disclose")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        })
+    };
+    plates.filter_map(read).collect()
 }
 
 impl Atlas {
