@@ -1,4 +1,5 @@
-import { crc32, deflateSync } from 'node:zlib';
+import { crc32 } from 'node:zlib';
+import { deflated } from './deflate.mjs';
 import { Refused } from './rings.mjs';
 import { RADIUS_KM } from './topology.mjs';
 import { georeferenced } from './tiff.mjs';
@@ -79,7 +80,7 @@ function png16(cols, rows, samples) {
   ihdr.writeUInt32BE(cols, 0);
   ihdr.writeUInt32BE(rows, 4);
   ihdr[8] = 16;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflated(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 const cells = (size, spacing) => {
