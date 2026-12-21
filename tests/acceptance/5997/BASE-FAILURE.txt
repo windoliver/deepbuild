@@ -1,0 +1,47 @@
+#5997: why every test fails at the base ee0024e7c9 (main). No test run finished; this is read from the base's
+files and code, with the parts that were checked marked.
+
+Runs: two attempts, both INCONCLUSIVE no grant ("no test grant came within 8 min", then "within 40 min"; load
+average about 28). Each asked for a grant through `node scripts/throttle.mjs test --wait <min> --` around
+`vitest run --root tests/acceptance/5997 record.test.ts`, `vitest list` and a scratch check. Never run bare.
+
+Checked without a run:
+- The type check: `node node_modules/typescript/bin/tsc -p tests/acceptance/5997/tsconfig.json`, exit 0.
+- `node scripts/player-sets.mjs --root .` at the base: PASS for figure, game2d and full, so record.test.ts's
+  beforeAll lays them and its tests reach the record.
+- crates/deep-player/web/dist/sets.json lists figure, game2d and full; none has code_by_module.
+- benchmarks/tasks/0149-web-export.json holds no report.game3d_brotli_bytes; crates/deep-player/Cargo.toml has no
+  game3d feature; crates/deep-physics-rapier/src/vehicle.rs holds the constant criterion 4's plant changes, once.
+- The judges on hand-made inputs, in a scratch script (not committed) over the helper emitted as JavaScript with
+  vitest and #923's builder stubbed: a game3d at 75% of full passes and one at 80% fails, naming game3d and both
+  sizes; an exact module list passes and one with sheet added fails, naming sheet; a code_by_module that leaves out a
+  module fails, naming it; a line naming game3d, its size, the ceiling and the difference is read as over the
+  ceiling, and one without the difference, or about another set, is not; a code section's length is read; the oval's
+  track is 660 steps.
+
+What the base has: three sets, no game3d; a picker among those three (crates/deep-show/src/export/web.rs); no
+deep-show call modules_used (an unknown call answers an error); no walker fixture; an unknown planted name answers
+bad_input. The planted picker web_picks_full_for_3d is unknown there.
+
+Per test, the first assertion it meets at the base:
+
+- record.test.ts
+  - AC1: "crates/deep-player/web/dist/sets.json lists the set game3d; it lists figure, game2d, full" (no such set).
+    The planted 80% record isn't reached.
+  - AC5: the same: no set game3d. The planted record that leaves out a module isn't reached.
+- modules.test.ts (builds deep-show full and #923's deep-logic and assembler before the test; not run)
+  - AC2: the same: no set game3d.
+- picks.test.ts (builds deep-show full and #923's builds; not run)
+  - AC3: the oval exports in full, the smallest base set that holds scene3d, so it fails at "the oval's receipt names
+    game3d" ('full', not 'game3d'). If the base's export refuses the oval for anything else, it fails at "the oval is
+    exported", naming it. The walker, the net oval, the slider and web_picks_full_for_3d aren't reached.
+- steps.test.ts (builds deep-show full and #923's builds, and drives headless Chrome; not run)
+  - AC4 the oval: after the app's record, the export names full, so it fails at "the oval's receipt names game3d".
+    No browser starts.
+  - AC4 the walker: "the walker fixture crates/deep-player/web/fixtures/game3d/walker.json is committed" (no file).
+  - AC4 planted constant: the scratch checkout builds figure, game2d and full (20 to 60 minutes under load), its
+    deep-show exports the oval in full, and it fails at "the oval's receipt names game3d". Not run.
+- ceiling.test.ts
+  - AC6: "the web-export task holds report.game3d_brotli_bytes" (null). No build starts.
+- builds.test.ts
+  - AC7: no set game3d in the record. No build starts.

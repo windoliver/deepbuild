@@ -33,7 +33,7 @@ IDs are `#5997.` and the first 8 hex digits of the SHA-256 of each criterion's t
 | 6 | `#5997.43080132` | `ceiling.test.ts` | `web-export` holds `report.game3d_brotli_bytes`, no lower than `game3d`'s recorded size, and `node benchmarks/web.mjs` reports `game3d` under it. Twin: a build of every set in a scratch checkout whose `game3d` feature also takes `net` (planted build) raises `game3d`'s compressed size past its ceiling, and `benchmarks/web.mjs` in that checkout fails, naming `game3d`, both sizes and the difference |
 | 7 | `#5997.ff7f3d21` | `builds.test.ts` | Two builds of every set by `scripts/player-wasm.mjs`, in two scratch checkouts at different paths of different depth: `game3d`'s `player_bg.wasm` and `player.js` byte-identical between them and equal to the SHA-256 `sets.json` records. Twin: the same comparison against a build whose source paths differ inside the bytes (the second build's player with one byte flipped) fails, naming `game3d` and both hashes |
 
-Test count: 7 files' tests, one or two per criterion, each with its twin inside it.
+Test count: 9 in 6 files (`record` 2, `modules` 1, `picks` 1, `steps` 3, `ceiling` 1, `builds` 1), each criterion's twin inside its test.
 
 ## The surface under test
 
@@ -115,6 +115,10 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/5997/tsconfig.json
 `modules`, `picks` and `steps` build `deep-show` (`full`) as #172's helpers do, and the oval's program as #923's do;
 `steps` drives headless Chrome with WebGPU (#172's helpers) and is BLOCKED without Chrome or an adapter. `steps`
 (its twin), `ceiling` (its twin) and `builds` build every set in scratch checkouts: 20 to 60 minutes a build under load.
+
+`lane.json` runs the folder alone (`binary`: it builds `deep-show`, `deep-logic` and the assembler, and every player
+set in scratch checkouts) and names `steps`, `ceiling` and `builds` slow. Each scratch checkout and its target folder
+is removed when its file ends; Chrome and the server are #172's, each stopped by its PID.
 
 ## Readings where the issue leaves a choice
 
