@@ -93,7 +93,9 @@ fn guard_pixels(guard: &Guard, pixels: &[[u8; 3]]) -> Vec<[f64; 3]> {
     let (out, _) = Stage::new(&device)
         .guard_image(&device, guard, &input, [pixels.len() as u32, 1])
         .expect("the guard's output reads back");
-    out.chunks_exact(16)
+    out.as_chunks::<16>()
+        .0
+        .iter()
         .map(|px| {
             let ch = |i: usize| {
                 f64::from(f32::from_le_bytes(
