@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -23,6 +23,14 @@ const script = (path, content) => {
 };
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
 
+function apparentDu(probe) {
+  const du = spawnSync('sh', ['-c', 'command -v du'], { encoding: 'utf8' }).stdout.trim();
+  assert.ok(du, 'no du on PATH');
+  const flag = spawnSync(du, ['--apparent-size', '-sk', probe], { encoding: 'utf8' }).status === 0 ? '--apparent-size' : '-A';
+  assert.equal(spawnSync(du, [flag, '-sk', probe], { encoding: 'utf8' }).status, 0, `${du} reads no apparent size with ${flag}`);
+  return `#!/bin/sh\nexec ${JSON.stringify(du)} ${flag} "$@"\n`;
+}
+
 const RECORD = (log, name, code) => `#!/bin/sh\nprintf '%s\\n' "${name} $*" >> ${JSON.stringify(log)}\necho "stand-in ${name}: not here" >&2\nexit ${code}\n`;
 
 export function sandbox() {
@@ -32,6 +40,7 @@ export function sandbox() {
   writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n[core]\n\thooksPath = /dev/null\n');
   const calls = join(dir, 'calls.log');
   for (const name of ['gh', 'claude', 'codex', 'cargo', 'rustc', 'npm']) script(join(bin, name), RECORD(calls, name, 1));
+  script(join(bin, 'du'), apparentDu(dir));
   script(join(bin, 'deep'), `#!/bin/sh\nprintf '%s\\n' "deep $*" >> ${JSON.stringify(calls)}\nif [ "$1" = lease ] && [ "$2" = -- ]; then shift 2; exec "$@"; fi\necho "stand-in deep: no $*" >&2\nexit 1\n`);
   const env = {
     ...process.env,
@@ -136,21 +145,13 @@ export function filesUnder(dir) {
   return walk(dir).sort();
 }
 
-export function sizes(dir) {
-  const kib = Number(execFileSync('du', ['-sk', dir], { encoding: 'utf8' }).trim().split(/\s+/)[0]);
+export function sizes(box, dir) {
+  const kib = Number(execFileSync('du', ['-sk', dir], { encoding: 'utf8', env: box.env }).trim().split(/\s+/)[0]);
   const apparent = filesUnder(dir).reduce((sum, path) => sum + statSync(join(dir, path)).size, 0);
   return { used: kib * 1024, apparent };
 }
 
 export function fill(box, target, pieces) {
-  const blob = join(box.dir, 'blob');
-  const block = Buffer.alloc(2 ** 20, 0x5a);
-  const fd = openSync(blob, 'w');
-  try {
-    for (let written = 0; written < PIECE; written += block.length) writeSync(fd, block);
-  } finally {
-    closeSync(fd);
-  }
   const old = [];
   const put = (path, content) => {
     mkdirSync(dirname(join(target, path)), { recursive: true });
@@ -161,16 +162,16 @@ export function fill(box, target, pieces) {
     const hash = (0x10000000 + k).toString(16);
     const path = k % 2 ? `debug/incremental/crate${k}-${hash}/s-${hash}/query-cache.bin` : `debug/deps/libcrate${k}-${hash}.rlib`;
     mkdirSync(dirname(join(target, path)), { recursive: true });
-    execFileSync('cp', ['-c', blob, join(target, path)]);
+    writeFileSync(join(target, path), '');
+    truncateSync(join(target, path), PIECE);
     old.push(path);
   }
-  rmSync(blob, { force: true });
   put('release/deep-fixture', 'an old release binary\n');
   put('acceptance-1/debug/deps/libold-0000000000000001.rlib', 'an old acceptance build\n');
   put('.rustc_info.json', '{}\n');
   put('CACHEDIR.TAG', 'Signature: 8a477f597d28d172789f06886806bc55\n');
   put(HELD, HELD_TEXT);
-  return { old: old.sort(), sizes: sizes(target) };
+  return { old: old.sort(), sizes: sizes(box, target) };
 }
 
 export async function hold(box, file) {
@@ -180,8 +181,9 @@ export async function hold(box, file) {
     child.on('out', (text) => { if (text.includes('open ')) { clearTimeout(stop); resolve(); } });
     child.on('close', () => { clearTimeout(stop); reject(Error(`the process holding ${file} ended before it opened it`)); });
   });
-  const open = spawnSync('lsof', ['-p', String(child.pid)], { encoding: 'utf8' }).stdout;
-  assert.ok(open.includes(realpathSync(file)), `lsof doesn't list ${file} open in the holder ${child.pid}:\n${open}`);
+  const fds = `/proc/${child.pid}/fd`;
+  const open = existsSync(fds) ? readdirSync(fds).map((fd) => { try { return readlinkSync(join(fds, fd)); } catch { return ''; } }).join('\n') : spawnSync('lsof', ['-p', String(child.pid)], { encoding: 'utf8' }).stdout;
+  assert.ok(open.includes(realpathSync(file)), `the holder ${child.pid} doesn't have ${file} open:\n${open}`);
   return child;
 }
 

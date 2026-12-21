@@ -10,7 +10,7 @@ const sizeOf = (line) => [...line.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(?:GB|GiB|G)\
 test('#6200.03143836 a due tick that finds its checkout\'s target/ over 100 GB starts its lanes with the old build output gone, and says what it cleared', LONG, () => {
   const { box, second, secondNotes, old, sizes, after: left, target } = seen;
   const all = () => dump(box, second);
-  assert.ok(sizes.used > LIMIT && sizes.apparent > LIMIT, `the fixture's target/ isn't over 100 GB: ${sizes.used / GB} GB used, ${sizes.apparent / GB} GB apparent`);
+  assert.ok(sizes.used > LIMIT && sizes.apparent > LIMIT, `the fixture's target/ isn't over 100 GB: ${sizes.used / GB} GB by the sandbox's du, ${sizes.apparent / GB} GB apparent`);
   assert.deepEqual(lanesOf(secondNotes), ['lint', 'unit'], `the due tick didn't run the unit and lint lanes once each\n${all()}`);
   const stale = old.filter((path) => path !== HELD);
   for (const { lane, files } of secondNotes) {

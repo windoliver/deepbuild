@@ -1,5 +1,20 @@
 # #6200 acceptance tests: the run on the base
 
+## The redraft (sparse files and an apparent-size du in place of APFS clones): not yet run
+
+The first draft failed at its own setup on the Linux host (`cp -c` in fill(), helpers.mjs:164: ext4 has no clones). This
+redraft changes only how target/ is filled and measured, and how the held file is checked open (/proc, else lsof).
+On the coordinator's instruction it was not run on this Mac by this job: the Mac and Linux readings of the base are
+taken through their coordinators and belong here, replacing this section. Until then nothing below is a reading of the
+redraft. What it must show on the base, as the first draft's run did, every failure an AssertionError at the test's own
+check after both ticks exited 0 and ran the unit and lint lanes:
+
+not ok #6200.03143836 -> the unit lane started with 408 of the 408 old build files still under target/ (108.4 GB)
+not ok #6200.63c523e9 -> the tick didn't clear target/ before its lanes (it left 408 of 408 old build files), so no clearing tick was seen
+ok     #6200.07329ab0 (the base never clears; the twin clears-always fails it)
+not ok #6200.361c95ae -> these lane commands ran without CARGO_INCREMENTAL=0 (unit and lint of both ticks: unset)
+
+## The first draft's run (APFS clones), kept for comparison
 ## The base (3c7d3b1d: scripts/main-watch.mjs never clears target/ and passes no CARGO_INCREMENTAL)
 
 $ node --test 'tests/acceptance/6200/*.test.mjs'

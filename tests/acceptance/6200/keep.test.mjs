@@ -8,7 +8,7 @@ after(() => seen?.box.cleanup());
 test('#6200.07329ab0 a due tick that finds target/ at or under 100 GB leaves its build output in place', LONG, () => {
   const { box, second, secondNotes, old, sizes, after: left } = seen;
   const all = () => dump(box, second);
-  assert.ok(sizes.used <= LIMIT && sizes.apparent <= LIMIT && sizes.used > 90 * GB, `the fixture's target/ isn't just under 100 GB: ${sizes.used / GB} GB used, ${sizes.apparent / GB} GB apparent`);
+  assert.ok(sizes.used <= LIMIT && sizes.apparent <= LIMIT && sizes.used > 90 * GB, `the fixture's target/ isn't just under 100 GB: ${sizes.used / GB} GB by the sandbox's du, ${sizes.apparent / GB} GB apparent`);
   assert.deepEqual(lanesOf(secondNotes), ['lint', 'unit'], `the due tick didn't run the unit and lint lanes once each\n${all()}`);
   for (const { lane, files } of secondNotes) {
     const gone = old.filter((path) => !files.includes(path));

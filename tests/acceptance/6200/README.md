@@ -20,9 +20,13 @@ goes to a blind redraft by this job.
 node --test 'tests/acceptance/6200/*.test.mjs'
 ```
 
-There are 4 tests in 2 files, offline. They need git, `du`, `lsof`, `cp -c` (an APFS volume: see below) and Node 22 or
-later, and no `npm ci`. On this Mac the suite took about 10 s, both files in parallel. Each file writes one real 256 MiB
-file, which its sandbox removes.
+There are 4 tests in 2 files, offline. They need git, a `du` that reads apparent sizes (GNU `--apparent-size` or BSD
+`-A`), `/proc` or `lsof`, a file system with sparse files (ext4, APFS and the like), and Node 22 or later, and no
+`npm ci`. The first draft took about 10 s on the Mac, both files in parallel; this redraft hasn't been run here
+(BASE-FAILURE.txt). The fixture's files are sparse, so a scene writes next to nothing to disk.
+
+The first draft filled `target/` with APFS clones (`cp -c`), which failed at setup on the Linux host the main watch runs
+on (ext4 has no clones). This redraft is the same suite with that one surface changed (The surface, below).
 
 They run real components: the real job (`node scripts/main-watch.mjs tick`, run as the scheduler runs it, in a clone of
 the watched repository), this checkout's real `lanes.mjs` (`runLanes`, the throttle and lease wrapping, the evidence
@@ -31,7 +35,8 @@ records), the real `throttle.mjs` and `scripts/lease`, and real git.
 Stand-ins, first on `PATH`, at boundaries the repo doesn't own: **`deep`** records `deep lease -- …` and runs the
 command (any other call exits 1); **`gh`, `claude`, `codex`, `cargo`, `rustc` and `npm`** record their call and exit 1.
 No fixture lane runs any of them; `cargo` is there so no real cargo can start, and the sandbox checks that
-`command -v cargo` resolves to the stand-in before anything runs.
+`command -v cargo` resolves to the stand-in before anything runs. **`du`** runs the system's own `du` with its
+apparent-size flag added, so it measures the real folder by its files' sizes, not by their blocks on disk (The surface).
 
 **Every file points `HOME`, `TMPDIR` and `XDG_*` at a temporary folder**, so the throttle table, the lane records, the
 job's state and the checkout it keeps, with its `target/`, all live in the sandbox, never under the real
@@ -69,20 +74,23 @@ Each file plays one scene on a fresh sandbox, read by its two tests:
 
 The files sit where cargo puts them: `debug/deps/lib<crate>-<hash>.rlib`, `debug/incremental/<crate>-<hash>/s-…/`,
 `release/`, `acceptance-1/`, `.rustc_info.json`, `CACHEDIR.TAG`. The held file is
-`debug/deps/libheld-0123456789abcdef.rmeta`; the test checks with `lsof -p <holder>` that it really is open.
+`debug/deps/libheld-0123456789abcdef.rmeta`; the test checks that it really is open, by `/proc/<holder>/fd` where there is one, else by `lsof -p <holder>`.
 
 ## The surface (my choice where the issue leaves it open)
 
-- **Reaching 100 GB without 100 GB: APFS clones.** The issue names no way to reach the threshold, and the job is a
-  script that measures a folder. Its own measurement in the issue is `du`'s. So the fixture folder has to be over (or
-  under) 100 GB however a job measures it: by `du` (allocated blocks) or by adding up the files' apparent sizes, and in
-  GB (10^9) or GiB (2^30). Sparse files fail that: `du` reads them as nearly nothing, so a job that measures as the
-  issue did would never clear them. Clones (`cp -c`, `clonefile`) of one real 256 MiB file are whole files to `du` and
-  to `stat`, and share their blocks on disk, so 101 GiB costs 256 MiB. I checked on this Mac's volume: 20 clones of a
-  256 MiB file moved free space by 140 KiB while `du` read 5 GiB. Each scene checks its own folder's size both ways
-  before the tick: over 100 GB both ways (and over 100 GiB) in `clear`, at or under 100 GB both ways (and over 90 GB, so
-  a threshold well below 100 GB is caught) in `keep`. On a volume without clones `cp -c` fails and the scene stops at
-  setup; it never writes 100 GB.
+- **Reaching 100 GB without 100 GB: sparse files, measured by apparent size.** The issue names no way to reach the
+  threshold, and the job is a script that measures a folder; the issue's own measurement is `du`'s. No test may write
+  100 GB on a shared host, and the host the job runs on (Linux, ext4) has no clones, so the only folder that is over
+  100 GB there without the disk is one of sparse files: each piece is a 256 MiB file truncated to size, holding no
+  blocks. Their apparent size is real (`stat`, `ls`, `du --apparent-size`), their allocated blocks are near zero.
+  So the sandbox's `du` is a stand-in that runs the system's `du` with its apparent-size flag (GNU
+  `--apparent-size`, BSD `-A`, whichever the system's `du` takes), and a job that measures with `du` or by adding up
+  its files' `stat` sizes reads the folder's true file sizes, as it would on the host where the folder's blocks are
+  real. A job that counts allocated blocks itself (`st_blocks`) reads near zero and fails: that's the cost of this
+  surface, stated here. Each scene checks its own folder both ways before the tick (through the sandbox's `du` and by
+  summing `stat` sizes): over 100 GB both ways (and over 100 GiB) in `clear`, at or under 100 GB both ways (and over
+  90 GB, so a threshold well below 100 GB is caught) in `keep`. The folder is in GB 10^9 or GiB 2^30 on the same side
+  of the line.
 - **"Starts its lanes with the old build output gone".** Read from what each lane's command saw as it started: none of
   the files the test put under `target/` (but the held one) is there for the unit or the lint lane, nor after the tick.
   A job that clears after its lanes, or in a later tick, fails.
@@ -135,7 +143,7 @@ holds the base's run.
 ## Files
 
 - `helpers.mjs`: the sandbox and stand-ins, launching and stopping by process group, the watched repository and its
-  landings, the fixture lane, filling `target/` with clones, the holder, and the scene.
+  landings, the fixture lane, filling `target/` with sparse files, the apparent-size `du`, the holder, and the scene.
 - `clear.test.mjs`: the over-100 GB scene, `#6200.03143836` and `#6200.63c523e9`.
 - `keep.test.mjs`: the under-100 GB scene, `#6200.07329ab0` and `#6200.361c95ae`.
 - `twins.json`, `twins/<name>/lines.json`: the planted wrong programs, as lines.
