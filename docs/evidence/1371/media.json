@@ -30,16 +30,22 @@
     "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
   },
   {
+    "name": "app-grid-retina.png",
+    "bytes": 10770,
+    "sha256": "e0d4efd724580a9bac1a02b21eb3bc79acf6c0a52daa0d70effa5640b22d6413",
+    "commit": "90dc5c895ae819d3277fd6afe5c37e6b7e37073c"
+  },
+  {
     "name": "app-window-turn.mp4",
-    "bytes": 964527,
-    "sha256": "92e19a6300a1eb5f2b366ec35f730752df112c9fdbbabc9a4dddc568b3c721d2",
-    "commit": "566b9db2e0dbe9465f603aa00da5c014df389be7"
+    "bytes": 948395,
+    "sha256": "9f8d01459a1d92f08a284b08484ace1280988d1fbdf3ba1522f2dd64abed46cf",
+    "commit": "90dc5c895ae819d3277fd6afe5c37e6b7e37073c"
   },
   {
     "name": "app-window.png",
-    "bytes": 117664,
-    "sha256": "f46d1d4ab5f6276e138f279a38b2c19d23415cb84867feab76eeb930a514c9e3",
-    "commit": "566b9db2e0dbe9465f603aa00da5c014df389be7"
+    "bytes": 85549,
+    "sha256": "945436dc54d2c7a0418c7c188c6fcd0c8051c0ba4ba5d7269bbb980e32943ece",
+    "commit": "90dc5c895ae819d3277fd6afe5c37e6b7e37073c"
   },
   {
     "name": "b-draped-plate.png",
