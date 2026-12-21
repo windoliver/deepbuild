@@ -27,35 +27,135 @@ enum Form {
 }
 
 const FIELDS: &[Field] = &[
-    Field { path: "reader", form: Form::Text },
-    Field { path: "up", form: Form::Axis },
-    Field { path: "front", form: Form::Axis },
-    Field { path: "units", form: Form::Words(&["m", "cm", "mm"]) },
-    Field { path: "textures.format", form: Form::Words(&["png", "ktx2", "jpeg"]) },
-    Field { path: "textures.color", form: Form::Words(&["etc1s", "uastc"]) },
-    Field { path: "textures.data", form: Form::Words(&["etc1s", "uastc"]) },
-    Field { path: "textures.max_size", form: Form::Count },
-    Field { path: "textures.size_rule", form: Form::Words(&["any", "pow2"]) },
-    Field { path: "textures.orm", form: Form::Words(&["rgb", "mask_map", "separate"]) },
-    Field { path: "textures.normal", form: Form::Words(&["+y", "-y"]) },
-    Field { path: "geometry.compress", form: Form::Words(&["none", "meshopt", "draco"]) },
-    Field { path: "geometry.quantize", form: Form::Flag },
-    Field { path: "geometry.tangents", form: Form::Flag },
-    Field { path: "geometry.max_influences", form: Form::Count },
-    Field { path: "geometry.max_triangles", form: Form::Count },
-    Field { path: "geometry.refuses", form: Form::Texts },
-    Field { path: "lods", form: Form::Words(&["lod0_only", "named", "from_file", "generated_on_import", "as_objects"]) },
-    Field { path: "collision", form: Form::Words(&["none", "extras", "prefix", "suffix", "mesh_colliders", "omi_physics"]) },
-    Field { path: "omi.radius", form: Form::Flag },
-    Field { path: "omi.capsule_height", form: Form::Words(&["full", "mid"]) },
-    Field { path: "sockets", form: Form::Words(&["empty_nodes", "prefix"]) },
-    Field { path: "clips", form: Form::Words(&["sampled", "legacy", "loop_suffix"]) },
-    Field { path: "skin.humanoid", form: Form::Flag },
-    Field { path: "skin.min_bones", form: Form::Count },
-    Field { path: "skin.pose", form: Form::Words(&["rest", "bind", "t_pose"]) },
-    Field { path: "sequences", form: Form::Words(&["morph_targets", "vertex_texture", "none"]) },
-    Field { path: "sequence_cap", form: Form::Count },
-    Field { path: "import", form: Form::Options },
+    Field {
+        path: "reader",
+        form: Form::Text,
+    },
+    Field {
+        path: "up",
+        form: Form::Axis,
+    },
+    Field {
+        path: "front",
+        form: Form::Axis,
+    },
+    Field {
+        path: "units",
+        form: Form::Words(&["m", "cm", "mm"]),
+    },
+    Field {
+        path: "textures.format",
+        form: Form::Words(&["png", "ktx2", "jpeg"]),
+    },
+    Field {
+        path: "textures.color",
+        form: Form::Words(&["etc1s", "uastc"]),
+    },
+    Field {
+        path: "textures.data",
+        form: Form::Words(&["etc1s", "uastc"]),
+    },
+    Field {
+        path: "textures.max_size",
+        form: Form::Count,
+    },
+    Field {
+        path: "textures.size_rule",
+        form: Form::Words(&["any", "pow2"]),
+    },
+    Field {
+        path: "textures.orm",
+        form: Form::Words(&["rgb", "mask_map", "separate"]),
+    },
+    Field {
+        path: "textures.normal",
+        form: Form::Words(&["+y", "-y"]),
+    },
+    Field {
+        path: "geometry.compress",
+        form: Form::Words(&["none", "meshopt", "draco"]),
+    },
+    Field {
+        path: "geometry.quantize",
+        form: Form::Flag,
+    },
+    Field {
+        path: "geometry.tangents",
+        form: Form::Flag,
+    },
+    Field {
+        path: "geometry.max_influences",
+        form: Form::Count,
+    },
+    Field {
+        path: "geometry.max_triangles",
+        form: Form::Count,
+    },
+    Field {
+        path: "geometry.refuses",
+        form: Form::Texts,
+    },
+    Field {
+        path: "lods",
+        form: Form::Words(&[
+            "lod0_only",
+            "named",
+            "from_file",
+            "generated_on_import",
+            "as_objects",
+        ]),
+    },
+    Field {
+        path: "collision",
+        form: Form::Words(&[
+            "none",
+            "extras",
+            "prefix",
+            "suffix",
+            "mesh_colliders",
+            "omi_physics",
+        ]),
+    },
+    Field {
+        path: "omi.radius",
+        form: Form::Flag,
+    },
+    Field {
+        path: "omi.capsule_height",
+        form: Form::Words(&["full", "mid"]),
+    },
+    Field {
+        path: "sockets",
+        form: Form::Words(&["empty_nodes", "prefix"]),
+    },
+    Field {
+        path: "clips",
+        form: Form::Words(&["sampled", "legacy", "loop_suffix"]),
+    },
+    Field {
+        path: "skin.humanoid",
+        form: Form::Flag,
+    },
+    Field {
+        path: "skin.min_bones",
+        form: Form::Count,
+    },
+    Field {
+        path: "skin.pose",
+        form: Form::Words(&["rest", "bind", "t_pose"]),
+    },
+    Field {
+        path: "sequences",
+        form: Form::Words(&["morph_targets", "vertex_texture", "none"]),
+    },
+    Field {
+        path: "sequence_cap",
+        form: Form::Count,
+    },
+    Field {
+        path: "import",
+        form: Form::Options,
+    },
 ];
 
 const META: [&str; 6] = ["name", "format", "check", "sources", "unknowns", "import"];
@@ -97,7 +197,9 @@ fn known_keys(row: &Map<String, Value>) -> Result<(), String> {
         .chain(META)
         .collect();
     if let Some(k) = row.keys().find(|k| !tops.contains(&k.as_str())) {
-        return Err(format!("a profile row holds `{k}`, which no profile field is"));
+        return Err(format!(
+            "a profile row holds `{k}`, which no profile field is"
+        ));
     }
     for (top, inner) in row.iter().filter(|(_, v)| v.is_object()) {
         if top == "import" || top == "check" {
@@ -106,7 +208,9 @@ fn known_keys(row: &Map<String, Value>) -> Result<(), String> {
         for k in inner.as_object().into_iter().flatten().map(|(k, _)| k) {
             let path = format!("{top}.{k}");
             if !FIELDS.iter().any(|f| f.path == path) {
-                return Err(format!("a profile row holds `{path}`, which no profile field is"));
+                return Err(format!(
+                    "a profile row holds `{path}`, which no profile field is"
+                ));
             }
         }
     }
@@ -142,7 +246,10 @@ pub fn form(row: &Value) -> Result<(), String> {
     }
     let check = row.get("check").and_then(Value::as_object);
     let flag = |k: &str| check.and_then(|c| c.get(k)).and_then(Value::as_bool);
-    if check.and_then(|c| c.get("tool")).and_then(Value::as_str).is_none()
+    if check
+        .and_then(|c| c.get("tool"))
+        .and_then(Value::as_str)
+        .is_none()
         || flag("free").is_none()
         || flag("decision").is_none()
     {
@@ -172,7 +279,10 @@ pub fn sourced(row: &Value) -> Result<(), String> {
     let text = |s: &Value, k: &str| s.get(k).and_then(Value::as_str).map(str::to_string);
     for s in &sources {
         if text(s, "page").is_none_or(|p| p.trim().is_empty()) {
-            return Err(format!("the source of `{}` names no page", text(s, "value").unwrap_or_default()));
+            return Err(format!(
+                "the source of `{}` names no page",
+                text(s, "value").unwrap_or_default()
+            ));
         }
         if !text(s, "read").is_some_and(|d| calendar_date(&d)) {
             return Err(format!(
@@ -187,7 +297,9 @@ pub fn sourced(row: &Value) -> Result<(), String> {
         })
     };
     if let Some(path) = stated(row).into_iter().find(|p| !covers(p)) {
-        return Err(format!("`{path}` has no source: no entry of `sources` names it"));
+        return Err(format!(
+            "`{path}` has no source: no entry of `sources` names it"
+        ));
     }
     let unknown: Vec<&str> = row
         .get("unknowns")
@@ -200,7 +312,9 @@ pub fn sourced(row: &Value) -> Result<(), String> {
         .iter()
         .find(|u| stated(row).iter().any(|p| u.starts_with(&format!("{p}:"))))
     {
-        return Err(format!("`{u}` is listed unknown, yet the row states a value for it"));
+        return Err(format!(
+            "`{u}` is listed unknown, yet the row states a value for it"
+        ));
     }
     Ok(())
 }
@@ -226,20 +340,25 @@ pub fn row(name: &str) -> Option<Value> {
         .find(|r| r.get("name").and_then(Value::as_str) == Some(name))
 }
 
-fn planted_rows() -> (Value, Value) {
+fn planted_rows() -> [(&'static str, Value); 3] {
+    let mut malformed = row("godot").unwrap_or_default();
+    malformed["format"] = json!("scene");
     let mut unsourced = row("godot").unwrap_or_default();
     if let Some(sources) = unsourced["sources"].as_array_mut() {
         sources.retain(|s| s["value"] != "collision");
     }
     let mut paid = row("unreal").unwrap_or_default();
     paid["check"]["decision"] = json!(false);
-    (unsourced, paid)
+    [
+        ("planted.malformed", malformed),
+        ("planted.unsourced", unsourced),
+        ("planted.paid_default", paid),
+    ]
 }
 
 pub fn registry() -> RegistryDef {
     let schema = json!({"type": "object", "required": ["name", "format", "check", "sources"],
         "properties": {"name": {"type": "string"}, "check": {"type": "object"}, "sources": {"type": "array"}}});
-    let (unsourced, paid) = planted_rows();
     let mut def = RegistryDef::new(ENGINE, schema, &["module"], SINCE)
         .rule("form", "every field is one of an engine profile's, in its form", form)
         .rule(
@@ -251,9 +370,10 @@ pub fn registry() -> RegistryDef {
             "decided",
             "an import check that needs a paid seat, an account or a signed-in install runs only after a decision",
             decided,
-        )
-        .planted("planted.unsourced", unsourced)
-        .planted("planted.paid_default", paid);
+        );
+    for (name, value) in planted_rows() {
+        def = def.planted(name, value);
+    }
     def.resolve = "check";
     def.binds = "author";
     def
@@ -262,7 +382,11 @@ pub fn registry() -> RegistryDef {
 pub fn register(r: &mut Registrar) {
     r.registry(registry());
     for row in rows() {
-        let name = row.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let name = row
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         r.entry(ENGINE, &name, row, SINCE);
     }
 }
@@ -291,9 +415,8 @@ mod tests {
     }
 
     #[test]
-    fn a_row_with_an_unsourced_value_or_a_paid_default_check_fails_its_rule() {
-        let (unsourced, paid) = planted_rows();
-        assert_eq!(failed(&unsourced), vec!["sourced"]);
-        assert_eq!(failed(&paid), vec!["decided"]);
+    fn each_planted_row_breaks_its_own_rule_and_no_other() {
+        let broken = planted_rows().map(|(_, row)| failed(&row));
+        assert_eq!(broken, [vec!["form"], vec!["sourced"], vec!["decided"]]);
     }
 }
