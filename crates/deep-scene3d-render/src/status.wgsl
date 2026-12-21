@@ -178,9 +178,6 @@ fn nearest_allowed(start: vec3<f32>) -> Found {
                 }
             }
         }
-        if best.at < 1e8 {
-            break;
-        }
     }
     return best;
 }
