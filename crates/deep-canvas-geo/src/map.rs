@@ -166,6 +166,28 @@ impl Atlas {
         Atlas::read(id, item).ok()
     }
 
+    pub fn beside<'a>(items: &'a Map<String, Value>, item: &Value) -> Option<&'a str> {
+        let held = |parent: Option<&str>| {
+            let mut maps = items
+                .iter()
+                .filter(|(_, i)| is_map(i) && (parent.is_none() || i["parent"].as_str() == parent));
+            let one = maps.next().map(|(id, _)| id.as_str());
+            one.filter(|_| maps.next().is_none())
+        };
+        if let Some(only) = held(None) {
+            return Some(only);
+        }
+        let mut at = item["parent"].as_str();
+        for _ in 0..=items.len() {
+            let parent = at?;
+            if let Some(map) = held(Some(parent)) {
+                return Some(map);
+            }
+            at = items.get(parent)?["parent"].as_str();
+        }
+        None
+    }
+
     pub fn place(&self, lon: f64, lat: f64) -> Option<[f64; 2]> {
         let p = self.projection.forward(lon, lat)?;
         Some([p[0] + self.at[0], p[1] + self.at[1]])
