@@ -28,5 +28,15 @@
         "        Value::Array(_) => {}"
       ]
     }
+  ],
+  "crates/deep-canvas-marks/src/scene.rs": [
+    {
+      "find": [
+        "    let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v))).collect();"
+      ],
+      "wrong": [
+        "    let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v)).or_else(|| v.is_string().then_some(0.0))).collect();"
+      ]
+    }
   ]
 }

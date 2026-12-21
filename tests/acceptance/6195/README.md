@@ -119,7 +119,11 @@ and `frame_length_draws_default` is also a line twin, `twins/frame_length_draws_
 check pass a `box` param (`form_issue` in `crates/deep-canvas/src/document/check.rs`) and an `at` vector (`check_at` in
 `document/check/item_fields.rs`) that holds an `fw` or `fh` literal, and `lower_frame_literals`
 (`crates/deep-canvas/src/grammar/unit.rs`) leaves a list's literals as written, so a box or a position written in `fw`
-and `fh` reaches the drawing unconverted and takes the default with no issue.
+and `fh` reaches the drawing unconverted, and `four` (`crates/deep-canvas-marks/src/scene.rs`) reads a box's string
+entries as 0, so the rect draws as an empty box with no issue where the drawing would refuse it (`bad_doc` from
+`marks2d.frame` at `items/panel/params/box`, as the base does). **The box row's limit:** the test takes any error issue
+naming the field's path as the refusal, so a program that refuses the box only while drawing passes it; the twin is
+sized against that, and a head that refuses a string box somewhere else than these four lines passes on the twin.
 Its `find` lines are the base's; a change that rewrites them leaves the twin unapplied (`BLOCKED before:`). `twins.json` maps each
 drawing criterion's ID to its program. Criterion `#6195.21a87c44` has no program: its listing judge is planted with a
 piece in the test itself.
