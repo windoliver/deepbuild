@@ -1,5 +1,11 @@
 [
   {
+    "name": "app-two-nodes.png",
+    "bytes": 311829,
+    "sha256": "a2fb8aaec3721c8e85bf564fcd457c78c022d0c89fa0cdd232a5768938111867",
+    "commit": "ba14de324bf6ec2cb7e319f8ca606052da665096"
+  },
+  {
     "name": "atlases-compared.png",
     "bytes": 108086,
     "sha256": "a26cc49b33d37f8e4678bd00da916eafb13c67158b19ad5368c2547da1bfbb53",
