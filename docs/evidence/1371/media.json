@@ -18,6 +18,18 @@
     "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
   },
   {
+    "name": "app-after-grid.png",
+    "bytes": 270957,
+    "sha256": "1b4111f1740e750f8147f249d8c8eace66429959867a0c68689215a62ae31fd8",
+    "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
+  },
+  {
+    "name": "app-before-grid.png",
+    "bytes": 251778,
+    "sha256": "b4cba0653c8a7f7fedc5a530d2ffd8fc7e2befd5c164f6125996b1f84a3907bf",
+    "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
+  },
+  {
     "name": "b-draped-plate.png",
     "bytes": 85518,
     "sha256": "6d997bd9daef7341d633de33076d5302db83bebd7bb80ab695ae1493bd1c5eae",
@@ -58,5 +70,11 @@
     "bytes": 25712,
     "sha256": "e203dab6c3f38166e5a7fdf884e97b6d7c9fbb1dd740ea16548ac32c6a0876ac",
     "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "scene-map-text-after.png",
+    "bytes": 37631,
+    "sha256": "029021b98755996632a5b6c591754114b8dc95c554b9ffa590abb3b8e2730598",
+    "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
   }
 ]
