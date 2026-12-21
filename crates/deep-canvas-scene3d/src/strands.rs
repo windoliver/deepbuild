@@ -99,7 +99,7 @@ pub fn reading(scene: &crate::scene::Scene, item: &str, previous: bool) -> Optio
         .primitives
         .iter()
         .find(|q| q.index == b.root_primitive)?;
-    let now = skin_primitive(prim, &posed.palettes[k], &IDENTITY).positions;
+    let now = skin_primitive(prim, (&posed.palettes[k], &posed.weights[k]), &IDENTITY).positions;
     let scalp = match previous {
         true => at_previous(item, now),
         false => now,

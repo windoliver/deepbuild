@@ -44,10 +44,30 @@ struct Skinner {
     joints: wgpu::Buffer,
     weights: wgpu::Buffer,
     palette: wgpu::Buffer,
+    active: wgpu::Buffer,
+    targets: usize,
     bones: u64,
     bind: wgpu::BindGroup,
     vertices: u32,
-    held: Option<Vec<[[f32; 4]; 3]>>,
+    held: Option<(Vec<[[f32; 4]; 3]>, Vec<(u32, f32)>)>,
+}
+
+const DELTA: usize = 9;
+
+fn deltas(targets: &[deep_canvas_scene3d::gltf::morph::Delta], vertices: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; (targets.len() * vertices * DELTA).max(DELTA)];
+    for (t, d) in targets.iter().enumerate() {
+        for (part, list) in [&d.positions, &d.normals, &d.tangents]
+            .into_iter()
+            .enumerate()
+        {
+            for (k, x) in list.iter().enumerate().take(vertices) {
+                let at = (t * vertices + k) * DELTA + part * 3;
+                out[at..at + 3].copy_from_slice(&x.map(|v| v as f32));
+            }
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,6 +156,19 @@ impl Skins {
             bytemuck::cast_slice(&weights),
             wgpu::BufferUsages::empty(),
         );
+        let vertices = s.mesh.as_ref().map_or(0, |m| m.positions.len());
+        let targets = held.targets.len();
+        let deltas = storage(
+            "scene3d preskin morph deltas",
+            bytemuck::cast_slice(&deltas(&held.targets, vertices)),
+            wgpu::BufferUsages::empty(),
+        );
+        let active = d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene3d preskin morph weights"),
+            size: (targets.max(1) * 8) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let bones = skin.palette.len().max(1) as u64;
         let palette = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d preskin palette"),
@@ -159,6 +192,8 @@ impl Skins {
                 (3, &weights),
                 (4, &palette),
                 (5, drawn),
+                (6, &deltas),
+                (7, &active),
             ]
             .map(|(binding, b)| wgpu::BindGroupEntry {
                 binding,
@@ -174,9 +209,11 @@ impl Skins {
                 joints,
                 weights,
                 palette,
+                active,
+                targets,
                 bones,
                 bind,
-                vertices: s.mesh.as_ref().map_or(0, |m| m.positions.len()) as u32,
+                vertices: vertices as u32,
                 held: None,
             },
         );
@@ -205,21 +242,34 @@ impl Skins {
                 true => self.last.insert(s.shape, rows.clone()).unwrap_or(rows),
                 false => rows,
             };
-            if !self.planted.uploads_every_item && skinner.held.as_ref() == Some(&uploaded) {
+            let active: Vec<(u32, f32)> = (skin.weights.iter().enumerate())
+                .take(skinner.targets)
+                .filter(|(_, w)| **w != 0.0)
+                .map(|(i, w)| (i as u32, *w as f32))
+                .collect();
+            let next = (uploaded, active);
+            if !self.planted.uploads_every_item && skinner.held.as_ref() == Some(&next) {
                 continue;
             }
+            let (uploaded, active) = next;
             let bytes: &[u8] = bytemuck::cast_slice(&uploaded);
             let p = Params {
                 counts: [
                     skinner.vertices,
                     u32::from(self.planted.tangent_xyz_only),
-                    0,
+                    active.len() as u32,
                     0,
                 ],
             };
+            let listed: Vec<u32> = (active.iter())
+                .flat_map(|(i, w)| [*i, w.to_bits()])
+                .collect();
             deep_gpu::alloc::outside(|| {
                 let q = &device.queue;
                 q.write_buffer(&skinner.params, 0, bytemuck::bytes_of(&p));
+                if !listed.is_empty() {
+                    q.write_buffer(&skinner.active, 0, bytemuck::cast_slice(&listed));
+                }
                 q.write_buffer(
                     &skinner.palette,
                     0,
@@ -235,7 +285,7 @@ impl Skins {
                 vertices: skinner.vertices,
             });
             skinning.push((skinner.bind.clone(), skinner.vertices));
-            skinner.held = Some(uploaded);
+            skinner.held = Some((uploaded, active));
         }
         if skinning.is_empty() {
             strands::empty_pass(device, PASS, &given);

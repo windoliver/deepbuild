@@ -3,7 +3,7 @@
   "set": "game2d",
   "files": {
     "player.js": "737ccbf262b31706598095b201119b0a6f8ffb762f0c2ba6b2332a93719055f2",
-    "player_bg.wasm": "a614414004a4d86f1c753323f9f51f6865d45f69646c855771304c1b557042a0"
+    "player_bg.wasm": "a62706a829b2f010f4928ff487253787b518ad555a0804c3cc35e9ad55973b48"
   },
   "core_version": "0.0.0",
   "set_digest": "a596f10c291edb314c92bed4e09954109e93d8cbbb2947f86dfc73910d4c2201",
