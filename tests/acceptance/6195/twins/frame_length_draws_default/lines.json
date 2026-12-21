@@ -1,0 +1,22 @@
+{
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "                if let Some((mut issue, form)) = form_issue(key, name, param.unit, declared, value)"
+      ],
+      "wrong": [
+        "                if let Some((mut issue, form)) = form_issue(key, name, param.unit, declared, value).filter(|_| !(value.to_string().contains(\"fw\\\"\") || value.to_string().contains(\"fh\\\"\")))"
+      ]
+    }
+  ],
+  "crates/deep-canvas/src/document/check/item_fields.rs": [
+    {
+      "find": [
+        "            if !is_vector(value, 3) {"
+      ],
+      "wrong": [
+        "            if !is_vector(value, 3) && !(value.to_string().contains(\"fw\\\"\") || value.to_string().contains(\"fh\\\"\")) {"
+      ]
+    }
+  ]
+}

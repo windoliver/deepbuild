@@ -19,6 +19,7 @@ these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job (d
 | `listing.test.ts` | criterion `#6195.21a87c44`: the listing against the checkout, and a planted piece |
 | `helpers.ts` | the build, the `deep-show run` and `deep-show screen` lines, the figure, the PNG decoder and the judge of two drawings; it imports no other suite |
 | `twins.json` | each drawing criterion's ID to its planted program |
+| `twins/frame_length_draws_default/lines.json` | the line twin of `#6195.e820fbad` |
 | `lane.json` | the folder runs alone: it builds deep-show, exports on the Metal device and draws a window |
 
 ## What was read
@@ -112,7 +113,12 @@ name exactly those, and each named frame must exist and be a PNG. At the base no
 | `drawn_keeps_frame_literal` | the drawn form keeps an `fw` or `fh` literal as written, so the drawing reads a string and takes the field's default, as the base does | `text-size.test.ts` test 2, naming `text@1 headline` |
 | `frame_length_draws_default` | an `fw` or `fh` length in a rect's `box`, a stroke's `width` or an item's `at/pos` draws the field's default, and the check raises no issue for it | `lengths.test.ts` test 4, naming each path |
 
-Reachable only through the scenario's `planted`; the base answers an unknown name `bad_input`. `twins.json` maps each
+Reachable through the scenario's `planted`; the base answers an unknown name `bad_input`. The base refuses a `box`
+and an `at/pos` written in `fw` and `fh` at check (`out_of_range` at the field's path), so those two tests pass there,
+and `frame_length_draws_default` is also a line twin, `twins/frame_length_draws_default/lines.json`: it lets the
+check pass a `box` param (`form_issue` in `crates/deep-canvas/src/document/check.rs`) and an `at` vector (`check_at` in
+`document/check/item_fields.rs`) that holds an `fw` or `fh` literal, so the drawing takes the default with no issue.
+Its `find` lines are the base's; a change that rewrites them leaves the twin unapplied (`BLOCKED before:`). `twins.json` maps each
 drawing criterion's ID to its program. Criterion `#6195.21a87c44` has no program: its listing judge is planted with a
 piece in the test itself.
 
