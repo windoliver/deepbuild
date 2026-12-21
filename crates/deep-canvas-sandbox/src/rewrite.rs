@@ -905,6 +905,7 @@ fn vector_units(op: &Operator<'_>) -> u32 {
         | I64x2ExtMulLowI32x4U
         | I64x2ExtMulHighI32x4U => 3,
         V128Const { .. } => 1,
+        _ if classify(op).1.starts_with("visit_v128_store") => 1,
         _ => 2,
     }
 }
