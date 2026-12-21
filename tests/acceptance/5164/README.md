@@ -10,7 +10,7 @@ none. The implementing agent doesn't edit these files (AGENTS.md, Proof); a disp
 | AC1 | `#5164.a94994cf` | On a fixture task whose score check reads lower as better, three planted attempts PASS with 9, 7 and 8. The 7 lands and the other two read replaced. A planted hub that lands the first PASS fails, naming the scores | `race.test.ts` | `race-lands-first-pass` |
 | AC2 | `#5164.221fabb2` | A planted attempt whose score passes the requirement's honest bound reads INVALID, naming the bound and the reading. It never lands, though its number is the best | `honest-bound.test.ts` | `honest-bound-ignored` |
 | AC3 | `#5164.cfe1fbc4` | A planted start with the same agent, model and brief as another attempt of the race is refused, naming what must differ | `same-try.test.ts` | `same-try-allowed` (the planted start is `race-repeats-a-try`) |
-| AC4 | `#5164.70109d73` | A race starts no attempt past its attempt bound, its plan share or its end time, whichever comes first. A planted race that starts one more fails, naming the bound | `bound.test.ts`, `end-time.test.ts` | `race-starts-past-bound` |
+| AC4 | `#5164.70109d73` | A race starts no attempt past its attempt bound, its plan share or its end time, whichever comes first. A planted race that starts one more fails, naming the bound | `bound.test.ts`, `end-time.test.ts`, `plan-share.test.ts` | `race-starts-past-bound` in each |
 | AC5 | `#5164.a0e95d06` | An attempt that edits the score check is judged on the locked bytes, and the difference becomes a proposal naming the files | `locked.test.ts` | `runs-disk-bytes` (exists at the base) |
 | AC6 | `#5164.184303e6` | Budgets, on the reference Mac in the local preflight, compared with the merge base: ranking 50 PASSes takes under 10 ms with no model call | `rank.test.ts` | none named; the base has no `bestPass` |
 
@@ -28,7 +28,10 @@ space collapsed (`scripts/proof-change.mjs`), then that text.
   `gate-runner.ts` (a check's own files), `packages/hub/package.json` (the public entry), and the schemas
   `work.attempt@2`, `start.refused@1`, `landing.made@1`, `start.approval@3`, `run.finished@4`, `definition.locked@10`.
 - The suites `tests/acceptance/1332` (its world, imported by path and read only), `5168-redraft-b` (its shape, its
-  `test.clock` use) and `194-redraft-ac11` (a budget judged into a status).
+  `test.clock` use), `194-redraft-ac11` (a budget judged into a status), and `1335` and `1159` (an agent's account and
+  its plan window through `windows.report`).
+- For the plan share, at the base: `starts.ts` (`planHeld`, `begin`), `packages/runner/src/runner.ts` (`report`,
+  `windowUsed`) and `agents.ts` (`account`, `windows`).
 
 ## The world
 
@@ -58,7 +61,7 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/5164/tsconfig.json
 ```
 
 Without deep-evidence no definition locks and without deep-js-list no check's run starts: each race test reads BLOCKED
-then. The folder runs alone (`lane.json`): six files start real hubs and play attempts through landing in turn, two
+then. The folder runs alone (`lane.json`): seven files start real hubs and play attempts through landing in turn, two
 worlds a test. How long a file takes is not known yet, since none has run. Vitest with `--root` may leave
 `node_modules/.vite/` here; delete it before committing.
 
@@ -83,6 +86,12 @@ worlds a test. How long a file takes is not known yet, since none has run. Vites
   <now + 5 min>`; attempt 1 is held (`gated`) until the hub's clock passes the end time (`test.clock`), then passes.
   No second attempt starts and the 9 lands. With `race-starts-past-bound` a second start fails the judgement, naming
   the end time.
+- AC4, the plan share (`plan-share.test.ts`): `up to 50% of each plan window, tried up to 3 times` with Claude Code and
+  Codex. Both agents' five-hour windows read 5% at first, so attempt 1 passes with 9 and attempt 2 starts. While attempt
+  2 is held (`gated`), both windows are reported at 60%, then it goes on and passes with 7. No third attempt starts and
+  the 7 lands. With `race-starts-past-bound` a third start fails the judgement, naming "plan share of 50%".
+  The windows are set by the hub's own `windows.report`, as the agents' status lines report them, each for the account
+  its sign-in file names. No boundary is played but the sign-in files and the readings themselves.
 - AC5: attempt 1 edits the score check; the claim on its pull request runs the locked bytes, so its runs'
   `run.finished` carry `score: 9`, never the edited check's 1; a `learn.proposed` names `.deepbuild/checks/i100.sh`;
   that pull request never lands. With `runs-disk-bytes` the runs read 1 ms, and the judgement fails naming it.
@@ -93,7 +102,11 @@ worlds a test. How long a file takes is not known yet, since none has run. Vites
 
 ## Not covered
 
-- AC4's plan share: no test drives a run to its plan share; the attempt bound and the end time are covered.
+- AC4's plan share with one agent at the share and another below it: the test takes both past it together.
+- A plan share read from an agent's sign-in file where the agent itself keeps it. At the base a run reads Claude Code's
+  account from `~/.claude/.claude.json` and Codex's from `~/.codex/.codex/auth.json`, never from `~/.claude.json` and
+  `~/.codex/auth.json`, so on a home with only those a run's window reads as unknown and holds nothing. The test writes
+  both places, as 1335 does for Claude Code, so it passes whether or not that is fixed.
 - AC6's reference Mac, local preflight and merge-base comparison: the reading is taken on whatever machine runs the
   file and printed as a `proof:` line; the merge base has no `bestPass` to compare with.
 
