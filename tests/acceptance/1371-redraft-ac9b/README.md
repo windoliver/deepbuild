@@ -20,8 +20,13 @@ judge them. A taste criterion has no planted twin.
   Honest numbers), and the plate sections of `docs/canvas-primitives.md` (Builder plate: terrain).
 - From the suite `tests/acceptance/1371/`: its `README.md` (the surfaces it marks †), `helpers.ts` and `grid.ts`, and
   from `fixtures.ts` only the cover and drape builders: the 3 × 4 cover GeoTIFF and its import, the 2D cover figure and
-  its look, the 3D look, the cone plate and the draped scene. None of the suite's spike-map parts and none of its test
-  files were read; the spike map here is this folder's own.
+  its look, the 3D look, the cone plate and the draped scene. Its `lane.json` and `tsconfig.json` were read too. None
+  of its test files, `twins.json` or `BASE-FAILURE.txt` was read.
+- One slip: a listing of the declarations in `fixtures.ts`, made to find those builders, also printed the first 140
+  characters of each spike-map declaration: its names, its clamp (800, 2 clipped), its key's place and values (100 and
+  1,000) and its height scale's domain (0 to 1,000). Their bodies and the suite's places were not read. The spike map
+  here is this folder's own; it shares the 0 to 1,000 domain and the 100 and 1,000 key values, the issue's own two
+  numbers, and has no clamp.
 - The base tree: `tests/acceptance/506/helpers.ts` (`view3d`, cameras, the day sky and sun), `424/helpers.ts` (the
   plain look), `898/` (places on a plate, number and text columns), `898/ac11-taste.test.ts` and
   `899/ac10-taste.test.ts` with the `TASTE.json` records of 899, 1369 and 1370 (the taste-call pattern),
