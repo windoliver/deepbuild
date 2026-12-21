@@ -160,3 +160,15 @@ readings and reads `INCONCLUSIVE`. `--nocapture` shows the readings on a pass; a
 
 See `BASE-FAILURE.txt`. The base lacks the `[[test]]` entries, so for the base build two untracked one-line files
 went into `crates/deep-logic/tests/`, each `include!`-ing one file of this folder, and were deleted afterwards.
+Both files compiled with no warning. On the Spark (Linux) at a 1-minute load near 29, run b5771a:
+
+- `unchanged.rs` printed the recording that became `base.json`, then passed against it. Its twin
+  `integer-add-two-units` fails it on all 300 seeds.
+- `chains.rs` read `INCONCLUSIVE`, as it must off a reference Mac; the record rests on Mac18,1 at 0.197 ns a fuel
+  unit. There, 32 of its 33 chains read above that record at the base's 1 unit a load and store: `i32.load` at
+  1.053 ns a fuel unit, the vector loads at 0.318 to 0.440, the lane store read back by a lane load at 0.321. That
+  charge is what the twin `loads-one-unit` plants; the twin's field isn't on the base, so it wasn't laid. Its PASS
+  or FAIL is the reference Mac's to read.
+- `i32.store read back by i32.load` read within the record there (0.099, 0.596 ns a level), likely because the
+  compiler forwards the stored value to the load; that row alone may not tell the twin from a fix on the Mac
+  either. Every chase and the lane store row do.
