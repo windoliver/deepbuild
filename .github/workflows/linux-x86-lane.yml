@@ -16,6 +16,10 @@ on:
         description: NAME=value pairs for the suite, separated by spaces
         required: false
         default: ''
+      before:
+        description: Shell lines run in the checkout once before the suite, for what a suite needs built, installed or fetched
+        required: false
+        default: ''
       image:
         description: A platform whose headless image scripts/headless-image.mjs builds before the suite, so no test file pays for it
         required: false
@@ -70,6 +74,11 @@ jobs:
         env:
           PLATFORM: ${{ inputs.image }}
         run: node scripts/headless-image.mjs --platform "$PLATFORM"
+      - name: Before
+        if: inputs.before != ''
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: bash -euo pipefail -c "$BEFORE"
       - name: Suite
         env:
           SUITE: ${{ inputs.suite }}
