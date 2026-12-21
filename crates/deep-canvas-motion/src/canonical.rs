@@ -396,6 +396,7 @@ impl deep_canvas::schedule::Canonical for Remap {
                     ease.encode(out);
                 }
                 Piece::Map(c) => (2u8, c).encode(out),
+                Piece::Held { from, rate } => (3u8, *from, *rate).encode(out),
             }
         }
     }
