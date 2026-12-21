@@ -154,6 +154,7 @@ function calls(mode, evidence) {
   }
   if (mode === 'familiar') return { document: familiar(), more: [], packs: [{ id: 'deepbuild/familiar', dir: join(root, 'packs', 'familiar-1.0.0') }] };
   if (mode === 'builder') return { document: builder(), more: [] };
+  if (mode === 'empty') return { document: sceneOf('empty-436', { cam: CAMERA }), more: [] };
   throw Error(`node benchmarks/export-436.mjs house|chest|familiar|budgets, not ${mode}`);
 }
 
@@ -196,11 +197,17 @@ const timed = (show, mode) => inFolder((evidence) => {
 function budgets() {
   const built = spawnSync('cargo', ['build', '--locked', '--release', '--bin', 'deep-show', '--no-default-features', '--features', 'full'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
   if (built.status !== 0) throw Error(`cargo build --release --bin deep-show exited ${built.status}`);
-  const runs = Object.fromEntries(['house', 'chest', 'familiar', 'builder'].map((mode) => {
+  const runs = Object.fromEntries(['house', 'chest', 'familiar', 'builder', 'empty'].map((mode) => {
     timed(join(TARGET, 'release', 'deep-show'), mode);
     return [mode, Array.from({ length: RUNS }, () => timed(join(TARGET, 'release', 'deep-show'), mode))];
   }));
   console.log(JSON.stringify({ task: TASK, fingerprint: { ...fingerprint(), build: { profile: 'release' } }, runs }));
+}
+
+const median = (runs) => runs.map((r) => r.ms).sort((a, b) => a - b)[Math.floor(runs.length / 2)];
+function expansionOverBuilder({ familiar, builder, empty }) {
+  const [calls, nothing] = [median(builder), median(empty)];
+  return familiar.map((r) => Math.max(0, r.ms - calls) / (calls - nothing));
 }
 
 function judge(current) {
@@ -208,8 +215,8 @@ function judge(current) {
   const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
   const judged = Object.fromEntries(Object.entries(targets).map(([name, limit]) => {
     const runs = current.runs[name.split('_')[0]];
-    const main = name === 'familiar_over_builder_ms' ? { main: current.runs.builder.map((r) => r.ms) } : {};
-    return [name, judgeLimit({ limit, runs: runs.map((r) => (name.endsWith('_bytes') ? r.bytes : r.ms)), fingerprint: current.fingerprint, idle: runs.map((r) => r.idle), loads: runs.map((r) => r.load), ...main })];
+    const readings = name === 'familiar_expansion_over_builder' ? expansionOverBuilder(current.runs) : runs.map((r) => (name.endsWith('_bytes') ? r.bytes : r.ms));
+    return [name, judgeLimit({ limit, runs: readings, fingerprint: current.fingerprint, idle: runs.map((r) => r.idle), loads: runs.map((r) => r.load) })];
   }));
   const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => Object.values(judged).some((j) => j.status === s)) ?? 'PASS';
   const reason = Object.entries(judged).filter(([, j]) => j.reason).map(([name, j]) => `${name}: ${j.reason}`).join(' | ');
