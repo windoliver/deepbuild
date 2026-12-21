@@ -17,9 +17,11 @@ The installs ran at one-minute loads of 69.1 and 64.6, the atlas still at 62.7 a
 | `atlases-compared.png` | for `stagger-odd.tmx`, `tall-iso.tmx`, `flame.tmx` and the sprite sheet: the atlas written four times (main's tool and this branch's, each under v26.14.0 and under v24.22.0), then the fragment as `deep-show run` draws it, with a strip under each row |
 | `atlases.json` | per fixture: each atlas's PNG and asset hash, pixels differing from the first, and the two drawn frames' hashes |
 | `nodes.json` | every import fixture run through its tool under three Nodes (these two and v26.15.0, zlib 1.4), for main and for this branch: which outputs change bytes, and which aren't what the fixture expects |
+| `canvas-before-after.mp4`, `canvas-before-after.gif` | one 44 s video: the install and the eight imports through a real test hub on v26.14.0, with main's package and then this branch's. The canvas under the caption is each `deep_show` document drawn by `deep-show run`, not the app's window. Waits over 4 s are cut to 4 s |
+| `canvas.json` | both runs' answers, job receipts and the `deep show` reply |
 | `app-imported-after.png` | the real app: the seven #2388 maps and the #919 sprite sheet, imported through the hub's `deep_job` by this branch's tools and shown on the session's canvas |
 | `app.json` | that run's job receipts and its `deep show` reply |
-| `shoot.test.mjs` | what took them: `npx vitest run --root docs/evidence/6161 -t "install before"`, `-t atlases` and `-t "app shot"`. The install run is made once under each Node, and `-t atlases` takes the second one from `DEEP_6161_OTHER_NODE` |
+| `shoot.test.mjs` | what took them: `npx vitest run --root docs/evidence/6161 -t "install before"`, `-t atlases` and `-t "canvas video"`. `-t "app video"` films the app's window the same way and needs an unlocked screen. The app shot was taken by this file's `-t "app shot"` at `ffb8201f83`. The install run is made once under each Node, and `-t atlases` takes the second one from `DEEP_6161_OTHER_NODE` |
 
 ## What was checked
 
@@ -41,6 +43,12 @@ The installs ran at one-minute loads of 69.1 and 64.6, the atlas still at 62.7 a
 - Main's hashes move with the Node. This branch's don't, and all four atlases of a fixture hold the same pixels.
 - Main's `0a700b5c…`, `e156ebbf…` and `430438df…` are the hashes its install refusal names. The ones its fixtures expect, `694a8434…`, `fd757f65…` and `4ececad7…`, are what v24.22.0 writes.
 - Each fragment drawn by `deep-show run` from main's atlas and from this branch's gives the same frame, with 0 pixels differing. Flame is drawn at 0.35 s, its third frame.
+
+## The video
+
+- **Main:** the install is refused at the three atlas hashes. A `deep_job` import then answers `no installed package registers the job kind import`, and the canvas stays empty.
+- **This branch:** the package installs. The seven #2388 maps and the #919 sprite sheet are imported and shown one at a time, and each `deep show` reply is `presented` with no issues.
+- The closing board plays from 0 to 1.6 s, twice: the hearth's flame tile steps through its four frames, and the sprites through theirs.
 
 ## The app
 
