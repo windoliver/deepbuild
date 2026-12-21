@@ -13,17 +13,19 @@ fn export_of_a_camera_under(sha: &str, root: &std::path::Path) -> Value {
         "requires": {"modules": {"scene3d": "^1"}}, "size": [64, 64], "camera": "cam",
         "transport": {"frame_rate": [30, 1], "span": "1s"},
         "assets": {"hlg.mp4": {"sha256": sha, "license": "CC0-1.0"}},
-        "layers": {"main": {"writer": "agent:thread-alpha", "title": "Alpha", "order": "a0"}},
         "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "layer": "main",
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
                 "params": {"projection": "perspective", "position": [0, 0, 0], "target": [0, 0, -1], "fov": 60, "near": 0.1, "far": 100}},
-            "hlg.sky": {"id": "hlg.sky", "kind": "sky@1", "name": "Sky", "order": "a1", "layer": "main",
+            "hlg.sky": {"id": "hlg.sky", "kind": "sky@1", "name": "Sky", "order": "a1",
                 "params": {"background": {"video": {"asset": sha, "frames": {"start": "0s", "in": 0, "rate": [1, 1]}}}}}}});
     let scenario = json!({
         "evidence": root,
+        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 64, 64]}},
-        "docs": {DOC: {"panel": "main", "document": doc}},
-        "calls": [{"call": "export", "doc": DOC, "out": root.join("still"), "range": {"still": {"t": "0s"}},
+        "docs": {DOC: {"panel": "main"}},
+        "calls": [{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": doc, "include": ["issues"]},
+            {"call": "export", "doc": DOC, "out": root.join("still"), "range": {"still": {"t": "0s"}},
             "video": {"codec": "png_seq"}}],
     });
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
@@ -35,7 +37,8 @@ fn export_of_a_camera_under(sha: &str, root: &std::path::Path) -> Value {
     writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
     let out = child.wait_with_output().expect("deep-show answers");
     let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    answer["replies"][0].clone()
+    assert_eq!(answer["replies"][0]["outcome"], "presented", "{answer}");
+    answer["replies"][1].clone()
 }
 
 #[test]
