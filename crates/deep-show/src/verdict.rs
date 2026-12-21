@@ -19,10 +19,15 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::{evidence::keep_pictures, shared::knows};
 
+mod brief_sweeps;
 mod certainty;
 mod changes;
+mod film_row;
+mod import_question;
 mod missing;
 mod stylized;
+use brief_sweeps::with_brief_sweeps;
+use film_row::film_row;
 use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
@@ -808,27 +813,6 @@ impl<'a> Hub<'a> {
         done(row, "PASS", Vec::new())
     }
 
-    fn import_question(&self, kind: &str, check: &Value) -> Option<String> {
-        let profile = check["profile"]
-            .as_str()
-            .filter(|_| kind == "asset.import")?;
-        let sealed = &self.startup.sealed;
-        let row = &sealed
-            .registry(deep_canvas_scene3d::profiles::ENGINE)?
-            .entry(profile)?
-            .value;
-        if check["format"] == "fbx" {
-            return Some(format!("The {profile} import reads an FBX, and no export writes one: convert the {profile} glb to FBX yourself, or check the glb?"));
-        }
-        (row["check"]["decision"] == true).then(|| {
-            format!(
-                "The {profile} import runs {}, which waits for a person ({}): run it yourself, or leave {profile} unchecked?",
-                row["check"]["tool"].as_str().unwrap_or("its importer"),
-                row["check"]["why"].as_str().unwrap_or("its check says so")
-            )
-        })
-    }
-
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
     /// its result holds on and the determinism class of what it read (#411).
     #[allow(clippy::too_many_arguments)]
@@ -1460,57 +1444,10 @@ fn data_assets(item: &Value) -> impl Iterator<Item = &str> {
     list.into_iter().flatten().filter_map(Value::as_str)
 }
 
-/// #457: camera.framing's `sweeps: from_brief` (its default) as the claim's brief's own
-/// `sweeps`, which it runs across; a brief with none sweeps nothing.
-fn with_brief_sweeps(r: &Requirement, brief: Option<&Value>) -> Requirement {
-    let mut check = r.check.clone();
-    if check["kind"] == deep_canvas_loop::framing::KIND
-        && check.get("sweeps").is_none_or(|s| s == "from_brief")
-    {
-        if let Some(m) = check.as_object_mut() {
-            match brief
-                .and_then(|b| b.get("sweeps"))
-                .filter(|s| s.is_object())
-            {
-                Some(s) => m.insert("sweeps".into(), s.clone()),
-                None => m.remove("sweeps"),
-            };
-        }
-    }
-    Requirement {
-        id: r.id.clone(),
-        check,
-    }
-}
-
 /// Adds `ms` (or a count) to a row's timing `key`, summed over its deliverables (#457).
 fn add_timing(timing: &mut Map<String, Value>, key: &str, v: f64) {
     let was = timing.get(key).and_then(Value::as_f64).unwrap_or(0.0);
     timing.insert(key.into(), json!(was + v));
-}
-
-/// #407: a film audit's or flicker check's row: BLOCKED where it can't decide (a script with no
-/// stated rate, a locale no caption profile covers), FAIL on any error, else PASS, with the parts
-/// it didn't run listed and never passed.
-fn film_row(r: &Requirement, issues: &[Value], blocked: &[Value], not_run: &[&str]) -> Value {
-    let mut row = Map::new();
-    row.insert("id".into(), json!(r.id));
-    row.insert("kind".into(), r.check["kind"].clone());
-    row.insert("machines".into(), json!("any"));
-    row.insert("determinism".into(), json!("exact"));
-    row.insert("issues".into(), json!(issues));
-    if !not_run.is_empty() {
-        row.insert("not_run".into(), json!(not_run));
-    }
-    if !blocked.is_empty() {
-        return done(row, "BLOCKED", blocked.to_vec());
-    }
-    let result = if issues.iter().any(|i| i["severity"] == "error") {
-        "FAIL"
-    } else {
-        "PASS"
-    };
-    done(row, result, Vec::new())
 }
 
 /// A module's check kind run on the lowered document for the check input `input`: its errors
