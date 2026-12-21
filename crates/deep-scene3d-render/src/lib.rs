@@ -26,6 +26,8 @@ pub mod captures;
 /// where the device can (`fs`, its fragment stage, only discards).
 mod casters;
 mod clear;
+mod det;
+use det::det;
 pub mod colored;
 mod core_draws;
 mod readback;
@@ -620,13 +622,6 @@ fn solid_record(
 
 /// A record's flag: a cast-only level drawn inside its surface by its inset (#425).
 const INSET: u32 = 1 << 15;
-
-/// A world matrix's determinant: negative for a mirror.
-fn det(m: &[[f64; 4]; 3]) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-}
 
 /// The key sun's shadow map texels per m at a world point (#425): the cascade that holds the
 /// point's view depth, none where the scene's sun casts no cascaded shadow or none holds it.
