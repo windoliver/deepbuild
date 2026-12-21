@@ -1,0 +1,44 @@
+[
+  {
+    "name": "a3-sheet.png",
+    "bytes": 57521,
+    "sha256": "3be688a945de1348fe867db3ad0b2a8c6663264abb76907f5366cd7d4b506a3b",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "a4-sheet.png",
+    "bytes": 28834,
+    "sha256": "4198eded413b2ec88de5720c130002532e2e5072ad6b10c7339dfc2e45e91d4d",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "cube-600dpi.png",
+    "bytes": 109278,
+    "sha256": "d25d0d1673bb102795fb465650bf228e34b0cfe7157b1cf6568afe26f77b7398",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "plates-600dpi.png",
+    "bytes": 29462,
+    "sha256": "0a6bc1eb2e7ecf85e3ce7acfe18f8a632126efe97563e231450e2b66716394ae",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "series-1.png",
+    "bytes": 56986,
+    "sha256": "1c1e7be1d702f5472c433e820cd02503353eb96d870fd62d19135376e2783310",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "series-2.png",
+    "bytes": 57631,
+    "sha256": "2c209148e226d3301836334215eeb574ca5b0cfb6b27fdd249d20b13437463f0",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "series-3.png",
+    "bytes": 57284,
+    "sha256": "3e33a392a37e53149a5009d90ca8b84918f5eaf8194b3d06f813a563f492daf6",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  }
+]
