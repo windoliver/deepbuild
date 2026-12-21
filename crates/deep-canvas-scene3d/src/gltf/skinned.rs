@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use deep_canvas::ops;
 use serde_json::Value;
 
+use super::morph::{self, Delta};
 pub(crate) use super::mul;
 use super::pointers::{self, Pointed, Target};
 use super::{accessor_in, bad, local, primitive, probe, split, topology, Fault};
@@ -82,11 +83,18 @@ pub struct PointerChannel {
 }
 
 #[derive(Debug)]
+pub struct WeightChannel {
+    pub node: usize,
+    pub sampler: usize,
+}
+
+#[derive(Debug)]
 pub struct Clip {
     pub name: String,
     pub samplers: Vec<Sampler>,
     pub channels: Vec<Channel>,
     pub pointed: Vec<PointerChannel>,
+    pub weights: Vec<WeightChannel>,
     pub seconds: f64,
 }
 
@@ -100,6 +108,7 @@ impl Clip {
 pub struct Skin {
     pub joints: Vec<usize>,
     pub inverse_bind: Vec<M34>,
+    pub rigid: bool,
 }
 
 #[derive(Debug)]
@@ -108,6 +117,7 @@ pub struct SkinnedPrimitive {
     pub mesh: Mesh,
     pub joints: Vec<[u32; 4]>,
     pub weights: Vec<[f64; 4]>,
+    pub targets: Vec<Delta>,
 }
 
 #[derive(Debug)]
@@ -115,6 +125,8 @@ pub struct SkinnedNode {
     pub node: usize,
     pub skin: usize,
     pub primitives: Vec<SkinnedPrimitive>,
+    pub names: Vec<String>,
+    pub rest_weights: Vec<f64>,
 }
 
 #[derive(Debug)]
@@ -124,6 +136,7 @@ pub struct JointBox {
     pub node: usize,
     pub min: V3,
     pub max: V3,
+    pub deltas: Vec<(usize, usize, V3, V3)>,
 }
 
 #[derive(Debug)]
@@ -366,6 +379,7 @@ pub fn skeleton_from(
         skins.push(Skin {
             joints,
             inverse_bind,
+            rigid: false,
         });
     }
     let mut joint = vec![false; nodes.len()];
@@ -385,29 +399,38 @@ pub fn skeleton_from(
             joint: joint[i],
         })
         .collect();
+    morph_layouts(doc)?;
     let mut skinned = Vec::new();
     for (i, n) in nodes.iter().enumerate() {
-        let (Some(skin), Some(mesh_i)) = (
-            n.get("skin").and_then(Value::as_u64),
-            n.get("mesh").and_then(Value::as_u64),
-        ) else {
+        let Some(mesh_i) = n.get("mesh").and_then(Value::as_u64) else {
             continue;
         };
-        let skin = skin as usize;
-        let Some(held) = skins.get(skin) else {
-            continue;
+        let mesh_v = &doc["meshes"][mesh_i as usize];
+        let morphs = morph::count(mesh_v);
+        let skin = match n.get("skin").and_then(Value::as_u64) {
+            Some(skin) if (skin as usize) < skins.len() => skin as usize,
+            Some(_) => continue,
+            None if morphs == 0 => continue,
+            None => {
+                skins.push(Skin {
+                    joints: vec![i],
+                    inverse_bind: vec![IDENTITY],
+                    rigid: true,
+                });
+                skins.len() - 1
+            }
         };
+        let held = &skins[skin];
         let mut primitives = Vec::new();
-        for (p, prim) in list(&doc["meshes"][mesh_i as usize], "primitives")
-            .iter()
-            .enumerate()
-        {
+        for (p, prim) in list(mesh_v, "primitives").iter().enumerate() {
             if topology::left_out(prim)?.is_some() {
                 continue;
             }
             let mesh = primitive(doc, bin, ext, prim)?;
-            let (joints, weights) =
-                influences(doc, bin, ext, prim, mesh.positions.len(), held.joints.len()).map_err(
+            let count = mesh.positions.len();
+            let (joints, weights) = match held.rigid {
+                true => (vec![[0; 4]; count], vec![[1.0, 0.0, 0.0, 0.0]; count]),
+                false => influences(doc, bin, ext, prim, count, held.joints.len()).map_err(
                     |(count, what)| Refused {
                         code: if count > 0 {
                             "skin_influences"
@@ -418,18 +441,27 @@ pub fn skeleton_from(
                         what,
                         count: (count > 0).then_some(count),
                     },
-                )?;
+                )?,
+            };
             primitives.push(SkinnedPrimitive {
                 index: p,
                 mesh,
                 joints,
                 weights,
+                targets: match prim.get("targets").is_none()
+                    && probe::planted("untargeted_primitive_morphed")
+                {
+                    true => lent_targets(doc, bin, ext, mesh_v)?,
+                    false => morph::deltas(doc, bin, ext, prim)?,
+                },
             });
         }
         skinned.push(SkinnedNode {
             node: i,
             skin,
             primitives,
+            names: morph::names(mesh_v, morphs),
+            rest_weights: morph::rest_weights(n, mesh_v, morphs),
         });
     }
     let clips = list(doc, "animations")
@@ -449,6 +481,63 @@ pub fn skeleton_from(
         boxes,
         materials: list(doc, "materials").to_vec(),
     })
+}
+
+fn lent_targets(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    mesh: &Value,
+) -> Result<Vec<Delta>, Fault> {
+    match list(mesh, "primitives")
+        .iter()
+        .find(|p| p.get("targets").is_some())
+    {
+        Some(p) => morph::deltas(doc, bin, ext, p),
+        None => Ok(Vec::new()),
+    }
+}
+
+fn morph_layouts(doc: &Value) -> Result<(), Refused> {
+    for (m, mesh) in list(doc, "meshes").iter().enumerate() {
+        let named = match mesh.get("name").and_then(Value::as_str) {
+            Some(n) => format!("mesh {m} ({n})"),
+            None => format!("mesh {m}"),
+        };
+        let mut first: Option<(usize, usize)> = None;
+        for (p, prim) in list(mesh, "primitives").iter().enumerate() {
+            let Some(targets) = prim.get("targets").and_then(Value::as_array) else {
+                continue;
+            };
+            match first {
+                None => first = Some((p, targets.len())),
+                Some(_) if probe::planted("unequal_targets_admitted") => {}
+                Some((q, n)) if n != targets.len() => {
+                    return Err(Refused {
+                        code: "MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT",
+                        path: format!("/meshes/{m}/primitives/{p}/targets"),
+                        what: format!("{named}: primitive {p} has {} targets where primitive {q} has {n}, and every primitive with targets must have as many", targets.len()),
+                        count: None,
+                    })
+                }
+                Some(_) => {}
+            }
+            let base = prim.get("attributes");
+            for (k, t) in targets.iter().enumerate() {
+                for (a, _) in t.as_object().into_iter().flatten() {
+                    if base.and_then(|b| b.get(a)).is_none() {
+                        return Err(Refused {
+                            code: "MESH_PRIMITIVE_MORPH_TARGET_NO_BASE_ACCESSOR",
+                            path: format!("/meshes/{m}/primitives/{p}/targets/{k}/{a}"),
+                            what: format!("{named}: target {k} of primitive {p} moves {a}, which the primitive doesn't have"),
+                            count: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 type Influences = (Vec<[u32; 4]>, Vec<[f64; 4]>);
@@ -570,7 +659,21 @@ fn clip(
     }
     let mut channels = Vec::new();
     let mut pointed = Vec::new();
+    let mut weights = Vec::new();
     for c in list(anim, "channels") {
+        let keyed = c.pointer("/target/node").and_then(Value::as_u64);
+        let sampler = c.get("sampler").and_then(Value::as_u64);
+        if let (Some("weights"), Some(node), Some(sampler)) = (
+            c.pointer("/target/path").and_then(Value::as_str),
+            keyed,
+            sampler.filter(|s| (*s as usize) < samplers.len()),
+        ) {
+            weights.push(WeightChannel {
+                node: node as usize,
+                sampler: sampler as usize,
+            });
+            continue;
+        }
         let pointer = c.pointer("/target/extensions/KHR_animation_pointer/pointer");
         let target = match (c.pointer("/target/path").and_then(Value::as_str), pointer) {
             (Some("pointer"), Some(p)) => match p.as_str().and_then(pointers::target) {
@@ -611,6 +714,7 @@ fn clip(
     }
     let seconds = (channels.iter().map(|c| c.sampler))
         .chain(pointed.iter().map(|c| c.sampler))
+        .chain(weights.iter().map(|c| c.sampler))
         .filter_map(|s| samplers[s].input.last().copied())
         .fold(0.0, f64::max);
     Ok(Clip {
@@ -618,25 +722,40 @@ fn clip(
         samplers,
         channels,
         pointed,
+        weights,
         seconds,
     })
 }
 
+type Extent = (V3, V3);
+
+fn widened(b: &mut Extent, p: &V3) {
+    for (a, x) in p.iter().enumerate() {
+        b.0[a] = b.0[a].min(*x);
+        b.1[a] = b.1[a].max(*x);
+    }
+}
+
+const EMPTY: Extent = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+
+type Held = (Extent, BTreeMap<(usize, usize), Extent>);
+
 fn joint_boxes(skins: &[Skin], skinned: &[SkinnedNode]) -> Vec<JointBox> {
-    let mut boxes: BTreeMap<(usize, usize), (V3, V3)> = BTreeMap::new();
-    for node in skinned {
+    let mut boxes: BTreeMap<(usize, usize), Held> = BTreeMap::new();
+    for (n, node) in skinned.iter().enumerate() {
         for prim in &node.primitives {
             for (v, p) in prim.mesh.positions.iter().enumerate() {
                 for k in 0..4 {
                     if prim.weights[v][k] == 0.0 {
                         continue;
                     }
-                    let b = boxes
+                    let (b, deltas) = boxes
                         .entry((node.skin, prim.joints[v][k] as usize))
-                        .or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
-                    for (a, x) in p.iter().enumerate() {
-                        b.0[a] = b.0[a].min(*x);
-                        b.1[a] = b.1[a].max(*x);
+                        .or_insert((EMPTY, BTreeMap::new()));
+                    widened(b, p);
+                    for (i, d) in prim.targets.iter().enumerate() {
+                        let moved = d.positions.get(v).copied().unwrap_or([0.0; 3]);
+                        widened(deltas.entry((n, i)).or_insert(EMPTY), &moved);
                     }
                 }
             }
@@ -644,12 +763,15 @@ fn joint_boxes(skins: &[Skin], skinned: &[SkinnedNode]) -> Vec<JointBox> {
     }
     boxes
         .into_iter()
-        .map(|((skin, slot), (min, max))| JointBox {
+        .map(|((skin, slot), ((min, max), deltas))| JointBox {
             skin,
             slot,
             node: skins[skin].joints[slot],
             min,
             max,
+            deltas: (deltas.into_iter())
+                .map(|((n, i), (lo, hi))| (n, i, lo, hi))
+                .collect(),
         })
         .collect()
 }
@@ -962,7 +1084,12 @@ impl Skeleton {
             .collect()
     }
 
-    pub fn bounds(&self, worlds: &[M34], model: &M34, skin: Option<usize>) -> Option<[V3; 2]> {
+    pub fn bounds(
+        &self,
+        (worlds, weights): (&[M34], &[Vec<f64>]),
+        model: &M34,
+        skin: Option<usize>,
+    ) -> Option<[V3; 2]> {
         let mut out: Option<[V3; 2]> = None;
         for b in self
             .boxes
@@ -971,7 +1098,19 @@ impl Skeleton {
         {
             let joint = mul(&worlds[b.node], &self.skins[b.skin].inverse_bind[b.slot]);
             let m = mul(model, &joint);
-            let [lo, hi] = transformed_box(&m, b.min, b.max);
+            let (mut min, mut max) = (b.min, b.max);
+            if !probe::planted("morph_bounds_bind_pose") {
+                for (n, i, lo, hi) in &b.deltas {
+                    let w = weights.get(*n).and_then(|w| w.get(*i)).copied();
+                    let w = w.unwrap_or(0.0);
+                    for a in 0..3 {
+                        let (x, y) = (w * lo[a], w * hi[a]);
+                        min[a] += x.min(y);
+                        max[a] += x.max(y);
+                    }
+                }
+            }
+            let [lo, hi] = transformed_box(&m, min, max);
             let o = out.get_or_insert([lo, hi]);
             for a in 0..3 {
                 o[0][a] = o[0][a].min(lo[a]);
@@ -1085,9 +1224,25 @@ pub fn skin_vertex(m: &M34, p: V3, n: V3, t: Option<[f64; 4]>) -> (V3, V3, Optio
     (pos, normal, tangent)
 }
 
-pub fn skin_primitive(prim: &SkinnedPrimitive, palette: &[M34], model: &M34) -> SkinnedVertices {
+pub fn skin_primitive(
+    prim: &SkinnedPrimitive,
+    (palette, weights): (&[M34], &[f64]),
+    model: &M34,
+) -> SkinnedVertices {
     let n = prim.mesh.positions.len();
-    let tangents = (prim.mesh.tangents.len() == n).then_some(&prim.mesh.tangents);
+    let base = (&prim.mesh.positions[..], &prim.mesh.normals[..]);
+    let moved = (!prim.targets.is_empty() && weights.iter().any(|w| *w != 0.0)).then(|| {
+        morph::morphed(
+            (base.0, base.1, &prim.mesh.tangents),
+            &prim.targets,
+            weights,
+        )
+    });
+    let (positions, normals, tangents) = match &moved {
+        Some((p, nn, t)) => (&p[..], &nn[..], &t[..]),
+        None => (base.0, base.1, &prim.mesh.tangents[..]),
+    };
+    let tangents = (tangents.len() == n).then_some(tangents);
     let mut out = SkinnedVertices {
         positions: Vec::with_capacity(n),
         normals: Vec::with_capacity(n),
@@ -1095,12 +1250,7 @@ pub fn skin_primitive(prim: &SkinnedPrimitive, palette: &[M34], model: &M34) -> 
     };
     for v in 0..n {
         let m = mul(model, &blended(palette, &prim.joints[v], &prim.weights[v]));
-        let (p, nn, t) = skin_vertex(
-            &m,
-            prim.mesh.positions[v],
-            prim.mesh.normals[v],
-            tangents.map(|t| t[v]),
-        );
+        let (p, nn, t) = skin_vertex(&m, positions[v], normals[v], tangents.map(|t| t[v]));
         out.positions.push(p);
         out.normals.push(nn);
         if let (Some(list), Some(t)) = (out.tangents.as_mut(), t) {
