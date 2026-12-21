@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'vitest';
 import { control } from '../29/h-d.ts';
 import { approveRace, attemptEvents, ISSUE, iso, judgeBestLanded, MIN, must, mustFail, named, openRace, plantListed, proof, waitUntil, type World } from './helpers.ts';
@@ -15,12 +15,8 @@ const CLAUDE_ACCOUNT = '51640a0a-5164-4164-8164-516451645164';
 const CODEX_ACCOUNT = '51640b0b-5164-4164-8164-516451645164';
 
 function signInBothAgents(w: World): void {
-  const claude = { oauthAccount: { accountUuid: CLAUDE_ACCOUNT }, projects: {} };
-  const codex = { tokens: { account_id: CODEX_ACCOUNT } };
-  for (const [path, content] of [['.claude.json', claude], ['.claude/.claude.json', claude], ['.codex/auth.json', codex], ['.codex/.codex/auth.json', codex]] as const) {
-    mkdirSync(dirname(join(w.home, path)), { recursive: true });
-    writeFileSync(join(w.home, path), `${JSON.stringify(content)}\n`, { mode: 0o600 });
-  }
+  writeFileSync(join(w.home, '.claude.json'), `${JSON.stringify({ oauthAccount: { accountUuid: CLAUDE_ACCOUNT }, projects: {} })}\n`, { mode: 0o600 });
+  writeFileSync(join(w.home, '.codex/auth.json'), `${JSON.stringify({ tokens: { account_id: CODEX_ACCOUNT } })}\n`, { mode: 0o600 });
 }
 
 async function reportBothWindows(w: World, used: number, resets: number): Promise<void> {

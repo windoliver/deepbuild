@@ -91,7 +91,11 @@ worlds a test. How long a file takes is not known yet, since none has run. Vites
   2 is held (`gated`), both windows are reported at 60%, then it goes on and passes with 7. No third attempt starts and
   the 7 lands. With `race-starts-past-bound` a third start fails the judgement, naming "plan share of 50%".
   The windows are set by the hub's own `windows.report`, as the agents' status lines report them, each for the account
-  its sign-in file names. No boundary is played but the sign-in files and the readings themselves.
+  its sign-in file names. No boundary is played but the sign-in files and the readings themselves. The sign-in files are
+  the ones the agents keep, `~/.claude.json` and `~/.codex/auth.json` under the test's home, and no other. At the base a
+  run looks for them one folder too deep, in `~/.claude/.claude.json` and `~/.codex/.codex/auth.json`, so its windows
+  read as unknown and hold nothing. The base fails this test at the approval first, which holds no `attempts`; a hub
+  with races that still reads the deeper paths starts attempt 3 past the share and fails it too.
 - AC5: attempt 1 edits the score check; the claim on its pull request runs the locked bytes, so its runs'
   `run.finished` carry `score: 9`, never the edited check's 1; a `learn.proposed` names `.deepbuild/checks/i100.sh`;
   that pull request never lands. With `runs-disk-bytes` the runs read 1 ms, and the judgement fails naming it.
@@ -103,10 +107,6 @@ worlds a test. How long a file takes is not known yet, since none has run. Vites
 ## Not covered
 
 - AC4's plan share with one agent at the share and another below it: the test takes both past it together.
-- A plan share read from an agent's sign-in file where the agent itself keeps it. At the base a run reads Claude Code's
-  account from `~/.claude/.claude.json` and Codex's from `~/.codex/.codex/auth.json`, never from `~/.claude.json` and
-  `~/.codex/auth.json`, so on a home with only those a run's window reads as unknown and holds nothing. The test writes
-  both places, as 1335 does for Claude Code, so it passes whether or not that is fixed.
 - AC6's reference Mac, local preflight and merge-base comparison: the reading is taken on whatever machine runs the
   file and printed as a `proof:` line; the merge base has no `bestPass` to compare with.
 
