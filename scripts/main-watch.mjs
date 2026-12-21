@@ -114,38 +114,42 @@ function trimTarget() {
   const size = (path) => {
     const du = spawnSync('du', ['-sk', path], { encoding: 'utf8' });
     const kib = Number(du.stdout?.split(/\s/)[0]);
-    return du.status === 0 && Number.isFinite(kib) ? kib * 1024 : null;
+    return du.stdout && Number.isFinite(kib) ? kib * 1024 : null;
   };
   const gb = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
-  const used = size(target);
-  if (used === null) return say(`NOTE main-watch: target/ at ${target} couldn't be measured with du, so it stays as it is`);
-  if (used <= TARGET_LIMIT) return;
-  const real = realpathSync(target);
-  const lsof = spawnSync('lsof', ['-n', '-P', '-w', '-F', 'n'], { encoding: 'utf8', maxBuffer: 2 ** 30 });
-  if (lsof.error || !lsof.stdout) return say(`NOTE main-watch: target/ at ${target} is ${gb(used)}, over ${gb(TARGET_LIMIT)}, but lsof couldn't list the open files, so it stays as it is`);
-  const open = new Set(lsof.stdout.split('\n').filter((line) => line.startsWith(`n${real}/`)).map((line) => line.slice(1)));
-  const holds = (path) => open.has(path) || [...open].some((file) => file.startsWith(`${path}/`));
-  let removed = 0, failed = 0;
-  const clear = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      try {
-        if (!holds(path)) rmSync(path, { recursive: true, force: true });
-        else if (entry.isDirectory() && !entry.isSymbolicLink()) {
-          clear(path);
-          if (!open.has(path) && !readdirSync(path).length) rmdirSync(path);
-          continue;
-        } else continue;
-        removed++;
-      } catch {
-        failed++;
+  try {
+    const used = size(target);
+    if (used === null) return say(`NOTE main-watch: target/ at ${target} couldn't be measured with du, so it stays as it is`);
+    if (used <= TARGET_LIMIT) return;
+    const real = realpathSync(target);
+    const lsof = spawnSync('lsof', ['-n', '-P', '-F', 'n'], { encoding: 'utf8', maxBuffer: 2 ** 30 });
+    if (lsof.error || lsof.status === null || !lsof.stdout) return say(`NOTE main-watch: target/ at ${target} is ${gb(used)}, over ${gb(TARGET_LIMIT)}, but lsof couldn't list the open files, so it stays as it is`);
+    const open = new Set(lsof.stdout.split('\n').filter((line) => line.startsWith(`n${real}/`)).map((line) => line.slice(1)));
+    const above = new Set([...open].flatMap((path) => path.slice(real.length + 1).split('/').slice(0, -1).map((_, k, parts) => join(real, ...parts.slice(0, k + 1)))));
+    let removed = 0, failed = 0;
+    const clear = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        try {
+          if (!open.has(path) && !above.has(path)) rmSync(path, { recursive: true, force: true });
+          else if (entry.isDirectory() && !entry.isSymbolicLink()) {
+            clear(path);
+            if (!open.has(path) && !readdirSync(path).length) rmdirSync(path);
+            continue;
+          } else continue;
+          removed++;
+        } catch {
+          failed++;
+        }
       }
-    }
-  };
-  clear(real);
-  const left = size(target) ?? 0;
-  const kept = [...open].map((path) => path.slice(real.length + 1));
-  say(`CLEARED main-watch: target/ at ${target} was ${gb(used)}, over ${gb(TARGET_LIMIT)}; removed ${removed} entries of it, ${gb(Math.max(used - left, 0))}, before the lanes${kept.length ? `; kept ${kept.length} a running process has open: ${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ', …' : ''}` : ''}${failed ? `; ${failed} couldn't be removed` : ''}`);
+    };
+    clear(real);
+    const left = size(target);
+    const kept = [...open].map((path) => path.slice(real.length + 1));
+    say(`CLEARED main-watch: target/ at ${target} was ${gb(used)}, over ${gb(TARGET_LIMIT)}; removed ${removed} entries of it before the lanes, leaving ${left === null ? 'a size du couldn\'t read' : gb(left)}${kept.length ? `; kept ${kept.length} a running process has open: ${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ', …' : ''}` : ''}${failed ? `; ${failed} couldn't be removed` : ''}`);
+  } catch (error) {
+    say(`NOTE main-watch: target/ at ${target} wasn't cleared: ${error.message}`);
+  }
 }
 
 // Runs `lanes` (names in checks, or lane objects) of the checkout's own lanes.mjs through its runLanes, in a child so
