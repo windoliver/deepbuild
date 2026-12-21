@@ -114,12 +114,19 @@ export function readPack(from: string, shipped = false): PackVersion {
 
 /** The release's packs/ folder, beside the hub's code as in the checkout. */
 const SHIPPED = fileURLToPath(new URL('../../../packs/', import.meta.url));
+const READ_BEFORE_SHED = 1_000_000;
 
 /** The packs the release ships: each folder of its packs/ that holds a pack.json, or why it can't be read. */
 function releasePacks(): { folder: string; pack?: Pick<PackVersion, 'id' | 'version' | 'ref' | 'digest'> & { requires: unknown }; error?: string }[] {
   if (!existsSync(SHIPPED)) return [];
+  let read = 0;
   const packs = readdirSync(SHIPPED).sort().filter((name) => existsSync(join(SHIPPED, name, 'pack.json'))).map((folder) => {
-    try { const { id, version, manifest } = readManifest(join(SHIPPED, folder), true); return { folder, pack: { id, version, ref: `${id}@${version}`, digest: digestOf(manifest), requires: manifest.requires } }; } catch (error) { return { folder, error: error instanceof Error ? error.message : String(error) }; }
+    if (read > READ_BEFORE_SHED) { shedStartup(); read = 0; }
+    try {
+      const { id, version, manifest } = readManifest(join(SHIPPED, folder), true);
+      for (const a of (manifest.assets ?? []) as Obj[]) if (Buffer.isBuffer(a.hex)) read += a.hex.length;
+      return { folder, pack: { id, version, ref: `${id}@${version}`, digest: digestOf(manifest), requires: manifest.requires } };
+    } catch (error) { return { folder, error: error instanceof Error ? error.message : String(error) }; }
   });
   shedStartup();
   return packs;
