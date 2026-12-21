@@ -1,0 +1,44 @@
+Base run of tests/acceptance/5255 (suite b241d01104) with deep-show built at the merge base b46c5d447e ("Merge pull
+request #6181"), reference Mac Mac18,1, Dec 21, 2026, in coord-test-runs' round mac5255a (mac5255blind folded in),
+under the throttle's test grant, load1 about 25. Logs relayed to /var/tmp/prq/mac5255a-out/base-<file>.log.
+
+deep-show was built at the base under the lease (cargo build --locked --bin deep-show --no-default-features --features
+full), and each file ran alone with DEEP_BIN_DIR and DEEP_BASE_BIN_DIR naming that build:
+
+  DEEP_BIN_DIR=<base build> DEEP_BASE_BIN_DIR=<base build> NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/5255 --no-file-parallelism --testTimeout=3600000 <file>
+
+tsc -p tests/acceptance/5255/tsconfig.json: exit 0.
+
+ac1-pq-sky.test.ts: exit 1, 2 failed (2). FAILS: the base refuses both exports of a camera under a video sky.
+
+  × AC1 #5255.0f392991 the bt2020_pq export holds the sky's pixels within ±2 10-bit codes of ST 2084's 723 for 1,000 cd/m², read by ffmpeg
+    the sky `sky`'s bt2020_pq export is not delivered: {"outcome":"refused","code":"not_3d","why":"a bt2020_pq export
+    draws a 3D scene's frames, and this document has none", …}
+  × AC1 #5255.0f392991 the exr export reads the sky's pixels at 1000 ÷ 203 ±1% in R, G and B, read by OpenEXR
+    the sky `sky`'s exr export is not delivered: {"code":"not_3d","why":"an exr export writes a 3D scene's targets, and
+    this document has none","outcome":"refused", …}
+
+ac2-sdr-sky-base.test.ts: exit 1, 1 failed (1). FAILS ON THE BASE ITSELF, a defect of this test: the base's bt709 export
+of the scene draws the sky flat (no video) and its own film check refuses it, so the comparison never runs.
+
+  × AC2 #5255.506ce4d4 the bt709 export of the sky scene has the merge base's frame hashes and ffmpeg-decoded frames
+    the sky `sky`'s current bt709 export is delivered: {"outcome":"failed","code":"export.frames","issues":[{"check":
+    "film.blank", …,"what":"frames 0 to 5 (0.200 s) are flat: one luma window from 253 holds 98% of their pixels; …"}],
+    "handed": six frames of one BLAKE3 6cbf8c14…}
+
+  Disputed by the implementing session; redrafted blind in tests/acceptance/5255-redraft-ac2/, which replaces this file.
+
+ac3-planted.test.ts: exit 1, 1 failed (1). FAILS for the expected reason: the planted program isn't in the base.
+
+  × AC3 #5255.9bc1e4b2 planted hdr_sky_uploads_srgb8: the bt2020_pq export of the flat 1,000 cd/m² sky fails criterion 1, naming the sky
+    the planted program `hdr_sky_uploads_srgb8` isn't in this binary: deep-show run --planted hdr_sky_uploads_srgb8
+    answered {"ok":false,"code":"bad_input"}
+
+ac4-refusal.test.ts: exit 1, 2 failed (2). FAILS for the expected reason: the base refuses a PQ or HLG strip and image@1
+frames (and presents the sky) but presents a point set from the same video.
+
+  × AC4 #5255.81992b44 a pq video checks as a sky@1 background and stays refused unsupported_transfer as a strip, as image@1 frames and as a mark.point@1 set
+    the pq point set is not refused at check: outcome "presented", issues []
+  × AC4 #5255.81992b44 a hlg video checks as a sky@1 background and stays refused unsupported_transfer as a strip, as image@1 frames and as a mark.point@1 set
+    the hlg point set is not refused at check: outcome "presented", issues []
