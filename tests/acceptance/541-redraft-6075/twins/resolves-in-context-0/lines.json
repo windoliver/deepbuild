@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/actions.rs": [
+    {
+      "find": [
+        "        let picked = array(doc, self.context.as_ref()).and_then(|a| element_at(a, 0, t));"
+      ],
+      "wrong": [
+        "        let picked = array(doc, None).and_then(|a| element_at(a, 0, t));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/pads.rs": [
+    {
+      "find": [
+        "                    let raw = [x, y];"
+      ],
+      "wrong": [
+        "                    let raw = [x, -y];"
+      ]
+    }
+  ]
+}
