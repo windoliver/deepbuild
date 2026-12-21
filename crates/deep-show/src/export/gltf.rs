@@ -532,6 +532,7 @@ impl Hub<'_> {
                 json!({"code": "not_3d", "why": "a glTF export writes a 3D scene, and this document has none"}),
             );
         }
+        let started = std::time::Instant::now();
         let asked = asked(&job.gltf)?;
         let reader = |sha: &str| crate::evidence::read(&self.scenario.evidence, sha);
         let drawn = !asked.clips.is_empty();
@@ -1113,7 +1114,7 @@ impl Hub<'_> {
             "materials": plan.materials.len(), "clips": spans, "extensions": extensions, "warnings": plan.warnings,
             "contents": contents,
             "validator": validator, "roundtrip": {"tool": roundtrip::TOOL, "primitives": found.primitives},
-            "outputs": outputs});
+            "outputs": outputs, "timing": {"wall": started.elapsed().as_secs_f64()}});
         if !decisions.is_empty() {
             receipt["asks"] = json!(decisions);
         }

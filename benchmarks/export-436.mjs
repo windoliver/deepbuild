@@ -4,9 +4,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fingerprint, judgeLimit, measureOnce } from '../scripts/benchmark.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const SHOW = join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'debug', 'deep-show');
+const TARGET = process.env.CARGO_TARGET_DIR ?? join(root, 'target');
+const TASK = 'export-budgets-436';
+const RUNS = 5;
 const DOC = '01JB0436B00000000000000001';
 const YOU = { pid: 3002, start: 3_000 };
 const PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }];
@@ -14,6 +18,16 @@ const LICENSE = { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomai
 const CAMERA = { kind: 'camera@1', params: { projection: 'perspective', position: [8, 6, 10], target: [2, 1, 1], fov: 45 } };
 const CUTS = 9;
 const FAMILIAR_ITEMS = 1_000;
+const MAPS = ['base_color', 'normal', 'metallic', 'roughness', 'emission'];
+const CHEST_JOBS = {
+  jobs: {
+    cut: { kind: 'unwrap', tool: 'xatlas@1.0.0', input: 'chest', out: 'chest_uv1', params: { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 } },
+    look: { kind: 'bake', tool: 'deep-bake@1.0.0', input: 'chest_uv1', out: MAPS, params: { from: 'document', mode: 'atlas', maps: MAPS, size: 1024, uv: 'uv1', padding: 16 } },
+    levels: { kind: 'simplify', tool: 'meshoptimizer@1.3.0', input: 'chest_uv1', out: 'chest_lods', params: { levels: [{ ratio: 1, max_triangles: 1600 }, { ratio: 1, max_triangles: 500 }] } },
+  },
+  textures: { size: 1024, maps: MAPS, uv: 'uv1', mode: 'atlas' },
+  lods: { from: 'jobs', levels: [{ triangles: 1944 }, { triangles: 1600 }, { triangles: 500 }] },
+};
 const EXTENSIONS = { usdz: 'usdz', usd: 'usda', print: '3mf', obj: 'obj', ply: 'ply' };
 
 function sceneOf(id, items, extra = {}) {
@@ -118,14 +132,16 @@ function chest(evidence) {
     wood: { kind: 'material@1', params: { base_color: [0.8, 0.8, 0.8, 1], metallic: 0.25, roughness: 0.6, op: 'grain' } },
     grain: { kind: 'gpu.material@1', params: { about: 'Waves of position across the chest: base colour, roughness and a tangent-space relief.', origin: 'composed', inputs: {}, steps: grainSteps(), outputs: { base_color: 'base', roughness: 'rough', normal: 'n' }, cost: { ns_per_px: 200 } } },
     chest: { kind: 'mesh.asset@1', params: { sha256: sha, node: { scene: 0 } }, material: 'wood' },
-  }, { assets: { chest: { sha256: sha, kind: 'mesh', license: LICENSE } } });
+  }, { requires: { modules: { scene3d: '^1', effects: '^1' } }, assets: { chest: { sha256: sha, kind: 'mesh', license: LICENSE } } });
 }
 
-function familiar() {
+function boxes(id, itemOf, extra) {
   const items = { cam: CAMERA };
-  for (let i = 0; i < FAMILIAR_ITEMS; i++) items[`b${String(i).padStart(4, '0')}`] = { kind: 'familiar.box@1', params: { position: [2 * (i % 40), 0, 2 * Math.floor(i / 40)] } };
-  return sceneOf('familiar-boxes-436', items, { packs: ['deepbuild/familiar@1.0.0'] });
+  for (let i = 0; i < FAMILIAR_ITEMS; i++) items[`b${String(i).padStart(4, '0')}`] = itemOf([2 * (i % 40), 0, 2 * Math.floor(i / 40)]);
+  return sceneOf(id, items, extra);
 }
+const familiar = () => boxes('familiar-boxes-436', (position) => ({ kind: 'familiar.box@1', params: { position } }), { packs: ['deepbuild/familiar@1.0.0'] });
+const builder = () => boxes('builder-boxes-436', ([x, y, z]) => ({ kind: 'slab@1', params: { size: [1, 1, 1], paint: { fill: { role: 'accent' } } }, at: { pos: [x, y + 0.5, z], rot: [0, 0, 0], scale: [1, 1, 1], pivot: [0, 0.5, 0] } }));
 
 const exported = (out, gltf) => ({ call: 'export', doc: DOC, out, video: { codec: 'gltf' }, range: { still: { t: 0 } }, gltf: { keep: { ids: 'extras' }, ...gltf } });
 
@@ -134,24 +150,73 @@ function calls(mode, evidence) {
   if (mode === 'chest') {
     const rows = JSON.parse(readFileSync(join(root, 'crates', 'deep-canvas-scene3d', 'src', 'profiles.json'), 'utf8'));
     const outputs = Object.fromEntries(rows.map(({ name, format }) => [name, { profile: name, file: join(evidence, `chest-${name}.${EXTENSIONS[name] ?? format}`) }]));
-    return { document: chest(evidence), more: [exported(join(evidence, 'chest.glb'), { outputs })] };
+    return { document: chest(evidence), more: [exported(join(evidence, 'chest.glb'), { ...CHEST_JOBS, outputs })] };
   }
   if (mode === 'familiar') return { document: familiar(), more: [], packs: [{ id: 'deepbuild/familiar', dir: join(root, 'packs', 'familiar-1.0.0') }] };
-  throw Error(`node benchmarks/export-436.mjs house|chest|familiar, not ${mode}`);
+  if (mode === 'builder') return { document: builder(), more: [] };
+  throw Error(`node benchmarks/export-436.mjs house|chest|familiar|budgets, not ${mode}`);
+}
+
+function inFolder(work) {
+  const evidence = mkdtempSync(join(tmpdir(), 'deep-436-bench-'));
+  try { return work(evidence); } finally { rmSync(evidence, { recursive: true, force: true }); }
+}
+
+function scenarioOf(mode, evidence) {
+  const { document, more, packs = [] } = calls(mode, evidence);
+  return { evidence, sessions: {}, processes: PROCESSES, panels: { main: { rect: [0, 0, 1920, 1080] } }, docs: { [DOC]: { panel: 'main' } }, packs,
+    calls: [{ call: 'deep show', peer: YOU, doc: DOC, document, include: ['issues'] }, ...more] };
+}
+
+function repliesOf(stdout) {
+  const answer = JSON.parse(stdout.trim().split('\n').at(-1));
+  const [shown, ...replies] = answer.replies ?? [];
+  if (answer.ok !== true || shown?.outcome !== 'presented' || replies.some((r) => !r.receipt)) throw Error(`deep-show answered ${JSON.stringify(answer).slice(0, 2000)}`);
+  return { shown, replies };
+}
+
+function once(mode) {
+  inFolder((evidence) => {
+    const ran = spawnSync(join(TARGET, 'debug', 'deep-show'), ['run'], { cwd: root, input: `${JSON.stringify(scenarioOf(mode, evidence))}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
+    if (ran.status !== 0) throw Error(`deep-show run exited ${ran.status}: ${ran.stderr.slice(-2000)}`);
+    const { shown, replies } = repliesOf(ran.stdout);
+    console.log(JSON.stringify({ task: `${mode}-436`, expansions: shown.expansions?.length ?? 0, outputs: replies.flatMap((r) => Object.keys(r.receipt.outputs ?? {})) }));
+  });
+}
+
+const timed = (show, mode) => inFolder((evidence) => {
+  const [input, output] = [join(evidence, 'scenario.json'), join(evidence, 'answer.json')];
+  writeFileSync(input, `${JSON.stringify(scenarioOf(mode, evidence))}\n`);
+  const m = measureOnce(['/bin/sh', '-c', 'exec "$0" run < "$1" > "$2"', show, input, output], root, false, 600_000, false);
+  if (m.status !== 0) throw Error(`deep-show run exited ${m.status}: ${m.output.slice(-2000)}`);
+  const [reply] = repliesOf(readFileSync(output, 'utf8')).replies;
+  return { ms: reply ? reply.receipt.timing.wall * 1000 : m.elapsedMs, bytes: m.peakBytes, idle: m.idle, load: { start: m.loadStart, end: m.loadEnd } };
+});
+
+function budgets() {
+  const built = spawnSync('cargo', ['build', '--locked', '--release', '--bin', 'deep-show', '--no-default-features', '--features', 'full'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  if (built.status !== 0) throw Error(`cargo build --release --bin deep-show exited ${built.status}`);
+  const runs = Object.fromEntries(['house', 'chest', 'familiar', 'builder'].map((mode) => {
+    timed(join(TARGET, 'release', 'deep-show'), mode);
+    return [mode, Array.from({ length: RUNS }, () => timed(join(TARGET, 'release', 'deep-show'), mode))];
+  }));
+  console.log(JSON.stringify({ task: TASK, fingerprint: { ...fingerprint(), build: { profile: 'release' } }, runs }));
+}
+
+function judge(current) {
+  if (current?.fingerprint?.build?.profile !== 'release') return { task: TASK, status: 'INVALID', targets: {}, reason: 'only a release build is timed' };
+  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
+  const judged = Object.fromEntries(Object.entries(targets).map(([name, limit]) => {
+    const runs = current.runs[name.split('_')[0]];
+    const main = name === 'familiar_over_builder_ms' ? { main: current.runs.builder.map((r) => r.ms) } : {};
+    return [name, judgeLimit({ limit, runs: runs.map((r) => (name.endsWith('_bytes') ? r.bytes : r.ms)), fingerprint: current.fingerprint, idle: runs.map((r) => r.idle), loads: runs.map((r) => r.load), ...main })];
+  }));
+  const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => Object.values(judged).some((j) => j.status === s)) ?? 'PASS';
+  const reason = Object.entries(judged).filter(([, j]) => j.reason).map(([name, j]) => `${name}: ${j.reason}`).join(' | ');
+  return { task: TASK, status, targets: judged, ...(reason ? { reason } : {}) };
 }
 
 const mode = process.argv[2];
-const evidence = mkdtempSync(join(tmpdir(), 'deep-436-bench-'));
-try {
-  const { document, more, packs = [] } = calls(mode, evidence);
-  const scenario = { evidence, sessions: {}, processes: PROCESSES, panels: { main: { rect: [0, 0, 1920, 1080] } }, docs: { [DOC]: { panel: 'main' } }, packs,
-    calls: [{ call: 'deep show', peer: YOU, doc: DOC, document, include: ['issues'] }, ...more] };
-  const ran = spawnSync(SHOW, ['run'], { cwd: root, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
-  if (ran.status !== 0) throw Error(`deep-show run exited ${ran.status}: ${ran.stderr.slice(-2000)}`);
-  const answer = JSON.parse(ran.stdout.trim().split('\n').at(-1));
-  const [shown, ...replies] = answer.replies ?? [];
-  if (answer.ok !== true || shown?.outcome !== 'presented' || replies.some((r) => !r.receipt)) throw Error(`deep-show answered ${JSON.stringify(answer).slice(0, 2000)}`);
-  console.log(JSON.stringify({ task: `${mode}-436`, expansions: shown.expansions?.length ?? 0, outputs: replies.flatMap((r) => Object.keys(r.receipt.outputs ?? {})) }));
-} finally {
-  rmSync(evidence, { recursive: true, force: true });
-}
+if (mode === 'judge') console.log(JSON.stringify(judge(JSON.parse(readFileSync(0, 'utf8')).current)));
+else if (mode === 'budgets') budgets();
+else once(mode);

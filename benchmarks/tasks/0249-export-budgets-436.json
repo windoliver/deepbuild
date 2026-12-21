@@ -1,0 +1,21 @@
+{
+  "id": "export-budgets-436",
+  "command": [
+    "node",
+    "benchmarks/export-436.mjs",
+    "budgets"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "house_export_ms": 2000,
+    "house_peak_bytes": 300000000,
+    "chest_export_ms": 60000,
+    "chest_peak_bytes": 2000000000,
+    "familiar_over_builder_ms": 0
+  },
+  "initialReason": "Issue #436 first measurement (#436.8637c528): the merge base has no such task. node benchmarks/export-436.mjs budgets builds a release deep-show and runs each of four scenarios once to warm up and then five times: #434's house exported through profile gltf, #1914's treasure chest exported once for every shipped profile with its unwrap, bake, pack and simplify jobs run inside the export, 1,000 familiar.box@1 items, and the same 1,000 slab@1 items written by hand. The export times are the receipt's timing.wall and the boxes' the whole run's; the peak is the deep-show process's, so the memory of the node processes its jobs start isn't in it. benchmarks/export-436.mjs judge holds the five readings to the targets on a reference Mac by the lane's rule, the familiar boxes to no more than the builder's. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#436.8637c528"
+  ]
+}
