@@ -1,0 +1,28 @@
+Blind redraft job 5771's runs at the base 65b502d6c358588256fb923f37ceb31e716e579b (claude/issue-5771-load-units), on the
+Spark (Linux aarch64, 20 cores; tests on CPUs 4-15 under the test grant), Dec 21, 2026, run r5771a. Loads are the 1-, 5-
+and 15-minute load (/proc/loadavg). Other builds and test runs shared the machine.
+
+The base lacks the [[test]] entries (README: Wiring). For these runs six untracked one-line files in
+crates/deep-logic/tests/ include!-d this job's files; they were deleted afterwards, with the worktree's target/.
+
+Build: node scripts/throttle.mjs build --stall 720 -- cargo test --locked -j 1 -p deep-logic --test <the six tests> --no-run
+(CARGO_BUILD_JOBS=1, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, CPUs 0-3, a systemd user unit capped at 24G).
+14:11:07Z (load 16.91 18.93 18.89) to 14:55:47Z (load 18.96 18.92 17.92), exit 0, no warning.
+
+1. Recording: DEEP_57715771RECORD=1 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test <test> -- --nocapture
+   14:55:48Z to 14:55:54Z (load 18.96 18.92 17.92 to 19.05 18.94 17.93). Each test printed its RECORDING line, then read
+   BLOCKED, as it must with no fixture yet ("... reads: No such file or directory"), exit 101. Each fixture is that line
+   with "commit": "65b502d6c358588256fb923f37ceb31e716e579b" added.
+2. The base: the same without the variable, 14:55:56Z to 14:55:58Z (load 19.20 18.97 17.94). PASS, as it must be.
+3. The twin loads-one-unit: twins/loads-one-unit/lines.json laid by sed on rewrite_as's signature (git diff --stat:
+   crates/deep-canvas-sandbox/src/rewrite.rs, 1 insertion), rebuilt 14:55:59Z to 15:16:25Z (exit 0), run 15:16:25Z to
+   15:16:32Z (load 20.80 19.55 19.59 to 21.53 19.72 19.65), then rewrite.rs restored by git checkout. FAIL, as it must.
+
+This folder:
+- live_record.rs (acceptance_2662_redraft_5771_live_record): recorded live_bake.json: 1,000 step rows, each step
+  charged 1,041 fuel. Base: ok, 1 passed (0.14 s): the pipelined live view's 1,998 frames built no record value, the
+  bake built the count up, and its record matched. Twin: FAIL, the record's sections differ and "first step charged
+  other fuel: the base [0,1041], now [0,896]".
+- goldens.rs (acceptance_2662_redraft_5771_goldens): recorded golden.json, 300 step hashes, on linux aarch64. Base:
+  ok, 1 passed (0.08 s). Twin: FAIL, the step hashes match step for step but golden_verify reads
+  {"verdict":"FAIL","first_step":null,"keys_match":false}: the rewritten program, so the bake key, differs.
