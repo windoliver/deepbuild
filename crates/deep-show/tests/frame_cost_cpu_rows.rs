@@ -261,3 +261,53 @@ fn a_game_with_many_logic_items_reads_its_first_page_under_three_thousand_bytes_
     assert_eq!(later["status"], "MEASURED", "{later}");
     assert!(later.to_string().len() <= 3_000);
 }
+
+#[test]
+fn a_board_with_no_camera_reads_its_logic_rows_and_its_marks_pass() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-board-{}", std::process::id()));
+    let (busy, tick) = (
+        stored(&root, COUNTS_TO_A_MILLION),
+        stored(&root, COUNTS_TO_A_THOUSAND),
+    );
+    let board = json!({"format": 1, "profile": "board", "title": "Counting board",
+        "description": "A floor beside counting logic items, with no camera.", "size": [320, 180],
+        "transport": {"span": "2s", "frame_rate": [60, 1]},
+        "items": {
+            "floor": {"id": "floor", "name": "floor", "order": "a0", "kind": "rect@1",
+                      "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "ground"}}}},
+            "tick": counter("tick", "a1", &tick, 1_000_000),
+            "busy": counter("busy", "a2", &busy, 10_000_000)}});
+    let mut read = frame_cost(None);
+    read["trace"] = json!(true);
+    let all = replies(&root, &[board], vec![read]);
+    let (shown, reply) = (&all[0], &all[1]);
+    assert_eq!(shown["outcome"], "presented", "{shown}");
+    assert_eq!(reply["status"], "MEASURED", "{reply}");
+    let rows = reply["rows"].as_array().expect("rows").clone();
+    let ms = |r: &Value, k: &str| r[k].as_f64().unwrap_or_else(|| panic!("{k} in {r}"));
+    let pass = row(&rows, "pass", "marks2d.frame");
+    assert!(ms(pass, "gpu_ms") > 0.0, "{pass}");
+    assert!(
+        ms(row(&rows, "logic", "busy"), "cpu_ms") > ms(row(&rows, "logic", "tick"), "cpu_ms"),
+        "{rows:?}"
+    );
+    assert!(
+        row(&rows, "logic", "busy")["fuel"].as_f64().is_some(),
+        "{rows:?}"
+    );
+    assert!(ms(&reply["frame"]["gpu_ms"], "p50") > 0.0, "{reply}");
+    let sha = reply["trace"].as_str().expect("a trace hash");
+    let trace: Value = serde_json::from_slice(
+        &std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the trace in the store"),
+    )
+    .expect("trace JSON");
+    std::fs::remove_dir_all(&root).ok();
+    let passes = trace["traceEvents"]
+        .as_array()
+        .expect("events")
+        .iter()
+        .filter(|e| e["cat"] == "pass" && e["name"] == "marks2d.frame")
+        .count();
+    assert_eq!(passes, 30, "one marks pass span a frame of the window");
+}
