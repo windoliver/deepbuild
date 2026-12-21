@@ -1075,8 +1075,9 @@ impl Hub<'_> {
             }
             for o in &asked.outputs {
                 let hit = only.is_none_or(|x| o.file.extension().is_some_and(|e| e == x));
-                if let Some(row) = outputs.get_mut(&o.name).filter(|_| hit) {
-                    row.as_object_mut().map(|r| r.remove(field));
+                let row = outputs.get_mut(&o.name).and_then(Value::as_object_mut);
+                if let Some(row) = row.filter(|_| hit) {
+                    row.remove(field);
                 }
             }
         }
