@@ -46,5 +46,11 @@
     "bytes": 17742,
     "sha256": "94921ca123ac25ff6c8a246b484e12c27c5552021ee756a96456538d767066fe",
     "commit": "bebd3500e9aa93bbdad40e820db8e2bfe9035fee"
+  },
+  {
+    "name": "web-player-live.png",
+    "bytes": 39082,
+    "sha256": "61936027b24c8ea9a47a961e75f31065db9b6c0b289d78400ca573ddbd6f014f",
+    "commit": "a9715cd5e616e648d9bb813b5522065fa937eca6"
   }
 ]
