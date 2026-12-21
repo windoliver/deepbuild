@@ -153,7 +153,7 @@ fn stored(zip: &[u8], name: &str) -> Vec<u8> {
 }
 
 fn attribute(tag: &str, key: &str) -> f64 {
-    let from = tag.find(&format!(" {key}=\"")).expect(key) + key.len() + 3;
+    let from = tag.find(&format!("{key}=\"")).expect(key) + key.len() + 2;
     tag[from..from + tag[from..].find('"').expect("quote")]
         .parse()
         .expect("number")

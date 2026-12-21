@@ -5,7 +5,7 @@ use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_canvas_physics::roles::TABLE;
-use deep_canvas_physics::Planted;
+use deep_canvas_physics::{written, Planted};
 use deep_physics_rapier::runner::Run;
 use deep_physics_rapier::{bound, breakable, channels, source};
 use serde_json::{json, Map, Value};
@@ -24,6 +24,17 @@ fn breaks(world: &Value) -> bool {
         .is_some_and(|b| !b.is_empty())
 }
 
+fn moves_items(world: &Value) -> bool {
+    (world.get("outputs").and_then(Value::as_object))
+        .into_iter()
+        .flatten()
+        .any(|(_, o)| {
+            o["to"]
+                .as_str()
+                .is_some_and(|to| to.starts_with("items/") && to.ends_with("/at"))
+        })
+}
+
 pub(super) fn baked(
     doc: &Value,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
@@ -40,7 +51,7 @@ pub(super) fn baked(
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .filter(|(_, w)| breaks(w))
+        .filter(|(_, w)| breaks(w) || (drawn && moves_items(w)))
         .map(|(id, w)| (id.clone(), w.clone()))
         .collect();
     if worlds.is_empty() {
@@ -70,12 +81,11 @@ pub(super) fn baked(
             .map_err(|e| refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>())))?;
         let step = step_flicks(&w);
         shown.frame = deep_canvas_physics::bake::frame_rate(&rate).map_or(step, |(_, f)| f);
-        let poses: Vec<String> = (w.breakables.iter())
-            .flat_map(|(bid, b)| {
-                let pool = (b.max_active as usize).min(b.fracture.pieces.len());
-                (0..=pool).map(move |k| breakable::slot_name(bid, k))
-            })
-            .collect();
+        let (_, mut poses) = written::kept(&w, &scene);
+        poses.extend((w.breakables.iter()).flat_map(|(bid, b)| {
+            let pool = (b.max_active as usize).min(b.fracture.pieces.len());
+            (0..=pool).map(move |k| breakable::slot_name(bid, k))
+        }));
         let call = json!({"call": "bake", "scene": &scene, "world": id,
             "steps": (span + step - 1) / step, "frame_rate": rate, "poses": poses});
         let (reply, posed) = run.answer_posed(&call).unwrap_or_default();
@@ -86,6 +96,11 @@ pub(super) fn baked(
             .map(|f: i64| f * shown.frame)
             .take_while(|f| *f <= span)
             .collect();
+        if drawn {
+            let none = Planted::default();
+            channels::output_channels(id, &w, &reply, &posed, &frames, false, none, &mut keyed)
+                .map_err(refuse)?;
+        }
         channels::breakables(id, &w, &reply, &posed, &frames, &mut items, &mut keyed);
     }
     let mut out = doc.clone();

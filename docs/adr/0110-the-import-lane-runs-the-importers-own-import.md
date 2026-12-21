@@ -28,8 +28,9 @@ Decisions in `scripts/import-lane.mjs`, `scripts/import-oracle/runner.gd` and `c
   or the folder and variable an acceptance manifest given as `--manifest` names under `runners.private`,
   started from its `serve.mjs` once a run and stopped by its PID: `GET /report` lists its tools, and the file goes to
   `POST /<name of the profile row's check.tool>` with the row's `import` options. A missing runner, or a runner without
-  that tool, is a BLOCKED row and one ask naming it; a profile whose check waits for a decision is BLOCKED with no ask,
-  since the decision is asked where the claim is judged. The importer's reply is the row's `oracle.evidence`.
+  that tool, is a BLOCKED row and one ask naming it; a profile whose check waits for a decision is asked for its missing runner or
+  tool the same way, and with both in place is BLOCKED with no ask and never imports, since the decision is asked where
+  the claim is judged. The importer's reply is the row's `oracle.evidence`.
 - **Settings come from the sidecar, else from the profile (#436).** The lane's own importer takes the sidecar beside the
   file when there is one, else the profile's `import`; the private runner's tool always takes the profile's `import`.
   Each option sent must come back as applied, and per-animation options are compared only when sent. A clip compared

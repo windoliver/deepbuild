@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use deep_canvas_scene3d::gltf::decoded::{self, Decoded};
 use serde_json::{json, Value};
 
+use super::squeeze;
 use super::write::glb;
 
 const BASISU: &str = "KHR_texture_basisu";
@@ -235,10 +236,15 @@ pub(super) fn draco_holds(
     issues
 }
 
+fn packed_at() -> String {
+    format!("/extensions/{}", squeeze::EXT)
+}
+
 fn view_bytes<'a>(doc: &Value, bin: &'a [u8], v: usize) -> Result<&'a [u8], String> {
     let view = doc
         .pointer(&format!("/bufferViews/{v}"))
         .ok_or_else(|| format!("the file has no buffer view {v}"))?;
+    let view = view.pointer(&packed_at()).unwrap_or(view);
     let num = |k: &str| view.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
     if num("buffer") != 0 {
         return Err(format!(
@@ -373,8 +379,13 @@ pub(super) fn ktx2(plain: &[u8], color: &str, data: &str) -> Result<Vec<u8>, Str
             Some(b) => b.as_slice(),
             None => view_bytes(&doc, &bin, v)?,
         };
-        view["byteOffset"] = json!(out.len());
-        view["byteLength"] = json!(bytes.len());
+        let (at, length) = (json!(out.len()), json!(bytes.len()));
+        let view = match view.pointer(&packed_at()).is_some() {
+            true => &mut view["extensions"][squeeze::EXT],
+            false => view,
+        };
+        view["byteOffset"] = at;
+        view["byteLength"] = length;
         out.extend_from_slice(bytes);
     }
     doc["bufferViews"] = Value::Array(views);

@@ -10,6 +10,9 @@
    "format": "png",
    "orm": "rgb"
   },
+  "geometry": {
+   "refuses": []
+  },
   "check": {
    "tool": "gltf-validator",
    "free": true,
@@ -57,6 +60,13 @@
     "page": "glTF 2.0.1 Specification (Khronos), Metallic-Roughness Material",
     "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
     "quote": "Its green channel contains roughness values, and its blue channel contains metalness",
+    "read": "2026-12-20"
+   },
+   {
+    "value": "geometry.refuses",
+    "page": "glTF 2.0.1 Specification (Khronos), Specifying Extensions",
+    "url": "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+    "quote": "Any glTF object MAY have an optional extensions property",
     "read": "2026-12-20"
    }
   ],

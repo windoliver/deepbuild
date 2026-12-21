@@ -1245,6 +1245,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         .collect();
     let model = tree
         .iter()
+        .filter(|(i, _, _)| nodes[*i].get("skin").is_none())
         .find_map(|(i, _, _)| {
             Some(trs::times(
                 drawn.get(ids.get(*i)?.as_str())?,

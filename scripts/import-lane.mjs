@@ -686,7 +686,6 @@ async function fixtureRun(work, index, r) {
   const named = fixture?.profile ?? fixture?.export?.profile ?? LANE_PROFILE;
   const ready = existsSync(built('deep-show'));
   const row = (fixture?.profile || named !== LANE_PROFILE) && ready ? profileRows().get(named) : null;
-  if (named !== LANE_PROFILE && row?.check && (row.check.free !== true || row.check.decision === true)) return answer(r, fixture, 'BLOCKED', `decision_needed: ${named}`);
   const tool = named === LANE_PROFILE ? LANE_PROFILE : row?.check?.tool;
   if (!tool) return answer(r, fixture, 'BLOCKED', ready ? `unknown_profile: ${named}` : 'ours_missing');
   const importer = await importerFor(tool, work);
@@ -694,6 +693,7 @@ async function fixtureRun(work, index, r) {
     if (importer.ask) raise(importer.ask, r.fixture);
     return answer(r, fixture, 'BLOCKED', importer.blocked);
   }
+  if (named !== LANE_PROFILE && (row.check.free !== true || row.check.decision === true)) return answer(r, fixture, 'BLOCKED', `decision_needed: ${named}`);
   if (!ready) return answer(r, fixture, 'BLOCKED', 'ours_missing');
   const from = fixture?.document ? documentSource(fixture, r.twin, work, index) : gltfSource(fixture);
   if (from.blocked) return answer(r, fixture, 'BLOCKED', from.blocked);
