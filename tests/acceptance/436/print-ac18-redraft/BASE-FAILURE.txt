@@ -1,0 +1,29 @@
+Base: 874ba19346 (main at 688ae8c4f2 with #141's import oracle lane merged).
+
+Run: NOT RUN. No test grant came in the wait.
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_TARGET_DIR=<this checkout>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/print-ac18-redraft \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism ac18-house-files
+
+printed, after 60 minutes:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+So neither test has a base result. It is not a pass.
+
+What the base does with this suite's export call, read outside the test runner with the same deep-show build
+(`deep-show run`, the `deep show` of houseDoc() then this export call, not a test run):
+
+  outcome "exported"; receipt.files names house.glb, house.obj and house.ply, all three
+  13ec35475ae33281c176981dda0ce6c4d61a23c000129bdb59bb12e85780fba9; receipt.outputs is {"obj": {"file": ..., "compress":
+  "none", "tool": "none", "steps": {}}, "ply": {...}}. The base reads only `file` and `compress` of an output, so
+  house.obj and house.ply are copies of the .glb (their first bytes are "glTF").
+
+So at the base each test is expected to fail at its first file check, before any world opens or any convert runs:
+
+  OBJ test: house.obj names its material library in one mtllib line, got []: expected 0 to be 1
+  PLY test: house.ply is a binary little-endian PLY: its first two header lines aren't
+            ["ply", "format binary_little_endian 1.0"]

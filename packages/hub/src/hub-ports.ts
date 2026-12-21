@@ -13,7 +13,7 @@ import type { CallContext, Routes, Note } from './session-types.js';
 
 import { type Obj } from "./hub-shared.js";
 
-import { type PaidKind } from '@deepbuild/gate';
+import type { ClaimRequirement, PaidKind } from '@deepbuild/gate';
 
 
 import { type Reach } from './could-do.js';
@@ -156,7 +156,7 @@ export interface StopJudgingPort {
   prOf(session: string | null): Promise<string | undefined>;
   testVerdict(params: Obj): Promise<Obj>;
   ranFor(session: string, claim: string): Promise<void>;
-  runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
+  runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
   projectTrusted(cwd: string): Promise<boolean>;
   buildProduct(b: { cwd: string; command: string }): Promise<{ code: number | null; tail: string }>;
   runEnded(run: string): Promise<string>;

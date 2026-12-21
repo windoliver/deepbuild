@@ -42,6 +42,7 @@ mod character;
 mod cone;
 mod delta;
 mod dim2;
+mod drivetrain;
 mod exact_ray;
 mod follow;
 mod forces;
@@ -73,6 +74,7 @@ pub mod shapes;
 mod soft;
 pub mod source;
 mod twin;
+mod tyre;
 mod vehicle;
 pub use resolved::{build, build_2d};
 use rigid_shapes::{centred, shared};
@@ -970,7 +972,7 @@ impl Backend for Rapier {
             self.joint(&handles, id, (j, j.articulated && links), &mut out);
         }
         self.couple(w);
-        self.vehicles.build(w, &handles);
+        self.vehicles.build(w, &handles, (&self.rows, &self.world));
         self.kinematic(w);
         self.walked.clear();
         self.characters_build(w);
@@ -1360,6 +1362,10 @@ impl Backend for Rapier {
 
     fn vehicles(&self) -> Vec<VehicleState> {
         self.vehicles.read()
+    }
+
+    fn drivetrains(&self) -> Vec<deep_canvas_physics::backend::DriveState> {
+        self.vehicles.drivetrains()
     }
 
     /// Each collider's own ray cast at its placed pose, so a world never stepped answers too.

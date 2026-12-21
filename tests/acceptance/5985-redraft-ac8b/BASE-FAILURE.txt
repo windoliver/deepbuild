@@ -1,0 +1,20 @@
+The base run of this test is OWED. It has not been run at ee0024e7c9; the coordinating session runs it in its own slot:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5985-redraft-ac8b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+after npm ci and npm run build --workspaces. Replace this file's text with what it prints.
+
+Expected: the one test fails at its first bake, before any frame is drawn, because the base refuses the new fields.
+
+What was run instead, on December 20, 2026: a probe gave the three scenes as this folder writes them to deep-physics
+built at ee0024e7c9 (cargo build --locked --bin deep-physics), one bake call each. The probe kept only the first 6,000
+characters of the replies: all of the first scene's (handbrake-turn) and the start of the second's (lockup). The third's
+(ice-lockup) was not seen. Both seen are ok: false. The first holds 11 issues, all from the check document.validate:
+
+  unknown_field, on each of the wheels fl, fr, rl and rr:
+    bodies/car/vehicle/wheels/fl/tyre is not a field here; the fields are at, radius, suspension, grip, steers, drives, brakes
+    bodies/car/vehicle/wheels/fl/contact_material is not a field here; the fields are at, radius, suspension, grip, steers, drives, brakes
+  unknown_field, on rl and rr:
+    bodies/car/vehicle/wheels/rl/handbrake is not a field here; the fields are at, radius, suspension, grip, steers, drives, brakes
+  and one on the input:
+    inputs/handbrake/kind must be one of grab, launch, move, jump, place, crouch, poke, release, set, activate, deactivate, blast, drive, steer, brake, thrust

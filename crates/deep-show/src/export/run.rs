@@ -75,7 +75,7 @@ impl Hub<'_> {
                     receipt["runtime_digest"] = json!(self.startup.sealed.runtime_digest);
                 }
                 let mut beside = |key: &str| receipt.as_object_mut().and_then(|r| r.remove(key));
-                let lifted = ["readback", "work", "reports"].map(|key| (key, beside(key)));
+                let lifted = ["readback", "work", "reports", "asks"].map(|key| (key, beside(key)));
                 self.media.receipts.insert(job.out.clone(), receipt.clone());
                 let mut reply = json!({"outcome": "exported", "receipt": receipt});
                 for (key, value) in lifted {
@@ -138,6 +138,9 @@ impl Hub<'_> {
         }
         let module = self.scenario.module_planted.as_deref();
         let (rides_gain, sidecar_24) = (module == Some(NORMALIZER), module == Some(SIDECAR_24));
+        if let Some(page) = &job.print {
+            return self.export_printed(job, page, &doc);
+        }
         if job.codec == "pdf" {
             return self.export_pdf(job, &doc);
         }

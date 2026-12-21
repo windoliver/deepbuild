@@ -204,7 +204,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
 /// #182: each character reading a document's worlds declare as outputs, `<world ID>.<body
 /// ID>.<read>` (grounded, sliding or crouched), which a logic item may read; the host steps the
 /// worlds and records each one's values on the track.
-pub const VEHICLE_READS: [&str; 3] = ["pos", "yaw", "speed"];
+pub const VEHICLE_READS: [&str; 5] = ["pos", "yaw", "speed", "engine_speed", "gear"];
 
 pub fn world_reads(form: &Value) -> Vec<String> {
     form.get("worlds")

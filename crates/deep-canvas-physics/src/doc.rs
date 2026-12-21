@@ -267,7 +267,10 @@ pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
 pub use reads::{Formula, Reduce, Sampled};
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
 pub use solver::{most_contact_hz, Sleep, Solver};
-pub use vehicle::{flat, Taken, Vehicle, Wheel, FIELDS as VEHICLE_FIELDS, MOST_WHEELS};
+pub use vehicle::{
+    flat, Differential, Engine, Gearbox, Taken, Tyre, Vehicle, Wheel, FIELDS as VEHICLE_FIELDS,
+    MOST_WHEELS,
+};
 pub use wind::{Gust, Velocity, Wind};
 
 /// The world document's own fields; `kind` names it.
@@ -980,7 +983,7 @@ impl Reader {
                 "vehicle",
             ],
         );
-        let (kind, vehicle) = (self.kind(b, p), self.vehicle(b, p));
+        let (kind, vehicle) = (self.kind(b, p), self.vehicle(b, p, materials));
         let follow = self.follow(b, p, kind);
         let mut uses = Vec::new();
         for (i, u) in b

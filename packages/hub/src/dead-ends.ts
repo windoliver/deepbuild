@@ -8,7 +8,7 @@ type Obj = Record<string, unknown>;
 interface Step { text: string; status: string }
 interface Line { req: string; outcome: string; line: string; evidence: string[]; runs: string[] }
 export interface DeadEnd { entry: string; attempt: number; agent: string; approach: string | null; lines: Line[]; check: boolean }
-interface Tried { ask: string; repo: string; issue: number; attempt: number; run: string; agent: string; session: string | undefined }
+interface Tried { ask: string; repo: string; issue: number; prs: number[]; attempt: number; run: string; agent: string; session: string | undefined }
 interface Verdict { handle: string; outcome: string; lines: Line[] }
 
 interface DeadEndsOptions {
@@ -63,7 +63,7 @@ export class DeadEnds {
     if (!verdict) return;
     const passing = new Map(verdict.lines.filter((l) => l.outcome === 'PASS').map((l) => [l.req, l]));
     for (const e of await this.of(t.ask, t.issue)) {
-      if (e.attempt >= t.attempt || !e.approach || !used.some((u) => sameApproach(u, e.approach!))) continue;
+      if (e.attempt === t.attempt || !e.approach || !used.some((u) => sameApproach(u, e.approach!))) continue;
       const named = e.lines.map((l) => l.req);
       if (named.length ? !named.every((r) => passing.has(r)) : verdict.outcome !== 'PASS') continue;
       const lines = named.length ? named.map((r) => passing.get(r)!) : verdict.lines;
@@ -101,9 +101,9 @@ export class DeadEnds {
 
   private async verdictOf(t: Tried): Promise<Verdict | undefined> {
     const [judged] = (await this.o.raw(`SELECT json_extract(l.data, '$.claim') AS claim FROM events l WHERE l.kind = 'landing.made' AND json_extract(l.data, '$.step') = 'judged'
-      AND json_extract(l.data, '$.repo') = ? AND json_extract(l.data, '$.issue') = ? AND json_extract(l.data, '$.claim') IS NOT NULL
+      AND json_extract(l.data, '$.repo') = ? AND json_extract(l.data, '$.pr') IN (SELECT value FROM json_each(?)) AND json_extract(l.data, '$.claim') IS NOT NULL
       AND l.log_pos > (SELECT s.log_pos FROM events s WHERE s.kind = 'work.attempt' AND s.subject = ? AND json_extract(s.data, '$.run') = ? AND json_extract(s.data, '$.step') = 'started' LIMIT 1)
-      ORDER BY l.log_pos DESC LIMIT 1`, [t.repo, t.issue, t.ask, t.run])) as { claim: string }[];
+      ORDER BY l.log_pos DESC LIMIT 1`, [t.repo, JSON.stringify(t.prs), t.ask, t.run])) as { claim: string }[];
     if (!judged) return undefined;
     const [made] = (await this.o.raw(`SELECT data FROM events WHERE kind = 'verdict.made' AND json_extract(data, '$.claim') = ? ORDER BY log_pos DESC LIMIT 1`, [judged.claim])) as { data: string }[];
     if (!made) return undefined;
