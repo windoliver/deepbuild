@@ -1,0 +1,383 @@
+{
+ "entries": [
+  {
+   "id": "01MACHX5SCY7Z84EWNED7AGFXN",
+   "ts": 1797865248556,
+   "ask": "ask:01MACHWXJTKDVZAD07SXART86W",
+   "step": "recorded",
+   "entry": "01MACHX5SCY7Z84EWNED7AGFXN",
+   "issue": 100,
+   "attempt": 1,
+   "run": "run:01MACHWYRF3G6K38DY3PX0SFH7",
+   "agent": "claude-code",
+   "approach": "Keep the totals in src/i100.txt and count them once per order",
+   "lines": [
+    {
+     "req": "req:taskacmeshop100#R1",
+     "outcome": "FAIL",
+     "line": "req:taskacmeshop100#R1 FAIL: the shop does 100: The input was expected to not match the regular expression /BROKEN/. Input: 'BROKEN 100\\n'",
+     "evidence": [
+      "ev:91920583425de869144e59433c6e44c7f140cb174b471b5714e1e06c4311c599"
+     ],
+     "runs": [
+      "run:01MACHX53X5C76QV6DKP9P23J2"
+     ]
+    }
+   ],
+   "check": true,
+   "by": null
+  },
+  {
+   "id": "01MACHXDEGJK8WWVT596GPCEHC",
+   "ts": 1797865256400,
+   "ask": "ask:01MACHWXJTKDVZAD07SXART86W",
+   "step": "recorded",
+   "entry": "01MACHXDEGJK8WWVT596GPCEHC",
+   "issue": 100,
+   "attempt": 2,
+   "run": "run:01MACHX5W45DYDAD0Q0K4ZS8XQ",
+   "agent": "claude-code",
+   "approach": "Keep the totals in src/i100.txt and count them once per order",
+   "lines": [
+    {
+     "req": "req:taskacmeshop100#R2",
+     "outcome": "FAIL",
+     "line": "req:taskacmeshop100#R2 FAIL: the shop keeps j100: The input was expected to not match the regular expression /BROKEN/. Input: 'BROKEN j100\\n'",
+     "evidence": [
+      "ev:0424a1f1d793f266f6ed32b4a5f1e63d841b1b11befba317c5d21c6d5ef118af"
+     ],
+     "runs": [
+      "run:01MACHXCTQNYQZ9D3015MH11X6"
+     ]
+    }
+   ],
+   "check": true,
+   "by": null
+  },
+  {
+   "id": "01MACHXDENKBR1WC0DCKKF5G9V",
+   "ts": 1797865256405,
+   "ask": "ask:01MACHWXJTKDVZAD07SXART86W",
+   "step": "marked wrong",
+   "entry": "01MACHX5SCY7Z84EWNED7AGFXN",
+   "issue": 100,
+   "attempt": 2,
+   "run": "run:01MACHX5W45DYDAD0Q0K4ZS8XQ",
+   "agent": "claude-code",
+   "approach": "Keep the totals in src/i100.txt and count them once per order",
+   "lines": [
+    {
+     "req": "req:taskacmeshop100#R1",
+     "outcome": "PASS",
+     "line": "req:taskacmeshop100#R1 PASS",
+     "evidence": [
+      "ev:5d3cfd4bf0771abdb7ff1c09f27588bc23cb7dffcb601fb395dad7b518090d28"
+     ],
+     "runs": [
+      "run:01MACHXCV1SZPFW1R2KX5SE4V9"
+     ]
+    }
+   ],
+   "check": true,
+   "by": "verdict:01MACHXD9NBQXKDK86552T2YGB"
+  },
+  {
+   "id": "01MACHXM8SJ8C6VW41EV4YPVVY",
+   "ts": 1797865263385,
+   "ask": "ask:01MACHWXJTKDVZAD07SXART86W",
+   "step": "recorded",
+   "entry": "01MACHXM8SJ8C6VW41EV4YPVVY",
+   "issue": 100,
+   "attempt": 3,
+   "run": "run:01MACHXDGGW5WF6P5AWACRHDHH",
+   "agent": "claude-code",
+   "approach": "Rename src/i100.txt to src/totals-100.txt and keep the old name as a link",
+   "lines": [],
+   "check": false,
+   "by": null
+  }
+ ],
+ "attempts": [
+  {
+   "ts": 1797865241560,
+   "step": "started",
+   "attempt": 1,
+   "cause": "none",
+   "verdict": null
+  },
+  {
+   "ts": 1797865248553,
+   "step": "ended",
+   "attempt": 1,
+   "cause": "sent back past its rounds",
+   "verdict": "FAIL: req:taskacmeshop100#R1 FAIL; .deepbuild/checks/i100.sh: failed on every real run: the shop does 100"
+  },
+  {
+   "ts": 1797865248776,
+   "step": "started",
+   "attempt": 2,
+   "cause": "none",
+   "verdict": null
+  },
+  {
+   "ts": 1797865256397,
+   "step": "ended",
+   "attempt": 2,
+   "cause": "sent back past its rounds",
+   "verdict": "FAIL: req:taskacmeshop100#R2 FAIL; .deepbuild/checks/j100.sh: failed on every real run: the shop keeps j100"
+  },
+  {
+   "ts": 1797865256602,
+   "step": "started",
+   "attempt": 3,
+   "cause": "none",
+   "verdict": null
+  },
+  {
+   "ts": 1797865263380,
+   "step": "ended",
+   "attempt": 3,
+   "cause": "sent back past its rounds",
+   "verdict": "FAIL: req:taskacmeshop100#R2 FAIL; .deepbuild/checks/j100.sh: failed on every real run: the shop keeps j100"
+  }
+ ],
+ "verdicts": [
+  {
+   "verdict": "verdict:01MACHX5K6NWSGTYKBG5Z20XK4",
+   "requirements": [
+    {
+     "req": "req:taskacmeshop100#R1",
+     "outcome": "FAIL",
+     "check": ".deepbuild/checks/i100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 0,
+      "needed": 1,
+      "counted": [
+       "run:01MACHX53X5C76QV6DKP9P23J2"
+      ]
+     },
+     "smallest": "the shop does 100: The input was expected to not match the regular expression /BROKEN/. Input:\n\n'BROKEN 100\\n'\n",
+     "points_to": "tests/acceptance/100/i100.test.mjs:5",
+     "evidence": [
+      "91920583425de869144e59433c6e44c7f140cb174b471b5714e1e06c4311c599",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    },
+    {
+     "req": "req:taskacmeshop100#R2",
+     "outcome": "pending",
+     "check": ".deepbuild/checks/j100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 1,
+      "needed": 1,
+      "counted": [
+       "run:01MACHX546D1PQ88AXAH6QDB04"
+      ]
+     },
+     "smallest": null,
+     "points_to": null,
+     "evidence": [
+      "01f25197e637a33555f42cc1181bdb8c58d3afecaf3f14d1f3425e735a4e9767",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    }
+   ]
+  },
+  {
+   "verdict": "verdict:01MACHX5KWT2JX6Y7ATAGVK6XX",
+   "requirements": [
+    {
+     "req": "req:taskacmeshop100#R1",
+     "outcome": "FAIL",
+     "check": ".deepbuild/checks/i100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 0,
+      "needed": 1,
+      "counted": [
+       "run:01MACHX53X5C76QV6DKP9P23J2"
+      ]
+     },
+     "smallest": "the shop does 100: The input was expected to not match the regular expression /BROKEN/. Input:\n\n'BROKEN 100\\n'\n",
+     "points_to": "tests/acceptance/100/i100.test.mjs:5",
+     "evidence": [
+      "91920583425de869144e59433c6e44c7f140cb174b471b5714e1e06c4311c599",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    },
+    {
+     "req": "req:taskacmeshop100#R2",
+     "outcome": "PASS",
+     "check": ".deepbuild/checks/j100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 1,
+      "needed": 1,
+      "counted": [
+       "run:01MACHX546D1PQ88AXAH6QDB04"
+      ]
+     },
+     "smallest": null,
+     "points_to": null,
+     "evidence": [
+      "01f25197e637a33555f42cc1181bdb8c58d3afecaf3f14d1f3425e735a4e9767",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    }
+   ]
+  },
+  {
+   "verdict": "verdict:01MACHXD76ZB9JQHJH6BYC6ZPT",
+   "requirements": [
+    {
+     "req": "req:taskacmeshop100#R1",
+     "outcome": "pending",
+     "check": ".deepbuild/checks/i100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 0,
+      "needed": 1,
+      "counted": []
+     },
+     "smallest": null,
+     "points_to": null,
+     "evidence": [],
+     "proof": "test_run"
+    },
+    {
+     "req": "req:taskacmeshop100#R2",
+     "outcome": "FAIL",
+     "check": ".deepbuild/checks/j100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 0,
+      "needed": 1,
+      "counted": [
+       "run:01MACHXCTQNYQZ9D3015MH11X6"
+      ]
+     },
+     "smallest": "the shop keeps j100: The input was expected to not match the regular expression /BROKEN/. Input:\n\n'BROKEN j100\\n'\n",
+     "points_to": "tests/acceptance/100/j100.test.mjs:5",
+     "evidence": [
+      "0424a1f1d793f266f6ed32b4a5f1e63d841b1b11befba317c5d21c6d5ef118af",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    }
+   ]
+  },
+  {
+   "verdict": "verdict:01MACHXD9NBQXKDK86552T2YGB",
+   "requirements": [
+    {
+     "req": "req:taskacmeshop100#R1",
+     "outcome": "PASS",
+     "check": ".deepbuild/checks/i100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 1,
+      "needed": 1,
+      "counted": [
+       "run:01MACHXCV1SZPFW1R2KX5SE4V9"
+      ]
+     },
+     "smallest": null,
+     "points_to": null,
+     "evidence": [
+      "5d3cfd4bf0771abdb7ff1c09f27588bc23cb7dffcb601fb395dad7b518090d28",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    },
+    {
+     "req": "req:taskacmeshop100#R2",
+     "outcome": "FAIL",
+     "check": ".deepbuild/checks/j100.sh",
+     "depth": "unit",
+     "oracle": "code",
+     "runs": {
+      "clean": 0,
+      "needed": 1,
+      "counted": [
+       "run:01MACHXCTQNYQZ9D3015MH11X6"
+      ]
+     },
+     "smallest": "the shop keeps j100: The input was expected to not match the regular expression /BROKEN/. Input:\n\n'BROKEN j100\\n'\n",
+     "points_to": "tests/acceptance/100/j100.test.mjs:5",
+     "evidence": [
+      "0424a1f1d793f266f6ed32b4a5f1e63d841b1b11befba317c5d21c6d5ef118af",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     ],
+     "proof": "test_run"
+    }
+   ]
+  }
+ ],
+ "briefs": {
+  "2": "Work issue #100: Issue 100. This is attempt 2: you go on in the worktree and on the branch deep/issue-100-x0sfh7, its uncommitted files kept.\nAttempt 1: claude-code on claude-haiku-5-5, ended sent back past its rounds: FAIL: req:taskacmeshop100#R1 FAIL; .deepbuild/checks/i100.sh: failed on every real run: the shop does 100.\nWhen your change is ready, commit it, push the branch and open a pull request whose body says Closes #100.\nDead ends, from the record: each earlier attempt that ended without landing, or whose landing was reverted, with the verdict lines and evidence handles that ended it.\n- Dead end 01MACHX5SCY7Z84EWNED7AGFXN, attempt 1 in claude-code: req:taskacmeshop100#R1 FAIL: the shop does 100: The input was expected to not match the regular expression /BROKEN/. Input: 'BROKEN 100\\n' (ev:91920583425de869144e59433c6e44c7f140cb174b471b5714e1e06c4311c599).\nclaude-code's report on attempt 1: its own plan steps, its words and never evidence; they set no verdict or requirement.\n- 01MACHX5SCY7Z84EWNED7AGFXN: Keep the totals in src/i100.txt and count them once per order",
+  "3": "Work issue #100: Issue 100. This is attempt 3: you go on in the worktree and on the branch deep/issue-100-x0sfh7, its uncommitted files kept.\nAttempt 1: claude-code on claude-haiku-5-5, ended sent back past its rounds: FAIL: req:taskacmeshop100#R1 FAIL; .deepbuild/checks/i100.sh: failed on every real run: the shop does 100.\nAttempt 2: claude-code on claude-haiku-5-5, ended sent back past its rounds: FAIL: req:taskacmeshop100#R2 FAIL; .deepbuild/checks/j100.sh: failed on every real run: the shop keeps j100.\nWhen your change is ready, commit it, push the branch and open a pull request whose body says Closes #100.\nDead ends, from the record: each earlier attempt that ended without landing, or whose landing was reverted, with the verdict lines and evidence handles that ended it.\n- Dead end 01MACHXDEGJK8WWVT596GPCEHC, attempt 2 in claude-code: req:taskacmeshop100#R2 FAIL: the shop keeps j100: The input was expected to not match the regular expression /BROKEN/. Input: 'BROKEN j100\\n' (ev:0424a1f1d793f266f6ed32b4a5f1e63d841b1b11befba317c5d21c6d5ef118af).\nclaude-code's report on attempt 2: its own plan steps, its words and never evidence; they set no verdict or requirement.\n- 01MACHXDEGJK8WWVT596GPCEHC: Keep the totals in src/i100.txt and count them once per order"
+ },
+ "slices": {
+  "2": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"DeepBuild is watching this session. No checks are active in this repo yet. When you finish a piece of work, declare it with the deep_claim tool (say what you claim is done); the checks' results decide its verdict, never your own words about it.\",\"watchPaths\":[\"~/.deepbuild/tickers/78aa4f80a1ef4383825216882994bdb1\"]}}",
+  "3": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"DeepBuild is watching this session. No checks are active in this repo yet. When you finish a piece of work, declare it with the deep_claim tool (say what you claim is done); the checks' results decide its verdict, never your own words about it.\",\"watchPaths\":[\"~/.deepbuild/tickers/9f8ddc9ab5654cf5844023a9c72bd2ff\"]}}"
+ },
+ "wiki": {
+  "~/.deepbuild/wiki/repos/checkout2e1fb726.md": [
+   "- #100: attempt 1 in claude-code ended on req:taskacmeshop100#R1 FAIL: the shop does 100: The input was expected to not match the regular expression /BROKEN/. Input: 'BROKEN 100\\n' <!-- deep:claim {\"id\":\"dead-end-01machx5scy7z84ewned7agfxn\",\"known\":\"inferred\",\"proof\":1,\"sources\":[{\"at\":\"ev:91920583425de869144e59433c6e44c7f140cb174b471b5714e1e06c4311c599\",\"quote\":\"✖ the shop does 100 (0.852708ms)\"}],\"seen\":\"2026-12-21T15:00:48.566Z\",\"state\":\"superseded\",\"superseded_by\":{\"claim\":\"wiki:repos/checkout2e1fb726#dead-end-01machx5scy7z84ewned7agfxn-wrong\",\"quotes\":[\"✔ the shop does 100 (0.680375ms)\"]}} -->",
+   "- #100: attempt 2 in claude-code ended on req:taskacmeshop100#R2 FAIL: the shop keeps j100: The input was expected to not match the regular expression /BROKEN/. Input: 'BROKEN j100\\n' <!-- deep:claim {\"id\":\"dead-end-01machxdegjk8wwvt596gpcehc\",\"known\":\"inferred\",\"proof\":1,\"sources\":[{\"at\":\"ev:0424a1f1d793f266f6ed32b4a5f1e63d841b1b11befba317c5d21c6d5ef118af\",\"quote\":\"✖ the shop keeps j100 (0.8865ms)\"}],\"seen\":\"2026-12-21T15:00:56.405Z\"} -->",
+   "- #100: attempt 2 in claude-code passed req:taskacmeshop100#R1 after dead end 01MACHX5SCY7Z84EWNED7AGFXN <!-- deep:claim {\"id\":\"dead-end-01machx5scy7z84ewned7agfxn-wrong\",\"known\":\"inferred\",\"proof\":1,\"sources\":[{\"at\":\"ev:5d3cfd4bf0771abdb7ff1c09f27588bc23cb7dffcb601fb395dad7b518090d28\",\"quote\":\"✔ the shop does 100 (0.680375ms)\"}],\"seen\":\"2026-12-21T15:00:56.427Z\"} -->"
+  ]
+ },
+ "noteInWiki": false,
+ "learned": [
+  {
+   "kind": "learn.applied",
+   "target": "wiki:repos/checkout2e1fb726#dead-end-01machx5scy7z84ewned7agfxn",
+   "scope": "session:8bc09c282f444189ad731859d1161adc",
+   "supersedes": null,
+   "evidence": [
+    {
+     "at": "ev:91920583425de869144e59433c6e44c7f140cb174b471b5714e1e06c4311c599",
+     "quote": "✖ the shop does 100 (0.852708ms)"
+    }
+   ]
+  },
+  {
+   "kind": "learn.applied",
+   "target": "wiki:repos/checkout2e1fb726#dead-end-01machxdegjk8wwvt596gpcehc",
+   "scope": "session:78aa4f80a1ef4383825216882994bdb1",
+   "supersedes": null,
+   "evidence": [
+    {
+     "at": "ev:0424a1f1d793f266f6ed32b4a5f1e63d841b1b11befba317c5d21c6d5ef118af",
+     "quote": "✖ the shop keeps j100 (0.8865ms)"
+    }
+   ]
+  },
+  {
+   "kind": "learn.applied",
+   "target": "wiki:repos/checkout2e1fb726#dead-end-01machx5scy7z84ewned7agfxn-wrong",
+   "scope": "session:78aa4f80a1ef4383825216882994bdb1",
+   "supersedes": "doc:01MACHX5SP7J7Q4G03SPA736VN",
+   "evidence": [
+    {
+     "at": "ev:5d3cfd4bf0771abdb7ff1c09f27588bc23cb7dffcb601fb395dad7b518090d28",
+     "quote": "✔ the shop does 100 (0.680375ms)"
+    }
+   ]
+  }
+ ]
+}

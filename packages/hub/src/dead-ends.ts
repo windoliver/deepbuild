@@ -29,7 +29,7 @@ const QUOTE_CHARS = 300;
 const EMPTY = createHash('sha256').digest('hex');
 const pageOf = (project: string): string => `repos/${project.toLowerCase()}`;
 const idOf = (e: DeadEnd): string => `dead-end-${e.entry.toLowerCase()}`;
-const HEAD = 'Dead ends, from the record: each earlier attempt that ended without landing, with the verdict lines and evidence handles that ended it.';
+const HEAD = 'Dead ends, from the record: each earlier attempt that ended without landing, or whose landing was reverted, with the verdict lines and evidence handles that ended it.';
 
 export class DeadEnds {
   private learning: Promise<void> = Promise.resolve();
