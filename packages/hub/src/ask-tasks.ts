@@ -170,8 +170,8 @@ function scoreIn(v: unknown, id: string): Score {
   if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);
   return { unit: v.unit, better: v.better, honest_bound: bound };
 }
-const blobOf = (cwd: string, name: string): Promise<Uint8Array | undefined> =>
-  new Promise((done) => execFile('git', ['-C', cwd, 'cat-file', 'blob', name], { env: gitEnv(), encoding: 'buffer', maxBuffer: 64 << 20 }, (error, out) => done(error ? undefined : new Uint8Array(out))));
+const gitOut = (cwd: string, ...args: string[]): Promise<Uint8Array | undefined> =>
+  new Promise((done) => execFile('git', ['-C', cwd, ...args], { env: gitEnv(), encoding: 'buffer', maxBuffer: 64 << 20 }, (error, out) => done(error ? undefined : new Uint8Array(out))));
 /** Where each definition's drafted checks are kept, behind the `.deepbuild/` guard. */
 const DRAFTED = '.deepbuild/';
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
@@ -226,7 +226,7 @@ interface AskTaskOptions {
    * `definition` says whether the task's definition is locked; `joins` that the claim's checks already started once,
    * before its definition locked, and these join them.
    */
-  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
+  run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin }): Promise<void>;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -411,8 +411,10 @@ export class AskTasks {
     await this.o.spaces.fill(t.cwd, handed as unknown as Obj);
     const head = await (this.o.far?.(t.session)?.head(t.cwd) ?? headOf(t.cwd)).catch(() => undefined);
     if (!head) return;
+    const base = t.onto ? new TextDecoder().decode(await gitOut(t.cwd, 'rev-parse', '--verify', t.onto)).trim() : head.sha;
+    if (!base) return;
     // A requirement an approved spec check already covers reuses it by name; a drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
-    const spec = this.o.resolve ? await approvedSpec(t.cwd, head.sha, { raw: this.o.raw, resolve: this.o.resolve } as Pick<RecordStore, 'raw' | 'resolve'>).catch(() => undefined) : undefined;
+    const spec = this.o.resolve ? await approvedSpec(t.cwd, base, { raw: this.o.raw, resolve: this.o.resolve } as Pick<RecordStore, 'raw' | 'resolve'>).catch(() => undefined) : undefined;
     const reused = new Map((spec ? approvedChecks(spec) : []).map((c) => [c.check, c.document !== undefined]));
     const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !reused.has(r.check) && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
     if (outsideCheck) {
@@ -472,7 +474,7 @@ export class AskTasks {
     const revision = item ? readings.filter((r) => r.link === item.link || r.link.startsWith(`${item.link}#`)).map((r) => r.updated).sort().at(-1) ?? item.updated : undefined;
     const definition: Definition = {
       task_ref: t.task_ref, requirements, deliverables: handed.deliverables ?? [],
-      issue_rev: revision ?? sha256Hex(new TextEncoder().encode(t.text)), base_commit: head.sha, budget: handed.budget ?? null,
+      issue_rev: revision ?? sha256Hex(new TextEncoder().encode(t.text)), base_commit: base, budget: handed.budget ?? null,
     };
     const digest = sha256Hex(canonicalize(handed as unknown as JsonValue));
     // Before the lock lands, so what changes after it is what a diff names (#67).
@@ -618,7 +620,7 @@ export class AskTasks {
     return this.o.keep(await this.held(session, cwd, check, onto), check);
   }
   private async held(session: string, cwd: string, check: string, onto?: string): Promise<Uint8Array> {
-    const bytes = (onto ? await blobOf(cwd, `${onto}:${posix.normalize(check)}`) : undefined) ?? await this.bytesOf(session, cwd, check);
+    const bytes = (onto ? await gitOut(cwd, 'cat-file', 'blob', `${onto}:${posix.normalize(check)}`) : undefined) ?? await this.bytesOf(session, cwd, check);
     if (!bytes) throw Error(`its check ${check} is not a file under the session's folder (a path or link out of it, a folder, nothing there, or the folder itself gone)`);
     return bytes;
   }
