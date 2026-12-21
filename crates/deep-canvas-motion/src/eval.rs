@@ -241,6 +241,10 @@ impl Placement {
         let tr = motion.transport;
         let unread = clip.asset.is_some() && validity != Validity::ReadsUnreadSpan;
         let active = self.active_for(clip.span);
+        if self.phase.is_some() {
+            let plays = |span| p < motion.transport.start + span;
+            return motion.transport.span.is_none_or(plays).then_some(p + 1);
+        }
         self.bindings
             .iter()
             .map(|b| b.delay)

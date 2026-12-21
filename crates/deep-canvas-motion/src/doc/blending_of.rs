@@ -21,6 +21,7 @@ pub(super) fn blending_of(
             .and_then(|r| r.strip_suffix("/value"))
         {
             Some(control) => Influence::Control(control.to_string()),
+            None if crate::blend2::array_path(s) => Influence::Array(s.clone()),
             None => return refuse("bad_path", ipath),
         },
         Some(Value::Object(c)) => {

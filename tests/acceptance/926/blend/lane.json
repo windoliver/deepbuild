@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu or deep-show through scripts/lease and draws on the machine's Metal device or runs checks through deep-show", "slow": ["ac4-samples.test.ts", "ac5-diagonal.test.ts", "ac6-outside-hull.test.ts", "ac7-seek-and-nan.test.ts", "ac8-expansion.test.ts"] }

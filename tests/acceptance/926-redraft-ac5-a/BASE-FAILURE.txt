@@ -1,0 +1,16 @@
+Not run at the base a98f272d5d.
+
+The suite was started once under the throttle, with its own CARGO_TARGET_DIR, and waited the full 60 minutes for a test grant without getting one. No grant means not run, so vitest never started and none of deep-gpu, deep-show or #544's assembler was built, under the throttle or bare.
+
+What node scripts/throttle.mjs test --wait 60 printed (exit 3):
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+What did run, without the binaries:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- node scripts/alone-lint.mjs: nothing on this folder. node scripts/public-text.mjs: no studied name in the changed files. node scripts/repo-rules.mjs: secrets PASS.
+- The fixture's f64 model, read by a scratch probe that imports fixtures.ts: the one-phase blend at (1, 1) never puts a foot below 3 cm faster than 5 cm/s (fastest planted foot 0.032 m/s, swing 2 mm above 3 cm); each foot holds within 5.9 mm over each contact, foot_l on 4 contacts and foot_r on 3 in 180 frames. The own-phase blend (forward on 1 s cycles, left on 0.8 s cycles, each on its own time) slides 12 times; its first slide is foot_l from frame 38 (height 0.02973 m, 5 m/s; frame 37 at 0.03007 m), the same frame whether speed is read from the frame before or after.
+
+Expected at the base once a grant comes: all three tests fail because the surface is missing. The base reads a placement's `clip` and refuses one without it (bad_doc at placements/blend/clip, crates/deep-canvas-motion/src/doc.rs), so the view3d call is refused before a bone is read and the animation.contacts row is not PASS; and deep-show answers the scenario naming the unknown planted program blend2_own_phases with {"ok":false,"code":"bad_input"}.
