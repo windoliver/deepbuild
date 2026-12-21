@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,7 +11,7 @@ const REPO = join(HERE, '..', '..', '..');
 const DEBUG = join(REPO, 'target', 'debug');
 const IMPORT = join(REPO, 'packages', 'jobs', 'import');
 const FIXTURES = join(IMPORT, 'fixtures');
-const ANOTHER_DEFLATE = pathToFileURL(join(REPO, 'tests', 'acceptance', '6161', 'deflate-with-an-empty-stored-block-first.mjs')).href;
+const OTHER_NODE = process.env.DEEP_6161_OTHER_NODE ?? '';
 const t1922 = await import(join(REPO, 'tests', 'acceptance', '1922', 'helpers.ts'));
 const t6161 = await import(join(REPO, 'tests', 'acceptance', '6161', 'helpers.ts'));
 const t806 = await import(join(REPO, 'tests', 'acceptance', '806', 'helpers.ts'));
@@ -83,10 +83,10 @@ function atlasAssets(value, found = new Set()) {
   return [...found].sort();
 }
 
-function written(folder, tool, fixture, another) {
+function written(folder, tool, fixture, node) {
   const dir = join(folder, tool.run.dir);
   const inputs = Object.fromEntries(Object.entries(fixture.inputs).map(([n, f]) => [n, Array.isArray(f) ? f.map(base64Of) : base64Of(f)]));
-  const r = spawnSync(process.execPath, [...(another ? ['--import', ANOTHER_DEFLATE] : []), join(dir, tool.run.entry)], {
+  const r = spawnSync(node, [join(dir, tool.run.entry)], {
     cwd: dir, input: JSON.stringify({ params: fixture.params, inputs }), encoding: 'utf8', maxBuffer: 1 << 30, env: { PATH: '/usr/bin:/bin', HOME: dir },
   });
   const answer = JSON.parse(r.stdout.trim().split('\n').at(-1));
@@ -202,24 +202,29 @@ async function installRun(folder) {
 
 it("takes #6161's install before and after", async () => {
   const load = loadavg()[0];
+  const at = join(HERE, 'install.json');
+  const kept = existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : {};
+  const same = kept.main === MAIN && kept.head === HEAD ? kept.runs : {};
   const before = await installRun(mainImport());
   const after = await installRun(IMPORT);
+  const runs = { ...same, [process.version]: { zlib: process.versions.zlib, before, after, load_1m: Number(load.toFixed(1)) } };
   const side = (title, run) => [
-    { text: title, size: 16 },
+    { text: title, size: 15 },
     { text: '$ deep install packages/jobs/import', font: 'mono', size: 13 },
-    ...wrapped(run.said, 168).slice(0, 40).map((text) => ({ text, font: 'mono', size: 12 })),
+    ...wrapped(run.said.split('\n').filter((l) => /^(REFUSED|Installed)/.test(l)).join('\n'), 168).map((text) => ({ text, font: 'mono', size: 12 })),
     { text: `exit ${run.code}`, font: 'mono', size: 13 },
-    ...(run.listed.length ? [{ text: `The import kind lists ${run.listed.length} tools:`, size: 14 }, ...wrapped(run.listed.join(', '), 150).map((text) => ({ text, font: 'mono', size: 12 }))] : []),
-  ];
-  const lines = [
-    { text: `deep install packages/jobs/import in a fresh test hub, on node ${process.version} with zlib ${process.versions.zlib} (this Mac's Node)`, size: 16 },
+    ...(run.listed.length ? wrapped(`${run.listed.length} import tools listed: ${run.listed.join(', ')}`, 168).map((text) => ({ text, font: 'mono', size: 12 })) : []),
     { text: '' },
-    ...side(`Before: main ${MAIN}'s packages/jobs/import, exported by git archive`, before),
-    { text: '' },
-    ...side(`After: this branch (${HEAD})`, after),
   ];
-  writeFileSync(join(HERE, 'install-before-after.png'), sheet([{ pictures: [], zoom: 1, lines }]));
-  writeFileSync(join(HERE, 'install.json'), `${JSON.stringify({ node: process.version, zlib: process.versions.zlib, main: MAIN, head: HEAD, before, after, load_1m: Number(load.toFixed(1)) }, null, 1)}\n`);
+  const rows = Object.entries(runs).sort().map(([node, run]) => ({
+    pictures: [], zoom: 1, lines: [
+      { text: `Node ${node}, zlib ${run.zlib}: deep install packages/jobs/import in a fresh test hub`, size: 18 },
+      ...side(`Before: main ${MAIN}`, run.before),
+      ...side(`After: this branch (${HEAD})`, run.after),
+    ],
+  }));
+  writeFileSync(join(HERE, 'install-before-after.png'), sheet(rows));
+  writeFileSync(at, `${JSON.stringify({ main: MAIN, head: HEAD, runs }, null, 1)}\n`);
   for (const f of ['install-before-after.png', 'install.json']) console.log(`${f}  ${sha(readFileSync(join(HERE, f)))}`);
 }, 900_000);
 
@@ -227,12 +232,13 @@ it("takes #6161's atlases", async () => {
   const load = loadavg()[0];
   const { tools, fixtures } = await registrations();
   const main = mainImport();
+  const other = JSON.parse(spawnSync(OTHER_NODE, ['-p', 'JSON.stringify({ node: process.version, zlib: process.versions.zlib })'], { encoding: 'utf8' }).stdout);
   const records = [];
   const rows = ATLAS_SCENES.map((scene) => {
     const tool = tools.find((t) => t.tool.startsWith(`${scene.tool}@`));
     const fixture = fixtures.find((f) => f.name === scene.fixture);
     const mainTool = { ...tool, tool: `${scene.tool} on main` };
-    const runs = [written(main, mainTool, fixture, false), written(main, mainTool, fixture, true), written(IMPORT, tool, fixture, false), written(IMPORT, tool, fixture, true)];
+    const runs = [written(main, mainTool, fixture, process.execPath), written(main, mainTool, fixture, OTHER_NODE), written(IMPORT, tool, fixture, process.execPath), written(IMPORT, tool, fixture, OTHER_NODE)];
     const differing = runs.slice(1).map((r) => pixelsDiffering(runs[0].picture, r.picture));
     const t = scene.fixture === 'flame.tmx' ? 0.35 : 0;
     const drawnMain = drawn(runs[0].fragment, runs[0].atlas, t);
@@ -244,17 +250,17 @@ it("takes #6161's atlases", async () => {
     const mainTag = git(['show', `${MAIN}:packages/jobs/import/index.ts`]).match(new RegExp(`'(${scene.tool}@[0-9.]+)'`))?.[1] ?? `${scene.tool} on main`;
     records.push({
       fixture: scene.fixture, size: [width, height],
-      main: { tool: mainTag, this_zlib: { png: sha(runs[0].atlas), asset: runs[0].asset }, another_deflate: { png: sha(runs[1].atlas), asset: runs[1].asset } },
-      branch: { tool: tool.tool, this_zlib: { png: sha(runs[2].atlas), asset: runs[2].asset }, another_deflate: { png: sha(runs[3].atlas), asset: runs[3].asset } },
-      pixels_differing_from_main_this_zlib: differing,
+      main: { tool: mainTag, this_node: { png: sha(runs[0].atlas), asset: runs[0].asset }, other_node: { png: sha(runs[1].atlas), asset: runs[1].asset } },
+      branch: { tool: tool.tool, this_node: { png: sha(runs[2].atlas), asset: runs[2].asset }, other_node: { png: sha(runs[3].atlas), asset: runs[3].asset } },
+      pixels_differing_from_main_this_node: differing,
       drawn: { t, main_frame: drawnMain.frame, branch_frame: drawnHere.frame, pixels_differing: mapDiffering, issues: [drawnMain.issues, drawnHere.issues] },
     });
     return {
       pictures, zoom,
       lines: [
         { text: `${scene.fixture}: its atlas, ${width} × ${height} px, four times, then its fragment as deep-show draws it at t ${t} s from this branch's import.`, size: 15 },
-        { text: `main's ${mainTag}: ${short(runs[0].asset)} with this Node's zlib ${process.versions.zlib}, ${short(runs[1].asset)} with another deflate (1st and 2nd).`, size: 14 },
-        { text: `this branch's ${tool.tool}: ${short(runs[2].asset)} with this Node's zlib, ${short(runs[3].asset)} with another deflate (3rd and 4th).`, size: 14 },
+        { text: `main's ${mainTag}: ${short(runs[0].asset)} on Node ${process.version} (zlib ${process.versions.zlib}), ${short(runs[1].asset)} on Node ${other.node} (zlib ${other.zlib}) (1st and 2nd).`, size: 14 },
+        { text: `this branch's ${tool.tool}: ${short(runs[2].asset)} on Node ${process.version}, ${short(runs[3].asset)} on Node ${other.node} (3rd and 4th).`, size: 14 },
         { text: `Pixels differing from the 1st: ${differing.map((d) => (typeof d === 'number' ? count(d) : d)).join(', ')} of ${count(width * height)}. The fragment drawn from main's atlas and from this branch's: ${typeof mapDiffering === 'number' ? count(mapDiffering) : mapDiffering} pixels differ, frames ${short(drawnMain.frame ?? '')} and ${short(drawnHere.frame ?? '')}`, size: 14 },
       ],
     };
