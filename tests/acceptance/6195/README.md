@@ -117,7 +117,9 @@ Reachable through the scenario's `planted`; the base answers an unknown name `ba
 and an `at/pos` written in `fw` and `fh` at check (`out_of_range` at the field's path), so those two tests pass there,
 and `frame_length_draws_default` is also a line twin, `twins/frame_length_draws_default/lines.json`: it lets the
 check pass a `box` param (`form_issue` in `crates/deep-canvas/src/document/check.rs`) and an `at` vector (`check_at` in
-`document/check/item_fields.rs`) that holds an `fw` or `fh` literal, so the drawing takes the default with no issue.
+`document/check/item_fields.rs`) that holds an `fw` or `fh` literal, and `lower_frame_literals`
+(`crates/deep-canvas/src/grammar/unit.rs`) leaves a list's literals as written, so a box or a position written in `fw`
+and `fh` reaches the drawing unconverted and takes the default with no issue.
 Its `find` lines are the base's; a change that rewrites them leaves the twin unapplied (`BLOCKED before:`). `twins.json` maps each
 drawing criterion's ID to its program. Criterion `#6195.21a87c44` has no program: its listing judge is planted with a
 piece in the test itself.

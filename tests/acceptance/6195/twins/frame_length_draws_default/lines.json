@@ -18,5 +18,15 @@
         "            if !is_vector(value, 3) && !(value.to_string().contains(\"fw\\\"\") || value.to_string().contains(\"fh\\\"\")) {"
       ]
     }
+  ],
+  "crates/deep-canvas/src/grammar/unit.rs": [
+    {
+      "find": [
+        "        Value::Array(list) => list.iter_mut().for_each(|v| lower_frame_literals(v, frame)),"
+      ],
+      "wrong": [
+        "        Value::Array(_) => {}"
+      ]
+    }
   ]
 }
