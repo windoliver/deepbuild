@@ -251,10 +251,10 @@ fn guard_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     }
     if out.crowded {
         let found = nearest_allowed(lab);
-        if found.at < 1e8 {
+        out = along_line(lab, false);
+        let lined_lab = to_oklab(out.lin);
+        if found.at < 1e8 && (within(lined_lab) > 0u || found.at < distance(lined_lab, lab)) {
             out.lin = found.lin;
-        } else {
-            out = along_line(lab, false);
         }
     }
     return vec4<f32>(srgb_encode(out.lin), px.a);
