@@ -8,7 +8,7 @@ import { createCore } from './hub-runtime.js';
 import type { Part } from './context-fit.js';
 import { ReadOnlyCore, unreadable } from './readonly-core.js';
 import { replayTold } from './replay.js';
-import { shedStartup } from './settle.js';
+import { shedFirstReads, shedStartup } from './settle.js';
 import { Refused, refusal, type CoreOptions, type Draft, type Gated, type HookMeta, type Scope } from './wire.js';
 
 export type CoreRequest =
@@ -84,7 +84,7 @@ if (parentPort && workerData?.core) {
   const why = unreadable(options);
   const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, key) => port.postMessage({ op: 'frame', sub, event, ...(key ? { key } : {}) }), (sessions, judged, resend, cantRun, pathsLeased, approved) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased, approved }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
   core.started().then(
-    () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
+    () => { shedStartup(); shedFirstReads(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),
   );
   port.on('message', (message: CoreMessage) => {

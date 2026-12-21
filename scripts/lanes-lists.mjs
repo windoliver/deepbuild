@@ -1486,9 +1486,15 @@ redrafted['tests/acceptance/1471/ac4-replay.test.ts'] = 'tests/acceptance/1471-r
 byHand.push('tests/acceptance/1471/ac4-replay.test.ts');
 redrafted['tests/acceptance/5739/live-player.test.ts'] = 'tests/acceptance/5739-redraft-a/';
 byHand.push('tests/acceptance/5739/live-player.test.ts');
+redrafted['tests/acceptance/1371/ac6-spikes.test.ts'] = 'tests/acceptance/1371-redraft-ac6a/';
+redrafted['tests/acceptance/1371/ac9-taste.test.ts'] = 'tests/acceptance/1371-redraft-ac9a/';
+byHand.push('tests/acceptance/1371/ac6-spikes.test.ts', 'tests/acceptance/1371/ac9-taste.test.ts');
 for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/ac4-materials-uv-hidden', '936/ac5-proportion', '936/ac6-pivot-kit', '936-redraft-a/ac1-crate', '936-redraft-a/ac2-capsule', '936-redraft-a/ac3-facing', '936-redraft-a/ac4-surface', '936-redraft-a/ac5-proportion', '936-redraft-a/ac6-pivot']) {
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
 alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
 timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
+redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
+for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
+byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));

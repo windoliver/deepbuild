@@ -1,0 +1,14 @@
+The base attempt of tests/acceptance/1933-oracle at a98f272d5d (one attempt, Dec 19, README.md's Run command with
+CARGO_TARGET_DIR at the worktree's own target folder): INCONCLUSIVE, not run. No test grant came within 44 minutes of
+node scripts/throttle.mjs test --wait 60, and the throttle was stopped by PID (exit 143) when the hour AGENTS.md gives
+testing ran out for this job. No test reached an assertion. Home folders are written ~.
+
+What the run printed:
+
+exit 143
+
+Expected at the base, read from the test and crates/deep-show/src/export/gltf.rs, not observed:
+- The bake-range test: the base refuses gltf.clips.act's `sample: 120` with bad_gltf ("takes span [from s, to s] and
+  sample [num, den]"), so exportedBytes fails, the reply not being `exported`.
+- The drops_closing_key test: the base knows no planted program of that name, so deep-show run refuses the scenario
+  with bad_input before an export reply exists.

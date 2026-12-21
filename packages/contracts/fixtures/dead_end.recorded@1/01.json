@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7A",
+  "kind": "dead_end.recorded",
+  "subject": "ask:01K74FKZVK8Q2X5R7M3N9P4T6W",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013459123,
+  "data": {
+    "ask": "ask:01K74FKZVK8Q2X5R7M3N9P4T6W",
+    "step": "recorded",
+    "entry": "01K74FKZVK8Q2X5R7M3N9P4T7A",
+    "issue": 100,
+    "attempt": 1,
+    "run": "run:01K74FKZVK8Q2X5R7M3N9P4T6W",
+    "agent": "claude-code",
+    "approach": "Cache the parsed price table between requests",
+    "lines": [
+      {
+        "req": "req:01K74G0A1B2C3D4E5F6G7H8J9K#R2",
+        "outcome": "FAIL",
+        "line": "req:01K74G0A1B2C3D4E5F6G7H8J9K#R2 FAIL: seq \"01\" accepted",
+        "evidence": ["ev:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"],
+        "runs": ["run:01K74G3A5C7E9G1J3M5P7R9T1V"]
+      }
+    ],
+    "check": true,
+    "by": null
+  }
+}
