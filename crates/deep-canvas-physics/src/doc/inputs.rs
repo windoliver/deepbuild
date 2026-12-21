@@ -13,7 +13,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 21] = [
+const KINDS: [(&str, &[(&str, Field)]); 22] = [
     (
         "grab",
         &[
@@ -93,6 +93,7 @@ const KINDS: [(&str, &[(&str, Field)]); 21] = [
             ("torque", Field::Fired([0.0; 3])),
         ],
     ),
+    ("start", &[]),
     ("board", &[("body", Field::Body)]),
     ("leave", &[]),
 ];
@@ -548,6 +549,19 @@ impl Reader {
                             format!("{p}/targets/{i}"),
                             t,
                             format!("{t} names no force of this world whose strength is {id}"),
+                        ),
+                    }
+                    continue;
+                }
+                if kind == "start" {
+                    let ragdoll = |n: &&str| bodies.keys().any(|b| b.starts_with(&format!("{n}#")));
+                    match t.as_str().filter(ragdoll) {
+                        Some(n) => targets.push(n.to_string()),
+                        None => self.refuse(
+                            "ref_unresolved",
+                            format!("{p}/targets/{i}"),
+                            t,
+                            format!("{t} names no ragdoll of this world"),
                         ),
                     }
                     continue;

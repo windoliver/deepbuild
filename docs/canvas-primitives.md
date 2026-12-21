@@ -7406,16 +7406,54 @@ For: physics labs (a jointed dummy of capsules tumbling down stairs, a chain wit
 
 **Fields**
 
-- On ball joints: `swing: [deg, deg]` (cone half-angles about the two other axes); `twist: [min, max], deg`
+- On ball joints: `swing: [deg, deg]` (cone half-angles about the two other axes); `twist: [min, max], deg`; `damping: N·m·s/rad = 0`; `friction: N·m = 0`
 - `motor: {target: quat | channel path, hz, damping_ratio = 1, max_torque: N·m}` (an orientation target for the existing motor)
 
-**Semantics:** Swing limits keep the child axis inside an elliptical cone and twist limits bound its spin; a backend that can only limit axes one at a time says so in caps(), and the check refuses a cone it can't hold. Rapier holds a circular cone by putting both swing axes under one limit, so on Rapier the two swing angles must be equal. The motor is a spring toward a target orientation read at t(k+1).
+**Semantics:** Swing limits keep the child axis inside an elliptical cone and twist limits bound its spin; a backend that can only limit axes one at a time says so in caps(), and the check refuses a cone it can't hold. Rapier holds a circular cone by putting both swing axes under one limit, so on Rapier the two swing angles must be equal. A swing or twist inside its limit is slowed only as much as keeps it from passing the limit within the substep. The motor is a spring toward a target orientation read at t(k+1). `damping` and `friction` resist the two bodies' turn relative to each other about every axis, `damping` by a torque in proportion to its speed and `friction` by a torque of at most its value: neither drives a joint, and `joint_force` and `motor_force` leave both out.
 
 **Cost:** About three more rows per joint-substep (100 to 300 ns per joint-substep in total, estimate). Budget class: as the world.
 
 **It can never:** Use a motor stiffer than the step resolves (refused like any spring); approximate a limit silently.
 
 **Lands:** R6
+
+#### Ragdoll `ragdoll@1`
+
+For: games (an enemy that goes limp when shot), physics labs (a dummy falling down stairs), films (a character knocked off a ledge)
+
+**Fields**
+
+- On a world in a scene: `ragdolls: {id → ragdoll}`
+- `skin: item ID` (a skinned `mesh.asset` item of the scene)
+- `map: {bone ID → {radius: m, length: m = the bone's, mass: kg | density: kg/m³, swing: [deg, deg], twist: [min, max], mode}}`
+- `mode: kinematic | free | {driven: {hz, damping_ratio = 1, max_torque: N·m}} = free` (`max_torque` optional)
+- `start: <logic ID>.<kind>` (optional: a kind the logic item emits into its occurrence list: Logic: occurrences; without it only an entry a host writes on the track starts the ragdoll)
+- `profile: SHA-256` (optional: a bone map in the evidence store, whose `limits` give a map bone the swing or twist it doesn't write)
+
+**Semantics:** The recipe expands at check, inside its world and before the world's own check. Each mapped bone becomes one dynamic capsule body `<ragdoll>#<bone>`, kinematic for a kinematic bone, declared `active: false`. The capsule runs from the bone's head along its direction in the bind pose (toward its first child in the glTF's node order, or along its own +Y for a leaf), `length` between its two cap centres (by default the distance to that child; 0 for a leaf, which makes it a ball) and `radius` round, weighing `mass` or `density` × its volume. Each mapped bone with a mapped ancestor also gets one ball joint `<ragdoll>#<bone>` from its nearest mapped ancestor's body to its own, at its head, with `collide_connected: false`, its swing and twist about the bone's bind direction, and a driven bone's pose motor. So joined bones never collide, while unjoined bones still collide with each other and the world. A body's rotation is its bone's world rotation times the inverse of that bone's world rotation in the bind pose, placed where its item stands at t = 0. So every body of a ragdoll has the identity rotation in the bind pose, and a joint's swing and twist are those of the parent body's rotation inverted times the child body's, about the child bone's bind direction. The bodies are built at that bind pose. The check refuses, naming the bone at `ragdolls/<id>/map/<bone>` and building nothing:
+
+- a map bone without both swing and twist, the root among them (`physics.missing_field`), unless `profile` gives the one it lacks: a profile swing `[0, s]` is the cone `[s, s]`, and one whose minimum is above 0 is refused, since a cone can't hold a minimum; a profile bone with no limit is refused as a map bone with none is
+- a bone the skin doesn't have (`ref_unresolved`)
+- a map whose bones aren't one tree: more than one mapped bone with no mapped ancestor (`physics.ragdoll_tree`)
+- on Rapier, unequal swing angles (`physics.backend_cap`, as a joint's are)
+- neither or both of `mass` and `density` (`physics.missing_field`, `out_of_range`), or no `radius` above 0
+- a driven bone stiffer than the step resolves, as any spring is
+
+A `skin` that isn't a skinned `mesh.asset` item of the scene is refused naming `ragdolls/<id>/skin`. No bone is ever given a default limit. The recipe also declares the world input `<ragdoll>#start`, of kind `start`, targeting the ragdoll, `on: {logic: <logic ID>}`. The logic item fires that input at each step that emits the `start` kind, with no slot in its fire region and no entry in its `fires`, so a `start` entry `{step: k, kind: start, target: <ragdoll>}` is derived on the world's input track as any fired input's is (Input track entries), at the world's first step at or after the earliest such row's time; a `start` naming a kind its logic item doesn't emit is refused. A host may write that entry on the track itself.
+
+At the first step k that a `start` entry is stamped, every mapped body is placed at its bone's evaluated pose at t(k) and activated: the clips, channels and constraints, with its item and parents. Its linear velocity is its capsule centre's movement from the bone's evaluated pose at t(k − 1) to the one at t(k), divided by the step, and its angular velocity is the turn between those two rotations over the step; clips are pure functions of t, so both read evaluated data, never a frame. State k is that placed state: step k's hash, checkpoint and outputs read it, and step k + 1 is the first one integrated. A later `start` changes nothing. From then on a kinematic body follows its bone's evaluated pose at each step's end, as a `follow` channel moves a kinematic body; a driven bone's joint is a pose motor toward its bone's evaluated rotation relative to its mapped parent's, read at each step's end (Joint `joint@1`), at the `hz` and `damping_ratio` of its turn about that joint; and a free bone has no motor, nor has a driven bone with no mapped ancestor, which has no joint to drive.
+
+A free bone's joint only resists, as a limp limb's does: its `damping` is 6 1/s times the capsule's moment of inertia about the joint, across the bone, and at a bone no mapped bone hangs from (a head, a forearm, a foot) its `friction` is 0.4 times the torque of the bone's own weight at half its length plus its radius. While any joint of a started ragdoll is within 3° of a swing or twist limit, its bodies take 47 more solver passes a substep, which on Rapier hold every swing and twist within 2° of its limits through a fall.
+
+Output: from step k on, each mapped bone's world pose is its body's pose, the rotation times the bone's bind world rotation, and each unmapped bone keeps its rest offset from its parent. The skin reads them through the arrays `<world>.<ragdoll>.pose` (quat) and `<world>.<ragdoll>.pose_positions` (vec3), one row per bone of its skeleton, at the world's step and held between steps. Each array names the ragdoll's skin, field, bones and step k, and from t(k) it applies where a pose from logic would (Asset: skinned playback), as `blend: replace` on every bone. Before t(k) the skin plays its clips. The ragdoll's bodies, its joints and whether it has started join every step hash and checkpoint, so seeking equals playing.
+
+**Cost:** One body and one joint per mapped bone, as any, with 47 more solver passes a substep for what it touches while a joint is near its limit; the skin's bones evaluated once at the start and once a step while a bone is kinematic or driven; the arrays 56 B a bone a step.
+
+**It can never:** Give a bone a default limit or build part of a ragdoll; switch a bone's mode during a run, blend from the ragdoll back to the clips, or get up; use a shape other than a capsule
+
+**Lands:** R6, with the physics module and skinned playback
+
+**As built (#944):** The runner `deep-physics` takes a ragdoll in its scene: `check`, `bake`, `seek`, `golden` and `golden_verify` with `scene`, `world: <world ID>`, `evidence: <store root>` (the skin's glTF and a profile by SHA-256) and `track`. A bake's or a seek's reply adds `ragdolls: {<id> → {start: k | null, bones: {<bone> → [16 numbers, column-major, or null, a step]}}}`: each bone's world matrix as the skin is given it, from the start, null before it. Its bodies' states are in `bodies` as any body's. `deep-gpu run`'s `view3d` bakes a scene's worlds with the call's `tracks`, draws the skin as the ragdoll poses it, and reports `items/<skin>#<bone>/world` through `evaluate`. Planted wrong programs, reachable through `deep-physics --planted <name>` and, for a scene's worlds in `view3d`, `deep-gpu run --planted <name>`: `ragdoll_default_limit` fills a missing swing with 45° and a missing twist with [−45°, 45°]; `ragdoll_start_bind` places the bodies at the bind pose at the start; `ragdoll_start_still` places them with no velocity; `ragdoll_hz_as_rad` reads a drive's hz as rad/s; `ragdoll_collide_connected` builds the joints with `collide_connected: true`; and `ragdoll_neck_untwisted` builds the joint of the bone `neck` without its twist limit. The behavior kit gains the fixtures `ragdoll_drive` (a capsule on a ball joint turned 30° from its pose motor's target, at 2 Hz and damping ratio 1 with gravity off, within 5° of it by 0.30 s) and `ragdoll_joined_rest` (two overlapping capsules on a ball joint with gravity off, within 1e-3 m of rest for 120 steps).
 
 #### Force
 
@@ -8146,6 +8184,7 @@ For: hit-scan shots, line of sight and a guard's perception that ask the physics
 - Registry (Registry and seal: registries): `logic.service@1 {fill: module, resolve: seal, binds: all}`, which the core declares, since the physics module fills it and the logic module only reads it, its kit each service's fixtures, its planted wrong entry a service that answers from the world after its next step
 - First service, the physics module's `physics.cast@1`: requests `ray {world, from, dir: vec3, max: m, groups: u32} | sweep {world, shape: sphere | capsule | box, from, to: pose, groups} | overlap {world, shape, at: pose, groups}`, at most 256 a step, `fuel_per_request` 4,000; results: a u32 hit count and up to 8 hits `{id: u32, address: u32, point: vec3, normal: vec3, distance: f64}` for each request, sorted by distance, then ID
 - Third service, the physics module's in-step `physics.query_sync@1` (#3979): `physics.query_sync@1` serves bounded, fuel-metered read-only ray, sweep and overlap queries synchronously during `step(k)` against the frozen step-start physics snapshot. The program imports one function, `physics.query_sync@1.query (request: i32, result: i32)`, which reads one `physics.cast@1` request at the first address and writes its result at the second, before the call returns; at most `max_per_step` ≤ 1,024 calls a step, `fuel_per_request` 2,000 charged to the step making the call; its entry carries `sync: true`. Before any item's step at time t, each world is frozen as its last step before t left it, the state `physics.cast@1` answers step k's requests from, so both give the same bytes, one in step k and one in step k + 1. Items stepping at once read the one frozen state and change no world.
+- Fourth service, the 3D scene module's `light.shade@1`: `lit {light, point}` and `footprint {light, caster, receiver plane}`, answered from the casters' drawn triangles at the step's poses in pinned f64 math, never from a pixel; `shade.agree` holds it to the rendered shadow.
 - Second service, `gen.ask@1`, for live pictures (tech design, Pictures a game asks a model for while it plays; #1447): a request names a live template and its slot values, and the result is the request's number by the next step, never the picture, whose answer comes later as an `asset` reading (Logic: readings)
 - Trap kind: `services {service, count}`
 
@@ -8531,7 +8570,7 @@ For: films and stills that place licensed or generated characters: posed and wal
 
 **Cost:** CPU per skinned item per frame: about 3 channels per bone at up to 100 ns each, so 20 to 30 µs for 65 to 100 bones, plus O(bones) composition; GPU about 50 multiply-adds per vertex once per evaluated time, however many passes draw the item, where skinning in each pass's vertex stage would repeat them about 10 times a frame, and 24 B per vertex for the skinned positions and normals, 16 B more with tangents; 48 B per palette entry and 16 B per vertex for indices and weights, and 4 B per welded position for a points view's index list (estimates). Budget class: figure, work product, showpiece, export.
 
-**It can never:** Integrate between frames (no inertialization history or ragdoll; a spring chain's follow-through is baked at check); solve IK by iteration or retarget at run time; author weights, rest poses or rigs; exceed 4 influences or 256 bones (refused; an asset job can reweight); use dual quaternions (deferred); skin an item on the GPU more than once per evaluated time.
+**It can never:** Integrate between frames on its own (no inertialization history; a spring chain's follow-through is baked at check; a ragdoll's bodies pose it through physics: Ragdoll `ragdoll@1`); solve IK by iteration or retarget at run time; author weights, rest poses or rigs; exceed 4 influences or 256 bones (refused; an asset job can reweight); use dual quaternions (deferred); skin an item on the GPU more than once per evaluated time.
 
 **Lands:** R6, with `mesh.asset`; it narrows Asset: meshes's "be shown skinned or animated" to anything beyond this row
 

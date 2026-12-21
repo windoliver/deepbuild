@@ -3998,6 +3998,16 @@
           "spec": "^1",
           "why": "Issue #172: the document and the played form. Already in the workspace tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #944: the module the logic module depends on, sealed beside it by the test that plays a ragdoll's start from a logic item's occurrence."
+        },
+        "wat": {
+          "spec": "=1.258.3",
+          "why": "Issue #944: assembles that test's logic program from its text, as deep-logic's tests do. Already in the lockfile."
+        }
       }
     },
     "crates/deep-catalog/Cargo.toml": {

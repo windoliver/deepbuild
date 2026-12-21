@@ -30,6 +30,7 @@ pub struct Targets {
     pub forces: BTreeMap<String, [f64; 3]>,
     pub caps: BTreeMap<String, f64>,
     pub drives: BTreeMap<String, f64>,
+    pub pose_motors: BTreeMap<String, [f64; 4]>,
 }
 
 /// One entry of the world's input track (Input track entries).

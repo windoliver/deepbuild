@@ -76,6 +76,7 @@
     "crates/deep-scene3d-render/src/thin_film.wgsl",
     "crates/deep-scene3d-render/src/tiles.wgsl",
     "crates/deep-scene3d-render/src/tint.wgsl",
+    "crates/deep-scene3d-render/src/tree_shade.wgsl",
     "crates/deep-scene3d-render/src/volumes.wgsl",
     "crates/deep-scene3d-render/src/water.wgsl"
   ],

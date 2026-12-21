@@ -305,6 +305,7 @@ pub fn inline(
         let rows = stamped.as_deref().unwrap_or(rows);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
         let refuse = |e| refused(id, e);
+        let mut posed = deep_physics_rapier::ragdoll::arrays(&scene, id, step_flicks(w), &reply);
         match slowed {
             None => {
                 output_channels(
@@ -333,11 +334,13 @@ pub fn inline(
                 let walked = s.document_reply(&reply);
                 let mut read = readings(form, id, w, &walked["bodies"]).map_err(refuse)?;
                 s.restamp_readings(&mut read);
+                s.restamp_readings(&mut posed);
                 arrays.extend(read);
                 arrays.extend(s.arrays((id, w), form, (&reply, &poses)));
                 sampled.extend(s.sampled((id, w), form, &reply));
             }
         }
+        arrays.extend(posed);
     }
     if let Some(i) = stopped {
         return Err(Box::new(i));

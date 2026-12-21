@@ -1,0 +1,19 @@
+{
+  "issue": 944,
+  "criterion": "#944.8329002e",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #944",
+  "when": "2026-12-21T14:41:05.000Z",
+  "screenshots": {
+    "start.png": "acdcd334faf636af826e991d840876ae9e34184468b4ef278efcd6981ae94d06",
+    "rest.png": "3f3cdc69a3bc76135d51b693ea1bd0c4492e994e30b82e2e699f9b432d08fd34",
+    "limp.apng": "a226fc88be9f91c0d6af0e1fcad39c1d80bf775e940d37f0aa794985895d1f1a"
+  },
+  "note": "Read off the frames at 57240d7dc4, 20 of the recording's 60 looked at. The figure hangs with its arms out in its clip's pose, then falls upright in that pose, feet first. When the feet meet the floor the arms drop to its sides, the knees buckle outward, the trunk bends forward over the legs and it goes down. In the last five frames looked at it lies in the same place, folded, on the floor, with its shadow under it. No limb is seen detached, through the floor or flung out. Not good in the pictures: in start.png the camera cuts off the head, which is in frame once it falls; in rest.png the white parts overlap, so which limb is which is hard to read.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": "d1d1b316-4709-455a-8e65-c5459f549291"
+    }
+  }
+}
