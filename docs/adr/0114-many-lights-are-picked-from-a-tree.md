@@ -1,4 +1,4 @@
-# 0112: many lights are picked from a tree
+# 0114: many lights are picked from a tree
 
 Decisions in `crates/deep-scene3d-render/src/tree.rs`, `rays.rs`, `rays.wgsl` and `tree_shade.wgsl`, and `crates/deep-gpu-layer/src/session3.rs`, from #248.
 
