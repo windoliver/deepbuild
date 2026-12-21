@@ -1,0 +1,7 @@
+Base 874ba19346. The suite did not run: no test grant came, so there is no result per test.
+
+node scripts/throttle.mjs test --wait 60 -- node <scratchpad>/probe-kinds.mjs
+(that script shows each fixture on the base, then runs the suite with the README's vitest line)
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
