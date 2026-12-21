@@ -82,6 +82,29 @@
 
 == chest-redraft-2, after the PLY color fix on the work (AC4, AC5, AC10): 6 passed (6)
 
+== physics (ac1, ac2, ac3), on the merged code on the work (AC1, AC2, AC3): 4 passed (4)
+
+== usd, on the merged code on the work (AC15, AC16, AC20, AC21): 8 passed (8)
+
+== door (ac8, ac11, ac12), on the merged code on the work (AC8, AC11, AC12): 1 failed | 7 passed (8)
+   FAIL ac11-units.test.ts > AC11 #436.bcd1f969 a 2.0 m door measures 2.0 units in a metre profile and 200 in a centimetre profile after each headless import > AC11 #436.bcd1f969 the door imports 200 units tall in every centimetre profile with a free headless import, its +Z front along the importer's forward axis within 0.1°
+     BLOCKED: every cm profile (unreal) imports only after a decision or through an install this Mac lacks; this is not a pass
+
+== door-ac22-redraft-2, on the merged code on the work (AC22): 3 passed (3)
+
+== motion (ac14 cloth), on the merged code on the work (AC14): 2 passed (2)
+
+== print (ac19), on the merged code on the work (AC19): 2 passed (2)
+
+== 141 (ac5-settings), on the merged code on the work (#141 AC5): 3 passed (3)
+
+== door-ac22-redraft-2 on the merge base (AC22): 3 failed (3)
+   FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the glTF, USD, USDZ and 3MF receipts name the axis and unit their files declare, and the STL, OBJ and PLY ones say "not stated" with the assumed values that stand the block at its own height
+   FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the planted receipt_omits_up_axis fails, naming each file whose receipt lacks it
+   FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the planted receipt_omits_unit fails, naming each file whose receipt lacks it
+     AC22 #436.9c443257: the block's receipts:
+     deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
 == chest-ac6-redraft-2 on the merge base (AC6): 2 failed (2)
    FAIL ac6-walker.test.ts > AC6 #436.83ac3ec4 the rigged walker's file for each free headless importer holds its skin and its walk untouched: the joints in order, the inverse bind matrices, every vertex's joints and weights, and every key of every channel
    FAIL ac6-walker.test.ts > AC6 #436.83ac3ec4 each headless import makes one skeleton of the walker's joints whose walk moves and ends within 0.5° of its first frame, a loop where the importer holds the flag; with an importer or the private runner missing it is BLOCKED
