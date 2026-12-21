@@ -12,6 +12,8 @@ use deep_physics_rapier::Rapier;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use super::race::Judge;
+
 const FLICKS: f64 = 705_600_000.0;
 
 fn refused(what: String) -> Value {
@@ -27,6 +29,7 @@ pub struct Physics {
     next: i64,
     pending: BTreeMap<i64, Vec<Input>>,
     fired: Vec<Value>,
+    judges: Vec<Judge>,
 }
 
 fn world_of<'a>(document: &'a Value, body: &str) -> Result<(&'a String, &'a Value), Value> {
@@ -256,9 +259,17 @@ impl Physics {
         }
     }
 
-    pub fn of(document: &Value, play: &Value, seatless: bool) -> Result<Option<Physics>, Value> {
-        let (id, w) = match (play.get("vehicle"), play.pointer("/space/ride")) {
-            (Some(form), _) => {
+    pub fn of(
+        document: &Value,
+        play: &Value,
+        piece: &Value,
+        seatless: bool,
+    ) -> Result<Option<Physics>, Value> {
+        let races = deep_logic::race::races(piece)?;
+        let form = play.get("vehicle").filter(|v| !v.is_null());
+        let ride = play.pointer("/space/ride").filter(|v| !v.is_null());
+        let (id, w) = match (form, ride, races.first()) {
+            (Some(form), _, _) => {
                 let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
                 let (id, w) = world_of(document, body)?;
                 if checked(w)?
@@ -271,8 +282,9 @@ impl Physics {
                 }
                 (id, w)
             }
-            (None, Some(ride)) => ride_world(document, ride, seatless)?,
-            (None, None) => return Ok(None),
+            (None, Some(ride), _) => ride_world(document, ride, seatless)?,
+            (None, None, Some(race)) => world_of(document, race.cars[0].body.as_str())?,
+            (None, None, None) => return Ok(None),
         };
         let world = checked(w)?;
         let mut rapier = Rapier::default();
@@ -281,6 +293,11 @@ impl Physics {
                 "the vehicle form's world {id} doesn't build: {r:?}"
             ))
         })?;
+        let bodies = rapier.read().bodies;
+        let judges = (races.into_iter())
+            .filter(|race| race.world == *id)
+            .map(|race| Judge::of(race, &bodies))
+            .collect();
         Ok(Some(Physics {
             id: id.clone(),
             reads: world_reads(id, document),
@@ -290,11 +307,17 @@ impl Physics {
             next: 0,
             pending: BTreeMap::new(),
             fired: Vec::new(),
+            judges,
         }))
     }
 
     pub fn tracks(&self) -> Value {
         json!({ self.id.as_str(): self.fired })
+    }
+
+    pub fn raced(&self) -> Option<Value> {
+        let cars: Vec<Value> = self.judges.iter().flat_map(Judge::report).collect();
+        (!cars.is_empty()).then(|| json!(cars))
     }
 
     fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
@@ -351,6 +374,12 @@ impl Worlds for Physics {
                 .map_err(|r| refused(format!("world {} at step {}: {r:?}", self.id, self.next)))?;
             last = Some(self.next * self.h);
             self.next += 1;
+            if !self.judges.is_empty() {
+                let (raws, bodies) = (self.rapier.occurrences(), self.rapier.read().bodies);
+                for judge in &mut self.judges {
+                    judge.step(t, &raws, &bodies);
+                }
+            }
         }
         Ok(last.map(|t| self.reading(t)).unwrap_or_default())
     }

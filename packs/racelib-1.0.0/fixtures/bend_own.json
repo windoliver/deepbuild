@@ -1,0 +1,213 @@
+{
+  "name": "bend_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "18568831567f738bee2cb93e700ef3dd98ac3a4f429a5153dc566dca70eaaebc",
+      "writes": {
+        "drive": {
+          "type": "f64",
+          "count": 16
+        },
+        "steer": {
+          "type": "f64",
+          "count": 16
+        },
+        "brake": {
+          "type": "f64",
+          "count": 16
+        },
+        "lane": {
+          "type": "f64",
+          "count": 16
+        },
+        "along": {
+          "type": "f64",
+          "count": 16
+        },
+        "state": {
+          "type": "i32",
+          "count": 16
+        },
+        "answer": {
+          "type": "i32",
+          "count": 1
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "race.line@1.0.0",
+          "asset": "8131df0ff4e60a7f9787e84ebdb6e05e0c0683bb73ebd44512fe7c4673b0f2e6"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 4,
+  "expect": {
+    "arrays": {
+      "0": {
+        "drive": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "1": {
+        "drive": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "2": {
+        "drive": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "3": {
+        "drive": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          4000,
+          4000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "drive": "car",
+      "brake": "car"
+    }
+  },
+  "answer": "A car at 15 m/s two metres before a bend of radius 20 m, and one at 14.6 m/s in the middle of the other: at skill 0.8 and grip 1 the bend holds √(0.8 × 9.81 × 20) = 12.53 m/s, so both brake at their most."
+}

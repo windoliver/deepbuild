@@ -157,7 +157,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if call.get("shell").is_some_and(|s| !s.is_null()) {
         return super::game_shell::run(call, plant, out).map_err(refusal);
     }
-    let s = Stored::of(call)?;
+    let mut s = Stored::of(call)?;
+    if let Some(p) = plant {
+        super::race::planted(&mut s.piece, p);
+        s.own = s.piece.get("assets").cloned().unwrap_or(json!({}));
+    }
     let (piece, stored) = (&s.piece, |sha: &str| s.get(sha));
     let side = SideView::of(call, &s);
     let plants = Plants {
@@ -259,12 +263,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     let document = call.get("document").filter(|d| !d.is_null());
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
     let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
-    let mut physics = match (document, vehicle.or(ride)) {
-        (Some(d), Some(_)) => {
-            super::vehicle::Physics::of(d, &call["play"], plant == Some(Plant::RideGateSkipsSeat))
-                .map_err(refusal)?
+    let seatless = plant == Some(Plant::RideGateSkipsSeat);
+    let mut physics = match document {
+        Some(d) => {
+            super::vehicle::Physics::of(d, &call["play"], piece, seatless).map_err(refusal)?
         }
-        _ => None,
+        None => None,
     };
     let mut piece = piece.clone();
     if let (Some(p), Some(d)) = (&physics, document) {
@@ -304,6 +308,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
     if let Some(p) = &physics {
         reply["tracks"] = p.tracks();
+    }
+    if let Some(raced) = physics.as_ref().and_then(super::vehicle::Physics::raced) {
+        reply["race"] = raced;
     }
     let piece = &piece;
     if let Some(e) = error {

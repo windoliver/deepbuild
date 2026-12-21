@@ -64,7 +64,10 @@ export interface PlaytestInput {
   /** #1048: one long run of a bot as `bots` spells one, read every `every` steps against the brief's limits. */
   soak?: { bot: Bot; steps: number; every?: number; limits: { memory?: number; save?: number; step?: number } };
   live?: { answers?: Recorded[]; endpoint?: string };
+  race?: { field: RaceField };
 }
+export interface RaceField { laps?: number; spread: [number, number]; share: [number, number] }
+export interface RacedCar { body: string; off: { step: number; by: number; most: number } | null; ram: { step: number; car: string } | null; laps: number[] }
 
 /** What `deep.canvas.play` answers (Check input: extension reads). */
 export interface PlayAnswer {
@@ -91,6 +94,7 @@ export interface PlayAnswer {
   live?: StandInCall[] | null;
   copies?: { from: number; to: number; step: number; copies: number }[];
   legs?: { step: number; leg: number; drive?: string }[];
+  race?: RacedCar[];
 }
 export interface Recorded { template: string; prompt: string; sha256: string }
 export type Live = { refuse: true } | { answers: Recorded[]; endpoint?: string };

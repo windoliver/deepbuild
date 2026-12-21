@@ -1,0 +1,68 @@
+{
+  "name": "laps",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "d1cc77985baf63dda5975bc335836660e67afbe5fa85bc4112cc07e5e6603b5a",
+      "writes": {
+        "drive": {
+          "type": "f64",
+          "count": 16
+        },
+        "steer": {
+          "type": "f64",
+          "count": 16
+        },
+        "brake": {
+          "type": "f64",
+          "count": 16
+        },
+        "lane": {
+          "type": "f64",
+          "count": 16
+        },
+        "along": {
+          "type": "f64",
+          "count": 16
+        },
+        "state": {
+          "type": "i32",
+          "count": 16
+        },
+        "answer": {
+          "type": "i32",
+          "count": 1
+        },
+        "lap_brake": {
+          "type": "f64",
+          "count": 6
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 24,
+  "expect": {
+    "arrays": {
+      "23": {
+        "lap_brake": [
+          0,
+          0,
+          0,
+          4000,
+          4000,
+          4000
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "lap_brake": "lap"
+    }
+  },
+  "answer": "A rival in the middle of a bend at 11 m/s on each of six laps, 30, 45, 55, 65, 80 and 95 m ahead of the player: past a lead of 60 m its target falls by a quarter, from 12.53 m/s to 9.40 m/s, so on laps 3 to 5 it brakes at its most, and before that it does not brake."
+}

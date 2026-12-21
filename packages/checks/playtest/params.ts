@@ -23,7 +23,7 @@ export const PARAMS = {
     pilot: { line: { type: 'curve@1', required: true }, look_ahead: n(12, 'm'), turn_use: { type: 'number', default: 0.8, range: [0, 1] }, wander: n(0, 'm') },
   },
   goals: { gates: { gates: regions, laps: { type: 'integer', default: 1 }, unit: { type: 'integer', default: 'self' } } },
-  bands: { laps: { type: '{goal: {best: [s, s], share: [min, max]}}' } },
+  bands: { laps: { type: '{goal: {best: [s, s], share: [min, max]}}' }, 'race.field': { type: '{laps: integer = 1, spread: [s, s], share: [min, max]}' } },
   play: {
     space: {
       'units.pos': { type: 'name', required: true }, 'units.yaw': { type: 'name' }, 'units.pitch': { type: 'name' }, 'units.alive': { type: 'name' },
