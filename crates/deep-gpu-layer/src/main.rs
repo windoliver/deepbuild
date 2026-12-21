@@ -86,6 +86,8 @@ mod physics;
 mod plugin;
 mod print2d;
 mod probes;
+#[cfg(feature = "test-faults")]
+mod raise_errors;
 mod records;
 mod reference;
 mod refusal;
@@ -1256,33 +1258,6 @@ impl App {
             self.window = Some(Win::open(&mut self.cx, size).map_err(|e| refused("no_window", e))?);
         }
         Ok(self.window.as_ref().expect("opened above"))
-    }
-
-    /// `raise_errors` (#1413, test-faults): `count` identical validation errors on the app's
-    /// device, through its uncaptured-error callback, as fast as it can.
-    #[cfg(feature = "test-faults")]
-    fn raise_errors(&mut self, call: &Value) -> Value {
-        let count = call["count"].as_u64().unwrap_or(0);
-        self.worker.run(move |state| {
-            let device = match state.gpu.recover() {
-                Ok(d) => d,
-                Err(e) => return refused("no_device", e),
-            };
-            let before = deep_gpu::device::raised_total();
-            let start = std::time::Instant::now();
-            for _ in 0..count {
-                // A buffer both read- and write-mapped: invalid, the same error each time.
-                drop(device.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("raise_errors"),
-                    size: 4,
-                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
-                    mapped_at_creation: false,
-                }));
-            }
-            let ms = start.elapsed().as_secs_f64() * 1e3;
-            device.take_raised();
-            json!({"raised": deep_gpu::device::raised_total() - before, "ms": ms, "burst": deep_gpu::device::BURST})
-        })
     }
 
     fn health(&self) -> Value {

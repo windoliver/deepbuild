@@ -1,5 +1,9 @@
 use super::*;
 
+mod series_read;
+use series_read::reading_max;
+pub(crate) use series_read::series_read;
+
 /// The fields each item declares, before its program is checked.
 pub(super) struct Declared {
     program: String,
@@ -797,31 +801,6 @@ pub fn region_maps(
         out.push((id.clone(), layout, d.emits.clone()));
     }
     Ok(out)
-}
-
-/// A read of one series of a series source, `reading:<source>#<series>`: a scalar reading
-/// delivered as its source's are.
-pub(crate) fn series_read(r: &str, sources: &Sources) -> Option<Read> {
-    let (src, series) = r.split_once('#')?;
-    match sources.get(src)? {
-        Read::Reading {
-            each,
-            max,
-            shape: Shape::Series(_),
-        } if !series.is_empty() => Some(Read::Reading {
-            each: *each,
-            max: *max,
-            shape: Shape::Scalar,
-        }),
-        _ => None,
-    }
-}
-
-fn reading_max(r: &Read) -> u32 {
-    match r {
-        Read::Reading { max, .. } => *max,
-        _ => 0,
-    }
 }
 
 pub fn setting_read(name: &str) -> String {
