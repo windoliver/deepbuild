@@ -316,6 +316,16 @@ pub fn reply(
 /// made, which draw in its place, each cue list by what it expanded to, `fw` and `fh` in u;
 /// everything else as the writer sent it.
 pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
+    let kept: Vec<Expansion>;
+    let expansions = if expansions.iter().any(|e| e.kind == BLEND2) {
+        kept = (expansions.iter())
+            .filter(|e| e.kind != BLEND2)
+            .cloned()
+            .collect();
+        &kept[..]
+    } else {
+        expansions
+    };
     let mut out = deep_canvas::document::expands::drawn(doc, expansions);
     if KEEPS_PLANTED.load(Ordering::Relaxed) {
         keep_written_params(doc, &mut out);
@@ -373,6 +383,59 @@ fn keep_written_params(doc: &Value, out: &mut Value) {
             d["params"] = params.clone();
         }
     }
+}
+
+pub const BLEND2: &str = "motion.blend2@1";
+pub const ADDS_EVALUATOR: &str = "blend2_adds_evaluator";
+
+pub(crate) fn sized(
+    doc: &Value,
+    sealed: &Sealed,
+    packs: &Packs,
+    sizes: &deep_canvas::cost::Sizes,
+) -> CheckResult {
+    let mut checked = deep_canvas::document::check_sized(doc, sealed, packs, sizes);
+    let evaluator = packs.planted.module == Some(ADDS_EVALUATOR);
+    checked.expansions.extend(blends(doc, evaluator));
+    checked
+}
+
+fn blends(doc: &Value, evaluator: bool) -> Vec<Expansion> {
+    let all = doc.as_object().map(deep_canvas_motion::blend2::expansions);
+    let Some(Ok(all)) = all else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (e, placements, drivers) in all {
+        let recipe = &doc["placements"][&e.placement];
+        let mut key = deep_canvas::schedule::Hasher::v1("blend2.key");
+        key.text(&e.placement)
+            .bytes(&deep_canvas::schedule::canonical(recipe));
+        let mut report = Map::new();
+        report.insert("placements".into(), Value::Object(placements));
+        report.insert("drivers".into(), Value::Object(drivers));
+        if evaluator {
+            let reads =
+                json!({"by": recipe.pointer("/recipe/blend2/by"), "phase": recipe["phase"]});
+            report.insert("evaluators".into(), json!({ e.placement.clone(): reads }));
+        }
+        out.push(Expansion {
+            instance: e.placement,
+            kind: BLEND2.into(),
+            pack: String::new(),
+            key: key.finish().hex(),
+            items: Vec::new(),
+            derived: Map::new(),
+            broken_out: Vec::new(),
+            orphaned: Vec::new(),
+            channels: Map::new(),
+            sections: Map::new(),
+            placed: Vec::new(),
+            report,
+            passed: Vec::new(),
+        });
+    }
+    out
 }
 
 /// Each derived item the expansions wrote, with its expansion key and instance: what the 2D draw
@@ -602,7 +665,7 @@ pub fn notes(list: Option<&Value>) -> Option<Vec<Value>> {
 /// #1857's wrong programs of the expansion, by the names its acceptance suite gives them: a
 /// count that refuses nothing until everything is expanded, and a nested recipe step that copies
 /// the document's items for each nested instance.
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "expansion_counts_after",
     "expansion_copies_items",
     "bare_names_from_any_pack",
@@ -611,6 +674,7 @@ pub const PLANTED: [&str; 8] = [
     "budget_skips_derived_logic",
     KEEPS_FRAME_LITERALS,
     LENGTHS_AT_DEFAULT_FRAME,
+    ADDS_EVALUATOR,
 ];
 
 pub(crate) fn lent(
@@ -662,7 +726,8 @@ pub(crate) fn planted(scenario: &crate::hub::Scenario) -> PackPlanted {
             (deep_canvas_media::PLANTED
                 .into_iter()
                 .chain(building)
-                .chain(logic))
+                .chain(logic)
+                .chain([ADDS_EVALUATOR]))
             .find(|m| *m == p)
         }),
         // #222: the planted cue-list expander.

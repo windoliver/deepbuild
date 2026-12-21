@@ -673,8 +673,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4214/ac3-bounded-core.test.mjs', 'tests/acceptance/4214-redraft-ac3/'],
   ['tests/acceptance/1657/ac1-live-passes.test.ts', 'tests/acceptance/1657-redraft-ac12/'],
   ['tests/acceptance/1657/ac2-deep-show-pass-time.test.ts', 'tests/acceptance/1657-redraft-ac12/'],
-  ['tests/acceptance/1461/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
-  ['tests/acceptance/1461-redraft-1843a/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
+  ...['1461', '1461-redraft-1843a'].map((suite) => [`tests/acceptance/${suite}/moves.test.ts`, 'tests/acceptance/1461-redraft-1843b/']),
   ['tests/acceptance/1331/carry.test.ts', 'tests/acceptance/1331-redraft-1018a/'],
   ['tests/acceptance/1809/shown.test.ts', 'tests/acceptance/1809/redraft-ac4/'],
   ['tests/acceptance/4440/focused.test.ts', 'tests/acceptance/4440/redraft-ac4-focused/'],
@@ -682,8 +681,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
   ['tests/acceptance/5130/ac1-lwo-winding.test.ts', 'tests/acceptance/5130-redraft-a/'],
   ['tests/acceptance/1385/ac7-taste.test.ts', 'tests/acceptance/1385-redraft-ac7/'],
-  ['tests/acceptance/178-oracle/ac9-glass-furnace.test.ts', 'tests/acceptance/178-oracle-redraft-b/'],
-  ['tests/acceptance/178-oracle-redraft-a/ac9-glass-furnace.test.ts', 'tests/acceptance/178-oracle-redraft-b/'],
+  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']),
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -1497,6 +1495,8 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
 }
 alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
 timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
+redrafted['tests/acceptance/926/blend/ac5-diagonal.test.ts'] = 'tests/acceptance/926-redraft-ac5-a/';
+byHand.push('tests/acceptance/926/blend/ac5-diagonal.test.ts');
 redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
 for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
 byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));

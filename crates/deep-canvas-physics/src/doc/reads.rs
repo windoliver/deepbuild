@@ -40,10 +40,14 @@ pub enum Read {
     ContactForce,
     ContactFriction,
     Yaw,
+    SlipRatio,
+    SlipAngle,
+    EngineSpeed,
+    Gear,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 23] = [
+pub const READS: [(&str, Read, bool); 27] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -67,6 +71,10 @@ pub const READS: [(&str, Read, bool); 23] = [
     ("joint_velocity", Read::JointVelocity, true),
     ("pos", Read::Position, false),
     ("yaw", Read::Yaw, false),
+    ("slip_ratio", Read::SlipRatio, false),
+    ("slip_angle", Read::SlipAngle, false),
+    ("engine_speed", Read::EngineSpeed, false),
+    ("gear", Read::Gear, false),
 ];
 
 impl Read {
@@ -91,6 +99,14 @@ impl Read {
     /// #182: whether it reads a character body's own state.
     pub fn of_character(self) -> bool {
         matches!(self, Read::Grounded | Read::Sliding | Read::Crouched)
+    }
+
+    pub fn of_tyre(self) -> bool {
+        matches!(self, Read::SlipRatio | Read::SlipAngle)
+    }
+
+    pub fn of_engine(self) -> bool {
+        matches!(self, Read::EngineSpeed | Read::Gear)
     }
 
     pub fn of_change(self) -> bool {
@@ -272,8 +288,11 @@ fn subject(
             .is_some_and(|b| b.kind == BodyKind::Character)
     } else if read.of_change() {
         bodies.get(id).is_some_and(|b| b.kind != BodyKind::Static)
+    } else if read.of_engine() {
+        let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
+        vehicle.is_some_and(|v| v.engine.is_some())
     } else {
-        bodies.contains_key(id)
+        !read.of_tyre() && bodies.contains_key(id)
     }
 }
 
@@ -303,6 +322,10 @@ fn subject_name(read: Read) -> &'static str {
         "joint"
     } else if read.of_character() {
         "character body"
+    } else if read.of_engine() {
+        "vehicle body with an engine"
+    } else if read.of_tyre() {
+        "vehicle body's wheel"
     } else {
         "body"
     }
@@ -575,8 +598,9 @@ impl Reader {
             let r = &self.obj(r, &np, &["from", "read", "with"]);
             let word = r.get("read").and_then(Value::as_str).unwrap_or_default();
             let from = r.get("from").and_then(Value::as_str).unwrap_or_default();
-            let read =
-                Read::named(word).filter(|x| !matches!(x, Read::Pose | Read::ParticlePositions));
+            let read = Read::named(word).filter(|x| {
+                !(matches!(x, Read::Pose | Read::ParticlePositions) || x.of_tyre() || x.of_engine())
+            });
             match read {
                 Some(read)
                     if read.pushes()
@@ -729,7 +753,6 @@ impl Reader {
                 ..rest
             });
         }
-        // #251: a vehicle body's wheel, `<body>#<wheel>`, reads its pose and its contact count.
         let wheel = |id: &str| {
             let (body, name) = id.split_once('#')?;
             bodies.get(body)?.vehicle.as_ref()?.wheels.get(name)
@@ -739,7 +762,8 @@ impl Reader {
         }
         let found = from.as_str().filter(|id| {
             subject(read, id, bodies, joints)
-                || (wheel(id).is_some() && matches!(read, Read::Pose | Read::ContactCount))
+                || (wheel(id).is_some()
+                    && (read.of_tyre() || matches!(read, Read::Pose | Read::ContactCount)))
         });
         let Some(id) = found else {
             let what = match read.of_change() {
@@ -756,7 +780,7 @@ impl Reader {
             self.refuse("out_of_range", join(p, "from"), from, what);
             return None;
         }
-        if read == Read::Pose || id.contains('#') {
+        if read == Read::Pose || id.contains('#') || read.of_engine() {
             self.unsampled(o, p, "a pose or a wheel's reading is neither");
         }
         let mut crossings = Vec::new();

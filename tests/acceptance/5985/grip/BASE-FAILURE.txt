@@ -1,0 +1,20 @@
+INCONCLUSIVE: the #5985 "grip" suite has not run at the base commit ee0024e7c9. No test here has been seen to fail or
+to pass, there or anywhere.
+
+On December 20, 2026 the one base run was asked for as
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5985/grip \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+It waited 59 minutes for a test grant, got none, and was stopped by its PID. vitest never started, so there is no
+output. It was not run bare.
+
+Unrun, all 12: ac1-lockup (3), ac2-slide-and-circle (4), ac3-handbrake-turn (3), ac4-ice-floor (2).
+
+What was done at the base: `cargo build --locked -p deep-physics-rapier --bin deep-physics` under scripts/lease
+finished in 2 min 18 s, and `tsc -p tests/acceptance/5985/grip/tsconfig.json` is clean.
+
+What the run is expected to show, read from the source and not observed: each world refused at its check for the
+fields the base lacks (`tyre`, `contact_material` and `handbrake` on a wheel, the input `handbrake`, the read
+`slip_angle`), failing at "is baked, not refused"; each twin failing at "deep-physics --planted <name> runs", its name
+unknown.

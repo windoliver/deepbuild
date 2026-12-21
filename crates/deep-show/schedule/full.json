@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "59e1e8db80a2127e772ad0845aeadffa7c418a5f359b980588a8c0aa9634ceb9",
+  "set_digest": "3c79c539cd96fc1c36098a984c5c798c0cd3e88b04722e62b2183af912e314d3",
   "runtime_digest": "55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc",
   "interfaces": {
     "building@1": {
@@ -96,7 +96,7 @@
       }
     },
     "effects@1": {
-      "digest": "c2e7de12ea5a966f6f25f3df4c5d162b580772c642432d883a38574601cb7214",
+      "digest": "65f4d440f3a4a58d15b6ba029dd6b8425e142aae86342a722353d9d401d28397",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -126,7 +126,7 @@
       }
     },
     "export@1": {
-      "digest": "ef6ca657f67e94e12a469246caa873e16ae5f67a0980efb650a0ecb04496ff32",
+      "digest": "287b76d8edb4326ce6362c24cc44af25bb4dc30dba1d0b2ee9bcaddeb09caea0",
       "reference": "export",
       "kit": [
         "fixtures",
@@ -156,7 +156,7 @@
       }
     },
     "geo@1": {
-      "digest": "f4ac06278ab39dff3d0e1b7e9c607f8fb269564dda7efa500032c100ce47fb3e",
+      "digest": "62b1fe5d9f0ca58543db1eca8d287648f58dbab861cb520e79029c025e3a1456",
       "reference": "geo",
       "kit": [
         "fixtures",
@@ -406,7 +406,7 @@
       }
     },
     "motion@1": {
-      "digest": "d51df447285c319c59a86fb717e0f72a8c4f5f60843a29478188539bea4d39f5",
+      "digest": "cc62e0f2adedede4045606965e26d09db58ecb64b2ca26263bb14abf03f5cc50",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -466,7 +466,7 @@
       }
     },
     "physics@1": {
-      "digest": "c6d97eb30b7057f3364f177d5d6ba6060701a79d695e70cde49173acba100bac",
+      "digest": "3adfd46cb6b498ede273493dc5f2a10ce8896d1e16c5d3015ab74a145f4f41f9",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",
@@ -694,7 +694,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "e258a657a5ce597f9dc5e4ea44313708a8c4d2750a9e6b6edc2d97bdbde8bcfe",
+      "digest": "3097d892649536656c20a75cfcd114550ba89b89f34acd1cc7c3ca6adb146b04",
       "reference": "scene3d",
       "kit": [
         "fixtures",

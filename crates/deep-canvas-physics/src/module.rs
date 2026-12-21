@@ -163,6 +163,7 @@ fn body_kinds() -> Vec<Value> {
                 None => unit.to_string(),
                 Some(Taken::Num(x)) => format!("{unit} = {x}"),
                 Some(Taken::Flag(x)) => format!("{unit} = {x}"),
+                Some(Taken::Word(x)) => format!("{unit} = {x}"),
             };
             (format!("vehicle.{k}"), json!(line))
         })

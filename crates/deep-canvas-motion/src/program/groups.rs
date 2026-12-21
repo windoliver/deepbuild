@@ -85,6 +85,9 @@ impl Program {
                 curve.sample_into(at, &mut v);
                 v[0]
             }
+            doc::Influence::Array(_) | doc::Influence::Driven(_) => {
+                b.influence.read_at(&self.motion.arrays, at)
+            }
             doc::Influence::Control(control) => {
                 let last = self
                     .options
