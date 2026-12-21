@@ -20,6 +20,14 @@ impl Engine {
             .and_then(Value::as_str)
     }
 
+    pub fn reads_levels(&self) -> bool {
+        self.word("lods") == Some("as_objects")
+    }
+
+    pub fn levels_left_out(&self, item: &str) -> Value {
+        json!({"item": item, "what": format!("its levels after LOD0 left out of the {} file: no source says its importer reads levels as objects", self.name)})
+    }
+
     fn flag(&self, path: &str) -> bool {
         path.split('.')
             .try_fold(&self.row, |v, k| v.get(k))
@@ -215,11 +223,14 @@ pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
             }
         }
     }
-    let lods = match engine.word("lods") {
-        Some("lod0_only") => Map::new(),
-        _ => lod_objects(&mut gltf, asks.lods),
-    };
     let mut warnings = Vec::new();
+    let lods = match engine.reads_levels() {
+        true => lod_objects(&mut gltf, asks.lods),
+        false => {
+            warnings.extend(asks.lods.keys().map(|item| engine.levels_left_out(item)));
+            Map::new()
+        }
+    };
     let refused = engine.refuses();
     let mut flattened = Vec::new();
     if refused.iter().any(|e| e == INSTANCING) {

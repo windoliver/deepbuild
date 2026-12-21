@@ -627,6 +627,7 @@ pub(super) struct Images {
 pub(super) struct Dressed {
     pub gltf: Gltf,
     pub lods: Map<String, Value>,
+    pub warnings: Vec<Value>,
     images: Images,
 }
 
@@ -719,6 +720,7 @@ impl Chain {
             return Ok(Dressed {
                 gltf: g,
                 lods,
+                warnings: Vec::new(),
                 images,
             });
         }
@@ -754,12 +756,16 @@ impl Chain {
             .lod0
             .as_deref()
             .ok_or("the chain names no mesh to dress: a simplify or bake job reads one")?;
-        let levels = match (
-            simplify.and_then(|j| self.output(j, "lods")),
-            engine.word("lods"),
-        ) {
-            (_, Some("lod0_only")) | (None, _) => 0,
-            (Some(_), _) => ask.levels.len(),
+        let asked = ask.levels.len().saturating_sub(1);
+        let (levels, warnings) = match engine.reads_levels() || asked == 0 {
+            true => (asked, Vec::new()),
+            false => (
+                0,
+                self.items
+                    .iter()
+                    .map(|item| engine.levels_left_out(item))
+                    .collect(),
+            ),
         };
         let count = |g: &Gltf| {
             g.json
@@ -793,12 +799,11 @@ impl Chain {
             }
             if let Some((k, (t, cap))) = counts
                 .iter()
-                .skip(1)
                 .zip(&ask.levels)
                 .enumerate()
                 .find(|(_, (t, cap))| **t as u64 > **cap)
             {
-                return Err(format!("level {} of the chain holds {t} triangles, past gltf.lods.levels[{k}].triangles {cap}", k + 1));
+                return Err(format!("LOD{k} of the chain holds {t} triangles, past gltf.lods.levels[{k}].triangles {cap}"));
             }
             if levels > 0 {
                 profile::levels_beside(&mut g, n, &name, &meshes);
@@ -808,6 +813,7 @@ impl Chain {
         Ok(Dressed {
             gltf: g,
             lods,
+            warnings,
             images,
         })
     }

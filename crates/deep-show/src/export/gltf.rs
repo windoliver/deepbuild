@@ -805,6 +805,9 @@ impl Hub<'_> {
                 };
                 profile::apply(base, e, &asks)
             });
+            if let (Some(d), Some(a)) = (&dressed, applied.as_mut()) {
+                a.warnings.extend(d.warnings.iter().cloned());
+            }
             let placed = engine
                 .as_ref()
                 .zip(applied.as_mut())
