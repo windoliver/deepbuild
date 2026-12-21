@@ -32,7 +32,7 @@ use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
 
-pub(crate) const PLANTS: [&str; 23] = [
+pub(crate) const PLANTS: [&str; 25] = [
     "drops_unlisted_item",
     "meshopt_one_step_off",
     "teeth_without_targets",
