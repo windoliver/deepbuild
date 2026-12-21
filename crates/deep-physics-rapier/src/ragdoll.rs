@@ -10,6 +10,7 @@ use deep_canvas_scene3d::gltf::skinned::{rotation_of, Local, Skeleton, M34};
 use deep_canvas_scene3d::scene::{matmul, placed_at, program_any};
 use deep_canvas_scene3d::skinning;
 use rapier3d::math::{Pose, Rotation, Vector};
+use rapier3d::prelude::{JointAxis, RigidBodyHandle};
 use serde_json::{json, Map, Value};
 
 use crate::Rapier;
@@ -42,6 +43,7 @@ const STANDARD_GRAVITY: f64 = 9.81;
 const DAMPING_RATE: f64 = 6.0;
 const END_GRIP: f64 = 0.4;
 const LIMIT_PASSES: usize = 47;
+const NEAR_LIMIT: f64 = 3.0 * std::f64::consts::PI / 180.0;
 const STARTED: [&str; 1] = ["started"];
 
 type V3 = [f64; 3];
@@ -773,6 +775,12 @@ impl Ragdolls {
                 b.start_at(&rig.body(bone), (pos, rot), (linear, angular));
             }
         }
+        for rig in &self.rigs {
+            let bodies: Vec<String> = rig.bones.iter().map(|bone| rig.body(bone)).collect();
+            if bodies.first().is_some_and(|id| b.enabled(id)) {
+                b.brace(&bodies);
+            }
+        }
     }
 
     pub fn marks(&self, b: &Rapier) -> Vec<Canonical> {
@@ -931,6 +939,41 @@ impl Rapier {
             .is_some_and(|h| self.world.bodies[h].is_enabled())
     }
 
+    fn near_limit(&self, id: &str) -> bool {
+        let Some(j) = (self.joints.iter())
+            .find(|(joint, ..)| joint == id)
+            .and_then(|(_, h, _)| self.world.impulse_joints.get(*h))
+        else {
+            return false;
+        };
+        let turned = |h: RigidBodyHandle, frame: Pose| {
+            self.world.bodies[h].position().rotation * frame.rotation
+        };
+        let a = turned(j.body1(), j.data.local_frame1);
+        let q = a.inverse() * turned(j.body2(), j.data.local_frame2);
+        let [x, y, z, w] = [q.x, q.y, q.z, q.w].map(f64::from);
+        let swing = 2.0 * ops::atan2(length([y, z, 0.0]), length([x, w, 0.0]));
+        let twist = 2.0 * ops::atan2(x * w.signum(), w.abs());
+        let near = |axis, turn: f64| {
+            (j.data.limits(axis)).is_some_and(|l| {
+                turn > f64::from(l.max) - NEAR_LIMIT || turn < f64::from(l.min) + NEAR_LIMIT
+            })
+        };
+        near(JointAxis::AngY, swing.max(NEAR_LIMIT)) || near(JointAxis::AngX, twist)
+    }
+
+    fn brace(&mut self, bodies: &[String]) {
+        let passes = match bodies.iter().any(|id| self.near_limit(id)) {
+            true => LIMIT_PASSES,
+            false => 0,
+        };
+        for h in bodies.iter().filter_map(|id| self.handle_of(id)) {
+            if self.world.bodies[h].additional_pgs_iterations() != passes {
+                self.world.bodies[h].set_additional_pgs_iterations(passes);
+            }
+        }
+    }
+
     fn start_at(&mut self, id: &str, (pos, rot): (V3, Q), (linear, angular): (V3, V3)) {
         let Some(h) = self.handle_of(id) else {
             return;
@@ -940,7 +983,6 @@ impl Rapier {
         let p = Pose::from_parts(v(pos), Rotation::from_xyzw(x, y, z, w).normalize());
         let rb = &mut self.world.bodies[h];
         rb.set_enabled(true);
-        rb.set_additional_pgs_iterations(LIMIT_PASSES);
         rb.set_position(p, true);
         if rb.is_kinematic() {
             rb.set_next_kinematic_position(p);
