@@ -23,7 +23,7 @@ taken as any finite f32. So, for any program that keeps that check:
 | Graph | Step | Why it was refused | Now |
 |---|---|---|---|
 | lid | `unit_n`, `normalize@1` of the turned normal | `zero_normalize`: every lane's interval holds 0. No range, `max`, `clamp` or `select` on the lanes proves a turned vector is not zero without bending it | the step is gone. `vertex_normal` takes the turned normal, 0.91 to 1.10 long, and the core normalizes it, as the design says it does |
-| lid | `turned_n4`, `ball_n` and `n` | `overflow`: the bind normal, `_lid` and the bone's matrix declared no range | `range` is [-1, 1] on the bind normal, [0, 1] on `_lid` and [-2, 2] on the matrix |
+| lid | `turned_n4`, `ball_n` and `n` | `overflow`, and `divide_by_zero` on `ball_n`: the bind normal, `_lid` and the bone's matrix declared no range | `range` is [-1, 1] on the bind normal, [0, 1] on `_lid` and [-2, 2] on the matrix |
 | disc | `away`, the distance to the disc's centre | `overflow`: the bind position declared no range | `range` is [-1, 1] m on it |
 
 The lid's bind position still declares none: only `vertex_offset` reads it, and the check lets those steps be, since the core

@@ -69,7 +69,7 @@ and the normal written to emission. From its log, 21:08 PST the same day:
   PROBE disc_corrected: accepted []
 
 So the base refuses the first commit's graphs and accepts the corrected ones. The probe itself reads failed, on one word it had
-wrong: it expected ball_n to be refused as overflow, as the README's table still says, and the base calls it divide_by_zero.
+wrong: it expected ball_n to be refused as overflow, as the README's table said until this run, and the base calls it divide_by_zero.
 
 Never run: the twin disc_posed_position, which the base doesn't have, and the owner's call.
 
