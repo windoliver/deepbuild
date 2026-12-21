@@ -15,6 +15,11 @@
       "types": "./src/duration.ts",
       "development": "./src/duration.ts",
       "default": "./dist/duration.js"
+    },
+    "./windows": {
+      "types": "./src/windows.ts",
+      "development": "./src/windows.ts",
+      "default": "./dist/windows.js"
     }
   },
   "scripts": { "build": "tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist" },

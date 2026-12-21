@@ -152,6 +152,14 @@ fn character_reads(
     out: &mut Vec<Value>,
 ) {
     for (name, body, read) in reads {
+        if matches!(*read, "engine_speed" | "gear") {
+            let states = reply["vehicles"][body].as_array().into_iter().flatten();
+            for (k, s) in states.enumerate() {
+                let value = s[*read].as_f64().unwrap_or(0.0);
+                out.push(json!({"t": (from + k as i64) * step, "seq": 0, "control": name, "value": value, "writer": "physics", "player": 0}));
+            }
+            continue;
+        }
         if matches!(*read, "speed" | "yaw") {
             for (k, s) in reply["bodies"][body]
                 .as_array()
@@ -225,19 +233,27 @@ pub(crate) fn poses_at(
         let doc = &deep_physics_rapier::bound::expand(Some(form), doc).map_err(whats)?;
         let w = check(doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE).map_err(whats)?;
         let step = step_flicks(&w);
-        let call =
-            json!({"call": "bake", "scene": form, "world": id, "steps": t.max(0) / step + 1});
+        let steps = t.max(0) / step + 1;
+        let mut call = json!({"call": "bake", "scene": form, "world": id, "steps": steps});
+        let slowed = deep_play::slowed::Slowed::of(form, id, &w, step, steps, Default::default());
+        if let Some(s) = &slowed {
+            s.clocked(&mut call, &[]);
+        }
         let reply = run.answer(&call).unwrap_or(Value::Null);
         if reply["ok"] != json!(true) {
             return Err(refuse(reply));
         }
+        let reply = slowed
+            .as_ref()
+            .map_or(reply.clone(), |s| s.document_reply(&reply));
         let poses = w
             .bodies
             .keys()
             .filter_map(|b| {
                 let states = reply["bodies"][b].as_array()?;
                 let cuts = deep_canvas_physics::cut::of(&reply["outputs"], b);
-                Some((b.clone(), pose_at(states, t.max(0), step, false, &cuts)?))
+                let t = slowed.as_ref().map_or(t.max(0), |s| s.time(b, t.max(0)));
+                Some((b.clone(), pose_at(states, t, step, false, &cuts)?))
             })
             .collect();
         out.push((id.clone(), w, poses));
@@ -522,12 +538,18 @@ impl Hub<'_> {
             let step = step_flicks(&w);
             let steps = crate::stepped::steps_of(form, doc, span, step);
             let bodies: Vec<&str> = reads.iter().map(|r| r.1).collect();
-            let call = json!({"call": "bake", "scene": form, "world": id, "steps": steps, "read": bodies,
-                              "track": derive::track_of(&kept), "checkpoints": true});
+            let slowed =
+                deep_play::slowed::Slowed::of(form, id, &w, step, steps, self.physics_planted());
+            let mut call = json!({"call": "bake", "scene": form, "world": id, "steps": steps, "read": bodies,
+                              "track": derive::track_of(&kept), "checkpoints": slowed.is_none()});
+            if let Some(s) = &slowed {
+                s.clocked(&mut call, &kept);
+            }
             let reply = run.answer(&call).unwrap_or(Value::Null);
             if reply["ok"] != json!(true) {
                 return Err(Box::new(refused(id, reply)));
             }
+            let reply = slowed.map_or(reply.clone(), |s| s.by_document(&reply));
             character_reads(&reply, &reads, step, 0, &mut out);
             baked.push(saves::Baked {
                 id: id.to_string(),
@@ -571,12 +593,16 @@ impl Hub<'_> {
             return json!({"ok": false, "code": "no_revision"});
         };
         let mut doc = self.sourced(doc).into_owned();
-        if !b.track.is_empty() && deep_play::fires::any(&doc) {
+        let bakes = deep_play::fires::any(&doc) || deep_play::slowed::any(&doc);
+        if !b.track.is_empty() && bakes {
             let mut fired = doc.clone();
             if let Err(i) = self.bake_until_rows_settle(&mut fired, &b.track) {
                 return json!({"ok": false, "issues": [i.to_json()]});
             }
-            doc["logic_fires"] = fired["logic_fires"].take();
+            deep_play::slowed::copy_rates(&fired, &mut doc);
+            if deep_play::fires::any(&doc) {
+                doc["logic_fires"] = fired["logic_fires"].take();
+            }
         }
         let Some(world) = doc.pointer(&format!("/worlds/{}", b.world)) else {
             return json!({"ok": false, "code": "ref_unresolved", "path": format!("worlds/{}", b.world)});
@@ -620,6 +646,11 @@ impl Hub<'_> {
         let steps = crate::stepped::steps_of(&doc, world, span, step_flicks(&w));
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
                           "track": derive::track_of(&kept), "read": []});
+        let slowed =
+            deep_play::slowed::Slowed::of(&doc, &b.world, &w, step_flicks(&w), steps, planted);
+        if let Some(s) = &slowed {
+            s.clocked(&mut call, &kept);
+        }
         match series {
             Series::None => {
                 call.as_object_mut().map(|c| c.remove("read"));
@@ -641,7 +672,10 @@ impl Hub<'_> {
         if reply["ok"] != json!(true) {
             return reply;
         }
-        let mut kept = kept;
+        let mut kept = match &slowed {
+            Some(s) => s.entries(&kept),
+            None => kept,
+        };
         for moved in reply["moved"].as_array().into_iter().flatten() {
             let dragged = |k: &&mut Value| {
                 k["kind"] == "move" && k["step"] == moved["step"] && k["target"] == moved["target"]
@@ -651,6 +685,22 @@ impl Hub<'_> {
             }
         }
         let mut out = json!({"ok": true, "key": reply["key"], "steps": steps, "step_hashes": reply["step_hashes"], "inputs": kept});
+        if let Some(s) = &slowed {
+            out["steps"] = json!(s.runs.len());
+            out["document"] = reply["document"].clone();
+        }
+        if deep_play::slowed::any(&doc) {
+            let whole = || (0..=steps).map(|k| k * step_flicks(&w)).collect();
+            let times: Vec<i64> = slowed.as_ref().map_or_else(whole, |s| s.step_times());
+            if matches!(series, Series::All) {
+                out["checkpoints"] = self.checkpoints(&b.doc, &times, w.checkpoint_every);
+            }
+            out["step_times"] = json!(times);
+        }
+        let mut reply = reply;
+        if let Some(rows) = slowed.as_ref().zip(reply["occurrences"].as_array()) {
+            reply["occurrences"] = Value::Array(rows.0.stamped(rows.1));
+        }
         if planted.is("replay_press_skips_world") {
             let step = step_flicks(&w);
             let replayed =
@@ -775,7 +825,21 @@ impl Hub<'_> {
         let track = form.get("track").and_then(Value::as_array);
         let track = track.cloned().unwrap_or_default();
         let mut out = Vec::new();
+        let slows = deep_play::slowed::any(form);
+        let baked = slows.then(|| self.baked_once(form)).flatten();
+        for (key, hash) in baked.iter().flat_map(|f| deep_play::slowed::carried(f, t)) {
+            let (module, kind) = ("physics".into(), "bake".into());
+            out.push(CarriedState {
+                module,
+                kind,
+                key,
+                hash,
+            });
+        }
         for (id, world) in form["worlds"].as_object().into_iter().flatten() {
+            if out.iter().any(|c| c.key == *id) {
+                continue;
+            }
             let w = deep_physics_rapier::bound::expand(Some(form), world)
                 .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));
             let Some(kept) = w.ok().and_then(|w| {

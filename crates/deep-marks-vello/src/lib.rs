@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use deep_canvas::color::srgb_decode;
 use deep_canvas_marks::atlas::Part;
-use deep_canvas_marks::grid_image::Drawn;
+use deep_canvas_marks::grid_image::{Drawn, Planted as GridPlanted, Sample};
 use deep_canvas_marks::paint::{self, Adjust, Extend, Geometry, Ramp};
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{Blend, Fill, ImageSampling, Line, Mark, Rgb, Scope};
@@ -77,7 +77,11 @@ pub trait Canvas {
 /// rebuilt by the canvas where it rebuilds grids, else by the CPU.
 pub fn grid(ctx: &mut impl Canvas, item: &str, grid: &Drawn, bounds: [f64; 4], zoom: f64) {
     let px = |u: f64| (u * zoom).round().clamp(1.0, f64::from(u16::MAX)) as u16;
-    let size = [px(bounds[2]), px(bounds[3])];
+    let cells = |n: usize| n.clamp(1, usize::from(u16::MAX)) as u16;
+    let size = match grid.sample {
+        Sample::Cells => [cells(grid.cols), cells(grid.rows)],
+        _ => [px(bounds[2]), px(bounds[3])],
+    };
     let image = match ctx.grid_source(item, grid, size) {
         Some(source) => source,
         None => {
@@ -89,7 +93,10 @@ pub fn grid(ctx: &mut impl Canvas, item: &str, grid: &Drawn, bounds: [f64; 4], z
             ImageSource::Pixmap(Arc::new(Pixmap::from_parts(pixels, size[0], size[1], meta)))
         }
     };
-    let sampler = sampler(ImageSampling::Nearest);
+    let sampler = sampler(match (grid.sample, grid.planted) {
+        (Sample::Cells, GridPlanted::Bilinear) => ImageSampling::Linear,
+        _ => ImageSampling::Nearest,
+    });
     ctx.set_paint(Image { image, sampler }.into());
     let k = [
         bounds[2] / f64::from(size[0]),

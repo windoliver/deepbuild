@@ -1,0 +1,16 @@
+The redraft-b suite at the base, 5d95d0cd90 (a98f272d5d plus tests/acceptance/178/), on the reference Mac (Mac17,10, macOS 27.2), Dec 20.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-oracle-redraft-b/tsconfig.json
+(no output, exit 0)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 RUSTC_WRAPPER= CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/178-oracle-redraft-b \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+The suite did not run: the throttle gave no test grant within its 60-minute wait. That is INCONCLUSIVE, not a pass.
+The base's crates/ name no path_traced final, specular_without_ms_compensation or thin_film_outside_refraction, so
+each of the four tests is expected to fail at the base on its first final, after the private runner reads the upstream
+scene. The scene reads and their translation into our documents were checked by hand outside vitest: both pinned
+scenes read with the runner (exit 0, upstream renderer 5.3.0), 128 × 128, nine spheres each.
