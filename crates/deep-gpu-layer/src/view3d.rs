@@ -32,7 +32,7 @@ use deep_scene3d_render::surface;
 
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
-use pixels::{crop_share, depth_hits, dirt_target, leaders_over, mean, pick, Part};
+use pixels::{clicked, crop_share, dirt_target, leaders_over, mean, Part};
 
 pub(crate) fn play(
     app: &mut App,
@@ -1087,23 +1087,11 @@ pub(crate) fn play(
                 session3::keep_first(app, keeps[0], keeps[1]);
             }
             if let Some(f) = finals.as_mut() {
-                let mut shutter = Vec::new();
-                if let Some(b) = args.look.blur.as_ref().filter(|_| !in_hold && !noop) {
-                    let open = b.shutter_s(fps) * FLICKS_PER_SECOND as f64;
-                    for k in 0..crate::finals::SHUTTER {
-                        let at = (k as f64 + 0.5) / crate::finals::SHUTTER as f64 - 0.5;
-                        let sc = at_time((t, t + (at * open).round() as i64), &mut labels)?;
-                        shutter.push(deep_scene3d_render::path::models(&sc));
-                    }
-                }
-                f.before(
-                    app,
-                    &opened,
-                    sub_scene(0, first_sub == 0),
-                    &args,
-                    n,
-                    shutter,
-                )?;
+                let blur = args.look.blur.as_ref().filter(|_| !in_hold && !noop);
+                let open = blur.map(|b| b.shutter_s(fps) * FLICKS_PER_SECOND as f64);
+                let shutter = crate::finals::shutter(open, |d| at_time((t, t + d), &mut labels))?;
+                let own = sub_scene(0, first_sub == 0);
+                f.before(app, &opened, own, &args, n, shutter)?;
             }
             session3::trail(app, args.trail && capture);
             let mut drawn = match (hist.as_mut(), &planned) {
@@ -1684,32 +1672,7 @@ pub(crate) fn play(
             };
             view3d_reply::timed(&mut row, &drawn, &fx, fx_size, cpu_ms, op_declared);
             if !clicks.is_empty() {
-                let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
-                let answered: Vec<_> = clicks
-                    .iter()
-                    .map(|at| {
-                        let p = ids.and_then(|ids| {
-                            pick(
-                                &evaluated,
-                                ids,
-                                drawn.depth.as_ref(),
-                                &drawn.picks,
-                                size,
-                                *at,
-                                margin,
-                            )
-                        });
-                        let mut hit = p.as_deref().map_or_else(Vec::new, |p| {
-                            deep_canvas_scene3d::hit::hits(&evaluated, *at, &[p])
-                        });
-                        if app.planted == Some(Planted::HitFromDepth) {
-                            let depth = drawn.view_depth.as_deref();
-                            depth_hits(&mut hit, &evaluated.camera, depth, size, *at);
-                        }
-                        (*at, p, hit)
-                    })
-                    .collect();
-                row.clicks(&answered);
+                row.clicks(&clicked(app, &evaluated, &drawn, &clicks, size, margin));
             }
             frames.push(row.reported(app, out, &args.targets, &drawn.counts)?);
         }

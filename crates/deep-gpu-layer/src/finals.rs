@@ -13,7 +13,23 @@ use crate::session3::{self, Drawn, Opened};
 use crate::view3d_args::Args;
 use crate::{App, Planted};
 
-pub(crate) const SHUTTER: usize = 8;
+const SHUTTER: usize = 8;
+
+pub(crate) fn shutter(
+    open: Option<f64>,
+    mut scene_at: impl FnMut(i64) -> Result<Scene, Refusal>,
+) -> Result<path::Shutter, Refusal> {
+    let Some(open) = open else {
+        return Ok(Vec::new());
+    };
+    (0..SHUTTER)
+        .map(|k| {
+            let at = (k as f64 + 0.5) / SHUTTER as f64 - 0.5;
+            Ok(path::models(&scene_at((at * open).round() as i64)?))
+        })
+        .collect()
+}
+
 pub const PLANTED: [&str; 7] = [
     "seed_from_render_order",
     "nan_in_frame_12",

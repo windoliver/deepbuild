@@ -5483,38 +5483,6 @@ impl Renderer {
         self.fill.read(device, &self.cluster_buffer)
     }
 
-    /// The opaque sets holding a part whose subsurface spreads, for the share pass (#481).
-    fn share_draws(&self) -> Vec<sss::ShareDraw> {
-        let mut draws = Vec::new();
-        for id in &self.order {
-            for ((shape, maps, op, _), set) in &self.batches[id].solids {
-                let (true, None, Some(buffer), Some(mesh)) = (
-                    set.subsurface,
-                    &set.cull,
-                    &set.buffer,
-                    self.meshes.peek(shape),
-                ) else {
-                    continue;
-                };
-                // A part with a material operator takes its share through it (#486).
-                let (group, own) = match self.see_through_op(*op, *maps) {
-                    Some((m, g)) if m.share.is_some() => (g.clone(), m.share.clone()),
-                    _ => (self.maps.by_index(*maps & MAPS_INDEX).clone(), None),
-                };
-                draws.push((
-                    mesh.vertices.clone(),
-                    mesh.indices.clone(),
-                    mesh.count,
-                    buffer.clone(),
-                    set.len(),
-                    group,
-                    own,
-                ));
-            }
-        }
-        draws
-    }
-
     /// The per-pixel items' draws in see-through order, for the sorted fallback (#424).
     #[allow(clippy::type_complexity)]
     fn per_pixel_draws(&self) -> Vec<ClearDraw> {
