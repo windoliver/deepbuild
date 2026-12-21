@@ -29,6 +29,7 @@ pub struct Character {
     pub carry: bool,
     pub on_leave: OnLeave,
     pub board: Board,
+    pub document_rate: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +84,7 @@ impl Character {
 }
 
 /// The fields of `character` and their defaults, as `deep_kinds` lists them.
-pub const FIELDS: [(&str, &str); 13] = [
+pub const FIELDS: [(&str, &str); 14] = [
     ("slope_limit", "deg = 45"),
     ("step.height", "m = 0.3"),
     ("step.width", "m = the capsule's radius"),
@@ -103,6 +104,7 @@ pub const FIELDS: [(&str, &str); 13] = [
     ("board.exits", "[anchor name] ≤ 4 = [exit_left, exit_right]"),
     ("board.reach", "m = 1.5"),
     ("board.leave_below", "m/s = 0.5"),
+    ("rate", "world | document = world"),
 ];
 
 impl Reader {
@@ -173,6 +175,7 @@ impl Reader {
                 "crouch",
                 "platform",
                 "board",
+                "rate",
             ],
         );
         let sp = join(&cp, "step");
@@ -202,6 +205,8 @@ impl Reader {
             _ => OnLeave::AddVelocity,
         };
         let board = self.board(c, &cp);
+        let document_rate =
+            self.word(c, "rate", &cp, "world", &["world", "document"]) == "document";
         let (radius, half_height) = capsule?;
         let crp = join(&cp, "crouch");
         let crouch = c.get("crouch").map(|x| {
@@ -237,6 +242,7 @@ impl Reader {
             carry,
             on_leave,
             board,
+            document_rate,
         })
     }
 

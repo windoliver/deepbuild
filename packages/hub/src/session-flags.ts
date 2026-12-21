@@ -277,7 +277,7 @@ export class SessionFlags {
    * and each minute: a push from anywhere clears its flag, and a hub started on a record no stop of it reached reads them.
    */
   async unpushedAgain(): Promise<void> {
-    const open = (await this.options.services.record.raw(`SELECT DISTINCT c.session_id, s.agent FROM commits c JOIN sessions s ON s.id = c.session_id WHERE s.status NOT IN ('working', 'waiting', 'running') AND s.last_seen >= ? AND COALESCE((SELECT json_extract(e.data, '$.commits') FROM events e WHERE e.kind = 'commits.unpushed' AND e.session_id = c.session_id ORDER BY e.log_pos DESC LIMIT 1), -1) <> 0`, [this.options.services.now() - DAY])) as { session_id: string; agent: string | null }[];
+    const open = (await this.options.services.record.raw(`SELECT DISTINCT c.session_id, s.agent FROM commits c JOIN sessions s ON s.id = c.session_id WHERE s.status NOT IN ('working', 'waiting', 'running') AND s.last_seen >= ? AND COALESCE((SELECT json_extract(e.data, '$.commits') FROM events e INDEXED BY events_session WHERE e.kind = 'commits.unpushed' AND e.session_id = c.session_id ORDER BY e.log_pos DESC LIMIT 1), -1) <> 0`, [this.options.services.now() - DAY])) as { session_id: string; agent: string | null }[];
     for (const s of open) await this.unpushed(s.session_id, s.agent ?? 'claude-code');
   }
 

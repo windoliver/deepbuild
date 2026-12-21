@@ -194,7 +194,7 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
-fn fog_uniform(v: &Volume) -> Option<FogUniform> {
+pub(crate) fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     let Kind::Fog(f) = &v.kind else {
         return None;
     };

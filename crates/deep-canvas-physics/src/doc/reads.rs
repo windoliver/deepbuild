@@ -169,6 +169,13 @@ impl Output {
     /// #2248: whether its value after a step is one number or one vector the bake takes each
     /// step (reading.rs): an `expr`, a fold of particles, a read with no series of its own before
     /// #2248, or any read a series samples.
+    pub fn all_from(&self, bodies: &[String]) -> bool {
+        match &self.expr {
+            Some(f) => f.reads.iter().all(|r| bodies.contains(&r.0)),
+            None => bodies.contains(&self.from),
+        }
+    }
+
     pub fn valued(&self) -> bool {
         self.sampled.is_some()
             || self.reduce.is_some()

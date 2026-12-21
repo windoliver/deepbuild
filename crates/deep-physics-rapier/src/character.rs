@@ -73,6 +73,8 @@ pub(crate) struct Walker {
     pub(crate) boarding: Option<String>,
     pub(crate) leaving: bool,
     pub(crate) drift: Vector,
+    clocked: bool,
+    swept: Option<Pose>,
 }
 
 impl Walker {
@@ -171,6 +173,8 @@ impl Rapier {
                 boarding: None,
                 leaving: false,
                 drift: Vector::ZERO,
+                clocked: false,
+                swept: None,
             };
             walkers.push((b.priority, id.clone(), walker));
         }
@@ -277,6 +281,7 @@ impl Rapier {
                 }
                 wk.set = None;
                 wk.placed = true;
+                wk.swept = None;
             }
             "crouch" => wk.crouch = d.get("on").and_then(Value::as_bool).unwrap_or(true),
             "board" => wk.boarding = d.get("body").and_then(Value::as_str).map(String::from),
@@ -695,13 +700,31 @@ impl Rapier {
     /// Moves every character body one step (#182), writing the contacts each starts and stops.
     /// #2243: one moved later in the order meets the ones moved before it where they now are.
     pub(crate) fn walk(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
+        self.walk_each(t, turns, false);
+        for wk in &mut self.walkers {
+            if let Some(from) = wk.swept.take() {
+                let rb = &mut self.world.bodies[wk.body];
+                let to = *rb.next_position();
+                rb.set_position(from, true);
+                rb.set_next_kinematic_position(to);
+            }
+        }
+    }
+
+    fn walk_each(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>, clocked: bool) {
         let dt = self.world.integration_parameters.dt;
         self.boards();
         if self.walkers.len() > 1 {
             self.stage();
+            for i in (0..self.walkers.len())
+                .filter(|i| self.walkers[*i].clocked)
+                .collect::<Vec<_>>()
+            {
+                self.show(i);
+            }
         }
         for i in 0..self.walkers.len() {
-            if self.walkers[i].state.seated.is_some() {
+            if self.walkers[i].state.seated.is_some() || (clocked && !self.walkers[i].clocked) {
                 continue;
             }
             let mut carrier = self.carrier(i, t, turns);
@@ -716,6 +739,25 @@ impl Rapier {
             }
         }
         self.stage = None;
+    }
+
+    pub(crate) fn clock_walkers(&mut self, ids: &[String]) {
+        for w in &mut self.walkers {
+            w.clocked = ids.contains(&w.state.id);
+        }
+    }
+
+    pub(crate) fn walk_document(&mut self) {
+        for wk in self.walkers.iter_mut().filter(|w| w.clocked) {
+            let at = *self.world.bodies[wk.body].position();
+            wk.swept.get_or_insert(at);
+        }
+        self.walk_each(&Targets::default(), &BTreeMap::new(), true);
+        for wk in self.walkers.iter().filter(|w| w.clocked) {
+            let rb = &mut self.world.bodies[wk.body];
+            let to = *rb.next_position();
+            rb.set_position(to, true);
+        }
     }
 
     fn walk_one(&mut self, i: usize, dt: f32, mut carrier: Option<(Pose, Vector)>) -> Vec<Raw> {
