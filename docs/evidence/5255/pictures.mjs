@@ -11,6 +11,7 @@ const dir = mkdtempSync(join(tmpdir(), 'deep-5255-pictures-'));
 mkdirSync(outDir, { recursive: true });
 const tilde = (text) => text.split(homedir()).join('~').split(dir).join('<tmp>');
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const tagged = (path) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer,color_primaries', '-of', 'csv=p=0', path], { encoding: 'utf8' }).trim();
 const ff = (args, input) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 });
 
 const [W, H, COUNT] = [512, 256, 3];
@@ -31,7 +32,7 @@ const pqRamp = () => {
   ff(['-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', `${W}x${H}`, '-r', '30', '-i', '-',
     '-c:v', 'libx265', '-x265-params', 'lossless=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=limited',
     '-pix_fmt', 'yuv420p10le', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv',
-    '-tag:v', 'hvc1', path], Buffer.concat(Array.from({ length: COUNT }, () => frame)));
+    '-tag:v', 'hvc1', '-movflags', '+write_colr', path], Buffer.concat(Array.from({ length: COUNT }, () => frame)));
   return path;
 };
 
@@ -42,7 +43,7 @@ const srgbRamp = () => {
   const path = join(dir, 'bt709-ramp.mp4');
   ff(['-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', `${W}x${H}`, '-r', '30', '-i', '-',
     '-vf', 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv', '-c:v', 'libx264', '-qp', '0', '-bf', '0',
-    '-pix_fmt', 'yuv420p', path], Buffer.concat(Array.from({ length: COUNT }, () => frame)));
+    '-pix_fmt', 'yuv420p', '-movflags', '+write_colr', path], Buffer.concat(Array.from({ length: COUNT }, () => frame)));
   return path;
 };
 
@@ -94,6 +95,7 @@ const reading = {
   load: loadavg(),
   look: LOOK,
   fixture: { size: [W, H], pq: 'HEVC Main10 lossless, BT.2020 PQ limited range, 0 to 1,000 cd/m² top to bottom', bt709: 'H.264 8-bit BT.709 limited range, luma 16 to 235 top to bottom' },
+  tagged: { pq: tagged(pq), bt709: tagged(sdr) },
   expected_linear: { top: nitsAt(0) / 203, bottom: 0 },
   shots: Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, { ...v, png: undefined }])),
   bt709_equal: shots['bt709-base'].final_sha256 !== undefined && shots['bt709-base'].final_sha256 === shots['bt709-change'].final_sha256,
