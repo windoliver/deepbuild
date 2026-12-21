@@ -12,10 +12,10 @@
   "packages/leases/src/index.ts": [
     {
       "find": [
-        "const OWNER_IDLE_MS = 1000;"
+        "      if (this.plant !== 'pool-ignores-n' && used + (this.plant === 'counts-holders' ? 1 : units) > kind.n) {"
       ],
       "wrong": [
-        "const OWNER_IDLE_MS = 60_000;"
+        "      if (this.plant !== 'pool-ignores-n' && used + (this.plant === 'counts-holders' ? 1 : units) > (kind.name === 'replica' ? 1 : kind.n)) {"
       ]
     }
   ]
