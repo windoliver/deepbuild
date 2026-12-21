@@ -62,7 +62,7 @@
       "name": "Stamp",
       "order": "a9",
       "params": {
-        "program": "f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a",
+        "program": "8c4b17f41d1e23392e9bdd8f1399d549fc8b8e4a02845b9000354ddbaf7198cd",
         "step_rate": 60,
         "reads": [
           "stamp"
@@ -1231,7 +1231,7 @@
   },
   "assets": {
     "stamp_program": {
-      "sha256": "f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a",
+      "sha256": "8c4b17f41d1e23392e9bdd8f1399d549fc8b8e4a02845b9000354ddbaf7198cd",
       "license": {
         "id": "CC0-1.0",
         "terms": "Public domain dedication.",
