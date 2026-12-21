@@ -294,6 +294,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         memo: Some(&memo),
         clock_ms: None,
         logic: None,
+        bake: None,
     };
     let labels = &mut crate::scene::Labels::unplaced();
     let beside = crate::scene::Beside::default();

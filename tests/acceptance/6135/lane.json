@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cargo target folders and the scratch origin under <tmp>/deep-6135; landing.test.mjs builds the three player sets for wasm32 in release with scripts/player-wasm.mjs three times, in two clones of a scratch origin, and a sibling run would rebuild them or reseed the origin mid-landing", "slow": ["landing.test.mjs"] }

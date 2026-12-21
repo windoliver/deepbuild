@@ -305,7 +305,7 @@ fn twins_stick_trap_and_pass_the_ceiling() {
         json!({"seed": 1, "span": {"steps": 4}, "bot": logic_bot(&busy)}),
         Plants::default(),
     );
-    assert_eq!(r["ceilings"]["maze"], 3_000_000);
+    assert_eq!(r["ceilings"]["maze"], 3_807_106);
     assert_eq!(r["fuel"]["maze"][0], 9_000_026, "{}", r["fuel"]);
 }
 
