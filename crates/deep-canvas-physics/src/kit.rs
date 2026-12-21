@@ -162,6 +162,7 @@ pub enum Measure {
         body: &'static str,
         step: usize,
     },
+    Tyres(vehicles::TyreMeasure),
     /// #251: the radius of the circle `point` on `body` traces from step `step`, over one turn.
     Circle {
         body: &'static str,
@@ -998,6 +999,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             vehicles::speed_of(&t.states, body, *step),
             json!({"body": body}),
         ),
+        Measure::Tyres(m) => vehicles::measured(m, &t.states, &t.vehicles, t.rate),
         Measure::Circle { body, point, step } => reading(
             vehicles::circle_of(&t.states, body, *point, *step),
             json!({"body": body}),
@@ -1227,6 +1229,7 @@ fn named_measure(m: &Measure) -> String {
             format!("distance {body} travels from step {step} until it stops, m")
         }
         Measure::Speed { body, step } => format!("speed of {body} after step {step}, m/s"),
+        Measure::Tyres(m) => m.what(),
         Measure::Circle { body, .. } => {
             format!("radius of the circle {body}'s rear axle traces over one turn, m")
         }

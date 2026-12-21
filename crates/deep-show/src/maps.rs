@@ -56,7 +56,9 @@ impl Hub<'_> {
         let resolved = resolve(doc, &self.packs, None, &mut Vec::new());
         let items = doc.get("items")?.as_object()?;
         let mut kinds = items.values().filter_map(|i| i["kind"].as_str());
-        (kinds.any(|k| resolved.recipe(k).is_some())).then(|| self.drawing_form(doc).0)
+        let derives = kinds.any(|k| resolved.recipe(k).is_some());
+        let printed = items.values().any(deep_canvas::page::is_page);
+        (derives || printed).then(|| self.drawing_form(doc).0)
     }
 
     pub(crate) fn draws_3d(&self, doc: &Value) -> bool {

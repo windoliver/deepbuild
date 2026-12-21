@@ -88,6 +88,7 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
         );
         let body = Operator {
             offset_max: None,
+            bind_space: false,
             id: key.clone(),
             kind: Kind::Pass,
             about: op.about.clone(),
@@ -602,6 +603,7 @@ fn check_inner(
             format!("{} writes vertex_offset with no offset_max, which bounds it and grows its item's bounds", op.id),
         ));
     }
+    issues.extend(bind_space_issues(op));
     if !issues.is_empty() {
         return Err(issues);
     }
@@ -730,4 +732,66 @@ pub fn limits(kind: Kind, wide_fetches: bool) -> serde_json::Value {
         (kind, _) => max_fetches(kind),
     };
     serde_json::json!({"steps": MAX_STEPS, "inlined_steps": MAX_INLINED, "fetches": fetches, "textures": MAX_TEXTURES})
+}
+
+fn bind_space_issues(op: &Operator) -> Vec<Issue> {
+    use crate::graph::{reached, VERTEX_NORMAL, VERTEX_OFFSET};
+    let mut out = Vec::new();
+    let bound = |i: &crate::graph::Input| i.bind_read();
+    if op.bind_space && op.kind != Kind::Material {
+        out.push(Issue::at_path(
+            "operator_type",
+            "vertex_space",
+            "vertex_space: bind is a material operator's",
+        ));
+    }
+    if !op.bind_space {
+        if op.outputs.contains_key(VERTEX_NORMAL) {
+            out.push(Issue::at_path(
+                "operator_type",
+                &format!("outputs/{VERTEX_NORMAL}"),
+                format!(
+                    "{} writes vertex_normal, which needs vertex_space: bind",
+                    op.id
+                ),
+            ));
+        }
+        for (name, _) in op.inputs.iter().filter(|(_, i)| bound(i)) {
+            out.push(Issue::at_path(
+                "operator_type",
+                &format!("inputs/{name}"),
+                format!("{} reads {name}, which needs vertex_space: bind", op.id),
+            ));
+        }
+        return out;
+    }
+    let vertex_only = |i: &crate::graph::Input| {
+        matches!(i.from, From::Bone { .. } | From::Attribute { .. }) && bound(i)
+    };
+    for (output, a) in &op.outputs {
+        if [VERTEX_OFFSET, VERTEX_NORMAL].contains(&output.as_str()) {
+            continue;
+        }
+        let mut names: Vec<String> = Vec::new();
+        if let crate::graph::Arg::Ref(n, None) = a {
+            names.push(n.clone());
+        }
+        for id in reached(op, a) {
+            let s = &op.steps[&id];
+            names.extend(s.args.values().filter_map(|v| match v {
+                crate::graph::Arg::Ref(n, None) => Some(n.clone()),
+                _ => None,
+            }));
+        }
+        for n in names {
+            if op.inputs.get(&n).is_some_and(vertex_only) {
+                out.push(Issue::at_path(
+                    "operator_type",
+                    &format!("outputs/{output}"),
+                    format!("{output} reads {n}, an attribute or bone input that only vertex steps read"),
+                ));
+            }
+        }
+    }
+    out
 }

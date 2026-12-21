@@ -178,6 +178,9 @@ pub fn hash_time(s: &Solid, planted: Planted, h: &mut impl Hasher) {
         for w in skin.weights.iter() {
             w.to_bits().hash(h);
         }
+        for v in skin.bones.iter().flatten().flatten() {
+            v.to_bits().hash(h);
+        }
     }
     if let Some(k) = &s.strands {
         k.moved.hash(h);
@@ -876,6 +879,8 @@ mod tests {
                 ]]),
                 weights: Arc::new(Vec::new()),
                 bounds: [[-1.0; 3], [1.0; 3]],
+                bones: Arc::new(Vec::new()),
+                reach: 0.0,
             }));
             s
         };

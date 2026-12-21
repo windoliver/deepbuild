@@ -808,6 +808,27 @@ impl<'a> Hub<'a> {
         done(row, "PASS", Vec::new())
     }
 
+    fn import_question(&self, kind: &str, check: &Value) -> Option<String> {
+        let profile = check["profile"]
+            .as_str()
+            .filter(|_| kind == "asset.import")?;
+        let sealed = &self.startup.sealed;
+        let row = &sealed
+            .registry(deep_canvas_scene3d::profiles::ENGINE)?
+            .entry(profile)?
+            .value;
+        if check["format"] == "fbx" {
+            return Some(format!("The {profile} import reads an FBX, and no export writes one: convert the {profile} glb to FBX yourself, or check the glb?"));
+        }
+        (row["check"]["decision"] == true).then(|| {
+            format!(
+                "The {profile} import runs {}, which waits for a person ({}): run it yourself, or leave {profile} unchecked?",
+                row["check"]["tool"].as_str().unwrap_or("its importer"),
+                row["check"]["why"].as_str().unwrap_or("its check says so")
+            )
+        })
+    }
+
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
     /// its result holds on and the determinism class of what it read (#411).
     #[allow(clippy::too_many_arguments)]
@@ -863,6 +884,10 @@ impl<'a> Hub<'a> {
         }
         if let Some(judged) = self.material_plausible(r, docs, &row) {
             return judged;
+        }
+        if let Some(question) = self.import_question(&kind, &r.check) {
+            let b = json!({"code": "decision_needed", "question": question});
+            return done(row, "BLOCKED", vec![b]);
         }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
@@ -933,10 +958,13 @@ impl<'a> Hub<'a> {
             // Checked with the pack store, so a deliverable that names an installed pack resolves
             // it, as its show did (#200).
             let checked = check_packed(cur.doc, sealed, &self.packs);
+            let lists_gltf = kind == "export" && r.check["target"] == "gltf";
             if !self.planted(Planted::ChecksSkipUnknownKind) {
                 let reads_particles =
                     kind == deep_canvas_effects::audit::KIND && crate::probe::draws_3d(cur.doc);
-                unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                if !lists_gltf {
+                    unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                }
                 blocked.extend(missing_rows(&checked.notices));
             }
             // A document that requires a canvas module the build lacks is BLOCKED, never a
@@ -1205,6 +1233,14 @@ impl<'a> Hub<'a> {
                         &checked.lowered,
                         &input,
                     ));
+                    if lists_gltf {
+                        let unheld = self.gltf_deliverable(doc, cur.doc, &input);
+                        raised.extend(
+                            unheld
+                                .into_iter()
+                                .map(|(id, r)| raised_json(self, &kind, &m.name, &id, r)),
+                        );
+                    }
                 }
             }
             if honest {
