@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-physics with cargo into this checkout's target folder and runs it from there; ac7-lap.test.ts also builds it for wasm32 and in the lane's linux/amd64 image, and ac8-taste.test.ts builds deep-gpu and draws on the Metal device", "slow": ["ac7-lap.test.ts", "ac7-behavior-kit.test.ts", "ac8-taste.test.ts"] }

@@ -148,7 +148,13 @@ fn raw(
         Read::Grounded => flag(walker()?.grounded),
         Read::Sliding => flag(walker()?.sliding),
         Read::Crouched => flag(walker()?.crouched),
-        Read::Pose | Read::ParticlePositions | Read::Expr => return None,
+        Read::Pose
+        | Read::ParticlePositions
+        | Read::Expr
+        | Read::SlipRatio
+        | Read::SlipAngle
+        | Read::EngineSpeed
+        | Read::Gear => return None,
     })
 }
 
