@@ -3,7 +3,7 @@
 
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{Key, Scheduler, Session};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// `items/<id>/<field…>` split at the item.
 pub fn item_path(path: &str) -> Option<(&str, &str)> {
@@ -107,6 +107,12 @@ pub fn values(
         if let Some(map) = deep_canvas::template::ratio_of(p) {
             return map_ratio(shown().or_else(|| s.document())?, map).map(|n| json!(n));
         }
+        if let Some(id) = p
+            .strip_prefix("time_remaps/")
+            .and_then(|r| r.strip_suffix("/child"))
+        {
+            return remap_children(sched, s, s.t()).remove(id);
+        }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
         // as the frame's document holds it, an instancer's columns a world writes included.
@@ -207,6 +213,20 @@ fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value>
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
     Some(json!(a.held(state.slots[a.slot])))
+}
+
+pub fn remap_children(sched: &Scheduler<'_>, s: &Session, t: i64) -> Map<String, Value> {
+    let held = s.value(sched, "motion.program", None);
+    let program =
+        held.and_then(|v| v.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>());
+    let Some(program) = program else {
+        return Map::new();
+    };
+    let motion = &program.motion;
+    let start = motion.transport.start;
+    let child =
+        |r: &deep_canvas_motion::remap::Remap| (r.id.clone(), json!(start + r.child(t - start)));
+    motion.remaps.iter().map(child).collect()
 }
 
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {

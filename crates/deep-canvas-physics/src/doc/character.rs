@@ -28,6 +28,7 @@ pub struct Character {
     pub crouch: Option<f64>,
     pub carry: bool,
     pub on_leave: OnLeave,
+    pub document_rate: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +62,7 @@ impl Character {
 }
 
 /// The fields of `character` and their defaults, as `deep_kinds` lists them.
-pub const FIELDS: [(&str, &str); 9] = [
+pub const FIELDS: [(&str, &str); 10] = [
     ("slope_limit", "deg = 45"),
     ("step.height", "m = 0.3"),
     ("step.width", "m = the capsule's radius"),
@@ -77,6 +78,7 @@ pub const FIELDS: [(&str, &str); 9] = [
         "platform.on_leave",
         "keep | add_velocity | add_upward = add_velocity",
     ),
+    ("rate", "world | document = world"),
 ];
 
 impl Reader {
@@ -146,6 +148,7 @@ impl Reader {
                 "jump",
                 "crouch",
                 "platform",
+                "rate",
             ],
         );
         let sp = join(&cp, "step");
@@ -174,6 +177,8 @@ impl Reader {
             "add_upward" => OnLeave::AddUpward,
             _ => OnLeave::AddVelocity,
         };
+        let document_rate =
+            self.word(c, "rate", &cp, "world", &["world", "document"]) == "document";
         let (radius, half_height) = capsule?;
         let crp = join(&cp, "crouch");
         let crouch = c.get("crouch").map(|x| {
@@ -208,6 +213,7 @@ impl Reader {
             crouch,
             carry,
             on_leave,
+            document_rate,
         })
     }
 }

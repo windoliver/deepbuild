@@ -23,6 +23,7 @@ use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 
 use crate::derive::Fired;
+use crate::slowed::Slowed;
 
 /// What the host bakes with beyond the document: the entries its canvas modules fire, their
 /// order, a planted output that writes a body's whole transform, and the store it reads the
@@ -222,7 +223,8 @@ pub fn inline(
         .unwrap_or_default();
     let core = if track.is_empty() { &own[..] } else { track };
     let (mut lists, mut channels, mut arrays) = (Map::new(), Map::new(), Map::new());
-    let mut sampled = Map::new();
+    let (mut sampled, mut world_steps) = (Map::new(), Map::new());
+    let slows = crate::slowed::any(form);
     let whole = host.whole_transform;
     // The scene its worlds are read in: the form, with the assets the host's store holds.
     let scene = match host.assets {
@@ -279,36 +281,63 @@ pub fn inline(
         if deep_canvas_physics::plot::plots(form) {
             call["values"] = json!(true);
         }
-        baking.push((id, w, call));
+        let slowed = Slowed::of(form, id, &w, step, steps, host.planted);
+        if let Some(s) = &slowed {
+            s.clocked(&mut call, &kept);
+        }
+        baking.push((id, w, call, slowed));
     }
-    let calls: Vec<Value> = baking.iter().map(|(_, _, c)| c.clone()).collect();
-    for ((id, w, _), (reply, poses)) in baking.iter().zip(bakes(host.pool, &calls, host.planted)) {
+    let calls: Vec<Value> = baking.iter().map(|(_, _, c, _)| c.clone()).collect();
+    for ((id, w, _, slowed), (reply, poses)) in
+        baking.iter().zip(bakes(host.pool, &calls, host.planted))
+    {
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
         let rows = reply["occurrences"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
+        if slows {
+            let held = crate::slowed::held(step_flicks(w), &reply);
+            world_steps.insert(id.to_string(), held);
+        }
+        let stamped = slowed.as_ref().map(|s| s.stamped(rows));
+        let rows = stamped.as_deref().unwrap_or(rows);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
-        output_channels(
-            id,
-            w,
-            &reply,
-            &poses,
-            &frames,
-            whole,
-            host.planted,
-            &mut channels,
-        )
-        .map_err(|e| refused(id, e))?;
-        arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
-        arrays.extend(written::arrays(id, w, form, &reply, &poses));
-        sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
-        arrays.extend(deep_canvas_physics::skin::arrays(
-            id,
-            w,
-            &reply["particles"],
-        ));
+        let refuse = |e| refused(id, e);
+        match slowed {
+            None => {
+                output_channels(
+                    id,
+                    w,
+                    &reply,
+                    &poses,
+                    &frames,
+                    whole,
+                    host.planted,
+                    &mut channels,
+                )
+                .map_err(refuse)?;
+                arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(refuse)?);
+                arrays.extend(written::arrays(id, w, form, &reply, &poses));
+                arrays.extend(deep_canvas_physics::skin::arrays(
+                    id,
+                    w,
+                    &reply["particles"],
+                ));
+                sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
+            }
+            Some(s) => {
+                let part = s.channels((id, w), (&reply, &poses), &frames, whole);
+                channels.extend(part.map_err(refuse)?);
+                let walked = s.document_reply(&reply);
+                let mut read = readings(form, id, w, &walked["bodies"]).map_err(refuse)?;
+                s.restamp_readings(&mut read);
+                arrays.extend(read);
+                arrays.extend(s.arrays((id, w), form, (&reply, &poses)));
+                sampled.extend(s.sampled((id, w), form, &reply));
+            }
+        }
     }
     if let Some(i) = stopped {
         return Err(Box::new(i));
@@ -329,6 +358,9 @@ pub fn inline(
         }
         if !sampled.is_empty() {
             doc.insert("sampled".into(), Value::Object(sampled));
+        }
+        if slows {
+            doc.insert("world_steps".into(), Value::Object(world_steps));
         }
     }
     deep_canvas_physics::plot::write(form, 0, None);
