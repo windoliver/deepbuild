@@ -562,6 +562,7 @@ impl Gpu3 {
             memo: None,
             clock_ms: None,
             logic: None,
+            bake: None,
         };
         deep_play::scene::evaluate_held(doc, t, look, size, &mut self.labels, assets, fills, held)
             .map_err(|r| Unfit {

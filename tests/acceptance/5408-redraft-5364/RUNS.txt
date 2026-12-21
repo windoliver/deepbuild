@@ -1,0 +1,53 @@
+# Runs of this folder's tests at base a6a5dbf51c885dc7b0d97d00da6bbc083ff20552, Spark (Linux, 20 cores), 2026-12-19; each step line ends with its UTC time, the 1-, 5- and 15-minute load and the free disk
+
+Each build ran under scripts/lease (taskset 0-3, -j 2) and each test under node scripts/throttle.mjs test --wait 90 (taskset 4-15),
+with CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0, in this worktree's target/, inside systemd user units b5364c and
+b5364d (MemoryMax 24G). One cargo command ran the six redraft tests of 2662-, 5335-, 5365-, 5367- and 5408-redraft-5364
+each time; this file holds this folder's. The tests build with no warning.
+
+## At the base without the fixtures: prints the recording and reads BLOCKED (unit b5364c, DEEP_5364_PRINT=1)
+
+== build start | 2026-12-19T10:43:28Z | load 29.44 30.18 27.93 | free 249G
+== build exit 0 | 2026-12-19T12:16:59Z | load 17.37 17.50 18.46 | free 299G
+== record start | 2026-12-19T12:16:59Z | load 17.37 17.50 18.46 | free 299G
+== record exit 101 | 2026-12-19T12:17:04Z | load 17.26 17.47 18.44 | free 299G
+     Running ../../tests/acceptance/5408-redraft-5364/unchanged.rs (target/debug/deps/acceptance_5408_redraft_5364_unchanged-94bebb6c11b03f22)
+test criterion_6998cf51_every_seeded_program_without_popcnt_or_ctz_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units ... FAILED
+RECORDING {…} (printed whole; cut into this folder's fixture with "base"/"commit" a6a5dbf51c)
+thread 'criterion_6998cf51_every_seeded_program_without_popcnt_or_ctz_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units' panicked at crates/deep-logic/../../tests/acceptance/5408-redraft-5364/unchanged.rs:156:70:
+BLOCKED: #5408.6998cf51: the recording ~/deepbuild/.claude/worktrees/agent-a425b1f30eab4748f/crates/deep-logic/../../tests/acceptance/5408-redraft-5364/base.json reads: No such file or directory (os error 2)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+## At the base against the recorded fixtures: passes (unit b5364d)
+
+== build-base start | 2026-12-19T12:18:31Z | load 18.32 17.53 18.37 | free 294G
+== build-base exit 0 | 2026-12-19T13:02:02Z | load 18.23 17.87 18.22 | free 315G
+== base start | 2026-12-19T13:02:02Z | load 18.23 17.87 18.22 | free 315G
+== base exit 0 | 2026-12-19T13:02:07Z | load 18.29 17.88 18.22 | free 315G
+     Running ../../tests/acceptance/5408-redraft-5364/unchanged.rs (target/debug/deps/acceptance_5408_redraft_5364_unchanged-94bebb6c11b03f22)
+test criterion_6998cf51_every_seeded_program_without_popcnt_or_ctz_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+## On the twin integer-add-two-units: fails (unit b5364d; rewrite.rs restored afterwards, its diff empty)
+
+== applied integer-add-two-units: + let faults = Faults { integer_add_two_units: true, ..faults }; | 2026-12-19T15:48:34Z | load 38.74 29.28 23.52 | free 129G
+== build-integer-add-two-units start | 2026-12-19T15:48:34Z | load 38.74 29.28 23.52 | free 129G
+== build-integer-add-two-units exit 0 | 2026-12-19T15:54:30Z | load 24.89 27.82 24.82 | free 137G
+== twin-integer-add-two-units start | 2026-12-19T15:54:30Z | load 24.89 27.82 24.82 | free 137G
+== twin-integer-add-two-units exit 101 | 2026-12-19T15:54:34Z | load 24.02 27.59 24.76 | free 136G
+     Running ../../tests/acceptance/5408-redraft-5364/unchanged.rs (target/debug/deps/acceptance_5408_redraft_5364_unchanged-94bebb6c11b03f22)
+test criterion_6998cf51_every_seeded_program_without_popcnt_or_ctz_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units ... FAILED
+RECORDING {…} (printed whole; cut into this folder's fixture with "base"/"commit" a6a5dbf51c)
+thread 'criterion_6998cf51_every_seeded_program_without_popcnt_or_ctz_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units' panicked at crates/deep-logic/../../tests/acceptance/5408-redraft-5364/unchanged.rs:184:5:
+#5408.6998cf51: 300 of 300 programs without i32.popcnt, i64.popcnt, i32.ctz or i64.ctz rewrite to other bytes or are charged other fuel than recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552", a base with #5364's units:
+  seeded program 0: recorded {"seed":0,"program":"14517e251b932dff2615cf127b9bd3d6b6b45d8892a4843b10dc510ddbf557fb","provider":{"rewritten":"4bed96dcde4b8233e14cb14d7e99a1cde2a54da12d13cd3d480b39ad0cda70f6","fuel":210},"logic":{"rewritten":"aae896abfe9d05e252bd89919a610dc6105537a53176c079d54075d9bc959c7a","fuel":211}}, now {…}
+  seeded program 1: recorded {"seed":1,"program":"fae52cad1272301b431980c7b05f143d6dbd4b2794aae83a8c434f06b492f066","provider":{"rewritten":"4261a7c3265306c0f0d97522b3350e3d7e69fae932f9d74ce98700f7c7b6452f","fuel":387},"logic":{"rewritten":"7988e106ff81ff95c4545cfdcb1d14d4ca00060795a874f01dd1bf8bced9f3ca","fuel":388}}, now {…}
+  seeded program 2: recorded {"seed":2,"program":"17b4993a7b871c2e55d79c760b6c67424dc14f44df3d1728176e2a3bb2a53092","provider":{"rewritten":"50d35eba6c9d72cf9833fab1f70d4459e88c94a27938956b5ef03d77578f279a","fuel":387},"logic":{"rewritten":"43c9728f76372edddb96575f534ae7501a6375c85c1b0cddf2bb643fc7555358","fuel":388}}, now {…}
+  seeded program 3: recorded {"seed":3,"program":"ad83429fe23f873494aa5dbbc70722a4a9ebc96439896b6dca25f1b948f8e270","provider":{"rewritten":"36c0e4230659fa13dc1605cbdec6a8ae058c6c33ae1ff7c2d12459053f322df3","fuel":510027},"logic":{"rewritten":"ee4237496cf4ee5dab3ff4acdb59b662fb42a8b32717b41c6aec88a858baf7d5","fuel":510028}}, now {…}
+  seeded program 4: recorded {"seed":4,"program":"4b34a8f2c11b47c4b91a9b7d700f40459ba8f3132e4e1d400bde1556b215df52","provider":{"rewritten":"1a830336278b36690c0ea6be6448f845e61474ca4960bde7a239402ecc08e3db","fuel":489},"logic":{"rewritten":"d2dfdaaf4d1f01efcadcc7fba0f3abb1cdc80b293f6d8baca434b9e745a60b49","fuel":490}}, now {…}
+  seeded program 5: recorded {"seed":5,"program":"c81cb86eccf3630388b43b3f479da6e019e37e21bbd15e201a917ec015502473","provider":{"rewritten":"a5f7a2b7de73bb810512016610dc5e38808600b3a24ddcc7200896c9fc4316b6","fuel":177},"logic":{"rewritten":"dd5b7893fc02e56708f73033386d9a78149acef7e6ea433a4a19d14d744b458e","fuel":178}}, now {…}
+  seeded program 6: recorded {"seed":6,"program":"2930cc55cec3315f535978d3de1c44d31c33ac75d9a7875de91cef2e6f142e34","provider":{"rewritten":"e4a36fa606d8d079b0899c6a2fc248633723f6e539a3c88fdb47356e03dc9031","fuel":760547},"logic":{"rewritten":"85665eeef22d638c629c9afd75112c3254bd22dbfff74dc6028ab2ef979ec153","fuel":760548}}, now {…}
+  seeded program 7: recorded {"seed":7,"program":"7ac64177b37f311d20fd7f343fc8580d8b04af38e768745e36d1d4b486a0d229","provider":{"rewritten":"b5ecd93f00163c7fdd174129b285c2bc0b99161c1cf1f6ebd385affe2d821af0","fuel":120},"logic":{"rewritten":"dbbca67ddc0bb0f63311ab29127a724df0e5b82f83bf1780fdf00f07dd3cac7b","fuel":121}}, now {…}
+  seeded program 8: recorded {"seed":8,"program":"8718983685056dd0fbd7bd74a400704b8d563e346195bed0f4377975bce31de2","provider":{"rewritten":"4c9a0fb2d715dd19ab6e1f03ea4f1706eaed710d45bc18a4787043992fad25fc","fuel":2427},"logic":{"rewritten":"25b05e80c2b5dac2fd60113dd91eae2be23caa23ebe23577355b8d922d9bc419","fuel":2428}}, now {…}
+  seeded program 9: recorded {"seed":9,"program":"08199514efffd396e8558cab9d2b7c6b34dbf123406fabc6c5a690fe05ac5902","provider":{"rewritten":"8e0236af51940ec2a04a49a56f362d08afd54fabd2ef2da74d530dd34acac8fb","fuel":277},"logic":{"rewritten":"9f56c912a5f99a9ca9f86057f1186fe12573079b98b704d9191d15b8c7ab6f63","fuel":278}}, now {…}
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.88s

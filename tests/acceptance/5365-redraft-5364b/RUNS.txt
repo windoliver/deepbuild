@@ -1,0 +1,30 @@
+# Runs of this folder's tests at base a6a5dbf51c885dc7b0d97d00da6bbc083ff20552, Spark (Linux aarch64, 20 cores); each step line ends with its UTC time, the 1-, 5- and 15-minute load and the free disk
+
+## Recording (unit b5364x, DEEP_5364B_RECORD=1, no fixtures yet: each test prints its recording, then reads BLOCKED)
+
+build start | 2026-12-19T16:09:34Z | load 17.19 21.07 23.03 | free 144G
+build exit 0 | 2026-12-19T16:58:22Z | load 20.48 21.85 21.71 | free 106G
+record start | 2026-12-19T16:58:22Z | load 20.48 21.85 21.71 | free 106G
+record exit 101 | 2026-12-19T16:58:30Z | load 20.68 21.87 21.71 | free 107G
+thread 'criterion_5c0bb7ec_every_seeded_program_without_a_vector_instruction_rewrites_to_the_bytes_and_is_charged_the_fuel_recorded_at_adr_0107s_units' (3955748) panicked at crates/deep-logic/../../tests/acceptance/5365-redraft-5364b/vector_free.rs:135:70:
+BLOCKED: #5365.5c0bb7ec: the recording ~/deepbuild/.claude/worktrees/agent-a68eed88162fd5a3f/crates/deep-logic/../../tests/acceptance/5365-redraft-5364b/base.json reads: No such file or directory (os error 2)
+test criterion_5c0bb7ec_every_seeded_program_without_a_vector_instruction_rewrites_to_the_bytes_and_is_charged_the_fuel_recorded_at_adr_0107s_units ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.75s
+
+## At the base, on the recorded fixtures: passes (unit b5364y)
+
+base start | 2026-12-19T17:02:41Z | load 16.09 18.71 20.41 | free 192G
+base exit 0 | 2026-12-19T17:02:46Z | load 16.09 18.71 20.41 | free 192G
+test criterion_5c0bb7ec_every_seeded_program_without_a_vector_instruction_rewrites_to_the_bytes_and_is_charged_the_fuel_recorded_at_adr_0107s_units ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+
+## On the twin scalar-float-one-unit: fails at the recorded-value assertion (unit b5364y)
+
+applied scalar-float-one-unit rc 0: crates/deep-canvas-sandbox/src/rewrite.rs:169: pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten, String> { /     let faults = Faults { scalar_float_one_unit: true, ..faults }; | 2026-12-19T17:11:55Z | load 24.33 26.18 23.37 | free 179G
+build-scalar-float-one-unit start | 2026-12-19T17:11:55Z | load 24.33 26.18 23.37 | free 179G
+build-scalar-float-one-unit exit 0 | 2026-12-19T17:14:41Z | load 19.62 23.14 22.65 | free 173G
+twin-scalar-float-one-unit exit 101 | 2026-12-19T17:14:43Z | load 19.62 23.14 22.65 | free 173G
+test criterion_5c0bb7ec_every_seeded_program_without_a_vector_instruction_rewrites_to_the_bytes_and_is_charged_the_fuel_recorded_at_adr_0107s_units ... FAILED
+thread 'criterion_5c0bb7ec_every_seeded_program_without_a_vector_instruction_rewrites_to_the_bytes_and_is_charged_the_fuel_recorded_at_adr_0107s_units' (4022432) panicked at crates/deep-logic/../../tests/acceptance/5365-redraft-5364b/vector_free.rs:171:5:
+#5365.5c0bb7ec: 300 of 300 programs without a vector instruction rewrite to other bytes or are charged other fuel than recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552", a base with ADR 0107's units:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.62s

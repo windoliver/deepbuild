@@ -193,6 +193,100 @@ A game draws its rolls, such as a hit, a drop or a die, from streams keyed by th
 {"reads": ["roll"], "writes": {"die": {"type": "i32"}}}
 ```
 
+## Pose a character from its own logic
+
+A piece whose characters react to play, with feet planted on the ground, gear that swings from a hit and an arm that follows the aim, writes their pose as numbers, and the canvas skins it. The logic item writes a quat array, one rotation per bone relative to the bone's rest, and a skinned `mesh.asset` reads it with `pose: {array, bones, from, blend}` (Asset: skinned playback: poses from logic). The program draws nothing. One array can hold every character: give it a count of characters × bones and set each item's `from` to its first element. Write every element a pose reads as a unit quat: an element never written is a zero quat, and a zero, a non-finite or a quat whose length strays past 1 ± 0.001 puts its bone at rest and raises `column.out_of_range`. Declare the array `interpolate: linear` and a 20 Hz walk draws smoothly at 60 frames a second, one step late.
+
+Logic never reads the evaluated bones. Anything the piece needs from the pose, such as a muzzle, a socket, a hit shape or where a foot lands, comes from its own forward kinematics of the numbers it wrote, with the rig's rest lengths as its constants. Footsteps are occurrences: emit one at the step a foot strikes, and a sound or a puff reads the list.
+
+`pose_walk` walks in place at 20 Hz. Its rig's legs hang from hips at (±0.1, 0.9, 0) m, a thigh and a shin of 0.45 m each, and its right arm reaches 0.75 m along +z from a shoulder at (−0.2, 1.4, 0) m to the muzzle, in the character's own space. Each thigh swings 25° forward and back over 20 steps, a shin bends up to 40° while its leg swings forward, and the arm sweeps 40° each way about +y over 80 steps. It writes `pose` (thigh_l, shin_l, thigh_r, shin_r, upper_arm_r, forearm_r) and `muzzle`, and emits `footstep` with the foot (0 left, 1 right) and where it lands at each heel strike.
+
+```wat pose_walk
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (global (export "emits_at") i32 (i32.const 2048))
+  ;; Writes: pose, six quats as x, y, z, w, at 1,024; muzzle, a vec3, at 1,216. Emits: footstep's
+  ;; count at 2,048, then one row of a and b (u32), foot (i32) and at (vec3), 36 bytes.
+  (func (export "init") (param i64))
+  (func $sin (param $x f64) (result f64) (local $x2 f64)
+    (local.set $x2 (f64.mul (local.get $x) (local.get $x)))
+    (f64.mul (local.get $x)
+      (f64.sub (f64.const 1)
+        (f64.mul (local.get $x2) (f64.sub (f64.const 0.16666666666666666)
+          (f64.mul (local.get $x2) (f64.sub (f64.const 0.008333333333333333)
+            (f64.mul (local.get $x2) (f64.const 0.0001984126984126984)))))))))
+  (func $cos (param $x f64) (result f64) (local $x2 f64)
+    (local.set $x2 (f64.mul (local.get $x) (local.get $x)))
+    (f64.sub (f64.const 1)
+      (f64.mul (local.get $x2) (f64.sub (f64.const 0.5)
+        (f64.mul (local.get $x2) (f64.sub (f64.const 0.041666666666666664)
+          (f64.mul (local.get $x2) (f64.const 0.001388888888888889))))))))
+  ;; A unit quat at $at turning $a radians about x ($axis 0) or y ($axis 1).
+  (func $turn (param $at i32) (param $axis i32) (param $a f64)
+    (f64.store (local.get $at) (f64.const 0))
+    (f64.store offset=8 (local.get $at) (f64.const 0))
+    (f64.store offset=16 (local.get $at) (f64.const 0))
+    (f64.store (i32.add (local.get $at) (i32.shl (local.get $axis) (i32.const 3)))
+      (call $sin (f64.mul (local.get $a) (f64.const 0.5))))
+    (f64.store offset=24 (local.get $at) (call $cos (f64.mul (local.get $a) (f64.const 0.5)))))
+  ;; A swing from -1 to 1 and back over 2 × $n steps, 1 at step $n of it.
+  (func $swing (param $p i32) (param $n i32) (result f64) (local $h i32)
+    (local.set $h (i32.shr_u (local.get $n) (i32.const 1)))
+    (f64.div
+      (f64.convert_i32_s (select
+        (i32.sub (local.get $p) (local.get $h))
+        (i32.sub (i32.add (local.get $n) (local.get $h)) (local.get $p))
+        (i32.lt_s (local.get $p) (local.get $n))))
+      (f64.convert_i32_s (local.get $h))))
+  ;; A leg at phase $p of 20: its thigh pitches forward 25 degrees at 1; its shin bends up to 40
+  ;; degrees while the leg swings forward, steps 0 to 9.
+  (func $leg (param $at i32) (param $p i32) (local $s f64)
+    (local.set $s (call $swing (local.get $p) (i32.const 10)))
+    (call $turn (local.get $at) (i32.const 0) (f64.mul (local.get $s) (f64.const -0.4363323129985824)))
+    (call $turn (i32.add (local.get $at) (i32.const 32)) (i32.const 0)
+      (select
+        (f64.mul (f64.sub (f64.const 1) (f64.abs (local.get $s))) (f64.const 0.6981317007977318))
+        (f64.const 0)
+        (i32.lt_s (local.get $p) (i32.const 10)))))
+  (func (export "step") (param $k i64) (local $p i32) (local $aim f64)
+    (local.set $p (i32.wrap_i64 (i64.rem_u (local.get $k) (i64.const 20))))
+    (call $leg (i32.const 1024) (local.get $p))
+    (call $leg (i32.const 1088) (i32.rem_u (i32.add (local.get $p) (i32.const 10)) (i32.const 20)))
+    (local.set $aim (f64.mul (f64.const 0.6981317007977318)
+      (call $swing (i32.wrap_i64 (i64.rem_u (local.get $k) (i64.const 80))) (i32.const 40))))
+    (call $turn (i32.const 1152) (i32.const 1) (local.get $aim))
+    (call $turn (i32.const 1184) (i32.const 1) (f64.const 0))
+    ;; The muzzle by the piece's own forward kinematics: the shoulder, then 0.75 m along the arm.
+    (f64.store (i32.const 1216) (f64.add (f64.const -0.2) (f64.mul (f64.const 0.75) (call $sin (local.get $aim)))))
+    (f64.store (i32.const 1224) (f64.const 1.4))
+    (f64.store (i32.const 1232) (f64.mul (f64.const 0.75) (call $cos (local.get $aim))))
+    ;; A heel strikes when its thigh is furthest forward: the left at phase 10, the right at 0. Its
+    ;; foot lands 0.9 m along the straight leg from its hip, pitched 25 degrees forward.
+    (if (i32.eqz (i32.rem_u (local.get $p) (i32.const 10)))
+      (then
+        (i32.store (i32.const 2048) (i32.const 1))
+        (i64.store (i32.const 2052) (i64.const 0))
+        (i32.store (i32.const 2060) (i32.eqz (local.get $p)))
+        (f64.store (i32.const 2064) (select (f64.const -0.1) (f64.const 0.1) (i32.eqz (local.get $p))))
+        (f64.store (i32.const 2072) (f64.sub (f64.const 0.9) (f64.mul (f64.const 0.9) (call $cos (f64.const 0.4363323129985824)))))
+        (f64.store (i32.const 2080) (f64.mul (f64.const 0.9) (call $sin (f64.const 0.4363323129985824)))))))
+)
+```
+
+```json pose_walk
+{"step_rate": 20, "writes": {"pose": {"type": "quat", "count": 6, "interpolate": "linear"}, "muzzle": {"type": "vec3", "unit": "m"}}, "emits": {"footstep": {"fields": {"foot": "i32", "at": "vec3"}, "max_per_step": 1}}}
+```
+
+The character reads the pose by its bones, in the order the program writes them:
+
+```json pose_walk_character
+{"kind": "mesh.asset@1", "params": {"sha256": "<the rig's glTF>", "node": {"scene": 0}, "pose": {"array": "walker.pose", "bones": ["thigh_l", "shin_l", "thigh_r", "shin_r", "upper_arm_r", "forearm_r"]}}}
+```
+
+Eight characters of a crowd read one array of 8 × 6 quats, each item with its own `from`: 0, 6, 12 and on to 42. A step that changes one character's slice uploads that character's palette alone.
+
 ## A real-time arena game
 
 An arena game adds four things to the work above: moves a character body doesn't make, an effect too large for one step, a match window that fits the frame, and rolls that don't move with the step. Each has an example in the gallery, with its program's source; deep_kinds finds it by the words in its title.
@@ -231,7 +325,7 @@ The arena controller (Logic: an arena controller over the level's static shapes;
 
 ### A paint stamp split across steps
 
-A paint stamp claims every cell of a 96 by 96 grid whose squared distance from its centre, in cells, is at most its radius squared, the one line `(global $radius2 i32 (i32.const 1100))`: 3,457 cells, all of them on the grid when it lands in the middle. Done in one step it costs 9,577,554 fuel, under the fuel budget's 10,000,000 but 1.25 times the showpiece class's web ceiling at 60 Hz, 7,672,634, so logic.budget fails it on the web. Split, it claims its cells in rings: nearest the centre first by squared distance in cells, ties by row then column, 900 of its cells a step, on the grid or off it, so a step costs the same wherever the stamp lands, the one line `(global $share i32 (i32.const 900))`. Its busiest step costs 2,972,605 fuel, under the smallest ceiling of the hosts it plays on at 60 and 120 Hz, the web's 3,836,317 at 120 Hz. Since the order is fixed and the share counts cells, not time, the cells and their order are the same on every host, at any step rate and whatever step its entry lands in, and the grid after its last ring equals the one-step grid. Set the share to 3,457 or more and the same program is the one-step stamp. The example: Logic: a paint stamp that claims its cells in rings (paint-stamp.wat). `grid` holds each cell's claim number, the first claimed 1; `paint_stamp_rings` stamps at the grid's centre at step 1.
+A paint stamp claims every cell of a 96 by 96 grid whose squared distance from its centre, in cells, is at most its radius squared, the one line `(global $radius2 i32 (i32.const 1100))`: 3,457 cells, all of them on the grid when it lands in the middle. Done in one step it costs 9,990,853 fuel, just under the fuel budget's 10,000,000, which is also the showpiece class's ceiling at 60 Hz on both hosts; at 120 Hz it is 1.33 times the web's ceiling, 7,537,688, so logic.budget fails it on the web there. Split, it claims its cells in rings: nearest the centre first by squared distance in cells, ties by row then column, 900 of its cells a step, on the grid or off it, so a step costs the same wherever the stamp lands, the one line `(global $share i32 (i32.const 900))`. Its busiest step costs 3,101,362 fuel, under the smallest ceiling of the hosts it plays on at 60 and 120 Hz, the web's 7,537,688 at 120 Hz. Since the order is fixed and the share counts cells, not time, the cells and their order are the same on every host, at any step rate and whatever step its entry lands in, and the grid after its last ring equals the one-step grid. Set the share to 3,457 or more and the same program is the one-step stamp. The example: Logic: a paint stamp that claims its cells in rings (paint-stamp.wat). `grid` holds each cell's claim number, the first claimed 1; `paint_stamp_rings` stamps at the grid's centre at step 1.
 
 ```json fixture paint_stamp_rings
 {"name":"paint_stamp_rings","controls":{"stamp":{"kind":"slider","range":[0,9215],"default":0,"increment":1}},"item":{"kind":"logic@1","params":{"program":"f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a","step_rate":60,"reads":["stamp"],"writes":{"grid":{"type":"i32","count":9216},"claimed":{"type":"i32"},"done":{"type":"i32"}},"budget":{"fuel":10000000}}},"track":[{"t":11760000,"seq":0,"control":"stamp","value":4656,"writer":"you","player":1}],"steps":12,"expect":{"arrays":{"1":{"claimed":[900],"done":[0]},"2":{"claimed":[1800],"done":[0]},"3":{"claimed":[2700],"done":[0]},"4":{"claimed":[3457],"done":[1]},"11":{"claimed":[3457],"done":[1]}}}}
@@ -241,7 +335,7 @@ A paint stamp claims every cell of a 96 by 96 grid whose squared distance from i
 
 net.budget plays a match's busiest stretch with a full window to roll back each frame and reports, for each host it names, the largest window whose worst frame fits the class's frame CPU there. A match declares at most the smallest window the report gives for the hosts it plays on; where that is 0, it plays lockstep, window 0, and net.budget measures one match step against the frame instead. The class's frame CPU stays as the class table sets it, 4 ms in the showpiece class, so a heavy step shrinks the window, never the other way round.
 
-The two-seat arena match (Net: a two-seat arena match at its rollback window; arena-match.wat) moves each seat's mover, paints a 9 by 9 block where a seat fires, and every step counts each seat's cover over its 128 by 128 grid and folds the grid into `digest`, 108 rounds of a multiply a cell, each on the last's product. That costs about 6.46 million fuel a step, under the web's step ceiling at 60 Hz, 7,672,634, and its time follows the multiplies, so its window is small and steady. Keys a person plays it by: seat 1 moves on a, s and d and fires on w; seat 2 moves on j, k and l and fires on i. On the reference Mac, with `on: [app, web]`, net.budget reports a window of 1 on both the app and the web; its net item declares the smallest window the two report, `window` 1, the largest both pass, with `delay` 0: each seat's entries go out on the step that makes them, and the window hides a message up to a step late. At window 2 net.budget fails on both hosts, naming the host and the logic module. At window 0 it passes net.budget's lockstep form. net.rollback passes at window 1 with the app and the web player in one match.
+The two-seat arena match (Net: a two-seat arena match at its rollback window; arena-match.wat) moves each seat's mover, paints a 9 by 9 block where a seat fires, and every step counts each seat's cover over its 128 by 128 grid and folds the grid into `digest`, 108 rounds of a multiply a cell, each on the last's product. That costs about 8.23 million fuel a step, under the web's step ceiling at 60 Hz, the fuel budget's cap of 10,000,000, and its time follows the multiplies, so its window is small and steady. Keys a person plays it by: seat 1 moves on a, s and d and fires on w; seat 2 moves on j, k and l and fires on i. On the reference Mac, with `on: [app, web]`, net.budget reports a window of 1 on both the app and the web; its net item declares the smallest window the two report, `window` 1, the largest both pass, with `delay` 0: each seat's entries go out on the step that makes them, and the window hides a message up to a step late. At window 2 net.budget fails on both hosts, naming the host and the logic module. At window 0 it passes net.budget's lockstep form. net.rollback passes at window 1 with the app and the web player in one match.
 
 ```json fixture arena_match_rounds
 {"name":"arena_match_rounds","controls":{"move1":{"kind":"slider","range":[-1,1],"default":0,"increment":1},"move2":{"kind":"slider","range":[-1,1],"default":0,"increment":1},"fire1":{"kind":"slider","range":[0,1],"default":0,"increment":1},"fire2":{"kind":"slider","range":[0,1],"default":0,"increment":1}},"item":{"kind":"logic@1","params":{"program":"1cf0354b60e7646ba233f9361e806260633b32b12da4919fff21e234d0f1c546","step_rate":60,"reads":["move1","move2","fire1","fire2"],"writes":{"movers":{"type":"i32","count":2},"shots":{"type":"i32","count":2},"cover":{"type":"i32","count":2},"digest":{"type":"i32"}},"budget":{"fuel":10000000}}},"track":[{"t":0,"seq":0,"control":"move1","value":1,"writer":"you","player":1},{"t":0,"seq":1,"control":"move2","value":-1,"writer":"you","player":2},{"t":352800000,"seq":2,"control":"fire1","value":1,"writer":"you","player":1},{"t":529200000,"seq":3,"control":"fire2","value":1,"writer":"you","player":2},{"t":1058400000,"seq":4,"control":"move1","value":-1,"writer":"you","player":1},{"t":1411200000,"seq":5,"control":"fire1","value":1,"writer":"you","player":1}],"steps":180,"expect":{"arrays":{"60":{"movers":[9300,3500],"shots":[1,1],"cover":[133,133],"digest":[-1983122865]},"120":{"movers":[9100,0],"shots":[2,1],"cover":[234,168],"digest":[-68492678]},"179":{"movers":[3200,0],"shots":[2,1],"cover":[235,168],"digest":[1487723131]}}}}

@@ -475,7 +475,7 @@ export class JobTools {
       if (!held) return refuse(`${entry.id}'s tool ${tool} joins the job kind ${kind}, which no installed package registers`);
       if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
-      const data = (dir: string) => new Set(Object.values(kinds).flatMap((k) => Object.values(k.data ?? {})).map((d) => relative(dir, typeof d === 'string' ? d : d.path)));
+      const data = (dir: string) => new Set(Object.values(kinds).flatMap((k) => Object.values(k.data ?? {})).flatMap((d) => (typeof d === 'string' ? [d] : 'path' in d ? [d.path] : [])).map((path) => relative(dir, path)));
       const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant, data(descriptor.run.dir)) : null;
       const before = this.builds[`${tool} ${this.options.triple}`];
       if (build !== null && before !== undefined && before !== build) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);

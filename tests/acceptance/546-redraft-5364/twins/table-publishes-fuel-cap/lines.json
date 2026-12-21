@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "                        if cap {"
+      ],
+      "wrong": [
+        "                        if cap || step > 0 {"
+      ]
+    }
+  ]
+}
