@@ -380,6 +380,7 @@ fn sparks_of(
         rows: (o.kind == "particles.stepped@1")
             .then(|| (stepped::rows_op(&o.id), stepped::ROWS.into())),
         baked: None,
+        local: None,
     }
 }
 
