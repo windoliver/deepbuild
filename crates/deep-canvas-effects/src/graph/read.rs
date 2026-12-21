@@ -509,12 +509,33 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
             "offset_max is a length in m, 0 or more",
         ));
     }
+    let bind_space = match o.get("vertex_space") {
+        None => false,
+        Some(v) if v == "object" => false,
+        Some(v) if v == "bind" => true,
+        Some(_) => {
+            issues.push(Issue::at_path(
+                "operator_type",
+                "vertex_space",
+                "vertex_space is object or bind",
+            ));
+            false
+        }
+    };
+    if kind == Kind::Material && bind_space {
+        for i in inputs.values_mut() {
+            if let (From::Attribute { lanes, .. }, Ty::Storage(sc, _)) = (&i.from, &i.ty) {
+                i.ty = Ty::V(*sc, *lanes);
+            }
+        }
+    }
     if !issues.is_empty() {
         return Err(issues);
     }
     Ok(Operator {
         responses,
         offset_max: offset_max.flatten(),
+        bind_space,
         id,
         kind,
         about,
