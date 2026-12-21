@@ -500,10 +500,7 @@ fn rederive(
     let Some(core) = track_of_save(dir, h) else {
         return refuse(json!({"what": "track", "track": h["track"]}));
     };
-    let fired = super::derives_inputs(form)
-        .then(|| hub.baked_on(form, &core))
-        .flatten();
-    let (read, baked) = match hub.world_bakes(fired.as_ref().unwrap_or(form), &core, piece) {
+    let (read, baked) = match hub.world_bakes(form, &core, piece) {
         Ok(x) => x,
         Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
     };
@@ -612,12 +609,17 @@ fn opened(
         return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "state"}]});
     };
     let mut offset = at + ln;
-    // Each world restored from its checkpoint and stepped on, its readings delivered to logic.
-    let mut core = track_of_save(dir, h).unwrap_or_default();
+    let fires = deep_play::fires::any(form);
+    let mut core = match track_of_save(dir, h) {
+        Some(t) => t,
+        None if fires => {
+            return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "track", "track": h["track"]}]})
+        }
+        None => Vec::new(),
+    };
     core.extend(viewer.iter().cloned());
-    let baked = super::derives_inputs(form)
-        .then(|| hub.baked_on(form, &core))
-        .flatten();
+    let baked = fires.then(|| hub.baked_on(form, &core)).flatten();
+    // Each world restored from its checkpoint and stepped on, its readings delivered to logic.
     let planted = hub.physics_planted();
     let sourced = hub.sourced(baked.as_ref().unwrap_or(form));
     let scene = &*sourced;
