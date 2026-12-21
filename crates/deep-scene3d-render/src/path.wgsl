@@ -127,12 +127,12 @@ const SEEN_MASK: u32 = 0x80u;
 const CASTS_MASK: u32 = 0x01u;
 
 const I_PASS: u32 = 4u;
+const FORCE_NO_OPAQUE: u32 = 2u;
 const I_CLEAR: u32 = 8u;
 const TIE_SHIFT: u32 = 8u;
 
 const M_UNLIT: u32 = 1u;
 const M_HAIR: u32 = 2u;
-const M_THIN: u32 = 4u;
 
 const K_SUN: f32 = 0.0;
 const K_POINT: f32 = 1.0;
@@ -725,11 +725,6 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     b.film_nm = m.film.y;
     b.sss = m.film.z;
     b.sss_color = select(m.sss.rgb, base, m.sss.r < 0.0);
-    b.thin = vec3<f32>(0.0);
-    if (m.info.x & M_THIN) != 0u {
-        b.thin = b.sss_color * m.film.z;
-        b.sss = 0.0;
-    }
     if (m.info.x & M_HAIR) != 0u {
         b.fiber = true;
         b.sigma = m.hair.rgb;
@@ -865,7 +860,7 @@ fn tie_push(c: RayIntersection) -> f32 {
 
 fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
     var rq: ray_query;
-    rayQueryInitialize(&rq, scene_as, RayDesc(0u, SEEN_MASK, 0.0, 1e30, o, d));
+    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, SEEN_MASK, 0.0, 1e30, o, d));
     var out: IdHit;
     var best = 3.0e38;
     while rayQueryProceed(&rq) {
@@ -1020,11 +1015,11 @@ fn ids_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     ids_out[id.y * params.size.x + id.x] = item;
 }
 
+const WALK_STEPS: u32 = 256u;
+
 struct Walk {
-    found: bool,
     p: vec3<f32>,
     n: vec3<f32>,
-    d: vec3<f32>,
     weight: vec3<f32>,
 };
 
@@ -1039,26 +1034,31 @@ fn single_scatter(a: vec3<f32>) -> vec3<f32> {
     return clamp(vec3<f32>(1.0) - r * r, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-fn sss_walk(start: vec3<f32>, d0: vec3<f32>, radius: vec3<f32>, color: vec3<f32>, seed: u32, depth: u32, sample: u32) -> Walk {
-    var out: Walk;
+fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f32>, color: vec3<f32>, seed: u32, depth: u32, sample: u32) -> Walk {
+    let open = Walk(p, n, color);
     let sigma_t = vec3<f32>(1.0) / max(radius, vec3<f32>(1e-5));
     let albedo = single_scatter(color);
-    var pos = start;
+    var pos = p;
     var dir = d0;
     var w = vec3<f32>(1.0);
-    for (var k = 0u; k < 256u; k++) {
-        let h = intersect(pos, dir, 1e30, depth + 1u, sample);
-        if !h.found {
-            return out;
-        }
+    for (var k = 0u; k < WALK_STEPS; k++) {
         let ua = walk_unit(seed, k * 2u);
         let ub = walk_unit(seed, k * 2u + 1u);
-        let c = min(u32(ua.x * 3.0), 2u);
+        let pick = w / (w.x + w.y + w.z);
+        let c = select(select(2u, 1u, ua.x < pick.x + pick.y), 0u, ua.x < pick.x);
         let t = -log(max(1.0 - ua.y, 1e-12)) / sigma_t[c];
-        if t < h.t {
+        let origin = select(pos, spawn(p, n, d0), k == 0u);
+        let h = intersect(origin, dir, select(t, 1e30, k == 0u), depth + 1u, sample);
+        if k == 0u && (!h.found || h.inst != inst) {
+            return open;
+        }
+        if !h.found || t < h.t {
             let tr = exp(-sigma_t * t);
-            let pdf = dot(sigma_t * tr, vec3<f32>(1.0 / 3.0));
+            let pdf = dot(sigma_t * tr, pick);
             w = w * albedo * sigma_t * tr / max(pdf, 1e-30);
+            if all(w < vec3<f32>(1e-4)) {
+                break;
+            }
             pos = pos + dir * t;
             let z = 1.0 - 2.0 * ub.x;
             let r = sqrt(max(0.0, 1.0 - z * z));
@@ -1066,21 +1066,23 @@ fn sss_walk(start: vec3<f32>, d0: vec3<f32>, radius: vec3<f32>, color: vec3<f32>
             continue;
         }
         let tr = exp(-sigma_t * h.t);
-        let pdf = dot(tr, vec3<f32>(1.0 / 3.0));
+        let pdf = dot(tr, pick);
         w = w * tr / max(pdf, 1e-30);
         var ray: Ray;
-        ray.o = pos;
+        ray.o = origin;
         ray.d = dir;
         let g = geometry(h, ray);
-        let n = select(-g.ng, g.ng, dot(g.ng, dir) >= 0.0);
-        out.found = true;
-        out.p = g.p;
-        out.n = n;
-        out.d = basis(n) * cosine_sample(ub);
-        out.weight = w;
-        return out;
+        return Walk(g.p, select(-g.ng, g.ng, dot(g.ng, dir) >= 0.0), w);
     }
-    return out;
+    return Walk(p, n, vec3<f32>(0.0));
+}
+
+fn white_diffuse() -> Bsdf {
+    var b: Bsdf;
+    b.base = vec3<f32>(1.0);
+    b.layer = 1.0;
+    b.w[L_DIFFUSE] = 1.0;
+    return b;
 }
 
 fn spawn(p: vec3<f32>, ng: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
@@ -1324,21 +1326,26 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             var next_p = p;
             var next_n = g.ng;
             var next_d = wi_world;
-            var walked = false;
-            if s.lobe == L_SSS && s.wi.z < 0.0 && entering {
-                let walk = sss_walk(spawn(p, g.ng, wi_world), wi_world, m.sss_r.xyz, b.sss_color, mix32(mix32(pseed, sample), depth), depth, sample);
-                if !walk.found {
+            beta = beta * s.weight;
+            prev_pdf = s.pdf;
+            prev_delta = s.delta;
+            if s.lobe == L_SSS {
+                let seed = mix32(mix32(pseed, sample), depth);
+                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, b.sss_color, seed, depth, sample);
+                if all(walk.weight <= vec3<f32>(0.0)) {
                     break;
                 }
                 next_p = walk.p;
                 next_n = walk.n;
-                next_d = walk.d;
                 beta = beta * walk.weight;
-                walked = true;
+                let out_frame = basis(walk.n);
+                let ul = walk_unit(seed, WALK_STEPS * 2u);
+                let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
+                l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, row.receivers, ul, uc.x, depth, sample);
+                let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
+                next_d = out_frame * c;
+                prev_pdf = c.z * INV_PI;
             }
-            beta = beta * s.weight;
-            prev_pdf = s.pdf;
-            prev_delta = s.delta || walked;
             if !s.delta {
                 scattered += 1u;
             }
@@ -1474,8 +1481,13 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         rr[k] = select(aux[held + k / 4u][k % 4u], f32(lowbias32(mix32(pseed, 0x7272u + k)) >> 8u) * (1.0 / 16777216.0), batch.x == 0u);
     }
     let held_split = split_base() + pixel * 2u;
-    var split = aux[held_split];
-    var counts = aux[held_split + 1u];
+    let splits_held = arrayLength(&aux) > split_base();
+    var split = vec4<f32>(0.0);
+    var counts = vec4<f32>(0.0);
+    if splits_held {
+        split = aux[held_split];
+        counts = aux[held_split + 1u];
+    }
     var partial = vec4<f32>(0.0);
     for (var k = 0u; k < batch.y; k++) {
         let r = trace_path(id.xy, pseed, batch.x + k, u32(counts.x + counts.y + counts.z));
@@ -1496,6 +1508,8 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     aux[pixel * 2u + 1u] = normal;
     aux[held] = vec4<f32>(rr[0], rr[1], rr[2], rr[3]);
     aux[held + 1u] = vec4<f32>(rr[4], rr[5], rr[6], rr[7]);
-    aux[held_split] = split;
-    aux[held_split + 1u] = counts;
+    if splits_held {
+        aux[held_split] = split;
+        aux[held_split + 1u] = counts;
+    }
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void, CStr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -371,8 +372,46 @@ pub(crate) fn blocked(app: &mut App) -> Option<String> {
 struct Kept {
     key: String,
     hash: String,
-    light: Vec<u8>,
+    part: Option<Part>,
     matched: Vec<Value>,
+}
+
+struct Part(PathBuf);
+
+impl Part {
+    fn write(store: &Path, key: &str, bytes: &[u8]) -> std::io::Result<Part> {
+        std::fs::create_dir_all(store)?;
+        let part = Part(store.join(format!("{key}.{}.part", std::process::id())));
+        std::fs::write(&part.0, bytes)?;
+        Ok(part)
+    }
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+struct Reference {
+    ids: Vec<u32>,
+    picks: Vec<(String, u32)>,
+    log: f64,
+}
+
+impl Reference {
+    fn of(drawn: Drawn) -> Option<Reference> {
+        let (linear, ids) = drawn.targets?;
+        let pixels = linear.as_chunks::<16>().0.iter();
+        Some(Reference {
+            ids: path::unpacked(&ids),
+            picks: drawn.picks,
+            log: mean_log(pixels.map(|p| {
+                let c: [f32; 4] = bytemuck::pod_read_unaligned(p);
+                luminance([c[0], c[1], c[2]])
+            })),
+        })
+    }
 }
 
 pub(crate) struct Run {
@@ -400,7 +439,7 @@ struct Pending {
     n: u64,
     key: String,
     cached: Option<(String, Vec<Value>)>,
-    reference: Option<Drawn>,
+    reference: Option<Reference>,
     match_s: f64,
 }
 
@@ -540,7 +579,8 @@ impl Run {
                 let started = std::time::Instant::now();
                 let drawn =
                     session3::draw(app, opened, scene, args.look.clone(), n, 0, true, false)?;
-                (None, None, Some(drawn), started.elapsed().as_secs_f64())
+                let reference = Reference::of(drawn);
+                (None, None, reference, started.elapsed().as_secs_f64())
             }
         };
         let frame = if planted(self.planted, "seed_from_render_order") {
@@ -590,19 +630,23 @@ impl Run {
             self.issues
                 .push(json!({"check": "frames.finite", "frame": n}));
         }
-        let bytes: Vec<u8> = bytemuck::cast_slice(&light).to_vec();
-        let (hash, matched) = match p.cached {
-            Some((hash, matched)) => (hash, matched),
+        let bytes: &[u8] = bytemuck::cast_slice(&light);
+        let (hash, matched, part) = match p.cached {
+            Some((hash, matched)) => (hash, matched, None),
             None => {
                 self.traced.push(n);
                 let started = std::time::Instant::now();
                 let matched = match (p.reference.as_ref(), traced.as_ref()) {
-                    (Some(r), Some(t)) => self.matched(n, r, t, &t.color),
+                    (Some(r), Some(t)) => matched(n, r, t),
                     _ => Vec::new(),
                 };
                 self.match_s
                     .push(p.match_s + started.elapsed().as_secs_f64());
-                (hex(&bytes), matched)
+                let part = (self.store.as_ref())
+                    .map(|store| Part::write(store, &p.key, bytes))
+                    .transpose()
+                    .map_err(|e| Refusal::new("not_written", e.to_string()))?;
+                (hex(bytes), matched, part)
             }
         };
         for m in &matched {
@@ -628,7 +672,7 @@ impl Run {
             .as_mut()
             .filter(|(l, _)| l.len() == bytes.len())
         {
-            linear.clone_from(&bytes);
+            linear.copy_from_slice(bytes);
         }
         self.matched.extend(matched.iter().cloned());
         self.keys.push(p.key.clone());
@@ -636,58 +680,10 @@ impl Run {
         self.kept.push(Kept {
             key: p.key,
             hash,
-            light: bytes,
+            part,
             matched,
         });
         Ok(())
-    }
-
-    fn matched(
-        &self,
-        n: u64,
-        reference: &Drawn,
-        traced: &Traced,
-        light: &[[f32; 4]],
-    ) -> Vec<Value> {
-        let Some((linear, ids)) = reference.targets.as_ref() else {
-            return Vec::new();
-        };
-        let raster_ids: Vec<u32> = deep_scene3d_render::path::unpacked(ids);
-        if raster_ids.len() != traced.ids.len() {
-            return Vec::new();
-        }
-        let mut items: std::collections::BTreeMap<u32, &str> = std::collections::BTreeMap::new();
-        for (id, pick) in &reference.picks {
-            items.insert(*pick, id.split('#').next().unwrap_or(id));
-        }
-        let mut counts: std::collections::BTreeMap<&str, [u64; 3]> =
-            std::collections::BTreeMap::new();
-        for (a, b) in raster_ids.iter().zip(&traced.ids) {
-            let ia = items.get(a).copied();
-            let ib = items.get(b).copied();
-            if let Some(i) = ia {
-                counts.entry(i).or_default()[0] += 1;
-            }
-            if let Some(i) = ib {
-                counts.entry(i).or_default()[1] += 1;
-            }
-            if let (Some(x), Some(y)) = (ia, ib) {
-                if x == y {
-                    counts.entry(x).or_default()[2] += 1;
-                }
-            }
-        }
-        let raster: Vec<[f32; 4]> = deep_scene3d_render::path::unpacked(linear);
-        let ev = mean_log(light.iter().map(|c| luminance([c[0], c[1], c[2]])))
-            - mean_log(raster.iter().map(|c| luminance([c[0], c[1], c[2]])));
-        counts
-            .into_iter()
-            .filter(|(_, c)| c[0] + c[1] > 0)
-            .map(|(item, c)| {
-                let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
-                json!({"frame": n, "item": item, "iou": iou, "ev": ev})
-            })
-            .collect()
     }
 
     pub(crate) fn end(self, receipt: Option<Value>) -> Result<Option<Value>, Refusal> {
@@ -705,8 +701,8 @@ impl Run {
                     std::fs::create_dir_all(dir)
                         .map_err(|e| Refusal::new("not_written", e.to_string()))?;
                 }
-                if !at.exists() {
-                    std::fs::write(&at, &k.light)
+                if let Some(part) = &k.part {
+                    std::fs::rename(&part.0, &at)
                         .map_err(|e| Refusal::new("not_written", e.to_string()))?;
                 }
                 let r = json!({"hash": k.hash, "match": k.matched});
@@ -744,6 +740,48 @@ impl Run {
         receipt["final"] = f;
         Ok(Some(receipt))
     }
+}
+
+fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
+    if reference.ids.len() != traced.ids.len() {
+        return Vec::new();
+    }
+    let mut pairs: BTreeMap<(u32, u32), u64> = BTreeMap::new();
+    let (mut last, mut run) = ((0, 0), 0);
+    for pair in (reference.ids.iter().copied()).zip(traced.ids.iter().copied()) {
+        if pair != last {
+            *pairs.entry(last).or_default() += run;
+            (last, run) = (pair, 0);
+        }
+        run += 1;
+    }
+    *pairs.entry(last).or_default() += run;
+    let items: BTreeMap<u32, &str> = (reference.picks.iter())
+        .map(|(id, pick)| (*pick, id.split('#').next().unwrap_or(id)))
+        .collect();
+    let mut counts: BTreeMap<&str, [u64; 3]> = BTreeMap::new();
+    for ((a, b), pixels) in pairs {
+        let (raster, path) = (items.get(&a).copied(), items.get(&b).copied());
+        if let Some(i) = raster {
+            counts.entry(i).or_default()[0] += pixels;
+        }
+        if let Some(i) = path {
+            counts.entry(i).or_default()[1] += pixels;
+        }
+        if let (Some(i), true) = (raster, raster == path) {
+            counts.entry(i).or_default()[2] += pixels;
+        }
+    }
+    let light = traced.color.iter().map(|c| luminance([c[0], c[1], c[2]]));
+    let ev = mean_log(light) - reference.log;
+    counts
+        .into_iter()
+        .filter(|(_, c)| c[0] + c[1] > 0)
+        .map(|(item, c)| {
+            let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
+            json!({"frame": n, "item": item, "iou": iou, "ev": ev})
+        })
+        .collect()
 }
 
 fn luminance(c: [f32; 3]) -> f64 {

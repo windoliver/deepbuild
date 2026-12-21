@@ -9,9 +9,8 @@ const L_COAT: u32 = 3u;
 const L_SHEEN: u32 = 4u;
 const L_GLASS: u32 = 5u;
 const L_SSS: u32 = 6u;
-const L_THIN: u32 = 7u;
-const L_FIBER: u32 = 8u;
-const LOBES: u32 = 9u;
+const L_FIBER: u32 = 7u;
+const LOBES: u32 = 8u;
 
 const T_DFG: u32 = 0u;
 const T_DFG_AVG: u32 = 2048u;
@@ -283,11 +282,10 @@ struct Bsdf {
     film_nm: f32,
     sss: f32,
     sss_color: vec3<f32>,
-    thin: vec3<f32>,
     layer: f32,
     ce: f32,
     es_o: vec3<f32>,
-    w: array<f32, 9>,
+    w: array<f32, 8>,
     fiber: bool,
     sigma: vec3<f32>,
     feta: f32,
@@ -379,15 +377,11 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         let f = d * (vec3<f32>(1.0) - b.es_o) * (vec3<f32>(1.0) - ei) / max(vec3<f32>(1.0) - avg, vec3<f32>(1e-6));
         return vec4<f32>(f * iz, iz * INV_PI);
     }
-    if k == L_SSS || k == L_THIN {
+    if k == L_SSS {
         if iz >= 0.0 || oz <= 0.0 {
             return vec4<f32>(0.0);
         }
-        var tint = b.thin;
-        if k == L_SSS {
-            tint = vec3<f32>(1.0) - b.es_o;
-        }
-        return vec4<f32>(tint * INV_PI * -iz, -iz * INV_PI);
+        return vec4<f32>((vec3<f32>(1.0) - b.es_o) * INV_PI * -iz, -iz * INV_PI);
     }
     if k == L_SHEEN {
         if iz <= 0.0 || oz <= 0.0 {
@@ -589,7 +583,7 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
         out.weight = select(vec3<f32>(0.0), e.xyz / e.w, e.w > 0.0);
         return out;
     }
-    if k == L_SSS || k == L_THIN {
+    if k == L_SSS {
         let c = cosine_sample(u.xy);
         let wi = vec3<f32>(c.xy, -c.z);
         let e = lobe_eval(k, b, wo, wi);
@@ -685,7 +679,7 @@ fn lobe_scale(k: u32, b: Bsdf) -> f32 {
         case 6u: {
             return opaque * b.sss;
         }
-        case 8u: {
+        case 7u: {
             return 1.0;
         }
         default: {
@@ -703,7 +697,7 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     (*b).es_o = spec_e(*b, mu);
     let base = (*b).layer * (1.0 - (*b).metallic);
     let opaque = base * (1.0 - (*b).trans);
-    var w: array<f32, 9>;
+    var w: array<f32, 8>;
     if (*b).fiber {
         w[L_FIBER] = 1.0;
         (*b).w = w;
@@ -716,7 +710,6 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     w[L_SHEEN] = (1.0 - ce) * clamp(se, 0.0, 1.0);
     w[L_GLASS] = base * (*b).trans;
     w[L_SSS] = opaque * (*b).sss * luminance((vec3<f32>(1.0) - (*b).es_o) * (*b).sss_color);
-    w[L_THIN] = opaque * luminance((*b).thin);
     var total = 0.0;
     for (var k = 0u; k < LOBES; k++) {
         total += w[k];
@@ -734,7 +727,7 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     var f = vec3<f32>(0.0);
     var pdf = 0.0;
     for (var k = 0u; k < LOBES; k++) {
-        if b.w[k] <= 0.0 || lobe_is_delta(k, b) {
+        if b.w[k] <= 0.0 || k == L_SSS || lobe_is_delta(k, b) {
             continue;
         }
         let e = lobe_eval(k, b, wo, wi);
@@ -772,7 +765,7 @@ fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
     if s.pdf <= 0.0 {
         return out;
     }
-    if s.delta || chosen == L_FIBER {
+    if s.delta || chosen == L_FIBER || chosen == L_SSS {
         s.weight = s.weight * lobe_scale(chosen, b) / b.w[chosen];
         return s;
     }

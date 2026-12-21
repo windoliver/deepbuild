@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use bytemuck::{Pod, Zeroable};
@@ -16,9 +16,9 @@ const CASTS: u32 = 1;
 const SETS: u32 = 6;
 const SKY_FLOATS: u64 = 4129;
 const RAYS_PER_BATCH: u64 = 1 << 24;
+const READ_PIXELS: u64 = 1 << 19;
 const M_UNLIT: u32 = 1;
 const M_HAIR: u32 = 2;
-const M_THIN: u32 = 4;
 const I_PASS: u32 = 4;
 const I_CLEAR: u32 = 8;
 const TIE_SHIFT: u32 = 8;
@@ -163,6 +163,15 @@ struct Placed {
     inst: Inst,
 }
 
+impl Placed {
+    fn structure(&self) -> (Shape, bool) {
+        (
+            self.shape,
+            self.inst.flags & I_PASS == 0 && self.inst.slot == 0,
+        )
+    }
+}
+
 struct Plan {
     placed: Vec<Placed>,
     mats: Vec<Mat>,
@@ -190,7 +199,7 @@ pub struct Paths {
     pub finish: Option<Finish>,
     pub failed: Option<String>,
     pub shutter: Shutter,
-    blas: BTreeMap<Shape, (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
+    blas: BTreeMap<(Shape, bool), (wgpu::Blas, wgpu::BlasTriangleGeometrySizeDescriptor, bool)>,
     built: Option<Built>,
     plan: Option<Plan>,
     pub(crate) size: [u32; 2],
@@ -294,9 +303,6 @@ fn material_row(
     let mut flags = 0;
     if mat.unlit {
         flags |= M_UNLIT;
-    }
-    if l.subsurface_thin {
-        flags |= M_THIN;
     }
     if let Some(h) = &l.hair {
         flags |= M_HAIR;
@@ -801,13 +807,25 @@ impl Renderer {
                 u64::from(fx) * 4,
                 u64::from(mesh.count) * 4,
             );
-            self.paths.blas.entry(*shape).or_insert_with(|| {
+        }
+        let wanted: BTreeSet<(Shape, bool)> = (plan.placed.iter())
+            .map(Placed::structure)
+            .filter(|(shape, _)| at.contains_key(shape))
+            .collect();
+        for &(shape, solid) in &wanted {
+            let Some(mesh) = self.meshes.peek(&shape) else {
+                continue;
+            };
+            self.paths.blas.entry((shape, solid)).or_insert_with(|| {
                 let size = wgpu::BlasTriangleGeometrySizeDescriptor {
                     vertex_format: wgpu::VertexFormat::Float32x3,
                     vertex_count: (mesh.vertices.size() / (FLOATS * 4)) as u32,
                     index_format: Some(wgpu::IndexFormat::Uint32),
                     index_count: Some(mesh.count),
-                    flags: wgpu::AccelerationStructureGeometryFlags::empty(),
+                    flags: match solid {
+                        true => wgpu::AccelerationStructureGeometryFlags::OPAQUE,
+                        false => wgpu::AccelerationStructureGeometryFlags::empty(),
+                    },
                 };
                 let blas = deep_gpu::alloc::outside(|| {
                     d.create_blas(
@@ -834,18 +852,18 @@ impl Renderer {
             })
         });
         for (k, p) in plan.placed.iter().enumerate() {
-            let (blas, ..) = &self.paths.blas[&p.shape];
+            let (blas, ..) = &self.paths.blas[&p.structure()];
             tlas[k] = Some(wgpu::TlasInstance::new(blas, p.transform, k as u32, p.mask));
         }
-        let fresh: Vec<Shape> = (self.paths.blas.iter())
-            .filter(|(s, b)| !b.2 && at.contains_key(*s))
+        let fresh: Vec<(Shape, bool)> = (self.paths.blas.iter())
+            .filter(|(s, b)| !b.2 && wanted.contains(*s))
             .map(|(s, _)| *s)
             .collect();
         {
             let entries: Vec<wgpu::BlasBuildEntry> = (fresh.iter())
                 .filter_map(|s| {
                     let (blas, size, _) = &self.paths.blas[s];
-                    let mesh = self.meshes.peek(s)?;
+                    let mesh = self.meshes.peek(&s.0)?;
                     Some(wgpu::BlasBuildEntry {
                         blas,
                         geometry: wgpu::BlasGeometries::TriangleGeometries(vec![
@@ -888,10 +906,11 @@ impl Renderer {
             pixels * 16,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
+        let splits = (plan.mats.iter()).any(|m| m.sheen[3] > 0.0 || m.atten[3] > 0.0);
         let aux = blank(
             d,
             "scene3d path albedo, normals, roulette and channel splits",
-            pixels * 96,
+            pixels * if splits { 96 } else { 64 },
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | copy,
         );
         let sky = blank(
@@ -1000,41 +1019,41 @@ impl Renderer {
         drop(ids);
         let color: Vec<[f32; 4]> = read_back(device, &accum, 0, pixels * 16);
         drop(accum);
-        let aux_read: Vec<[f32; 4]> = read_back(device, &aux, 0, pixels * 32);
-        let splits: Vec<[f32; 4]> = read_back(device, &aux, pixels * 64, pixels * 32);
-        drop(aux);
         let n = samples as f32;
-        let hits: Vec<f32> = aux_read.chunks(2).map(|a| a[0][3] / n).collect();
-        let traced = Traced {
+        let mut traced = Traced {
             samples,
             batches: batches.len() as u32,
             size,
-            ms: started.elapsed().as_secs_f64() * 1e3,
-            color: (color.iter().zip(&hits).zip(splits.chunks(2)))
-                .map(|((c, h), s)| {
-                    let l = split_light(*c, s[0], s[1]);
-                    [l[0] / n, l[1] / n, l[2] / n, *h]
-                })
-                .collect(),
-            albedo: (aux_read.chunks(2))
-                .map(|a| {
-                    let guided = a[1][3].max(1.0);
-                    [a[0][0] / guided, a[0][1] / guided, a[0][2] / guided]
-                })
-                .collect(),
-            normal: (aux_read.chunks(2))
-                .map(|a| {
-                    let l = (a[1][0] * a[1][0] + a[1][1] * a[1][1] + a[1][2] * a[1][2]).sqrt();
-                    if l > 0.0 {
-                        [a[1][0] / l, a[1][1] / l, a[1][2] / l]
-                    } else {
-                        [0.0; 3]
-                    }
-                })
-                .collect(),
-            hits,
+            color,
             ids: ids_read,
+            ..Default::default()
         };
+        for from in (0..pixels).step_by(READ_PIXELS as usize) {
+            let count = READ_PIXELS.min(pixels - from);
+            let seen: Vec<[[f32; 4]; 2]> = read_back(device, &aux, from * 32, count * 32);
+            let split: Vec<[[f32; 4]; 2]> = match splits {
+                true => read_back(device, &aux, pixels * 64 + from * 32, count * 32),
+                false => vec![Default::default(); seen.len()],
+            };
+            let color = &mut traced.color[from as usize..];
+            for ((c, [a, b]), s) in color.iter_mut().zip(&seen).zip(&split) {
+                let hit = a[3] / n;
+                let l = split_light(*c, s[0], s[1]);
+                *c = [l[0] / n, l[1] / n, l[2] / n, hit];
+                let guided = b[3].max(1.0);
+                traced
+                    .albedo
+                    .push([a[0] / guided, a[1] / guided, a[2] / guided]);
+                let l = (b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).sqrt();
+                traced.normal.push(match l > 0.0 {
+                    true => [b[0] / l, b[1] / l, b[2] / l],
+                    false => [0.0; 3],
+                });
+                traced.hits.push(hit);
+            }
+        }
+        drop(aux);
+        traced.ms = started.elapsed().as_secs_f64() * 1e3;
         let light = match self.paths.finish.clone() {
             Some(finish) => finish(&plan.asked, &traced),
             None => Ok(traced.color.clone()),
@@ -1172,7 +1191,7 @@ pub const LOBE_NAMES: [(&str, u32); 6] = [
     ("coat", 3),
     ("sheen", 4),
     ("transmission", 5),
-    ("fiber", 8),
+    ("fiber", 7),
 ];
 
 pub fn probe_material(lobe: &str, roughness: f64) -> Option<(u32, Mat)> {
