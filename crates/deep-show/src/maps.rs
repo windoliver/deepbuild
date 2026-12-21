@@ -155,7 +155,7 @@ impl Hub<'_> {
         })
         .map_err(|r| unfit(r.code, r.path))?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
-        if let Some((key, frame)) = self.hdr_sky_at(doc, &staged.scene, t) {
+        if let Some((key, frame)) = self.hdr_sky_at(doc, &staged.scene, t)? {
             staged.scene.texels.insert(key, frame);
         }
         let gpu = self

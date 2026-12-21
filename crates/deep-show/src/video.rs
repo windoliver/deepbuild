@@ -182,32 +182,40 @@ impl Hub<'_> {
         doc: &Value,
         scene: &Scene,
         t: i64,
-    ) -> Option<(String, Arc<Texels>)> {
-        let sky = scene.sky.as_ref()?;
+    ) -> Result<Option<(String, Arc<Texels>)>, crate::snapshot::Unfit> {
+        let Some(sky) = scene.sky.as_ref() else {
+            return Ok(None);
+        };
         let Background::Video {
             asset,
             frames: chosen,
         } = &sky.background
         else {
-            return None;
+            return Ok(None);
         };
         let sha = asset.to_ascii_lowercase();
-        let stream = self.stream(&sha)?;
+        let Some(stream) = self.stream(&sha) else {
+            return Ok(None);
+        };
         if !matches!(stream.transfer.as_str(), "pq" | "hlg") {
-            return None;
+            return Ok(None);
         }
+        let unread = || crate::snapshot::Unfit {
+            code: "unreadable",
+            path: format!("items/{}/params/background/video/asset", sky.id),
+        };
         let src = media_doc::source_time(doc, chosen, t);
         let k = frames::frame_at(&stream.pts, stream.timescale, src);
         let key = (sha, k);
         let texels = match &self.media.video.sky {
             Some((held, texels)) if *held == key => texels.clone(),
             _ => {
-                let texels = Arc::new(self.linear_frame(&key.0, k)?);
+                let texels = Arc::new(self.linear_frame(&key.0, k).ok_or_else(unread)?);
                 self.media.video.sky = Some((key, texels.clone()));
                 texels
             }
         };
-        Some((format!("video:{}", sky.id), texels))
+        Ok(Some((format!("video:{}", sky.id), texels)))
     }
 
     fn linear_frame(&mut self, sha: &str, k: usize) -> Option<Texels> {

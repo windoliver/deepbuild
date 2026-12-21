@@ -2,9 +2,9 @@
 //! `sky@1`: environment, a video background; Marks in 3D, a point set `from: video`). Each video
 //! asset is probed once per run in the decode worker; an item's frame at t is the one its `frames`
 //! choose, as an image's video frames are (#499: the frame whose presentation interval holds the
-//! source time, in the stream's own time base); it's decoded there as BGRA by the stream's tagged
-//! matrix and range and put in the scene's texels as `video:<item id>`, RGBA8 as decoded
-//! (sRGB-encoded). The frame is a function of t alone, so a seek carries nothing over.
+//! source time, in the stream's own time base); it's decoded there by the stream's tagged matrix
+//! and range, a PQ or HLG sky's as `rgba32f` linear light and the rest as BGRA, and put in the
+//! scene's texels as `video:<item id>`. The frame is a function of t alone: a seek carries nothing.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -29,6 +29,8 @@ const MAX_POINTS: u64 = 1_048_576;
 /// Decoded frames kept, the newest last (Image `image@1`: video frames: a ring of 8).
 const RING: usize = 8;
 
+type Kept = (String, usize, bool);
+
 /// A video stream as the decode worker's probe gives it.
 #[derive(Clone)]
 struct Stream {
@@ -43,7 +45,7 @@ struct Stream {
 #[derive(Default)]
 pub struct Cache {
     streams: BTreeMap<String, Stream>,
-    frames: VecDeque<((String, usize), Arc<Texels>)>,
+    frames: VecDeque<(Kept, Arc<Texels>)>,
     made: usize,
 }
 
@@ -299,6 +301,10 @@ fn refuses(class: Option<Class>, export: bool, points: u64) -> bool {
     points > MAX_POINTS || !draws
 }
 
+fn kept(ring: &VecDeque<(Kept, Arc<Texels>)>, key: &Kept) -> Option<Arc<Texels>> {
+    ring.iter().find(|(f, _)| f == key).map(|(_, t)| t.clone())
+}
+
 fn hdr(transfer: &str) -> bool {
     matches!(transfer, "pq" | "hlg")
 }
@@ -348,7 +354,7 @@ fn probe(app: &mut App, v: &Named, path: &Path) -> Result<Stream, Value> {
     Ok(s)
 }
 
-/// Frame `k` of the asset decoded in the decode worker, as RGBA8, kept in the run's ring.
+/// Frame `k` of the asset decoded in the decode worker, RGBA8 or `rgba32f`, kept in the run's ring.
 fn frame(
     app: &mut App,
     v: &Named,
@@ -356,10 +362,9 @@ fn frame(
     k: usize,
     linear: bool,
 ) -> Result<Arc<Texels>, Value> {
-    let key = (v.sha.clone(), k);
-    let ring = &app.made.videos.frames;
-    if let Some((_, t)) = ring.iter().find(|(f, _)| *f == key) {
-        return Ok(t.clone());
+    let key = (v.sha.clone(), k, linear);
+    if let Some(t) = kept(&app.made.videos.frames, &key) {
+        return Ok(t);
     }
     let made = app.made.videos.made;
     app.made.videos.made += 1;
@@ -425,6 +430,20 @@ mod tests {
         let later = json!({"start": "1s"});
         assert_eq!(index(&doc, &later, at(0.5), &pts, 15_360), 0);
         assert_eq!(index(&doc, &later, at(2.5), &pts, 15_360), 45);
+    }
+
+    #[test]
+    fn a_float_sky_frame_kept_for_an_asset_is_not_handed_to_an_8_bit_read_of_the_same_frame() {
+        let float = Arc::new(Texels {
+            format: "rgba32f".into(),
+            size: [1, 1],
+            mips: 1,
+            data: Arc::new(vec![0; 16]),
+        });
+        let ring = VecDeque::from([(("ab".repeat(32), 3, true), float.clone())]);
+        assert!(kept(&ring, &("ab".repeat(32), 3, false)).is_none());
+        let again = kept(&ring, &("ab".repeat(32), 3, true)).expect("the float frame");
+        assert!(Arc::ptr_eq(&again, &float));
     }
 
     #[test]

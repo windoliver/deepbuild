@@ -169,7 +169,7 @@ impl Kit {
         }
     }
 
-    /// A texture of `size` for the frames, sRGB so they load in linear light, and its group.
+    /// A texture of `size` and `format` for the frames, loading in linear light, and its group.
     fn texture(
         &self,
         d: &Wgpu,
