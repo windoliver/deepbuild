@@ -1,0 +1,20 @@
+[
+  {
+    "name": "bake-1933-frame.png",
+    "bytes": 361291,
+    "sha256": "816ba4d356c2f8b814c47065904a2042d7eabee627da7b1e3b6a442f0b9a4fc1",
+    "commit": "f57c2e62c710613a174c3f10594016dabce2008f"
+  },
+  {
+    "name": "bake-1933-stills.png",
+    "bytes": 721520,
+    "sha256": "459d252789b225f8c906d9fdf171ae779d1a6a7ae27dc800666aa756797ce2de",
+    "commit": "f57c2e62c710613a174c3f10594016dabce2008f"
+  },
+  {
+    "name": "bake-1933.mp4",
+    "bytes": 279907,
+    "sha256": "0a63bc44a86c371cc20d5ff62ca119814068a37a51e3989b01c65684afecf58f",
+    "commit": "f57c2e62c710613a174c3f10594016dabce2008f"
+  }
+]

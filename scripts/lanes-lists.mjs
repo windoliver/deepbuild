@@ -1496,3 +1496,6 @@ Object.assign(redrafted, Object.fromEntries(redrafted6075));
 byHand.push(...redrafted6075.map(([path]) => path), 'tests/acceptance/543-redraft-6075b/', ...['ac1-three-laps', 'ac3-bend-speed', 'ac5-lap-bands'].map((file) => `tests/acceptance/923-redraft-6075/${file}.test.ts`));
 alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
 timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
+redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
+for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
+byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));

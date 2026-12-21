@@ -1,0 +1,33 @@
+INCONCLUSIVE at base a98f272d5d: the run was stopped before any test ran.
+
+Command, from the worktree:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1933-redraft-b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The throttle granted the run at once. vitest started (RUN v5.0.5) and the first file's beforeAll began
+`cargo build --locked --bin deep-show --no-default-features --features full` into the worktree's own, empty target
+folder. Under the machine's load (a dozen other builds) single dependency crates took over a minute each, so the cold
+build could not finish inside this job's 30 minutes. The job stopped its own processes by PID (cargo and its rustc
+children, the vitest worker, npm exec, the throttle and its shell) after about 5 minutes of building. No test reached
+deep-show, so none passed and none failed.
+
+What the base is expected to answer, read from its code (crates/deep-show/src/export/gltf.rs, fn asked, and the PLANTS
+list):
+- Every export here writes `gltf.clips.<name>.sample` as the number 120. The base reads `sample` only as a `[num, den]`
+  pair of whole numbers, so each export is refused before it writes anything:
+  {code: "bad_gltf", why: "gltf.clips.arm_reach takes span [from s, to s] and sample [num, den]"}
+  (or the same for arm_cycle, whichever clip it reads first).
+  - AC4's main test therefore fails at `writtenBytes` (outcome is undefined, not "exported").
+  - AC5's main test fails the same way.
+- The base's PLANTS list holds drops_unlisted_item, meshopt_one_step_off, teeth_without_targets, shares_matching_mesh,
+  drops_volume, quaternion_wxyz, alternates_sign, instances_as_meshes, samples_at_30, closing_key_on_loop and
+  matrix_on_animated, and neither drops_closing_key nor resamples_every_clip. #434's suite records that deep-show run
+  refuses an unknown planted name with bad_input, so both twins fail before or at their export. Had a planted name been
+  read, the bad_gltf refusal would still fail them (outcome isn't "failed" with code asset.roundtrip).
+- The base receipt has no `baked` field anywhere (its receipt is built in export_gltf with joints, materials, clips,
+  extensions and warnings only).
+
+Expected at the base: all 4 tests fail, none passes. Not observed in this run.
+
+Fixture check run directly (a node probe that builds rig.ts's .glb and validates its bytes, not a test): the pinned
+Khronos validator gltf-validator@2.0.0-dev.3.10 reads it with 0 errors (5 BUFFER_VIEW_TARGET_MISSING infos). An earlier
+draft with two root joints read 1 error, SKIN_NO_COMMON_ROOT, which is why the rig has a `root` joint.
