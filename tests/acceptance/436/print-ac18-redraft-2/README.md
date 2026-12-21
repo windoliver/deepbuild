@@ -90,4 +90,4 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/436/print-ac18-redraft-
 
 The file builds `deep-show` through `../../1938/helpers.ts`. Each test that gets both files starts its own hub in a temp home. No model is called and nothing leaves the machine.
 
-**Not run at the base yet:** no test grant came within 60 minutes, so neither test has a result (`BASE-FAILURE.txt`). Run the command above at `874ba19346` and see both fail before this suite counts as proof.
+**Not run at the base yet:** no test grant came in two waits, of 60 and 120 minutes, so neither test has a result (`BASE-FAILURE.txt`). Run the command above at `874ba19346` and see both fail before this suite counts as proof.
