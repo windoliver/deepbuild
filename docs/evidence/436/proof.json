@@ -1,0 +1,465 @@
+{
+ "issue": 436,
+ "machine": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "memoryBytes": 68719476736,
+  "power": "ac",
+  "lowPowerMode": false,
+  "thermalState": "fair",
+  "macosBuild": "26B8119",
+  "build": {
+   "profile": "release"
+  }
+ },
+ "budgets": {
+  "command": "node benchmarks/export-436.mjs budgets | judge, one throttle test grant",
+  "verdict": {
+   "task": "export-budgets-436",
+   "status": "INCONCLUSIVE",
+   "targets": {
+    "house_export_ms": {
+     "status": "INCONCLUSIVE",
+     "limit": 2000,
+     "runs": [
+      328.99812499999996,
+      258.115958,
+      299.6255,
+      356.26212499999997,
+      272.015833
+     ],
+     "margin": 0.05,
+     "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded"
+    },
+    "house_peak_bytes": {
+     "status": "INCONCLUSIVE",
+     "limit": 300000000,
+     "runs": [
+      115179520,
+      116293632,
+      116113408,
+      117669888,
+      117309440
+     ],
+     "margin": 0.05,
+     "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded"
+    },
+    "chest_export_ms": {
+     "status": "INCONCLUSIVE",
+     "limit": 60000,
+     "runs": [
+      14344.570083,
+      11405.933584,
+      13815.339292,
+      13421.278708999998,
+      14082.297875
+     ],
+     "margin": 0.05,
+     "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\""
+    },
+    "chest_peak_bytes": {
+     "status": "INCONCLUSIVE",
+     "limit": 2000000000,
+     "runs": [
+      383647744,
+      349487104,
+      378306560,
+      378765312,
+      356843520
+     ],
+     "margin": 0.05,
+     "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\""
+    },
+    "familiar_expansion_over_builder": {
+     "status": "INCONCLUSIVE",
+     "limit": 1,
+     "runs": [
+      0.9554647725262423,
+      0.8473148649847747,
+      0.17909471740047433,
+      0.3517955474142353,
+      0.06038111687058085
+     ],
+     "margin": 0.8950836556556614,
+     "reason": "a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded"
+    }
+   },
+   "reason": "house_export_ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded | house_peak_bytes: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded | chest_export_ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\" | chest_peak_bytes: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\" | familiar_expansion_over_builder: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is \"fair\", not \"nominal\"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 left 0 cores idle (0 thousandths), under one core: loaded; run 3 left 0 cores idle (0 thousandths), under one core: loaded; run 4 left 0 cores idle (0 thousandths), under one core: loaded; run 5 left 0 cores idle (0 thousandths), under one core: loaded"
+  },
+  "medians": {
+   "house": {
+    "ms": 299.6,
+    "peak_mb": 116.3
+   },
+   "chest": {
+    "ms": 13815.3,
+    "peak_mb": 378.3
+   },
+   "familiar": {
+    "ms": 415.3,
+    "peak_mb": 184.3
+   },
+   "builder": {
+    "ms": 354.5,
+    "peak_mb": 181.9
+   },
+   "empty": {
+    "ms": 181.6,
+    "peak_mb": 110.7
+   }
+  },
+  "runs": {
+   "house": [
+    {
+     "ms": 328.99812499999996,
+     "bytes": 115179520,
+     "idle": 0,
+     "load": {
+      "start": 17.43017578125,
+      "end": 17.43017578125
+     }
+    },
+    {
+     "ms": 258.115958,
+     "bytes": 116293632,
+     "idle": 0,
+     "load": {
+      "start": 17.43017578125,
+      "end": 17.43017578125
+     }
+    },
+    {
+     "ms": 299.6255,
+     "bytes": 116113408,
+     "idle": 0,
+     "load": {
+      "start": 17.43017578125,
+      "end": 17.43017578125
+     }
+    },
+    {
+     "ms": 356.26212499999997,
+     "bytes": 117669888,
+     "idle": 0,
+     "load": {
+      "start": 17.43017578125,
+      "end": 17.43017578125
+     }
+    },
+    {
+     "ms": 272.015833,
+     "bytes": 117309440,
+     "idle": 0,
+     "load": {
+      "start": 17.43017578125,
+      "end": 18.9169921875
+     }
+    }
+   ],
+   "chest": [
+    {
+     "ms": 14344.570083,
+     "bytes": 383647744,
+     "idle": 2753,
+     "load": {
+      "start": 24.1787109375,
+      "end": 25.96630859375
+     }
+    },
+    {
+     "ms": 11405.933584,
+     "bytes": 349487104,
+     "idle": 6983,
+     "load": {
+      "start": 25.96630859375,
+      "end": 23.5126953125
+     }
+    },
+    {
+     "ms": 13815.339292,
+     "bytes": 378306560,
+     "idle": 2427,
+     "load": {
+      "start": 23.5126953125,
+      "end": 22.19677734375
+     }
+    },
+    {
+     "ms": 13421.278708999998,
+     "bytes": 378765312,
+     "idle": 3466,
+     "load": {
+      "start": 22.19677734375,
+      "end": 21.89404296875
+     }
+    },
+    {
+     "ms": 14082.297875,
+     "bytes": 356843520,
+     "idle": 2528,
+     "load": {
+      "start": 21.89404296875,
+      "end": 22.07275390625
+     }
+    }
+   ],
+   "familiar": [
+    {
+     "ms": 519.661208000005,
+     "bytes": 188678144,
+     "idle": 0,
+     "load": {
+      "start": 22.07275390625,
+      "end": 22.07275390625
+     }
+    },
+    {
+     "ms": 500.96212500000547,
+     "bytes": 184205312,
+     "idle": 0,
+     "load": {
+      "start": 22.07275390625,
+      "end": 22.07275390625
+     }
+    },
+    {
+     "ms": 385.4270839999954,
+     "bytes": 183107584,
+     "idle": 0,
+     "load": {
+      "start": 22.07275390625,
+      "end": 22.07275390625
+     }
+    },
+    {
+     "ms": 415.2869999999966,
+     "bytes": 184303616,
+     "idle": 0,
+     "load": {
+      "start": 22.07275390625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 364.9015420000069,
+     "bytes": 185647104,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    }
+   ],
+   "builder": [
+    {
+     "ms": 354.46166699999594,
+     "bytes": 181944320,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 469.8537500000093,
+     "bytes": 180928512,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 447.12395899998955,
+     "bytes": 183615488,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 351.08279200000106,
+     "bytes": 180699136,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 291.5738330000022,
+     "bytes": 184844288,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    }
+   ],
+   "empty": [
+    {
+     "ms": 165.78570800001035,
+     "bytes": 102285312,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 181.56200000000536,
+     "bytes": 113295360,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 209.70987500000047,
+     "bytes": 110133248,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 151.87387500000477,
+     "bytes": 110706688,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    },
+    {
+     "ms": 193.74387500000012,
+     "bytes": 110919680,
+     "idle": 0,
+     "load": {
+      "start": 23.74853515625,
+      "end": 23.74853515625
+     }
+    }
+   ]
+  }
+ },
+ "familiar_by_recipe": [
+  {
+   "name": "mixed 180",
+   "items": 180,
+   "builderCost": 52.7,
+   "expansionCost": 18.3
+  },
+  {
+   "name": "familiar.box@1",
+   "items": 200,
+   "builderCost": 38.5,
+   "expansionCost": 13.3
+  },
+  {
+   "name": "familiar.sphere@1",
+   "items": 200,
+   "builderCost": 72.6,
+   "expansionCost": 22.9
+  },
+  {
+   "name": "familiar.cylinder@1",
+   "items": 200,
+   "builderCost": 43.7,
+   "expansionCost": 22.1
+  },
+  {
+   "name": "familiar.cone@1",
+   "items": 200,
+   "builderCost": 35.5,
+   "expansionCost": 23.5
+  },
+  {
+   "name": "familiar.torus@1",
+   "items": 200,
+   "builderCost": 73.9,
+   "expansionCost": 18.3
+  },
+  {
+   "name": "familiar.capsule@1",
+   "items": 200,
+   "builderCost": 86.8,
+   "expansionCost": 20.6
+  },
+  {
+   "name": "familiar.plane@1",
+   "items": 200,
+   "builderCost": 31.4,
+   "expansionCost": 10.6
+  },
+  {
+   "name": "familiar.circle@1",
+   "items": 200,
+   "builderCost": 34.3,
+   "expansionCost": 21.7
+  },
+  {
+   "name": "familiar.ring@1",
+   "items": 200,
+   "builderCost": 33.9,
+   "expansionCost": 21.2
+  },
+  {
+   "name": "familiar.tetrahedron@1",
+   "items": 200,
+   "builderCost": 50.4,
+   "expansionCost": 19.5
+  },
+  {
+   "name": "familiar.octahedron@1",
+   "items": 200,
+   "builderCost": 40.9,
+   "expansionCost": 19.1
+  },
+  {
+   "name": "familiar.icosahedron@1",
+   "items": 200,
+   "builderCost": 60.2,
+   "expansionCost": 20.9
+  },
+  {
+   "name": "familiar.dodecahedron@1",
+   "items": 200,
+   "builderCost": 86.1,
+   "expansionCost": 18.4
+  },
+  {
+   "name": "familiar.tube@1",
+   "items": 200,
+   "builderCost": 43.3,
+   "expansionCost": 20.8
+  },
+  {
+   "name": "familiar.lathe@1",
+   "items": 200,
+   "builderCost": 40.9,
+   "expansionCost": 21.8
+  },
+  {
+   "name": "familiar.extrude@1",
+   "items": 200,
+   "builderCost": 95.4,
+   "expansionCost": 21.5
+  },
+  {
+   "name": "familiar.shape@1",
+   "items": 200,
+   "builderCost": 28,
+   "expansionCost": 12.6
+  },
+  {
+   "name": "familiar.rounded_box@1",
+   "items": 200,
+   "builderCost": 151,
+   "expansionCost": 15.3
+  }
+ ]
+}

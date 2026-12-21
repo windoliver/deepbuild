@@ -1,0 +1,18 @@
+NOT RUN at the base: no test grant.
+
+Base: this branch's HEAD 688ae8c4f2 (main). deep-show was built under scripts/lease (cargo build --locked --bin deep-show
+--no-default-features --features full, exit 0, 7m 39s). The suite was then started as
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/motion --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+at load average near 38 on a Mac17,10 (thermal state fair). The throttle printed nothing and started no vitest in 30
+minutes of its 60-minute wait; it was stopped by its PID at the coordinator's time limit (exit 143). No test ran, so
+none passed and none is proven to fail here.
+
+What the base is expected to answer, read from its code and not observed:
+- ac14-cloth-sequence (both tests), ac14-debris: the base's export reads `gltf.outputs.<name>` as {file, compress} and
+  ignores `profile`, so its receipt row has no `profile` and profileOutput fails on `receipt.outputs.<name>.profile`;
+  the twin's scenario names `planted: sequence_drops_odd_frames`, which deep-show run refuses as bad_input, so `run`
+  fails on the refused scenario. Past that, the private runner holds no gltf-sample@5.3.0, which reads BLOCKED.
+- ac9-budgets (all four tests): benchmarks/tasks holds no task whose criteria name #436.8637c528, so theTask fails
+  before anything is timed.
