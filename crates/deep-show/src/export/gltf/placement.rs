@@ -134,28 +134,17 @@ fn per_metre(unit: &str) -> f64 {
     }
 }
 
-pub(super) fn axes(declared: Option<(&str, &str)>, engine: Option<&Engine>) -> Map<String, Value> {
-    let mut row = Map::new();
-    let (up, unit) = declared.unwrap_or((NOT_STATED, NOT_STATED));
-    row.insert("up".into(), json!(up));
-    row.insert("unit".into(), json!(unit));
-    if declared.is_none() {
-        let assumed = |k: &str, fallback: &str| {
-            engine
-                .and_then(|e| e.word(k))
-                .unwrap_or(fallback)
-                .to_string()
-        };
-        row.insert(
-            "assumed".into(),
-            json!({"up": assumed("up", "+Y"), "unit": assumed("units", "m")}),
-        );
-    }
-    row
+pub(super) fn axes(stated: Option<(&str, &str)>, assumed: (&str, &str)) -> Map<String, Value> {
+    let not_stated = |w: &str| json!({"file": NOT_STATED, "assumed": w});
+    let (up, unit) = match stated {
+        Some((up, unit)) => (json!(up), json!(unit)),
+        None => (not_stated(assumed.0), not_stated(assumed.1)),
+    };
+    Map::from_iter([("up".to_string(), up), ("unit".to_string(), unit)])
 }
 
 pub(super) fn gltf_axes() -> Map<String, Value> {
-    let mut row = axes(Some(("+Y", "m")), None);
+    let mut row = axes(Some(("+Y", "m")), ("+Y", "m"));
     row.insert("front".into(), json!("+Z"));
     row
 }
@@ -165,18 +154,16 @@ fn word(v: &Value) -> Option<&str> {
 }
 
 fn axes_gap(row: &Value) -> Option<String> {
-    let (up, unit) = (word(&row["up"]), word(&row["unit"]));
-    let assumed = (word(&row["assumed"]["up"]), word(&row["assumed"]["unit"]));
-    match (up, unit) {
-        (None, _) => Some("no up axis".into()),
-        (_, None) => Some("no unit".into()),
-        (Some(NOT_STATED), Some(NOT_STATED)) => match assumed {
-            (Some(_), Some(_)) => None,
-            _ => Some(format!("\"{NOT_STATED}\" with no assumed up axis and unit")),
-        },
-        (Some(NOT_STATED), _) | (_, Some(NOT_STATED)) => Some(format!(
-            "one of its up axis and unit \"{NOT_STATED}\" and the other stated"
+    let named = |v: &Value| match word(v) {
+        Some(NOT_STATED) => false,
+        Some(_) => true,
+        None => v["file"] == NOT_STATED && word(&v["assumed"]).is_some(),
+    };
+    match (named(&row["up"]), named(&row["unit"])) {
+        (false, _) => Some(format!(
+            "no up axis, or \"{NOT_STATED}\" with no assumed one"
         )),
+        (_, false) => Some(format!("no unit, or \"{NOT_STATED}\" with no assumed one")),
         _ => None,
     }
 }
@@ -231,14 +218,18 @@ fn drawn(doc: &Value, n: usize) -> Vec<usize> {
         return vec![n];
     }
     let holder = format!("{}_mesh", node["name"].as_str().unwrap_or_default());
-    children(node)
-        .into_iter()
-        .filter(|c| {
-            nodes
-                .get(*c)
-                .is_some_and(|k| k["name"] == holder.as_str() && k.get("mesh").is_some())
-        })
-        .collect()
+    let mut below = children(node);
+    let mut found = Vec::new();
+    while let Some(c) = below.pop() {
+        let Some(k) = nodes.get(c) else {
+            continue;
+        };
+        if k["name"] == holder.as_str() && k.get("mesh").is_some() {
+            found.push(c);
+        }
+        below.extend(children(k));
+    }
+    found
 }
 
 fn bounds(file: &File, worlds: &[Rows], at: &[usize]) -> Option<([f64; 3], [f64; 3])> {
@@ -718,15 +709,11 @@ mod tests {
     }
 
     #[test]
-    fn a_format_that_states_nothing_assumes_its_profiles_up_axis_and_unit() {
-        let print = Engine {
-            name: "print".into(),
-            row: json!({"up": "+Z", "units": "mm"}),
-        };
-        let row = Value::Object(axes(None, Some(&print)));
+    fn a_format_that_states_nothing_names_not_stated_with_its_assumed_up_axis_and_unit() {
+        let row = Value::Object(axes(None, ("+Z", "mm")));
         assert_eq!(
             row,
-            json!({"up": NOT_STATED, "unit": NOT_STATED, "assumed": {"up": "+Z", "unit": "mm"}})
+            json!({"up": {"file": NOT_STATED, "assumed": "+Z"}, "unit": {"file": NOT_STATED, "assumed": "mm"}})
         );
         assert_eq!(axes_gap(&row), None);
         assert_eq!(

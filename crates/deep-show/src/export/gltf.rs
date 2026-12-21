@@ -815,18 +815,12 @@ impl Hub<'_> {
                     "reader": e.row["reader"], "check": e.row["check"],
                     "files": made.files.iter().map(|f| (f.name.clone(), json!(sha(&f.bytes)))).collect::<Map<String, Value>>(),
                     "warnings": applied.as_ref().map(|a| a.warnings.clone()).unwrap_or_default()});
-                match &made.stated {
-                    Some(frame) => {
-                        row["up"] = json!(frame.up);
-                        row["unit"] = json!(frame.unit);
-                    }
-                    None => {
-                        row["up"] = json!("not stated");
-                        row["unit"] = json!("not stated");
-                        row["assumed"] =
-                            json!({"up": made.written_in.up, "unit": made.written_in.unit});
-                    }
-                }
+                row.as_object_mut()
+                    .expect("a row is an object")
+                    .extend(placement::axes(
+                        made.stated.as_ref().map(|f| (f.up, f.unit)),
+                        (made.written_in.up, made.written_in.unit),
+                    ));
                 outputs.insert(o.name.clone(), row);
                 let beside = o.file.parent().unwrap_or(Path::new("."));
                 for (k, f) in made.files.into_iter().enumerate() {
