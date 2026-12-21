@@ -12,6 +12,7 @@ use crate::hub::{flicks, Hub, Planted};
 use crate::kit::lease::{GpuLease, Mode};
 
 const WINDOW: u64 = 120;
+const PAGE_BYTES: usize = 3_000;
 
 pub fn request(c: &Map<String, Value>) -> Option<Value> {
     let of = match c.get("of")? {
@@ -77,6 +78,7 @@ impl Hub<'_> {
         rev: u64,
         doc: &Value,
         request: Value,
+        cursor: usize,
     ) -> Value {
         let machine = deep_gpu::machine::this_machine();
         let any_machine = self.scenario.planted == Some(Planted::FrameCost(Twin::AnyMachine));
@@ -177,6 +179,8 @@ impl Hub<'_> {
                 }
             }
         }
+        self.stamp(&mut out);
+        paged(&mut out, cursor);
         out
     }
 
@@ -482,6 +486,40 @@ fn is_sha256(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+fn paged(out: &mut Value, cursor: usize) {
+    let lists: Vec<(&str, Vec<Value>)> = ["rows", "against"]
+        .into_iter()
+        .filter_map(|k| Some((k, out.get_mut(k)?.as_array_mut().map(std::mem::take)?)))
+        .collect();
+    let len = lists.iter().map(|(_, l)| l.len()).max().unwrap_or(0);
+    let room = PAGE_BYTES
+        .saturating_sub(out.to_string().len() + r#","next":"""#.len() + len.to_string().len());
+    let (mut end, mut size) = (cursor.min(len), 0);
+    while end < len {
+        let more: usize = lists
+            .iter()
+            .filter_map(|(_, l)| l.get(end))
+            .map(|v| v.to_string().len() + 1)
+            .sum();
+        if size + more > room && end > cursor {
+            break;
+        }
+        size += more;
+        end += 1;
+    }
+    for (k, l) in lists {
+        let page: Vec<Value> = l
+            .into_iter()
+            .skip(cursor)
+            .take(end.saturating_sub(cursor))
+            .collect();
+        out[k] = json!(page);
+    }
+    if end < len {
+        out["next"] = json!(end.to_string());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -671,6 +709,60 @@ mod tests {
         );
         assert_ne!(track_hash(&[press]), track_hash(&[]));
         assert_eq!(track_hash(&[]).len(), 64);
+    }
+
+    fn many(n: usize) -> Value {
+        let row = |i: usize| json!({"kind": "logic", "id": format!("item{i:03}"), "cpu_ms": 0.123_456_789, "share": 0.012_345_678, "saves_ms": 0.0, "fuel": 1234.0});
+        json!({"rev": 1, "status": "MEASURED", "rows": (0..n).map(row).collect::<Vec<_>>(),
+               "against": (0..n).map(row).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn a_reply_past_a_page_keeps_its_first_rows_under_the_page_and_names_the_next() {
+        let mut out = many(120);
+        paged(&mut out, 0);
+        assert!(
+            out.to_string().len() <= PAGE_BYTES,
+            "{} bytes",
+            out.to_string().len()
+        );
+        let n = out["rows"].as_array().unwrap().len();
+        assert!(n > 0 && n < 120, "{n} rows");
+        assert_eq!(out["against"].as_array().unwrap().len(), n);
+        assert_eq!(out["rows"][0]["id"], "item000");
+        assert_eq!(out["next"], n.to_string());
+    }
+
+    #[test]
+    fn following_next_reads_every_row_once_and_the_last_page_names_none() {
+        let mut seen = Vec::new();
+        let mut cursor = 0;
+        loop {
+            let mut out = many(120);
+            paged(&mut out, cursor);
+            assert!(out.to_string().len() <= PAGE_BYTES);
+            seen.extend(
+                out["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["id"].clone()),
+            );
+            match out["next"].as_str() {
+                Some(next) => cursor = next.parse().unwrap(),
+                None => break,
+            }
+        }
+        let all: Vec<Value> = (0..120).map(|i| json!(format!("item{i:03}"))).collect();
+        assert_eq!(seen, all);
+    }
+
+    #[test]
+    fn a_reply_that_fits_a_page_names_no_next() {
+        let mut out = many(3);
+        paged(&mut out, 0);
+        assert_eq!(out["rows"].as_array().unwrap().len(), 3);
+        assert!(out.get("next").is_none(), "{out}");
     }
 
     #[test]
