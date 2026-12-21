@@ -1,0 +1,19 @@
+{
+  "#178.77c585cd": ["path_cut_short", "roulette_without_reweight"],
+  "#178.9308b47c": ["seed_from_render_order", "batch_partials_summed"],
+  "#178.a43a1f98": ["final_camera_off_2deg", "final_light_1ev_bright"],
+  "#178.15a8356d": ["nan_in_frame_12"],
+  "#178.47a59047": ["final_falls_back_to_raster"],
+  "#178.5105e83c": ["default_lobe_for_light_response"],
+  "#178.1d1a2450": ["specular_without_ms_compensation"],
+  "#178.4bb2de0c": ["thin_film_outside_refraction"],
+  "#178.f82e122d": ["one_ior_for_every_channel"],
+  "#178.0900a9fa": ["denoiser_reads_previous_frame"],
+  "#178.5a95323f": ["denoise_multiplies_albedo_again"],
+  "#178.b0d849ef": ["final_key_omits_denoise"],
+  "#178.6350e422": ["receivers_on_light_samples_only"],
+  "#178.1c504593": ["denoise_albedo_one_at_delta_hit"],
+  "#178.18e2a6b6": ["sampler_hash_per_sample"],
+  "#178.554f517f": ["sampler_hash_per_sample"],
+  "#178.daebae67": ["specular_pdf_without_jacobian", "fiber_draws_uniform_sphere"]
+}

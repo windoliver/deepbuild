@@ -10942,6 +10942,40 @@ export interface CredentialLoaded {
   evidence?: Array<string>;
 }
 
+/** dead_end.recorded@1 */
+export interface DeadEndRecorded {
+  v: 1;
+  id: string;
+  kind: "dead_end.recorded";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    step: "recorded" | "marked wrong";
+    entry: string;
+    issue: number;
+    attempt: number;
+    run: string;
+    agent: string;
+    approach: string | null;
+    lines: Array<{
+      req: string;
+      outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "pending";
+      line: string;
+      evidence: Array<string>;
+      runs: Array<string>;
+    }>;
+    check: boolean;
+    by: string | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** deadline.moved@1 */
 export interface DeadlineMoved {
   v: 1;
