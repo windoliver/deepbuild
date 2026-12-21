@@ -51,6 +51,10 @@ const FLOATS: u32 = 15u;
 const LEAF: u32 = 0xffffffffu;
 const PICK_STREAM: u32 = 6u;
 const TREE_STREAM: u32 = 5u;
+const STACK: u32 = 16u;
+const MOST_SPLITS: u32 = 128u;
+const LEAST_FACING: f32 = 0.1;
+const LARGEST_BELOW_ONE: f32 = 0.99999994;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -290,12 +294,12 @@ fn row_of(row: u32, k: u32) -> vec4<f32> {
     return records[row * 7u + k];
 }
 
-fn light_weight(row: u32, p: vec3<f32>) -> f32 {
+fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let pos = row_of(row, 0u);
     let dir = row_of(row, 1u);
-    let power = luma(row_of(row, 2u).rgb);
     let d = pos.xyz - p;
     let d2 = dot(d, d);
+    let power = luma(row_of(row, 2u).rgb) * facing(n, d, d2);
     if pos.w > 2.5 {
         if dot(p - pos.xyz, dir.xyz) <= 0.0 {
             return 0.0;
@@ -320,58 +324,107 @@ fn light_weight(row: u32, p: vec3<f32>) -> f32 {
     return w;
 }
 
-fn cluster_weight(nd: Node, p: vec3<f32>) -> f32 {
+fn reaches(nd: Node, p: vec3<f32>) -> bool {
     let out = p - clamp(p, nd.lo.xyz, nd.hi.xyz);
-    if dot(out, out) >= nd.lo.w * nd.lo.w {
+    return dot(out, out) < nd.lo.w * nd.lo.w;
+}
+
+fn acts_as_one(nd: Node, p: vec3<f32>) -> bool {
+    let away = length(0.5 * (nd.lo.xyz + nd.hi.xyz) - p);
+    let half = 0.5 * length(nd.hi.xyz - nd.lo.xyz);
+    return away > 2.0 * half && away + half < 0.5 * nd.lo.w;
+}
+
+fn facing(n: vec3<f32>, d: vec3<f32>, d2: f32) -> f32 {
+    return max(dot(n, d) * inverseSqrt(max(d2, 1e-12)), LEAST_FACING);
+}
+
+fn cluster_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
+    if !reaches(nd, p) {
         return 0.0;
     }
-    let mid = p - 0.5 * (nd.lo.xyz + nd.hi.xyz);
+    let mid = 0.5 * (nd.lo.xyz + nd.hi.xyz) - p;
     let half = 0.5 * (nd.hi.xyz - nd.lo.xyz);
-    return nd.hi.w / max(dot(mid, mid), max(dot(half, half), 1e-4));
+    let d2 = dot(mid, mid);
+    return nd.hi.w * facing(n, mid, d2) / max(d2, max(dot(half, half), 1e-4));
 }
 
-fn node_weight(i: u32, p: vec3<f32>) -> f32 {
-    let nd = nodes[i];
+fn node_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
     if nd.kids.x == LEAF {
-        return light_weight(nd.kids.z, p);
+        return light_weight(nd.kids.z, p, n);
     }
-    return cluster_weight(nd, p);
+    return cluster_weight(nd, p, n);
 }
 
-fn picked(p: vec3<f32>, first: f32) -> vec2<f32> {
+fn picked(p: vec3<f32>, n: vec3<f32>, first: f32) -> vec2<f32> {
     let rows = rays.tree.y;
     if (rays.tree.w & 1u) != 0u {
         return vec2<f32>(f32(min(u32(first * f32(rows)), rows - 1u)), 1.0 / f32(rows));
     }
-    var node = 0u;
-    var pdf = 1.0;
+    var stack: array<u32, STACK>;
+    var top = 1u;
+    var splits = MOST_SPLITS;
+    var node = LEAF;
+    var weight = 0.0;
+    var total = 0.0;
     var u = first;
-    for (var depth = 0u; depth < 64u; depth++) {
-        let nd = nodes[node];
-        if nd.kids.x == LEAF {
-            if light_weight(nd.kids.z, p) <= 0.0 {
-                break;
-            }
-            return vec2<f32>(f32(nd.kids.z), pdf);
+    while top > 0u {
+        top -= 1u;
+        let at = stack[top];
+        let nd = nodes[at];
+        if nd.kids.x != LEAF && splits > 0u && top + 2u <= STACK && reaches(nd, p) && !acts_as_one(nd, p) {
+            splits -= 1u;
+            stack[top] = nd.kids.y;
+            stack[top + 1u] = nd.kids.x;
+            top += 2u;
+            continue;
         }
-        let wl = node_weight(nd.kids.x, p);
-        let wr = node_weight(nd.kids.y, p);
+        let w = node_weight(nd, p, n);
+        if !(w > 0.0) {
+            continue;
+        }
+        total += w;
+        let share = w / total;
+        if u < share {
+            node = at;
+            weight = w;
+            u = u / share;
+        } else {
+            u = (u - share) / (1.0 - share);
+        }
+        u = min(u, LARGEST_BELOW_ONE);
+    }
+    if node == LEAF {
+        return vec2<f32>(-1.0, 0.0);
+    }
+    return descended(node, weight / total, p, n, u);
+}
+
+fn descended(root: u32, share: f32, p: vec3<f32>, n: vec3<f32>, first: f32) -> vec2<f32> {
+    var nd = nodes[root];
+    var pdf = share;
+    var u = first;
+    while nd.kids.x != LEAF {
+        let left = nodes[nd.kids.x];
+        let right = nodes[nd.kids.y];
+        let wl = node_weight(left, p, n);
+        let wr = node_weight(right, p, n);
         if !(wl + wr > 0.0) {
-            break;
+            return vec2<f32>(-1.0, 0.0);
         }
         let pl = wl / (wl + wr);
         if u < pl {
-            node = nd.kids.x;
+            nd = left;
             pdf *= pl;
             u = u / pl;
         } else {
-            node = nd.kids.y;
+            nd = right;
             pdf *= 1.0 - pl;
             u = (u - pl) / (1.0 - pl);
         }
-        u = clamp(u, 0.0, 0.99999994);
+        u = min(u, LARGEST_BELOW_ONE);
     }
-    return vec2<f32>(-1.0, 0.0);
+    return vec2<f32>(f32(nd.kids.z), pdf);
 }
 
 fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
@@ -412,7 +465,7 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
         shadows[s] = light_seen(rays.lights[s], origin, n, h, s);
     }
     if rays.tree.y > 0u {
-        let chosen = picked(p, pattern(h, rays.counts.x, PICK_STREAM).x);
+        let chosen = picked(p, n, pattern(h, rays.counts.x, PICK_STREAM).x);
         shadows.z = -1.0;
         shadows.w = 0.0;
         if chosen.x >= 0.0 {
