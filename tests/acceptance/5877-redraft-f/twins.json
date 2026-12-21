@@ -1,0 +1,8 @@
+{
+  "#5877.302e4cb6": ["run-seeds-from-replica-index"],
+  "#5877.5627d6fa": ["gpu-lease-without-frames", "frameless-play-opens-gpu"],
+  "#5877.8eb02909": ["plays-one-at-a-time", "replica-starts-in-four-seconds"],
+  "#5877.98cd357e": ["lease-grants-one-session-every-replica"],
+  "#5877.60f47343": ["cores-less-one"],
+  "#5877.f070621c": ["replica-takes-400-mb", "pool-one-past-bound"]
+}

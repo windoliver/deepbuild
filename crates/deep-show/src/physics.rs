@@ -415,7 +415,8 @@ impl Hub<'_> {
 
     pub(crate) fn with_logic_arrays(&self, mut form: Value, track: &[Value]) -> Value {
         let meshes = !deep_canvas_scene3d::logic_mesh::forms(&form).is_empty();
-        if meshes || !deep_canvas_scene3d::skinning::pose::paths(&form).is_empty() {
+        let poses = !deep_canvas_scene3d::skinning::pose::paths(&form).is_empty();
+        if meshes || poses || deep_canvas_motion::blend2::reads_arrays(&form) {
             let _ = self.inline_occurrences(&mut form, track);
         }
         form
