@@ -11263,6 +11263,80 @@ export interface DefinitionLockedV10 {
   evidence?: Array<string>;
 }
 
+/** definition.locked@11 */
+export interface DefinitionLockedV11 {
+  v: 11;
+  id: string;
+  kind: "definition.locked";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    definition: string;
+    task_ref: string;
+    requirements: Array<{
+      id: string;
+      text: string;
+      source_line: string;
+      refuted_by: string;
+      check: string | null;
+      check_sha256: string | null;
+      on_base: "fails" | "fails_sometimes" | "passes";
+      asserts: Array<string>;
+      depth: string;
+      oracle: "code" | "model" | "person";
+      near_misses: Array<string>;
+      author: {
+        handle: string;
+        role: "you" | "owner" | "collaborator" | "outside";
+        automated?: boolean;
+      };
+      expected_ms?: number;
+      deadline_ms?: number;
+      surface: {
+        kind: string;
+        routes?: Array<string>;
+        format?: string;
+        name?: string;
+        path?: string;
+        exports?: Array<string>;
+      } | null;
+      references?: Array<{
+        path: string;
+        sha256: string;
+      }>;
+      command?: string;
+      criterion?: string;
+      targets?: Array<string>;
+      paid?: "live call" | "hosted browser run" | "model job";
+      runs?: number;
+      held_out?: Array<{
+        files: { [key: string]: string };
+      }>;
+      timing?: boolean;
+      settled_by?: "budget-window";
+      score?: {
+        unit: string;
+        better: "lower" | "higher";
+        honest_bound: number | null;
+      };
+    }>;
+    deliverables: Array<string>;
+    hash: string;
+    issue_rev: string;
+    base_commit: string;
+    budget: {
+      runs: number;
+      cap_usd: number;
+    } | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** definition.locked@2 */
 export interface DefinitionLockedV2 {
   v: 2;
@@ -15261,6 +15335,53 @@ export interface RunFinishedV4 {
   evidence?: Array<string>;
 }
 
+/** run.finished@5 */
+export interface RunFinishedV5 {
+  v: 5;
+  id: string;
+  kind: "run.finished";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    run: string;
+    outcome: "passed" | "failed" | "ran_nothing" | "missing" | "overran" | "stopped" | "uncounted";
+    tests_run: number;
+    passed: number;
+    runs: number;
+    evidence: Array<string>;
+    check: string;
+    assertion: string | null;
+    expected: string | null;
+    actual: string | null;
+    step: string | null;
+    points_to: string | null;
+    findings: Array<string>;
+    environment: string;
+    key?: {
+      id: string;
+      stem: string;
+      paths: Array<string>;
+      claim: string;
+      session: string;
+      base: boolean;
+      withheld: boolean;
+      plain: boolean;
+    };
+    exit?: number | null;
+    used?: {
+      memory_peak_mb: number | null;
+      cpu_s: number | null;
+    };
+    score: number | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** run.kept@1 */
 export interface RunKept {
   v: 1;
@@ -16676,6 +16797,50 @@ export interface StartApprovalV3 {
   evidence?: Array<string>;
 }
 
+/** start.approval@4 */
+export interface StartApprovalV4 {
+  v: 4;
+  id: string;
+  kind: "start.approval";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    repo: string;
+    issues: Array<number>;
+    rule: {
+      words: string;
+      labels: Array<string>;
+      milestone: string | null;
+      epic: number | null;
+      roles: Array<"OWNER" | "MEMBER" | "COLLABORATOR">;
+    } | null;
+    agents: Array<string>;
+    homes: { [key: string]: string };
+    modes: { [key: string]: string };
+    at_once: number;
+    plan_share: number;
+    until: number | null;
+    check_wait_ms: number;
+    hosts: Array<string>;
+    sandbox: { [key: string]: {
+      sandboxed: boolean;
+      walls: {
+        writes: boolean;
+        credentials: boolean;
+        network: boolean;
+      };
+    } };
+    attempts?: number;
+  };
+  evidence?: Array<string>;
+}
+
 /** start.paused@1 */
 export interface StartPaused {
   v: 1;
@@ -16707,6 +16872,28 @@ export interface StartRefused {
   data: {
     caller: string;
     bound: "approval" | "set" | "agent" | "mode" | "end" | "at_once" | "plan_share" | "version" | "caller";
+    reason: string;
+    repo: string | null;
+    issue: number | null;
+    agent: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** start.refused@2 */
+export interface StartRefusedV2 {
+  v: 2;
+  id: string;
+  kind: "start.refused";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    caller: string;
+    bound: "approval" | "set" | "agent" | "mode" | "end" | "at_once" | "plan_share" | "version" | "caller" | "same_try";
     reason: string;
     repo: string | null;
     issue: number | null;
@@ -18823,6 +19010,38 @@ export interface WorkAttemptV2 {
     reason: string | null;
     cause: "none" | "PASS" | "landed with the budget window open" | "landed with your call open" | "gave up its slot" | "replaced by you" | "sent back past its rounds" | "stalled" | "context full" | "plan window or spend cap" | "crashed or interrupted";
     verdict: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** work.attempt@3 */
+export interface WorkAttemptV3 {
+  v: 3;
+  id: string;
+  kind: "work.attempt";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    step: "started" | "ended";
+    issue: number;
+    attempt: number;
+    run: string;
+    agent: string;
+    model: string | null;
+    worktree: string | null;
+    branch: string | null;
+    reason: string | null;
+    cause: "none" | "PASS" | "landed with the budget window open" | "landed with your call open" | "gave up its slot" | "replaced by you" | "sent back past its rounds" | "stalled" | "context full" | "plan window or spend cap" | "crashed or interrupted" | "passed in its race" | "replaced by a better score";
+    verdict: string | null;
+    brief: string | null;
+    score: number | null;
+    claim: string | null;
   };
   evidence?: Array<string>;
 }

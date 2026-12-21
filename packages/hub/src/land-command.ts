@@ -75,13 +75,14 @@ export async function workCommand(args: readonly string[]): Promise<number> {
  */
 function shown(r: Record<string, unknown>): string {
   type Notice = { landed: number[]; left: { issue: number; word: string }[]; spent: { attempts: number; usd: number | null } };
-  const runs = r.runs as { ask: string; paused: boolean; breaker?: string; rule?: string; issues: { issue: number; word: string; waits_on: string | null }[]; left_out?: { issue: number; why: string }[]; notices?: Notice[]; queue: { claims: number; oldest_ms: number | null; claim: string | null; bound_ms: number }; attempts: { issue: number; attempt: number; held_ms: number; worked_ms: number }[] }[];
+  const runs = r.runs as { ask: string; paused: boolean; breaker?: string; rule?: string; issues: { issue: number; word: string; waits_on: string | null }[]; left_out?: { issue: number; why: string }[]; notices?: Notice[]; queue: { claims: number; oldest_ms: number | null; claim: string | null; bound_ms: number }; attempts: { issue: number; attempt: number; held_ms: number; worked_ms: number }[]; races?: { issue: number; bound: number; started: number; passes: number; best: { attempt: number; score: number | null } | null; base: number | null; unit: string | null }[] }[];
   if (!runs.length) return 'No work run yet: start one with deep work "<scope>".';
   const week = (n: Notice): string => `  this week: landed ${n.landed.map((i) => `#${i}`).join(', ') || 'nothing'}; left ${n.left.map((i) => `#${i.issue} (${i.word})`).join(', ') || 'nothing'}; spent ${n.spent.attempts} attempt${n.spent.attempts === 1 ? '' : 's'}${n.spent.usd !== null ? `, $${n.spent.usd}` : ''}`;
   return runs.map((run) => [
     `${run.ask}${run.rule ? ` standing on "${run.rule}"` : ''}${run.paused ? ` (paused${run.breaker ? `: ${run.breaker}` : ''})` : ''}`,
     ...run.issues.map((i) => `  #${i.issue}  ${i.word}${i.waits_on ? `  waits on ${i.waits_on}` : ''}`),
     ...run.attempts.map((a) => `  #${a.issue}  attempt ${a.attempt}: worked ${minutes(a.worked_ms)}, held at a stop ${minutes(a.held_ms)}`),
+    ...(run.races ?? []).map((x) => `  #${x.issue}  race: ${x.started} of ${x.bound} attempts started, ${x.passes} PASS${x.passes === 1 ? '' : 'es'}${x.best ? `, best attempt ${x.best.attempt} at ${x.best.score ?? 'no score'}${x.unit ? ` ${x.unit}` : ''}` : ''}; the base ${x.base === null ? 'read no score' : `read ${x.base}${x.unit ? ` ${x.unit}` : ''}`}`),
     `  ${run.queue.claims === 1 ? '1 claim waits' : `${run.queue.claims || 'no'} claims wait`} for checks${run.queue.claim ? `, the oldest ${run.queue.claim} for ${minutes(run.queue.oldest_ms!)}` : ''}; no attempt starts past ${minutes(run.queue.bound_ms)}`,
     ...(run.left_out ?? []).map((i) => `  #${i.issue}  stays out: ${i.why}`),
     ...(run.notices?.length ? [week(run.notices.at(-1)!)] : []),

@@ -129,7 +129,7 @@ const issueNumber = (source_id: string): number | undefined => { const m = /(\d+
 
 // ---- Definitions handed to the kernel, and the work source's readings.
 
-interface Requirement { settled_by?: typeof BUDGET_WINDOW; expected_ms?: number; deadline_ms?: number; runs?: number; held_out?: HeldOut[]; id: string; text: string; source_line: string; refuted_by: string; check: string | null; check_sha256: string | null; on_base: string; asserts: string[]; depth: string; oracle: string; near_misses: string[]; author: Author; surface: Surface | null; stand_in?: { surface: Surface; hash: string }; references?: { path: string; sha256: string }[]; command?: string; criterion?: string; targets?: string[]; paid?: PaidKind; timing?: boolean }
+interface Requirement { settled_by?: typeof BUDGET_WINDOW; expected_ms?: number; deadline_ms?: number; runs?: number; held_out?: HeldOut[]; id: string; text: string; source_line: string; refuted_by: string; check: string | null; check_sha256: string | null; on_base: string; asserts: string[]; depth: string; oracle: string; near_misses: string[]; author: Author; surface: Surface | null; stand_in?: { surface: Surface; hash: string }; references?: { path: string; sha256: string }[]; command?: string; criterion?: string; targets?: string[]; paid?: PaidKind; timing?: boolean; score?: Score }
 interface Author { handle: string; role: string; automated?: boolean }
 /** A held-out variant of a check (#1018): the files written over the claim's checkout for a run of its own, kept by digest. */
 interface HeldOut { files: Record<string, string> }
@@ -163,6 +163,12 @@ const trusted = (a: Author): boolean => TRUSTED.has(a.role) && a.automated !== t
 const BUDGET_WINDOW = 'budget-window';
 /** The kinds of spend a check can cost (#325). */
 const PAID = new Set<string>(['live call', 'hosted browser run', 'model job']);
+export interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
+function scoreIn(v: unknown, id: string): Score {
+  const bound = isObj(v) ? v.honest_bound ?? null : undefined;
+  if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);
+  return { unit: v.unit, better: v.better, honest_bound: bound };
+}
 /** Where each definition's drafted checks are kept, behind the `.deepbuild/` guard. */
 const DRAFTED = '.deepbuild/';
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
@@ -443,6 +449,7 @@ export class AskTasks {
         ...(typeof r.runs === 'number' ? { runs: r.runs } : {}), ...(Array.isArray(r.held_out) ? { held_out: await this.heldOut(r.held_out as Obj[], String(r.id)) } : {}),
         // A check that costs money says what it spends on (#325), so the lock prices it.
         ...(check && PAID.has(String(r.paid)) ? { paid: r.paid as PaidKind } : {}),
+        ...(r.score !== undefined && r.score !== null ? { score: scoreIn(r.score, String(r.id)) } : {}),
         // One only the scheduled budget window settles (#1331) has no check of its own, and never holds a landing.
         ...(!check && r.settled_by === BUDGET_WINDOW ? { settled_by: BUDGET_WINDOW } : {}),
       });
@@ -549,7 +556,7 @@ export class AskTasks {
     let fresh = true;
     try {
       await this.o.append(this.o.connection(session, agent), {
-        v: 10, id: derivedId(at, `${definition.task_ref}:${handed}:lock`), kind: 'definition.locked', ts,
+        v: 11, id: derivedId(at, `${definition.task_ref}:${handed}:lock`), kind: 'definition.locked', ts,
         data: { definition: handed, ...definition, hash: this.hashOf(definition) } as unknown as JsonValue,
       });
     } catch (error) {
@@ -740,10 +747,10 @@ export class AskTasks {
     return { claim: await this.judge(r.session, 'claude-code', r.cwd, task_ref), task: task_ref };
   }
   /** The requirements of a task's locked definition: each by its handle, its text and what alone settles it (#1331). */
-  async lockedRequirements(task_ref: string): Promise<{ req: string; text: string; settled_by: string | null }[]> {
+  async lockedRequirements(task_ref: string): Promise<{ req: string; text: string; settled_by: string | null; score: Score | null }[]> {
     const [row] = (await this.o.raw(`SELECT requirements FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as { requirements: string }[];
     const stored = row ? JSON.parse(row.requirements) as Requirement[] : [];
-    return stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, text: r.text, settled_by: r.settled_by ?? null }));
+    return stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, text: r.text, settled_by: r.settled_by ?? null, score: r.score ?? null }));
   }
   /**
    * Whether a workspace task's verdict stands (#67). Another task's stop doesn't claim it again: a workspace runs again
@@ -876,7 +883,7 @@ export class AskTasks {
       ...(r.runs !== undefined ? { runs: r.runs } : {}), ...(r.held_out?.length ? { held_out: r.held_out } : {}),
     }] : []));
     // Each requirement by its handle (req:<task>#R<n>, as verdict.made names them), with the check that covers it.
-    const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check }));
+    const handles = stored.map((r, i) => ({ req: `req:${letters(task_ref)}#${/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`}`, id: r.id, text: r.criterion ? `${r.criterion}, ${r.text}` : r.text, depth: r.depth, oracle: r.oracle, on_base: onBase(r), check: r.check, ...(r.score ? { score: r.score } : {}) }));
     await this.o.run({ claim: `claim:${id}`, session, task: task_ref, commit, base: definition.base_commit, cwd, deliverables: definition.deliverables, requirements: handles, checks, definition: 'locked', ...(joins ? { joins: true } : {}), ...(state ? { state } : {}) });
     return `claim:${id}`;
   }
