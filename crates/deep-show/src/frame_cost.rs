@@ -227,17 +227,17 @@ impl Hub<'_> {
     ) -> Result<Vec<Window>, String> {
         let mut runs = Vec::new();
         for (doc, track) in plays {
-            runs.push(self.ready(doc, track, t)?);
+            runs.push(self.cost_run(doc, track, t)?);
         }
         for k in 0..window as i64 {
             for run in &mut runs {
-                self.frame(run, t + k * step)?;
+                self.cost_frame(run, t + k * step)?;
             }
         }
         Ok(runs.into_iter().map(|run| run.window).collect())
     }
 
-    fn ready(&mut self, doc: &Value, track: &[Value], t: i64) -> Result<Run, String> {
+    fn cost_run(&mut self, doc: &Value, track: &[Value], t: i64) -> Result<Run, String> {
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
         let mut logic = self
             .logic_world(doc, track, &mut Record::default())
@@ -262,7 +262,7 @@ impl Hub<'_> {
         })
     }
 
-    fn frame(&mut self, run: &mut Run, at: i64) -> Result<(), String> {
+    fn cost_frame(&mut self, run: &mut Run, at: i64) -> Result<(), String> {
         let w = &mut run.window;
         let frame_began = Instant::now();
         let mut cpu: BTreeMap<(&'static str, String), f64> = BTreeMap::new();
