@@ -1348,7 +1348,46 @@ fn primitive(
             m.attributes.insert((*name).to_string(), channel);
         }
     }
+    for (name, lanes, i) in own_attributes(doc, prim) {
+        let rows = accessor_in(doc, bin, ext, i, lanes)?;
+        if rows.len() != count {
+            return Err(bad(&format!("{name} that doesn't match its positions")));
+        }
+        for k in 0..lanes {
+            let lane = rows.iter().map(|r| r.get(k).copied().unwrap_or(0.0));
+            m.attributes
+                .insert(attribute_lane(&name, lanes, k), lane.collect());
+        }
+    }
     Ok(m)
+}
+
+pub fn own_attributes(doc: &Value, prim: &Value) -> Vec<(String, usize, usize)> {
+    if probe::planted("drops_app_attributes") {
+        return Vec::new();
+    }
+    let listed = prim.get("attributes").and_then(Value::as_object);
+    let lanes = |i: u64| match doc.pointer(&format!("/accessors/{i}/type"))?.as_str()? {
+        "SCALAR" => Some(1),
+        "VEC2" => Some(2),
+        "VEC3" => Some(3),
+        "VEC4" => Some(4),
+        _ => None,
+    };
+    (listed.into_iter().flatten())
+        .filter(|(name, _)| name.starts_with('_'))
+        .filter_map(|(name, i)| {
+            let i = i.as_u64()?;
+            Some((name.clone(), lanes(i)?, i as usize))
+        })
+        .collect()
+}
+
+pub fn attribute_lane(name: &str, lanes: usize, k: usize) -> String {
+    match lanes {
+        1 => name.to_string(),
+        _ => format!("{name}.{}", ["x", "y", "z", "w"][k.min(3)]),
+    }
 }
 
 #[cfg(test)]

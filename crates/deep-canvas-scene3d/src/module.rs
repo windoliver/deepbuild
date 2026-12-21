@@ -405,6 +405,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
         "R6",
     );
+    crate::profiles::register(r);
     r.entry(
         "export.target@1",
         "gltf",

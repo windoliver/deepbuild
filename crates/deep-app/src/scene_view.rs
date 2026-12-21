@@ -146,6 +146,7 @@ struct Told {
     /// When the frame drawn last changes next, on the view's clock; none for a still one.
     valid_until: Option<i64>,
     t: Option<i64>,
+    asked_t: Option<i64>,
     took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
@@ -325,7 +326,7 @@ impl SceneView {
         let under_way = self.asked.get() > told.answered;
         let stale = match playing {
             true => told.valid_until.is_some_and(|v| v <= t),
-            false => told.t != Some(t),
+            false => told.asked_t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
         self.caught_up |= !due && !under_way && shown == Some(told.drawn);
@@ -557,6 +558,17 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     })
 }
 
+fn within_the_transport(program: &Program, t: i64) -> i64 {
+    let transport = program.motion.transport;
+    match transport.span {
+        Some(span) if span > 0 && !transport.ping_pong => {
+            let last = transport.start + span - 1;
+            t - (program.position(t).0 - last).max(0)
+        }
+        _ => t,
+    }
+}
+
 fn evaluated(
     held: &Held,
     t: i64,
@@ -571,7 +583,10 @@ fn evaluated(
         ..Fills::of(self::held()?, None)
     };
     let mut state = held.program.state();
-    held.program.evaluate(t, Validity::Full, &mut state);
+    let validity = Validity::Full;
+    #[cfg(feature = "canvas-fixture")]
+    let validity = crate::canvas_fixture::validity(validity);
+    held.program.evaluate(t, validity, &mut state);
     let posed = deep_canvas_motion::shots::posed_at(&held.doc, t, &held.program, &state);
     #[cfg(feature = "canvas-fixture")]
     let posed = posed.filter(|_| !crate::canvas_fixture::draws_first_camera());
@@ -699,6 +714,7 @@ fn render(
         // The frame at `t`: evaluated as render-back evaluates it, drawn into a free slot and waited for here, never
         // on the UI thread. With no free slot the frame is skipped.
         let drawn = scene.as_ref().map_err(Reason::clone).and_then(|held| {
+            let t = within_the_transport(&held.program, t);
             let size = fitted(&held.doc, room);
             view.resize(size);
             let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
@@ -753,16 +769,22 @@ fn render(
             }
             let laid = views.draw(&placed, t, frame, &read)?;
             // A frame whose effects move with t is due again as soon as it shows.
-            let until = if moves { Some(t) } else { state.valid_until };
-            Ok((drawn.map(|d| (d.frame, d.size)), until, (items, laid)))
+            let until = if moves {
+                Some(t + 1)
+            } else {
+                state.valid_until
+            };
+            let until = until.filter(|v| within_the_transport(&held.program, *v) == *v);
+            Ok((drawn.map(|d| (d.frame, d.size, t)), until, (items, laid)))
         });
         let mut told = lock(&told);
         told.answered += 1;
         told.took = started.elapsed();
         match drawn {
             Ok((drawn, valid_until, (items, laid))) => {
-                if let Some((frame, size)) = drawn {
-                    (told.drawn, told.size, told.t) = (frame, size, Some(t));
+                if let Some((frame, size, drawn_t)) = drawn {
+                    (told.drawn, told.size) = (frame, size);
+                    (told.t, told.asked_t) = (Some(drawn_t), Some(t));
                     (told.items, told.views) = (items, laid);
                 }
                 told.valid_until = valid_until;

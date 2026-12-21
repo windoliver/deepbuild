@@ -1,0 +1,17 @@
+Base commit 874ba19346, with only this folder added. NOT RUN: no test grant came.
+
+$ node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/436/chest-ac7-redraft-2 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Queued once, on 2026-12-21 from 03:46 to 04:16, and not run without a grant. Neither test has run anywhere, so nothing here
+shows that either fails at the base, or that the base presents the crate. The first run that gets a grant replaces this file.
+
+Read in the base's code, not run:
+
+1. The export test should fail at "the outputs the export asks about", with [] where handoff, unity and unreal are
+   expected: crates/deep-show/src/export/gltf.rs reads an output's file and compress alone, and its reply has no asks.
+2. The lane test should fail at "with no private runner", on the ask's text: scripts/import-lane.mjs doesn't read a
+   fixture's profile, finds no importer in the test's HOME, and answers BLOCKED importer_missing with an ask for that
+   importer's link, which names no private runner.

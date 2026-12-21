@@ -55,6 +55,10 @@ impl Rows {
         self.cells.get((a - 1) * n + b - 1).copied().flatten()
     }
 
+    pub(crate) fn friction(&self, row: u32, c: &Collider) -> Option<f32> {
+        self.cell(row as usize, number(c)).and_then(|g| g.0)
+    }
+
     pub(crate) fn given(&self, c1: &Collider, c2: &Collider) -> Option<Given> {
         self.cell(number(c1), number(c2))
     }

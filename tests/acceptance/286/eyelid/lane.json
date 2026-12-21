@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu through scripts/lease and draws on the machine's Metal device", "timed": [], "slow": ["ac1-eyelid.test.ts", "ac3-forearm-disc.test.ts", "ac9-taste.test.ts"] }

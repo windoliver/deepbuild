@@ -70,7 +70,7 @@ const SHELL_PARAMS: [(&str, &str); 6] = [
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 36] = [
+const PARAMS: [(&str, &str); 37] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -160,6 +160,10 @@ const PARAMS: [(&str, &str); 36] = [
         "{movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}",
     ),
     (
+        "race",
+        "{line: item ID, width: m, cars: [{body: body ID, skill: number, drive_max: N, brake_max: N, line_error?: m}]}",
+    ),
+    (
         "source",
         "{paths: [path], build: {toolchain: text, lockfile: path, target: text, command: [text]}} (paths and the lockfile are repo paths; toolchain is name@version; target is wasm32-unknown-unknown)",
     ),
@@ -217,6 +221,13 @@ pub fn implementation(version: Semver) -> Module {
                 ),
                 (
                     "input".to_string(),
+                    Dependency {
+                        range: Range::parse("^1").expect("a range"),
+                        optional: true,
+                    },
+                ),
+                (
+                    "scene3d".to_string(),
                     Dependency {
                         range: Range::parse("^1").expect("a range"),
                         optional: true,

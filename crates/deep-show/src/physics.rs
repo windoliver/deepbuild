@@ -152,6 +152,14 @@ fn character_reads(
     out: &mut Vec<Value>,
 ) {
     for (name, body, read) in reads {
+        if matches!(*read, "engine_speed" | "gear") {
+            let states = reply["vehicles"][body].as_array().into_iter().flatten();
+            for (k, s) in states.enumerate() {
+                let value = s[*read].as_f64().unwrap_or(0.0);
+                out.push(json!({"t": (from + k as i64) * step, "seq": 0, "control": name, "value": value, "writer": "physics", "player": 0}));
+            }
+            continue;
+        }
         if matches!(*read, "speed" | "yaw") {
             for (k, s) in reply["bodies"][body]
                 .as_array()
@@ -407,7 +415,8 @@ impl Hub<'_> {
 
     pub(crate) fn with_logic_arrays(&self, mut form: Value, track: &[Value]) -> Value {
         let meshes = !deep_canvas_scene3d::logic_mesh::forms(&form).is_empty();
-        if meshes || !deep_canvas_scene3d::skinning::pose::paths(&form).is_empty() {
+        let poses = !deep_canvas_scene3d::skinning::pose::paths(&form).is_empty();
+        if meshes || poses || deep_canvas_motion::blend2::reads_arrays(&form) {
             let _ = self.inline_occurrences(&mut form, track);
         }
         form
