@@ -1085,6 +1085,22 @@
       "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-20 after this session listed #543 AC4 as needing the owner's answer: \"Use your suggestions\". This session's suggestion: 543-redraft-6075c stands for #543 AC4 and the two drafts that fail on the work retire to it.",
       "redraft": "tests/acceptance/543-redraft-6075c/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/541-redraft-6075/ac07-prompts.test.ts › #541 criterion 7, redrafted for actions numbered by name (#6075) › AC7 #541.c3425b24: the jump prompt draws Z under AZERTY and W under US, the pad family's south glyph after a south entry, L after the rebind, and prompt.agree passes",
+      "note": "",
+      "reason": "retired by the third blind draft of #541.c3425b24 (#6075): this draft expects the letters family's south glyph to be A where the code table's is (A), so it fails alike at the head and at main (run mac6075n). tests/acceptance/541-redraft-6075c/ is the criterion's test: 3 of 3 at the head, and its two prompts tests fail at main on jump's index by name (run mac6075p).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-21 in answer to \"Do you allow a third blind draft of #541 AC7, beyond the two-redraft cap?\": \"Yes, third draft\"; and the design's Dogfooding rule, by which a third draft settles it. The third draft passes on the work and fails on the base (run mac6075p).",
+      "redraft": "tests/acceptance/541-redraft-6075c/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/541-redraft-6075b/ac07-prompts.test.ts › #541 criterion 7, redrafted for actions numbered by name (#6075) › AC7 #541.c3425b24 a prompt for jump draws its key's layout label, then the pad family's south glyph, then L after the rebind, and prompt.agree passes over 600 steps",
+      "note": "",
+      "reason": "retired by the third blind draft of #541.c3425b24 (#6075): this draft reads the logic reply's arrays under the key bindings where the region is rules.bindings, so it stops there at the head after passing its by-name press assertion (run mac6075o). tests/acceptance/541-redraft-6075c/ is the criterion's test: 3 of 3 at the head, and its two prompts tests fail at main on jump's index by name (run mac6075p).",
+      "approval": "#6075, the owner's words, typed in the #6075 session on 2026-12-21 in answer to \"Do you allow a third blind draft of #541 AC7, beyond the two-redraft cap?\": \"Yes, third draft\"; and the design's Dogfooding rule, by which a third draft settles it. The third draft passes on the work and fails on the base (run mac6075p).",
+      "redraft": "tests/acceptance/541-redraft-6075c/",
+      "retired": true
     }
   ]
 }
