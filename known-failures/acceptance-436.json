@@ -7,7 +7,7 @@
    "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. It needs the OBJ's base color map to equal an image of the source pixel for pixel, and #434's house holds none, only base color factors. print-ac18-redraft (2 of 2) and print-ac18-redraft-2 (2 of 2) hash the color each corner shows, from map and factor together, and pass on the work",
    "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
    "retired": true,
-   "redraft": "tests/acceptance/436/print-ac18-redraft/ and tests/acceptance/436/print-ac18-redraft-2/"
+   "redraft": "tests/acceptance/436/print-ac18-redraft-2/ac18-converts-back.test.ts"
   },
   {
    "id": "tests/acceptance/436/print/ac18-obj-ply.test.ts › AC18 #436.dba82f27 OBJ with its MTL and base color map, and binary little-endian PLY with vertex colors, convert back in through #439 to the source's hashes › AC18 #436.dba82f27 the house's binary little-endian PLY with vertex colors converts back in through mesh-import with position, normal, uv0 and color hashes equal to the source's",
@@ -15,7 +15,7 @@
    "reason": "retired by #436's two blind redrafts: the first draft can't pass while #434's own glTF of the house stays as it is. It needs a uv0 on every primitive of the source, which that file doesn't carry, and it hashes the raw 32-bit world coordinates of two files whose nodes are placed by different transforms, so the last bit of a sum fails it. print-ac18-redraft (2 of 2) and print-ac18-redraft-2 (2 of 2) hold positions to 1e-4 m and 1e-5 m, normals to 1e-2 and 1e-3 and uv0 to 1e-5, and pass on the work",
    "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
    "retired": true,
-   "redraft": "tests/acceptance/436/print-ac18-redraft/ and tests/acceptance/436/print-ac18-redraft-2/"
+   "redraft": "tests/acceptance/436/print-ac18-redraft-2/ac18-converts-back.test.ts"
   },
   {
    "id": "tests/acceptance/436/motion/ac14-debris.test.ts › AC14 #436.f092a58c fracture debris exports as one node per piece with keyed transforms that match the physics bake › AC14 #436.f092a58c a struck wall's debris, exported through the blender profile and imported headless by Blender through the private runner, puts every piece within 1e-4 m of the physics bake at 20 sampled times",
@@ -23,7 +23,7 @@
    "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. It asks for stills at fractional range.still.t values, which the call refuses as bad_input at the merge base and on the work: a time is a whole number of flicks or a string. motion-redraft and motion-redraft-2 ask at whole flicks and pass on the work",
    "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
    "retired": true,
-   "redraft": "tests/acceptance/436/motion-redraft/ac14-sequences.test.ts and tests/acceptance/436/motion-redraft-2/ac14-debris.test.ts"
+   "redraft": "tests/acceptance/436/motion-redraft-2/ac14-debris.test.ts"
   }
  ]
 }
