@@ -220,6 +220,7 @@ function worldPhysics({ document, world, names, file }, theirs) {
   const own = document.worlds?.[world];
   if (!own) return result('physics', 'INVALID', `physics: the document has no world ${world}`);
   const bodies = Object.entries(own.bodies ?? {});
+  if (!bodies.length) return result('physics', 'INVALID', `physics: the world ${world} has no body`);
   const shapes = bodies.flatMap(([, b]) => b.shapes ?? []);
   if (bodies.length !== (theirs.bodies ?? []).length) return result('physics', 'FAIL', `physics: the import has ${theirs.bodies?.length ?? 0} bodies where the world ${world} has ${bodies.length}`);
   if (shapes.length !== (theirs.shapes ?? []).length) return result('physics', 'FAIL', `physics: the import has ${theirs.shapes?.length ?? 0} shapes where the world ${world} has ${shapes.length}`);
@@ -245,7 +246,9 @@ function collision({ document, world, names, file }, theirs) {
   if (!own) return result('collision', 'INVALID', `collision: the document has no world ${world}`);
   const above = hierarchyOf(file, theirs);
   const origins = new Map((theirs.nodes ?? []).map((n) => [n.node, n.origin]));
-  for (const [id, body] of Object.entries(own.bodies ?? {}).filter(([id]) => document.items?.[id])) {
+  const held = Object.entries(own.bodies ?? {}).filter(([id]) => document.items?.[id]);
+  if (!held.length) return result('collision', 'INVALID', `collision: no body of the world ${world} is an item's`);
+  for (const [id, body] of held) {
     const render = nodeOf(names, theirs.meshes ?? [], id);
     if (render === undefined) return result('collision', 'FAIL', `collision: ${id} imports no render mesh`);
     const bound = (theirs.shapes ?? []).filter((s) => s.node === render || above(render).includes(s.node) || above(s.node).includes(render));
