@@ -1,0 +1,5 @@
+Base c94d26fb81f7b816a6cb4db9274194b4473aa6cf: NOT RUN: INCONCLUSIVE.
+
+The suite was not run on the base. The Spark needs a coordinator GO before any build or test, and these tests need the Mac's GPU or replicas. Only the typecheck ran (exit 0).
+
+Expected at the base, which carries the design change (#6075): if the base numbers actions by name, both tests pass. The south press writes {action: 1, repeat: 0}, the binder's write to slots 4 to 7 moves jump to L, the prompt draws W (US) or Z (AZERTY), then the shapes south glyph, then L, prompt.agree reads PASS, and the hard-coded W copy reads FAIL naming hint. If the base still numbers actions as written, the first test fails: the south press writes action 0, and the binder's write lands on fire's slots, so the prompt at step 520 still draws the south glyph, not L.
