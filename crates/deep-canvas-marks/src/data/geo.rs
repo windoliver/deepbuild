@@ -177,6 +177,9 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
         return None;
     }
     let scale = if is_regions(item) || deep_canvas_geo::furniture::is_furniture(item) {
+        if let Some(map) = Atlas::beside(items, item) {
+            return Some(map);
+        }
         SCALE
     } else {
         deep_canvas_geo::map::lon_lat_scale(item.pointer("/params/encode/x")?)?.2
@@ -185,6 +188,25 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
         deep_canvas_geo::map::is_map(item) && (scale == SCALE || *id == scale)
     };
     items.iter().find(held).map(|(id, _)| id.as_str())
+}
+
+pub fn map_ratio(id: &str, items: &Map<String, Value>) -> Option<f64> {
+    let ([wide, _], km) = across(id, items)?;
+    let planted = cfg!(debug_assertions)
+        && std::env::var("DEEP_1372_PLANT").is_ok_and(|p| p == "ratio_from_px");
+    let mm = match planted {
+        true => wide * 25.4 / 96.0,
+        false => wide / deep_canvas::page::scale_at(items, id)?,
+    };
+    Some(km * 1e6 / mm).filter(|n| n.is_finite())
+}
+
+pub fn across(id: &str, items: &Map<String, Value>) -> Option<([f64; 2], f64)> {
+    let frame = items.get(id)?["parent"].as_str()?;
+    let ([x, y, w, h], map) = furniture::framed_map(items, frame)?;
+    let level = y + h / 2.0;
+    let km = deep_canvas::sphere::km(map.back([x, level])?, map.back([x + w, level])?);
+    (map.item == id).then_some(([w, h], km))
 }
 
 pub fn in_space(doc: &Map<String, Value>) -> bool {
@@ -224,7 +246,8 @@ impl Layer {
         else {
             return refuse("asset_missing", path);
         };
-        let Some(map) = Atlas::find(items, SCALE) else {
+        let map = Atlas::beside(items, item).and_then(|map| Atlas::read(map, &items[map]).ok());
+        let Some(map) = map else {
             return refuse("ref_unresolved", format!("{path}: no one projection item"));
         };
         Ok(Layer {

@@ -961,7 +961,7 @@ impl Hub<'_> {
             }
             _ => drawn.clone(),
         };
-        let text = deep_canvas::template::expand(&shown, template).ok()?;
+        let text = deep_play::read::readout_text(&shown, id, template)?;
         let key = Hasher::of(self.sched.hash(), "deep_query.text")
             .text(path)
             .text(&text)
@@ -1005,6 +1005,14 @@ impl Hub<'_> {
                 .text(&t.to_string())
                 .finish();
             return Some((json!(t), key));
+        }
+        if let Some(map) = deep_canvas::template::ratio_of(path) {
+            let ratio = deep_play::read::map_ratio(s.document()?, map)?;
+            let key = Hasher::of(self.sched.hash(), "deep_query.map_ratio")
+                .text(path)
+                .text(&ratio.to_string())
+                .finish();
+            return Some((json!(ratio), key));
         }
         let (id, field) = item_path(path)?;
         if field == "bounds" {

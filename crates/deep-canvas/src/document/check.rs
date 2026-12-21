@@ -221,12 +221,12 @@ fn lower<'a>(
     let mut draws = Vec::new();
     let pool = packs.pool.as_deref();
     // `fw` and `fh` read the document's design size (Units and axes).
-    if let (Some(size), Some(Value::Object(items))) = (frame_of(doc), items.as_deref_mut()) {
-        for item in items.values_mut() {
-            if let Some(params) = item.get_mut("params") {
-                lower_frame_literals(params, size);
-            }
+    if let Some(Value::Object(items)) = items.as_deref_mut() {
+        if let Some(size) = frame_of(doc) {
+            let params = items.values_mut().filter_map(|i| i.get_mut("params"));
+            params.for_each(|params| lower_frame_literals(params, size));
         }
+        crate::page::lower(items);
     }
 
     check_envelope(doc, &mut issues);

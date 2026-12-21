@@ -104,6 +104,9 @@ pub fn values(
         {
             return assembly_value(sched, s, id);
         }
+        if let Some(map) = deep_canvas::template::ratio_of(p) {
+            return map_ratio(shown().or_else(|| s.document())?, map).map(|n| json!(n));
+        }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
         // as the frame's document holds it, an instancer's columns a world writes included.
@@ -119,8 +122,7 @@ pub fn values(
             let doc = s.document()?;
             let template = doc.get("items")?.get(id)?.pointer("/params/template")?;
             let doc = shown().unwrap_or(doc);
-            let text = deep_canvas::template::expand_in(doc, id, template.as_str()?);
-            text.ok().map(Value::String)
+            readout_text(doc, id, template.as_str()?).map(Value::String)
         };
         let rows = || {
             let held = s.value(sched, "motion.program", None)?;
@@ -155,6 +157,27 @@ pub fn values(
             .map(|p| (p.clone(), read(p).unwrap_or(Value::Null)))
             .collect(),
     )
+}
+
+pub fn map_ratio(doc: &Value, map: &str) -> Option<f64> {
+    deep_canvas_marks::data::geo::map_ratio(map, doc.get("items")?.as_object()?)
+}
+
+pub fn readout_text(doc: &Value, id: &str, template: &str) -> Option<String> {
+    use deep_canvas_marks::scene;
+    let item = doc.get("items")?.get(id)?;
+    if !scene::reads_anchor(item) {
+        return deep_canvas::template::expand_in(doc, id, template).ok();
+    }
+    let locale = doc.get("locale").and_then(Value::as_str).unwrap_or("en");
+    let shown = scene::bound_text(
+        doc.as_object()?,
+        id,
+        item,
+        &scene::Record::default(),
+        locale,
+    );
+    Some(shown.ok()??.text)
 }
 
 #[cfg(feature = "physics")]

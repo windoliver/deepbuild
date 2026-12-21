@@ -343,6 +343,9 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     for e in expansions.iter().filter(|e| !e.passed.is_empty()) {
         forward(&mut out, e);
     }
+    if let Some(Value::Object(items)) = out.get_mut("items") {
+        crate::page::lower(items);
+    }
     out
 }
 
