@@ -156,6 +156,7 @@ const TEXTS: &[&str] = &[
     "occurrence list",
     "material name",
     "shape name",
+    "target name",
     "named part",
     "font",
     "locale",
