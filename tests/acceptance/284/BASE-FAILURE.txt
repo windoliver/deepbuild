@@ -1,0 +1,20 @@
+The #284 acceptance suite at the base, a98f272d5d6e012480139cb519aba0a00769452d (origin/main), on a Mac17,10, macOS 27.2,
+2026-12-20 (UTC), in ~/dev/claude-worktrees/github-issue-284-061d14/agent-a3dbfbc4296b64d7f.
+
+1. The type check: clean.
+
+$ npx tsc -p tests/acceptance/284/tsconfig.json
+(no output)
+exit 0
+
+2. The suite: NOT RUN. INCONCLUSIVE: no test grant came within the 60-minute wait, so no file ran and no build started;
+nothing here is a pass or a failure of any criterion.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/284 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The machine's load at the end of the wait: 8.74 9.67 9.93 (12 users). Per AGENTS.md (an hour of testing, waits
+included), the run was not repeated. The first run that gets a grant replaces this record.

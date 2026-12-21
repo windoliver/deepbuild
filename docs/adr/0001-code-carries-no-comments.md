@@ -111,3 +111,4 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0067](0067-film-motion-readings.md): the `film.motion` check kind: what a reading samples and projects, a stretch by flicks, the net beside the sampled peak
 - [0069](0069-access-game-reads-data.md): the `access.game` check kind: the replica reports and the plug-in judges, which run judges what, the look it reads, the color, size and tier thresholds, text sizes, captions, reduced motion's flashes and shakes, and its frames as evidence
 - [0078](0078-flow-ribbons.md): flow ribbons: what a 3D flow expands into, where its width and dashes are read, and why items keep anchors
+- [0108](0108-a-plan-sheet-read-from-a-pdf-page.md): a plan sheet read from a PDF page: the crate's own reader, what it refuses, the same raster everywhere, and the dpi setting only the raster's size

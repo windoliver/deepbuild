@@ -20,6 +20,7 @@ pub mod circuit;
 pub mod draws;
 pub mod driver;
 pub mod fighter;
+pub mod pilot;
 pub mod first_party;
 mod fixtures;
 mod flicks;
