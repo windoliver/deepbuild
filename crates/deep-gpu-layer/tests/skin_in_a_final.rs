@@ -109,7 +109,7 @@ fn mean_on(frame: &[f32], x: f64) -> [f64; 3] {
     let reach = 0.8 * RADIUS * scale;
     let mut sum = [0.0; 3];
     let mut count = 0.0;
-    for (i, px) in frame.chunks_exact(4).enumerate() {
+    for (i, px) in frame.as_chunks::<4>().0.iter().enumerate() {
         let at = [(i % SIZE[0]) as f64 + 0.5, (i / SIZE[0]) as f64 + 0.5];
         if (at[0] - center[0]).hypot(at[1] - center[1]) < reach {
             count += 1.0;
