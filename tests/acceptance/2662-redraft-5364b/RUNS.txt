@@ -1,0 +1,40 @@
+# Runs of this folder's tests at base a6a5dbf51c885dc7b0d97d00da6bbc083ff20552, Spark (Linux aarch64, 20 cores); each step line ends with its UTC time, the 1-, 5- and 15-minute load and the free disk
+
+## Recording (unit b5364x, DEEP_5364B_RECORD=1, no fixtures yet: each test prints its recording, then reads BLOCKED)
+
+build start | 2026-12-19T16:09:34Z | load 17.19 21.07 23.03 | free 144G
+build exit 0 | 2026-12-19T16:58:22Z | load 20.48 21.85 21.71 | free 106G
+record start | 2026-12-19T16:58:22Z | load 20.48 21.85 21.71 | free 106G
+record exit 101 | 2026-12-19T16:58:30Z | load 20.68 21.87 21.71 | free 107G
+thread 'ac6_7a6f9cf9_a_golden_recorded_at_adr_0107s_units_hashes_the_same_step_for_step_and_verifies_pass' (3955717) panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364b/common.rs:58:66:
+BLOCKED: #2662.7a6f9cf9: ~/deepbuild/.claude/worktrees/agent-a68eed88162fd5a3f/crates/deep-logic/../../tests/acceptance/2662-redraft-5364b/fixtures/golden.json reads: No such file or directory (os error 2)
+test ac6_7a6f9cf9_a_golden_recorded_at_adr_0107s_units_hashes_the_same_step_for_step_and_verifies_pass ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+thread 'ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units' (3955719) panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364b/common.rs:58:66:
+BLOCKED: #2662.671c059c: ~/deepbuild/.claude/worktrees/agent-a68eed88162fd5a3f/crates/deep-logic/../../tests/acceptance/2662-redraft-5364b/fixtures/live-bake.json reads: No such file or directory (os error 2)
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+## At the base, on the recorded fixtures: passes (unit b5364y)
+
+base start | 2026-12-19T17:02:41Z | load 16.09 18.71 20.41 | free 192G
+base exit 0 | 2026-12-19T17:02:46Z | load 16.09 18.71 20.41 | free 192G
+test ac6_7a6f9cf9_a_golden_recorded_at_adr_0107s_units_hashes_the_same_step_for_step_and_verifies_pass ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+## On the twin float-units-before-adr-0107: fails at the recorded-value assertion (unit b5364y)
+
+applied float-units-before-adr-0107 rc 0: crates/deep-canvas-sandbox/src/rewrite.rs:913: const FLOAT_UNITS: [u32; 4] = [6, 7, 11, 15]; | 2026-12-19T17:02:46Z | load 16.09 18.71 20.41 | free 192G
+build-float-units-before-adr-0107 start | 2026-12-19T17:02:46Z | load 16.09 18.71 20.41 | free 192G
+build-float-units-before-adr-0107 exit 0 | 2026-12-19T17:05:11Z | load 24.04 20.05 20.60 | free 186G
+twin-float-units-before-adr-0107 exit 101 | 2026-12-19T17:05:11Z | load 24.67 20.25 20.66 | free 186G
+test ac6_7a6f9cf9_a_golden_recorded_at_adr_0107s_units_hashes_the_same_step_for_step_and_verifies_pass ... FAILED
+thread 'ac6_7a6f9cf9_a_golden_recorded_at_adr_0107s_units_hashes_the_same_step_for_step_and_verifies_pass' (3987062) panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364b/goldens.rs:83:5:
+assertion `left == right` failed: #2662.7a6f9cf9: the golden recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552" verifies against this build's bake: {"ok":true,"verdict":"FAIL","machines":"same","first_step":null,"report":null,"keys_match":false}
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units ... FAILED
+thread 'ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units' (3987067) panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364b/live_record.rs:74:5:
+assertion `left == right` failed: #2662.671c059c: each step of the bake is charged the fuel recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552", at ADR 0107's units; step Some(0) is charged Some(Number(647)), recorded Some(Number(700))
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s

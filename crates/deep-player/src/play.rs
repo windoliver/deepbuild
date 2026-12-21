@@ -777,16 +777,21 @@ impl Played {
     }
 }
 
+/// Whether a logic item of `doc` declares `field` (`carry` or `carry_in`).
+#[cfg(feature = "game2d")]
+pub(crate) fn declares(doc: &Value, field: &str) -> bool {
+    let items = doc.get("items").and_then(Value::as_object);
+    items.into_iter().flatten().any(|(_, i)| {
+        i["kind"] == deep_logic::module::INTERFACE
+            && i.pointer(&format!("/params/{field}")).is_some()
+    })
+}
+
 /// The piece's carry records (Logic: carry records), in the sets that carry logic.
 #[cfg(feature = "game2d")]
 impl Played {
-    /// Whether a logic item of the piece declares `field` (`carry` or `carry_in`).
     pub fn declares(&self, field: &str) -> bool {
-        let items = self.doc.get("items").and_then(Value::as_object);
-        items.into_iter().flatten().any(|(_, i)| {
-            i["kind"] == deep_logic::module::INTERFACE
-                && i.pointer(&format!("/params/{field}")).is_some()
-        })
+        declares(&self.doc, field)
     }
 
     /// The records the steps the shown time has reached since the last call wrote, in step
@@ -1313,6 +1318,51 @@ mod tests {
             (landed, falling),
             (&json!(1), &json!(0)),
             "the item's values read the ball's landing on the slab a second in, and no landing from 60 m"
+        );
+    }
+
+    #[test]
+    fn a_piece_that_opens_a_profile_record_moves_its_items_as_its_logic_steps() {
+        let sealed: &'static Sealed =
+            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
+        let bytes: Vec<u8> = (0..COUNTER.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&COUNTER[i..i + 2], 16).expect("hex"))
+            .collect();
+        let sha = sha256_hex(&bytes);
+        let read = |s: &str| (s == sha).then(|| bytes.clone());
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+        let doc = json!({"format": 1, "profile": "board", "seed": 5969, "title": "Kept",
+            "description": "A counter that keeps a profile and moves a box by its steps.", "size": [64, 36],
+            "transport": {"span": "2s", "frame_rate": [60, 1]},
+            "items": {
+                "counter": {"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a1", "params": {
+                    "program": sha, "step_rate": 60,
+                    "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}},
+                    "profile": {"arrays": {"presses": {"type": "i32", "count": 1}}, "request": "steps"}}},
+                "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a2", "at": {"pos": [0, 0, 0]},
+                    "params": {"box": [0, 0, 4, 4], "radius": 0, "paint": {"fill": {"role": "ink"}}}}},
+            "drivers": {"box_x": {"target": "items/box/at/pos/0", "expr": "x", "vars": {"x": "counter.steps[0]"}}}});
+        let record = json!({"arrays": {"presses": [7]}, "shape": {"presses": {"type": "i32", "count": 1}}, "step": 0});
+        let kept = record.to_string().into_bytes();
+        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
+        played
+            .take_profile(sealed, &sha256_hex(&kept), &kept, &read)
+            .expect("the record opens");
+        played.frame(30 * (FLICKS / 60));
+        let values = played.values();
+        let read_as = |key: &str| values.get(key).and_then(Value::as_f64);
+        let steps = read_as("counter.steps");
+        assert!(
+            steps.is_some_and(|s| s > 0.0),
+            "the counter steps: {values:?}"
+        );
+        assert_eq!(
+            read_as("items/box/at/pos/0"),
+            steps,
+            "the box follows the counter's steps once the profile record is open: {values:?}"
         );
     }
 }

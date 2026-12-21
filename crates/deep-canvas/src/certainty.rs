@@ -508,16 +508,16 @@ mod tests {
             "depicts": "real",
             "assemblies": {"hall": {"certainty": {"kind": "documented", "cite": ["Plan of the hall"]}}},
             "items": {
-                "cliff": {"kind": "mark.box@1", "certainty": {"kind": "measured", "accuracy": {"value": 0.5, "method": "survey"}}},
-                "front": {"kind": "mark.box@1", "parent": "hall"},
-                "roof": {"kind": "mark.box@1", "parent": "hall", "certainty": {"kind": "inferred"}},
-                "tile": {"kind": "mark.box@1", "parent": "roof"},
-                "loose": {"kind": "mark.box@1"},
+                "cliff": {"kind": "test.solid@1", "certainty": {"kind": "measured", "accuracy": {"value": 0.5, "method": "survey"}}},
+                "front": {"kind": "test.solid@1", "parent": "hall"},
+                "roof": {"kind": "test.solid@1", "parent": "hall", "certainty": {"kind": "inferred"}},
+                "tile": {"kind": "test.solid@1", "parent": "roof"},
+                "loose": {"kind": "test.solid@1"},
             },
             "variants": {"era": {"options": [
                 {"name": "now", "patch": []},
                 {"name": "restored", "certainty": {"kind": "inferred"},
-                 "patch": [{"op": "create", "item": {"id": "spire", "kind": "mark.box@1"}}]},
+                 "patch": [{"op": "create", "item": {"id": "spire", "kind": "test.solid@1"}}]},
             ]}},
         })
     }

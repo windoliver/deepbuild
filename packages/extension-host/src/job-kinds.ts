@@ -28,7 +28,10 @@ export interface JobKind {
   candidates?: string;
   images?: { dir: string; entry: string };
   expand?: boolean;
+  data?: Record<string, string | KindData | ServedData>;
 }
+export interface KindData { path: string; sha256: string; value: JsonValue }
+export interface ServedData { kind: string; name: string }
 export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
 export interface Weight { name: string; sha256: string }
@@ -149,6 +152,21 @@ export function takes(schema: Schema, params: Record<string, JsonValue>): boolea
   return registry([{ name: 'params', schema: checkable({ additionalProperties: true, ...schema }) as Schema }]).validate('params', params).ok;
 }
 
+export function kindData(kind: string, k: JobKind, folder: string): JobKind {
+  if (!k.data) return k;
+  const data: Record<string, KindData | ServedData> = {};
+  for (const [name, path] of Object.entries(k.data)) {
+    if (typeof path !== 'string') { data[name] = path as ServedData; continue; }
+    try {
+      const bytes = readFileSync(join(folder, path));
+      data[name] = { path, sha256: sha256Hex(bytes), value: JSON.parse(bytes.toString('utf8')) as JsonValue };
+    } catch (e) {
+      throw Error(`the job kind ${kind}'s data ${name} is no JSON file at ${path} in its package: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { ...k, data };
+}
+
 /** A kind as `deep.registerJob` declares it, or an Error naming what isn't so. */
 export function kindOf(kind: string, raw: unknown): JobKind {
   const k = (isPlain(raw) ? raw : {}) as Partial<JobKind>;
@@ -182,6 +200,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const images = k.images as { dir?: unknown; entry?: unknown } | undefined;
   if (images !== undefined && !(isPlain(images) && [images.dir, images.entry].every((p) => typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')))) throw Error(`the job kind ${kind}'s images names the files that turn a registered image model's pictures into its outputs, as {dir, entry} inside its package`);
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
+  const served = (p: unknown): boolean => isPlain(p) && Object.keys(p).sort().join() === 'kind,name' && [p.kind, p.name].every((v) => typeof v === 'string' && !!v) && p.kind !== kind;
+  if (k.data !== undefined && !(isPlain(k.data) && Object.values(k.data).every((p) => (typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')) || served(p)))) throw Error(`the job kind ${kind}'s data is {name: path | {kind, name}}: each JSON file its tools and output checks read, inside its package, or another job kind's data by its name, which the hub serves (#6092)`);
   const pick = k.pick;
   if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && (pick.beside === undefined || (isPlain(pick.beside) && Object.entries(pick.beside).every(([n, p]) => !Object.hasOwn(k.outputs!, n) && typeof p === 'string' && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(p)))) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, beside, question, when}: the outputs a person's pick shows, by name, the inputs it shows beside them, by the params' field holding each one's SHA-256, the question it asks, and the params' boolean or object it is asked for`);
   if (k.candidates !== undefined && !(typeof k.candidates === 'string' && flags[k.candidates]?.type === 'integer')) throw Error(`the job kind ${kind}'s candidates names the integer of its params that asks for that many candidates`);
@@ -256,10 +276,10 @@ function files(dir: string, at = ''): string[] {
  * same files anywhere, at any modified times, are one build. The planted hosts hash its entry alone, or add where the
  * files are, or when they were modified.
  */
-export function buildOf(dir: string, entry: string, plant?: string): string {
+export function buildOf(dir: string, entry: string, plant?: string, data: ReadonlySet<string> = new Set()): string {
   const d1 = (text: string): string => `d1:${sha256Hex(new TextEncoder().encode(text))}`;
   if (plant === 'job-build-entry-only') return `d1:${sha256Hex(readFileSync(join(dir, entry)))}`;
   if (plant === 'job-build-hashes-paths') return d1(`${packageDigest(dir)}\n${realpathSync(dir)}`);
   if (plant === 'job-build-hashes-mtimes') return d1(`${packageDigest(dir)}\n${files(dir).map((f) => statSync(join(dir, f)).mtimeMs).join('\n')}`);
-  return packageDigest(dir);
+  return packageDigest(dir, data);
 }

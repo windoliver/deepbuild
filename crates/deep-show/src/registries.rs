@@ -122,7 +122,7 @@ impl Hub<'_> {
                     .filter(|i| i["slot"] == interface)
                     .map(|i| {
                         let mut f = json!({"name": i["fill"], "kit": i["kit"]});
-                        for k in ["codes", "params", "outputs"] {
+                        for k in ["codes", "params", "outputs", "data"] {
                             if let Some(v) = i.get(k) {
                                 f[k] = v.clone();
                             }

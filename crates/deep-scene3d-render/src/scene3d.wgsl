@@ -1618,10 +1618,6 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     return lit * 0.25;
 }
 
-fn dropped_at_grazing(n: vec3<f32>, lit: f32) -> f32 {
-    return select(lit, 1.0, lights.grid.w > 0.5 && dot(n, frame.light.xyz) <= 0.25881905);
-}
-
 // The sun's PCSS: the blockers within what the sun's disk can reach, their mean distance above
 // the point, and a disk that distance sizes, so a shadow hardens where it touches its caster.
 fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<f32>, curved: bool) -> f32 {
@@ -2144,6 +2140,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         if !CLEAR_CUT && local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
             lit = local_lit(lights.locals[local - 1u], in.world, n, curved, in.pos.xy);
         }
+        ray_lit(&lit, &tint, in.pos, u32(lights.answers[i].w), (in.flags & NO_RECEIVE) == 0u);
         if catches {
             let y = dot(add, vec3<f32>(0.2126, 0.7152, 0.0722));
             total += y;

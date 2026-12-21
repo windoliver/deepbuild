@@ -78,6 +78,7 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
+    'tests/acceptance/1879/floor.test.ts',
     'tests/acceptance/5369-gaps/', 'tests/acceptance/1724-redraft-ac4a/', 'tests/acceptance/1724-redraft-ac4b/', 'tests/acceptance/55-redraft-gate-a/',
     'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
     'tests/acceptance/1425-redraft-4375/', 'tests/acceptance/337-redraft-4375/', 'tests/acceptance/338-redraft-4375/', 'tests/acceptance/2386/', 'tests/acceptance/2086-redraft-2047/', 'tests/acceptance/172-redraft-ac4/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/192/packs-redraft-2892/', 'tests/acceptance/2386-redraft-ac6-hashes/', 'tests/acceptance/1456-redraft-ac2-ac4/', 'tests/acceptance/323-redraft-2171/', 'tests/acceptance/2896/',
@@ -172,7 +173,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1022/', 'tests/acceptance/823/', 'tests/acceptance/14/budgets.test.ts', 'tests/acceptance/42/budgets.test.ts', 'tests/acceptance/62/budgets.test.ts',
     'tests/acceptance/311/redraft-ac12/budgets.test.ts', 'tests/acceptance/28/budgets.test.ts', 'tests/acceptance/319/budgets.test.ts', 'tests/acceptance/315/',
     'tests/acceptance/21/replay.test.ts', 'tests/acceptance/159/budgets.test.ts', 'tests/acceptance/761/budgets.test.ts', 'tests/acceptance/85/budgets.test.ts',
-    'tests/acceptance/669/fast.test.ts', 'tests/acceptance/1156/fast.test.ts', 'tests/acceptance/2698/', 'tests/acceptance/1463/', 'tests/acceptance/25/live/budgets.test.ts',
+    'tests/acceptance/669/fast.test.ts', 'tests/acceptance/1156/fast.test.ts', 'tests/acceptance/1156-redraft-1813/', 'tests/acceptance/2698/', 'tests/acceptance/1463/', 'tests/acceptance/25/live/budgets.test.ts',
     'tests/acceptance/29/budgets.test.ts', 'tests/acceptance/23/match/budgets.test.ts', 'tests/acceptance/120/budgets.test.ts', 'tests/acceptance/120/budgets-idle-redraft.test.ts',
     'tests/acceptance/27/budgets.test.ts', 'tests/acceptance/1868/', 'tests/acceptance/2573/', 'tests/acceptance/194-redraft-ac11/', 'tests/acceptance/1477/',
     'tests/acceptance/2569/', 'tests/acceptance/408-redraft-ac5/', 'tests/acceptance/405-redraft-ac4/', 'tests/acceptance/1405/', 'tests/acceptance/724-redraft-1405/',
@@ -201,6 +202,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/1518-redraft-ac1/',
   ],
   'shared: the GPU': [
+    'tests/acceptance/1002/app.test.ts',
     'tests/acceptance/517/molecule/',
     'tests/acceptance/1297-redraft-2047/', 'tests/acceptance/959/', 'tests/acceptance/278/', 'tests/acceptance/2892/', 'tests/acceptance/172-redraft-2892/', 'tests/acceptance/210-redraft-2892/', 'tests/acceptance/2053/',
     'tests/acceptance/149/', 'tests/acceptance/149-redraft-ac5/', 'tests/acceptance/149-redraft-ac10/', 'tests/acceptance/390/', 'tests/acceptance/391/', 'tests/acceptance/392/',
@@ -569,6 +571,7 @@ function missed(lane, changed, cwd) {
 
 const throttle = fileURLToPath(new URL('./throttle.mjs', import.meta.url));
 const leaseScript = fileURLToPath(new URL('./lease', import.meta.url));
+const vitestScript = fileURLToPath(new URL('./vitest.mjs', import.meta.url));
 /** A lane command's throttle class: the vitest parallel block and node --test are test, anything else build. */
 const throttleClass = ([command, ...args]) => (command === process.execPath
   && ((args[0]?.endsWith('vitest.mjs') && !args.includes('--no-file-parallelism')) || args[0] === '--test') ? 'test' : 'build');
@@ -1009,8 +1012,9 @@ export function unrunOf(key, cwd = root) {
   return { unrun, of: files.flat().length };
 }
 
-export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: treeOf, stall } = {}) {
+export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: treeOf, stall, timedWait } = {}) {
   const failures = [];
+  let refused = false;
   // A remote lane's far end passes its stall bound: each grant then waits while its class's grants change hands (#3350).
   // Every other run waits 30 minutes, as section 6's table says.
   const grantWait = stall === undefined ? ['--wait', '30'] : ['--stall', String(stall)];
@@ -1067,15 +1071,16 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
       };
       // The preflight's kept results of this very tree (#3296): a job already done is read, never run again.
       let kept = key && lane.name === 'unit' && key.tree === tree ? openKept(key, (row) => readSkips([row], knownFailures(cwd).skips, timed).covered.length > 0) : null, testFiles = [];
-      if (kept) try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
-        console.log(`NOTE ${lane.name}: its files can't be listed, so nothing of it is kept or read: ${error.message}`);
+      const apartToo = kept || timedWait !== undefined;
+      if (lane.name === 'unit' && apartToo) try { testFiles = lane.commands.map((command) => testFilesOf(cwd, command)); } catch (error) {
+        console.log(`NOTE ${lane.name}: its files can't be listed, so its timed files run beside the rest${kept ? ' and nothing of it is kept or read' : ''}: ${error.message}`);
         kept = null;
       }
-      // A command's jobs, the timed files it lists each a job of its own under its own timed grant (#3297).
+      // A unit command's jobs, the timed files it lists each a job of its own under its own timed grant (#3297); another lane's commands run as written.
       const jobs = lane.commands.flatMap((listedCommand, index) => {
         const [command, ...rest] = runOf(listedCommand), shards = rest[0] === 'scripts/affected.mjs', names = testFiles[index] ?? [];
         const whole = { command, rest, shards, names, job: `${lane.name} ${index}`, cls: throttleClass([command, ...rest]) };
-        const own = kept && !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
+        const own = apartToo && !shards ? names.filter((file) => listed(timed, file)) : [], vitest = rest[0]?.endsWith('vitest.mjs');
         if (!own.length) return [whole];
         const others = names.filter((file) => !own.includes(file));
         const apart = own.map((file) => ({ ...whole, names: [file], job: `${whole.job} ${file}`, cls: 'timed', rest: vitest ? [rest[0], 'run', '--no-file-parallelism', '--testTimeout=600000', file] : ['--test', file] }));
@@ -1117,9 +1122,12 @@ export function runLanes(lanes, { cwd = root, kept: key, fill = false, tree: tre
             // Through the machine's throttle table, by its class (docs/parallel-proof.md, section 6), and under a cpu.slot
             // of the calling session's through scripts/lease (#1015).
             // The fill holds no grant over the alone block's own run, whose admission and turns are its jobs' (#3297).
-            const began = performance.now(), leased = [leaseScript, ...reported?.command ?? [command, ...args]];
-            result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
+            const line = reported?.command ?? [command, ...args], argv = join(directory, 'argv.json'), vitest = line[1]?.endsWith('vitest.mjs');
+            if (vitest) writeFileSync(argv, JSON.stringify(line.slice(1)));
+            const began = performance.now(), leased = [leaseScript, ...vitest ? [line[0], vitestScript, argv] : line];
+            result = spawnSync(...fill && shards ? [leased[0], leased.slice(1)] : [process.execPath, [throttle, cls, ...cls === 'timed' && timedWait !== undefined ? ['--wait', String(refused ? 0 : timedWait)] : grantWait, '--', ...leased]], { cwd, env: { ...environment, ...reported?.env, ...reported && binaries ? { DEEP_BIN_DIR: join(binaries, 'bin') } : {} }, stdio: ['ignore', descriptor, descriptor] });
             output = readFileSync(log, 'utf8').trim();
+            refused ||= cls === 'timed' && result.status === 3 && output.startsWith('INCONCLUSIVE no ');
             results = testsOf([command, ...args], cwd, { report, output, status: result.status });
             if (kept && shards) try { keptRead += JSON.parse(readFileSync(report, 'utf8')).kept?.read ?? 0; } catch {}
             if (kept && !shards) {

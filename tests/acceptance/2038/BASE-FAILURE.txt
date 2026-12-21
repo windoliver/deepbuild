@@ -1,0 +1,1 @@
+Placeholder: the base failure run is produced by the coordinator elsewhere (no cargo or vitest runs on this machine for the blind job).

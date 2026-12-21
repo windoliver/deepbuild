@@ -576,6 +576,16 @@ fn text_anchor(
     Some([origin[0] + b[0], origin[1] + b[1], b[2], b[3]])
 }
 
+fn region_anchor(items: &Map<String, Value>, id: &str, key: &str) -> Option<[f64; 4]> {
+    let item = items
+        .get(id)
+        .filter(|i| deep_canvas_marks::data::geo::is_regions(i))?;
+    let how = deep_canvas_marks::data::geo::How::default();
+    let held = deep_canvas_marks::data::geo::anchors((id, item, items), how).ok()?;
+    let [x, y] = held.into_iter().find(|(k, _)| k == key)?.1;
+    Some([x, y, 0.0, 0.0])
+}
+
 fn mark_boxes(frame: &Frame, lines: &[&str]) -> (Vec<[f64; 4]>, BTreeMap<String, [f64; 4]>) {
     let mut avoid = Vec::new();
     let mut named = BTreeMap::new();
@@ -743,7 +753,8 @@ pub(crate) fn board(
             None => named
                 .get(&r.target)
                 .copied()
-                .or_else(|| text_anchor(frame, items, owner, row)),
+                .or_else(|| text_anchor(frame, items, owner, row))
+                .or_else(|| region_anchor(items, owner, row)),
         }
         .ok_or_else(|| refused("ref_unresolved", &format!("items/{}/params/target", r.id)))?;
         placed.push(Label {

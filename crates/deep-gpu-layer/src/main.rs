@@ -810,6 +810,8 @@ impl Planted {
             "ao_stale_blur" => Planted::Ao(AoPlant::StaleBlur),
             "ao_contact_skips_blur" => Planted::Ao(AoPlant::ContactSkipsBlur),
             "contact_counts_receiver" => Planted::Ao(AoPlant::ContactCountsReceiver),
+            "ao_without_normal_offset" => Planted::Ao(AoPlant::WithoutNormalOffset),
+            "ao_counts_behind_silhouette" => Planted::Ao(AoPlant::CountsBehindSilhouette),
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -1342,6 +1344,14 @@ fn main() {
                 None => bad_input(),
             },
             #[cfg(feature = "test-seam")]
+            "--ray-verdicts" => match args.next().map(std::fs::read_to_string) {
+                Some(Ok(text)) => match deep_gpu::seam::Verdicts::parse(&text) {
+                    Ok(v) => startup.verdicts = v,
+                    Err(_) => bad_input(),
+                },
+                _ => bad_input(),
+            },
+            #[cfg(feature = "test-seam")]
             "--adapters" => match args.next().as_deref().and_then(seam::test_adapters) {
                 Some(a) => startup.adapters = Some(a),
                 None => bad_input(),
@@ -1362,6 +1372,13 @@ fn main() {
     };
     startup.picks_first = planted == Some(Planted::PicksFirstAdapter);
     startup.withholds_in_code = planted == Some(Planted::WithholdsInCode);
+    startup.class_by = match planted {
+        Some(Planted::Named(session3::AUTO_BY_NAME)) => deep_gpu::seam::ClassBy::Name,
+        Some(Planted::Named(session3::AUTO_UNNAMED_AS_HARDWARE)) => {
+            deep_gpu::seam::ClassBy::UnnamedAsHardware
+        }
+        _ => deep_gpu::seam::ClassBy::Table,
+    };
     if validation {
         // Metal reads these as the device opens, so they're set before it does (README: The
         // validation lane).

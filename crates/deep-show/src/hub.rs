@@ -489,8 +489,8 @@ pub enum Planted {
     CheckerFitsSurface,
     /// #427: deviation measures only from the reference to the item's surface.
     DeviationOneWay,
-    /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
+    SkeletonDrawsBindPose,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
     RenderBackKeepsFirstRanks,
@@ -1514,7 +1514,7 @@ impl<'a> Hub<'a> {
             } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
-            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
+            Call::Formula(..) | Call::Imported(_) => crate::formula::answer(call),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
@@ -1671,8 +1671,7 @@ impl<'a> Hub<'a> {
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
-                notices = self.with_script(&doc, self.notices_reply(&show.doc, &result.notices));
-                skipped = crate::verdict::unknown_items(&result.notices);
+                (notices, skipped) = self.drawn_notices(&doc, &show.doc, &result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);

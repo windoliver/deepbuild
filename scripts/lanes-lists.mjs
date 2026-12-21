@@ -1154,6 +1154,8 @@ Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/fast.test.ts');
+alone.push('tests/acceptance/1156-redraft-1813/');
+timed.push('tests/acceptance/1156-redraft-1813/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
 byHand.push('tests/proof/1355/');
 byHand.push('tests/proof/4468/');
@@ -1488,3 +1490,8 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
+alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
+timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
+redrafted['tests/acceptance/1933/ac3-limited-nod.test.ts'] = 'tests/acceptance/1933-redraft/';
+for (const path of ['1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through']) redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/1933-redraft-b/';
+byHand.push(...['1933/ac3-limited-nod', '1933/ac4-receipt-loop', '1933/ac5-pass-through', '1933-redraft/ac4-receipt-keys', '1933-redraft/ac5-pass-through'].map((path) => `tests/acceptance/${path}.test.ts`));

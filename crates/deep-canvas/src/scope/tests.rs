@@ -6,7 +6,7 @@ const MS: i64 = 705_600;
 /// the origin and a 1 m box 3 m nearer the eye, both on the line of sight.
 fn scene() -> Value {
     let solid = |id: &str, size: f64, z: f64, order: &str| {
-        json!({"id": id, "kind": "mark.box@1", "name": id, "order": order,
+        json!({"id": id, "kind": "test.solid@1", "name": id, "order": order,
                 "params": {"size": [size, size, size]}, "at": {"pos": [0, 0, z]}})
     };
     json!({
@@ -295,9 +295,9 @@ fn a_click_in_3d_takes_the_box_nearest_under_the_pointer_not_the_face_nearest_on
         "items": {
             "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0",
                 "params": {"projection": "perspective", "target": [0, 0.5, 0], "position": [0, 5, 10], "fov": 40}},
-            "floor": {"id": "floor", "kind": "mark.box@1", "name": "floor", "order": "a1",
+            "floor": {"id": "floor", "kind": "test.solid@1", "name": "floor", "order": "a1",
                 "params": {"size": [20, 0.1, 10]}, "at": {"pos": [0, -0.05, 4]}},
-            "cell": {"id": "cell", "kind": "mark.box@1", "name": "cell", "order": "a2",
+            "cell": {"id": "cell", "kind": "test.solid@1", "name": "cell", "order": "a2",
                 "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 0.5, 0]}},
         }
     });
@@ -319,11 +319,11 @@ fn a_click_in_3d_hits_a_point_or_a_line_within_a_few_px_of_it() {
     items.remove("far");
     items.insert(
             "dot".into(),
-            json!({"id": "dot", "kind": "mark.point@1", "name": "Dot", "order": "a1", "at": {"pos": [2, 0, 0]}}),
+            json!({"id": "dot", "kind": "test.point@1", "name": "Dot", "order": "a1", "at": {"pos": [2, 0, 0]}}),
         );
     items.insert(
         "rail".into(),
-        json!({"id": "rail", "kind": "mark.line@1", "name": "Rail", "order": "a2",
+        json!({"id": "rail", "kind": "test.line@1", "name": "Rail", "order": "a2",
                 "params": {"points": [[-3, -2, 0], [3, -2, 0]]}}),
     );
     let mut s = scope(&doc);

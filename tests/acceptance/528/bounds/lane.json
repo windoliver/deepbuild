@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu through scripts/lease and draws on the machine's Metal device", "slow": ["ac6-bounds.test.ts", "ac7-taste.test.ts"] }

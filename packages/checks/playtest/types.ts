@@ -10,7 +10,7 @@ export type LogicBot = { program: string; reads?: string[]; plays: Record<string
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number }; near?: number; wait?: number; budget?: { copies?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } } | { pilot: { line: string; look_ahead?: number; turn_use?: number; wander?: number } };
 export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
 export interface RoamerParams {
   cell_m: number;
@@ -88,6 +88,7 @@ export interface PlayAnswer {
   access?: unknown;
   roamer?: { nodes: [number, number, number][] } | null;
   live?: StandInCall[] | null;
+  copies?: { from: number; to: number; step: number; copies: number }[];
 }
 export interface Recorded { template: string; prompt: string; sha256: string }
 export type Live = { refuse: true } | { answers: Recorded[]; endpoint?: string };

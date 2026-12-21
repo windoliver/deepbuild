@@ -113,9 +113,11 @@ pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
 pub const NO_GPU: &str = "gpu_absent";
 pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
 pub const IGNORES_RAISED: &str = "export_ignores_raised_errors";
-pub const PLANTED: [&str; 15] = [
+pub const IGNORES_FAILED: &str = "export_ignores_failed_buffers";
+pub const PLANTED: [&str; 16] = [
     RAISES_VALIDATION,
     IGNORES_RAISED,
+    IGNORES_FAILED,
     NO_GPU,
     ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
@@ -560,6 +562,7 @@ impl Gpu3 {
             memo: None,
             clock_ms: None,
             logic: None,
+            bake: None,
         };
         deep_play::scene::evaluate_held(doc, t, look, size, &mut self.labels, assets, fills, held)
             .map_err(|r| Unfit {

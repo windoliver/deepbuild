@@ -839,10 +839,10 @@ pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
 pub(super) fn asset_scene(
     read: Assets<'_>,
     (id, params, item): (&str, &Value, &Value),
-    (items, listed): (&Items<'_>, Option<&Value>),
+    (items, around): (&Items<'_>, &crate::skinning::Around<'_, '_>),
     model: &Affine3,
     look: &Look3,
-    (program, t, clock_ms): (&Program, i64, Option<crate::shore::ClockMs<'_>>),
+    (program, t): (&Program, i64),
 ) -> Result<
     (
         Vec<Solid>,
@@ -890,32 +890,41 @@ pub(super) fn asset_scene(
     };
     let mut posed = match skinned {
         Some(_) => None,
-        None => crate::skinning::posed(
-            read,
-            (sha, listed, params),
-            id,
-            model,
-            (program, t),
-            clock_ms,
-        )
-        .map_err(|p| match p.split_once(": ") {
-            Some(("skeleton_mismatch", bone)) => Refused {
-                code: "skeleton_mismatch",
-                path: format!("items/{id}#{bone}"),
-            },
-            Some(("ref_unresolved", bone)) => Refused {
-                code: "ref_unresolved",
-                path: format!("items/{id}#{bone}"),
-            },
-            _ if p == "skin/pose" => Refused {
-                code: "out_of_range",
-                path: format!("items/{id}/params/skin/pose"),
-            },
-            _ => Refused {
-                code: crate::gltf::code(&p),
-                path: format!("items/{id}/params/sha256"),
-            },
-        })?,
+        None => crate::skinning::posed(read, (sha, around, params), id, model, (program, t))
+            .map_err(|p| match p.split_once(": ") {
+                Some(("cycle", bones)) => Refused {
+                    code: "cycle",
+                    path: format!("items/{id}#{bones}"),
+                },
+                Some(("out_of_range", at)) => Refused {
+                    code: "out_of_range",
+                    path: at.to_string(),
+                },
+                Some(("skeleton_mismatch", bone)) => Refused {
+                    code: "skeleton_mismatch",
+                    path: format!("items/{id}#{bone}"),
+                },
+                Some(("ref_unresolved", bone)) => Refused {
+                    code: "ref_unresolved",
+                    path: format!("items/{id}#{bone}"),
+                },
+                Some(("array_unresolved", at)) => Refused {
+                    code: "ref_unresolved",
+                    path: at.to_string(),
+                },
+                Some(("bad_column", at)) => Refused {
+                    code: "bad_column",
+                    path: at.to_string(),
+                },
+                _ if p == "skin/pose" => Refused {
+                    code: "out_of_range",
+                    path: format!("items/{id}/params/skin/pose"),
+                },
+                _ => Refused {
+                    code: crate::gltf::code(&p),
+                    path: format!("items/{id}/params/sha256"),
+                },
+            })?,
     };
     if let Some(ps) = posed.as_mut().filter(|ps| !ps.pointed.is_empty()) {
         ps.materials = (imported.materials.iter().enumerate())
@@ -926,6 +935,7 @@ pub(super) fn asset_scene(
             })
             .collect();
     }
+    let model = &posed.as_ref().map_or(*model, |ps| ps.model);
     let variant = match params.get("variant") {
         None => None,
         Some(v) => Some(

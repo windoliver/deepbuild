@@ -175,6 +175,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             counts_rise: plant == Some(Plant::JumperCountsRise),
             assumes_run_speed: plant == Some(Plant::JumperAssumesRunSpeed),
             jitter_by_step: plant == Some(Plant::JumperJitterByStep),
+            ignores_hazards: plant == Some(Plant::JumperIgnoresHazards),
+            starts_now: plant == Some(Plant::JumperStartsNow),
+            keeps_copy: plant == Some(Plant::JumperKeepsCopy),
+            ignores_budget: plant == Some(Plant::JumperIgnoresBudget),
+            copies_unhazarded: plant == Some(Plant::JumperCopiesUnhazarded),
         },
         jumper_in_piece: plant == Some(Plant::JumperInPiece),
         walker: deep_logic::walker::Plants {
@@ -191,6 +196,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             world_axes: plant == Some(Plant::DriverWorldSteer),
             ignores_curvature: plant == Some(Plant::DriverIgnoresCurvature),
             ignores_grip_use: plant == Some(Plant::DriverIgnoresGripUse),
+        },
+        pilot: deep_logic::pilot::Plants {
+            world_axes: plant == Some(Plant::PilotWorldAxes),
+            ignores_curvature: plant == Some(Plant::PilotIgnoresCurvature),
+            ignores_turn_use: plant == Some(Plant::PilotIgnoresTurnUse),
+            wings_level: plant == Some(Plant::PilotWingsLevel),
         },
         fighter: deep_logic::fighter::Plants {
             skips_sight: plant == Some(Plant::FighterSkipsSight),
@@ -263,6 +274,13 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             (Some(d), Some(_)) => {
                 super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?
             }
+            _ => None,
+        },
+        path: match (
+            document,
+            call.pointer("/play/craft").filter(|c| !c.is_null()),
+        ) {
+            (Some(d), Some(_)) => super::vehicle::path(d, call.get("bot")).map_err(refusal)?,
             _ => None,
         },
         worlds: match (physics.as_mut(), beside.as_mut()) {

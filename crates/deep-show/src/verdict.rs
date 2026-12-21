@@ -1062,7 +1062,10 @@ impl<'a> Hub<'a> {
                     // #453: a check that measures reads the assets its items name, and only the
                     // proof surface plants its wrong program.
                     if let Some(map) = input.as_object_mut() {
-                        map.insert("assets".into(), self.assets_of(&checked.lowered));
+                        let from = r.check["from"].as_str();
+                        let named = [map.get("facts").and_then(Value::as_str), from];
+                        let assets = self.assets_of(&checked.lowered, &named);
+                        map.insert("assets".into(), assets);
                         map.insert("catalogs".into(), self.catalogs_of(&checked.lowered));
                         map.remove("planted");
                         if let Some(p) = &self.scenario.module_planted {
@@ -1159,7 +1162,7 @@ impl<'a> Hub<'a> {
                             .map(|run| {
                                 let track = self.track_json(doc);
                                 let played = crate::played::with_track(&checked.lowered, &track);
-                                let played = self.with_mesh_arrays(played, &track);
+                                let played = self.with_logic_arrays(played, &track);
                                 // #457: camera.framing times its occluded share and its camera
                                 // paths through this clock; the loop reads none of its own.
                                 if kind == deep_canvas_loop::framing::KIND {
@@ -1351,8 +1354,8 @@ impl<'a> Hub<'a> {
 
     /// The bytes of every asset a lowered document's items name by hash that the evidence store
     /// holds, in base64 by hash (#453).
-    pub(crate) fn assets_of(&self, lowered: &Value) -> Value {
-        let mut out = Map::new();
+    pub(crate) fn assets_of(&self, lowered: &Value, named: &[Option<&str>]) -> Value {
+        let mut shas: Vec<&str> = Vec::new();
         for item in lowered
             .get("items")
             .and_then(Value::as_object)
@@ -1369,20 +1372,18 @@ impl<'a> Hub<'a> {
                 "/params/asset",
                 "/params/image",
             ] {
-                if let Some(sha) = item.pointer(at).and_then(Value::as_str) {
-                    if let Some(b) = crate::evidence::read(&self.scenario.evidence, sha) {
-                        out.insert(sha.to_string(), json!(deep_canvas::base64::encode(&b)));
-                    }
-                }
+                shas.extend(item.pointer(at).and_then(Value::as_str));
             }
             // #194: a logic item's data assets, a catalog among them.
-            for sha in data_assets(item) {
-                if let Some(b) = crate::evidence::read(&self.scenario.evidence, sha) {
-                    out.insert(sha.to_string(), json!(deep_canvas::base64::encode(&b)));
-                }
-            }
+            shas.extend(data_assets(item));
         }
-        Value::Object(out)
+        let rigs = lowered.get("assets").and_then(Value::as_object);
+        shas.extend((rigs.into_iter().flatten()).filter_map(|(_, a)| a.get("bone_map")?.as_str()));
+        shas.extend(named.iter().copied().flatten());
+        let bytes = |sha: &str| crate::evidence::read(&self.scenario.evidence, sha);
+        let read = |sha: &str| Some((sha.to_string(), deep_canvas::base64::encode(&bytes(sha)?)));
+        let encoded = shas.into_iter().filter_map(read);
+        Value::Object(encoded.map(|(s, b)| (s, json!(b))).collect())
     }
 
     /// #194: the record of each catalog among the data assets a lowered document's logic items
