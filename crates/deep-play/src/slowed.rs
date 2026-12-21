@@ -324,13 +324,19 @@ impl Slowed {
     }
 
     pub fn restamp_readings(&self, readings: &mut Map<String, Value>) {
+        let reached = |k: &Value| {
+            let k = k.as_u64().unwrap_or(0) as usize;
+            json!(k.checked_sub(1).map_or(0, |k| self.runs[k]))
+        };
         for (name, a) in readings {
             if name.split('.').nth(1).is_some_and(|body| self.walks(body)) {
                 continue;
             }
             for s in a["steps"].as_array_mut().into_iter().flatten() {
-                let k = s["step"].as_u64().unwrap_or(0) as usize;
-                s["step"] = json!(k.checked_sub(1).map_or(0, |k| self.runs[k]));
+                s["step"] = reached(&s["step"]);
+            }
+            if let Some(first) = a.pointer_mut("/ragdoll/first") {
+                *first = reached(first);
             }
         }
     }

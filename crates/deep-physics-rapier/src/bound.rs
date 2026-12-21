@@ -131,6 +131,7 @@ fn scattered(scene: &Value, name: &str) -> Result<Vec<Element>, Vec<Refusal>> {
 pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
     // #524: its closed soft bodies' meshes first (source.rs).
     let doc = &crate::source::expand(scene, doc)?;
+    let doc = &crate::ragdoll::expand(scene, doc)?;
     let Some(bodies) = doc.get("bodies").and_then(Value::as_object) else {
         return Ok(doc.clone());
     };

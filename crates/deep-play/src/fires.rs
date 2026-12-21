@@ -18,6 +18,20 @@ use crate::logic::refused;
 /// Whether any logic item of `form` fires.
 pub fn any(form: &Value) -> bool {
     items(form).any(|(_, fires)| fires.as_object().is_some_and(|o| !o.is_empty()))
+        || worlds(form).any(|(_, w)| starts(w).next().is_some())
+}
+
+fn worlds(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
+    let listed = form.get("worlds").and_then(Value::as_object);
+    listed.into_iter().flatten()
+}
+
+pub(crate) fn starts(world: &Value) -> impl Iterator<Item = (String, &str, &str)> {
+    let ragdolls = world.get("ragdolls").and_then(Value::as_object);
+    ragdolls.into_iter().flatten().filter_map(|(id, r)| {
+        let (logic, kind) = r.get("start")?.as_str()?.rsplit_once('.')?;
+        Some((format!("{id}#start"), logic, kind))
+    })
 }
 
 fn items(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
@@ -71,6 +85,18 @@ pub fn expand(form: &Value, piece: &mut Value) -> Result<(), Box<Issue>> {
             out.insert(world.clone(), Value::Object(inputs));
         }
         piece["items"][item.as_str()]["params"]["fires"] = Value::Object(out);
+    }
+    for (world, w) in worlds.into_iter().flatten() {
+        for (input, item, kind) in starts(w) {
+            let emits = form["items"][item].pointer("/params/emits");
+            if emits.is_none_or(|e| e.get(kind).is_none()) {
+                let what = format!(
+                    "{world}.{input} waits for {item}.{kind}, a kind no logic item {item} emits"
+                );
+                return Err(refusal(item, &input, what));
+            }
+            piece["items"][item]["params"]["fires"][world.as_str()][input] = json!(kind);
+        }
     }
     // Each world input on a logic item that item's `fires` lists.
     for (world, w) in worlds.into_iter().flatten() {
