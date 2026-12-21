@@ -37,8 +37,8 @@ const PALETTE_TOOL = 'palette-import@1.0.0';
 const SPRITES_TOOL = 'sprites-import@1.1.0';
 const MIDI_TOOL = 'midi-import@1.0.0';
 const GCODE_TOOL = 'gcode-import@1.0.0';
-const GEO_TOOL = 'geo-import@1.1.0';
-const GEOTIFF_TOOL = 'geotiff-import@1.0.0';
+const GEO_TOOL = 'geo-import@1.3.0';
+const GEOTIFF_TOOL = 'geotiff-import@1.2.0';
 const GEOGRID_TOOL = 'geogrid-import@1.0.0';
 
 const TABLE_FIELDS = {
