@@ -1,0 +1,174 @@
+#436 part "motion-redraft" (tests/acceptance/436/motion-redraft) at the base 874ba19346, one run:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<checkout>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/motion-redraft --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+All 4 tests fail, none passes, each for the expected reason:
+- AC9: no task in benchmarks/tasks names #436.8637c528, the glTF receipt carries no timing.wall, and deep://registries
+  lists no profile.engine@1. It stops there, before any reading: no budget was timed.
+- AC14 cloth: the base exports one still mesh of the cloth ("clip flutter not written: nothing moves in its span").
+- AC14 twin: the base refuses the scenario bad_input, since it knows no such planted program.
+- AC14 debris: the pieces' nodes carry no keyed translation or rotation.
+Vitest's Expected/Received repeats of each list are cut.
+
+The whole suite, once:
+
+RUN  v5.0.5 <checkout>/tests/acceptance/436/motion-redraft
+
+ ❯ ac9-budgets.test.ts (1 test | 1 failed) 10223ms
+   ❯ AC9 #436.8637c528 budgets: a familiar recipe within its builder's cost, the house export under 2 s and 300 MB, the chest for every shipped profile under 60 s and 2 GB (1)
+     × AC9 #436.8637c528 the local preflight holds a task for this criterion that it compares with the merge base, what each budget times answers, and on a reference Mac at rest five readings after a warm-up judge PASS by the lane's rule 7439ms
+ ❯ ac14-sequences.test.ts (3 tests | 3 failed) 11286ms
+   ❯ AC14 #436.f092a58c a 120-frame cloth bake and fracture debris exported as motion (3)
+     × AC14 #436.f092a58c the cloth bake exported through the gltf profile as a sequence replays every vertex within 1 mm of the source at 20 sampled times after import 3820ms
+     × AC14 #436.f092a58c (twin sequence_drops_odd_frames) a planted export that drops every other frame fails, naming a dropped frame of cloth 682ms
+     × AC14 #436.f092a58c fracture debris exported as one node per piece with keyed transforms matches the physics bake within 1e-4 m at 20 sampled times 1717ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac14-sequences.test.ts > AC14 #436.f092a58c a 120-frame cloth bake and fracture debris exported as motion > AC14 #436.f092a58c the cloth bake exported through the gltf profile as a sequence replays every vertex within 1 mm of the source at 20 sampled times after import
+AssertionError: every cloth vertex within 1 mm of the source at the 20 sampled frames:
+  frame 3 (0.1250 s): the source vertex [0.8,0.9,0.09238795325112867] is 75.456 mm from every replayed vertex
+  frame 3 (0.1250 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 92.388 mm from every source vertex
+  frame 9 (0.3750 s): the source vertex [0.65,0.9,-0.08125] is 151.604 mm from every replayed vertex
+  frame 9 (0.3750 s): the replayed vertex [0.6499999761581421,0.8999999761581421,0.07506521046161652] is 152.770 mm from every source vertex
+  frame 15 (0.6250 s): the source vertex [0.8,0.9,-0.03826834323650902] is 38.268 mm from every replayed vertex
+  frame 15 (0.6250 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 38.268 mm from every source vertex
+  frame 21 (0.8750 s): the source vertex [0.55,0.9,-0.048613591206575144] is 105.420 mm from every replayed vertex
+  frame 21 (0.8750 s): the replayed vertex [0.550000011920929,0.8999999761581421,0.06351672112941742] is 104.901 mm from every source vertex
+  frame 27 (1.1250 s): the source vertex [0.65,0.9,-0.057452425971407] is 129.377 mm from every replayed vertex
+  frame 27 (1.1250 s): the replayed vertex [0.699999988079071,0.8999999761581421,0.06187184154987335] is 129.377 mm from every source vertex
+  frame 33 (1.3750 s): the source vertex [0.8,0.9,0.038268343236508996] is 38.268 mm from every replayed vertex
+  frame 33 (1.3750 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 38.268 mm from every source vertex
+  frame 39 (1.6250 s): the source vertex [0.6000000000000001,0.9,-0.0692909649383465] is 141.908 mm from every replayed vertex
+  frame 39 (1.6250 s): the replayed vertex [0.6000000238418579,0.8999999761581421,0.07500000298023224] is 141.576 mm from every source vertex
+  frame 45 (1.8750 s): the source vertex [0.8,0.9,-0.09238795325112868] is 92.388 mm from every replayed vertex
+  frame 45 (1.8750 s): the replayed vertex [0.75,0.8999999761581421,0.035876572132110596] is 85.504 mm from every source vertex
+  frame 51 (2.1250 s): the source vertex [0.8,0.9,0.09238795325112864] is 75.456 mm from every replayed vertex
+  frame 51 (2.1250 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 92.388 mm from every source vertex
+  frame 57 (2.3750 s): the source vertex [0.65,0.9,-0.08125] is 151.604 mm from every replayed vertex
+  frame 57 (2.3750 s): the replayed vertex [0.6499999761581421,0.8999999761581421,0.07506521046161652] is 152.770 mm from every source vertex
+  frame 63 (2.6250 s): the source vertex [0.8,0.9,-0.03826834323650893] is 38.268 mm from every replayed vertex
+  frame 63 (2.6250 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 38.268 mm from every source vertex
+  frame 69 (2.8750 s): the source vertex [0.55,0.9,-0.04861359120657515] is 105.420 mm from every replayed vertex
+  frame 69 (2.8750 s): the replayed vertex [0.550000011920929,0.8999999761581421,0.06351672112941742] is 104.901 mm from every source vertex
+  frame 75 (3.1250 s): the source vertex [0.65,0.9,-0.05745242597140709] is 129.377 mm from every replayed vertex
+  frame 75 (3.1250 s): the replayed vertex [0.699999988079071,0.8999999761581421,0.06187184154987335] is 129.377 mm from every source vertex
+  frame 81 (3.3750 s): the source vertex [0.8,0.9,0.03826834323650877] is 38.268 mm from every replayed vertex
+  frame 81 (3.3750 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 38.268 mm from every source vertex
+  frame 87 (3.6250 s): the source vertex [0.6000000000000001,0.9,-0.06929096493834648] is 141.908 mm from every replayed vertex
+  frame 87 (3.6250 s): the replayed vertex [0.6000000238418579,0.8999999761581421,0.07500000298023224] is 141.576 mm from every source vertex
+  frame 93 (3.8750 s): the source vertex [0.8,0.9,-0.09238795325112885] is 92.388 mm from every replayed vertex
+  frame 93 (3.8750 s): the replayed vertex [0.75,0.8999999761581421,0.035876572132110596] is 85.504 mm from every source vertex
+  frame 99 (4.1250 s): the source vertex [0.8,0.9,0.09238795325112875] is 75.456 mm from every replayed vertex
+  frame 99 (4.1250 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 92.388 mm from every source vertex
+  frame 105 (4.3750 s): the source vertex [0.65,0.9,-0.08125] is 151.604 mm from every replayed vertex
+  frame 105 (4.3750 s): the replayed vertex [0.6499999761581421,0.8999999761581421,0.07506521046161652] is 152.770 mm from every source vertex
+  frame 111 (4.6250 s): the source vertex [0.8,0.9,-0.03826834323650899] is 38.268 mm from every replayed vertex
+  frame 111 (4.6250 s): the replayed vertex [0.800000011920929,0.8999999761581421,2.4492935397342132e-17] is 38.268 mm from every source vertex
+  frame 117 (4.8750 s): the source vertex [0.55,0.9,-0.04861359120657511] is 105.420 mm from every replayed vertex
+  frame 117 (4.8750 s): the replayed vertex [0.550000011920929,0.8999999761581421,0.06351672112941742] is 104.901 mm from every source vertex: expected [ …(40) ] to deeply equal []
+
+
+ ❯ none ../../1938/helpers.ts:49:73
+     47| /** No failures; the message lists them. */
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ ac14-sequences.test.ts:40:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac14-sequences.test.ts > AC14 #436.f092a58c a 120-frame cloth bake and fracture debris exported as motion > AC14 #436.f092a58c (twin sequence_drops_odd_frames) a planted export that drops every other frame fails, naming a dropped frame of cloth
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+
+ ❯ run ../../1938/helpers.ts:138:78
+    136|   expect(lines.length, `${SHOW} run: one output line per input line`).…
+    137|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW} run: th…
+    138|   expect(out['ok'], `${SHOW} run refused the scenario: ${brief(out, 30…
+       |                                                                              ^
+    139|   const replies = arr(out['replies'], `${SHOW} run: replies`).map((v, …
+    140|   expect(replies.length, `${SHOW} run: one reply per call`).toBe(arr(s…
+ ❯ presentedThen helpers.ts:46:19
+ ❯ exportCloth ac14-sequences.test.ts:20:19
+ ❯ ac14-sequences.test.ts:44:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac14-sequences.test.ts > AC14 #436.f092a58c a 120-frame cloth bake and fracture debris exported as motion > AC14 #436.f092a58c fracture debris exported as one node per piece with keyed transforms matches the physics bake within 1e-4 m at 20 sampled times
+AssertionError: the pieces move in the bake, so the keys are what is tested: expected 0 to be greater than 0.1
+ ❯ ac14-sequences.test.ts:81:86
+     79|       }
+     80|     }
+     81|     expect(travelled, 'the pieces move in the bake, so the keys are wh…
+       |                                                                                      ^
+     82|     none(failures, 'each debris piece against the physics bake at the …
+     83|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac9-budgets.test.ts > AC9 #436.8637c528 budgets: a familiar recipe within its builder's cost, the house export under 2 s and 300 MB, the chest for every shipped profile under 60 s and 2 GB > AC9 #436.8637c528 the local preflight holds a task for this criterion that it compares with the merge base, what each budget times answers, and on a reference Mac at rest five readings after a warm-up judge PASS by the lane's rule
+AssertionError: what the budgets time and the task the preflight compares:
+  benchmarks/tasks holds no task whose criteria name #436.8637c528, so the local preflight compares none of these budgets with the merge base
+  the house export's receipt has no timing.wall in seconds: {"target":"gltf","format":"glb","t":0,"bytes":19500,"files":{"house.glb":"13ec35475ae33281c176981dda0ce6c4d61a23c000129bdb59bb12e85780fba9"},"meshes":7,"triangles":[228],"vertices":378,"uv_sets":2,"joints":0,"materials":7,"clips":{},"extensions":[],"warnings":[],"contents":[{"path":"cam","kind":"item","state":"written","why":""},{"path":"brick","kind":"item","state":"written","why":"a material a written item draws with"},{"path":"wa","kind":"item","state":"written","why":""},{"path":"wb","kind":"item","state":"written","why":""},{"path":"door","kind":"item","state":"written","why":""},{"path":"floor","kind":"item","state":"written",…
+  deep://registries lists 0 profiles in profile.engine@1, not plain glTF and at least one importer's: expected [ …(3) ] to deeply equal []
+
+
+ ❯ none ../../1938/helpers.ts:49:73
+     47| /** No failures; the message lists them. */
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ ac9-budgets.test.ts:113:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  17:53:06
+   Duration  22.89s (tests 96%, transform 3%, import 1%)
+
+exit 1
+
+The debris test again, after its own order was corrected: in the run above it stopped at its "the pieces move in the bake"
+line, which counted only pieces whose nodes were keyed. Each piece's travel is now read from the bake first.
+
+RUN  v5.0.5 <checkout>/tests/acceptance/436/motion-redraft
+
+ ❯ ac14-sequences.test.ts (3 tests | 1 failed | 2 skipped) 7758ms
+   ❯ AC14 #436.f092a58c a 120-frame cloth bake and fracture debris exported as motion (3)
+     × AC14 #436.f092a58c fracture debris exported as one node per piece with keyed transforms matches the physics bake within 1e-4 m at 20 sampled times 4589ms
+
+ Test Files  1 failed | 1 skipped (2)
+      Tests  1 failed | 3 skipped (4)
+   Start at  18:27:17
+   Duration  8.47s (tests 97%, import 2%, transform 1%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac14-sequences.test.ts > AC14 #436.f092a58c a 120-frame cloth bake and fracture debris exported as motion > AC14 #436.f092a58c fracture debris exported as one node per piece with keyed transforms matches the physics bake within 1e-4 m at 20 sampled times
+AssertionError: each debris piece against the physics bake at the 20 sampled times:
+  chunk0: its node has no keyed translation or rotation
+  chunk1: its node has no keyed translation or rotation
+  chunk2: its node has no keyed translation or rotation
+  chunk3: its node has no keyed translation or rotation: expected [ …(4) ] to deeply equal []
+
+
+ ❯ none ../../1938/helpers.ts:49:73
+     47| /** No failures; the message lists them. */
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ ac14-sequences.test.ts:81:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+exit 1
