@@ -69,14 +69,15 @@ pub fn compiled(
     }
     let n = skeleton.bones.len();
     let mut bits = vec![only.is_none(); n];
+    let bones = |name: &&String| !super::faces::morph_name(skeleton, bare(name));
     if let Some(list) = only {
-        for name in list {
+        for name in list.iter().filter(bones) {
             let roots = named(skeleton, name)?;
             with_below(skeleton, &mut bits, &roots, with_descendants);
         }
     }
     let mut out = vec![false; n];
-    for name in except {
+    for name in except.iter().filter(bones) {
         let roots = named(skeleton, name)?;
         with_below(skeleton, &mut out, &roots, with_descendants);
     }

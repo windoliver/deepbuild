@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "7d1eaa7e54836ff0f330b64ba47879d5ccf06fd92c9a060c9965dd477d025d47",
+  "set_digest": "162ab672354d82142382da04b0cdc699c9598f20d305a5be468ac818667accc9",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -246,7 +246,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "7ba7fe50809dda488a540bf5704c47b0b40f5461d7f0f183357be73464b63c6d",
+      "digest": "4cc57e96fca5267b1ab4373298032521b221d8a4793416c6868088974f3ee33b",
       "reference": "scene3d",
       "kit": [
         "fixtures",

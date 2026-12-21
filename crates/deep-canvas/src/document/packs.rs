@@ -38,6 +38,7 @@ pub mod deps;
 mod driven;
 pub use driven::driven_counts;
 mod each;
+mod kind_recipe;
 pub use each::Each;
 mod entries;
 mod inputs;
@@ -1675,20 +1676,6 @@ impl<'a> Resolved<'a> {
         self.by_name
             .values()
             .flat_map(|pack| pack.requires_modules.keys())
-    }
-
-    /// The recipe a kind `family.name@major` names, with its pack, if it is a pack kind.
-    pub fn recipe(&self, kind: &str) -> Option<(&'a Pack, &'a Recipe)> {
-        let (full, major) = kind.rsplit_once('@')?;
-        let major: u64 = major.parse().ok()?;
-        let (family, _) = full.split_once('.')?;
-        let pack = *self.by_name.get(family)?;
-        // A pack kind resolves to the recipe that backs it (#202).
-        if let Some(k) = pack.kinds.get(kind) {
-            return pack.recipes.get(&k.recipe).map(|r| (pack, r));
-        }
-        let recipe = pack.recipes.get(full)?;
-        (recipe.major == major).then_some((pack, recipe))
     }
 
     /// The pack kind `<pack>.<name>@<major>` names, if its pack declares one (#202).
