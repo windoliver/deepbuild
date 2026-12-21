@@ -30,6 +30,18 @@
     "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
   },
   {
+    "name": "app-window-turn.mp4",
+    "bytes": 964527,
+    "sha256": "92e19a6300a1eb5f2b366ec35f730752df112c9fdbbabc9a4dddc568b3c721d2",
+    "commit": "566b9db2e0dbe9465f603aa00da5c014df389be7"
+  },
+  {
+    "name": "app-window.png",
+    "bytes": 117664,
+    "sha256": "f46d1d4ab5f6276e138f279a38b2c19d23415cb84867feab76eeb930a514c9e3",
+    "commit": "566b9db2e0dbe9465f603aa00da5c014df389be7"
+  },
+  {
     "name": "b-draped-plate.png",
     "bytes": 85518,
     "sha256": "6d997bd9daef7341d633de33076d5302db83bebd7bb80ab695ae1493bd1c5eae",
