@@ -1,0 +1,17 @@
+{
+  "issue": 286,
+  "criterion": "#286.eac24c4e",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #286",
+  "when": "2026-12-20T21:15:00-08:00",
+  "screenshots": {
+    "eyelid-closure-0.png": "b2cbff775c285022db200bac9c5dbf5456e8a4c4b9debd01659e33d052bb13ed",
+    "eyelid-closure-0.5.png": "1df4f277eba329a11702d58f004b8775d0be3f1250f2e74e2dd847a229807de1",
+    "eyelid-closure-1.png": "91bfe446956035c3f46d433dae934d491ec8a1d0b4cfb8beca22624e04f8a75f",
+    "forearm-elbow-0.png": "a3aa23ed34b3ffef2b1d870914047e517d30e1ed3fa468e1b13cc1d4e21d5af4",
+    "forearm-elbow-45.png": "096d6cc8dc4df46d8713ed94ff7d505bb780a0921b8374460fac04f56b2fca12",
+    "forearm-elbow-90.png": "0a59d4893b41ba7f3936f2675fd8f68930070d4df290f7afb33062af94deab0b",
+    "eyelid-closing.apng": "cd448046016ef5a27b18166e80ff8e30edc75bc076f5e2bc12d7bce7b13b5068"
+  },
+  "note": "eyelid-closure-0, -0.5 and -1: with the head turned and tilted, the lid slides over the ellipsoid eyeball, never cuts into it, and covers it whole when closed; its shading follows the surface. The bite at the lid's left end is the fixture's mesh, whose ends about the turning axis are left open. forearm-elbow-0, -45 and -90: the blue disc stays round and on the same patch of the forearm while the elbow bends. eyelid-closing.apng, every fifth of its first 41 frames read: the lid comes down smoothly with no pop. The rig is the suite's bare eye and arm, so the call is on the deformation, not on the character's art."
+}

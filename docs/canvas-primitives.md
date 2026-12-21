@@ -1532,6 +1532,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `gpu.compute@1.fuse` | `pixel_wise`, `none` | closed: determinism | two passes fuse by a rule other than pixel for pixel | nothing |
 | `gpu.compute@1.origin` | `shipped`, `pack`, `composed` | closed: record | a graph comes from somewhere other than the core, a pack or a composition of both | nothing |
 | `gpu.compute@1.resolution` | `full`, `half`, `quarter` | closed: budget | a pass needs a scale the three can't hold within its class's budget | nothing |
+| `gpu.compute@1.vertex_space` | `object`, `bind` | closed: ring | a material needs to move vertices somewhere other than in bind space before skinning or in object space after it, since raster, shadows, rays and bounds share the moved vertex | nothing |
 | `gpu.material@1.applies_to` | `view` | closed: record | a pass needs to apply to something other than the view or a collection | a collection |
 | `gpu.material@1.chain` | `effects`, `finish` | closed: determinism | a pass needs a place in the frame other than the effects chain or the finish | nothing |
 | `gpu.material@1.determinism` | `exact`, `same_machine`, `live_only` | closed: determinism | WGSL guarantees more about float evaluation | nothing |
@@ -1539,6 +1540,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `gpu.material@1.fuse` | `pixel_wise`, `none` | closed: determinism | two passes fuse by a rule other than pixel for pixel | nothing |
 | `gpu.material@1.origin` | `shipped`, `pack`, `composed` | closed: record | a graph comes from somewhere other than the core, a pack or a composition of both | nothing |
 | `gpu.material@1.resolution` | `full`, `half`, `quarter` | closed: budget | a pass needs a scale the three can't hold within its class's budget | nothing |
+| `gpu.material@1.vertex_space` | `object`, `bind` | closed: ring | a material needs to move vertices somewhere other than in bind space before skinning or in object space after it, since raster, shadows, rays and bounds share the moved vertex | nothing |
 | `gpu.pass@1.applies_to` | `view` | closed: record | a pass needs to apply to something other than the view or a collection | a collection |
 | `gpu.pass@1.chain` | `effects`, `finish` | closed: determinism | a pass needs a place in the frame other than the effects chain or the finish | nothing |
 | `gpu.pass@1.determinism` | `exact`, `same_machine`, `live_only` | closed: determinism | WGSL guarantees more about float evaluation | nothing |
@@ -1546,6 +1548,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `gpu.pass@1.fuse` | `pixel_wise`, `none` | closed: determinism | two passes fuse by a rule other than pixel for pixel | nothing |
 | `gpu.pass@1.origin` | `shipped`, `pack`, `composed` | closed: record | a graph comes from somewhere other than the core, a pack or a composition of both | nothing |
 | `gpu.pass@1.resolution` | `full`, `half`, `quarter` | closed: budget | a pass needs a scale the three can't hold within its class's budget | nothing |
+| `gpu.pass@1.vertex_space` | `object`, `bind` | closed: ring | a material needs to move vertices somewhere other than in bind space before skinning or in object space after it, since raster, shadows, rays and bounds share the moved vertex | nothing |
 
 #### Field lists: `graph`
 
@@ -11040,6 +11043,8 @@ For: eyelids that slide over an eyeball that isn't a sphere, a mouth a material 
 **It can never:** Read a posed position, another vertex or an earlier frame; move a vertex past `offset_max`; change a mesh's topology, its skin weights or the bone palette; run more than once per item per evaluated time; reach a check, the geometry audit or physics
 
 **Lands:** R6, with skinned playback and the vertex offset
+
+**As built (#286):** `vertex_space: bind` compiles the operator's vertex steps into the item's pre-skin compute (`crates/deep-scene3d-render/src/skins/bind.rs`), which writes each vertex's unmoved bind position and normal to a buffer the operator's own vertex stage reads for the pixel steps' `bind_position` and `bind_normal`. A skinned item whose operator writes only `vertex_offset` and `vertex_normal` draws through its material's own pipeline, since the pre-skin has already moved its vertices. `bind_normal` reads [-1, 1]; `bind_position`, a `bone` matrix and a bind-space `attribute` read their declared `range` or ±1e6, and the core clamps them there, so the operator check's ranges hold at run time ([ADR 0112](adr/0112-bind-inputs-carry-a-held-range.md)). `counts.vertex_steps: [{pass, item, op, vertices}]` lists each pass in which an operator's vertex steps ran, `preskin` for the pre-skin. On an item with neither a skin nor morph targets, an `attribute` input under `vertex_space: bind` is refused at check as a `bone` input is, naming the input, since only the pre-skin feeds a mesh's own attributes per vertex.
 
 #### Operator output: light response
 

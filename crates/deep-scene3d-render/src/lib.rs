@@ -2989,7 +2989,11 @@ impl Renderer {
     /// one that can't draw, which this frame's counts name.
     fn material_op(&mut self, device: &Device, s: &Solid, see_through: bool) -> u64 {
         let Some(o) = &s.op else { return 0 };
-        let mut key = op::key(o);
+        let bound = self.skins.bound(&s.shape);
+        let mut key = match bound {
+            Some(_) => op::key_on(o, s.shape),
+            None => op::key(o),
+        };
         // The planted missing_lobe_turned_on: a part whose operator writes a lobe its material
         // lacks gets the lobe in its own pipeline, which the warm-up leaves out.
         if self.planted.missing_lobe_turned_on
@@ -3004,7 +3008,7 @@ impl Renderer {
         if self.plain_ops.contains(&key) {
             return 0;
         }
-        if !self.materials.contains_key(&key) && op::changes_nothing(o) {
+        if !self.materials.contains_key(&key) && op::changes_nothing(o, bound.is_some()) {
             self.plain_ops.insert(key);
             return 0;
         }
@@ -3027,7 +3031,7 @@ impl Renderer {
                 options,
                 self.families.samples,
                 self.families.linear,
-                o,
+                (o, bound.as_ref()),
             );
             let mut made = made;
             if let Ok(m) = made.as_mut() {

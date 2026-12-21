@@ -42,7 +42,7 @@ const NONE: Sandbox = { sandboxed: false, walls: { writes: false, credentials: f
  * A run you approved, as `start.approval` records it, and the ask whose yes makes it count. A standing run's (#1335)
  * names a rule instead of a set: an issue joins it once the run found it meets the rule and is ready.
  */
-interface Approval { ask: string; at: number; repo: string; issues: number[]; rule?: Rule | null; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; hosts: string[] }
+interface Approval { ask: string; at: number; repo: string; issues: number[]; rule?: Rule | null; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; attempts?: number; hosts: string[] }
 /** A start the hub made: its approval, its agent's process, the session its first hook named, and its sandbox. */
 interface Started { run: string; ask: string; agent: string; pid?: number; dir?: string; session?: string; sandbox: Sandbox; ended: boolean; timer?: NodeJS.Timeout; worktree?: string; token?: string; model?: string; adopted?: number }
 /** What a commit on a session's branch writes outside its worktree, and the rest of the repo's git folder it may not (#1666). */
@@ -69,7 +69,7 @@ interface StartsOptions {
   /** The agent session whose process is above the caller's, or undefined: the peer check. */
   agentAbove(peer: Caller['peer']): Promise<string | undefined>;
   /** The most used live plan window of the account an agent runs on in a home, in percent. */
-  windowUsed(agent: string, home: string): number | undefined;
+  windowUsed(agent: string, env: Record<string, string>): number | undefined;
   /** The forge's REST root, the agents' app a session's own credential comes from, and the gate's token (#1325). */
   forge: string;
   credentials: SessionCredentials;
@@ -172,8 +172,14 @@ export class Starts {
     const started = this.launchOf(agent);
     if (!started) return undefined;
     const home = tilde(a.homes[agent] ?? String(started.defaultHome));
-    const used = this.o.windowUsed(agent, home);
+    const used = this.used(agent, started, home);
     return used !== undefined && used >= a.plan_share ? `the next plan window: ${agent}'s in ${home} is ${used}% used, at the ${a.plan_share}% plan share ${a.ask} allows` : undefined;
+  }
+  private used(agent: string, started: Obj, home: string): number | undefined {
+    return this.o.plant === 'race-starts-past-bound' ? undefined : this.o.windowUsed(agent, this.envOf(started, home));
+  }
+  pastEnd(a: Approval): boolean {
+    return a.until !== null && this.o.now() >= a.until && this.o.plant !== 'race-starts-past-bound';
   }
   /** The model a started run's agent reported, while this hub has heard it. */
   modelOf(run: string): string | undefined {
@@ -214,7 +220,7 @@ export class Starts {
     const agent = await this.o.agentAbove(caller.peer);
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
     const { bounds, sandbox, versions } = await this.drafted(params);
-    const { repo, issues, rule, agents, homes, modes, at_once, plan_share, until, check_wait_ms, hosts } = bounds;
+    const { repo, issues, rule, agents, homes, modes, at_once, plan_share, until, check_wait_ms, attempts, hosts } = bounds;
     const now = this.o.now();
     const which = rule ? `for each issue that meets the rule "${rule.words}" as the forge holds it, read from structure alone: ${ruleSaid(rule)}` : `for issue${issues.length === 1 ? '' : 's'} ${issues.join(', ')}`;
     const key = sha256Hex(canonicalize({ start: bounds } as unknown as JsonValue));
@@ -237,6 +243,7 @@ export class Starts {
       `${agents.map((a) => `${modeWords(a)}, in ${homes[a] ?? String(this.launchOf(a)!.defaultHome)}`).join('; ')}.`,
       `At most ${String(at_once)} at once, up to ${plan_share}% of each plan window${until !== null ? `, until ${new Date(until as number).toISOString()}` : ', with no end'}.`,
       ...(check_wait_ms !== undefined ? [`No new attempt starts while a claim has waited more than ${minutes(check_wait_ms)} for its checks.`] : []),
+      ...(attempts !== undefined ? [`Each issue is a race, tried up to ${attempts} times, each attempt in another agent, model or brief; of the attempts that PASS, the best score lands.`] : []),
       `Each in its own worktree from the default branch; commands reach ${hosts.length ? hosts.join(', ') : 'no host'} beside the agent's own API. ${agents.map(held).join('. ')}.`,
       // A work run (#1332) lands what it works: each session's push and PR are part of what you approve.
       ...(params.lands === true ? ['Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS.'] : []),
@@ -257,7 +264,7 @@ export class Starts {
   }
 
   /** A run's bounds from its params, refused where one is out of range, with what each agent's own sandbox holds at the version installed now. */
-  private async drafted(params: Obj): Promise<{ bounds: { repo: string; issues: number[]; rule?: Rule; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; hosts: string[] }; sandbox: Record<string, Sandbox>; versions: Record<string, string> }> {
+  private async drafted(params: Obj): Promise<{ bounds: { repo: string; issues: number[]; rule?: Rule; agents: string[]; homes: Record<string, string>; modes: Record<string, string>; at_once: number; plan_share: number; until: number | null; check_wait_ms?: number; attempts?: number; hosts: string[] }; sandbox: Record<string, Sandbox>; versions: Record<string, string> }> {
     const repo = await this.repoOf(params.repo);
     const list = (v: unknown, at: string): string[] => {
       if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string' && x)) throw new Refused(refusal('type', at, `Give ${at.slice(8)} as a list of names.`, v));
@@ -284,8 +291,10 @@ export class Starts {
     const until = params.until === undefined || params.until === null ? null : params.until;
     if (until !== null && (!Number.isSafeInteger(until) || (until as number) <= this.o.now())) throw new Refused(refusal('type', '/params/until', 'Give its end as a time still to come.', until));
     const hosts = params.hosts === undefined ? [] : list(params.hosts, '/params/hosts');
+    const attempts = params.attempts;
+    if (attempts !== undefined && (!Number.isSafeInteger(attempts) || (attempts as number) < 1 || (attempts as number) > 1000)) throw new Refused(refusal('type', '/params/attempts', 'Say how many times each issue may be tried: 1 to 1000.', attempts));
     if (rule && until !== null) throw new Refused(refusal('type', '/params/until', 'A standing run has no end date: it runs until you pause it or its breaker trips.', until));
-    const bounds = { repo, issues, ...(rule ? { rule } : {}), agents, homes, modes, at_once: at_once as number, plan_share, until: until as number | null, ...(params.lands !== undefined ? { check_wait_ms: (params.check_wait_ms as number | undefined) ?? CHECK_WAIT_MS } : {}), hosts };
+    const bounds = { repo, issues, ...(rule ? { rule } : {}), agents, homes, modes, at_once: at_once as number, plan_share, until: until as number | null, ...(params.lands !== undefined ? { check_wait_ms: (params.check_wait_ms as number | undefined) ?? CHECK_WAIT_MS } : {}), ...(attempts !== undefined ? { attempts: attempts as number } : {}), hosts };
     // What each agent's own sandbox holds at the version installed now, so the ask shows it.
     const sandbox: Record<string, Sandbox> = {};
     const versions: Record<string, string> = {};
@@ -303,7 +312,7 @@ export class Starts {
   }
   private recordApproval(ask: string, bounds: Awaited<ReturnType<Starts['drafted']>>['bounds'], sandbox: Record<string, Sandbox>): Promise<void> {
     const worked = bounds.check_wait_ms !== undefined;
-    return this.o.appendCore('start.approval', { ask, ...bounds, ...(worked ? { rule: bounds.rule ?? null } : {}), sandbox }, { subject: ask, ...(worked ? { v: 3 } : bounds.rule ? { v: 2 } : {}) });
+    return this.o.appendCore('start.approval', { ask, ...bounds, ...(worked ? { rule: bounds.rule ?? null } : {}), sandbox }, { subject: ask, ...(bounds.attempts !== undefined ? { v: 4 } : worked ? { v: 3 } : bounds.rule ? { v: 2 } : {}) });
   }
 
   /** The approvals on the record for a repo, newest first: each `start.approval` whose ask you answered yes on the trusted path. */
@@ -340,7 +349,7 @@ export class Starts {
 
   /** A refusal, recorded with its caller and bound. */
   private async refused(bound: string, reason: string, caller: string, about: { repo?: string | null; issue?: number | null; agent?: string | null }): Promise<StartResult> {
-    await this.o.appendCore('start.refused', { caller, bound, reason: reason.slice(0, 8000), repo: about.repo ?? null, issue: about.issue ?? null, agent: about.agent ?? null });
+    await this.o.appendCore('start.refused', { caller, bound, reason: reason.slice(0, 8000), repo: about.repo ?? null, issue: about.issue ?? null, agent: about.agent ?? null }, bound === 'same_try' ? { v: 2 } : {});
     return { status: 'refused', reason, bound };
   }
 
@@ -399,6 +408,8 @@ export class Starts {
       outside ??= why;
     }
     if (!approval) return this.refused(outside!.bound, outside!.reason, caller, about);
+    const same = approval.attempts !== undefined && this.o.plant !== 'same-try-allowed' ? await this.sameTry(approval.ask, issue, agent, r.prompt) : undefined;
+    if (same) return this.refused('same_try', same, caller, about);
     // Its slot is taken before anything is waited for, so starts sent at once each count the ones before them; a later
     // refusal or a throw frees it.
     const s: Started = { run: `run:${ulid(this.o.now())}`, ask: approval.ask, agent, sandbox: NONE, ended: false };
@@ -413,6 +424,12 @@ export class Starts {
       throw error;
     }
   }
+  private async sameTry(ask: string, issue: number, agent: string, prompt: string): Promise<string | undefined> {
+    const brief = sha256Hex(new TextEncoder().encode(prompt));
+    const rows = (await this.o.raw(`SELECT data FROM events WHERE kind = 'work.attempt' AND subject = ? AND json_extract(data, '$.step') = 'started' AND json_extract(data, '$.issue') = ? ORDER BY log_pos`, [ask, issue])) as { data: string }[];
+    const was = rows.map((row) => JSON.parse(row.data) as { attempt: number; agent: string; model: string | null; brief?: string | null }).find((a) => a.agent === agent && a.model === null && a.brief === brief);
+    return was && `Attempt ${was.attempt} of #${issue} started in ${agent} on the same model from the same brief: a new attempt of its race must differ in agent, model or brief.`;
+  }
   /** A start in the slot `s` holds: its version, worktree, credential and the agent in a terminal the hub hosts. */
   private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: { path: string; branch: string; base: string } }, approval: Approval, started: Obj, caller: string): Promise<StartResult> {
     const { repo, issue, agent, prompt, mode } = r;
@@ -420,7 +437,7 @@ export class Starts {
     // A refusal frees the slot before it is recorded.
     const refuse = (bound: string, reason: string): Promise<StartResult> => { s.ended = true; return this.refused(bound, reason, caller, { repo, issue, agent }); };
     const home = tilde(approval.homes[agent] ?? String(started.defaultHome));
-    const used = this.o.windowUsed(agent, home);
+    const used = this.used(agent, started, home);
     if (used !== undefined && used >= approval.plan_share) return refuse('plan_share', `${agent}'s plan window in ${home} is ${used}% used, at the ${approval.plan_share}% plan share ${approval.ask} allows.`);
     const found = await this.versionOf(agent).catch((error: Error) => error);
     if (found instanceof Error) return refuse('version', `${agent} can't start: ${found.message}`);
@@ -456,7 +473,7 @@ export class Starts {
 
   /** The first bound of an approval a start falls outside, or undefined when it fits. */
   private async outside(a: Approval, issue: number, agent: string, mode: string, asks: string): Promise<{ bound: string; reason: string } | undefined> {
-    if (a.until !== null && this.o.now() >= a.until) return { bound: 'end', reason: `The run ${a.ask} approved ended at ${new Date(a.until).toISOString()}, so issue ${issue} doesn't start.` };
+    if (this.pastEnd(a)) return { bound: 'end', reason: `The run ${a.ask} approved ended at ${new Date(a.until!).toISOString()}, so issue ${issue} doesn't start.` };
     const paused = await this.pausedBy(a.ask);
     if (paused) return { bound: 'end', reason: `${paused.actor} paused the run ${a.ask} at ${new Date(paused.ts).toISOString()}, so issue ${issue} doesn't start.` };
     // A standing run's issue (#1335) is in it once the run found it meets the rule and ready, and recorded its state.
