@@ -9832,6 +9832,8 @@ For: an export's outputs, one per engine; like the loudness and caption profiles
 
 **Lands:** R6, with the glTF export
 
+**As built (#436):** `crates/deep-canvas-scene3d/src/profiles.json` holds ten rows, `gltf`, `godot`, `blender`, `unity`, `unreal`, `usdz`, `usd`, `print` (3MF and STL), `obj` and `ply`, and `deep_kinds` lists them as `profile.engine@1`. Each stated value has a `sources` row `{value, page, url, quote, read}`, and a row that states one without it doesn't load. A row also takes `geometry.max_triangles`, the most triangles its importer's sources recommend for a mesh, which the export simplifies to with a warning naming both counts; `omi: {radius, capsule_height}`; `sequences` and `sequence_cap`; and `import`, the options its headless import runs with. A listed job's `input` is an asset ID or another job's `out`, and its `out` names the job's outputs, or its first one by any ID; roughness and metallic from a bake are packed for the profiles that read one map with no `pack` job listed, and each output's `textures` and `compress` encode its own file. `receipt.outputs.<name>` holds the file's `up` and `unit`, or `{file: "not stated", assumed}` for a format that states neither (STL, OBJ and PLY), its `validator` row for the bytes before compression and KTX2 encoding, its `lods`, `maps` and `warnings`. An output whose import check waits for a person is written, with one ask in the receipt's `asks`; an FBX output is that ask alone, since FBX is written only after the decision.
+
 #### Engine export profile: OMI physics
 
 For: generated game assets and work products exported for an importer that reads OMI physics

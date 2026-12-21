@@ -809,17 +809,10 @@ impl Hub<'_> {
                 .zip(applied.as_mut())
                 .map(|(e, a)| placement::place(a, &reading, e, &wrong, format == "glb"));
             let profiled = applied.as_ref().map_or(&gltf, |a| &a.gltf);
-            let delivered = dressed.as_ref().and_then(|d| d.delivered(profiled));
-            let source = delivered.as_ref().unwrap_or(profiled);
             let plain_bytes = match &applied {
                 Some(a) => write::plain(&a.gltf)
                     .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
                 None => bytes.clone(),
-            };
-            let delivered_bytes = match &delivered {
-                Some(d) => write::plain(d)
-                    .map_err(|why| json!({"code": "export_unwritable", "why": why}))?,
-                None => plain_bytes.clone(),
             };
             let mut checked_row = None;
             if let (Some(e), Some(_)) = (&engine, &applied) {
@@ -913,6 +906,14 @@ impl Hub<'_> {
                         made.stated.as_ref().map(|f| (f.up, f.unit)),
                         (made.written_in.up, made.written_in.unit),
                     ));
+                let names: Vec<String> = made.files.iter().map(|f| f.name.clone()).collect();
+                if let Some(maps) = dressed
+                    .as_ref()
+                    .map(|d| d.files_row(&names))
+                    .filter(|m| !m.is_empty())
+                {
+                    row["maps"] = Value::Object(maps);
+                }
                 outputs.insert(o.name.clone(), row);
                 let beside = o.file.parent().unwrap_or(Path::new("."));
                 for (k, f) in made.files.into_iter().enumerate() {
@@ -951,7 +952,7 @@ impl Hub<'_> {
             let (data, steps, tool) = match compress {
                 "meshopt" => {
                     let (data, steps) =
-                        squeeze::compress(source, self.gltf_planted("meshopt_one_step_off"))
+                        squeeze::compress(profiled, self.gltf_planted("meshopt_one_step_off"))
                             .map_err(unwritable)?;
                     found
                         .issues
@@ -959,14 +960,14 @@ impl Hub<'_> {
                     (data, steps, squeeze::TOOL)
                 }
                 "draco" => {
-                    let data = encode::draco(&delivered_bytes, bits).map_err(unwritable)?;
+                    let data = encode::draco(&plain_bytes, bits).map_err(unwritable)?;
                     found.issues.extend(drawn_by(
                         encode::draco_holds(&plain_bytes, &data, DRACO_BITS, &o.name),
                         &plan,
                     ));
                     (data, BTreeMap::new(), DRACO_TOOL)
                 }
-                _ => (delivered_bytes.clone(), BTreeMap::new(), "none"),
+                _ => (plain_bytes.clone(), BTreeMap::new(), "none"),
             };
             let data = match textures {
                 "ktx2" => {
@@ -1042,7 +1043,7 @@ impl Hub<'_> {
                     if let Some(v) = &checked_row {
                         row["validator"] = v.clone();
                     }
-                    if let Some(maps) = dressed.as_ref().and_then(|d| d.maps_row(source)) {
+                    if let Some(maps) = dressed.as_ref().and_then(|d| d.maps_row(profiled)) {
                         row["maps"] = maps;
                     }
                     row["check"] = e.row["check"].clone();

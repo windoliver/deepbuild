@@ -11,7 +11,8 @@ use super::profile::{self, Engine};
 use super::write::{Gltf, Role, View};
 
 const MAPS: [&str; 5] = ["base_color", "normal", "metallic", "roughness", "emission"];
-const BASISU: &str = "KHR_texture_basisu";
+const KINDS: [&str; 5] = ["unwrap", "bake", "pack", "tangents", "simplify"];
+const PACK: &str = "deep-pack@1.0.0";
 
 const RESOLVE: &str = r#"
 import { join } from 'node:path';
@@ -30,7 +31,7 @@ if (!held || !schema || typeof held.run?.dir !== 'string') {
 const params = JSON.parse(given);
 for (const [n, p] of Object.entries(schema.params?.properties ?? {})) if (!(n in params) && p !== null && typeof p === 'object' && 'default' in p) params[n] = p.default;
 const many = Object.entries(schema.inputs ?? {}).filter(([, d]) => d?.many === true).map(([n]) => n);
-process.stdout.write(JSON.stringify({ node: process.execPath, dir: join(dir, held.run.dir), entry: held.run.entry, params, many }));
+process.stdout.write(JSON.stringify({ node: process.execPath, dir: join(dir, held.run.dir), entry: held.run.entry, params, many, takes: Object.keys(schema.inputs ?? {}), makes: Object.keys(kinds[kind].outputs) }));
 "#;
 
 pub(super) struct Job {
@@ -38,8 +39,8 @@ pub(super) struct Job {
     kind: String,
     tool: String,
     params: Value,
-    inputs: BTreeMap<String, String>,
-    done: Option<BTreeMap<String, String>>,
+    input: Vec<String>,
+    out: Vec<String>,
 }
 
 pub(super) struct Textures {
@@ -87,33 +88,32 @@ fn job_of(id: &str, j: &Value) -> Result<Job, String> {
             .map(str::to_string)
             .ok_or_else(|| format!("gltf.jobs.{id}.{k} is a word"))
     };
-    let named = |k: &str| {
-        j.get(k).map(|v| {
-            v.as_object()
-                .into_iter()
-                .flatten()
-                .map(|(n, v)| Some((n.clone(), v.as_str()?.to_string())))
-                .collect::<Option<BTreeMap<String, String>>>()
-                .ok_or_else(|| format!("gltf.jobs.{id}.{k} maps each name to a word"))
-        })
-    };
-    let done = named("outputs").transpose()?;
-    let inputs = match named("inputs").transpose()? {
-        Some(i) => i,
-        None if done.is_some() => BTreeMap::new(),
-        None => {
-            return Err(format!(
-                "gltf.jobs.{id} names its inputs to run, or its outputs by SHA-256"
-            ))
+    let ids = |k: &str| {
+        match j.get(k) {
+            Some(Value::String(one)) => Some(vec![one.clone()]),
+            Some(Value::Array(many)) => many
+                .iter()
+                .map(|v| v.as_str().map(str::to_string))
+                .collect::<Option<Vec<String>>>()
+                .filter(|v| !v.is_empty()),
+            _ => None,
         }
+        .ok_or_else(|| format!("gltf.jobs.{id}.{k} is an ID or a list of IDs"))
     };
+    let kind = word("kind")?;
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(format!(
+            "gltf.jobs.{id}.kind is {kind}: an export runs {}, and each output's textures and compress say how its file is encoded",
+            KINDS.join(", ")
+        ));
+    }
     Ok(Job {
         id: id.to_string(),
-        kind: word("kind")?,
+        kind,
         tool: word("tool")?,
         params: j.get("params").cloned().unwrap_or_else(|| json!({})),
-        inputs,
-        done,
+        input: ids("input")?,
+        out: ids("out")?,
     })
 }
 
@@ -140,12 +140,27 @@ pub(super) fn ask(o: &Map<String, Value>) -> Result<Option<Ask>, String> {
         }
         return Ok(None);
     };
-    let jobs = jobs
+    let mut jobs = jobs
         .as_object()
-        .ok_or("gltf.jobs is {ID: {kind, tool, params, inputs or outputs}}")?
+        .ok_or("gltf.jobs is {ID: {kind, tool, input, out, params}}")?
         .iter()
         .map(|(id, j)| job_of(id, j))
         .collect::<Result<Vec<Job>, String>>()?;
+    let parts = ["roughness", "metallic"].map(str::to_string);
+    let asked = textures
+        .as_ref()
+        .is_some_and(|t| parts.iter().all(|m| t.maps.contains(m)));
+    let baked = |j: &Job| j.kind == "bake" && parts.iter().all(|m| j.out.contains(m));
+    if asked && jobs.iter().any(baked) && !jobs.iter().any(|j| j.kind == "pack") {
+        jobs.push(Job {
+            id: "pack".into(),
+            kind: "pack".into(),
+            tool: PACK.into(),
+            params: json!({"orm": {"r": 1, "g": "roughness", "b": "metallic"}}),
+            input: parts.to_vec(),
+            out: vec!["orm".into()],
+        });
+    }
     Ok(Some(Ask {
         jobs,
         levels,
@@ -186,6 +201,8 @@ struct Resolved {
     entry: String,
     params: Value,
     many: Vec<String>,
+    takes: Vec<String>,
+    makes: Vec<String>,
 }
 
 fn resolved(job: &Job) -> Result<Resolved, String> {
@@ -209,31 +226,62 @@ fn resolved(job: &Job) -> Result<Resolved, String> {
     let r: Value = serde_json::from_slice(&out.stdout)
         .map_err(|e| format!("the job package's registration isn't JSON: {e}"))?;
     let text = |k: &str| r[k].as_str().unwrap_or_default().to_string();
+    let list = |k: &str| {
+        r[k].as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
     Ok(Resolved {
         node: PathBuf::from(text("node")),
         dir: PathBuf::from(text("dir")),
         entry: text("entry"),
         params: r["params"].clone(),
-        many: r["many"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect(),
+        many: list("many"),
+        takes: list("takes"),
+        makes: list("makes"),
     })
 }
 
-fn ran(job: &Job, made: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let tool = resolved(job)?;
+struct Made {
+    name: String,
+    bytes: Vec<u8>,
+}
+
+fn ran(
+    job: &Job,
+    tool: &Resolved,
+    doc: &Value,
+    held: &BTreeMap<String, Made>,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut inputs = Map::new();
-    for (name, from) in &job.inputs {
-        let text = base64::encode(&made[from]);
-        let given = match tool.many.contains(name) {
+    let mut give = |name: &str, bytes: &[u8]| {
+        let text = base64::encode(bytes);
+        let given = match tool.many.iter().any(|m| m == name) {
             true => json!([text]),
             false => json!(text),
         };
-        inputs.insert(name.clone(), given);
+        inputs.insert(name.to_string(), given);
+    };
+    if job.params["from"] == "document" && tool.takes.iter().any(|t| t == "document") {
+        give(
+            "document",
+            &serde_json::to_vec(doc).map_err(|e| e.to_string())?,
+        );
+    }
+    for id in &job.input {
+        let made = &held[id];
+        if !tool.takes.contains(&made.name) {
+            return Err(format!(
+                "{} takes {}, and {id} is a {}",
+                job.tool,
+                tool.takes.join(", "),
+                made.name
+            ));
+        }
+        give(&made.name, &made.bytes);
     }
     let given = serde_json::to_vec(&json!({"params": tool.params, "inputs": inputs}))
         .map_err(|e| e.to_string())?;
@@ -303,73 +351,82 @@ pub(super) fn run(
     evidence: &Path,
 ) -> Result<Chain, Value> {
     let refuse = |why: String| json!({"code": "bad_gltf", "why": why});
-    let mut made: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    made.insert(
-        "document".into(),
-        serde_json::to_vec(doc).map_err(|e| refuse(e.to_string()))?,
-    );
-    for job in ask.jobs.iter().filter(|j| j.done.is_none()) {
-        for (name, from) in &job.inputs {
-            if made.contains_key(from) {
-                continue;
-            }
-            if let Some(sha) = doc
-                .pointer(&format!("/assets/{from}/sha256"))
-                .and_then(Value::as_str)
-            {
-                let bytes = read(sha).ok_or_else(|| {
-                    refuse(format!("gltf.jobs.{}.inputs.{name}: asset {from}'s file isn't in the evidence store", job.id))
-                })?;
-                made.insert(from.clone(), bytes);
-                continue;
-            }
-            let known = from
-                .split_once('.')
-                .is_some_and(|(id, _)| ask.jobs.iter().any(|j| j.id == id));
-            if !known {
-                return Err(refuse(format!(
-                    "gltf.jobs.{}.inputs.{name} is {from}: neither <job ID>.<output>, an asset of the document nor document",
-                    job.id
-                )));
-            }
+    let mut held: BTreeMap<String, Made> = BTreeMap::new();
+    for (job, id) in ask
+        .jobs
+        .iter()
+        .flat_map(|j| j.input.iter().map(move |i| (j, i)))
+    {
+        if ask.jobs.iter().any(|j| j.out.contains(id)) {
+            continue;
         }
+        let sha = doc
+            .pointer(&format!("/assets/{id}/sha256"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                refuse(format!(
+                    "gltf.jobs.{}.input is {id}: neither an asset of the document nor another job's out",
+                    job.id
+                ))
+            })?;
+        let bytes = read(sha).ok_or_else(|| {
+            refuse(format!(
+                "gltf.jobs.{}.input: asset {id}'s file isn't in the evidence store",
+                job.id
+            ))
+        })?;
+        held.insert(
+            id.clone(),
+            Made {
+                name: "mesh".into(),
+                bytes,
+            },
+        );
     }
+    let mut made: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut receipt = Map::new();
     let mut left: Vec<&Job> = ask.jobs.iter().collect();
     while !left.is_empty() {
         let Some(at) = left
             .iter()
-            .position(|j| j.done.is_some() || j.inputs.values().all(|f| made.contains_key(f)))
+            .position(|j| j.input.iter().all(|i| held.contains_key(i)))
         else {
-            let job = left[0];
-            let missing = job.inputs.values().find(|f| !made.contains_key(*f));
             return Err(job_failed(
-                job,
-                format!(
-                    "it reads {}, which no job makes",
-                    missing.map_or("", String::as_str)
-                ),
+                left[0],
+                "it reads the out of a job that waits on it".into(),
             ));
         };
         let job = left.remove(at);
-        let outputs = match &job.done {
-            Some(done) => done
-                .iter()
-                .map(|(name, sha)| {
-                    read(sha).map(|b| (name.clone(), b)).ok_or_else(|| {
-                        job_failed(
-                            job,
-                            format!("its output {name} ({sha}) isn't in the evidence store"),
-                        )
-                    })
-                })
-                .collect::<Result<BTreeMap<_, _>, Value>>()?,
-            None => ran(job, &made).map_err(|why| job_failed(job, why))?,
-        };
+        let failed = |why: String| job_failed(job, why);
+        let tool = resolved(job).map_err(failed)?;
+        let outputs = ran(job, &tool, doc, &held).map_err(failed)?;
+        for id in &job.out {
+            let name = match (tool.makes.contains(id), job.out.len()) {
+                (true, _) => id,
+                (false, 1) => &tool.makes[0],
+                _ => {
+                    return Err(failed(format!(
+                        "its out names {id}, and {} makes {}",
+                        job.kind,
+                        tool.makes.join(", ")
+                    )))
+                }
+            };
+            let bytes = outputs
+                .get(name)
+                .ok_or_else(|| failed(format!("{} wrote no {name}", job.tool)))?;
+            held.insert(
+                id.clone(),
+                Made {
+                    name: name.clone(),
+                    bytes: bytes.clone(),
+                },
+            );
+        }
         let mut kept = Map::new();
         for (name, bytes) in outputs {
             let sha = crate::evidence::put(evidence, &bytes)
-                .map_err(|e| job_failed(job, format!("its output {name} isn't kept: {e}")))?;
+                .map_err(|e| failed(format!("its output {name} isn't kept: {e}")))?;
             kept.insert(name.clone(), json!(sha));
             made.insert(format!("{}.{name}", job.id), bytes);
         }
@@ -378,12 +435,17 @@ pub(super) fn run(
             json!({"kind": job.kind, "tool": job.tool, "outputs": kept}),
         );
     }
+    let mesh_of = |job: &Job| {
+        job.input
+            .iter()
+            .filter_map(|i| held.get(i))
+            .find(|m| m.name == "mesh")
+            .map(|m| &m.bytes)
+    };
     let meshes: BTreeMap<String, &Vec<u8>> = ask
         .jobs
         .iter()
-        .filter_map(|j| j.inputs.get("mesh"))
-        .chain(made.keys().filter(|k| k.ends_with(".mesh")))
-        .filter_map(|k| made.get(k))
+        .filter_map(mesh_of)
         .map(|b| (super::sha(b), b))
         .collect();
     let items: Vec<String> = doc["items"]
@@ -399,7 +461,7 @@ pub(super) fn run(
         .collect();
     let lod0 = of_kind(ask, "simplify")
         .or_else(|| of_kind(ask, "bake"))
-        .and_then(|j| made.get(j.inputs.get("mesh")?))
+        .and_then(mesh_of)
         .or_else(|| {
             let sha = doc["items"][items.first()?]["params"]["sha256"].as_str()?;
             meshes.get(sha).copied()
@@ -560,7 +622,6 @@ fn pushed(g: &mut Gltf, key: &str, v: Value) -> usize {
 #[derive(Default)]
 pub(super) struct Images {
     maps: Vec<(String, usize)>,
-    ktx2: BTreeMap<usize, Vec<u8>>,
 }
 
 pub(super) struct Dressed {
@@ -588,8 +649,6 @@ impl Chain {
         let bake = of_kind(ask, "bake")
             .ok_or("gltf.textures.maps are a bake job's, and gltf.jobs has none")?;
         let pack = of_kind(ask, "pack");
-        let encoded = of_kind(ask, "texture.encode")
-            .filter(|_| engine.word("textures.format") == Some("ktx2"));
         let has = |m: &str| t.maps.iter().any(|x| x == m);
         let mut wanted: Vec<(&str, Option<&Job>)> = ["base_color", "normal", "emission"]
             .into_iter()
@@ -640,9 +699,6 @@ impl Chain {
                     m["emissiveFactor"] = json!([1.0, 1.0, 1.0]);
                 }
                 other => m["extras"][format!("{other}Texture")] = info,
-            }
-            if let Some(ktx) = encoded.and_then(|j| self.output(j, map)) {
-                d.ktx2.insert(image, ktx.to_vec());
             }
             d.maps.push((map.to_string(), image));
         }
@@ -758,43 +814,17 @@ impl Chain {
 }
 
 impl Dressed {
-    pub(super) fn delivered(&self, g: &Gltf) -> Option<Gltf> {
-        let ktx2 = &self.images.ktx2;
-        if ktx2.is_empty() {
-            return None;
-        }
-        let mut out = g.clone();
-        for (image, bytes) in ktx2 {
-            let view = out.json["images"][image]["bufferView"]
-                .as_u64()
-                .unwrap_or(0) as usize;
-            out.views[view].bytes = bytes.clone();
-            out.json["images"][image]["mimeType"] = json!("image/ktx2");
-        }
-        for t in out.json["textures"].as_array_mut().into_iter().flatten() {
-            let Some(s) = t["source"]
-                .as_u64()
-                .filter(|s| ktx2.contains_key(&(*s as usize)))
-            else {
-                continue;
-            };
-            if let Some(o) = t.as_object_mut() {
-                o.remove("source");
-            }
-            t["extensions"][BASISU] = json!({"source": s});
-        }
-        for list in ["extensionsUsed", "extensionsRequired"] {
-            let l = out
-                .json
-                .entry(list)
-                .or_insert_with(|| json!([]))
-                .as_array_mut()
-                .expect("an extension list is an array");
-            if !l.iter().any(|e| e == BASISU) {
-                l.push(json!(BASISU));
-            }
-        }
-        Some(out)
+    pub(super) fn files_row(&self, names: &[String]) -> Map<String, Value> {
+        self.images
+            .maps
+            .iter()
+            .filter_map(|(map, image)| {
+                let file = names
+                    .iter()
+                    .find(|n| n.ends_with(&format!("_{image}.png")))?;
+                Some((map.clone(), json!(file)))
+            })
+            .collect()
     }
 
     pub(super) fn maps_row(&self, g: &Gltf) -> Option<Value> {
@@ -841,12 +871,17 @@ mod tests {
     #[test]
     fn a_job_whose_tool_fails_fails_the_export_naming_the_job() {
         let a = asked(
-            json!({"jobs": {"lods": {"kind": "simplify", "tool": "meshoptimizer@1.3.0", "params": {}, "inputs": {"mesh": "document"}}}}),
+            json!({"jobs": {"lods": {"kind": "simplify", "tool": "meshoptimizer@1.3.0", "params": {}, "input": "chest", "out": "lods"}}}),
         );
         let scratch = std::env::temp_dir().join(format!("deep-jobs-{}", std::process::id()));
-        let failed = run(&a, &json!({"items": {}}), &|_| None, &scratch)
-            .err()
-            .expect("the job fails");
+        let failed = run(
+            &a,
+            &json!({"items": {}, "assets": {"chest": {"sha256": "ab"}}}),
+            &|_| Some(b"no glb".to_vec()),
+            &scratch,
+        )
+        .err()
+        .expect("the job fails");
         assert_eq!(
             (failed["code"].as_str(), failed["job"].as_str()),
             (Some("asset.job"), Some("lods")),
@@ -859,8 +894,8 @@ mod tests {
         let a = asked(json!({
             "textures": {"size": 4, "maps": ["metallic", "roughness"], "uv": "uv0"},
             "jobs": {
-                "bake": {"kind": "bake", "tool": "deep-bake@1.0.0", "inputs": {"mesh": "chest"}},
-                "pack": {"kind": "pack", "tool": "deep-pack@1.0.0", "inputs": {"roughness": "bake.roughness", "metallic": "bake.metallic"}}
+                "bake": {"kind": "bake", "tool": "deep-bake@1.0.0", "input": "chest", "out": ["metallic", "roughness"]},
+                "pack": {"kind": "pack", "tool": "deep-pack@1.0.0", "input": ["roughness", "metallic"], "out": "orm"}
             }
         }));
         let made = BTreeMap::from([

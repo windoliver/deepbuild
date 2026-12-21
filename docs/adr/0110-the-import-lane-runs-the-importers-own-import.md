@@ -25,6 +25,7 @@ Decisions in `scripts/import-lane.mjs`, `scripts/import-oracle/runner.gd` and `c
   shape's parent, missing from the reply's nodes, is taken from the file.
 - **A fixture's profile picks its importer (#436).** `godot`, or no profile, is the lane's own importer and runner
   script. Any other free profile goes to the private runner (`DEEP_PRIVATE_RUNNER`, else `~/.deepbuild/private-runner`),
+  or the folder and variable an acceptance manifest given as `--manifest` names under `runners.private`,
   started from its `serve.mjs` once a run and stopped by its PID: `GET /report` lists its tools, and the file goes to
   `POST /<name of the profile row's check.tool>` with the row's `import` options. A missing runner, or a runner without
   that tool, is a BLOCKED row and one ask naming it; a profile whose check waits for a decision is BLOCKED with no ask,

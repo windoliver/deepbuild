@@ -251,7 +251,7 @@ pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
         .pointer("/geometry/max_triangles")
         .and_then(Value::as_u64)
     {
-        capped(&mut gltf, cap as usize);
+        warnings.extend(capped(&mut gltf, cap as usize, &engine.name));
     }
     Applied {
         gltf,
@@ -418,7 +418,8 @@ pub(super) fn levels_beside(g: &mut Gltf, n: usize, name: &str, meshes: &[usize]
     }
 }
 
-fn capped(g: &mut Gltf, cap: usize) {
+fn capped(g: &mut Gltf, cap: usize, profile: &str) -> Vec<Value> {
+    let mut cut = Vec::new();
     let count = g
         .json
         .get("meshes")
@@ -441,6 +442,7 @@ fn capped(g: &mut Gltf, cap: usize) {
         if total <= cap {
             continue;
         }
+        let mut left = 0;
         for (i, p) in prims.iter().enumerate() {
             let (Some(ia), Some(pa)) =
                 (p["indices"].as_u64(), p["attributes"]["POSITION"].as_u64())
@@ -453,9 +455,13 @@ fn capped(g: &mut Gltf, cap: usize) {
             if fewer.len() / 3 > target {
                 fewer = sloppy(&positions, &fewer, target);
             }
+            left += fewer.len() / 3;
             g.json["meshes"][m]["primitives"][i]["indices"] = json!(push_indices(g, fewer, m));
         }
+        let name = g.json["meshes"][m]["name"].as_str().unwrap_or("a mesh");
+        cut.push(json!({"item": name, "what": format!("its {total} triangles cut to {left}: the {profile} profile holds a mesh to {cap}")}));
     }
+    cut
 }
 
 #[cfg(test)]
@@ -514,9 +520,10 @@ mod tests {
             looping: &[],
             joint_names: &BTreeMap::new(),
         };
-        let out = apply(&grid(6), &engine, &asks).gltf;
+        let applied = apply(&grid(6), &engine, &asks);
+        let out = &applied.gltf;
         let triangles = indices_of(
-            &out,
+            out,
             out.json["meshes"][0]["primitives"][0]["indices"]
                 .as_u64()
                 .unwrap_or(0) as usize,
@@ -527,6 +534,7 @@ mod tests {
             (1..=10).contains(&triangles),
             "the capped mesh holds {triangles} triangles"
         );
+        assert_eq!(applied.warnings.len(), 1, "{:?}", applied.warnings);
     }
 
     #[test]

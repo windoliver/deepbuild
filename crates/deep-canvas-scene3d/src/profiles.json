@@ -665,7 +665,8 @@
    "refuses": [
     "KHR_draco_mesh_compression",
     "EXT_mesh_gpu_instancing"
-   ]
+   ],
+   "max_triangles": 100000
   },
   "clips": "sampled",
   "check": {
@@ -725,6 +726,13 @@
     "read": "2026-12-20"
    },
    {
+    "value": "geometry.max_triangles",
+    "page": "Guidance on USDZ model sizes, Apple Developer Forums (an Apple engineer's accepted answer to a question that lists 100K polygons)",
+    "url": "https://developer.apple.com/forums/thread/693867",
+    "quote": "For AR Quick Look, the specifications you mentioned are still what we recommend.",
+    "read": "2026-12-20"
+   },
+   {
     "value": "clips",
     "page": "Validating USD files, Apple Developer",
     "url": "https://developer.apple.com/documentation/usd/validating-usd-files",
@@ -736,8 +744,9 @@
    "whether QuickLook/RealityKit honour authored metersPerUnit and upAxis or require Y-up metres in the data: Apple page says only what RealityKit uses",
    "timeCodesPerSecond / time-sample requirements for AR viewers: no Apple page read states them",
    "replacement for usdchecker --arkit (an ARKit validator keyword): none named in the 26.11 toolset page",
-   "polygon/texture size caps: Apple gives guidance, no numeric cap",
-   "Apple pages were read through developer.apple.com's JSON (tutorials/data/...json) behind the listed URLs"
+   "Apple pages were read through developer.apple.com's JSON (tutorials/data/...json) behind the listed URLs",
+   "whether 100K polygons holds for each model or for all of a scene's: the question asks and Apple's answer doesn't say; it is a recommendation, and the export holds each mesh to it",
+   "a cap on texture size: the same answer recommends 2048x2048 textures, which the export doesn't enforce"
   ]
  },
  {
@@ -796,9 +805,6 @@
   "up": "+Z",
   "front": "-Y",
   "units": "mm",
-  "geometry": {
-   "max_triangles": 4294967295
-  },
   "check": {
    "tool": "3mf-reader",
    "free": true,
@@ -832,13 +838,6 @@
     "page": "3MF Core Specification 1.4.0 (XSD)",
     "url": "https://raw.githubusercontent.com/3MFConsortium/spec_core/master/3MF%20Core%20Specification.md",
     "quote": "<xs:attribute name=\"unit\" type=\"ST_Unit\" default=\"millimeter\"/>",
-    "read": "2026-12-20"
-   },
-   {
-    "value": "geometry.max_triangles",
-    "page": "STL (STereoLithography) File Format, Binary, Library of Congress FDD fdd000505",
-    "url": "https://www.loc.gov/preservation/digital/formats/fdd/fdd000505.shtml",
-    "quote": "the number of triangles as a 32-bit little-endian integer",
     "read": "2026-12-20"
    }
   ],

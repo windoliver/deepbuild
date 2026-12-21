@@ -34,7 +34,8 @@ const FRONT_DEG = 0.1;
 const SOCKET_DEG = 0.01;
 
 const requests = readFileSync(0, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
-const { suite: suitePath, store, commit = null } = requests[0] ?? {};
+const { suite: suitePath, store, commit = null, manifest = null } = requests[0] ?? {};
+const { path: runnerPath = '~/.deepbuild/private-runner', env: runnerEnv = 'DEEP_PRIVATE_RUNNER' } = manifest ? JSON.parse(readFileSync(manifest, 'utf8')).runners?.private ?? {} : {};
 const suite = suitePath ? JSON.parse(readFileSync(suitePath, 'utf8')) : { fixtures: [], lanes: {} };
 const lane = suite.lanes?.import ?? {};
 const fixtures = new Map(suite.fixtures.map((f) => [f.name, f]));
@@ -617,9 +618,9 @@ async function laneImporter(work) {
 }
 
 async function privateRunner() {
-  const folder = resolve(process.env.DEEP_PRIVATE_RUNNER ?? '~/.deepbuild/private-runner');
+  const folder = resolve(process.env[runnerEnv] ?? runnerPath);
   if (!existsSync(join(folder, 'serve.mjs'))) {
-    return { blocked: 'private_runner_missing', ask: { id: RUNNER_ASK, tool: 'import', what: `Install the private runner at ${home(folder)} (its serve.mjs), or point DEEP_PRIVATE_RUNNER at one; the lane never bundles or downloads it.` } };
+    return { blocked: 'private_runner_missing', ask: { id: RUNNER_ASK, tool: 'import', what: `Install the private runner at ${home(folder)} (its serve.mjs), or point ${runnerEnv} at one; the lane never bundles or downloads it.` } };
   }
   const child = spawn(process.execPath, [join(folder, 'serve.mjs')], { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] });
   const end = () => new Promise((done) => {
