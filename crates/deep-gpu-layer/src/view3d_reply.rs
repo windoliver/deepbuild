@@ -1222,6 +1222,8 @@ impl Skinned {
                 .map(|r| json!({"pass": r.pass, "item": r.item, "vertices": r.vertices}))
                 .collect();
             row.0.insert("counts".into(), json!({"skinning": rows}));
+            let uploads: Vec<&str> = self.rows.iter().map(|r| r.item.as_str()).collect();
+            row.0.insert("palette_uploads".into(), json!(uploads));
         }
         if args.timings {
             row.0.insert(

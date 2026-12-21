@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 995be70a3c097b0d7741eaeb527342c116c5d1151e49ef5da4e0fe194b702c1b; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331)
+## Kinds (module set 995be70a3c097b0d7741eaeb527342c116c5d1151e49ef5da4e0fe194b702c1b)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 
@@ -128,7 +128,7 @@ deep_kinds with op list also gives every other registry's entries, such as the e
 - arch.guard_rail@1: a rail around a slab's edge, skipping the sides that meet walls
 - arch.bay_frame@1: a timber frame of columns and beams on a grid of bays, with purlins
 - arch.bracket@1: a stepped bracket set on a column head or between two columns of a bay frame
-- plan.sheet@1: a plan drawing kept as an image asset, its scale calibrated from a printed dimension or a scale bar, with its origin and level
+- plan.sheet@1: a plan drawing kept as an image asset (a PNG, or a PDF page rendered at a set dpi), its scale calibrated from a printed dimension or a scale bar, with its origin and level
 
 ### cells
 

@@ -50,7 +50,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "arch.guard_rail@1" => "a rail around a slab's edge, skipping the sides that meet walls",
         "arch.bay_frame@1" => "a timber frame of columns and beams on a grid of bays, with purlins",
         "arch.bracket@1" => "a stepped bracket set on a column head or between two columns of a bay frame",
-        "plan.sheet@1" => "a plan drawing kept as an image asset, its scale calibrated from a printed dimension or a scale bar, with its origin and level",
+        "plan.sheet@1" => "a plan drawing kept as an image asset (a PNG, or a PDF page rendered at a set dpi), its scale calibrated from a printed dimension or a scale bar, with its origin and level",
         _ => return None,
     })
 }

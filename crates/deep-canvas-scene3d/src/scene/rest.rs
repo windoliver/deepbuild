@@ -562,6 +562,7 @@ pub(super) fn strokes(
     line: &mut Line,
     look: &Look3,
     seconds: f64,
+    fills: &[deep_canvas::contributed::Sealed],
 ) -> Result<Vec<Line>, Refused> {
     let list = item.get("modifiers").and_then(Value::as_array);
     let Some(list) = list.filter(|l| !l.is_empty()) else {
@@ -597,7 +598,7 @@ pub(super) fn strokes(
         let path = |f: &str| format!("items/{id}/modifiers/{k}/{f}");
         let kind = m.get("kind").and_then(Value::as_str).unwrap_or("");
         // #226: a module's deform moved the line's points before it was drawn.
-        if crate::contributed::named(kind) {
+        if crate::contributed::named(fills, kind) {
             continue;
         }
         if !crate::stack::STROKE.contains(&kind) {
