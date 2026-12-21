@@ -500,7 +500,10 @@ fn rederive(
     let Some(core) = track_of_save(dir, h) else {
         return refuse(json!({"what": "track", "track": h["track"]}));
     };
-    let (read, baked) = match hub.world_bakes(form, &core, piece) {
+    let fired = super::derives_inputs(form)
+        .then(|| hub.baked_on(form, &core))
+        .flatten();
+    let (read, baked) = match hub.world_bakes(fired.as_ref().unwrap_or(form), &core, piece) {
         Ok(x) => x,
         Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
     };
@@ -610,8 +613,13 @@ fn opened(
     };
     let mut offset = at + ln;
     // Each world restored from its checkpoint and stepped on, its readings delivered to logic.
+    let mut core = track_of_save(dir, h).unwrap_or_default();
+    core.extend(viewer.iter().cloned());
+    let baked = super::derives_inputs(form)
+        .then(|| hub.baked_on(form, &core))
+        .flatten();
     let planted = hub.physics_planted();
-    let sourced = hub.sourced(form);
+    let sourced = hub.sourced(baked.as_ref().unwrap_or(form));
     let scene = &*sourced;
     let run = Run::new(None)
         .expect("the unplanted runner")
@@ -717,8 +725,6 @@ fn opened(
     }
     // Later saves the opened run asks for, with the save's own track before the viewer's entries.
     let held = w.held.take().unwrap_or_default();
-    let mut core = track_of_save(dir, h).unwrap_or_default();
-    core.extend(viewer.iter().cloned());
     let saves = hub.write_saves(dir, doc, piece, held, &restored, &read, &core);
     json!({"ok": true, "opened": via, "notices": notices, "deep_hash": deep, "checkpoints": checkpoints,
            "worlds": worlds_out, "steps": rec.steps_json(piece, None), "saves": saves})
