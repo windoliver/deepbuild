@@ -29,34 +29,47 @@ fn counter(id: &str, order: &str, program: &str, fuel: u64) -> Value {
         "program": program, "step_rate": 60, "writes": {"n": {"type": "i32"}}, "budget": {"fuel": fuel}}})
 }
 
-fn game(root: &Path) -> Value {
+fn game(root: &Path, busy_too: bool) -> Value {
     let (busy, tick) = (
         stored(root, COUNTS_TO_A_MILLION),
         stored(root, COUNTS_TO_A_THOUSAND),
     );
-    json!({"format": 1, "profile": "scene", "title": "Counting", "description": "A box on a floor beside two counting logic items.",
+    let mut items = json!({
+        "cam": {"id": "cam", "name": "cam", "order": "a0", "kind": "camera@1",
+                "params": {"projection": "perspective", "position": [0, 3, 8], "target": [0, 0.5, 0], "fov": 40}},
+        "ground": {"id": "ground", "name": "ground", "order": "a1", "kind": "mark.box@1",
+                   "params": {"size": [10, 0.2, 10], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, -0.1, 0]}},
+        "tick": counter("tick", "a3", &tick, 1_000_000)});
+    if busy_too {
+        items["busy"] = counter("busy", "a2", &busy, 10_000_000);
+    }
+    json!({"format": 1, "profile": "scene", "title": "Counting", "description": "A box on a floor beside counting logic items.",
            "size": [320, 180], "camera": "cam", "transport": {"span": "2s", "frame_rate": [60, 1]},
-           "requires": {"modules": {"scene3d": "^1"}},
-           "items": {
-               "cam": {"id": "cam", "name": "cam", "order": "a0", "kind": "camera@1",
-                       "params": {"projection": "perspective", "position": [0, 3, 8], "target": [0, 0.5, 0], "fov": 40}},
-               "ground": {"id": "ground", "name": "ground", "order": "a1", "kind": "mark.box@1",
-                          "params": {"size": [10, 0.2, 10], "paint": {"fill": {"role": "muted"}}}, "at": {"pos": [0, -0.1, 0]}},
-               "busy": counter("busy", "a2", &busy, 10_000_000),
-               "tick": counter("tick", "a3", &tick, 1_000_000)}})
+           "requires": {"modules": {"scene3d": "^1"}}, "items": items})
 }
 
-fn read(root: &PathBuf) -> (Value, Value) {
+fn frame_cost(against: Option<u64>) -> Value {
+    let mut read = json!({"call": "deep_query", "session": "sess-alpha", "doc": DOC, "what": "frame_cost",
+                          "of": {"t": "0s"}, "at": "step", "window": 30});
+    if let Some(rev) = against {
+        read["against"] = json!(rev);
+    }
+    read
+}
+
+fn replies(root: &PathBuf, documents: &[Value], reads: Vec<Value>) -> Vec<Value> {
+    let mut calls: Vec<Value> = documents
+        .iter()
+        .map(|d| json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": d, "include": ["issues"]}))
+        .collect();
+    calls.extend(reads);
     let scenario = json!({
         "evidence": root,
         "planted": "frame_cost_any_machine",
         "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
         "panels": {"main": {"rect": [0, 0, 800, 600]}},
         "docs": {DOC: {"panel": "main"}},
-        "calls": [
-            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": game(root), "include": ["issues"]},
-            {"call": "deep_query", "session": "sess-alpha", "doc": DOC, "what": "frame_cost", "of": {"t": "0s"}, "at": "step", "window": 30},
-        ],
+        "calls": calls,
     });
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
         .arg("run")
@@ -67,7 +80,7 @@ fn read(root: &PathBuf) -> (Value, Value) {
     writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
     let out = child.wait_with_output().expect("deep-show answers");
     let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    (answer["replies"][0].clone(), answer["replies"][1].clone())
+    answer["replies"].as_array().expect("replies").clone()
 }
 
 fn row<'a>(rows: &'a [Value], kind: &str, id: &str) -> &'a Value {
@@ -80,8 +93,9 @@ fn row<'a>(rows: &'a [Value], kind: &str, id: &str) -> &'a Value {
 fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_frame() {
     let root =
         std::env::temp_dir().join(format!("deep-show-frame-cost-cpu-{}", std::process::id()));
-    let (shown, reply) = read(&root);
+    let all = replies(&root, &[game(&root, true)], vec![frame_cost(None)]);
     std::fs::remove_dir_all(&root).ok();
+    let (shown, reply) = (&all[0], &all[1]);
     assert_eq!(shown["outcome"], "presented", "{shown}");
     assert_eq!(reply["status"], "MEASURED", "{reply}");
     let rows = reply["rows"].as_array().expect("rows").clone();
@@ -116,5 +130,46 @@ fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_f
     assert!(
         cpu.iter().all(|r| at(r) >= at(first_cpu)),
         "the slowest CPU row comes first of them: {rows:?}"
+    );
+}
+
+#[test]
+fn against_the_revision_without_the_busy_item_its_row_drops_outside_the_spread() {
+    let root = std::env::temp_dir().join(format!(
+        "deep-show-frame-cost-against-{}",
+        std::process::id()
+    ));
+    let documents = [game(&root, false), game(&root, true)];
+    let all = replies(
+        &root,
+        &documents,
+        vec![frame_cost(Some(1)), frame_cost(Some(2))],
+    );
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(all[0]["outcome"], "presented", "{}", all[0]);
+    assert_eq!(all[1]["outcome"], "presented", "{}", all[1]);
+    let (fixed, itself) = (&all[2], &all[3]);
+    assert_eq!(fixed["status"], "MEASURED", "{fixed}");
+    let against = fixed["against"].as_array().expect("against rows");
+    let busy = against
+        .iter()
+        .find(|r| r["id"] == "busy")
+        .expect("the busy row");
+    assert!(
+        busy["after_ms"].as_f64() < busy["before_ms"].as_f64(),
+        "{busy}"
+    );
+    assert_eq!(busy["outside_spread"], true, "{busy}");
+    let rows = itself["against"]
+        .as_array()
+        .expect("against rows of itself");
+    assert!(!rows.is_empty(), "{itself}");
+    let apart: Vec<&Value> = rows
+        .iter()
+        .filter(|r| r["outside_spread"] != false)
+        .collect();
+    assert!(
+        apart.is_empty(),
+        "every row of the same revision stays inside the spread: {apart:?}"
     );
 }
