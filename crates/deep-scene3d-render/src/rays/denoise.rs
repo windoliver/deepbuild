@@ -4,6 +4,8 @@ use deep_gpu::device::Device;
 use super::light::FORMAT;
 use crate::{pipeline, target, texture2d, Renderer};
 
+type Reading<'a> = (usize, &'a wgpu::Texture, u32, [u32; 2], Option<f64>);
+
 pub const FILTER_PASS: &str = "scene3d.rays_filter";
 pub const HISTORY_PASS: &str = "scene3d.gi_history";
 const SUM_PASS: &str = "scene3d gi sum";
@@ -223,19 +225,19 @@ impl Renderer {
             self.names
                 .extend([FILTER_PASS, SUM_PASS, HISTORY_PASS, HISTORY_PASS]);
         }
-        if filtering || keeps.is_some() {
-            if !den.scratch.as_ref().is_some_and(|[a, _]| {
+        if (filtering || keeps.is_some())
+            && !den.scratch.as_ref().is_some_and(|[a, _]| {
                 let s = a.size();
                 [s.width, s.height] == size
-            }) {
-                den.scratch = Some(
-                    [
-                        "scene3d rays filtered reflections",
-                        "scene3d rays filtered indirect",
-                    ]
-                    .map(|l| plain(d, l, size, FORMAT)),
-                );
-            }
+            })
+        {
+            den.scratch = Some(
+                [
+                    "scene3d rays filtered reflections",
+                    "scene3d rays filtered indirect",
+                ]
+                .map(|l| plain(d, l, size, FORMAT)),
+            );
         }
         if keeps == Some(Keeps::Held) && !same(&den.held, size, 1) {
             den.held = Some(plain(d, "scene3d gi held", size, FORMAT));
@@ -371,7 +373,7 @@ impl Renderer {
     ) -> Option<Vec<[f64; 3]>> {
         let lit = &self.rays.lit;
         let den = &lit.denoise;
-        let mut reads: Vec<(usize, &wgpu::Texture, u32, [u32; 2], Option<f64>)> = Vec::new();
+        let mut reads: Vec<Reading> = Vec::new();
         match den.readout.as_ref()? {
             Readout::Sum => {
                 let sum = den.sum.as_ref()?;
