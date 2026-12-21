@@ -118,6 +118,7 @@ const NUMBERS: &[&str] = &[
     "i32",
     "i64",
     "K",
+    "N",
     "lux",
     "lm",
     "lumens",
