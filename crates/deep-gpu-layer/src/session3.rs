@@ -555,6 +555,7 @@ pub fn history(
     app.worker
         .run(move |state| -> Result<(), String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
+            s.last = None;
             let device = s.view.device().clone();
             let mut shared = lock(&s.shared);
             if shared.renderer.is_none() && !shared.planted.builds_on_first_frame {
