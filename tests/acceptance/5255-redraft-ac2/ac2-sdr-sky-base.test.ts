@@ -5,7 +5,7 @@ const deepShow = useBinary('deep-show');
 const temp = useTemp('5255-redraft-ac2');
 
 describe(`${AC[2]} a scene whose sky is an 8-bit BT.709 video draws as on the merge base`, () => {
-  it(`${AC[2]} the bt709 export of the video sky above a row of glowing boxes has the merge base's frame hashes and ffmpeg-decoded frames`, () => {
+  it(`${AC[2]} the bt709 export of the video sky above two rows of glowing boxes has the merge base's frame hashes and ffmpeg-decoded frames`, () => {
     const dir = temp();
     const video = sdrHalvesVideo(dir);
     const base = sdrDrawing(baseShow(), dir, video, 'base');
