@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and browser: both files build deep-show with cargo; ac5-chrome also plays the village's web export in headless Chrome with WebGPU", "slow": ["ac5-chrome.test.ts"] }
