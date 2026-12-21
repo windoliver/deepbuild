@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": ["    if pipelined(item) {"],
+      "wrong": ["    if pipelined(item) && false {"]
+    }
+  ]
+}

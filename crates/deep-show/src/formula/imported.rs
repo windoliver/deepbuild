@@ -13,7 +13,12 @@ pub struct Imported {
 }
 
 pub fn call(c: &Map<String, Value>) -> Option<Call> {
-    let seconds = |v: &Value| v.as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>();
+    let seconds = |v: &Value| {
+        v.as_array()?
+            .iter()
+            .map(Value::as_f64)
+            .collect::<Option<Vec<f64>>>()
+    };
     let times = match c.get("times") {
         Some(t) => t
             .as_object()?
@@ -68,7 +73,12 @@ pub fn reply(asked: &Imported) -> Value {
         let at: Vec<Vec<M34>> = times.iter().map(|t| played(&sk, clip, *t)).collect();
         let worlds: Map<String, Value> = joints
             .iter()
-            .map(|j| (j.to_string(), at.iter().map(|w| column_major(&w[*j])).collect()))
+            .map(|j| {
+                (
+                    j.to_string(),
+                    at.iter().map(|w| column_major(&w[*j])).collect(),
+                )
+            })
             .collect();
         clips.insert(name.clone(), json!({"worlds": worlds}));
     }
