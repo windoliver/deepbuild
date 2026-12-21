@@ -1,5 +1,5 @@
 //! The player's module set: the shipped canvas modules its build's set carries (#1490: figure,
-//! game2d, game3d or full), sealed beside the web's seam backends. Its digest is the receipt's
+//! game2d or full), sealed beside the web's seam backends. Its digest is the receipt's
 //! `player.module_set_digest`; a document that needs a module outside it is refused at export,
 //! naming the module.
 
@@ -9,18 +9,16 @@ use deep_canvas::registry::{BuildSet, Module, Registry, Sealed};
 pub fn modules() -> Vec<Module> {
     let set = if cfg!(feature = "full") {
         "player.full"
-    } else if cfg!(feature = "game3d") {
-        "player.game3d"
     } else if cfg!(feature = "game2d") {
         "player.game2d"
     } else {
         "player.figure"
     };
-    #[cfg(feature = "play")]
+    #[cfg(feature = "game2d")]
     deep_logic::module::bind_services(deep_play::cast::bound);
     #[allow(unused_mut)]
     let mut out = deep_module_catalog::modules(set).expect("the player's set is in the catalog");
-    #[cfg(feature = "play")]
+    #[cfg(feature = "game2d")]
     for m in &mut out {
         if m.manifest.name == "physics" {
             m.register = |r| {
@@ -32,7 +30,7 @@ pub fn modules() -> Vec<Module> {
     out
 }
 
-#[cfg(feature = "play")]
+#[cfg(feature = "game2d")]
 fn shipped(name: &str) -> Module {
     deep_module_catalog::module(name).expect("the catalog builds its own module")
 }

@@ -31,12 +31,11 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # their set carries, so a set's player links none of the others; the app builds it whole. Logic
 # binds physics.cast@1 between steps (#213), so it builds with physics, as every set holding it does.
 [features]
-default = ["physics", "logic", "net", "scene3d", "popup", "cells", "vector"]
+default = ["physics", "logic", "net", "scene3d", "cells", "vector"]
 physics = ["dep:deep-canvas-physics", "dep:deep-physics-rapier"]
 logic = ["dep:deep-logic", "physics"]
 net = ["dep:deep-net", "logic"]
-scene3d = ["dep:deep-canvas-scene3d"]
-popup = ["scene3d", "dep:deep-canvas-popup"]
+scene3d = ["dep:deep-canvas-scene3d", "dep:deep-canvas-popup"]
 cells = ["dep:deep-canvas-cells"]
 vector = ["dep:deep-canvas-vector"]
 

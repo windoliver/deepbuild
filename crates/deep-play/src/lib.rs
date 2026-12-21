@@ -21,7 +21,7 @@ pub mod logic;
 pub mod net;
 #[cfg(feature = "net")]
 pub mod net_worlds;
-#[cfg(feature = "popup")]
+#[cfg(feature = "scene3d")]
 pub mod popup;
 pub mod read;
 #[cfg(feature = "scene3d")]

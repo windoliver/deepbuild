@@ -15,6 +15,6 @@ mod draw;
 mod gpu;
 #[cfg(target_arch = "wasm32")]
 mod page;
-#[cfg(all(feature = "play", any(target_arch = "wasm32", test)))]
+#[cfg(all(feature = "game2d", any(target_arch = "wasm32", test)))]
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod shell;

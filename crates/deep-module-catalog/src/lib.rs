@@ -77,14 +77,6 @@ pub const SETS: &[Set] = &[
         why: "the web player's game2d set (#1490): figure with physics and logic on sandbox",
     },
     Set {
-        name: "player.game3d",
-        on: Some("core"),
-        adds: &[
-            "marks2d", "motion", "input", "physics", "sandbox", "logic", "scene3d", "media",
-        ],
-        why: "the web player's game3d set (#5997): the modules its 3D game fixtures use, #923's oval and the walker on its terrain plate, with what each needs",
-    },
-    Set {
         name: "player.full",
         on: Some("player.game2d"),
         adds: &[
@@ -141,7 +133,7 @@ pub fn module(name: &str) -> Option<Module> {
         "cells" => deep_canvas_cells::module::module(),
         #[cfg(feature = "scene3d")]
         "scene3d" => deep_canvas_scene3d::module::module(),
-        #[cfg(feature = "building")]
+        #[cfg(feature = "scene3d")]
         "building" => deep_canvas_scene3d::building::module(),
         #[cfg(feature = "effects")]
         "effects" => deep_canvas_effects::module::module(),
